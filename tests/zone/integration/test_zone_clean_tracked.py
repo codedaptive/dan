@@ -81,7 +81,8 @@ def test_clean_tracked_target(tingclean, target, case):
     elif case in ("outside-git", "listing-fails"):
         assert result.returncode != 0
         if case == "outside-git":
-            assert any(line.startswith("clean-build: refused, nothing removed: ") for line in result.stderr.splitlines())
+            assert any(line.startswith("clean-build: refused, nothing removed: ") and "not a git repository" in line
+                       for line in result.stderr.splitlines())
         else:
             assert "clean-build: refused, nothing removed: git cannot list the tracked files of target" in result.stderr.splitlines()
         assert folder.is_dir()

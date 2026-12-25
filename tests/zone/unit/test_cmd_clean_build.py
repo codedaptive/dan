@@ -61,16 +61,13 @@ def test_cmd_clean_build(zone_ports, capsys, case):
         "tracked": (0, "kept crates/x/target: 1 tracked files\nclean-build: 0 bytes freed\n", "", [":(icase,literal)crates/x/target"]),
         "tracked-other-case": (0, "kept crates/x/target: 1 tracked files\nclean-build: 0 bytes freed\n", "", [":(icase,literal)crates/x/target"]),
         "root-refusal": (1, "", "clean-build: refused, nothing removed: no checkout\n", []),
-        "listing-refusal": (1, "", "clean-build: refused, nothing removed: git cannot list the tracked files of b/target\n", [":(icase,literal)b/target"]),
+        "listing-refusal": (1, "", "clean-build: refused, nothing removed: git cannot list the tracked files of b/target\n", [":(icase,literal)a/target", ":(icase,literal)b/target"]),
         "nested-match": (0, "clean-build: 7 bytes freed\n", "", [":(icase,literal)target"]),
         "skip-git-and-links": (0, "clean-build: 0 bytes freed\n", "", []),
         "no-matches": (0, "clean-build: 0 bytes freed\n", "", []),
         "other-names": (0, "clean-build: 7 bytes freed\n", "", [":(icase,literal)node_modules", ":(icase,literal)pkg/__pycache__"]),
     }[case]
-    seen = sorted(p.git.seen)
-    if case == "listing-refusal" and ":(icase,literal)a/target" in seen:
-        seen.remove(":(icase,literal)a/target")
-    assert (result, output.out, output.err, seen) == expected
+    assert (result, output.out, output.err, sorted(p.git.seen)) == expected
     if case in ("nested-untracked", "nested-match", "other-names"):
         removed = {"nested-untracked": ["crates/x/target"], "nested-match": ["target"],
                    "other-names": ["node_modules", "pkg/__pycache__"]}[case]
