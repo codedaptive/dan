@@ -255,7 +255,14 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
                 ("affected", "-j", "-d", "5", "-f", "unrelated.txt", "a.txt", "b.txt"),
             }
             assert len(calls) == 3
-            assert "join A: tool-check carried; ccting affected calls: 3" in captured.out
+            lines = [line for line in captured.out.splitlines() if line.startswith("join A: tool-check carried;")]
+            assert len(lines) == 3
+            assert set(lines) == {
+                "join A: tool-check carried; a.txt (own diff to zone move): ccting affected -j -d 5 -f a.txt unrelated.txt: no reach",
+                "join A: tool-check carried; b.txt (own diff to zone move): ccting affected -j -d 5 -f b.txt unrelated.txt: no reach",
+                "join A: tool-check carried; unrelated.txt (zone move to own diff): ccting affected -j -d 5 -f unrelated.txt a.txt b.txt: no reach",
+            }
+            assert "ccting affected calls" not in captured.out
         else:
             assert "tool-check not carried:" in captured.err
             if target:
