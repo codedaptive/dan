@@ -27,6 +27,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("nix-shell -p cargo --run 'cargo publish --dry-run'", 0, None, id="nix-shell-package-dry-run"),
     pytest.param("npx --frobnicate jest", 2, "ccjin prove --level", id="npx-unknown-option"),
     pytest.param("mise --frobnicate exec -- pytest", 2, "ccjin prove --level", id="mise-unknown-option"),
+    pytest.param("mise exec cargo test", 2, "mise exec", id="mise-exec-cargo-test-no-separator"),
+    pytest.param("mise x cargo test", 2, "mise exec", id="mise-x-cargo-test-no-separator"),
     pytest.param("mise --version", 0, None, id="mise-version-control"),
     pytest.param("uv --frobnicate run pytest", 2, "ccjin prove --level", id="uv-unknown-option-control"),
 ])

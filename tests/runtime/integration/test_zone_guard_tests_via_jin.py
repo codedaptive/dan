@@ -14,6 +14,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "python3 -m pytest tests/x.py", 2,
                  None, id="lane-python-pytest"),
     pytest.param("lane", "cargo test", 2, None, id="lane-cargo"),
+    pytest.param("lane", "cargo t", 2, None, id="lane-cargo-alias-test"),
     pytest.param("lane", "go test ./...", 2, None, id="lane-go"),
     pytest.param("lane", "swift test", 2, None, id="lane-swift"),
     pytest.param("lane", "npx vitest run", 2, None, id="lane-vitest"),
@@ -99,6 +100,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 ])
 def test_pretool_tests_via_jin(run_hook, team_env, tmp_path, session, command, exit_code, token):
     repo, env = team_env(tmp_path, session)
+    if command == "cargo t":
+        (repo / ".cargo").mkdir(exist_ok=True)
+        (repo / ".cargo/config.toml").write_text('[alias]\nt = "test"\n')
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == exit_code

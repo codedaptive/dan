@@ -144,6 +144,7 @@ def test_notice(session, moot):
     pytest.param("expired", "cargo test", False, True, "denied", None, id="R4-expired"),
     pytest.param("long", "cargo test", False, True, "denied", None, id="R5-over-cap"),
     pytest.param("live", "cargo test", False, False, "non-jin", None, id="R6-non-jin"),
+    pytest.param("live", "cargo b", False, False, "bench", None, id="cargo-alias-bench"),
     pytest.param("live", "make zone-test", False, True, "coordinator", "subagent", id="live-subagent-zone-test"),
     pytest.param("live", "make zone-test", False, True, "allowed", "", id="live-coordinator-zone-test"),
     pytest.param("live", "make zone-test-one DIR=sub", False, True, "allowed", "subagent", id="live-subagent-zone-test-one"),
@@ -168,6 +169,9 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
     session.cwd = str(folder / "sub" if subfolder else folder)
+    if command == "cargo b":
+        session.ports.files.ensure_folder(folder / ".cargo")
+        session.ports.files.write_text(folder / ".cargo/config.toml", '[alias]\nb = "bench"\n')
     if agent is not None:
         session.state.AGENT_ID = agent if agent in ("", "subagent") else "subagent"
         if agent not in ("", "subagent"):
@@ -197,6 +201,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
             assert "is the coordinator's" in refusal
         if expected == "non-jin":
             assert "runs tests outside ccjin" in refusal
+        if expected == "bench":
+            assert "cargo bench" in refusal
 
 
 @pytest.mark.parametrize("seat,tool", [

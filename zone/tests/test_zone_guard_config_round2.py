@@ -112,6 +112,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("parallel-shell-operand", 'parallel sh "$SHELL" -s ::: a'),
             ("parallel-program", 'parallel "$SHELL" -s ::: a'),
             ("docker-run", 'docker run img "$SHELL" -s'),
+            ("docker-run-unknown", 'docker run --noval img chroot ls "$SHELL" -s'),
             ("docker-shell-operand", 'docker exec ctr sh "$SHELL" -s'),
             ("docker-sh-c", "docker exec ctr sh -c '$SHELL -s'"),
             ("docker-env", 'docker exec ctr env "$SHELL" -s'),
@@ -125,6 +126,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("python-argv", 'python3 t.py "$SHELL" -s'),
             ("docker-a", 'docker exec ctr a "$SHELL" -s'),
             ("docker-echo", 'docker exec ctr echo "$SHELL" -s'),
+            ("docker-rewritten-container-ls", 'docker exec "$CTR" ls'),
             ("docker-run-echo", 'docker run img echo "$SHELL" -s'),
             ("kubectl-echo", 'kubectl exec pod -- echo "$SHELL" -s'),
             ("docker-echo-sh", "docker exec ctr echo sh -s"),
@@ -136,6 +138,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
             ("python-container", 'python3 container "$SHELL" -s'),
         )
+        if seat != "zoned" or name != "docker-rewritten-container-ls"
     ],
     *[
         pytest.param(seat, f"{feed}{command}",
@@ -235,7 +238,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
         for seat in ("kong", "docs")
     ],
     pytest.param("zoned", 'echo \'git config --global x.y z\' | find . -exec "$SHELL" -s {} +',
-                 "`$SHELL` is rewritten by the shell", id="zoned-round2-shell-find"),
+                 REMOTE, id="zoned-round2-shell-find"),
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
                      id=f"target-first-{seat}-{name}")
@@ -266,6 +269,8 @@ def test_config_write_round2(tmp_path, seat, command, refused):
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", 'python3 -Bc "print([1])"', False, id="kong-program-text-python-Bc"),
+    pytest.param("kong", 'python3 -uc "print([1])"', False, id="kong-program-text-python-uc"),
     *[
         pytest.param(seat, f'{prefix}{interp} {flag} "{code}"', False,
                      id=f"{seat}-program-text-{interp}-{n}-{fed}")
