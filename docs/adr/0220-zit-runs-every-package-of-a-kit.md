@@ -33,7 +33,10 @@ once each. This replaces "each zone root of a two-port kit followed by its `rust
 - **What changed (zone/docs/SPEC.md, "Kinds in zit and G9").**
   - A zone root's packages are every folder beneath it, at any depth, that holds a git-tracked `Package.swift`,
     `Cargo.toml` or `pyproject.toml`, listed parents first, each once.
-  - A folder at or below a `vendor` component, or below a `Tests/Fixtures` pair, is left out.
+  - A folder whose path below the zone root has a `vendor` component or a `Tests/Fixtures` pair is left out. Only
+    the part below the root is read, as `kit_crates` is built (Coord-shared #53815, row kit-under-vendor): a root
+    the manifest names under `vendor/` still lists its packages, because where the root sits is the manifest's
+    choice and not the reader's to judge.
   - One reader in shared, `dan.paths.kit_crates`, lists them for every caller. It covers all three build file names,
     so land's repoint of `roots.py` loses no Python child package.
 - **Why.**

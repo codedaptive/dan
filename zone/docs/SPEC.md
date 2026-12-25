@@ -2652,8 +2652,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   steps with `team_env(team, "integration")`, in the folders `test_folders` lists (Coord-land #47634, land's
   kit-swift-children 62f8945b8, creator #47376, Orc-Dan #47407; ADR 0220). Those are each zone root that holds a
   `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every folder beneath it, at any depth, that holds a
-  git-tracked one of those files, parents first, each folder once (ADR 0220 amendment 1). A folder at or below a
-  `vendor` path component, or below a `Tests/Fixtures` pair, is left out. So zit runs every package of a kit: a
+  git-tracked one of those files, parents first, each folder once (ADR 0220 amendment 1). A folder whose path below
+  the zone root has a `vendor` component, or a `Tests/Fixtures` pair, is left out. Only the part below the root is
+  read: a root the manifest names under `vendor/` still lists its packages, since where the root sits is the
+  manifest's choice. So zit runs every package of a kit: a
   two-port kit's Swift root and its `rust/` crate, a Swift kit's child packages, and a crate nested deeper, such as
   Moot's `<kit>/rust/schema-migrations`. An untracked build file adds nothing. One reader in shared,
   `dan.paths.kit_crates`, lists these folders for zit and for every other caller (house rule 1), and it covers all
