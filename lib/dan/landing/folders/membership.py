@@ -7,12 +7,12 @@ import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.publication.followups as publication_followups
 import dan.landing.folders.partner_words as folders_partner_words
+import dan.landing.folders.retired_zone_set as folders_retired_zone_set
 from dan.landing.land_files import (
     SETS_FILE,
 )
 from dan.landing.folders.bound_member import bound_member
 from dan.landing.folders.head_partners import head_partners
-from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.folders.wuji_partners import wuji_partners
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
@@ -52,7 +52,7 @@ def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
     Return the name and member zones in landing order, or None for an independent squash."""
     record = zone_set(ports, team, zone)
     if record is None:
-        record = retired_zone_set(ports, team, zone)
+        record = folders_retired_zone_set.retired_zone_set(ports, team, zone)
         if record is None:
             return None
     elif not _bound(ports, team, zone, record["members"]):
