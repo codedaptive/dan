@@ -67,7 +67,7 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
         tmp_path, monkeypatch, "lone_shared", Path(__file__).resolve().parents[3] / "bin")
     git(app, "rm", "app/file")
     if case in ("unresolved-in-repo", "unresolved-repo-path", "unresolved-repo-basename"):
-        (app / "app/pkg").mkdir()
+        (app / "app/pkg").mkdir(parents=True)
         (app / "app/pkg/mod.py").write_text("value = 1\n")
         git(app, "add", "app/pkg/mod.py")
     git(app, "commit", "--amend", "--no-edit")
