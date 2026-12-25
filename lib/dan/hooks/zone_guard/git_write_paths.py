@@ -1,12 +1,11 @@
 import os
 from collections.abc import Iterator
 
-from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.orc_git_paths import orc_git_paths
 from dan.hooks.zone_guard.path_args import path_args
-from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.staff_write_paths import staff_write_paths
+from dan.hooks.zone_guard.tilde_readings import tilde_readings
 
 
 def _words(sub, rest):
@@ -25,6 +24,6 @@ def git_write_paths(ctx, sub: str, rest: list[str], gcwd: str | None, *, worksho
             for path in staff_write_paths(ctx, word, gcwd, git=True, destructive=destructive):
                 yield word, path, destructive
         elif word not in (".", ":/", "-A") and not word.startswith((":", "$")):
-            if gcwd is not None or os.path.isabs(word):
-                for reading in [word, glued_tilde(word)] if quoted_tilde(ctx, word) else [word]:
+            for reading in tilde_readings(ctx, word):
+                if gcwd is not None or os.path.isabs(ctx.expand(reading)):
                     yield word, resolve(ctx, reading, gcwd), destructive
