@@ -40,7 +40,6 @@ from . import (
     runtime_run,
     runtime_screen,
     runtime_screen_hold,
-    runtime_show_in_herdr,
     runtime_start,
     runtime_starve,
     runtime_stop,
@@ -106,7 +105,6 @@ class Runtime:
     docs_review = runtime_docs_review.docs_review
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
-    show_in_herdr = runtime_show_in_herdr.show_in_herdr
     manifest_mtime = runtime_manifest_mtime.manifest_mtime
     reload = runtime_reload.reload
     loop_alive = runtime_loop_alive.loop_alive

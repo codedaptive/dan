@@ -11,7 +11,6 @@ class FakeHerdr(FakePanes):
         super().__init__(scheduler.clock)
         # This replay advances only when a test supplies another observation or action stamp.
         self.last_action = None
-        self.metadata = []
         self.notified = self.notifications
         self.completions = {}
         self.status = dict(agents)          # agent name -> status
@@ -74,11 +73,6 @@ class FakeHerdr(FakePanes):
         if self.refuse:
             raise HerdrError(self.refuse)
         self.prompts.append((target, text))
-
-    def pane_metadata(self, *a, **k):
-        # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.
-        self.metadata.append((a, k))
-        return {}
 
     def agent_rename(self, *a):
         return {}

@@ -1,6 +1,7 @@
 """own_paste_enter: send the loop's own unsent paste with Enter, so it holds no mail and no stop."""
 from dan.model.errors import HerdrError
 from dan.model.team import Session
+from dan.screen.own_paste import own_paste
 
 from .identity_refused import identity_refused
 from .typing_refused import typing_refused
@@ -16,7 +17,7 @@ def own_paste_enter(self, s: Session, rec: dict, d: str, enter: str | None) -> b
     else's text, enter is None or the identity check refuses; False, logged, when herdr fails the Enter. Called by
     screen_hold only while no agent view is shown (an Enter there would reach that agent) and the keyboard is not
     in the tasks list."""
-    if not self.ports.own_paste(d, rec.get("sent_text")):
+    if not own_paste(d, rec.get("sent_text")):
         rec.pop("sent_text", None)
         return False
     if enter is None:

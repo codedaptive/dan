@@ -258,18 +258,15 @@ class LoopTests(unittest.TestCase):
 
     def test_hold_clears_when_the_session_exits(self):
         """A session not running holds nothing: its view and draft records clear on every tick (a state file that
-        already says absent too), and herdr's sidebar shows no hold for it."""
+        already says absent too)."""
         t = loop.clock.now()
-        self.herdr.status["a"] = "absent"                      # its pane is still there: the sidebar is updated
+        self.herdr.status["a"] = "absent"
         self.team.state = {"a": {"status": "absent", "view": "request-lead", "view_since": t - 60,
                                  "view_alerted": True, "draft_since": t - 60, "draft_alerted": True}}
         self.rt.tick()
         rec = self.team.state["a"]
         for f in ("view", "view_since", "view_alerted", "draft_since", "draft_alerted"):
             self.assertFalse(rec.get(f), f)
-        sent = [k for a, k in (self.herdr.metadata or []) if a and a[0] == "p-a"]
-        self.assertTrue(sent)
-        self.assertEqual(sent[-1]["tokens"]["hold"], "")
 
     def test_held_mail_waits_for_a_change(self):
         """Held mail is not prompted again tick after tick: it goes back to the queue when the session's

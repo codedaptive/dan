@@ -210,9 +210,7 @@ def tick(self):
             self.log(f"refresh_at_point: {type(e).__name__}: {e}")
     # Take one queue snapshot after the hook check so its first command can go this tick.
     pending = {}
-    waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
     for m in self.store.pending(held=True):
-        waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
         if m["state"] != "queued":
             continue            # held: it waits for a change in its session (released above), not for a tick
         rec = st.get(m["target"], {})
@@ -287,6 +285,5 @@ def tick(self):
     self.backup(st, now)
     self.docs(status, st, now)
     self.docs_review(status, st, now)
-    self.show_in_herdr(obs, waiting_n, st)
     self.team.save_state(st, base)
     return acts, status

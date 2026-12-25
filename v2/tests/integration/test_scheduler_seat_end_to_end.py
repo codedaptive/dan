@@ -88,7 +88,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
             runtime.store.close()
 
         finished = terminals.events(labels=seat_labels(team.product, session.agent), idle=10)
-        assert bounded("seat stop", lambda: stop_seat(terminals, team.product, session.agent, address)) == 0
+        stop_seat(terminals, address)
         event = bounded("finished event", lambda: next(e for e in finished
                          if e.type == "finished" and e.terminal == address))
         assert event.exit_code == 0

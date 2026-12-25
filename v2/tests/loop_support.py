@@ -251,10 +251,9 @@ class PermissionPromptPane:
 
 def loop_screen():
     from dan.screen import reader as screen
-    from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
-    return SimpleNamespace(screen=screen, own_paste=own_paste, question=QUESTION)
+    return SimpleNamespace(screen=screen, question=QUESTION)
 
 
 def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None):
