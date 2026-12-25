@@ -133,7 +133,7 @@ def unscoped_case(tmp_path, worktree_history):
         '\n[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
         '[workspace.dependencies]\nserde = "1.0.2"\n[profile.release]\nlto = true\n',
         '\n[dependencies]\nserde.workspace = true\n', ''),
-        ({"za"}, "unplaced-table:profile.release"),
+        ({"za"}, "unowned-folder; unplaced-table:profile.release"),
         []),
     ("Cargo.toml", "tip", "tip", (
         '\n[workspace.dependencies]\nanyhow = "1.0.80"\n',
@@ -167,24 +167,26 @@ def test_reach_answer(path, base, current, workspace, expected, expected_faults,
     pytest.param("no-base", (None, "no-base"), id="no-base"),
     pytest.param("root-package", (["crates/a"], "unowned-folder"), id="root-package-placed-sibling"),
     pytest.param("root-lock", (["crates/a"], "unowned-folder"), id="root-lock-placed-sibling"),
+    pytest.param("nested-root-package", (["rust", "rust/crates/a"], None), id="nested-root-package"),
 ])
 def test_crate_folders(case, expected, tmp_path, worktree_history):
     repo = str(tmp_path)
     files, git = worktree_history.files, worktree_history.git
     git.init(repo)
-    if case in ("root-package", "root-lock"):
-        files.ensure_folder(tmp_path / "crates" / "a")
-        files.write(tmp_path / "crates" / "a" / "Cargo.toml",
+    if case in ("root-package", "root-lock", "nested-root-package"):
+        workspace = tmp_path / "rust" if case == "nested-root-package" else tmp_path
+        files.ensure_folder(workspace / "crates" / "a")
+        files.write(workspace / "crates" / "a" / "Cargo.toml",
                     '[package]\nname = "a"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n')
         root = ('[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
                 '[workspace]\nmembers = ["crates/a"]\n[workspace.dependencies]\nserde = "{}"\n')
-        files.write(tmp_path / "Cargo.toml", root.format("1.0.2"))
+        files.write(workspace / "Cargo.toml", root.format("1.0.2"))
         if case == "root-package":
             path = "Cargo.toml"
             base = worktree_history.commit(repo, path, root.format("1.0.1"))
             worktree_history.commit(repo, path, root.format("1.0.2"))
         else:
-            path = "Cargo.lock"
+            path = "rust/Cargo.lock" if case == "nested-root-package" else "Cargo.lock"
             lock = ('[[package]]\nname = "root"\nversion = "{}"\n'
                     '[[package]]\nname = "a"\nversion = "{}"\n')
             base = worktree_history.commit(repo, path, lock.format("1.0.0", "1.0.0"))
