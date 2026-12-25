@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
+from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 from dan.model.wuji import PUBLISH_EVIDENCE, lock_held, supported_version
 from dan.model.wuji_held_flags import held_flags
 from dan.paths.old_stored_names import OLD_STORED
@@ -25,19 +26,17 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False
+        history=False, lock_wait_s: float = LOCK_WAIT_BOUND
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
         self.history = history
+        self.lock_wait_s = lock_wait_s
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True, timeout: float | None = None):
-        argv = [self.binary, *args, "--json"]
-        if actor is not None:
-            argv.extend(("--actor", actor))
-        if key is not None:
-            argv.extend(("--key", key))
+        start = self.clock.monotonic()
+        argv = self._argv(args, actor, key)
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
         announced = False
@@ -49,12 +48,24 @@ class Wuji:
                 answer.setdefault("verb", args[0])
                 answer.setdefault("outcome", "failed")
             held = lock_held(answer)
-            if not wait or not held:
-                raise WujiRefused(answer, verb=args[0] if self.history else "")
-            if not announced:
-                print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-                announced = True
-            self.clock.sleep(5)
+            if wait and held:
+                remaining = self.lock_wait_s - (self.clock.monotonic() - start)
+                if remaining > 0:
+                    if not announced:
+                        print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
+                        announced = True
+                    self.clock.sleep(min(5, remaining))
+                    continue
+                answer["lines"].append(f"gave up after the {self.lock_wait_s:g} s lock wait bound")
+            raise WujiRefused(answer, verb=args[0] if self.history else "")
+
+    def _argv(self, args, actor, key):
+        argv = [self.binary, *args, "--json"]
+        if actor is not None:
+            argv.extend(("--actor", actor))
+        if key is not None:
+            argv.extend(("--key", key))
+        return argv
 
     def _invoke(self, verb, argv, cwd, env, timeout):
         try:
