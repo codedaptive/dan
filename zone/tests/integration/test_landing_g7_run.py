@@ -2,6 +2,7 @@
 
 import json
 import shlex
+import subprocess
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -132,6 +133,63 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         assert stop.value.code == 3
         assert "g7-run: the waiting landing changed" in capsys.readouterr().err
         assert "g7" not in row and not runs
+
+
+@pytest.mark.parametrize(
+    "selector,content,exit_code,failed_count",
+    [
+        pytest.param(None, "def test_app(): pass\n", 3, 1, id="no-step-zit-file"),
+        pytest.param(None, None, 0, 0, id="no-step-no-file"),
+        pytest.param("rit_", "def test_app(): pass\n", 0, 0, id="rit-selector-only-zits"),
+        pytest.param("rit_", "def rit_case(): pass\n", 3, 1, id="rit-selector-rit-file"),
+    ],
+)
+def test_g7_run_reached_zone_without_step(case, capsys, tmp_path, selector, content, exit_code, failed_count):
+    ports, team = case
+    ports.pid = g7_marker(ports, "live")["g7_pid"]
+    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json",
+                           "test_globs": ["**/test_*.py"], "contracts": {"README.md": ["app"]}})
+    if selector is not None:
+        team.m["land"]["rit_selector"] = selector
+    team.zones = {"app": ["app"]}
+    team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
+    test_file = "app/tests/integration/test_app.py"
+    tree = [test_file] if content is not None else []
+    if content is not None:
+        path = team.root / INTEGRATION_FOLDER / test_file
+        ports.files.ensure_folder(path.parent)
+        ports.files.write_text(path, content)
+    ports.tree_files = lambda team, folder: tree
+    ports.rit_roots = partial(rit_roots, files=ports.files)
+    reached = []
+
+    def no_steps(team, folder, zones, paths, **kwargs):
+        reached.extend(zones)
+        return []
+
+    def shell(invocation):
+        result = subprocess.run(invocation.argv, cwd=tmp_path, env=invocation.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        return 0, Result(result.returncode, result.stdout)
+
+    ports.zone_steps = no_steps
+    ports.proc.programs["/bin/sh"] = shell
+    path = team.dir / LANDING_FILE
+    changed = ["README.md"]
+    team.save_record(path, {"time": "t", "base": "origin", "position": "tip",
+                            "changed": changed, "batch": [{"changed": changed}]})
+
+    with pytest.raises(SystemExit) as stop:
+        g7.cmd_g7_run(ports, team, None)
+
+    output = capsys.readouterr().out
+    failed = json.loads(ports.files.read_text(path)).get("g7_failed", [])
+    assert "app" in reached
+    assert stop.value.code == exit_code
+    assert len(failed) == failed_count
+    if failed_count:
+        assert test_file in output
+        assert "app" in failed[0]
 
 
 def test_g7_test_commands_selects_root_for_loose_owned_tests(case):
