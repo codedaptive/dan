@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 from dan.adapters.hc.hc_socket_path import hc_socket_path
 from dan.adapters.terminals import SocketTerminals
+from dan.contracts.program.hc_session_guard import hc_session_guard
 from dan.contracts.program.start_hc_core import start_hc_core
 from dan.fakes.terminals import FakeTerminals
 from dan.model.terminal_core import TerminalCore
@@ -36,7 +37,7 @@ def hc_live():
         start_hc_core(binary, env, path)
         yield path, binary, env
     finally:
-        assert env["HC_SESSION"].startswith("dan-")
+        hc_session_guard(env)
         assert Path(env["XDG_RUNTIME_DIR"]).is_relative_to(root)
         subprocess.run([binary, "server", "stop"], env=env, check=True, capture_output=True, timeout=30)
         shutil.rmtree(root)
