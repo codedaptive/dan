@@ -30,6 +30,8 @@
 - A bounced request waits until the tree changes — tests/runtime/test_v55_maintenance.py::test_landing_holds_until_new_activity
 - Bundle updates leave local files that are absent from the catalog alone — tests/runtime/test_v55_setup.py::test_bundle_replaces_only_recorded_names
 - A matching v2 seat supplies the launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
+- An external seat of a v2 team gets v1's launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
+- Each launch names its own team in CODETEAM_TEAM: the manifest's product, else its file stem — tests/runtime/test_v55_launch.py::test_launch_exports_name_the_team
 - A session expands manifest paths under its own home — tests/runtime/test_v55_launch.py::test_manifest_paths_use_the_session_home
 - Delivery skips the sender and addresses each recipient once — tests/runtime/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
 - An exit confirmation already in progress is left to the loop — tests/runtime/test_v55_companions.py::test_type_all_exit_dialog

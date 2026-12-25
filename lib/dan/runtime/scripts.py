@@ -47,6 +47,7 @@ class Scripts(Resources):
             self.session_path_head(t),
             land_v55(t),
             raw_env=getattr(t, "env", None) or {},
+            product=t.m.get("product"),
         )
         lanes = self.load_json(t.team_file, {}).get("lanes", {})
         if name in lanes:
@@ -203,8 +204,9 @@ class Scripts(Resources):
         return {"team": t.product, "seats": out}
 
     def _env(self, t, v2team, name, display, agent, mode, model) -> dict:
-        """The seat's env: the loop's seat_env when v2team (the loop's Team, or None) runs the seat, else v1's."""
-        session = v2team.session(name) if v2team else None
+        """The seat's env: the loop's seat_env when v2team (the loop's Team, or None) manages the seat, else v1's,
+        so an external seat takes v1's env."""
+        session = v2team.managed(name) if v2team else None
         if session and session.key == name:
             return v2team.seat_env(session)
         return {

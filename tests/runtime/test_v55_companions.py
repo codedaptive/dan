@@ -126,8 +126,8 @@ def test_type_all_exit_dialog(runtime_session, case):
         rt.herdr.agent_send_keys.assert_not_called()
 
 
-@pytest.mark.parametrize("found", [True, False])
-def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, found):
+@pytest.mark.parametrize("case", ["managed", "external", "none"])
+def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, case):
     ports = runtime_session.ports
     ports.home, ports.log = tmp_path, tmp_path / "continue.log"
     shared_files.ensure_folder(tmp_path / "teams")
@@ -135,11 +135,18 @@ def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, sh
         shared_files.write_text(tmp_path / f"teams/{name}.toml", f'product="{name}"')
     record = {"identity": {"pid": 123}}
     seat = SimpleNamespace(key="cli")
-    team = SimpleNamespace(session=lambda name: seat if found else None, load_state=lambda: {"cli": record}, ports=ports)
+    team = SimpleNamespace(session=lambda name: None if case == "none" else seat,
+                           managed=lambda name: seat if case == "managed" else None,
+                           load_state=Mock(return_value={"cli": record}), ports=ports)
     ports.open_team = Mock(return_value=team)
     ports.identity_refused = Mock(return_value=None)
-    assert owner_refused(ports, None, "b", "cli") == (None if found else "unknown owner: ?")
+    assert owner_refused(ports, None, "b", "cli") == (None if case == "managed" else "unknown owner: ?")
     ports.open_team.assert_called_once_with(str(tmp_path / "teams/b.toml"))
-    assert ports.identity_refused.called is found
-    if found:
+    if case == "managed":
+        team.load_state.assert_called_once_with()
+        ports.identity_refused.assert_called_once()
+        assert ports.identity_refused.call_args.args[1:] == (seat, record, "continue")
         assert ports.identity_refused.call_args.args[2] is not record
+    else:
+        team.load_state.assert_not_called()
+        ports.identity_refused.assert_not_called()
