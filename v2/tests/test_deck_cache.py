@@ -250,10 +250,10 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertTrue(self.subagent(self.refresh(NOW + 6, ps_text="  PID ELAPSED ARGS\n"))["flags"]["stalled"])
 
     def test_a_lane_added_to_team_json_gets_a_row_on_the_next_refresh(self):
-        before = self.refresh(NOW, lanes=("a", "b"))
+        before = self.refresh(NOW)
         self.assertNotIn("b", [s["key"] for s in before["teams"][0]["sessions"]])
         self.write_lanes(["a", "b"], at=NOW + 2)
-        row = self.row(self.refresh(NOW + 2, lanes=("a", "b")), key="b")
+        row = self.row(self.refresh(NOW + 2), key="b")
         self.assertEqual(row["herdr"]["status"], "working")
         self.assertEqual(row["role"], "lane")
 

@@ -19,7 +19,7 @@ def _read_terminals(job, errors):
         errors.append("terminals: HC_SESSION is not set")
         return None
     try:
-        return {t.address: t for t in job.result(timeout=TERMINALS_WAIT_S)}
+        return {t.address: t for t in job.result(timeout=TERMINALS_WAIT_S) if t.state == "live"}
     except TimeoutError:
         errors.append(f"terminals: no answer in {TERMINALS_WAIT_S} s")
     except Exception as e:

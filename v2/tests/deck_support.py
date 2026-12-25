@@ -547,7 +547,7 @@ class CacheRefreshCase(unittest.TestCase):
         self.team_json.write_text(json.dumps({"product": "tessa", "lanes": {k: {"path": "."} for k in keys}}))
         self.touch(self.team_json, at)
 
-    def refresh(self, at, ps_text="", lanes=("a",)):
+    def refresh(self, at, ps_text=""):
         """One collect() over the shared cache at time `at`."""
         return self.c.collect(self.inputs, teams_dir=self.teams, now=at, ps_text=ps_text, queue_dir=self.queue,
                               metrics_dir=self.metrics,

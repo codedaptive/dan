@@ -295,7 +295,7 @@ def test_collect_blocked_sources(tmp_path, request, row):
         assert snap["volume"]["free_gb"] is None
         assert "volume: no answer in 0 s" in snap["errors"]
     elif row == "terminals":
-        assert any("terminal" in error.lower() and "no answer" in error.lower() for error in snap["errors"])
+        assert [e for e in snap["errors"] if e.startswith("terminals")] == ["terminals: no answer in 0 s"]
     else:
         assert (calls.count("volume"), calls.count("terminals")) == (1, 1)
 

@@ -124,6 +124,7 @@ class SessionRowTurnsTests(unittest.TestCase):
     ("error", "error", None, 0),
     ("unreported", "unknown", None, 0),
     ("finished", "absent", None, 0),
+    ("finished-listed", "absent", None, 0),
     ("removed", "absent", None, 0),
     ("missing-address", "absent", None, 0),
     ("other-address-same-labels", "absent", None, 0),
@@ -132,7 +133,7 @@ class SessionRowTurnsTests(unittest.TestCase):
     ("list-error", "?", None, 1),
     ("absent-no-sid", None, None, 0),
     ("absent-old", None, None, 0),
-], ids=["idle", "working", "done", "blocked", "error", "unreported", "finished", "removed", "missing-address",
+], ids=["idle", "working", "done", "blocked", "error", "unreported", "finished", "finished-listed", "removed", "missing-address",
         "other-address-same-labels", "ended-live", "unavailable", "list-error", "absent-no-sid", "absent-old"])
 def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected, since, errors):
     from dan.deck.collect.snapshot import collect
@@ -144,7 +145,7 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
     record = {"sid": "sid-a", "status": "working", "state_since": NOW - 600, "address": terminal.address}
     if scenario in {"idle", "working", "done", "blocked", "error"}:
         terminals.report(terminal.address, scenario, "permission" if scenario == "blocked" else None)
-    if scenario in {"finished", "removed"}:
+    if scenario in {"finished", "finished-listed", "removed"}:
         terminals.exit(terminal.address, 0)
     if scenario == "removed":
         terminals.rm(terminal.address)
@@ -161,6 +162,8 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
     state = tmp_path / "team-tessa" / "team" / "v2" / "state.json"
     state.write_text(json.dumps({"a": record}))
     terminals.list = Mock(wraps=terminals.list, side_effect=TerminalError("unavailable") if scenario == "list-error" else None)
+    if scenario == "finished-listed":
+        terminals.list.return_value = [terminals.get(terminal.address)]
     ports = deck_inputs()
     ports = replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
                     open_terminals=lambda environ: None if scenario == "unavailable" else terminals)
