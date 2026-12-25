@@ -71,6 +71,16 @@ import pytest
     pytest.param("lane", "{{ if true; then patch -p0; fi < {e}; }} < {d}", "BKit/app/f", id="review-fi-stdin"),
     pytest.param("lane", "{{ case x in x) patch -p0;; esac < {e}; }} < {d}", "BKit/app/f", id="review-esac-stdin"),
     pytest.param("lane", "{{ if true; then while true; do patch -p0; done < {e}; fi; }} < {d}", "BKit/app/f", id="review-nested-done-stdin"),
+    pytest.param("tilde", "awk 'BEGIN {{ print 1 > \"~/x/f\" }}'", "BKit/app/~/x", id="sev1-awk-literal-tilde"),
+    pytest.param("lane", "cp {d} --t=../../BKit/app", "BKit/app", id="sev1-cp-target-t-equals"),
+    pytest.param("lane", "cp {d} --target=../../BKit/app", "BKit/app", id="sev1-cp-target-equals"),
+    pytest.param("lane", "cp {d} --target ../../BKit/app", "BKit/app", id="sev1-cp-target-separated"),
+    pytest.param("tilde", 'cp {d} --targ="~/x"', "BKit/app/~/x", id="sev1-cp-target-quoted-tilde"),
+    pytest.param("lane", 'echo "$(patch -p0)" < {d}', "cannot read the diff", id="sev1-patch-substitution-holder-stdin"),
+    pytest.param("lane", 'cat {d} | echo "$(patch -p0)" < {d}', "cannot read the diff", id="sev1-patch-substitution-pipe-holder-stdin"),
+    pytest.param("lane", 'echo "$(patch -p0 < {d})"', None, id="sev1-patch-substitution-own-stdin"),
+    pytest.param("lane", 'cd "~/x" && touch f', "the folder `~/x`", id="sev1-cd-double-quoted-tilde"),
+    pytest.param("lane", "cd '~/x' && touch f", "the folder `~/x`", id="sev1-cd-single-quoted-tilde"),
 ])
 def test_patch_security(guard, run_hook, seat, command, refused):
     a, b = guard.a, guard.b
