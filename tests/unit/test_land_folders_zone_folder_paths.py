@@ -136,6 +136,18 @@ PYTHON_FILES = {name: "" for name in (
 
 
 @pytest.mark.parametrize("files,owns,own,expected", [
+    pytest.param({"[slug]/file": "", "s/file": "", "l/file": "", "u/file": "", "g/file": ""},
+                 ["other"], ["[slug]"], ["[slug]"], id="literal-bracket-request"),
+    pytest.param({"[slug]/file": "", "s/file": "", "l/file": "", "u/file": "", "g/file": ""},
+                 ["[slug]"], None, ["[slug]"], id="literal-bracket-owns"),
+    pytest.param({"a*b/file": "", "ab/file": "", "axb/file": ""},
+                 ["other"], ["a*b"], ["a*b"], id="literal-star-request"),
+    pytest.param({"a*b/file": "", "ab/file": "", "axb/file": ""},
+                 ["a*b"], None, ["a*b"], id="literal-star-owns"),
+    pytest.param({"req/file": ""}, ["other"], [":req"], [":req"], id="new-colon-request"),
+    pytest.param({"s/file": ""}, ["other"], ["[slug]"], ["[slug]"], id="new-bracket-request"),
+    pytest.param({"app/test_a.py": "", "app/other.py": ""}, ["app/test_*"], None,
+                 ["app/test_a.py"], id="wildcard-owns"),
     pytest.param(RUST_FILES, ["crates/a/docs", "crates/a/tests"], ["crates/a/docs/x.md"],
                  ["crates/a/docs/x.md", "crates/a/tests", "crates/a/src", "crates/a/Cargo.toml", "Cargo.toml",
                   "Cargo.lock"], id="rust-docs-cut"),
