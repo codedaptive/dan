@@ -96,6 +96,23 @@ def _check_config_write(setup, command, refused):
         )
     ],
     *[
+        pytest.param(seat, f'codeteam say t.toml loop loop NOTE Orc "{text}"', False,
+                     id=f"{seat}-say-punct-{name}")
+        for seat in ("zoned", "kong", "orc")
+        for name, text in (
+            ("open-paren", "a ( b c"),
+            ("close-paren", "a ) b c"),
+            ("semicolon", "a ; b c"),
+            ("question", "a ? b c"),
+            ("open-bracket", "a [ b c"),
+            ("close-bracket", "a ] b c"),
+            ("star", "a * b c"),
+            ("ampersand", "a & b c"),
+            ("pipe", "a | b c"),
+            ("newline", "a\nb c"),
+        )
+    ],
+    *[
         pytest.param(seat, command, True, id=f"{seat}-say-exec-{form}")
         for seat in ("zoned", "kong", "orc")
         for form, command in (
@@ -221,8 +238,8 @@ def _check_config_write(setup, command, refused):
     pytest.param("zoned", "parallel '{} -D' ::: 'git branch zone/x'", "command word `$RUNNER_INPUT`",
                  id="zoned-refeed-placeholder-program-refused"),
     pytest.param("zoned", "git $SUB branch", "git `$SUB`", id="zoned-rewritten-subcommand-refused"),
-    pytest.param("zoned", 'codeteam say t.toml loop loop REQUEST Orc "is it done?"', "git `$RUNNER_INPUT`",
-                 id="zoned-say-question-refused-until-bob-rules"),
+    pytest.param("zoned", 'codeteam say t.toml loop loop REQUEST Orc "is it done?"', False,
+                 id="zoned-say-question-data"),
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", True, id=f"{seat}-fed-{n}")
         for seat in ("orc", "kong", "designer", "docs", "packages-lane")
