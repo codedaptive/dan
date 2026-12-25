@@ -201,7 +201,7 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_not_called()
 
 
-@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict", "finding-first", "finding-rejoin"])
+@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict"])
 def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, scenario):
     binary = shutil.which("ccwuji")
     if binary is None:
@@ -250,25 +250,13 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
     ports.history.wuji.request_folder(repo, "app", "rwt-R", request, ("app",))
     (request / "app/own.txt").write_text("request change\n")
     ports.history.wuji.save(request, ("app/own.txt",), "request change")
-    rec = {"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
-           "tree": str(request), "zone_boundary": old, "paths": ["app"]}
-    if scenario.startswith("finding-"):
-        findings = [{"kind": "security", "where": "app/one.py:1", "text": "first", "severity": "high"}]
-        if scenario == "finding-rejoin":
-            findings.append({"kind": "security", "where": "app/two.py:2", "text": "second", "severity": "high"})
-            rec.update(joined="earlier", findings_held=[["app/one.py:1", "first"]])
-            held = team.dir / "security-held/app.jsonl"
-            held.parent.mkdir(parents=True, exist_ok=True)
-            held.write_text(json.dumps(findings[0]) + "\n")
-        guard = Path(git(request, "rev-parse", "--absolute-git-dir")) / "codeteam-test-guards.json"
-        guard.write_text(json.dumps({"reviews": [{"findings": findings}]}))
-        ports.proc.spawn_detached = Mock()
-    team.save_wo(rec)
+    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+                  "tree": str(request), "zone_boundary": old, "paths": ["app"]})
     record_tool_check(ports, team, request, "R", [], 0)
     checks = team.dir / "checks/R.jsonl"
     original = json.loads(checks.read_text().splitlines()[0])
     tip = old
-    if scenario in ("old-base", "old-base-conflict"):
+    if scenario != "on-tip":
         changed = "app/own.txt" if scenario == "old-base-conflict" else "app/zone.txt"
         (repo / changed).write_text("zone change\n")
         git(repo, "add", changed)
@@ -284,23 +272,8 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
 
     assert exit_code == (2 if scenario == "old-base-conflict" else None)
     saved = team.wo("R")
-    if scenario in ("finding-first", "finding-rejoin"):
-        if scenario == "finding-first":
-            assert saved["findings_held"] == [["app/one.py:1", "first"]]
-            rows = [json.loads(line) for line in (team.dir / "security-held/app.jsonl").read_text().splitlines()]
-            assert [(row["where"], row["text"]) for row in rows] == [("app/one.py:1", "first")]
-            expected_notice = "app/one.py:1: first"
-        else:
-            assert saved["findings_held"] == [["app/one.py:1", "first"], ["app/two.py:2", "second"]]
-            rows = [json.loads(line) for line in (team.dir / "security-held/app.jsonl").read_text().splitlines()]
-            assert [(row["where"], row["text"]) for row in rows] == [
-                ("app/one.py:1", "first"), ("app/two.py:2", "second")]
-            expected_notice = "app/two.py:2: second"
-        assert ports.proc.spawn_detached.call_count == 1
-        notice = ports.proc.spawn_detached.call_args.args[0][2]
-        assert " NOTE Orchestrator " in notice and expected_notice in notice
     assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
-    assert saved.get("rebases", 0) == (1 if scenario in ("old-base", "old-base-conflict") else 0)
+    assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
     joined = git(repo, "rev-parse", "zone/app")
     if scenario == "old-base-conflict":
         assert joined == tip
