@@ -1,4 +1,5 @@
 """Interpret [v2] without creating a team folder or starting a session."""
+from dan.manifest.save_push_state import save_push_state
 from dan.model.errors import ManifestError
 from dan.model.old_stored_names import OLD_STORED
 from dan.model.team import RuntimeSettings
@@ -15,7 +16,8 @@ def default_warm_s(cache_ttl):
     return 3300 if str(cache_ttl) == "1h" else 240
 
 
-def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None = None) -> RuntimeSettings:
+def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None = None,
+                     checkpoint_url: str | None = None) -> RuntimeSettings:
     """The runtime attributes of a team. Gather and warm times are seconds, idle exit is in minutes."""
     if not isinstance(cfg, dict):
         raise ManifestError(f"[v2] must be a table, not {cfg!r}")
@@ -34,7 +36,7 @@ def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None
         mirror_min=float(cfg.get("mirror_min", 60)),
         mail_in_first_prompt=bool(cfg.get("mail_in_first_prompt", True)),
         retry_watchdog=bool(cfg.get("retry_watchdog", True)),
-        save_push=_flag(cfg, "save_push") and checkpoint_remote is not None,
+        save_push=save_push_state(_flag(cfg, "save_push"), checkpoint_remote, checkpoint_url)[0],
     )
 
 
