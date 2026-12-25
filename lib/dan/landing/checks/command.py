@@ -163,6 +163,11 @@ def _check(
     lacks = missing_root_files(ports, team, top)
     if lacks:
         ports.output(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
+    base = unread = None
+    try:
+        base = tool_check_base(ports, team, top)
+    except RuntimeError as e:
+        unread = e
     with ExitStack() as stack:
         try:
             at = stack.enter_context(check_folder(ports, team, top, commit))
@@ -174,7 +179,8 @@ def _check(
             raise CouldNotRun("git-lfs not on PATH")
         mode = "compare"
         try:
-            base = tool_check_base(ports, team, top)
+            if unread is not None:
+                raise unread
             if command is not None:
                 mode = "check_command"
                 r = check_command_run(ports, at, command, base)

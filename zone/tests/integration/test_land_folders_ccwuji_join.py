@@ -14,10 +14,11 @@ from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import tool_check
 from dan.landing.checks.record import record_tool_check
+from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.proof import gate, request_gate
 from dan.landing.folders import cleanup, partners
 from dan.landing.folders import join as joining
-from dan.model.errors import JjError
+from dan.model.errors import JjError, WujiRefused
 from dan.model.history import JoinResult
 from dan.model.process import Result
 from dan.program.landing import open_landing
@@ -25,6 +26,7 @@ from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 from real_requests import real_join_case
+from test_landing_sets_held import make_held_set_case
 
 
 @pytest.mark.parametrize(
@@ -225,6 +227,56 @@ def test_gate_reports_failure_message_and_findings(capsys):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, joining, 'git', 'now')
+
+
+@pytest.mark.parametrize("scenario", ["vanished-sibling"], ids=["vanished-sibling"])
+def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scenario):
+    ports, team, _, _, app, _, wo, _ = make_held_set_case(
+        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin")
+    temporary_folder = ports.files.temporary_folder
+    monkeypatch.setattr(ports.files, "temporary_folder",
+                        lambda *, parent=None, prefix=None: temporary_folder(parent=tmp_path, prefix=prefix))
+    assert tool_check_set(ports, team, "pair") == 0
+    team.m["land"]["jin"] = 2
+    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
+    base = ports.history.wuji.status(app)["base"]
+    real_ccwuji = ports.history.codeteam_ccwuji
+    real_wuji_base = ports.wuji_base
+    reading_base = []
+    refused = []
+    sleeps = []
+    monkeypatch.setattr(ports.clock, "sleep", sleeps.append)
+
+    def wuji_base(tree):
+        reading_base.append(tree)
+        try:
+            return real_wuji_base(tree)
+        finally:
+            reading_base.pop()
+
+    def ccwuji(args, *a, **kw):
+        if args == ["status"]:
+            if reading_base and not refused:
+                refused.append(1)
+                raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
+                                   "next": "repeat the same command",
+                                   "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
+            answer = real_ccwuji(args, *a, **kw)
+            return {**answer, "base": base}
+        return real_ccwuji(args, *a, **kw)
+
+    monkeypatch.setattr(ports, "wuji_base", wuji_base)
+    monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+    except SystemExit as stopped:
+        exit_code = stopped.code
+    else:
+        exit_code = 0
+    assert exit_code == 0, capsys.readouterr().err
+    assert refused == [1]
+    assert any(call[0] == "prove" and call[3] == base for call in ports.jin.calls)
+    assert sleeps == [2]
 
 
 @pytest.mark.parametrize("scenario", ["joined", "dirty", "already-gone"])

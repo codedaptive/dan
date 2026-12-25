@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from dan.landing.folders.wuji_status import wuji_status
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 
@@ -16,7 +17,7 @@ def partner_merge_base(ports: LandingPorts, top: Path, zone: str, rec: dict) -> 
     if not merges:
         return None
     try:
-        ports.history.codeteam_ccwuji(["status"], top, actor=None)
+        wuji_status(ports, top)
     except JjError as error:
         raise RuntimeError(
             f"ccwuji status in {top}: {error}; its history holds partner merge {merges[0]}, "

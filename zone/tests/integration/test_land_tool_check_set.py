@@ -61,7 +61,8 @@ def set_case(tmp_path, monkeypatch):
         "    sys.exit(0)\n"
         "if sys.argv[1:3] != ['cctao', 'check']: sys.exit(2)\n"
         f"with open({str(calls)!r}, 'a') as f:\n"
-        "    f.write(json.dumps({'cwd': str(pathlib.Path.cwd()), 'argv': sys.argv[1:]}) + '\\n')\n"
+        f"    worktrees = subprocess.check_output(['git', '-C', {str(repo)!r}, 'worktree', 'list', '--porcelain'], text=True)\n"
+        "    f.write(json.dumps({'cwd': str(pathlib.Path.cwd()), 'argv': sys.argv[1:], 'worktrees': worktrees}) + '\\n')\n"
         "findings = []\n"
         "for path in subprocess.check_output(['git', 'ls-files'], text=True).splitlines():\n"
         "    for line, text in enumerate(pathlib.Path(path).read_text().splitlines(), 1):\n"
@@ -108,11 +109,15 @@ def set_case(tmp_path, monkeypatch):
 
 def test_tool_check_set_pins_compose_once(set_case):
     case = set_case()
+    before = case.git(case.repo, "worktree", "list", "--porcelain")
     heads = {wo: case.git(tree, "rev-parse", "HEAD") for wo, tree in case.trees.items()}
     snapshots = {wo: case.git(tree, "status", "--porcelain") for wo, tree in case.trees.items()}
     assert tool_check_set(case.ports, case.team, "NAME") == 0
     calls = [json.loads(line) for line in case.calls.read_text().splitlines()]
     assert len(calls) == 1
+    assert not any(line.startswith("worktree ") and "dan-proof-" in line
+                   for line in calls[0]["worktrees"].splitlines())
+    assert case.git(case.repo, "worktree", "list", "--porcelain") == before
     assert Path(calls[0]["cwd"]) not in (*case.trees.values(), case.repo)
     assert {"a.txt", "b.txt"} <= set(calls[0]["argv"])
     rows = {wo: [json.loads(line) for line in path.read_text().splitlines()]
