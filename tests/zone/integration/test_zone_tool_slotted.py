@@ -212,9 +212,7 @@ def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, ex
                 snapshot = capfd.readouterr()
             chunk = pending.pop(0)
             forwarded.append(chunk)
-            if not pending:
-                for held in forwarded:
-                    os.write(*held)
+            os.write(*chunk)
             return bool(pending), [chunk]
 
         p.proc.pump = pump
