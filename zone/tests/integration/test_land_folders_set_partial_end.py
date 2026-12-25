@@ -60,32 +60,39 @@ def test_release_closed_requests(landing_case, tmp_path, closed):
 
 
 @pytest.mark.skipif(shutil.which("ccwuji") is None, reason="ccwuji is not on PATH")
-def test_released_request_joins_without_live_set_partners(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("end_state", ["live", "retired"])
+def test_released_request_joins_without_live_set_partners(tmp_path, monkeypatch, capsys, end_state):
     ports, team, _, _, app, web, _, _ = make_held_set_case(
-        tmp_path, monkeypatch, "set_partner_order", Path(__file__).resolve().parents[3] / "bin"
+        tmp_path, monkeypatch, "set_partner_order" if end_state == "live" else "on_full_merge",
+        Path(__file__).resolve().parents[3] / "bin"
     )
     ports.history.wuji.join(web)
     web_rec = team.wo("WEB")
     web_rec["joined"] = "2026-12-25"
     team.save_wo(web_rec)
-    core_rec = team.wo("CORE")
-    core_rec.update(partners=["web"], v55_set="pair", merge_parents=["base", "web"])
-    team.save_wo(core_rec)
     app_rec = team.wo("APP")
     app_rec.update(v55_set="pair", merge_parents=["base", "web"])
     team.save_wo(app_rec)
-    real_release = ports.history.release_folder
+    if end_state == "live":
+        core_rec = team.wo("CORE")
+        core_rec.update(partners=["web"], v55_set="pair", merge_parents=["base", "web"])
+        team.save_wo(core_rec)
+        real_release = ports.history.release_folder
 
-    def release(folder):
-        if folder == core_rec["tree"]:
-            raise JjError("release refused")
-        return real_release(folder)
+        def release(folder):
+            if folder == core_rec["tree"]:
+                raise JjError("release refused")
+            return real_release(folder)
 
-    monkeypatch.setattr(ports.history, "release_folder", release)
-    with pytest.raises(SystemExit) as error:
+        monkeypatch.setattr(ports.history, "release_folder", release)
+        with pytest.raises(SystemExit) as error:
+            cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+        assert error.value.code == 5
+        members = json.loads(ports.files.read_text(team.dir / SETS_FILE))["pair"]["members"]
+    else:
         cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
-    assert error.value.code == 5
-    members = json.loads(ports.files.read_text(team.dir / SETS_FILE))["pair"]["members"]
+        assert "pair" not in json.loads(ports.files.read_text(team.dir / SETS_FILE))
+        members = json.loads(ports.files.read_text(team.dir / "sets/pair.retired.json"))["members"]
     assert next(m for m in members if m["wo"] == "APP")["outcome"] == "released"
     assert not {"partners", "v55_set", "merge_parents"} & team.wo("APP").keys()
     team.m["land"]["check_command"] = ["sh", "-c", "printf '{\"exit\":0,\"findings\":[]}'"]
@@ -98,7 +105,13 @@ def test_released_request_joins_without_live_set_partners(tmp_path, monkeypatch,
         return real_join(*args, **kwargs)
 
     monkeypatch.setattr(ports.history, "join", join)
-    cmd_join(ports, team, SimpleNamespace(wo="APP"))
+    try:
+        cmd_join(ports, team, SimpleNamespace(wo="APP"))
+    except SystemExit as error:
+        exit_code = error.code
+    else:
+        exit_code = 0
+    assert exit_code == 0, capsys.readouterr().out
     assert joins and all(not partners for partners in joins)
     record_path = team.wo_file("APP")
     if not record_path.exists():

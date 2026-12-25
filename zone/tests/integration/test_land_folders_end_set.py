@@ -1,6 +1,7 @@
 # codechi:test zit
 """Manual set cleanup can race the last member's publication."""
 import json
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -51,7 +52,10 @@ def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, ca
         retired = json.loads(ports.files.read_text(team.dir / "sets/pair.retired.json"))
         assert [member["outcome"] for member in retired["members"]] == ["kept", "kept"]
         assert all(member.get("reason") for member in retired["members"])
-    capsys.readouterr()
+    output = capsys.readouterr().out.splitlines()
+    for i in range(2):
+        assert output.count(f"set pair: w{i} not released: /gone/{i} is not a git work tree") == 1
+        assert sum(bool(re.fullmatch(rf"set pair: w{i} queried in \d+\.\d+s", line)) for line in output) == 1
     saved = ports.files.info(path)
     cmd_set(ports, team, args)
     assert ports.files.info(path) == saved
@@ -85,6 +89,8 @@ def test_end_reports_removed_partner_merges(landing_case, tmp_path, capsys, part
     output = capsys.readouterr().out.splitlines()
     matching = [i for i, line in enumerate(output) if str(tree) in line.split() and "web" in line.split()]
     assert calls == ([str(tree)] if partners else [])
+    retired = json.loads(ports.files.read_text(team.dir / "sets/pair.retired.json"))
+    assert next(member for member in retired["members"] if member["wo"] == "A").get("outcome") == "released"
     assert len(matching) == (1 if partners else 0)
     if partners:
         assert matching[0] < output.index("set pair: A taken out of the set")
@@ -203,7 +209,11 @@ def test_end_releases_leftover_or_preserves_retry(landing_case, tmp_path, capsys
         cmd_set(ports, team, args)
     assert error.value.code == (3 if fault == "mixed" else 5)
     output = capsys.readouterr()
-    assert ("B" if fault == "mixed" else "release refused") in output.err
+    if fault == "mixed":
+        assert any(line.split()[:6] == ["set", "pair:", "B", "keep", "their", "partners:"]
+                   and "conflicts" in line.split() for line in output.err.splitlines())
+    else:
+        assert "release refused" in output.err
     assert not {"partners", "v55_set", "merge_parents"} & team.wo("A").keys()
     for wo in "BCD":
         assert team.wo(wo) == originals[wo]

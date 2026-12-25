@@ -311,19 +311,25 @@ def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_part
 
 
 @pytest.mark.parametrize(
-    "wo,word,expected",
+    "wo,word,expected,released",
     [
-        pytest.param("APP", "web", ["web/WEB"], id="named"),
-        pytest.param("APP", "web/WEB0", ["web/WEB0"], id="older_qualified_request"),
+        pytest.param("APP", "web", ["web/WEB"], False, id="named"),
+        pytest.param("APP", "web/WEB0", ["web/WEB0"], False, id="older_qualified_request"),
+        pytest.param("APP", None, [], True, id="released-partner"),
     ],
 )
-def test_cut_partners_hold_only_named_orders(named_set_case, wo, word, expected):
+def test_cut_partners_hold_only_named_orders(named_set_case, wo, word, expected, released):
     ports, team, _ = named_set_case
+    if released:
+        team.save_record(team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
+            {"zone": "app", "wo": "APP", "outcome": "kept", "reason": "conflict"},
+            {"zone": "web", "wo": "WEB", "outcome": "released"},
+        ]}})
     for request in ("WEB0", "WEB"):
         tree = team.root / f"web-request-{request}"
         ports.files.ensure_folder(tree)
         team.save_wo({"zone": "web", "wo": request, "tree": str(tree)})
-    assert sets.cut_partners(ports, team, "app", wo, [word]) == expected
+    assert sets.cut_partners(ports, team, "app", wo, [word] if word else []) == expected
 
 
 @pytest.mark.parametrize("wo", ["APP", "OTHER"], ids=["named", "other_request"])
@@ -372,6 +378,10 @@ TWO_WEB_ORDERS = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB2"}, {
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="named"),
         pytest.param("OTHER", None, [], None, ([], ["app"], None), id="other_request"),
+        pytest.param("APP", None, [], [
+            {"zone": "app", "wo": "APP", "outcome": "kept", "reason": "conflict"},
+            {"zone": "web", "wo": "WEB", "outcome": "released"},
+        ], [], id="released-partner"),
         pytest.param("APP", ["web"], [], None, (["web/WEB"], ["app", "web"], (
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="bare_zone_word"),
@@ -402,7 +412,11 @@ def test_join_view_holds_only_named_orders(named_set_case, wo, recorded, publish
     if recorded is not None:
         rec["partners"] = recorded
     team.save_wo(rec)
-    assert join_view(ports, team, rec) == expected
+    view = join_view(ports, team, rec)
+    if members and any(member.get("outcome") == "released" for member in members):
+        assert view[0] == expected
+    else:
+        assert view == expected
 
 
 @pytest.mark.parametrize(
