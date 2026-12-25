@@ -23,7 +23,7 @@ COMMANDS = {
             "queue", "findings", "findings --json", "findings-count",
             "findings-count --json", "first-time --json", "layers --ref empty", "wo-hold", "docs-next",
             "drain-check --json", "show @", "would-merge @", "folder-widen absent --tree . --check",
-            "service status --help", "migrate plan",
+            "service status --help",
         )),
     ],
     "bin/codeteam": [
