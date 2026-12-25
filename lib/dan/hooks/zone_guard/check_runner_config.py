@@ -8,7 +8,6 @@ from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
-from dan.hooks.zone_guard.refuse_config_write import CONFIG_WRITE_REFUSAL
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
@@ -26,7 +25,8 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
         deny(STDIN_SHELL_REFUSAL)
     rewritten = rewritten_program(words[0], words[1:]) or (named and shell_rewrites(words[0]))
     if not rewritten and not named and shell_rewrites(words[0]):
-        deny(CONFIG_WRITE_REFUSAL)
+        deny(f"git config write outside the clone: the command word `{words[0]}` is rewritten by the shell, so the "
+             f"guard cannot tell whether it changes git config outside the clone (ruling R-1); name the program")
     git = os.path.basename(words[0]) == "git"
     if rewritten or git:
         i = git_options(["git", *words[1:]])[1] - 1

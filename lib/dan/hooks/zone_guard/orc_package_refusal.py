@@ -103,14 +103,16 @@ def _refusal(ctx, real: str, m: dict, codeteam_home: str | Path) -> str | None:
         return None
     pkg, top = found
     if top is None:
-        return f"`{os.path.relpath(pkg, team)}` has no lane; its code would fall to the orc zone (R-41)"
+        return (f"`{os.path.relpath(pkg, team)}` has no lane; its code would fall to the orc zone (R-41); "
+                "ask creator to give it a lane in the manifest")
     pkg_rel = os.path.relpath(pkg, top)
     rel = os.path.relpath(real, top) if _under(ctx, real, top) else pkg_rel
     walls = ctx.load_walls(lane="orc", zone=".", owns=(), team_json=team_root / "team" / "team.json",
                                   codeteam_home=codeteam_home)
     lane = _owner(walls, (rel, pkg_rel))
     if lane is None:
-        return f"`{pkg_rel}` has no lane; its code would fall to the orc zone (R-41)"
+        return (f"`{pkg_rel}` has no lane; its code would fall to the orc zone (R-41); "
+                "ask creator to give it a lane in the manifest")
     return (f"`{pkg_rel}` is a code package folder, lane {lane}'s (R-41): the orc zone holds only "
             f"root files, docs, manifests and scripts; send the change to lane {lane}")
 

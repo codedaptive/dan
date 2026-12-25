@@ -47,7 +47,7 @@ def unreadable_staff_line(ctx, cmd: str, cwd: str | None) -> str | None:
     docs = docs_seat(ctx)
     if _names_request_docs(ctx, line, cwd, docs):
         return ("the guard could not read this command line and it names a protected request file; "
-                "send the change to the designer (the docs seat writes SPEC files only)")
+                "put the wording in your hand-back; the docs seat writes it after the code lands")
     if not docs and _names_workshop_entry(ctx, line):
         return "the guard could not read this command line and it names a workshop file; send the change to the designer"
     return None
