@@ -14,7 +14,6 @@ from dan.program.local_git import LocalGit
 from dan.zone.ports import ZoneContext, zone_environment
 
 ROOT = Path(__file__).resolve().parents[3]
-_PATHSPEC_ENV = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
 
 
 class LocalZone(LocalGit, ZoneContext):
@@ -25,10 +24,8 @@ class LocalZone(LocalGit, ZoneContext):
 
     @cached_property
     def git(self):
-        """Git with no inherited pathspec mode, so a caller's pathspec magic is always read."""
         from dan.adapters.git import GitAdapter
-        env = {name: value for name, value in self.env.items() if name not in _PATHSPEC_ENV}
-        return GitAdapter(self.proc, self.files, env=env)
+        return GitAdapter(self.proc, self.files, env=self.env)
 
     @cached_property
     def wuji_git(self):
