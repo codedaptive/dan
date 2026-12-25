@@ -3,6 +3,7 @@ import tomllib
 from collections.abc import Callable
 
 from dan.integration.crate_folders import crate_folders
+from dan.integration.unowned_cause import unowned_cause
 
 
 def _missing_side(tree, path: str, base: str, cause: str,
@@ -33,7 +34,7 @@ def reach_answer(tree, path: str, base: str | None, docs: tuple[str, ...],
     if changed is None:
         return None, reason
     owned = [owners(folder) for folder in changed]
-    cause = reason if all(owned) else reason or "unowned-folder"
+    cause = reason if all(owned) else unowned_cause(reason)
     zones = set().union(*owned)
     if cause and not zones:
         return None, cause

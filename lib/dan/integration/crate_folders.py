@@ -3,6 +3,7 @@ import tomllib
 from functools import partial
 from pathlib import Path
 
+from dan.integration.unowned_cause import unowned_cause
 from dan.testsel.cargo import lock_changed_folders
 from dan.testsel.cargo_manifest import manifest_changes
 from dan.zone.storage import is_file
@@ -81,5 +82,5 @@ def crate_folders(tree, path: str, base: str | None, *, ports) -> tuple[list[str
     placed = [posixpath.normpath(posixpath.join(where, folder)) for folder in changed]
     if "." in placed:
         placed.remove(".")
-        cause = cause or "unowned-folder"
+        cause = unowned_cause(cause)
     return placed, cause
