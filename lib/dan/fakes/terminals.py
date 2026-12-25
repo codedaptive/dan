@@ -148,3 +148,6 @@ class FakeTerminals(Terminals):
             raise TerminalError("live", terminal)
         del self._terms[t.address], self._screens[t.address]
         self._emit(t, "removed")
+
+    def restart(self) -> None:
+        self._terms.clear(), self._screens.clear(), self._streams.clear()
