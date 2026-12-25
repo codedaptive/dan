@@ -2464,8 +2464,9 @@ This is Bob's own stop, beside §28's: a dirty earlier folder stops new work unt
 ADR 0182 records the readings below.
 
 1. **The clean command is `make zone-clean`.** It is Dan's target in `zone/zone.mk`, and every worktree of every team
-   reads it through `MAKEFILES`. That is the "make clean" of Bob's order. Dan adds no `clean` alias, because a
-   repository's own `clean` target would clash with it.
+   reads it through `MAKEFILES`. That is the "make clean" of Bob's order. `zone/zone.mk` also gives `make clean` as
+   `make zone-clean`, for a repository with no `clean` of its own, and never overrides a repository's own `clean`
+   (Bob, 2026-12-24, creator general.log:30959; ADR 0260).
    - It removes the build output named in one list, kept once in shared, at any depth: `target`, `cargo-target`,
      `.build`, `DerivedData`, `node_modules`, `__pycache__` and the rest of that list.
    - A folder with one of those names that holds a git-tracked file is source, not build output. `make zone-clean`
@@ -2474,6 +2475,18 @@ ADR 0182 records the readings below.
      #43871; ADR 0186).
    - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
    - It prints the bytes it freed.
+   - **Ting's index has its own target** (Bob, 2026-12-24, creator general.log:30947 and :30950, "KEEP TARGETS
+     INDEPENDENT"; ADR 0260). `make tingclean` is a separate phony target in `zone/zone.mk`, used only when the
+     repository has no recipe of its own. It closes the finished checkout's own index handles first. It then removes
+     only that checkout's disposable Ting databases and search artifacts, keeping shared parents, configuration,
+     active work and other checkouts' indexes. It is safe to repeat and safe when there is no index. `make clean`
+     never calls it, and it never calls `make clean`: the clean leaves Ting intact, and `tingclean` leaves build
+     output intact.
+   - **At completion both run, the clean first** (the same order). When a request's work is finished, before its
+     folder is removed (§5 step 6, §32 step 3), the clean runs, then `make tingclean`, each with its result recorded
+     and a failure reported. Until land's completion step runs them, the lane runs both by hand in its own finished
+     folder. That is the one clean a lane runs outside step 3's gate (SPEC-build-output-clean §1). The `tingclean`
+     step goes once a recursive Ting removal is verified; the clean stays.
 2. **On join, landing and retirement.** When a request joins, its change lands, or its work order is retired, Dan
    runs `make zone-clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the folder.
    - **A lead's agent copy** (`wo/<zone>/agent-<id>`) is cleaned and removed only when three things hold: no process

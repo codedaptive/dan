@@ -52,3 +52,18 @@ the script does with them is a script-file matter (Q-dan-guard-scripts, open wit
   such as `frob`, or any program not on that list, the later words stay judged. So
   `echo x | docker exec ctr frob git config --global x.y z` stays refused, as it is today. This applies to exec and
   run. parallel stays as the bullet above has it.
+
+## Amendment 2 (2026-12-25): podman exec and run, and kubectl run, are on the list
+
+- **Who decided:** the designer, on Orc-Dan's decision needed dan hooks-solmypzs-design (3545c38d), Kong's
+  solmypzs#17 (target_first_runners.py:1) and #15.
+- **What changes.** `podman exec`, `podman run` and `kubectl run` join the runner list beside `docker exec`,
+  `docker run` and `kubectl exec`, as the code has them (target_first_runners.py). They run a program with its argv
+  in the same shape, so the rules above apply to them unchanged, amendment 1's `NOT_RUNNERS` reading included.
+  hooks' drafted SPEC runner list already names them.
+- **Why accept the code.** This ADR's own reason is that one list says which tools run their arguments, and a new
+  runner is one line there. Leaving podman out would reopen the docker hole under another name.
+- **#15 is two findings, settled by amendment 1.** The parallel half (`echo x | parallel echo sh -s ::: a`
+  refused) is amendment 1's documented over-refusal, so that half is dropped. The docker half (`echo x | docker exec
+  ctr echo sh -s`) passes under amendment 1. If the code still refuses it, that is a false refusal, and under Bob's
+  guardrails ruling (creator #50151) it is fixed as a bug, with a row, in hooks' next order.
