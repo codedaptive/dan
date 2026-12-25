@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
 from dan.fakes.clock import FakeClock
+from dan.fakes.terminals import FakeTerminals
 from dan.testing.scheduler_team import SessionList
 
 
@@ -55,14 +56,36 @@ class FakeTeam(SessionList):
         return copy.deepcopy(self.disk)
 
 
-class FakeRuntime:
-    """observe() returns views[i] on its i-th call (the last one repeats); cmd_up makes the first call itself."""
+class _Views(FakeTerminals):
+    def __init__(self, team, views):
+        super().__init__()
+        self.views = views
+        self.polls = 0
+        for seat in team.sessions():
+            self.run(seat.key, str(team.dir), ["bash"], labels={"dan.team": team.product})
 
-    def __init__(self, team, clock, views):
+    def list(self, labels=None, machine=None):
+        if labels is None:
+            return super().list(labels, machine)
+        self.polls += 1
+        view = self.views[min(self.polls, len(self.views)) - 1]
+        shown = set()
+        for status, address, turn in view.values():
+            if address is None:
+                continue
+            if self.get(address).turn < turn:
+                self.report(address, "working")
+            self.report(address, status)
+            shown.add(address)
+        return [t for t in super().list(labels, machine) if t.address in shown]
+
+
+class FakeRuntime:
+    def __init__(self, team, clock, views, result=True):
         self.team = team
         self.clock = clock
-        self.views = views
-        self.observes = 0
+        self.terminals = _Views(team, views)
+        self.result = result
         self.starts = []
         self.logs = []
         self.log = self.logs.append
@@ -71,18 +94,20 @@ class FakeRuntime:
     def workspace(self):
         return "ws-1"
 
-    def observe(self, ws):
-        self.observes += 1
-        return self.views[min(self.observes, len(self.views)) - 1]
+    @property
+    def observes(self):
+        return self.terminals.polls
 
-    def start(self, s, st, resume=False):
+    def start(self, s, st, resume=False, reason="mail"):
         self.starts.append((s.key, resume, self.clock.t, self.observes))
-        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "start_completion": 0, "start_term": "t1"}
+        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "address": self.terminals.get(s.key).address,
+               "started_at": self.clock.t, "reason": reason, "parent": "", "previous_address": None,
+               "ended_at": None, "exit_code": None}
         st.setdefault(s.key, {}).update(rec)
         self.team.disk.setdefault(s.key, {}).update(rec)
-        return True
+        return self.result
 
 
-ABSENT = {"a": ("absent", None, None), "b": ("absent", None, None)}
-A_NO_TURN = {"a": ("idle", None, 1, 0, "t1"), "b": ("absent", None, None)}
-A_TURNED = {"a": ("idle", None, 2, 1, "t1"), "b": ("absent", None, None)}
+ABSENT = {}
+A_NO_TURN = {"a": ("idle", "t1", 0)}
+A_TURNED = {"a": ("idle", "t1", 1)}

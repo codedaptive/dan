@@ -4,6 +4,10 @@ from pathlib import Path
 import pytest
 
 
+def started(st):
+    return [(key, rec["previous_address"]) for key, rec in st.items() if "address" in rec]
+
+
 @pytest.mark.parametrize("case,land", [
     pytest.param("one-commit", {"docs_review": True}, id="one-commit"),
     pytest.param("setting-off", {"docs_review": False}, id="setting-off-false"),
@@ -19,7 +23,7 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
     ctx = next(steps)
     herdr, store, st, record, key = ctx.herdr, ctx.store, ctx.st, ctx.record, ctx.key
     if case in ("setting-off", "reader-missing", "reader-missing-off"):
-        assert herdr.runs == []
+        assert started(st) == []
         assert herdr.prompts == []
         assert store.rows == {}
         record.assert_not_called()
@@ -30,11 +34,11 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
         return
 
     if case == "history-skipped":
-        assert herdr.runs == []
+        assert started(st) == []
         assert herdr.prompts == [] and store.rows == {}
         record.assert_not_called()
         next(steps)
-        assert herdr.runs == []
+        assert started(st) == []
         assert herdr.prompts == [] and store.rows == {}
         record.assert_not_called()
         next(steps)
@@ -43,10 +47,9 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
         assert "c0ffee3" in store.rows[1]["body"]
         return
 
-    assert herdr.runs == [] and herdr.prompts == [] and store.rows == {}
+    assert started(st) == [] and herdr.prompts == [] and store.rows == {}
     next(steps)
-    assert len(herdr.runs) == 1
-    assert herdr.runs[0][0] == ("p-reviewer-b" if case == "custom-seat" else "p-docs-review")
+    assert started(st) == [("reviewer-b" if case == "custom-seat" else "docs-review", None)]
     assert herdr.prompts == []
     next(steps)
     assert len(store.rows) == 1
@@ -57,7 +60,6 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
     assert len(herdr.prompts) == 1 and herdr.prompts[0][0] == key
     assert all(token in herdr.prompts[0][1] for token in ("c0ffee1", "sq1", str(report)))
     if case == "custom-seat":
-        assert all(pane != "p-docs-review" for pane, _ in herdr.runs)
         assert all(target != "docs-review" for target, _ in herdr.prompts)
         assert all(row["target"] != "docs-review" for row in store.rows.values())
     next(steps)
@@ -70,7 +72,7 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
     root_arg, commit_arg, report_arg = record.call_args.args
     assert root_arg == tmp_path and commit_arg == "c0ffee1" and Path(report_arg) == report
     next(steps)
-    assert len(herdr.runs) == 1
+    assert started(st) == [(key, None)]
     assert st["_docs"] == {"sentinel": "untouched"}
     record.assert_called_once()
     if case in ("one-commit", "custom-seat"):

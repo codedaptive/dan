@@ -11,7 +11,7 @@ _ATTEMPT = re.compile(r"attempt \d+/\d+", re.I)
 
 
 def _is_retry(line):
-    """True when a plain line has both parts of the retry pattern, wherever it stands (api_error reads it too)."""
+    """True when a plain line has both parts of the retry pattern, wherever it stands."""
     return bool(_RETRYING.search(line) and _ATTEMPT.search(line))
 
 

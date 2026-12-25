@@ -7,7 +7,7 @@ import datetime as dt
 from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import READY, START_GRACE_S
-from dan.policy.turn_since_start import TURN_STATUSES, turn_since_start
+from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
 from dan.transcripts.prompts import prompt_names
@@ -25,60 +25,32 @@ from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
 from .transcript_scan import _transcript_scan
 
-PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
-
 
 def tick(self):
     self.waited = 0
-    ws = self.workspace()
-    obs = self.observe(ws)
     st = self.team.load_state()
-    # A CLI write after this load survives save_state unless the tick changed the same field; then the tick's change
-    # wins, except a later start, wake or stop. A stop record moves whole: disk's is taken if later than both the stop
-    # this tick loaded and its own, or if changed (a start clears it) while the tick left its own as loaded.
     base = copy.deepcopy(st)
     now = self.clock.now()
+    events = self.seat_events()
+    obs = self.seat_states(st, now, events)
+    if self.terminals is not None:
+        self.watch_events(st, events)
     status = {k: v[0] for k, v in obs.items()}
     ended = set()
     for k, s in status.items():
         rec = st.setdefault(k, {})
-        seq = obs[k][2]
-        # A turn shorter than one poll is missed by state alone: herdr's state_change_seq moving
-        # since the delivery proves the turn happened (found on the fulcrum copy, 2026-10-24); any turn
-        # completed on the same terminal since the last tick (`turned`, below) is counted as its turn too.
+        _, address, seq, turn, _ = obs[k]
         if rec.get("awaiting_turn") and seq is not None and rec.get("delivered_seq") is not None \
-                and seq > rec["delivered_seq"] + 0:
+                and seq > rec["delivered_seq"]:
             rec["awaiting_turn"] = False
             rec["first_turn_seen"] = True
         rec["seq"] = seq
-        done_n = obs[k][3] if len(obs[k]) > 3 else None
-        term = obs[k][4] if len(obs[k]) > 4 else None
-        done_before = rec.get("completion_seq") if rec.get("completion_term") == term else None
-        if done_n is not None:
-            # herdr counts completed turns per terminal: a session's first turn has run once its
-            # terminal has completed more turns than when it was started there (a new terminal: 0).
-            if rec.get("starting_at") and not rec.get("first_turn_seen") and turn_since_start(rec, done_n, term):
-                rec["first_turn_seen"] = True
-                rec["startup_mids"] = []
-            rec.update({"completion_seq": done_n, "completion_term": term})
+        loaded = base.get(k, {})
+        turn_before = loaded.get("turn") if loaded.get("turn_of") == address else None
+        if turn and not rec.get("first_turn_seen"):
+            rec.update({"first_turn_seen": True, "startup_mids": [], "awaiting_turn": False})
         was = rec.get("status")
-        # Held mail waits for something to change for its session, and a recipient's no-turn episode
-        # (rec["no_turn"], opened by redeliver) ends on the same changes: the loop starting
-        # (this process's first sighting of it: held mail gets one more chance, so none is stranded by a
-        # restart), its herdr status, a turn completed on the same terminal, and, for an open episode, its
-        # state_change_seq moving from the recorded one (compared only when both are known), a [codeteam]
-        # prompt in its transcript later than the recorded one, or a turn ending in its transcript after the
-        # episode began (both read only for an open episode; a background lead keeps herdr at working, so its
-        # count of completed turns does not move). If that
-        # prompt ends the episode, held mail its headers name is delivered; the rest goes back in the queue.
-        # Every other ending releases all held mail, and delivery resumes.
-        # A session counts as seen only once settlement and release have returned: a release that raises
-        # (sqlite "database is locked"; run() logs the tick error and carries on) is retried on the next tick,
-        # so held mail for a lane whose status never changes is not stranded, and the episode is cleared
-        # only after the release.
-        turned = done_n is not None and done_before is not None and done_n > done_before
-        # herdr stays at working through a background lead's turns, so a completed turn, not a status change,
-        # is what counts a seat awaiting its turn as having taken the prompt: any completion since the last tick.
+        turned = s != "absent" and turn_before is not None and turn > turn_before
         if turned and rec.get("awaiting_turn"):
             rec["awaiting_turn"] = False
             rec["first_turn_seen"] = True
@@ -123,36 +95,22 @@ def tick(self):
             if s != "blocked":
                 rec["alerted"] = False
             if s == "absent":
-                # It exited because codeteam stopped it: its pane, now a bare shell, goes a few seconds
-                # later (Bob, 2026-10-29: they are clutter, and Claude's drawing leaves no scrollback).
-                # A session that exits on its own keeps its pane, so whatever it printed can be read.
-                if rec.get("stopping_at"):
-                    rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
         if turned or was == "working" and s in READY:
             self.record_turn(k, rec)
             ended.add(k)
-        if was == "working" and s in READY:
-            self.check_api_error(k, rec)
         if s == "absent":
-            # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped), draft
-            # and permission prompt (prompt_since, prompt_first_seen, prompt_pending) records clear on every tick it
-            # is absent, not only on the change, so a state file saved already absent (an earlier loop) is cleared
-            # too, and a later view starts a fresh walk count. show_in_herdr runs later in this tick, so the
-            # sidebar's hold token goes too.
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
                         "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False,
                         "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
-        if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
-            self._close_exited_pane(k, rec, s, obs[k][1], now)
-        # Recover delivered first-prompt mail only when no newer start owns it; dropped mail stays dropped.
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
     self.ingest_v1_inboxes()
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
-    capture_identity(self, sessions, status, st, now)
-    recover_unknown_owner(self, sessions, status, st, now)
+    herdr_seats = {k: s for k, s in sessions.items() if "address" not in st.get(k, {})}
+    capture_identity(self, herdr_seats, status, st, now)
+    recover_unknown_owner(self, herdr_seats, status, st, now)
     # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.
     for k in exited_idle_lanes(status, st):
         if k in sessions:
@@ -208,20 +166,15 @@ def tick(self):
             self.refresh_at_point(status, st, now, held, sessions, between)
         except Exception as e:
             self.log(f"refresh_at_point: {type(e).__name__}: {e}")
-    # Take one queue snapshot after the hook check so its first command can go this tick.
     pending = {}
-    waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
-    for m in self.store.pending(held=True):
-        waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
-        if m["state"] != "queued":
-            continue            # held: it waits for a change in its session (released above), not for a tick
+    for m in self.store.pending():
         rec = st.get(m["target"], {})
         if rec.get("no_turn"):
-            continue            # nothing is prompted until the episode ends
+            continue
         if rec.get("refresh_mids") and m["id"] not in rec["refresh_mids"]:
-            continue            # even older mail waits until the resume turn ends
+            continue
         if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
-            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
+            continue
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
@@ -255,9 +208,9 @@ def tick(self):
             elif a[0] == "stop":
                 self.stop(s, st, a[2] if len(a) > 2 else "asked")
             elif a[0] == "restart":
-                # "sleep" leaves a session whose background work runs; the mark stays until /exit is sent.
                 if self.stop(s, st, "sleep"):
                     st[s.key].pop("restart_pending", None)
+                    st[s.key]["start_reason"] = "restart"
                     self.log(f"{s.display}: ended for its restart")
             elif a[0] == "alert":
                 self.alert(s, a[2], st)
@@ -287,6 +240,5 @@ def tick(self):
     self.backup(st, now)
     self.docs(status, st, now)
     self.docs_review(status, st, now)
-    self.show_in_herdr(obs, waiting_n, st)
     self.team.save_state(st, base)
     return acts, status

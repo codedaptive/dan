@@ -6,9 +6,11 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.seat.seat_labels import seat_labels
 from dan.testing import scheduler as loop
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime, seat_run
 
 START = 1_000_000.0
 
@@ -25,16 +27,22 @@ def setup(tmp_path, monkeypatch):
     herdr = FakeHerdr({"orc": "idle", "a": "working"})
     logs = []
     paths = {key: tmp_path / f"sid-{key}.jsonl" for key in ("orc", "a")}
-    state = {}
+    terminals = FakeTerminals()
+    addresses, state = {}, {}
     for key, path in paths.items():
         loop.write(path, '{}\n')
         herdr.births[key] = START - 10000
+        address = addresses[key] = terminals.run(
+            key, str(tmp_path), ["claude"], labels=seat_labels(team.product, team.session(key).display)).address
+        terminals.report(address, herdr.status[key])
+        terminals.write(address, "Claude Code\nworking")
         state[key] = {"sid": f"sid-{key}", "transcript": str(path), "starting_at": START - 10000,
-                      "status": herdr.status[key], "identity": herdr.agent_identity(key)}
+                      "status": herdr.status[key], "identity": herdr.agent_identity(key), **seat_run(address),
+                      "turn": 0}
     team.save_state(state)
     herdr.screen = "Claude Code\nworking"
-    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
-    yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs, paths=paths, now=now)
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store, terminals=terminals)
+    yield SimpleNamespace(team=team, store=store, rt=rt, logs=logs, paths=paths, now=now, addresses=addresses)
 
 
 @pytest.mark.parametrize("case", ["record-path-not-directory", "helper-vanished"])
@@ -48,7 +56,7 @@ def test_tick_survives_oserror(setup, tmp_path, monkeypatch, case):
         stamp = dt.datetime.fromtimestamp(START, dt.timezone.utc).isoformat()
         loop.write(s.paths["a"], json.dumps({"type": "assistant", "timestamp": stamp,
             "message": {"model": "claude-opus-5-5", "content": [{"type": "text", "text": "done"}]}}) + "\n")
-        s.herdr.status["a"] = "idle"
+        s.rt.terminals.report(s.addresses["a"], "idle")
     else:
         folder = tmp_path / "sid-a" / "subagents"
         loop.files.ensure_folder(folder)

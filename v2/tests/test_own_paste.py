@@ -28,6 +28,6 @@ import pytest
     pytest.param("[Pasted text #1]unrelated", "a different message", False, id="tail-mismatch"),
 ])
 def test_own_paste(draft, sent, expected):
-    from dan.screen.own_paste import own_paste
+    from dan.scheduler.own_paste import own_paste
 
     assert own_paste(draft, sent) is expected

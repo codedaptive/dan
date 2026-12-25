@@ -29,7 +29,7 @@ def test_start_refused_launch(tmp_path, team_inputs, key, model_field):
 
     for _ in range(2):
         assert runtime.start(session, state) is False
-        assert herdr.runs == []
+        assert runtime.terminals.list() == []
         record = team.load_state().get(key, {})
         assert (record.get("starting_at") or 0) == starting_at
         assert not record.get("startup_mids")

@@ -4,26 +4,26 @@ import copy
 
 from dan.testing import scheduler as loop
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, make_runtime
 
 
 def test_start_keeps_earlier_sids_on_disk_and_in_tick(tmp_path, monkeypatch):
     team = DiskTeam(tmp_path, ["a"])
     team.session("a").kind = "staff"
-    herdr = FakeHerdr({"a": "absent"})
     clock = [1000.0]
     monkeypatch.setattr(loop.clock, "now", lambda: clock[0])
     sids = iter(["sid-first", "sid-second"])
     monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None:
                         (tmp_path / "launch.sh", resume_sid or next(sids)))
     store = loop.FakeMailStore(loop.clock)
-    rt = make_runtime(team, log=lambda _: None, herdr=herdr, store=store)
-    rt.workspace = lambda create=True: "w1"
+    rt = make_runtime(team, log=lambda _: None, store=store)
     st = {}
     assert rt.start(team.session("a"), st)
+    rt.terminals.exit(st["a"]["address"], 0)
     clock[0] = 2000.0
     assert rt.start(team.session("a"), st)
     second = (copy.deepcopy(team.load_state()["a"]), copy.deepcopy(st["a"]))
+    rt.terminals.exit(st["a"]["address"], 0)
     clock[0] = 3000.0
     assert rt.start(team.session("a"), st, resume=True)
     resumed = (team.load_state()["a"], st["a"])
@@ -45,8 +45,7 @@ def test_start_keeps_disk_and_unsaved_tick_sids(tmp_path, monkeypatch):
     monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None:
                         (tmp_path / "launch.sh", "C"))
     store = loop.FakeMailStore(loop.clock)
-    rt = make_runtime(team, log=lambda _: None, herdr=FakeHerdr({"a": "absent"}), store=store)
-    rt.workspace = lambda create=True: "w1"
+    rt = make_runtime(team, log=lambda _: None, store=store)
     assert rt.start(team.session("a"), st)
 
     disk, tick = team.load_state()["a"], st["a"]

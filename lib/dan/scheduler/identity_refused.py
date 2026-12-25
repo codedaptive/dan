@@ -1,4 +1,4 @@
-"""identity_refused: the check before any key that ends a session, before a permission prompt's No, before the Esc that ends an API retry wait, and, through
+"""identity_refused: the check before any key that ends a session, before a permission prompt's No, and, through
 typing_refused, before mail is typed into a session's pane (SPEC-gortex-additions-2026-11-28, section 3).
 
 A pid alone is never enough: by the time the loop stops a session or types into its pane, its pid may belong to
@@ -9,16 +9,20 @@ from dan.model.team import Session
 
 
 def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | None:
-    """None when herdr's current pid and birth token for s.agent both equal rec["identity"]'s. Otherwise records
+    """None, with herdr not asked, when rec names a terminal address, its run ended or not: the address is the run's
+    identity. For any other seat, None when herdr's current pid and birth token for s.agent both equal
+    rec["identity"]'s. Otherwise records
     rec["unknown_owner"] = "unknown owner: <pid>" (the pid herdr reports now, "?" when it reports none), logs it,
     and returns that text: the caller sends no key and types no text. A record with no identity (none captured, or written before
     identities were recorded and not adopted by the tick, capture_identity) is refused; typing_refused lets mail
     through to such a record from before identities were recorded before it calls this. The birth token
     is opaque and compared with ==. A herdr error leaves nothing to compare, so it is refused too. `what` begins
-    both log lines: the action the check guards ("stop", "deliver", "permission prompt", "api retry").
+    both log lines: the action the check guards ("stop", "deliver", "permission prompt").
     The first refusal of an episode records when it began (rec["unknown_owner_since"], kept by later refusals);
     a match ends the episode, clearing unknown_owner, unknown_owner_since and the stop backoff (stop_retry_at,
     stop_refusals; Runtime.stop)."""
+    if "address" in rec:
+        return None
     try:
         now = rt.herdr.agent_identity(s.agent)
     except HerdrError as e:

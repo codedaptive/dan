@@ -5,6 +5,8 @@ turns). `sleep` without --force sends /exit with the reason "sleep" (background 
 "asked", and each prints a line saying which. The refusal to stop a session the loop just restarted, and the forced
 stop's exit-dialog answer (Exit and stop tasks), are proven for real in test_cmd_scheduler.py
 (test_real_cmd_sleep). The team and the runtime are fakes."""
+from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.run_record import record_start
 from dan.testing.commands import commands
 from dan.cli.cmd_sleep import cmd_sleep
 import io
@@ -17,8 +19,14 @@ COORD = SimpleNamespace(key="coord-extract", display="Coord-extract")
 
 
 class FakeTeam:
+    product = "demo"
+
     def __init__(self):
         self.saved = []
+        self.rec = {"sid": "s1"}
+
+    def sessions(self):
+        return [COORD]
 
     def session(self, name):
         return COORD if name == "Coord-extract" else None
@@ -26,22 +34,20 @@ class FakeTeam:
     managed = session
 
     def load_state(self):
-        return {"coord-extract": {"sid": "s1"}}
+        return {COORD.key: self.rec.copy()}
 
     def save_state(self, st, base=None):
         self.saved.append(st)
 
 
 class FakeRuntime:
-    def __init__(self, status, background=False):
-        self.status, self.stopped, self.reasons = status, [], []
+    def __init__(self, team, status, background=False):
+        self.stopped, self.reasons = [], []
         self.background = background
-
-    def workspace(self):
-        return "w"
-
-    def observe(self, ws):
-        return {"coord-extract": (self.status,)}
+        self.terminals = FakeTerminals()
+        term = self.terminals.run(COORD.key, "/work", ["bash"], labels={"dan.team": team.product})
+        self.terminals.report(term.address, status)
+        record_start(team.rec, term.address, 1000, "mail", None)
 
     def stop(self, s, st, reason="asked"):
         self.stopped.append(s.key)
@@ -61,7 +67,8 @@ class FakeRuntime:
                  ["background work", "--force"], ["unsent text"], id="background-held"),
 ])
 def test_cmd_sleep(status, force, background, stopped, saved_count, reasons, included, excluded):
-    team, rt, out = FakeTeam(), FakeRuntime(status, background), io.StringIO()
+    team, out = FakeTeam(), io.StringIO()
+    rt = FakeRuntime(team, status, background)
     with redirect_stdout(out):
         cmd_sleep(commands(), team, rt, SimpleNamespace(name="Coord-extract", force=force))
     assert rt.stopped == stopped

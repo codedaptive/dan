@@ -1,9 +1,10 @@
 # codechi:test rit
-"""Restart marks through the real team and scheduler, with herdr at its boundary."""
+"""Restart marks through the real team and scheduler, with the terminals at its boundary."""
 import pytest
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (
     SCREEN_DRAFTED_SUBAGENT_VIEW,
@@ -46,7 +47,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     if case == "blocked":
         rec["state_since"] = NOW
     if case == "awaiting":
-        rec.update(awaiting_turn=True, delivered_at=NOW - 1, delivered_seq=1)
+        rec.update(awaiting_turn=True, delivered_at=NOW - 1)
     if case == "view":
         rec["view"] = "request-lead"
     if case == "draft":
@@ -63,11 +64,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         team.ports.files.write_text(team.home / "HALTED", "")
     if case == "down":
         loop.write(team.dir / "down", "")
-    herdr = FakeHerdr({"fake-orc": status if key == "orc" else "absent",
-                       "fake-alpha": status if key == "alpha" else "absent"})
-    # The record's start owns the process now in its pane, so a stop's identity check lets the /exit through.
-    herdr.births[f"fake-{key}"] = NOW - 120
-    team.save_state({key: {**rec, "identity": herdr.agent_identity(f"fake-{key}")}})
+    herdr = FakeHerdr({})
     if case == "view":
         herdr.screen = SCREEN_SUBAGENT_VIEW
     if case == "draft":
@@ -77,12 +74,17 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     lines = []
     rt = make_runtime(team, log=lines.append, herdr=herdr, store=store)
     loop.capture_job(rt.ports.proc, "/bin/sh", [])
+    address, inputs = None, []
+    if status != "absent":
+        address = put_seat(rt, team.session(key), key)
+        rt.terminals.report(address, status, "permission" if status == "blocked" else None)
+    rt.terminals._input = lambda *sent: inputs.append(sent)
     if case in ("no-turn-mail", "held-mail"):
-        rt.tick()  # First sighting releases held mail and ends a no-turn episode.
+        rt.tick()
         state = team.load_state()
         state["alpha"]["restart_pending"] = True
         if case == "no-turn-mail":
-            state["alpha"]["no_turn"] = {"seq": 1, "prompt": None, "since": NOW - 1}
+            state["alpha"]["no_turn"] = {"seq": None, "prompt": None, "since": NOW - 1}
         team.save_state(state)
     if case in ("mail", "absent-start", "no-turn-mail", "held-mail"):
         mid = store.add("general", "sender", "REQUEST", key, key, "work")
@@ -91,9 +93,9 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     count = len(store.recent())
     rt.tick()
     if case == "becomes-idle":
-        assert herdr.prompts == []
+        assert inputs == []
         assert team.load_state()["alpha"].get("restart_pending")
-        herdr.status["fake-alpha"] = "idle"
+        rt.terminals.report(address, "idle")
         rt.tick()
     elif not exit_sent and case != "absent-start":
         rt.tick()
@@ -106,9 +108,9 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     if case == "background":
         assert not any("skipped" in line for line in lines)
     assert herdr.keys == []
-    assert herdr.prompts == ([("fake-orc", "/exit")] if case == "keep-awake" else
-                             [("fake-alpha", "/exit")] if exit_sent else [])
+    assert inputs == ([(address, "/exit\r")] if exit_sent else [])
     if case == "absent-start":
         assert team.ports.files.info(team.dir / "launch/orc.sh").is_file
-        assert herdr.runs == [("p-fake-orc", f"bash {team.dir / 'launch' / 'orc.sh'}")]
+        assert [(term.name, term.argv) for term in rt.terminals.list()] == [
+            ("fake-orc", ("bash", str(team.dir / "launch/orc.sh")))]
     assert bool(team.load_state()[key].get("restart_pending")) is not (exit_sent or case == "absent-start")

@@ -1,6 +1,14 @@
 # codechi:test rit
 """Command and loop interleavings on the same team's state."""
+from dataclasses import replace
+
+from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.run_record import record_start
+from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
+from dan.cli.cmd_halt import cmd_halt
+from dan.cli.cmd_launch import cmd_launch
+from dan.cli.cmd_status import cmd_status
 from dan.cli.cmd_drop import cmd_drop
 from dan.cli.cmd_down import cmd_down
 from dan.cli.cmd_sleep import cmd_sleep
@@ -10,8 +18,10 @@ from types import SimpleNamespace
 
 import pytest
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import NOW, ExitDialogPane, KilledStartSetup, owned
+from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime
+from dan.testing.scheduler_panes import FakeHerdr
 
 
 class CommandStartTests(KilledStartSetup, unittest.TestCase):
@@ -24,13 +34,13 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
 
         from dan.testing.stagger import Clock
 
-        def run(pane, command):
-            if pane == "p-b":
+        def run(address, argv, env):
+            if terminals.get(address).name == "b":
                 raise KeyboardInterrupt()
-            self.herdr.runs.append((pane, command))
 
         clock = Clock()
-        self.herdr.pane_run = run
+        terminals = FakeTerminals(on_start=run)
+        self.rt = Runtime(self.team, replace(self.rt.ports, open_terminals=lambda _: terminals), self.logs.append)
         with mock.patch("dan.testing.scheduler.clock.now", clock.now), mock.patch("dan.testing.scheduler.clock.sleep", clock.sleep):
             with self.assertRaises(KeyboardInterrupt):
                 cmd_up(commands(), self.team, self.rt, self.args)
@@ -42,15 +52,15 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.team.save_state({"a": {"starting_at": loop.clock.now() - 10, "sid": "sid-existing"}})
         self.args.targets = ["a"]
         cmd_up(commands(), self.team, self.rt, self.args)
-        self.assertEqual(self.herdr.runs, [])
+        self.assertEqual(self.rt.terminals.list(), [])
         self.assertTrue(any("Coord-a: started" in line and "not started again" in line for line in self.logs))
 
     def test_tick_preserves_interleaved_cli_drop(self):
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "task")
         self.store.mark(mid, "delivered")
-        self.herdr.status["a"] = "idle"
         self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "last_mids": [mid],
                                     "last_mid": mid, "delivered_at": loop.clock.now()}})
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("a"), "a"), "idle")
         self.rt.backup = lambda st, now: cmd_drop(commands(),
             self.team, self.rt, SimpleNamespace(ids=[str(mid)], note=None))
         self.rt.tick()
@@ -60,19 +70,16 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertIs(record["awaiting_turn"], False)
 
     def test_sleep_preserves_interleaved_tick_fields(self):
-        self.herdr.status["a"] = "idle"
-        self.herdr.births["a"] = 1000.0
-        st = {"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}}
-        owned(self.herdr, st, "a")          # the process in its pane is the one its start recorded
-        self.team.save_state(st)
-        observe = self.rt.observe
+        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}})
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("a"), "a"), "idle")
+        listed = self.rt.terminals.list
 
-        def observe_with_tick(ws):
-            obs = observe(ws)
+        def list_with_tick(labels):
+            obs = listed(labels)
             self.team.update_state("a", {"awaiting_turn": False, "delivered_seq": 7})
             return obs
 
-        self.rt.observe = observe_with_tick
+        self.rt.terminals.list = list_with_tick
         cmd_sleep(commands(), self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
         record = self.team.load_state()["a"]
         self.assertEqual(record["stop_reason"], "sleep")
@@ -82,48 +89,49 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(record["delivered_seq"], 7)
 
     def test_killed_start_gap_launch_keeps_concurrent_other_record(self):
-        from dan.cli.cmd_launch import cmd_launch
         self.team.session("a").kind = "lane"
-        observe = self.rt.observe
+        listed = self.rt.terminals.list
         newer = {"sid": "other-process", "starting_at": loop.clock.now()}
 
-        def observe_with_start(ws):
-            obs = observe(ws)
+        def list_with_start(labels):
+            obs = listed(labels)
             self.team.save_state({"b": newer.copy()})
             return obs
 
-        self.rt.observe = observe_with_start
+        self.rt.terminals.list = list_with_start
         cmd_launch(commands(), self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
         disk = self.team.load_state()
         self.assertEqual(disk.get("b", {}).get("sid"), "other-process")
         self.assertTrue(disk.get("a", {}).get("wake_requested"))
-        self.assertEqual(self.herdr.runs, [])
+        self.assertEqual(listed(), [])
 
 
 @pytest.mark.parametrize("status, age, dialog, prompts, first_key, included, excluded, reason, bg", [
     pytest.param("working", 60, False, [], None, "restarted", "/exit sent", None, False,
                  id="recent-restart-forced"),
-    pytest.param("working", 400, False, [("extract", "/exit")], None, "/exit sent", None, "asked", False,
+    pytest.param("working", 400, False, [("t1", "/exit\r")], None, "/exit sent", None, "asked", False,
                  id="restart-window-passed-forced"),
     pytest.param("idle", None, True, [], "1", "ends with its background work", "left running", "asked", False,
                  id="forced-dialog-exit-and-stop"),
 ])
-def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dialog, prompts, first_key, included, excluded,
+def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts, first_key, included, excluded,
                         reason, bg):
     setup = exit_dialog_setup
     now = loop.clock.now()
     rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
-    setup.herdr.births["extract"] = now - 400
-    owned(setup.herdr, {"extract": rec}, "extract")         # its pane holds the process its start recorded
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
     setup.team._write_state({"extract": rec})
-    setup.herdr.status["extract"] = status
+    terminals.report(put_seat(rt, setup.session, "extract"), status)
     if dialog:
         setup.herdr.pane = ExitDialogPane(1, "close")
         setup.herdr.screen = setup.herdr.pane.screen()
-    cmd_sleep(commands(), setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
+    cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]
-    assert setup.herdr.prompts == prompts
+    assert sent == prompts
+    assert setup.herdr.prompts == []
     assert setup.herdr.keys == ([("extract", first_key)] if first_key else [])
     assert included in out
     if excluded:
@@ -136,17 +144,133 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dia
         assert not saved.get("bg_until")
 
 
-
-def test_real_cmd_down(exit_dialog_setup, monkeypatch):
-    """down's forced /exit is recorded in the team's state on disk."""
+@pytest.mark.parametrize("listed, recorded, expected", [
+    pytest.param(True, True, "working", id="listed-recorded"),
+    pytest.param(False, True, "absent", id="unlisted-recorded"),
+    pytest.param(True, False, "absent", id="listed-unrecorded"),
+])
+def test_cmd_status_terminal_listing(exit_dialog_setup, capsys, listed, recorded, expected):
     setup = exit_dialog_setup
-    st = {"extract": {"state_since": NOW - 120}}
-    setup.herdr.births["extract"] = NOW - 120
-    owned(setup.herdr, st, "extract")                       # its pane holds the process its start recorded
-    setup.team._write_state(st)
-    setup.herdr.screen = "❯ "
-    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
-    cmd_down(commands(), setup.team, setup.rt, SimpleNamespace(close=False))
-    saved = setup.team.load_state()["extract"]
-    assert setup.herdr.prompts == [("extract", "/exit")]
-    assert (saved.get("stop_reason"), saved.get("stopping_at")) == ("asked", NOW)
+    terminals = setup.rt.ports.open_terminals({})
+    seat = setup.session
+    term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                         labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
+    terminals.report(term.address, "working")
+    rec = {}
+    if recorded:
+        record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    setup.team._write_state({seat.key: rec})
+    if not listed:
+        terminals.exit(term.address, 0)
+    cmd_status(commands(), setup.team, setup.rt, SimpleNamespace())
+    line = next(line for line in capsys.readouterr().out.splitlines() if seat.display in line)
+    assert line.split()[1] == expected
+
+
+def test_cmd_sleep_terminal_listing(exit_dialog_setup):
+    setup = exit_dialog_setup
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
+    seat = setup.session
+    term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                         labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
+    terminals.report(term.address, "idle")
+    rec = {"starting_at": loop.clock.now() - 400}
+    record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    setup.team._write_state({seat.key: rec})
+    before = loop.clock.now()
+    cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name=seat.display, force=False))
+    assert sent == [(term.address, "/exit\r")]
+    assert loop.clock.now() == before
+
+
+@pytest.mark.parametrize("live", [pytest.param(True, id="listed"), pytest.param(False, id="absent")])
+def test_cmd_launch_terminal_listing(exit_dialog_setup, capsys, live):
+    setup = exit_dialog_setup
+    terminals = setup.rt.ports.open_terminals({})
+    seat = setup.session
+    seat.kind = "staff"
+    setup.herdr.status[seat.agent] = "absent"
+    term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                         labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
+    terminals.report(term.address, "idle")
+    rec = {}
+    record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    setup.team._write_state({seat.key: rec})
+    if not live:
+        terminals.exit(term.address, 0)
+    cmd_launch(commands(), setup.team, setup.rt, SimpleNamespace(targets=[seat.key], now=True, resume=False))
+    if live:
+        assert "already running" in capsys.readouterr().out
+        assert [t.address for t in terminals.list()] == [term.address]
+    else:
+        assert len(terminals.list()) == 1
+        assert setup.team.load_state()[seat.key]["reason"] == "up"
+
+
+@pytest.mark.parametrize("live", [pytest.param(True, id="listed"), pytest.param(False, id="absent")])
+def test_cmd_up_terminal_listing(exit_dialog_setup, capsys, live):
+    setup = exit_dialog_setup
+    terminals = setup.rt.ports.open_terminals({})
+    seat = setup.session
+    seat.kind = "staff"
+    setup.herdr.status[seat.agent] = "absent"
+    term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                         labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
+    terminals.report(term.address, "idle")
+    rec = {}
+    record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    setup.team._write_state({seat.key: rec})
+    if not live:
+        terminals.exit(term.address, 0)
+    cmd_up(commands(), setup.team, setup.rt,
+           SimpleNamespace(if_was_up=False, loop_only=False, targets=[seat.key], resume=False, no_loop=True))
+    if live:
+        assert "already running" in capsys.readouterr().out
+        assert [t.address for t in terminals.list()] == [term.address]
+    else:
+        assert len(terminals.list()) == 1
+        assert setup.team.load_state()[seat.key]["reason"] == "up"
+
+
+def test_cmd_down_terminal_listing(tmp_path):
+    team = DiskTeam(tmp_path, ["a", "b"])
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    base = make_runtime(team, herdr=FakeHerdr({"a": "idle", "b": "idle"}), log=lambda _: None)
+    rt = Runtime(team, replace(base.ports, open_terminals=lambda _: terminals), log=lambda _: None)
+    st, addresses = {}, []
+    for seat in team.sessions():
+        term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                             labels={"dan.team": team.product, "dan.seat": seat.agent})
+        terminals.report(term.address, "idle")
+        st[seat.key] = {}
+        record_start(st[seat.key], term.address, loop.clock.now() - 400, "mail", None)
+        addresses.append(term.address)
+    team._write_state(st)
+    cmd_down(commands(), team, rt, SimpleNamespace(close=False))
+    assert sent == [(address, "/exit\r") for address in addresses]
+    assert all(terminals.get(address).state == "live" for address in addresses)
+    saved = team.load_state()
+    for seat in team.sessions():
+        assert saved[seat.key]["stopping_at"]
+        assert saved[seat.key]["stop_reason"] == "asked"
+
+
+def test_cmd_halt_terminal_listing(exit_dialog_setup, capsys):
+    setup = exit_dialog_setup
+    terminals = setup.rt.ports.open_terminals({})
+    seat = setup.session
+    term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
+                         labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
+    rec = {}
+    record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    setup.team._write_state({seat.key: rec})
+    terminals.exit(term.address, 0)
+    try:
+        cmd_halt(commands(zone_folders=lambda *_: []), setup.team, setup.rt,
+                 SimpleNamespace(reason="test", wait=0, grace=60))
+    except SystemExit:
+        pytest.fail("halt waited for a seat absent from the terminal list")
+    assert "every session has exited" in capsys.readouterr().out

@@ -61,7 +61,7 @@ def capture_job(proc, executable, calls):
 
 def scheduler_ports(*, panes, store, transport, readings, **options):
     return SchedulerPorts(**vars(machine), panes=panes, store=store, transport=transport,
-                          screen=readings.screen, own_paste=readings.own_paste, question=readings.question, **options)
+                          screen=readings.screen, question=readings.question, **options)
 
 
 def repository(repo, branches=()):

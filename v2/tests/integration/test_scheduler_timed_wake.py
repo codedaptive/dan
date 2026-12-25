@@ -3,6 +3,7 @@ import pytest
 from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import FakeHerdr, FakeStore, FakeTeam, Team, make_inputs, make_runtime
 
@@ -33,9 +34,11 @@ def timed_wake_case(tmp_path, monkeypatch):
             team = FakeTeam(tmp_path, ["Director"])
             team.data = SimpleNamespace(root=team.dir, manifest={}, assistants=assistants)
         team.gather_s, team.warm_s = 10**10, 0
-        herdr = FakeHerdr({} if external else {"Director": "idle"})
+        herdr = FakeHerdr({})
         store = FakeStore()
         rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+        if not external:
+            rt.terminals.report(put_seat(rt, team.session("Director"), "Director"), "idle")
         return SimpleNamespace(clock=now, team=team, store=store, herdr=herdr, rt=rt)
 
     return build
@@ -85,7 +88,8 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
     if case == "restart":
         assert len(timed_rows(store)) == 1
         store.mark(timed_rows(store)[0]["id"], "delivered")
-        fresh = make_runtime(team, log=lambda *_: None, herdr=scenario.herdr, store=store)
+        fresh = make_runtime(team, log=lambda *_: None, herdr=scenario.herdr, store=store,
+                             terminals=rt.terminals)
         clock[0] = T0 + 40 * 60
         fresh.tick()
         assert len(timed_rows(store)) == 1
@@ -105,4 +109,5 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
     rt.tick()
     assert len(timed_rows(store)) == 0
     if case == "external":
-        assert not any("fixture-backporter" in str(event) for event in scenario.herdr.runs + scenario.herdr.prompts)
+        assert "fixture-backporter" not in [term.name for term in rt.terminals.list()]
+        assert not any("fixture-backporter" in str(event) for event in scenario.herdr.prompts)

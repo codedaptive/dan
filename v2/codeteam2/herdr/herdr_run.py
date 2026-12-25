@@ -9,7 +9,7 @@ from dan.model.errors import HerdrError
 _NON_ACTIONS = frozenset({
     ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),
     ("pane", "read"), ("agent", "read"), ("agent", "get"), ("pane", "process-info"),
-    ("notification", "show"), ("pane", "report-metadata"),
+    ("notification", "show"),
 })
 
 

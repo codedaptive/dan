@@ -1,3 +1,4 @@
+# codechi:test zit
 """Model switch checks through the runtime and a completed tick."""
 import json
 from types import SimpleNamespace
@@ -5,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from dan.manifest.seats import seat_name
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import DiskTeam, FakeHerdr, SCREEN_EMPTY, make_runtime
 
@@ -28,7 +30,13 @@ def setup(tmp_path, monkeypatch):
     team.save_state(state)
     store = loop.FakeStore()
     rt = make_runtime(team, log=[].append, herdr=herdr, store=store)
-    return SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, state=state)
+    addresses, inputs = {}, []
+    for key in state:
+        addresses[key] = put_seat(rt, team.session(key), key)
+        rt.terminals.report(addresses[key], "idle")
+    rt.terminals._input = lambda *sent: inputs.append(sent)
+    return SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, state=team.load_state(), addresses=addresses,
+                           inputs=inputs)
 
 
 @pytest.mark.parametrize("routing,model,refusal,repeat,retry,background", [
@@ -54,15 +62,15 @@ def test_model_switch(setup, routing, model, refusal, repeat, retry, background)
         "type": "assistant", "timestamp": "2026-12-02T10:00:00Z", "message": message}) + "\n")
     s.state["a"]["status"] = "idle"
     if retry:
-        s.herdr.refuse = "refused"
+        s.rt.terminals.report(s.addresses["a"], "blocked", "permission")
     s.rt.model_switch(s.team.session("a"), s.state, "idle")
     if retry:
-        assert s.herdr.prompts == []
+        assert s.inputs == []
         assert len(s.store.rows) == 1
-        s.herdr.refuse = None
+        s.rt.terminals.report(s.addresses["a"], "idle")
     if repeat:
         s.rt.model_switch(s.team.session("a"), s.state, "idle")
-    assert s.herdr.prompts == ([('a', '/exit')] if refusal and not background else [])
+    assert s.inputs == ([(s.addresses["a"], "/exit\r")] if refusal and not background else [])
     if background:
         assert s.herdr.keys == []
     rows = list(s.store.rows.values())
@@ -80,7 +88,7 @@ def test_tick(setup):
         "type": "assistant", "timestamp": "2026-12-02T10:00:00Z",
         "message": {"model": "gemini-4-neon-high"}}) + "\n")
     s.rt.tick()
-    assert [(target, text) for target, text in s.herdr.prompts if target == "a"] == [("a", "/exit")]
+    assert s.inputs == [(s.addresses["a"], "/exit\r")]
     assert all(not text.startswith("/model") for _, text in s.herdr.prompts)
     rows = list(s.store.rows.values())
     assert len(rows) == 1
