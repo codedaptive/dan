@@ -9,33 +9,37 @@ from dan.adapters.files import LocalFiles
 from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit", [
-    pytest.param({}, "clean", "repo", "", (), False, 0, id="no-makefile"),
-    pytest.param({}, "clean", "repo", "", (), False, 1, id="zone-clean-fails"),
+@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit, zone_verb", [
+    pytest.param({}, "clean", "repo", "", (), False, 0, "clean", id="no-makefile"),
+    pytest.param({}, "clean", "repo", "", (), False, 1, "clean", id="zone-clean-fails"),
+    pytest.param({}, "tingclean", "repo", "", (), False, 0, "tingclean", id="tingclean-no-makefile"),
+    pytest.param({"Makefile": "tingclean:\n\t@echo repo-tingclean\n"},
+                 "tingclean", "repo", "repo-tingclean", (), False, 0, None, id="repo-tingclean"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, id="repo-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, id="repo-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), False, 0, id="repo-without-clean"),
+                 "clean", "repo", "", (), False, 0, "clean", id="repo-without-clean"),
     pytest.param({"Makefile": "distclean clean: \n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, id="repo-multi-target"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, id="repo-multi-target"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, id="included-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, id="included-clean"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\ndistclean: clean\n\t@echo distclean\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "distclean", "repo", "repo-clean", (), False, 0, id="included-clean-prerequisite"),
+                 "distclean", "repo", "repo-clean", (), False, 0, None, id="included-clean-prerequisite"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "my repo", "repo-clean", (), False, 0, id="repo-root-with-space"),
+                 "clean", "my repo", "repo-clean", (), False, 0, None, id="repo-root-with-space"),
     pytest.param({"Makefile": "all:\n\t@echo all\nifeq ($(MAKECMDGOALS),clean)\n"
                   "clean:\n\t@echo repo-clean\nendif\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, id="goal-dependent-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, id="goal-dependent-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), True, 0, id="failed-inner-query"),
+                 "clean", "repo", "", (), True, 0, None, id="failed-inner-query"),
     pytest.param({"Makefile": "test-one:\n\t@echo repo-test-one\n"},
-                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0,
+                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0, None,
                  id="test-one-root-with-space"),
 ])
-def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit):
+def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit,
+                       zone_verb):
     repo = tmp_path / repo_name
     repo.mkdir()
     for name, content in makefiles.items():
@@ -82,7 +86,7 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
         assert not zone_log.exists()
     else:
         assert zone_log.exists()
-        assert zone_log.read_text() == f"clean {repo}\n"
+        assert zone_log.read_text() == f"{zone_verb} {repo}\n"
 
 
 @pytest.mark.parametrize("record, held", [
