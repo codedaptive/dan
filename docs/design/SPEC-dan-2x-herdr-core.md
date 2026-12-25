@@ -1035,8 +1035,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 
 The Director's telemetry item D (Director-Dan2x #6296): step 4's record of each run is written before anything is
 sent to it, so a later count needs no migration.
-- **Each run of a seat:** its address, the seat, when it started, the address of the run before it (none for a
-  first run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
+- **Each run of a seat,** kept under the seat's state key, which names the seat, so the record holds no separate seat
+  field (loop and Kong, Orc #7729): its address, when it started, the address of the run before it (none for a first
+  run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
   that is empty for a seat and that step 8 sets for a helper.
 - **When a run ended** (Coord-shared #7477): `ended_at`, with the exit code when one came. The loop sets it on a
   `finished` or `lost` event for the run's address in its stream. At the loop's start and after a `missed` event,
