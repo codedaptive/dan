@@ -21,11 +21,11 @@ zone/docs/SPEC.md, the zone.mk paragraph, gains the fan-out exit rule:
 - **A known failure is actionable now, and a wait is not.** Exit 4 tells the caller to come back later. A caller that
   gets 4 while a crate has already failed waits for nothing and only then learns of the failure. With the FAIL's exit,
   the caller can start the fix at once, and the WAITING lines still name the jobs to collect.
-- **It matches ccjin's ordering.** ccjin's exit codes put a failed check (1) ahead of a run that could not finish (4,
-  5, 6). The fan-out follows the same order, so a caller reads both tools the same way.
+- **It matches ccjin's ordering.** ccjin's exit codes put a failed check (1) ahead of every check that was not proven
+  (3, 4, 5, 6). The fan-out follows the same order, so a caller reads both tools the same way.
 - **Widened to every settled non-zero exit.** A broken job (3) or a no-check answer (8) is settled too, and the same
   reasoning holds. Naming FAIL alone would leave the next pair open.
-- **Neither 1 nor 4 is a pass** (charter always-true 7, "could not finish is never a pass"). This chooses only which
+- **Neither 1 nor 4 is a pass** (SPEC v5.5 §1: missing evidence never counts as a pass). This chooses only which
   non-pass the caller sees first.
 
 ## Option not taken
