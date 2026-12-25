@@ -77,9 +77,10 @@ def cmd_join(ports: LandingPorts, team, a):
             print(f"moved {a.wo}: rebased onto {bookmark}; "
                   + moved_advice(ports, team, rec, "run tool-check and join again"))
             sys.exit(GATE)
-        carry_tool_check(ports, team, rec, row)
+        advice = "run the request's tests again, then join again"
+        carried = carry_tool_check(ports, team, rec, row)
         print(f"moved {a.wo}: rebased onto {bookmark}; "
-              + moved_advice(ports, team, rec, "run the request's tests again, then join again"))
+              + (f"tool-check carried; {advice}" if carried else moved_advice(ports, team, rec, advice)))
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
