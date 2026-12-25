@@ -1,6 +1,4 @@
-# The one word that stands for a substitution span: it holds `$`, so shell_rewrites counts it as a word the shell
-# rewrites, and no space or separator, so it stays one word of its command.
-_SPAN = "$SUBSTITUTION"
+SUBSTITUTION = "$SUBSTITUTION"
 
 
 def _span_end(text, i):
@@ -17,8 +15,9 @@ def _span_end(text, i):
 
 
 def substitution_spans(text):
-    """The shell text `text` with each outermost command substitution span (`$( )` or backticks) made one word that
-    the shell rewrites, and the inner text of each span, in order. A span that never closes is left as it is."""
+    """The shell text `text` with each outermost command substitution span (`$( )` or backticks) made the one word
+    SUBSTITUTION, which shell_rewrites reads as rewritten by the shell, and the inner text of each span, in order. A
+    span that never closes is left as it is."""
     out, inners, i = [], [], 0
     while i < len(text):
         end = _span_end(text, i) if text.startswith(("$(", "`"), i) else None
@@ -27,6 +26,6 @@ def substitution_spans(text):
             i += 1
             continue
         inners.append(text[i + 2:end - 1] if text[i] == "$" else text[i + 1:end - 1])
-        out.append(_SPAN)
+        out.append(SUBSTITUTION)
         i = end
     return "".join(out), inners

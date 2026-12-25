@@ -2,8 +2,8 @@ import os
 from collections import ChainMap
 
 from dan.hooks.words.deny import deny
-from dan.hooks.words.shell_value import shell_value
 from dan.hooks.zone_guard.check_write import check_write
+from dan.hooks.zone_guard.known_value import known_value
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.make_root import make_root
 from dan.hooks.zone_guard.mktemp_value import mktemp_value
@@ -65,21 +65,14 @@ def _make_root_values(ctx, words, root, is_command, before, typed):
     return _prefix_readings({"ZONE_ROOT": root}, before, typed)["ZONE_ROOT"]
 
 
-def _known(name, value, variables, typed):
-    """The value `value` gives `name`, from `variables` (shell_value) or as mktemp's new folder on the line `typed`
-    (mktemp_value); None when neither can know it."""
-    known = shell_value(value, variables)
-    return mktemp_value(name, value, typed, variables) if known is None else known
-
-
 def _line_values(env, session, typed):
     """`env` with each value expanded from its other names, those before it expanded already, then from `session`,
-    which holds what the name itself was. A value that cannot be known (_known) stays as written, which check_write
+    which holds what the name itself was. A value that cannot be known (known_value) stays as written, which check_write
     refuses to a lane."""
     expanded = {}
     for name, value in env.items():
         others = {key: other for key, other in env.items() if key != name}
-        known = _known(name, value, ChainMap(expanded, others, session), typed)
+        known = known_value(name, value, ChainMap(expanded, others, session), typed)
         expanded[name] = value if known is None else known
     return expanded
 
@@ -90,7 +83,7 @@ def _prefix_readings(own, before, typed):
     as the shell expands the words of `env D=/x V=$D cmd` before env runs."""
     assigned, readings = {}, {}
     for name, value in own.items():
-        in_turn, alone = (_known(name, value, known, typed) for known in (ChainMap(assigned, before), before))
+        in_turn, alone = (known_value(name, value, known, typed) for known in (ChainMap(assigned, before), before))
         assigned[name] = value if in_turn is None else in_turn
         readings[name] = list(dict.fromkeys(v for v in (assigned[name], alone) if v is not None))
     return readings
