@@ -152,3 +152,30 @@ def test_stop_ccwuji_snapshot_not_started(tmp_path, mode, scenario, kind, zone):
     else:
         assert not result.stdout.strip() or json.loads(result.stdout).get("decision") != "block"
     assert not result.ctx.ports.proc.processes
+
+
+@pytest.mark.parametrize("record", [
+    pytest.param("directory", id="directory"),
+    pytest.param(b"\xff", id="non-utf8"),
+    pytest.param(b"{broken", id="invalid-json"),
+    pytest.param(b"[]", id="non-object"),
+    pytest.param(b'{"zone":"zone"}', id="missing-kind"),
+    pytest.param(b'{"kind":"other","zone":"zone"}', id="invalid-kind"),
+    pytest.param(b'{"kind":"request"}', id="missing-zone"),
+])
+def test_stop_ccwuji_snapshot_fault(tmp_path, record):
+    _, team, _, env, transcript = _environment(tmp_path)
+    folder = _folder(tmp_path, team, "request", "request", "zone")
+    record_path = team / "gitdir-request/wuji-folder.json"
+    if record == "directory":
+        record_path.unlink()
+        record_path.mkdir()
+    else:
+        record_path.write_bytes(record)
+    payload = {"transcript_path": str(transcript), "cwd": str(folder), "stop_hook_active": False}
+    result = run_hook(HOOK, ("stop",), input=json.dumps(payload), env=env, cwd=folder, configure=_runner)
+    assert result.returncode == 0
+    assert not result.ctx.ports.proc.processes
+    assert result.files.exists(result.ctx.LOG)
+    lines = result.files.read_text(result.ctx.LOG).splitlines()
+    assert any("result=ccwuji_snapshot_fault" in line and str(record_path) in line for line in lines)
