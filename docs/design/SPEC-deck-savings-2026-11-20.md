@@ -65,7 +65,8 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 - When more than one root holds a folder, the deepest root (the one with the most path parts) wins. When two
   manifests give the same root, the line belongs to the team whose manifest file name sorts first.
 - A folder under no team's `worktree_root` belongs to `other`.
-- A manifest with no `worktree_root` has v1's default root, `~/devlop/<product>-team` (`bin/codeteam:343`).
+- A manifest with no `worktree_root` has the team folder `team-contract.md` gives, `~/devlop/team-<manifest stem>`
+  (ADR 2041).
 - The teams are the manifests the deck already reads. A manifest the deck cannot load is left out, so lines under its
   root belong to the next team whose root holds them, else to `other` (`savings_teams.py`).
 

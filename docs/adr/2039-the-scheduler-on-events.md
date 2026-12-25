@@ -60,3 +60,24 @@
   `idle` to get mail delivered hides it from them. A turn that ended on an error leaves the program at its input box,
   so the mail is safe to deliver. §12.2 already says one REQUEST every `timed_wake_min` minutes; a second row in the
   start's tick breaks that, and the text now says so where the start is.
+
+## Amendment 2 (2026-12-25): agent_view in plain text, and a stream that ends
+
+- **Who decided:** the designer, answering loop #8885 as Orc #8891 brought it; the stream line is the docs seat's
+  coverage gap, Orc #8874.
+- **What changed in the spec:** herdr-core §13.4 gains a sub-bullet under "A subagent's view and the task list":
+  `agent_view` decides from the agent list below the input box alone, and its placeholder check retires. herdr-core
+  §13.1 gains "A stream that ends": `take` returns no events, the stream reads `ended`, and the loop opens a new one
+  and counts the gap as `missed`.
+- **Why:** §13.4 already retires a reader that needs faint text. The placeholder check told the empty box's faint
+  `Message @x…` from a person's draft of the same words only by intensity, so in plain text a draft looked like a view.
+  That held the seat's mail, and the walk back would press keys into the person's draft. The agent list sits outside
+  the input box, so no typed line can make it.
+- **The risk taken:** a subagent's view with no agent list on screen now reads as the main conversation, and mail can
+  reach that view. §13.6's observation, which decides whether the view readers stay at all, settles it.
+- **The adapter's own error kinds** (Orc #8910, Kong's finding on shared's continue-ports-terminals-2): herdr-core §6
+  step 1's landed port names `core_unreachable` and `bad_reply`, kept as two kinds. An unreachable core is an outage
+  that a restart of the core ends, and §13.7 already records recovery after a core restart as a reason to start a
+  seat. A reply that is not JSON is a fault that a wait does not end. One kind would make every caller guess which.
+- **Option not taken:** keep the plain-text placeholder check until §13.6's observation. It holds mail and presses
+  keys on a person's typing until then, which is the error the draft reader's retirement was meant to end.
