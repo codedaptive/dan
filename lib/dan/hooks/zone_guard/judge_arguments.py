@@ -1,29 +1,48 @@
 import os
 import re
 
+from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
+from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.model.errors import Denied
 
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
+
+
+def _judge_patch(ctx, args, cwd, envs):
+    """Judges the patch files the git command `args` names (inner_git judges a patch on stdin), sending a refusal
+    that names no route to GIT_ROUTE."""
+    from dan.hooks.zone_guard.inner_git import ROUTES
+
+    previous, ctx.state.TILDE_QUOTES = ctx.state.TILDE_QUOTES, {}
+    try:
+        check_git_apply(ctx, args, cwd, envs=envs, files_only=True)
+    except Denied as error:
+        if str(error).startswith(ROUTES):
+            raise
+        raise Denied(f"{GIT_ROUTE}{error}", error.ask) from None
+    finally:
+        ctx.state.TILDE_QUOTES = previous
 
 
 def _judge(ctx, program, rest, cwd, envs):
     if not rest:
         return
-    filled = [*(FILLED.sub(INPUT, w) for w in rest), INPUT]
-    name = os.path.basename(program)
     if shell_rewrites(program):
-        if rewritten_program(program, rest) or any(w.startswith(("-c", "--config-env")) for w in rest):
-            check_git(ctx, filled, cwd, envs)
-    elif name == "git":
-        check_git(ctx, filled, cwd, envs)
+        runs_git = rewritten_program(program, rest) or any(w.startswith(("-c", "--config-env")) for w in rest)
+    else:
+        runs_git = os.path.basename(program) == "git"
+    if runs_git:
+        check_git(ctx, [*(FILLED.sub(INPUT, w) for w in rest), INPUT], cwd, envs)
+        _judge_patch(ctx, rest, cwd, envs)
 
 
 def _line_runs(ctx, commands, cwd, envs):

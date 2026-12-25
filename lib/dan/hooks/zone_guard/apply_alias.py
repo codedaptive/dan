@@ -20,7 +20,9 @@ def _unread_config_env(name: str, unknown: list[str]) -> None:
 
 
 def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str | None,
-                *, reads_stdin: bool) -> tuple[list[str], str | None, str] | None:
+                *, reads_stdin: bool) -> tuple[str, list[str], str | None, str] | None:
+    """The subcommand `args` resolve to (`apply` or `am`), its patch files, last -p value and --directory root; None
+    when they read no patch."""
     if i >= len(args):
         return None
     aliases, unknown = option_aliases(args[:i], envs)
@@ -78,7 +80,8 @@ def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_
             _unread_config_env(words[0], includes)
         if words[0] in GIT_BUILTINS:
             reader = _PATCH_READERS.get(words[0])
-            return reader(words[1:]) if reader else None
+            parsed = reader(words[1:]) if reader else None
+            return (words[0], *parsed) if parsed else None
         _check_unknown(words[0], unknown, reading, staff_envs)
         if refuse_shell and words[0].startswith("!"):
             deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")
