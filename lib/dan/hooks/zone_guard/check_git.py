@@ -51,15 +51,18 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
     refuse_staff_include(ctx, expanded, i, envs)
     if workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"]):
         check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
-    else:
-        apply_alias(ctx, expanded, i, envs, _options(ctx, expanded, cwd, envs)[0], reads_stdin=False)
+        return False
+    if apply_alias(ctx, expanded, i, envs, _options(ctx, expanded, cwd, envs)[0], reads_stdin=False) is None:
+        return False
+    check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
+    return True
 
 
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
               config_only: bool = False, stdin: object = None, process: bool = False) -> None:
     envs = envs or {}
-    if config_only or workshop_only:
-        _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process)
+    if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
+        return
     gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
     if i >= len(args):
         return
