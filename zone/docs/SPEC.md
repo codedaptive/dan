@@ -404,9 +404,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   in order, to the `ccwuji folder request` command; the folder is on ccwuji's branch `req/<zone>/<name>`.
   With a single zone (a str, or a list of one), paths are first collapsed against the zone's tree, read with one `git ls-tree -r --name-only -z <zone>` as given: a folder stands for its files when paths hold every file the tree has under it (the topmost such folder wins). A path under a folder paths list is dropped. A path the tree does not hold keeps its place. Root files never collapse, and order is stable. When that read fails, the paths go as given. With partners there is no read.
   Paths that do not fit one argv go in later batches, each added with its own `ccwuji need <path>` in `folder`. A need
-  whose answer says "git could not be run" is run once more. If it fails the same way, `ccwuji folder remove <folder>
-  --drop` runs in `repo` (the dropped tip is kept under `refs/wuji/dropped/`) and JjError is raised saying the folder was
-  removed. If that remove fails too, the JjError says the folder is still there. Any other need failure raises JjError
+  whose answer says "git could not be run" is run once more. If it fails the same way, Dan first runs `make -C <folder>
+  -f <CODETEAM_HOME>/zone/zone.mk zone-clean`. If cleaning fails, the folder is kept and JjError reports the failure.
+  Otherwise `ccwuji folder remove <folder> --drop` runs in `repo` (the dropped tip is kept under
+  `refs/wuji/dropped/`) and JjError is raised saying the folder was removed. If that remove fails too, the JjError says
+  the folder is still there. Any other need failure raises JjError
   saying the folder was made and holds the paths before it. Each such JjError carries the failed need's `answer`. `wait`
   goes to `folder request` and every need.
 - `fix_folder` (below, beside `fix_diff`) makes its folder through `add_request_folder`.
