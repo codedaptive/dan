@@ -135,7 +135,8 @@ class FakeGit:
         key = self.resolve(repo, revision)
         if key in store.commits:
             key = store.commits[key].tree
-        return {p: e for p, e in store.walk(key, recursive, directories) if selected(p, paths)}
+        return {p: e for p, e in store.walk(key, recursive, directories)
+                if not paths or at_or_under(p, paths)}
 
     def _contents(self, repo, revision):
         store = self._repo(repo)
@@ -468,7 +469,7 @@ class FakeGit:
         if not paths:
             raise GitError("missing path")
         for path in list(w.index):
-            if selected(path, paths):
+            if at_or_under(path, paths):
                 del w.index[path]
                 if not index_only:
                     w.files.pop(path, None)
