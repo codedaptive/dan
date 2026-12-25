@@ -8,24 +8,20 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders.membership import request_partners, warn_missing_partners
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
 from dan.landing.folders import join as joining, sets
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.wo_trees import cut
 from dan.testing.landing_folders import folder_case
 from real_requests import real_join_case
 from test_landing_sets import named_set_case
 
 
-def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
+def test_partner_side_uses_kept_joined_request(tmp_path, monkeypatch):
     repo, ports, team, _, request, git = real_join_case(tmp_path, monkeypatch)
     tip = git(request, "rev-parse", "HEAD")
     monkeypatch.setattr(ports, "find_tool", lambda name: (None, []))
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert request.is_dir()
-    assert finish_joined_folder(ports, team, team.wo("R")) is True
-    assert not request.exists()
+    assert request.exists()
     ref = sets.partner_side(ports, team, "app/R")
-    assert ref.startswith("refs/wuji/dropped/app/rwt-R/")
-    assert ref.endswith("/branch")
+    assert ref == "refs/heads/req/app/rwt-R"
     assert git(repo, "rev-parse", ref) == tip
 
 

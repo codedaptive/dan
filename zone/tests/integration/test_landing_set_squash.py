@@ -19,6 +19,7 @@ def set_case(tmp_path, monkeypatch):
     ports, team, git, repo, app, web, _, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
     )
+    team.m["heads_remote"] = "none"
     web_tip = git(web, "rev-parse", "HEAD")
     if "Wuji-Request: rwt-WEB" not in git(web, "log", "-1", "--format=%B", web_tip) and "Wuji-Request: WEB" not in git(web, "log", "-1", "--format=%B", web_tip):
         web_tip = git(repo, "commit-tree", git(repo, "rev-parse", f"{web_tip}^{{tree}}"),

@@ -24,6 +24,7 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
         tmp_path, monkeypatch, "on_full_merge" if partner else "outside_set",
         Path(__file__).resolve().parents[3] / "bin",
     )
+    team.m["heads_remote"] = "none"
     sets = json.loads((team.dir / SETS_FILE).read_text())
     save_record(ports, team.dir / SETS_FILE, {})
     team.m["land"]["jin"] = 0
@@ -97,6 +98,7 @@ def test_zit_set_partner_at_tested_tip(tmp_path, monkeypatch, capsys, case):
     ports, team, git, repo, app, web, _, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
     )
+    team.m["heads_remote"] = "none"
     base = git(repo, "rev-parse", "main")
     app_tip = git(repo, "commit-tree", git(app, "rev-parse", "HEAD^{tree}"), "-p", base,
                   "-m", "app work\n\nWuji-Request: APP")
