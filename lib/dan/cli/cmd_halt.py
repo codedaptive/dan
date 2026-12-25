@@ -3,10 +3,10 @@ import datetime as dt
 
 from dan.model.errors import TerminalError
 from dan.paths.zone_clean_argv import zone_clean_argv
+from dan.scheduler.end_turn import end_turn
 from dan.scheduler.identity_refused import identity_refused
 from dan.scheduler.recorded_address import recorded_address
 from dan.scheduler.seat_status import seat_status
-from dan.seat.stop_seat import stop_seat
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -51,7 +51,7 @@ def cmd_halt(ports, team, rt, a):
                     ports.out(f"{s.display}: background work stopped, exiting")
             elif status == "working" and ports.clock.now() - start > a.grace and s.key not in nudged:
                 nudged.add(s.key)
-                _end_turn(ports, rt.terminals, s, address)
+                end_turn(ports.out, rt.terminals, s, address)
         ports.clock.sleep(5)
 
 
@@ -87,20 +87,6 @@ def _running(team, terminals):
         if terminal.state == "live":
             running.append((s, address, seat_status(terminal.status)))
     return running
-
-
-def _end_turn(ports, terminals, s, address):
-    """Interrupt a session still mid-turn, then /exit, even when the interrupt fails."""
-    try:
-        terminals.interrupt(address)
-    except TerminalError as error:
-        ports.out(f"{s.display}: not interrupted: {error}")
-    else:
-        ports.out(f"{s.display}: interrupted mid-turn, exiting")
-    try:
-        stop_seat(terminals, address)
-    except TerminalError as error:
-        ports.out(f"{s.display}: /exit not sent: {error}")
 
 
 def _clean_build_output(ports, team):
