@@ -234,6 +234,14 @@ def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, e
     pytest.param("ccwuji guard status", 0, id="guard-status"),
     pytest.param("ccwuji evidence list", 0, id="evidence-list"),
     pytest.param("ccwuji --json status", 0, id="json-status"),
+    pytest.param("ccwuji save --actor me", 2, id="save-actor"),
+    pytest.param("ccwuji absorb --actor=me", 2, id="absorb-actor-joined"),
+    pytest.param("ccwuji resolve --actor me", 2, id="resolve-actor"),
+    pytest.param("ccwuji --actor me save", 2, id="global-actor-save"),
+    pytest.param('ccwuji save "fix the thing"', 0, id="save"),
+    pytest.param("ccwuji status --actor me", 0, id="status-actor"),
+    pytest.param("ccwuji log --actor me", 0, id="log-actor"),
 ])
 def test_pretool_ccwuji_staff_verbs(tmp_path, session, agent_id, command, expected):
-    _assert_ccwuji_session(tmp_path, session, command, agent_id, expected)
+    token = "--actor" if "--actor" in command and expected == 2 else "codeteam-land"
+    _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token)

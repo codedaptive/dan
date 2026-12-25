@@ -37,7 +37,7 @@ def run_hook(script, args=(), *, input, env, extra=None, cwd=None, configure=Non
                            stderr=ctx.stderr.getvalue(), ctx=ctx, files=files)
 
 
-def _assert_ccwuji_session(tmp_path, session, command, agent_id, expected):
+def _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token="codeteam-land"):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
@@ -64,4 +64,4 @@ def _assert_ccwuji_session(tmp_path, session, command, agent_id, expected):
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     if expected == 2:
-        assert "codeteam-land" in result.stderr
+        assert token in result.stderr
