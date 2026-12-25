@@ -75,7 +75,9 @@ def _session(tmp_path, session):
     pytest.param("NotebookEdit", {"notebook_path": "{file}"}, 2, id="notebook-edit"),
     pytest.param("Agent", {"prompt": "x", "description": "x"}, 2, id="agent"),
     pytest.param("Task", {"prompt": "x", "description": "x"}, 2, id="task"),
-    pytest.param("mcp__plugin_mootx01_memory__moot_file_memory", {}, 2, id="file-memory"),
+    pytest.param("mcp__plugin_mootx01_memory__moot_file_memory", {}, 0, id="file-memory"),
+    pytest.param("Bash", {"command": "codeteam2 say {manifest} reports Director-Dan REPORT today.md 'My report'"}, 0, id="report"),
+    pytest.param("Bash", {"command": "codeteam2 say {manifest} reports Director-Dan REPORT ../other.md 'My report'"}, 2, id="outside"),
 ])
 def test_pretool_director_seat(run_hook, tmp_path, tool, tool_input, expected):
     home, repo, manifest, env = _session(tmp_path, "Director-Dan")
