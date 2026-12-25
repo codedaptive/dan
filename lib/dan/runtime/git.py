@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.proc import TextResult
 from dan.runtime.output import Output
 
@@ -34,7 +35,8 @@ def checked_out_path(listing, branch):
 def git(ports: RuntimePorts, repo, *args, check=True):
     r = ports.proc.capture(['git', '-C', str(repo), *map(str, args)], env=_git_env(ports))
     if check and r.returncode != 0:
-        sys.exit(f"git {' '.join(map(str, args))} failed in {repo}:\n{r.stderr.strip()}")
+        sys.exit(text_without_credentials(
+            f"git {' '.join(map(str, args))} failed in {repo}:\n{r.stderr.strip()}"))
     return r
 
 

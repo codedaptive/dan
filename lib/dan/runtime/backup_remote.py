@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.session import RuntimePorts
 from dan.paths.backup_target import backup_target
 from dan.runtime.git import git, git_error_line, repo_name_of
@@ -26,7 +27,7 @@ def backup_remote(ports: RuntimePorts, t, create: bool = True) -> tuple[str, str
         return '', ''
     result = git(ports, t.repo, 'init', '--bare', '-q', target, check=False)
     if result.returncode:
-        return '', f'Cannot create backup mirror {target}: {git_error_line(result)}'
+        return '', text_without_credentials(f'Cannot create backup mirror {target}: {git_error_line(result)}')
     return target, reason
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.env_name import env_name
 from dan.ports.session import RuntimePorts
 from dan.ports.files import is_file
@@ -39,8 +40,8 @@ def repo_access_missing(ports: RuntimePorts, t) -> str | None:
     listed = git("ls-remote", "origin")
     if listed.returncode != 0:
         reason = next(iter(listed.stderr.strip().splitlines()), "")
-        return (f"step 2, repo: origin {got.stdout.strip()} is not reachable ({reason}); "
-                f"fix the remote or run gh auth login")
+        return text_without_credentials(f"step 2, repo: origin {got.stdout.strip()} is not reachable ({reason}); "
+                                        f"fix the remote or run gh auth login")
     gh = ports.env.get(env_name("CODETEAM_GH")) or ports.which("gh")
     if gh is None:
         return "step 2, repo: gh is not installed; brew install gh, then gh auth login"
