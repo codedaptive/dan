@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.manifest.seat_harness import seat_harness
 from dan.model.errors import HerdrError
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
@@ -94,8 +95,8 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
 
     herdr = SimpleNamespace(agent_read=agent_read, agent_screen=lambda agent, lines: screen[0], agent_send_keys=send,
                             agent_identity=lambda agent: {"pid": 4100, "birth": 1000.0})
-    team = SimpleNamespace(halted=lambda: halted, dir=tmp_path)
-    rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append)
+    team = SimpleNamespace(halted=lambda: halted, dir=tmp_path, data=SimpleNamespace(manifest={}))
+    rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append, seat_harness=seat_harness)
     rec = {"stop_reason": reason, "stopping_at": NOW - 1 if pending else None,
            "exit_confirmed": not pending, "state_since": NOW - 120,
            "clean_on_exit": True, "seat_resume": "seat/fake/a/handoff"}
