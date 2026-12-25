@@ -1,18 +1,22 @@
 # codechi:test zit
 import pytest
 
+from dan.runtime import seats_with_changed_settings
+
 
 @pytest.mark.parametrize(
-    "layout,changed_paths,expected",
+    "layout,new_content,expected",
     [
-        ("regular", [".claude/settings.json"], ["orc"]),
-        ("regular", ["other.txt"], []),
-        ("inside-link", ["team/claude/settings.json"], ["orc"]),
-        ("outside-link", [".claude/settings.json", "team/claude/settings.json"], []),
+        ("regular", '{"changed": true}', ["orc"]),
+        ("regular", "{}", []),
+        ("inside-local-link", '{"changed": true}', ["orc"]),
+        ("inside-link", '{"changed": true}', ["orc"]),
+        ("outside-link", '{"changed": true}', []),
     ],
-    ids=["changed-settings", "unchanged-settings", "local-link-inside", "settings-link-outside"],
+    ids=["changed-settings", "unchanged-settings", "local-link-inside", "link-source-changed",
+         "settings-link-outside"],
 )
-def test_changed_settings_seats(runtime_session, shared_files, team, layout, changed_paths, expected):
+def test_changed_settings_seats(runtime_session, shared_files, team, layout, new_content, expected):
     team.product, team.assistants = "demo", {}
     seat_folder = team.root / "zwt/cli" if layout == "outside-link" else team.root
     team.home = team.root / "team"
@@ -23,11 +27,13 @@ def test_changed_settings_seats(runtime_session, shared_files, team, layout, cha
     claude = seat_folder / ".claude"
     shared_files.ensure_folder(claude)
     shared_files.write_text(seat_folder / ".git", "gitdir: /repo")
-    if layout == "regular":
-        shared_files.write_text(claude / "settings.json", "{}")
-    else:
-        shared_files.ensure_folder(team.home / "claude")
-        shared_files.write_text(team.home / "claude/settings.json", "{}")
-        name = "settings.local.json" if layout == "inside-link" else "settings.json"
-        shared_files.symlink(claude / name, team.home / "claude/settings.json")
-    assert runtime_session.changed_settings_seats(team, {"lanes": {}}, changed_paths) == expected
+    target = claude / "settings.json" if layout == "regular" else team.home / "claude/settings.json"
+    shared_files.ensure_folder(target.parent)
+    shared_files.write_text(target, "{}")
+    if layout != "regular":
+        name = "settings.local.json" if layout == "inside-local-link" else "settings.json"
+        shared_files.symlink(claude / name, target)
+    before = runtime_session.seat_settings_digests(team, {"lanes": {}})
+    shared_files.write_text(target, new_content)
+    after = runtime_session.seat_settings_digests(team, {"lanes": {}})
+    assert seats_with_changed_settings(before, after) == expected
