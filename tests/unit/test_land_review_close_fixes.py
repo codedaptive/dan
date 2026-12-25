@@ -22,6 +22,12 @@ from landing_cases import review_ports  # noqa: F401
             id="unreadable-findings-file",
         ),
         pytest.param(
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"], {},
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"],
+            [("kwokuolwxszlynvrskopnztuqwkuqmul#1", "unreadable")],
+            id="findings-path-not-a-file",
+        ),
+        pytest.param(
             ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"],
             '[{"id":"kwokuolwxszlynvrskopnztuqwkuqmul#1","state":"closed"},'
             '{"id":"kwokuolwxszlynvrskopnztuqwkuqmul#2","state":"dropped"}]',
@@ -51,7 +57,9 @@ def test_close_open_findings_and_remove_only_change(
     findings = tmp_path / "findings"
     findings.mkdir()
     (findings / "f.json").write_text('[{"id":"f#1","state":"open"}]')
-    if findings_text is not None:
+    if findings_text == {}:
+        (findings / "kwokuolwxszlynvrskopnztuqwkuqmul.json").mkdir()
+    elif findings_text is not None:
         (findings / "kwokuolwxszlynvrskopnztuqwkuqmul.json").write_text(findings_text)
     ids = ["f#1", *extra_ids]
     fixes.write_text(json.dumps({change: ids, "commit/abc": ids, "commit/def": ids, "other": ["f#4"]}))

@@ -10,7 +10,6 @@ from dan.landing.shared.records import save_record
 from dan.paths.lane import safe
 from dan.ports.landing import LandingPorts
 from dan.review.findings import drop_slow
-from dan.zone.storage import is_file
 
 # ---------------------------------------------------------------- review
 # Stage 3 (the guard alone) reviews work-order commits before landing; Nagatha writes tests in feature rounds after
@@ -42,10 +41,13 @@ class FindingsLock:
 
 def load_findings(team, f, *, ports: LandingPorts):
     """The findings of f; [] when it has no file. A file that cannot be read or is not JSON raises."""
-    path = findings_path(team, f)
-    if not is_file(path, ports=ports):
-        return []
-    return json.loads(ports.files.read_text(path))
+    try:
+        text = ports.files.read_text(findings_path(team, f))
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            return []
+        raise
+    return json.loads(text)
 
 
 def save_findings(team, f, items, *, ports: LandingPorts):
