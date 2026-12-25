@@ -7,6 +7,13 @@ import pytest
 
 from seat_role_team import seat_role_team
 
+REPORT_TOKENS = (
+    "moot_file_memory",
+    "moot_memory_get",
+    "directors/<team>/reports/<slug>",
+    "codeteam2 say <manifest> reports <Director-name> REPORT YYYY-MM-DD-topic.md",
+)
+
 
 @pytest.mark.parametrize("with_director", [True, False], ids=["with-director", "no-director"])
 def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp_path, with_director):
@@ -33,6 +40,8 @@ def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp
         assert "Director-Q" in director
         assert "Orc-Example" in director
         assert "more than 10 minutes -> send creator one REQUEST" in director
+        for token in REPORT_TOKENS:
+            assert token in director
         assert "Director-Q" in orc
         assert "Director-Q" in designer
     else:
@@ -72,7 +81,10 @@ def test_director_milestone_commands(runtime_session, seat_role_team, shared_fil
     assert any("`codeteam milestone <text>`" in bullet for bullet in orc_bullets)
     assert "{{" not in director
     runtime_session.render_roles(seat_role_team, {"lanes": {}})
-    assert shared_files.read_text(out) == director
+    rerendered = shared_files.read_text(out)
+    assert rerendered == director
+    for token in REPORT_TOKENS:
+        assert token in rerendered
 
 
 @pytest.mark.parametrize("assistant", [{"agent": "director"}], ids=["missing-director-template"])
