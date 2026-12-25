@@ -64,15 +64,18 @@ from dan.model.without_credentials import without_credentials
     pytest.param("user:pw@h?token=a:b", "user@h", id="non-url-query-with-colon"),
     pytest.param("https://host/user:pw@x", "https://x", id="colon-in-path-then-at"),
     pytest.param("a" * 33 + "://h/r?tok=SEC", "a" * 33 + "://h/r", id="long-scheme-query"),
-    pytest.param("/srv/a@b/repo", "/srv/a@b/repo", id="local-path-with-at"),
-    pytest.param("~/a@b/r", "~/a@b/r", id="home-path-with-at"),
-    pytest.param("/user:pw@host:o", "/user:pw@host:o", id="slash-then-password"),
+    pytest.param("/srv/a@b/repo", "b/repo", id="local-path-with-at"),
+    pytest.param("~/a@b/r", "b/r", id="home-path-with-at"),
+    pytest.param("/user:pw@host:o", "host:o", id="slash-then-password"),
     pytest.param("user:pw@host:o/r?tok=SEC", "user@host:o/r", id="scp-query"),
     pytest.param(".TOK@host:o", "host:o", id="dot-led-local-path"),
     pytest.param("ssh://git@host/r@v1", "ssh://v1", id="ssh-two-ats"),
     pytest.param("./x:y", "./x:y", id="local-slash-before-colon"),
     pytest.param("/srv/r?tok=SEC", "/srv/r", id="local-path-query"),
     pytest.param("./r#tok", "./r", id="local-path-fragment"),
+    pytest.param("ZQ@host", "host", id="local-token-user"),
+    pytest.param("ZQ/x:pw@host:o", "host:o", id="local-slash-password"),
+    pytest.param("/srv/r?TOK@x", "x", id="local-path-query-before-at"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
