@@ -272,7 +272,7 @@ def test_set_binds_only_its_requests(landing_case, monkeypatch, work_orders, bou
 
     monkeypatch.setattr(membership.landing_integration, "zone_squash_commit", lambda *a: "tip")
     monkeypatch.setattr(followups, "squash_wos", lambda *a: work_orders)
-    assert membership._bound(*landing_case, "app", [{"wo": "wanted"}]) is bound
+    assert membership._bound(*landing_case, "app", [{"zone": "web", "wo": "wanted"}]) is bound
 
 
 def test_drop_latest_round_only(landing_case):

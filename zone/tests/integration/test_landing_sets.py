@@ -10,6 +10,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
 from dan.adapters.tool_command import run_tool
 from dan.fakes.team import RequestTeam
@@ -448,17 +449,22 @@ def test_member_publish_releases_other_members(named_set_case, published_wo, rel
 
 
 @pytest.mark.parametrize(
-    "wo,expected",
+    "wo,joined,expected",
     [
-        pytest.param("APP", {"name": "pair", "zones": ["app", "web"]}, id="carries_named"),
-        pytest.param("OTHER", None, id="carries_none"),
+        pytest.param("APP", False, {"name": "pair", "zones": ["app", "web"]}, id="carries_named"),
+        pytest.param("OTHER", False, None, id="carries_none"),
+        pytest.param("APP-recut", True, {"name": "pair", "zones": ["app", "web"]}, id="recut_joined_member_bound"),
     ],
 )
-def test_landing_set_only_includes_squash_carrying_named_order(named_set_case, wo, expected):
+def test_landing_set_only_includes_squash_carrying_named_order(named_set_case, wo, joined, expected):
     ports, team, git = named_set_case
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.environment())
     git("checkout", "zone/app")
     git("commit", "--allow-empty", "-m", f"Request: {wo}")
     source = git("rev-parse", "HEAD")
+    if joined:
+        team.save_wo({"wo": "APP", "zone": "app", "workspace": "rwt-APP",
+                      "joined": "2026-12-23T00:00:00", "joined_tip": source})
     git("checkout", "main")
     git("commit", "--allow-empty", "-m", f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: kkmm")
     git("update-ref", "refs/wuji/squash/app", "HEAD")
