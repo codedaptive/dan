@@ -1451,6 +1451,12 @@ fails the check skips nothing; a Wuji request folder (one with a land record) is
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts). When zone-tool returns its no-check code on a ccjin team, `make zone-test-one` ends zone-tool's output with the line `zone-test: SKIPPED (no check at this level)` (printed by `zone-tool job submit`, not by zone.mk; see `job submit` above) and keeps zone-tool's exit, so make reports Error 8 and exits 2.
+When `make zone-test-one` fans out over a kit's crates (`zone-tool kit-crates`; no `ZONE_TEST_ONE_NO_FANOUT`,
+`SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS` or `PYTEST_ARGS`), its exit comes from the parent's job and each crate's, in that
+order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a job still waiting: make takes the
+first settled non-zero exit in order, and only when none settled non-zero does a waiting job's 4 become make's exit
+(ADR 0265). A settled parent's verdict is its own exit. Every `WAITING: zone-tool job wait <ticket>` line still
+prints, after all settled output, so the caller can wait for those jobs.
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
 submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
