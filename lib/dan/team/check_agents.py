@@ -18,9 +18,10 @@ from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, TextError
 from dan.model.records import TranscriptRecord
-from dan.model.scheduler import READY, START_GRACE_S
+from dan.model.scheduler import START_GRACE_S
 from dan.policy.agent_check_action import agent_check_action
 from dan.policy.allowed_agents import allowed_agents
+from dan.policy.at_input import AT_INPUT
 from dan.policy.resume_cancelled import resume_cancelled
 from dan.team.agent_check_alert import agent_check_alert
 from dan.team.agent_check_resume import agent_check_resume
@@ -107,10 +108,10 @@ def _check(files, turn, rt, s, st: dict, now: float, grace_s: float) -> None:
         agent_check_resume(files, turn, rt, s, st, missing, now)
 
 
-def _due(rec: dict, status: str | None, ready: tuple, held: bool, now: float) -> bool:
-    """A ready, unheld session whose start's first turn has shown, that is not yet checked and whose background
-    hold (bg_until) has passed."""
-    return bool(rec.get("starting_at") and rec.get("first_turn_seen") and status in ready and not held
+def _due(rec: dict, status: str | None, at_input: tuple, held: bool, now: float) -> bool:
+    """An unheld session at its input box whose start's first turn has shown, that is not yet checked and whose
+    background hold (bg_until) has passed."""
+    return bool(rec.get("starting_at") and rec.get("first_turn_seen") and status in at_input and not held
                 and rec.get("agents_checked") != rec["starting_at"] and (rec.get("bg_until") or 0) <= now)
 
 
@@ -129,11 +130,11 @@ def check_agents(files: Files, turn, rt: AgentCheck, sessions: dict, status: dic
                 # The disk copy too: save_state's merge would copy the wake on disk back into st.
                 if upto:
                     clear_wake(rt.team, k, upto)
-            elif _due(rec, status.get(k), READY, k in held, now) and not waits_resume_turn(files, turn, rt.team, k, rec, now):
-                resumed = rec.get("agents_resumed")      # read first: settling clears it
+            elif _due(rec, status.get(k), AT_INPUT, k in held, now) and not waits_resume_turn(files, turn, rt.team, k, rec, now):
+                resumed = rec.get("agents_resumed")
                 _check(files, turn, rt, s, st, now, START_GRACE_S)
                 if resumed and resumed != rec["starting_at"] and rec.get("agents_checked") == rec["starting_at"]:
-                    end_resume_turn(files, turn, rt.team, k, resumed)   # the check after the resume frees the turn
+                    end_resume_turn(files, turn, rt.team, k, resumed)
         except Exception as e:          # one session's check never stops the others or the loop
             # Files wraps native failures. Keep the session log's original exception name and message.
             if isinstance(e, (FileError, TextError)) and e.__cause__ is not None:
