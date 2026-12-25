@@ -17,6 +17,7 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr, owned, seed_owned as seed_owned
 from dan.testing.scheduler_team import FakeTeam
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime
 from dan.team.team import Team
@@ -49,6 +50,7 @@ def docs_dispatch(tmp_path: Path):
             team.state = {"writer": {"first_turn_seen": True}}
             owned(herdr, team.state, "writer")
             rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+            rt.terminals.report(put_seat(rt, team.session("writer"), "writer"), "idle")
             return SimpleNamespace(team=team, store=store, rt=rt, logs=logs, herdr=herdr)
 
         clock, starts, deliveries = Clock(), [], []
@@ -318,21 +320,6 @@ def no_live_teams(tmp_path, monkeypatch):
     teams = tmp_path / "teams"
     monkeypatch.setattr(peers_module, "TEAMS", teams)
     return teams
-
-
-@pytest.fixture
-def memory_check():
-    from dan.testing.commands import MemoryCheckTable
-
-    seats = {"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner"}
-    access = {
-        "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
-        "repo-designer": {"repo": "read-write", "central": "read-write", "handoff": "team"},
-        "request-lead": {"repo": "read-write", "central": "none", "handoff": "own"},
-        "test-runner": {"repo": "none", "central": "none", "handoff": "none"},
-        "test-writer": {"repo": "none", "central": "none", "handoff": "none"},
-    }
-    return lambda seat: MemoryCheckTable(seat, seats, access, manifest="/scratch/team.toml")
 
 
 @pytest.fixture

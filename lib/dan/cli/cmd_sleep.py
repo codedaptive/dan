@@ -1,8 +1,8 @@
 import copy
 
 from dan.model.scheduler import READY
+from dan.scheduler.listed_seats import listed_seats
 
-# A fresh restart may be starting a lead; an /exit then raises Claude Code's background-work dialog.
 RESTART_GRACE_S = 300
 
 
@@ -12,7 +12,7 @@ def cmd_sleep(ports, team, rt, a):
         raise SystemExit(f"unknown session {a.name}")
     st = team.load_state()
     base = copy.deepcopy(st)
-    status = rt.observe(rt.workspace()).get(s.key, ("absent",))[0]
+    status = listed_seats(rt.terminals, team, st)[s.key][0]
     restarted_ago = ports.clock.now() - (st.get(s.key, {}).get("starting_at") or 0)
     if status == "absent":
         ports.out(f"{s.display}: not running")
@@ -43,5 +43,5 @@ def _left_running_line(ports, s, st, base, force):
     if not force and (held or bg_until > ports.clock.now()):
         return f"{s.display}: left running: background work is running in it; --force ends it with its work"
     return (f"{s.display}: not ended (unsent text in its input box, a permission prompt, its pane shows a "
-            f"subagent's view, an unknown owner in its pane, herdr refused, or its exit question went before it "
+            f"subagent's view, the terminal refused /exit, or its exit question went before it "
             f"was answered); try again")

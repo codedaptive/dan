@@ -8,7 +8,6 @@ from . import (
     runtime_backup_branches,
     runtime_between_turns,
     runtime_check_api_error,
-    runtime_close_exited_pane,
     runtime_confirm_exit,
     runtime_deliver,
     runtime_disk_watch,
@@ -16,7 +15,6 @@ from . import (
     runtime_docs_review,
     runtime_ensure_daemon_pane,
     runtime_ensure_lane_rendered,
-    runtime_ensure_pane,
     runtime_hung_helpers,
     runtime_idle_clear,
     runtime_ingest_v1_inboxes,
@@ -26,7 +24,6 @@ from . import (
     runtime_manifest_mtime,
     runtime_message_text,
     runtime_model_switch,
-    runtime_observe,
     runtime_panes_by_label,
     runtime_patrol,
     runtime_permission_no,
@@ -37,10 +34,12 @@ from . import (
     runtime_refresh_at_point,
     runtime_refresh_idle,
     runtime_reload,
+    runtime_report_strays,
     runtime_run,
     runtime_screen,
     runtime_screen_hold,
-    runtime_show_in_herdr,
+    runtime_seat_events,
+    runtime_seat_states,
     runtime_start,
     runtime_starve,
     runtime_stop,
@@ -49,6 +48,7 @@ from . import (
     runtime_transcript,
     runtime_timed_wake,
     runtime_waits,
+    runtime_watch_events,
     runtime_workspace,
 )
 
@@ -56,19 +56,16 @@ from . import (
 class Runtime:
     __init__ = runtime_init.__init__
 
-    # layout
     workspace = runtime_workspace.workspace
     tab_id = runtime_tab_id.tab_id
     panes_by_label = runtime_panes_by_label.panes_by_label
-    ensure_pane = runtime_ensure_pane.ensure_pane
     ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
-    # state
-    _read_observation = runtime_observe._read_observation
-    observe = runtime_observe.observe
+    seat_events = runtime_seat_events.seat_events
+    seat_states = runtime_seat_states.seat_states
+    report_strays = runtime_report_strays.report_strays
     _waits = runtime_waits._waits
 
-    # actions
     ensure_lane_rendered = runtime_ensure_lane_rendered.ensure_lane_rendered
     start = runtime_start.start
     screen = runtime_screen.screen
@@ -90,10 +87,10 @@ class Runtime:
     alert = runtime_alert.alert
     ingest_v1_inboxes = runtime_ingest_v1_inboxes.ingest_v1_inboxes
 
-    _close_exited_pane = runtime_close_exited_pane._close_exited_pane
     _put_back_startup_mail = runtime_put_back_startup_mail._put_back_startup_mail
     tick = runtime_tick.tick
     timed_wake = runtime_timed_wake.timed_wake
+    watch_events = runtime_watch_events.watch_events
     check_api_error = runtime_check_api_error.check_api_error
     record_turn = runtime_record_turn.record_turn
     model_switch = runtime_model_switch.model_switch
@@ -106,7 +103,6 @@ class Runtime:
     docs_review = runtime_docs_review.docs_review
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
-    show_in_herdr = runtime_show_in_herdr.show_in_herdr
     manifest_mtime = runtime_manifest_mtime.manifest_mtime
     reload = runtime_reload.reload
     loop_alive = runtime_loop_alive.loop_alive

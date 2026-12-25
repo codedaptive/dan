@@ -251,22 +251,29 @@ class PermissionPromptPane:
 
 def loop_screen():
     from dan.screen import reader as screen
-    from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
-    return SimpleNamespace(screen=screen, own_paste=own_paste, question=QUESTION)
+    return SimpleNamespace(screen=screen, question=QUESTION)
 
 
-def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None):
+def seat_run(address):
+    return {"address": address, "started_at": 1.0, "previous_address": None, "reason": "mail", "parent": "",
+            "ended_at": None, "exit_code": None}
+
+
+def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None):
     from dataclasses import replace
     from dan.fakes.panes import FakePanes
+    from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
     from dan.program.mirror import PUSH_THEN_SWEEP
     from codeteam2.transport import PromptTransport
     from dan.fakes.net import FakeNet
 
     panes = herdr or FakePanes(clock or loop.clock)
+    terminals = terminals or FakeTerminals()
     ports = loop.scheduler_ports(
+        open_terminals=lambda _env: terminals,
         panes=panes, store=store or FakeStore(), transport=transport or PromptTransport(panes),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
@@ -277,6 +284,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
     return Runtime(team, ports, log)
+
 
 def deck_inputs():
     """Fixture trees use the program readers with process, volume and clock inputs under test control."""

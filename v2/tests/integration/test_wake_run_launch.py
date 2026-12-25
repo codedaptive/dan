@@ -18,19 +18,23 @@ AGENT = "target"
 
 def test_wake_launch_survives_five_consecutive_held_starts():
     clock = Clock()
-    team = FakeTeam([AGENT], {})
+    from dan.scheduler.run_record import record_start
+
+    holders = [f"holder-{i}" for i in range(5)]
+    team = FakeTeam([AGENT, *holders], {})
+    views = [{key: ("idle", f"t{i + 2}", 0) for i, key in enumerate(holders)}]
+    rt = FakeRuntime(team, clock, views)
 
     def load_state():
-        return {
-            f"holder-{i}": {"starting_at": 1000.0 + 30 * i, "first_turn_seen": False,
-                            "start_completion": 0, "start_term": "t1"}
-            for i in range(5) if clock.t >= 1000.0 + 30 * i
-        } | team.disk
+        state = team.disk.copy()
+        for i, key in enumerate(holders):
+            at = 1000.0 + 30 * i
+            if clock.t >= at:
+                state[key] = {"starting_at": at, "first_turn_seen": False}
+                record_start(state[key], rt.terminals.get(key).address, at, "mail", None)
+        return state
 
     team.load_state = load_state
-    views = [{AGENT: ("absent", None, None),
-              **{f"holder-{i}": ("idle", None, 1, 0, "t1") for i in range(5)}}]
-    rt = FakeRuntime(team, clock, views)
     cmd_launch(commands(clock=clock), team, rt, SimpleNamespace(targets=[AGENT], now=False, resume=False))
     assert [(key, at) for key, _, at, _ in rt.starts] == [("target", 1150.0)]
 

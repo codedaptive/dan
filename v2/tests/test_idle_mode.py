@@ -16,6 +16,7 @@ from dan.testing.scheduler_idle_clear import NOW, idle_scenario
 from dan.testing.scheduler_idle_transcript import write_transcript
 from dan.testing.scheduler_unavailable_memory import UnavailableMemory
 from dan.testing.team import team_inputs
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import make_runtime, owned
 
@@ -64,7 +65,7 @@ def test_tick_compact_uses_refresh(scenario, monkeypatch):
     pytest.param("staff", 139_999, "hook", "none", id="hook-under"),
 ])
 def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
-    team, rt, herdr, store, logs, path = scenario
+    team, rt, _, store, logs, path = scenario
     team.session("a").kind = kind
     if guard.startswith("missing-"):
         loop.files.remove(team.session("a").cwd / ".claude" / "commands" / f"{guard.removeprefix('missing-')}.md")
@@ -80,8 +81,10 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
         loop.context["CT_CTX_PREPARE"] = "0.70"
         loop.context["CODETEAM_CTX_WINDOW"] = "200000"
     write_transcript(path, ctx, background=guard == "background", idle_min=1 if hook else 51)
-    herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")
+    address = put_seat(rt, team.session("a"), "a")
+    rt.terminals.report(address, "idle")
+    inputs = []
+    rt.terminals._input = lambda *sent: inputs.append(sent)
     sessions = {s.key: s for s in team.sessions()}
     args = ({"a": "idle", "other": "working"}, {}, team.state, NOW + 0.5 if guard == "fractional" else NOW,
             set(), sessions)
@@ -165,12 +168,13 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     if expected == "staff":
         assert [row["body"] for row in rows] == ["/clear", "/seat-resume a"]
         assert stopped == []
-        assert herdr.prompts == []
+        assert inputs == []
         return
     assert rows == []
     assert stopped == [("a", "idle")]
     assert team.state["a"]["seat_resume"] == "a"
-    assert herdr.prompts == [("a", "/exit")]
+    assert inputs == [(address, "/exit\r")]
+    rt.terminals.exit(address, 0)
     launches = []
     monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None, first_prompt=None:
                         (launches.append((s.key, resume_sid, mail, first_prompt)) or (team.dir / "launch.sh", "new")))
@@ -197,7 +201,7 @@ def test_clear_follows_new_transcript(scenario, clear_record, history, expected_
     if history is not None:
         rec["earlier_sids"] = history
     herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
+    owned(herdr, team.state, "a")
     mid = store.add("runtime", "codeteam", RUNTIME, session.display, session.key, "/clear")
     rt.deliver(session, mid, team.state)
     assert herdr.prompts == [("a", "/clear")]

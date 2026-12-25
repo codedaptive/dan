@@ -59,7 +59,7 @@ def test_check_agents_resume(patrol_inputs, team_inputs, tmp_path, key, resumed,
     state = {key: rec}
     session = SimpleNamespace(key=key, display=key, kind="staff", agent=key, cwd=tmp_path)
     notes, logs, stops = [], [], []
-    rt = SimpleNamespace(team=SimpleNamespace(cfg={}, team_json=lambda: {}),
+    rt = SimpleNamespace(team=SimpleNamespace(cfg={}, team_json=lambda: {"lanes": {}}),
                          store=SimpleNamespace(add=lambda *args: notes.append(args)),
                          herdr=SimpleNamespace(notify=lambda *args: None), log=logs.append,
                          transcript=lambda _: transcript, needs_observation=lambda: False,

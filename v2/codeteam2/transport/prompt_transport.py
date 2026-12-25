@@ -14,3 +14,4 @@ class PromptTransport:
             self.herdr.agent_prompt(agent_name, text)
         except HerdrError as e:
             raise Refused(e.code)
+        return True

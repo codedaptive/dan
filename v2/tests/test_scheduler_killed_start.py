@@ -2,6 +2,8 @@
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
 import unittest
 
+import pytest
+
 from dan.model.scheduler import START_GRACE_S
 from dan.testing import scheduler as loop
 
@@ -56,15 +58,18 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(snapshots[0]["a"].get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
 
-    def test_killed_start_during_pane_setup_allows_retry(self):
+    def test_killed_start_during_terminal_run_allows_retry(self):
         from unittest import mock
         session = self.team.session("a")
-        with mock.patch.object(self.rt, "ensure_pane", side_effect=KeyboardInterrupt):
+        terminals = self.rt.terminals
+        with mock.patch.object(terminals, "run", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 self.rt.start(session, self.team.load_state())
-        self.assertFalse(self.team.load_state().get("a", {}).get("starting_at"))
-        self.assertTrue(self.rt.start(session, self.team.load_state()))
-        self.assertEqual([pane for pane, _ in self.herdr.runs], ["p-a"])
+        self.assertEqual(terminals.list(), [])
+        with mock.patch.object(loop.clock, "now", return_value=loop.clock.now() + START_GRACE_S + 1):
+            self.assertTrue(self.rt.start(session, self.team.load_state()))
+        self.assertEqual([term.name for term in terminals.list()], ["a"])
+        self.assertEqual(self.team.load_state()["a"]["address"], terminals.list()[0].address)
 
     def test_start_clears_wake_request(self):
         # plan starts a session again while its wake_requested is set (the missing-agent check's resume):
@@ -77,9 +82,9 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         from unittest import mock
 
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
-        self.herdr.pane_run = lambda *_: (_ for _ in ()).throw(KeyboardInterrupt())
-        with self.assertRaises(KeyboardInterrupt):
-            self.rt.start(self.team.session("a"), self.team.load_state())
+        with mock.patch.object(self.rt.terminals, "run", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.rt.start(self.team.session("a"), self.team.load_state())
         record = self.team.load_state().get("a", {})
         self.assertTrue(record.get("starting_at"))
         self.assertEqual(record.get("startup_mids"), [mid])
@@ -95,7 +100,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.rt.tick()
         self.assertEqual(self.team.load_state().get("a", {}).get("sid"), "sid-other")
         self.assertEqual(self.team.load_state()["a"]["starting_at"], newer["starting_at"])
-        self.assertEqual(self.herdr.runs, [])
+        self.assertEqual(self.rt.terminals.list(), [])
 
     def test_tick_clears_saved_stop_after_exit(self):
         self.team.save_state({"a": {"status": "idle", "stopping_at": 1234567890.0,
@@ -165,25 +170,6 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)
 
-    def test_killed_start_gap_stale_tick_does_not_close_new_start_pane(self):
-        now = loop.clock.now()
-        self.team.save_state({"a": {"status": "absent", "starting_at": now - 1000,
-                                    "close_pane_at": now - 1, "sid": "old"}})
-        load = self.team.load_state
-        first = [True]
-
-        def load_then_start():
-            st = load()
-            if first[0]:
-                first[0] = False
-                self.team.save_state({"a": {"starting_at": now, "sid": "new"}})
-            return st
-
-        self.team.load_state = load_then_start
-        self.rt.tick()
-        self.assertFalse(self.herdr.closed)
-        self.assertEqual(load()["a"]["sid"], "new")
-
     def test_killed_start_dropped_mail_not_in_prompt_or_record(self):
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped task")
         pending = self.store.pending
@@ -198,3 +184,68 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertNotIn("dropped task", self.team.launched[1] or "")
         self.assertNotIn(mid, self.team.load_state().get("a", {}).get("startup_mids", []))
         self.assertEqual(self.store.get(mid)["state"], "dropped")
+
+
+@pytest.mark.parametrize(
+    "case,expected_reason",
+    [("first", "mail"), ("ended", "mail"), ("live", None), ("finished", "mail"),
+     ("swap", "swap"), ("stored_reason", "restart"), ("no_terminals", None)],
+)
+def test_runtime_start_records_terminal(case, expected_reason):
+    from copy import deepcopy
+    from dataclasses import replace
+    from dan.scheduler.run_record import record_end, record_start
+    from dan.scheduler.runtime import Runtime
+
+    setup = KilledStartSetup()
+    setup.setUp()
+    team, rt = setup.team, setup.rt
+    seat = team.session("a")
+    terminals = rt.ports.open_terminals({})
+    inputs = []
+    terminals._input = lambda address, text: inputs.append((address, text))
+    old_address = None
+    if case in ("ended", "live", "finished"):
+        old = terminals.run("a", str(seat.cwd), ["bash", "old.sh"])
+        old_address = old.address
+        record = {}
+        record_start(record, old_address, 100.0, "old", None)
+        if case != "live":
+            terminals.exit(old_address, 0)
+        if case == "ended":
+            record_end(record, 123.0, 0)
+        team.save_state({"a": record})
+    if case == "stored_reason":
+        team.save_state({"a": {"start_reason": "restart"}})
+    if case == "no_terminals":
+        rt = Runtime(team, replace(rt.ports, open_terminals=lambda _: None), setup.logs.append)
+        assert rt.terminals is None
+    else:
+        assert rt.terminals is terminals
+    state = team.load_state()
+    before = deepcopy(state)
+    if case in ("swap", "stored_reason"):
+        started = rt.start(seat, state, reason="swap")
+    else:
+        started = rt.start(seat, state)
+    if case in ("live", "no_terminals"):
+        assert started is False
+        assert team.load_state() == before
+        assert terminals.list() == ([old] if case == "live" else [])
+    else:
+        assert started is True
+        listed = terminals.list()
+        assert len(listed) == 1
+        term = terminals.get(listed[0].address)
+        assert (term.name, term.cwd, term.argv) == ("a", str(seat.cwd), ("bash", str(team.dir / "launch.sh")))
+        assert term.labels == {"dan.team": "fake", "dan.seat": "a", "dan.zone": "staff",
+                               "herdr.space": "fake", "herdr.tab": "staff"}
+        record = team.load_state()["a"]
+        assert record["address"] == term.address
+        assert record["ended_at"] is None
+        assert record["previous_address"] == old_address
+        assert record["reason"] == expected_reason
+        assert "start_reason" not in record
+        if old_address is not None:
+            assert term.address != old_address
+    assert inputs == []

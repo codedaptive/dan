@@ -126,4 +126,4 @@ def test_cmd_launch_external_seat(external_seat_team, target):
     args = Namespace(targets=[target], now=False, resume=False)
     with pytest.raises(SystemExit, match="^unknown session Backporter$"):
         cmd_launch(commands(), external_seat_team, rt, args)
-    assert rt.herdr.runs == []
+    assert rt.terminals.list() == []

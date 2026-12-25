@@ -1,4 +1,4 @@
-"""Runtime.__init__: a team's runtime with its herdr, store and transport."""
+"""Runtime.__init__: a team's runtime with its herdr, terminals, store and transport."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,6 +14,8 @@ def __init__(self, team: Team, ports: SchedulerPorts, log=print):
     self.clock, self.files = ports.clock, ports.files
     self.log = log
     self.herdr, self.store = ports.panes, ports.store
+    self.terminals = ports.open_terminals(ports.child_env())
+    self.seat_stream, self.seat_runs, self.seats_stale, self.strays_reported = None, {}, True, set()
     self.transport = ports.transport
     self.obs_at = 0.0
     self.waited = 0

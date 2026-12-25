@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime  # noqa: E402
 
@@ -32,22 +33,26 @@ class TickStartTests(unittest.TestCase):
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
         self.rt.manifest_mtime = lambda: None
         self.rt.transcript = lambda rec: None
 
         def start(s, st, resume=False):
             self.starts.append((s.key, resume))
-            st.setdefault(s.key, {}).update({"starting_at": self.clock, "first_turn_seen": False})
+            put_seat(self.rt, s, s.key)
+            st[s.key].update({"starting_at": self.clock, "first_turn_seen": False})
             return True
         self.rt.start = start
         for k in keys if mail else ():
             self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}")
 
+    def seat(self, key, status):
+        self.rt.terminals.report(put_seat(self.rt, self.team.session(key), key), status)
+
     # ---------------------------------------------------------------- the agent check
     def test_the_agent_check_runs_once_per_tick(self):
         self.make(["a", "b"], mail=False)
-        self.herdr.status.update({"a": "idle", "b": "working"})
+        self.seat("a", "idle")
+        self.seat("b", "working")
         with patch.object(runtime_tick, "check_agents") as check:
             self.rt.tick()
         self.assertEqual(check.call_count, 1)
@@ -65,7 +70,7 @@ class TickStartTests(unittest.TestCase):
 
     def test_no_agent_check_while_the_team_is_halted(self):
         self.make(["a"], mail=False)
-        self.herdr.status["a"] = "idle"
+        self.seat("a", "idle")
         self.team.halted = lambda: True
         with patch.object(runtime_tick, "check_agents") as check:
             self.rt.tick()
@@ -96,7 +101,7 @@ def test_tick_staggers_starts(tick_case, middle, end, working):
     case.rt.tick()
     assert case.starts == [("a", False)]
     if working:
-        case.herdr.status["a"] = "working"
+        case.rt.terminals.report(case.team.state["a"]["address"], "working")
     case.clock = T0 + end
     case.rt.tick()
     assert case.starts == [("a", False), ("b", False)]

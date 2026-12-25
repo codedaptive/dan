@@ -7,42 +7,40 @@ from .last_request_model import last_request_model
 from .model_family import model_family
 
 
-def check_api_error(self, key, rec):
-    """Called by tick when a working session's turn ends. A turn ended on an API error when its pane shows an API
-    error line and its transcript's last answer is Claude Code's API error record (ended_on_api_error, §3.1): a pane
-    that only quotes "API Error" after a healthy answer is nothing. Such a turn opens the stall, rec["api_stall"],
-    with the family of the model its last api-request named; runtime_api_stall resumes and ends it. The stall is
-    reported once: logged, a herdr notice to Bob, and a NOTE for the orchestrator's next prompt (none about the
-    orchestrator itself). A turn that ends on an API error again while the stall is open after its resume line gets
-    one NOTE that the resume did not take, and nothing more. Nothing is done while an API retry episode the loop sent
-    its Esc to is open: a turn the loop interrupted is not one that ended on an error (§2.6). An episode with no Esc
-    does not stop the check: a wait Claude Code ends with an error by itself is a turn that ended on one (§3).
-    The session otherwise takes mail as usual."""
+def check_api_error(self, key, rec, end):
+    """Called by watch_events for each turn end of a managed session. A turn ended on an API error when its event's
+    state is `error` and its transcript's last answer is Claude Code's API error record (ended_on_api_error, §3.1).
+    The event's message is the line. Such a turn opens the stall, rec["api_stall"], with the family of the model its
+    last api-request named; runtime_api_stall resumes and ends it. The stall is reported once: logged, a herdr notice
+    to Bob, and a NOTE for the orchestrator's next prompt (none about the orchestrator itself). A turn that ends on an
+    API error again while the stall is open after its resume line gets one NOTE that the resume did not take, and
+    nothing more. Nothing is done while an API retry episode the loop sent its interrupt to is open: a turn the loop
+    interrupted is not one that ended on an error (§2.6). An episode with no interrupt does not stop the check: a wait
+    Claude Code ends with an error by itself is a turn that ended on one (§3). The session otherwise takes mail as
+    usual."""
+    if end.state != "error":
+        return
     if (rec.get("api_retry") or {}).get("esc_at") is not None:
         return
     s = self.team.managed(key)
     if not s:
-        return
-    text = self.screen(s)
-    err = self.ports.screen.api_error(text) if text else None
-    if not err:
         return
     path = self.transcript(rec)
     if not (path and ended_on_api_error(self.files, path)):
         return
     stall = rec.get("api_stall")
     if stall is None:
-        rec["api_stall"] = {"since": self.clock.now(), "line": err, "resumed": False, "failed_noted": False,
+        rec["api_stall"] = {"since": self.clock.now(), "line": end.msg, "resumed": False, "failed_noted": False,
                             "family": model_family(last_request_model(self.files, path))}
-        rec["api_error"] = err
-        msg = f"{s.display}'s last turn ended on an API error: {err}"
+        rec["api_error"] = end.msg
+        msg = f"{s.display}'s last turn ended on an API error: {end.msg}"
         self.log(msg)
-        self.herdr.notify(f"codeteam {self.team.product}: {s.display} hit an API error", err)
+        self.herdr.notify(f"codeteam {self.team.product}: {s.display} hit an API error", end.msg)
         _note(self, key, msg + ". It takes mail as usual; codeteam reports this only once.")
     elif stall["resumed"] and not stall["failed_noted"]:
         stall["failed_noted"] = True
         msg = (f"{s.display}: the resume line codeteam typed after its API error did not take; its turn ended on an "
-               f"API error again ({err}). codeteam types no second line; mail still reaches it")
+               f"API error again ({end.msg}). codeteam types no second line; mail still reaches it")
         self.log(msg + ("" if key == "orc" else "; NOTE to the orchestrator"))
         _note(self, key, msg + ".")
 

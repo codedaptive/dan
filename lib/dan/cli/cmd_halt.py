@@ -1,8 +1,10 @@
 import copy
 import datetime as dt
 
+from dan.model.errors import HerdrError
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.identity_refused import identity_refused
+from dan.scheduler.listed_seats import listed_seats
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -26,8 +28,7 @@ def cmd_halt(ports, team, rt, a):
     cmd_down(ports, team, rt, SimpleNamespace(close=False))
     start, nudged = ports.clock.now(), set()
     while True:
-        ws = rt.workspace(create=False)
-        obs = rt.observe(ws) if ws else {}
+        obs = listed_seats(rt.terminals, team, team.load_state())
         left = [s for s in team.sessions() if obs.get(s.key, ("absent",))[0] != "absent"]
         if not left:
             ports.out(f"{team.product}: every session has exited")
@@ -70,13 +71,17 @@ def _owned(ports, team, rt, s, refused):
 
 def _interrupt(ports, rt, s):
     """Esc, then /exit, to a session still mid-turn."""
-    rt.herdr.agent_send_keys(s.agent, "esc")
+    try:
+        rt.herdr.agent_send_keys(s.agent, "esc")
+    except HerdrError as error:
+        ports.out(f"{s.display}: not interrupted; could not send Esc: {error}")
+    else:
+        ports.out(f"{s.display}: interrupted mid-turn, exiting")
     ports.clock.sleep(1)
     try:
         rt.herdr.agent_prompt(s.agent, "/exit")
     except Exception:
         pass
-    ports.out(f"{s.display}: interrupted mid-turn, exiting")
 
 
 def _clean_build_output(ports, team):

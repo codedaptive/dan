@@ -53,7 +53,7 @@ def seat():
 
 def test_stop_retry_uses_exact_doubling_deadlines(seat):
     clock, rt, s = seat
-    st = {}
+    st = {"a": {"identity": {"pid": 1, "birth": "earlier"}}}
     for delay in (30, 60, 120, 240, 480, 600, 600):
         assert rt.stop(s, st, "idle") is False
         due = clock.now() + delay

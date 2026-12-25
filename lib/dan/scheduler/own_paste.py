@@ -9,8 +9,6 @@ submitted."""
 import re
 
 _PLACEHOLDER = re.compile(r"\[Pasted text #\d+(?: \+(\d+) lines)?\]")
-# A person's short reply ("ok", "yes"), or a short ending typed after their own paste, is the tail of many messages:
-# only a remainder this long is taken for the loop's own text, beside a placeholder or not.
 _MIN_PLAIN = 20
 
 
