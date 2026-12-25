@@ -3,10 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import land_v55
-from dan.model.errors import ProcessError
 from dan.ports.session import WorktreePorts
 
+from .link import link
 from .link_excluded import link_excluded
+from .link_ignored_claude import link_ignored_claude
 from .link_tracked_claude import link_tracked_claude
 from .log_unlinked_settings import log_unlinked_settings
 from .resources import Resources
@@ -30,32 +31,21 @@ def link_team_skills(ports: WorktreePorts, tree, skills_home):
             name for name in sorted(files.list_folder(home)) if not name.startswith(".") and files.is_dir(home / name)
         ]
         links = {n: home / n for n in names if not files.exists(d / n) and not files.is_link(d / n)}
-        if not links:
-            return [], []
-        return link_excluded(ports, tree, ".claude/skills", SKILLS_MARK, names, links)
-    except (OSError, ProcessError):
+    except OSError:
         return [], []
+    if not links:
+        return [], []
+    return link_excluded(ports, tree, ".claude/skills", SKILLS_MARK, names, links)
 
 
 class Provision(Resources):
+    link = link
+    link_ignored_claude = link_ignored_claude
+
     def foreign_claude(self, d: Path) -> bool:
         if not self.ports.files.exists(d) or self.ours(d):
             return False
         return any(self.ports.files.exists(d / e) and not self.ports.files.is_link(d / e) for e in self.CLAUDE_ENTRIES)
-
-    def link(self, dst: Path, src: Path, quiet=False) -> bool:
-        """Make dst a symlink to src. True when it made or replaced the link; False when it was already
-        right or a real file or folder is in place (that one is left alone, and warned about unless quiet)."""
-        if self.ports.files.is_link(dst):
-            if Path(self.ports.files.link_target(dst)) == src:
-                return False
-            self.ports.files.remove(dst)
-        elif self.ports.files.exists(dst):
-            if not quiet:
-                self.warn(f"{dst} is a real file or folder; left in place")
-            return False
-        self.ports.files.symlink(dst, src)
-        return True
 
     def ours(self, claude_dir: Path) -> bool:
         gi = claude_dir / ".gitignore"
@@ -71,7 +61,7 @@ class Provision(Resources):
             linked, refused = self.link_team_skills(launch_dir, t.home / "claude" / "skills")
             if refused:
                 self.warn(
-                    f"{d}/skills: team skills not linked, the repo's .claude/.gitignore would show them: {', '.join(refused)}"
+                    f"{d}/skills: team skills not linked: {', '.join(refused)}"
                 )
             if not quiet:
                 self.say_line(
@@ -84,15 +74,18 @@ class Provision(Resources):
             if not quiet:
                 self.warn(reason)
             return False
-        made = not self.ports.files.exists(memory_dir)
-        if made:
-            self.ports.mkdir(memory_dir, parents=True)
         claude = t.home / "claude"
         own_skills = self.ports.files.is_dir(d / "skills") and not self.ports.files.is_link(d / "skills")
         entries = [e for e in self.CLAUDE_ENTRIES if e != "skills" or not own_skills]
         tracked = None
         if self.ports.files.exists(d) and not self.ours(d):
             tracked = link_tracked_claude(self.ports, launch_dir, claude, entries, memory_dir)
+            if tracked is None:
+                self.warn(f"{d}: neither tracked by git nor codeteam's; team links not made")
+                return False
+        made = not self.ports.files.exists(memory_dir)
+        if made:
+            self.ports.mkdir(memory_dir, parents=True)
         if tracked is None:
             changed = self.link_ignored_claude(d, claude, entries, memory_dir, quiet)
         else:
@@ -100,34 +93,17 @@ class Provision(Resources):
             changed = bool(linked)
             if "settings.local.json" in kept:
                 log_unlinked_settings(self.ports, self.home(), launch_dir)
-            if not quiet:
-                for name in kept:
-                    self.warn(f"{d / name} is a real file or folder; left in place")
+            for name in kept:
+                kind = "link git tracks" if self.ports.files.is_link(d / name) else "real file or folder"
+                self.warn(f"{d / name} is a {kind}; left in place")
             if refused:
                 self.warn(f"{d}: team links not made, git could not be set to ignore them: {', '.join(refused)}")
         if own_skills:
             linked, refused = self.link_team_skills(launch_dir, claude / "skills")
             if refused:
-                self.warn(f"{d}/skills: team skills not linked, a .gitignore would show them: {', '.join(refused)}")
+                self.warn(f"{d}/skills: team skills not linked: {', '.join(refused)}")
             changed |= bool(linked)
         return changed or made
-
-    def link_ignored_claude(self, d: Path, claude: Path, entries, memory_dir: Path, quiet) -> bool:
-        """Link the team's entries into a .claude git tracks nothing in, hidden by its own .gitignore. True when it
-        changed anything."""
-        changed = False
-        if not self.ports.files.exists(d):
-            self.ports.mkdir(d)
-            changed = True
-        gi = d / ".gitignore"
-        if not self.ports.files.exists(gi):
-            self.ports.files.write_text(gi, "*\n")
-            changed = True
-        for e in entries:
-            if self.ports.files.exists(claude / e):
-                changed |= self.link(d / e, claude / e, quiet)
-        changed |= self.link(d / "agent-memory", memory_dir, quiet)
-        return changed
 
     def provision_refusal(self, launch_dir: Path) -> str | None:
         """Why provision_claude must leave launch_dir alone, or None when it may provision it: the folder does not
