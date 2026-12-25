@@ -1,8 +1,8 @@
-from dan.paths.wuji import ccwuji_binary
+from dan.paths.wuji import CCWUJI_INSTALL
 
 TOOL_INSTALL_PATHS = {
     "ccting": ".local/bin/ccting",
     "cctao": ".local/bin/cctao",
-    "ccwuji": ccwuji_binary(lambda path: path.removeprefix("~")).removeprefix("/"),
+    "ccwuji": CCWUJI_INSTALL,
     "ccjin": ".local/lib/ccjin/ccjin",
 }

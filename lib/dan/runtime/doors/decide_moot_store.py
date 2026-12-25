@@ -5,7 +5,11 @@ from dan.model.moot_failure import MootFailure
 from dan.ports.clock import Clock
 from dan.ports.net import Net
 
+from .active_facts import active_facts
 from .decide_entry import DecideEntry
+from .filed_outcome import filed_outcome
+from .is_no_answer import is_no_answer
+from .matching_id import matching_id
 from .milestone_predicate import milestone_predicate
 from .retire_outcome import RetireOutcome
 
@@ -14,16 +18,6 @@ _CEILING_S = 60
 _FLOOR_S = 10
 _FACTOR = 4
 _PAGE = 100
-
-
-def _matching_id(facts: list[dict], arguments: dict, old_ids: list[str] | None = None) -> str | MootFailure | None:
-    for fact in facts:
-        fact_id = fact.get("fact_id")
-        if old_ids is not None and (not fact_id or fact_id in old_ids):
-            continue
-        if all(fact.get(k) == v for k, v in arguments.items()):
-            return fact_id or MootFailure("search: matching fact has no id")
-    return None
 
 
 @dataclass
@@ -39,20 +33,15 @@ class MootDecideStore:
             return result
         return replace(result, text=f"{step}: {result.text or 'no answer'}")
 
-    def _active_facts(self, subject: str, step: str, timeout: float) -> list[dict] | MootFailure:
-        result = self._ask(step, "moot_fact_search", {"subject": subject, "limit": _PAGE}, timeout)
-        if isinstance(result, MootFailure):
-            return result
-        facts = result.get("data", {}).get("facts", [])
-        if len(facts) >= _PAGE:
-            return MootFailure(f"{step}: full page; facts were not read in full")
-        return [fact for fact in facts if fact.get("state") == "active"]
+    def _active_facts(self, subject: str) -> list[dict] | MootFailure:
+        result = self._ask("search", "moot_fact_search", {"subject": subject, "limit": _PAGE}, _CEILING_S)
+        return result if isinstance(result, MootFailure) else active_facts(result, "search", _PAGE)
 
     def file(self, entry: DecideEntry) -> object:
         predicate = milestone_predicate(entry.team) if entry.kind == "milestone status" else entry.kind
         family = _DECISIONS if predicate in _DECISIONS else (predicate,)
         start = self.clock.monotonic()
-        facts = self._active_facts(entry.subject, "search", _CEILING_S)
+        facts = self._active_facts(entry.subject)
         elapsed = self.clock.monotonic() - start
         if isinstance(facts, MootFailure):
             return facts
@@ -82,7 +71,9 @@ class MootDecideStore:
             settled.append(outcome.text)
         return RetireOutcome("; ".join(settled), settled=True) if settled else True
 
-    def _retire(self, fact_id: str, subject: str, predicate: str, deadline: float) -> RetireOutcome | None:
+    def _retire(
+        self, fact_id: str, subject: str, predicate: str, deadline: float, retry: bool = True
+    ) -> RetireOutcome | None:
         answer = self._ask("retire", "moot_retire_fact", {"fact_id": fact_id, "reason": "superseded"}, deadline)
         if not isinstance(answer, MootFailure):
             return None
@@ -90,27 +81,26 @@ class MootDecideStore:
         reply = self._ask("read-back", "moot_fact_timeline", {"subject": subject, "predicate": predicate}, deadline)
         if isinstance(reply, MootFailure):
             return RetireOutcome(f"{failed}; the outcome is unknown: {reply.text}")
-        return RetireOutcome.from_timeline(failed, answer.kind, fact_id, reply)
+        outcome = RetireOutcome.from_timeline(failed, answer.kind, fact_id, reply)
+        if not (retry and outcome.still_active and is_no_answer(answer)):
+            return outcome
+        again = self._retire(fact_id, subject, predicate, deadline, retry=False)
+        if again is None or again.settled:
+            return again
+        return RetireOutcome(f"{outcome.text}; retried: {again.text}")
 
     def _file_and_confirm(
         self, arguments: dict, facts: list[dict], old_ids: list[str], deadline: float
     ) -> str | MootFailure:
-        existing = _matching_id(facts, arguments)
+        existing = matching_id(facts, arguments)
         if existing is not None:
             return existing
         answer = self._ask("file", "moot_file_fact", arguments, deadline)
-        active = self._active_facts(arguments["subject"], "read-back", deadline)
-        if isinstance(active, MootFailure):
-            return active
-        if isinstance(answer, MootFailure):
-            return _matching_id(active, arguments, old_ids) or answer
-        new_id = answer.get("data", {}).get("fact_id")
-        if new_id and any(fact.get("fact_id") == new_id for fact in active):
-            return new_id
-        return MootFailure(f"read-back: filed fact {new_id} is not active")
+        reply = self._ask("read-back", "moot_fact_search", {**arguments, "limit": _PAGE}, deadline)
+        return filed_outcome(answer, reply, arguments, old_ids, _PAGE)
 
     def entries(self, subject: str) -> list[DecideEntry] | MootFailure:
-        facts = self._active_facts(subject, "search", _CEILING_S)
+        facts = self._active_facts(subject)
         if isinstance(facts, MootFailure):
             return facts
         return [
@@ -120,7 +110,7 @@ class MootDecideStore:
         ]
 
     def milestone(self, product: str) -> DecideEntry | MootFailure | None:
-        facts = self._active_facts(product, "search", _CEILING_S)
+        facts = self._active_facts(product)
         if isinstance(facts, MootFailure):
             return facts
         matches = [

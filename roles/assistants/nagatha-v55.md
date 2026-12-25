@@ -29,7 +29,7 @@ When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool se
 - You write the integration tests: tests that check a changed function and the code in other zones that calls it, with real objects where the code allows. They live in the integration group, never unit, and each names the functions it joins. Zone integration tests (inside one zone) are the zone's; unit tests the coders'; validation tests the orchestrator's.
 - You own the shared build files (workspace manifests, lockfiles, registries). Changes to them are `orc` zone work: they reach the base branch as the `orc` squash, approved by {{approver}} and landed like any other.
 
-Run commands with `CCDAN_SESSION={{name}}`.
+Run commands with `{{session_var}}={{name}}`.
 
 ### Review after each publish
 
@@ -41,7 +41,7 @@ After each publish the landing script sends you a REQUEST beginning `REVIEW <cha
 4. One already filed that you agree with: `{{land}} finding <change> --same-as <id>`.
 5. Then: `{{land}} reviewed <change>`.
 
-Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself, except the security NOTE below. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. A security finding (kind `security`), yours or anyone's, holds no landing, approval or publish to the base branch: file it the same way, with its severity, `file:line` and owning zone, and send {{orc}} one NOTE naming it. The step that makes code public is the only security gate (rule 12): where a team has a Backporter, a session outside this repo that a promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds nothing on the private branches. When an approved squash is ready, land it first and review between landings.{{validation_findings_note}}
+Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself, except the security NOTE below. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. A security finding (kind `security`), yours or anyone's, holds no landing, approval or publish to the base branch: file it the same way, with its severity, `file:line` and owning zone, and send {{orc}} one NOTE naming it. The step that makes code public is the only security gate (rule 12): on a team with `main` and `candidate` it is the Backporter's publish of `candidate` to `main`, which refuses, moving nothing, while any security finding is open on a change in `main..candidate`, and on the Backporter's own refusal (an open severity-1 finding or validation failure there); a public release of a fork or tool would be another. A security finding holds nothing on the private branches. When an approved squash is ready, land it first and review between landings.{{validation_findings_note}}
 
 ## Commands
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dan.manifest.reader import runs_ccjin
 from dan.manifest.seats import seat_name
+from dan.runtime.jin_role_values import jin_role_values
 from dan.runtime.policy import approval_mode, review_mode
 
 from .resources import Resources
@@ -102,9 +103,6 @@ class Approvals(Resources):
                 ),
                 "zone_rework_review": f"{reviewer} reviews what changed.",
             }
-        ccjin = ""
-        if runs_ccjin(t):
-            ccjin = f" and `{self.CCJIN} prove --level zit` passes"
         return {
             **_SCRIPTED,
             "zone_withdraw_retired": f"and {lander} is told when the squash was approved",
@@ -113,7 +111,8 @@ class Approvals(Resources):
             ),
             "zone_kong_review": (
                 "The landing tool approves the squash itself (SPEC v5.5 §21.2): no seat reviews it before it lands. It "
-                f"approves a squash that would merge onto integration cleanly{ccjin}, records the approval against the "
+                f"approves a squash that would merge onto integration cleanly{jin_role_values(t)['scripted_proof']}, "
+                "records the approval against the "
                 f"change ID and the commit ID, and sends {lander} the READY; each new commit of the squash, a rework "
                 "included, is approved again the same way. A conflict only in `Cargo.toml`, `Cargo.lock` or a shared list "
                 f"file counts as clean: {lander} resolves it at landing. Not approved, the tool tells you the conflicted "
@@ -153,11 +152,11 @@ class Approvals(Resources):
         return {**self._review_values(t, self.land_cmd(t)), **self.approval_role_values(t)}
 
     def _review_values(self, t, L) -> dict[str, str]:
-        """The reviewer's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone
-        coordinator's G5 and withdrawal text, for review_mode: the manifest's `review`, or "scripted" when the landing
-        tool approves, which takes the fix-forward text (approval_role_values replaces its `zone_kong_review`). The values
-        are filled here: render() fills keys in order and these come after `land` and `orc`, so a placeholder inside them
-        would stay unfilled."""
+        """The reviewer's review phrases (_SHORT), step 3's interface-flaw sentence, step 5, its comment-fix fallback and
+        finding command rows, and the zone coordinator's G5 and withdrawal text, for review_mode: the manifest's
+        `review`, or "scripted" when the landing tool approves, which takes the fix-forward text (approval_role_values
+        replaces its `zone_kong_review`). The values are filled here: render() fills keys in order and these come after
+        `land` and `orc`, so a placeholder inside them would stay unfilled."""
         reviewer = seat_name(t.m, "reviewer")
         send_back = review_mode(t) == "send-back"
         short = {k: pair[0 if send_back else 1] for k, pair in _SHORT.items()}
@@ -167,10 +166,12 @@ class Approvals(Resources):
             "NOTE with its severity, `file:line` and owning zone. Once the squash is published to the base branch, "
             f"record it: `{L} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security "
             '--what "<text>"`. Filing it opens the FIX-FORWARD request in the owning zone. The step that makes code '
-            "public is the only security gate (rule 12): where a team has a Backporter, a session outside this repo "
-            "that a promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be "
-            "another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no "
-            "promote, nothing here hands code to one. A security finding holds nothing on the private branches."
+            "public is the only security gate (rule 12): "
+            "on a team with `main` and `candidate` it is the Backporter's publish of `candidate` to `main`, "
+            "which refuses, moving nothing, while any security finding is open on a change in `main..candidate`, "
+            "and on the Backporter's own refusal (an open severity-1 finding or validation failure there); "
+            "a public release of a fork or tool would be another. "
+            "A security finding holds nothing on the private branches."
         )
         if send_back:
             return {
@@ -188,6 +189,9 @@ class Approvals(Resources):
                     "once the squash is published, record it as a fix-forward to the owning zone with "
                     f"`{L} finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "
                     '"small-files rule <n>: <what>"`.' + security
+                ),
+                "kong_interface_flaw": (
+                    "An interface flaw against the spec is a code finding: send it back with the others; nothing lands."
                 ),
                 "kong_fix_fails": "send it back (step 5).",
                 "kong_finding_rows": (
@@ -207,6 +211,10 @@ class Approvals(Resources):
         finding = f"`{L} finding <change> --zone <zone> --where <file:line> --severity"
         return {
             **short,
+            "kong_interface_flaw": (
+                "An interface flaw against the spec is filed as a boundary finding, severity 1, and you warn each calling "
+                "zone not to build on that interface until it is fixed; the squash still lands."
+            ),
             "kong_code_findings": (
                 "Code findings, other than security, never send the squash back: you never send code back. Approve the "
                 "squash (step 4); only a merge conflict (step 2) or failing landing tests stop a squash. An "

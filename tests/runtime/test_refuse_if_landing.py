@@ -17,7 +17,7 @@ def test_refuse_if_landing_allows_teams_without_landing(manifest_data):
 
 def test_refuse_push_up_message_is_unchanged():
     with pytest.raises(SystemExit) as exc:
-        refuse_if_landing(FakeTeam({"land": {"enabled": True, "v55": False}}), "push-up")
+        refuse_if_landing(FakeTeam({"land": {"enabled": True}}), "push-up")
 
     assert str(exc.value) == (
         "push-up is off for this team: it lands with ccdan land (spec v5). "

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from dan.manifest import reader
-from dan.model.errors import FileError, JjError, TextError
+from dan.manifest.branch_lines import branch_lines
+from dan.manifest.check_branches import check_branches
+from dan.manifest.v54_refusal import v54_refusal
+from dan.model.errors import FileError, JjError, ManifestError, TextError
 from dan.paths.program_name import program_name
 from dan.ports.session import ManifestPorts
 from dan.runtime.owns_overlaps import owns_overlaps
@@ -44,8 +48,14 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
     except Exception as e:
         overlaps.append(f"WARNING {m.name} (overlap scan): {type(e).__name__}: {e}")
 
-    what = "history"
+    if (line := v54_refusal(manifest)) is not None:
+        return f"{m.name} ({program_name('codeteam')}): {line}"
+
+    what = "branches"
     try:
+        check_branches(text)
+        _major_only(manifest)
+        what = "history"
         if problem := ports.history_problem(m):
             raise JjError(problem)
         what = program_name("codeteam")
@@ -55,3 +65,12 @@ def _check(ports: ManifestPorts, m: Path, overlaps: list[str]) -> str | None:
     except (SystemExit, Exception) as e:
         return _failure(m, what, e)
     return None
+
+
+def _major_only(m) -> None:
+    product = str(m.get("product", ""))
+    if "branches" not in m or product == "dan" or product.startswith("dan-"):
+        return
+    for name in (n for line in branch_lines(m) for n in (line.develop, line.candidate) if n):
+        if re.fullmatch(r"(develop|candidate)-\d+\.x", name):
+            raise ManifestError(f"major-only branch name {name!r} is allowed only for Dan")

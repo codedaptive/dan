@@ -11,6 +11,6 @@
 
 # Decisions and milestone status
 
-- A failed retire reads back the fact's timeline; only a complete read showing the fact withdrawn or retired settles it, and the command exits 0 with the call's failure on stderr — tests/runtime/tests/unit/test_v55_decide_stores.py::test_moot_file_retire_readback, tests/runtime/tests/unit/test_v55_decide_commands.py::test_commands_file_outcome
-- A failed retire whose fact is still active, absent from the timeline, or read incompletely fails with the call's kind and text and says whether the fact is still active or the outcome unknown — tests/runtime/tests/unit/test_v55_decide_stores.py::test_moot_file_retire_readback
-- The milestone reader reads only the writer's form, newest first; an incomplete search or a timeout is a fault, never no status — tests/runtime/tests/unit/test_v55_decide_stores.py::test_moot_milestone_round_trip
+- A failed retire reads back the fact's timeline; the timeline showing the fact withdrawn or retired settles it, and the command exits 0 with the call's failure on stderr — tests/runtime/tests/unit/test_v55_decide_retire_readback.py::test_moot_file_retire_readback, tests/runtime/tests/unit/test_v55_decide_commands.py::test_commands_file_outcome
+- A failed retire whose fact is still active, absent from the timeline, or whose timeline reply has null data, null meta or no facts fails with the call's kind and text and says whether the fact is still active or the outcome unknown; a retire that got no answer and still shows active is retried once, and a retry that settles reports its own outcome — tests/runtime/tests/unit/test_v55_decide_retire_readback.py::test_moot_file_retire_readback
+- The milestone reader reads only the writer's form, newest first; a full page, null data, null meta or a timeout is a fault, never no status; meta.completeness is not read — tests/runtime/tests/unit/test_v55_decide_readers.py::test_moot_milestone_round_trip

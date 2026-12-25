@@ -1,5 +1,4 @@
 # codechi:test zit
-import re
 from pathlib import Path
 
 import pytest
@@ -7,24 +6,12 @@ import pytest
 from seat_role_team import seat_role_team
 
 
-def _assert_make_with_lead(lines):
-    walls = next(line for line in lines if "every agent you start" in line)
-    assert "on the lead's granted turn" in walls
-    assert "normally through its test-runner" in walls
-    assert "never run tests or checks of their own" in walls
-    for line in lines:
-        if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
-            assert "the lead" in line.lower()
-            assert "test-runner" in line
-            assert not re.search(r"(writer|coder)s? (run|start)", line)
-
-
 @pytest.mark.parametrize("switched", [
     pytest.param(False, id="unswitched"),
     pytest.param(True, id="switched"),
 ])
 @pytest.mark.parametrize("jin", [0, 2], ids=["jin-0", "jin-2"])
-def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
+def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, assert_make_with_lead):
     seat_role_team.m["land"]["jin"] = jin
     if switched:
         seat_role_team.m["v2"] = {"save_push": True}
@@ -36,6 +23,13 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
     text = runtime_session.render(template.read_text(), values)
     lines = text.splitlines()
     g1 = next(line for line in lines if line.startswith("2. **G1, G2:**"))
+    g4 = next(line for line in lines if line.startswith("4. **G4, after each join:**"))
+    assert "`make clean`" in g4
+    assert "tingclean" not in text
+    where_files = next(line for line in lines if line.startswith("- Where files go:"))
+    assert "`make clean`" in where_files
+    assert "join" in where_files
+    assert "zit" not in where_files
     join = next(line for line in lines if line.startswith("- Join the zone:"))
     leads = next(line for line in lines if line.startswith("- The lead runs only"))
     if switched:
@@ -68,10 +62,10 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched):
     assert "partner" in join
     assert "--force --drop --reason" in folder_row
     assert "--force --drop --reason" in folder_step
-    _assert_make_with_lead(lines)
+    assert_make_with_lead(lines)
 
 
-def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team):
+def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team, assert_make_with_lead):
     seat_role_team.mirror_remote = "none"
     values = runtime_session.common_values(seat_role_team)
     values.update(dict.fromkeys((
@@ -81,7 +75,7 @@ def test_zone_role_keeps_make_with_the_lead(runtime_session, seat_role_team):
     ), "fixture"))
     template = Path(__file__).resolve().parents[3] / "roles" / "zone.md"
     lines = runtime_session.render(template.read_text(), values).splitlines()
-    _assert_make_with_lead(lines)
+    assert_make_with_lead(lines)
 
 
 @pytest.mark.parametrize("jin", [0, 2], ids=["jin-0", "jin-2"])

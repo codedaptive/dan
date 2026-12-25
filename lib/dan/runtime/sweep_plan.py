@@ -1,3 +1,6 @@
+from dan.runtime.is_zone_head import is_zone_head
+
+
 def _refs(lines: list[str]) -> dict[str, str]:
     refs = {}
     for line in lines:
@@ -13,7 +16,8 @@ def sweep_plan(origin_lines: list[str], private_lines: list[str]) -> tuple[list[
     kept = {}
     for ref, sha in sorted(_refs(origin_lines).items()):
         if private.get(ref) == sha:
-            delete.append(ref)
+            if not is_zone_head(ref.removeprefix("refs/backup/")):
+                delete.append(ref)
         else:
             kept[ref] = "differs" if ref in private else "missing"
     return delete, kept

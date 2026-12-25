@@ -1,6 +1,7 @@
 """In-memory runtime fixtures, selector helpers and independent hook fixtures."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,9 @@ import pytest
 
 from branch_cases import branch_team  # noqa: E402
 from picks import picks  # noqa: E402
+from dan.model.env_prefix import env_prefix
+from dan.paths.env_name import env_name
+from dan.testing.hooks import INHERITED_PREFIXES
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,7 +34,7 @@ def init_git_team(tmp_path, monkeypatch):
     from dan.program.session import open_session, runtime_ports
 
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "CCDAN_", "GIT_", "JJ_")):
+        if key.startswith((*INHERITED_PREFIXES, env_prefix(), "GIT_", "JJ_")):
             monkeypatch.delenv(key)
     home = tmp_path / "home"
     home.mkdir()
@@ -85,8 +89,6 @@ def mirror_team(init_git_team, tmp_path):
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    from dan.paths.env_name import env_name
-
     name = env_name("CODETEAM_RIT_SELECTOR")
     selector = os.environ.get(name, "")
     if not selector:
@@ -166,7 +168,7 @@ def guard(monkeypatch, tmp_path):
     home/devlop/codeteam with an empty .git folder and returns it."""
     home = tmp_path.resolve()
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "CCDAN_", "GIT_")):
+        if key.startswith((*INHERITED_PREFIXES, env_prefix(), "GIT_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(home))
     team = home / "devlop/team-x"
@@ -183,10 +185,10 @@ def guard(monkeypatch, tmp_path):
     for folder in (a, b, outside / "w", outside / "r/sub"):
         folder.mkdir(parents=True)
     (outside / "r/package.json").write_text("{}")
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-    monkeypatch.setenv("CODETEAM_SWT", str(wt))
-    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.setenv(env_name("CODETEAM_ZONE"), "packages/kits/AKit")
+    monkeypatch.setenv(env_name("CODETEAM_SESSION"), "AKit")
+    monkeypatch.setenv(env_name("CODETEAM_SWT"), str(wt))
+    monkeypatch.setenv(env_name("CODETEAM_HOME"), str(wt))
     from dan.hooks.zone_guard.decide import decide
     from dan.hooks.zone_guard.mode_pretool import mode_pretool
 
@@ -462,3 +464,20 @@ def shallow_stack():
         yield
     finally:
         sys.setrecursionlimit(previous)
+
+
+def _assert_make_with_lead(lines):
+    walls = next(line for line in lines if "every agent you start" in line)
+    assert "on the lead's granted turn" in walls
+    assert "normally through its test-runner" in walls
+    assert "never run tests or checks of their own" in walls
+    for line in lines:
+        if re.search(r"make zone-(test-one|check|test(?![-\w]))", line):
+            assert "the lead" in line.lower()
+            assert "test-runner" in line
+            assert not re.search(r"(writer|coder)s? (may|can|also|will|run|start)", line)
+
+
+@pytest.fixture
+def assert_make_with_lead():
+    return _assert_make_with_lead

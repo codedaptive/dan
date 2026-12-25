@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.runtime.covering_lane import drop_covered
+from dan.runtime.covering_lane import drop_covered, say_covered
 
 
 @pytest.mark.parametrize("name,lanes,specs,expected", [
@@ -9,6 +9,10 @@ from dan.runtime.covering_lane import drop_covered
         "PersistenceKit": {"path": "packages/kits/PersistenceKit", "owns": ["packages/libs/SQLCipher"]},
         "SQLCipher": {"path": "packages/libs/SQLCipher", "owns": []},
     }, [{"glob": "packages/libs/*"}], {"SQLCipher": "PersistenceKit"}, id="covered-by-owns"),
+    pytest.param("SQLCipher", {
+        "PersistenceKit": {"path": "packages/kits/PersistenceKit", "owns": ["packages/libs"]},
+        "SQLCipher": {"path": "packages/libs/SQLCipher", "owns": []},
+    }, [{"glob": "packages/libs/*"}], {"SQLCipher": "PersistenceKit"}, id="covered-by-owns-parent"),
     pytest.param("SQLCipher", {
         "PersistenceKit": {"path": "packages/kits/PersistenceKit", "owns": ["packages/libs/*"]},
         "SQLCipher": {"path": "packages/libs/SQLCipher", "owns": []},
@@ -37,3 +41,16 @@ from dan.runtime.covering_lane import drop_covered
 ])
 def test_drop_covered(name, lanes, specs, expected):
     assert drop_covered([name], lanes, specs) == expected
+
+
+@pytest.mark.parametrize("covered,expected", [
+    pytest.param({"SQLCipher": "PersistenceKit", "Other": "libraries"}, [
+        "lanes: SQLCipher is covered by lane PersistenceKit; not added",
+        "lanes: Other is covered by lane libraries; not added",
+    ], id="two-entries"),
+    pytest.param({}, [], id="empty"),
+])
+def test_say_covered(covered, expected):
+    lines = []
+    say_covered(covered, lines.append)
+    assert lines == expected

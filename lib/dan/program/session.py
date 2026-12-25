@@ -22,7 +22,6 @@ from dan.hooks.zone_guard.code_package_folder import (
 )
 from dan.model.errors import ProcessError
 from dan.paths.env_name import env_name
-from dan.ports.moot_call import moot_call
 from dan.ports.session import Backup, RuntimePorts
 from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
@@ -132,13 +131,16 @@ def runtime_ports(*, checkout=ROOT, run=None):
     @cache
     def land_module():
         from dan.landing.findings.store import append_findings
+        from dan.landing.publication.publish_refusals import publish_refusals
         from dan.landing.queue.walls import g1_outside_walls
         from dan.landing.shared.records import team_type
         from dan.program.landing import landing_ports
 
         landing = landing_ports(checkout / "bin", runtime=ports)
         return SimpleNamespace(Team=team_type(landing), append_findings=partial(append_findings, landing),
-                               g1_outside_walls=partial(g1_outside_walls, ports=landing))
+                               g1_outside_walls=partial(g1_outside_walls, ports=landing),
+                               publish_refusals=partial(publish_refusals, landing),
+                               promote=lambda repo, branch, commit: landing.history.wuji.promote(repo, branch, commit))
 
     files = LocalFiles()
     clock = SystemClock()
@@ -197,7 +199,6 @@ def wall_reader(files):
 
 def open_session(ports, usage):
     session = Session(ports)
-    session.moot_call = moot_call
     session.land_module = ports.land_module
     session.install_record = partial(install_record, files=ports.files)
     session.usage = usage

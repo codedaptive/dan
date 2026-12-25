@@ -33,3 +33,7 @@ def test_notes_in_ledger_render(runtime_session, seat_role_team, tmp_path, case)
     else:
         wo_row = next(line for line in text.splitlines() if f"{tmp_path}/wo/runtime`" in line)
         assert f"{ledger}/notes/<wo>/" in wo_row
+        assert "`make clean`" in wo_row
+        assert "join" in wo_row
+        assert "tingclean" not in wo_row
+        assert "zit" not in wo_row

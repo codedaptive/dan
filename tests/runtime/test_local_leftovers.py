@@ -11,14 +11,10 @@ def module():
     return command
 
 
-def test_local_leftovers_v55_flag_hides_zone_branches(module):
-    team = SimpleNamespace(m={"land": {"v55": True}})
-    assert module.local_leftovers(team, {"zone/cli": "a", "feature": "b"}, lambda b: False) == ["feature"]
-
-
-def test_local_leftovers_without_v55_includes_zone_branches(module):
-    team = SimpleNamespace(m={})
-    assert module.local_leftovers(team, {"zone/cli": "a"}, lambda b: False) == ["zone/cli"]
+@pytest.mark.parametrize("branch", ["zone/cli", "zone/1.x/cli", "zone-replay/1.x/cli/b", "checkpoint/a"],
+                         ids=["zone", "versioned-zone", "zone-replay", "checkpoint"])
+def test_local_leftovers_hides_zone_heads(module, branch):
+    assert module.local_leftovers(SimpleNamespace(m={}), {branch: "a", "feature": "b"}, lambda b: False) == ["feature"]
 
 
 def test_local_leftovers_excludes_ok_branches(module):

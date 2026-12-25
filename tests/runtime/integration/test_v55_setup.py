@@ -54,17 +54,10 @@ def test_install_catalog(runtime_session, tmp_path, shared_files, case):
 
 @pytest.mark.parametrize("prefix,seats_text,expected_seats,name,new,present", [
     pytest.param("", "", {"docs": "Docs"}, "Docs", True, False, id="new"),
-    pytest.param("", '[seats]\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="seats-without-docs"),
-    pytest.param("", '[seats]  # names\norchestrator = "Boss"\n', {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="commented-header"),
-    pytest.param('seats.orchestrator = "Boss"\n', "", {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="dotted-keys"),
-    pytest.param('seats = { orchestrator = "Boss" }\n', "", {"orchestrator": "Boss", "docs": "Docs"},
-                 "Docs", True, False, id="inline-table"),
     pytest.param("", '[seats]\ndocs = "Scribe"\n', {"docs": "Scribe"}, "Scribe", True, False, id="configured"),
     pytest.param("", "", None, None, False, False, id="existing"),
     pytest.param("", "", None, None, True, True, id="present"),
+    pytest.param('[[assistants]]\nname = "Scribe"\nagent = "docs"\n', "", None, None, True, False, id="docs-in-file"),
     pytest.param("", '[seats.orchestrator]\nname = "Boss"\n', None, None, True, False, id="refused"),
 ])
 def test_add_docs_seat(runtime_session, shared_files, tmp_path, prefix, seats_text, expected_seats, name, new, present):
@@ -166,6 +159,22 @@ def test_relink_creates_managed_session_folders_only(runtime_session, team, shar
     assert shared_files.is_dir(tmp_path / "Kong")
     assert not shared_files.exists(tmp_path / "outside")
     assert not shared_files.exists(tmp_path / "exchange")
+
+
+def test_relink_provisions_tracked_zone_folder(runtime_session, team, shared_files, tmp_path):
+    team.m = {"land": {"v55": True}}
+    team.tiers = lambda: []
+    team.assistants = {}
+    team.ledger = lambda name: tmp_path / "workcrews" / name / "ledger"
+    zone = tmp_path / "zwt/runtime"
+    shared_files.ensure_folder(zone / ".claude")
+    shared_files.write_text(zone / ".claude/PROJECT.md", "project\n")
+    runtime_session.provision_claude = Mock(return_value=True)
+
+    runtime_session.relink_claude(team, {"lanes": {"runtime": {"workdir": str(tmp_path / "elsewhere")}}})
+
+    runtime_session.provision_claude.assert_called_once_with(
+        team, zone, tmp_path / "workcrews/runtime/ledger/memory", quiet=True)
 
 
 @pytest.mark.parametrize("with_zwt, land_v55, expected", [

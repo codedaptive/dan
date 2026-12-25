@@ -1,4 +1,5 @@
 # codechi:test zut
+from argparse import Namespace
 from pathlib import Path
 from io import StringIO
 from types import SimpleNamespace
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from branch_cases import branch_team as team
 from branch_cases import git_program
+from dan.runtime.api_resume.backup_sweep import cmd_backup_sweep
 
 LANES = {"lanes": {"cli": {}, "v2": {}, "pinned": {"ref": "abc"}}}
 OFF_MANIFESTS = [
@@ -32,82 +34,38 @@ def test_kept_branches_v55_on_keeps_zone_branches_including_pinned(runtime_sessi
     }
 
 
-@pytest.fixture
-def fake_branch_git(runtime_session, monkeypatch):
-    def run(argv, **kwargs):
-        args = argv[3:]
-        if args == ["remote", "get-url", "origin"]:
-            return SimpleNamespace(returncode=0, stdout="url\n")
-        if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "a main\nb exchange\nc integration\nd lane/cli\ne zone/cli\nf zone/stray\n"
-            ))
-        if args == ["ls-remote", "--heads", "origin"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "a refs/heads/main\nb refs/heads/exchange\nc refs/heads/integration\n"
-                "d refs/heads/lane/cli\n"
-            ))
-        if args == ["ls-remote", "/mirror", "refs/backup/*"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "b\trefs/backup/exchange\nc\trefs/backup/integration\nd\trefs/backup/lane/cli\n"
-            ))
-        if args == ["worktree", "list", "--porcelain"]:
-            return SimpleNamespace(returncode=0, stdout="")
-        return SimpleNamespace(returncode=1, stdout="")
-
-    runtime_session.ports.proc.programs["git"] = git_program(run)
-
-
-@pytest.mark.parametrize("v55,extra,unmirrored", [
-    (True, [], ["zone/cli"]),
-    (False, ["zone/cli", "zone/stray"], []),
-], ids=["v55", "v54"])
-def test_branch_leftovers_zone_bookmarks(runtime_session, tmp_path, fake_branch_git, v55, extra, unmirrored):
-    result = runtime_session.branch_leftovers(team({"land": {"v55": v55}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[0] == extra
-    assert result[2] == unmirrored
-
-
-@pytest.mark.parametrize("heads,backup,merge_base,expected,expected_behind", [
-    ("", "a\trefs/backup/zone/cli\n", {}, [], []),
-    ("a\trefs/heads/zone/cli\n", "", {}, ["zone/cli"], []),
-    ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): "c\n"}, [], ["zone/cli"]),
-    ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): ""}, [], ["zone/cli"]),
-], ids=["matching-backup", "heads-without-backup", "nonancestor-backup", "backup-object-not-local"])
-def test_branch_leftovers_v55_backup_match(runtime_session, tmp_path, branch_git, heads, backup, merge_base,
-                                           expected, expected_behind):
-    branch_git("a zone/cli\n", heads, backup, merge_base=merge_base)
-    result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == expected
-    assert result[6] == expected_behind
-
-
 def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
-    branch_git("a zone/v2\nc zone/cli\n", "", "b refs/backup/zone/v2\nd refs/backup/zone/cli\n",
+    branch_git("a lane/v2\nc lane/cli\n", "", "b refs/backup/lane/v2\nd refs/backup/lane/cli\n",
                merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
     result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"v2": {}, "cli": {}}})
     assert result[2] == []
-    assert result[6] == ["zone/cli", "zone/v2"]
+    assert result[6] == ["lane/cli", "lane/v2"]
 
 
-@pytest.mark.parametrize("remote,heads,backup,expected,mirror_calls", [
-    ("/mirror", "b\trefs/heads/exchange\n", "c\trefs/backup/exchange\n", [], [
-        ["git", "-C", "/fixture", "remote", "get-url", "origin"],
-        ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"],
-    ]),
-    ("/mirror", "c\trefs/heads/exchange\n", "b\trefs/backup/exchange\n", ["exchange"], [
-        ["git", "-C", "/fixture", "remote", "get-url", "origin"],
-        ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"],
-    ]),
-    ("none", "b\trefs/heads/exchange\n", "", [], []),
-], ids=["backup-matches-base-has-none", "heads-match-backup-differs", "mirror-off"])
-def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads, backup, expected, mirror_calls):
-    calls = branch_git("a main\nc exchange\n", heads, backup)
-    t = team({"land": {"v55": False}}, Path("/fixture"))
+@pytest.mark.parametrize("remote,local,heads,backup,manifest,base,extra_local,expected", [
+    pytest.param("/mirror", "a main\nc exchange\n", "b\trefs/heads/exchange\n",
+                 "c\trefs/backup/exchange\n", {}, "main", [], [], id="backup-matches-base-has-none"),
+    pytest.param("/mirror", "a main\nc exchange\n", "c\trefs/heads/exchange\n",
+                 "b\trefs/backup/exchange\n", {}, "main", [], ["exchange"], id="heads-match-backup-differs"),
+    pytest.param("none", "a main\nc exchange\n", "b\trefs/heads/exchange\n", "", {}, "main", [], [], id="mirror-off"),
+    pytest.param("/mirror", "a candidate-1.x\n", "", "b\trefs/backup/candidate-1.x\n",
+                 {"branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}},
+                 "main", [], [], id="declared-line-candidate-backup-differs"),
+    pytest.param("/mirror", "a candidate\n", "", "b\trefs/backup/candidate\n",
+                 {"branch_keep": ["candidate"]}, "main", [], ["candidate"], id="undeclared-kept-candidate-backup-differs"),
+    pytest.param("/mirror", "a main\n", "", "", {"base": "develop"}, "develop", ["main"], [],
+                 id="default-main-stray"),
+    pytest.param("/mirror", "a main\n", "", "b\trefs/backup/main\n",
+                 {"base": "develop", "branch_keep": ["main"]}, "develop", [], ["main"],
+                 id="default-main-backup-differs"),
+])
+def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, local, heads, backup, manifest, base, extra_local, expected):
+    calls = branch_git(local, heads, backup)
+    t = team({"land": {"v55": False}, **manifest}, Path("/fixture"))
+    t.base = base
     t.mirror_remote = remote
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
+    assert result[0] == extra_local
     assert result[2] == expected
     assert result[6] == []
     assert calls == [
@@ -115,16 +73,64 @@ def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads,
         ["git", "-C", "/fixture", "worktree", "list", "--porcelain"],
         ["git", "-C", "/fixture", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
         ["git", "-C", "/fixture", "ls-remote", "--heads", "origin"],
-        *mirror_calls,
+        *([["git", "-C", "/fixture", "remote", "get-url", "origin"],
+           ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"]] if remote != "none" else []),
     ]
 
 
-@pytest.mark.parametrize("branch", ["main", "stable/1.0.x", "pin/tool", "release/next"])
-def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch):
-    branch_git(f"a {branch}\n", f"a\trefs/heads/{branch}\n")
-    manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
-    result = runtime_session.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == []
+HEADS_NAMES = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
+FLAT_CANDIDATE = {"land": {"v55": True}, "branches": {"candidate": "candidate"}}
+LINES = {"land": {"v55": True}, "branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}}
+
+
+@pytest.mark.parametrize("branch,manifest,base,heads,expected", [
+    pytest.param("main", HEADS_NAMES, "main", "a\trefs/heads/main\n", ([], [], []), id="base"),
+    pytest.param("stable/1.0.x", HEADS_NAMES, "main", "a\trefs/heads/stable/1.0.x\n", ([], [], []), id="kept"),
+    pytest.param("pin/tool", HEADS_NAMES, "main", "a\trefs/heads/pin/tool\n", ([], [], []), id="pin"),
+    pytest.param("release/next", HEADS_NAMES, "main", "a\trefs/heads/release/next\n", ([], [], []), id="allow-glob"),
+    pytest.param("candidate", FLAT_CANDIDATE, "main", "a\trefs/heads/candidate\n", ([], [], []), id="declared-candidate"),
+    pytest.param("develop-1.x", LINES, "main", "a\trefs/heads/develop-1.x\n", ([], [], []), id="declared-line-develop"),
+    pytest.param("candidate-1.x", LINES, "main", "a\trefs/heads/candidate-1.x\n", ([], [], []), id="declared-line-candidate"),
+    pytest.param("candidate-1.x", LINES, "main", "b\trefs/heads/candidate-1.x\n", ([], [], []), id="line-candidate-heads-differ"),
+    pytest.param("candidate-1.x", LINES, "main", "", ([], [], []), id="line-candidate-heads-missing"),
+    pytest.param("candidate", LINES, "main", "", (["candidate"], [], []), id="undeclared-candidate"),
+    pytest.param("candidate", {**LINES, "branch_keep": ["candidate"]}, "main", "b\trefs/heads/candidate\n",
+                 ([], [], ["candidate"]), id="undeclared-kept-candidate-heads-differ"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": "main"}}, "develop",
+                 "a\trefs/heads/main\n", ([], [], []), id="declared-flat-main"),
+    pytest.param("main", {"base": "main", "land": {"v55": True}}, "main",
+                 "b\trefs/heads/main\n", ([], [], []), id="default-main-is-base-heads-differ"),
+    pytest.param("main", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "b\trefs/heads/main\n", ([], [], []), id="default-main-develop-base-heads-differ"),
+    pytest.param("main", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "", ([], [], []), id="default-main-develop-base-stray"),
+    pytest.param("develop-1.x", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "b\trefs/heads/develop-1.x\n", ([], [], ["develop-1.x"]), id="develop-base-not-main-exempt"),
+    pytest.param("trunk", {"base": "develop", "land": {"v55": True}, "branches": {"main": "trunk"}}, "develop",
+                 "b\trefs/heads/trunk\n", ([], [], []), id="declared-trunk-heads-differ"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": "trunk"}}, "develop",
+                 "", (["main"], [], []), id="trunk-declared-main-stray"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": ""}}, "develop",
+                 "b\trefs/heads/main\n", ([], [], []), id="blank-main-defaults"),
+])
+def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch, manifest, base, heads, expected):
+    branch_git(f"a {branch}\n", heads)
+    t = team(manifest, tmp_path)
+    t.base = base
+    result = runtime_session.branch_leftovers(t, {"lanes": {"cli": {}}})
+    assert result[:3] == expected
+
+
+def test_branch_leftovers_v55_heads_remote_equal_is_not_differs(runtime_session, tmp_path, branch_git):
+    calls = branch_git("a develop-1.0\nb integration\n", "", "b\trefs/backup/integration\n", merge_base={
+        ("remote", "get-url", "github"): "url",
+        ("ls-remote", "--heads", "github"): "a\trefs/heads/develop-1.0\nb\trefs/heads/integration\n",
+    })
+    t = team({"land": {"v55": True}, "heads_remote": "github"}, tmp_path)
+    t.base, t.heads_remote = "develop-1.0", "github"
+    result = runtime_session.branch_leftovers(t, {"lanes": {}})
+    assert result[:3] == ([], [], [])
+    assert ["git", "-C", str(tmp_path), "ls-remote", "--heads", "github"] in calls
 
 
 @pytest.mark.parametrize("base,branch,heads", [
@@ -141,7 +147,7 @@ def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, b
         "develop-base-candidate-missing", "develop-base-candidate-different"])
 def test_branch_leftovers_v55_main_and_candidate(runtime_session, tmp_path, branch_git, base, branch, heads):
     branch_git(f"a {branch}\n", heads)
-    t = team({"land": {"v55": True}, "branch_keep": ["main", "candidate"]}, tmp_path)
+    t = team({"base": base, "land": {"v55": True}, "branches": {"main": "main", "candidate": "candidate"}}, tmp_path)
     t.base = base
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[0] == []
@@ -157,7 +163,7 @@ def test_branch_leftovers_v55_extra_remote_stale_heads_and_orphan_backup(runtime
     )
     manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = runtime_session.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[1] == ["refs/backup/backup-only", "zone/cli"]
+    assert result[1] == ["refs/backup/backup-only"]
     assert result[4] == 6
 
 
@@ -185,7 +191,7 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_session,
         worktrees="branch refs/heads/worktree-x\n",
     )
     result = runtime_session.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [], [])
+    assert result == (["stray"], ["ghost"], [], 5, 4, 3, [], [])
     assert calls == [
         ["git", "-C", str(tmp_path), "remote", "get-url", "origin"],
         ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
@@ -200,15 +206,25 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_session,
 def fake_sweep_git(runtime_session, monkeypatch):
     def run(argv, **kwargs):
         args = argv[3:]
-        if args in (["remote", "get-url", "origin"], ["ls-remote", "--heads", "/mirror"],
-                    ["ls-remote", "/mirror", "refs/backup/*"]):
+        if args == ["remote", "get-url", "origin"]:
             return SimpleNamespace(returncode=0, stdout="")
+        if args == ["ls-remote", "--heads", "origin"]:
+            return SimpleNamespace(returncode=0, stdout=(
+                "g\trefs/heads/zone/1.x/cli\nh\trefs/heads/zone-replay/gitio/bc8e7d632\ni\trefs/heads/checkpoint/a\n"
+            ))
+        if args == ["ls-remote", "/mirror", "refs/backup/*"]:
+            return SimpleNamespace(returncode=0, stdout=(
+                "g\trefs/backup/zone/1.x/cli\nh\trefs/backup/zone-replay/gitio/bc8e7d632\ni\trefs/backup/checkpoint/a\n"
+            ))
         if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
             return SimpleNamespace(returncode=0, stdout=(
                 "a main\nb exchange\nc integration\nd lane/cli\ne zone/cli\nf worktree-x\n"
+                "g zone/1.x/cli\nh zone-replay/gitio/bc8e7d632\ni checkpoint/a\n"
             ))
         if args == ["for-each-ref", "--merged=zone/cli", "--format=%(refname:short)", "refs/heads"]:
-            return SimpleNamespace(returncode=0, stdout="worktree-x\n")
+            return SimpleNamespace(returncode=0, stdout=(
+                "worktree-x\nzone/1.x/cli\nzone-replay/gitio/bc8e7d632\ncheckpoint/a\n"
+            ))
         if args == ["cat-file", "-e", "f^{commit}"]:
             return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
         if args == ["merge-base", "--is-ancestor", "f", "zone/cli"]:
@@ -379,3 +395,26 @@ def test_sweep_keeps_checked_out_backup(runtime_session, backup_sweep):
     runtime_session.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
     assert not any(call[3:4] == ["push"] for call in calls)
     assert [line.strip() for line in messages.getvalue().splitlines()] == []
+
+
+@pytest.mark.parametrize("mirror,expected", [
+    pytest.param("/mirror", ["would copy refs/backup/ordinary to /mirror, then delete it from origin",
+                             "would copy refs/backup/zone/1.x/cli to /mirror; kept on origin"], id="mirror"),
+    pytest.param(None, ["the private mirror does not exist yet",
+                        "would copy refs/backup/ordinary to the private mirror, then delete it from origin",
+                        "would copy refs/backup/zone/1.x/cli to the private mirror; kept on origin"], id="no-mirror"),
+])
+def test_backup_sweep_preview(runtime_session, mirror, expected):
+    messages = StringIO()
+    outputs = {
+        ("remote", "get-url", "origin"): "url\n",
+        ("ls-remote", "origin", "refs/backup/*"): "aaa\trefs/backup/zone/1.x/cli\nbbb\trefs/backup/ordinary\n",
+        ("ls-remote", "/mirror", "refs/backup/*"): "",
+    }
+    runtime_session.ports.proc.programs["git"] = git_program(
+        lambda argv, **kwargs: SimpleNamespace(returncode=0, stdout=outputs[tuple(argv[3:])]))
+    runtime_session.ports.stdout = lambda: messages
+    t = team({}, Path("/absent"))
+    t.mirror_remote = mirror
+    cmd_backup_sweep(runtime_session, t, Namespace(dry_run=True))
+    assert [line.strip() for line in messages.getvalue().splitlines()] == expected

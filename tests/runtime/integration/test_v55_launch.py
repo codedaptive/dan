@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.runtime.roles import Roles
 
 
@@ -44,7 +45,8 @@ def test_launch_target_docs(runtime_session, team, model, expected):
     assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", expected)
 
 
-def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team):
+@pytest.mark.parametrize("local", ["absent", "team-link", "repo-file", "other-link"])
+def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team, local):
     team.product, team.assistants = "demo", {}
     role = team.home / "roles/orc.md"
     session = runtime_session
@@ -56,9 +58,21 @@ def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team
                  claude / "rules/.hidden", claude / "settings.json"]:
         shared_files.ensure_folder(path.parent)
         shared_files.write_text(path, "")
+    if local == "team-link":
+        shared_files.ensure_folder(team.home / "claude")
+        shared_files.write_text(team.home / "claude/settings.json", "{}")
+        shared_files.symlink(claude / "settings.local.json", team.home / "claude/settings.json")
+    elif local == "repo-file":
+        shared_files.write_text(claude / "settings.local.json", "{}")
+    elif local == "other-link":
+        shared_files.write_text(team.root / "other-settings.json", "{}")
+        shared_files.symlink(claude / "settings.local.json", team.root / "other-settings.json")
     seat = session.seat_files(team, {"lanes": {}})["seats"]["orc"]
     assert seat["reread"] == {"role": [str(role)], "rules": [str(claude / "rules/one.md")], "commands": [], "skills": []}
-    assert seat["restart"] == {"agents": [str(claude / "agents/one.md")], "settings": [str(claude / "settings.json")],
+    settings = [str(claude / "settings.json")]
+    if local == "team-link":
+        settings.append(str(claude / "settings.local.json"))
+    assert seat["restart"] == {"agents": [str(claude / "agents/one.md")], "settings": settings,
                                 "mcp": ["/tools/mcp.json"], "env": {"flags": ["--model", "test"]}}
     with pytest.raises(SystemExit, match="not a seat"):
         session.seat_files(team, {"lanes": {}}, ["missing"])
@@ -108,12 +122,13 @@ def test_delivery_deduplicates_and_excludes_sender(runtime_session, team, channe
     (0, b"", True),
     (0, b"2026-12-22 01:00 | queued for omega | general Me NOTE orc\n", False),
 ], ids=["refused", "sent", "queued"])
-def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path, shared_files, code, stdout, logged):
+def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path, shared_files, capsys, code, stdout,
+                                                 logged):
     team.assistant_links, team.product = lambda sender: ["peer"], "demo"
     runtime_session._peer_manifest = lambda t, other: "/peer.toml"
-    runtime_session.ports.env["CODETEAM_SESSION"] = "local"
+    runtime_session.ports.env[env_name("CODETEAM_SESSION")] = "local"
     def say(request):
-        assert "CODETEAM_SESSION" not in request.env
+        assert env_name("CODETEAM_SESSION") not in request.env
         assert request.argv[1:] == ("say", "/peer.toml", "general", "Me", "NOTE", "orc", "[from team demo] text")
         return 0, Result(code, stdout=stdout, stderr=b"refused")
     runtime_session.ports.proc.programs["/tools/v2/bin/codeteam2"] = say
@@ -126,6 +141,8 @@ def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path
         runtime_session.forward_link(team, args, "NOTE", "text", path)
     assert (shared_files.read_text(path).endswith(" | Me | NOTE someone | text\n") if logged
             else not shared_files.exists(path))
+    if stdout:
+        assert capsys.readouterr().out == "2026-12-22 01:00 | queued for omega | general Me NOTE orc\n"
 
 
 def test_seat_environment_prefers_matching_v2_session(runtime_session, team):
@@ -182,7 +199,7 @@ home="~/director-home"
     home = tmp_path / "director-home"
     cfg = tmp_path / ".claude.json"
     outside = tmp_path / "elsewhere/notes.md"
-    runtime_session.ports.env["CODETEAM_CLAUDE_JSON"] = str(cfg)
+    runtime_session.ports.env[env_name("CODETEAM_CLAUDE_JSON")] = str(cfg)
     runtime_session.ports.proc.programs["pgrep"] = lambda request: (0, Result(1))
     runtime_session.render_roles = lambda *args: None
     shared_files.ensure_folder(team.team_file.parent)

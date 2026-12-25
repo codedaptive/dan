@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest.landing import landing
 from dan.paths.program_name import program_name
+from dan.runtime.api_resume.settings import SCRATCH_AGE_HOURS, TOOL_CHECK_PREFIX
 from dan.runtime.assistant_template import assistant_template
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
@@ -66,7 +67,9 @@ class Roles(Resources):
                     t.root / "wo" / name,
                     "Your work order trees, one per work order, cut from "
                     f"`{t.base if self.lab_lands(t) else t.integration}` by {program_name('codeteam')} when a lead "
-                    "starts; removed when it joins (at the latest at the zone's zit pass), so it holds only the request's code and tests. "
+                    "starts. When a request joins, the landing tool runs `make clean` in its folder (build output "
+                    "only, never Ting's index; land is still building this step) and removes it; nobody runs a clean "
+                    "target or removes it by hand. So it holds only the request's code and tests. "
                     f"Notes, plans and hand-backs go in `{led}/notes/<wo>/`.",
                 )
             )
@@ -101,7 +104,10 @@ class Roles(Resources):
                 f"`{t.cmd('retire')} {name} <feature>`."
             )
         steps += [
-            f"Empty `{sp}`.",
+            f"Empty `{sp}` of what no running process uses; never remove a `{TOOL_CHECK_PREFIX}*` folder, which a "
+            "tool-check reads while it runs. The sweep does the same: it empties the whole scratchpad of a session "
+            f"that is asleep and, for a running one, entries untouched for {SCRATCH_AGE_HOURS} h, and it keeps every "
+            f"`{TOOL_CHECK_PREFIX}*` entry.",
             "Move finished items in `issues.md` under `## Closed`, with the date, and mark done tasks "
             "completed on your task list.",
         ]

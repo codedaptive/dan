@@ -2,13 +2,13 @@
 
 launchd com.codeteam.mail-forward runs it every 10 s on each machine, with Apple's /usr/bin/python3 (3.9): macOS
 refuses the local network to a launchd job whose process is Homebrew's Python. Entries in
-~/.local/state/codeteam/mail-outbox/ go oldest first. At startup the forwarder adopts entries from
-~/devlop/.codeteam-mail-outbox/. Each entry runs the sender's command on the other machine over ssh,
-and is removed once it succeeded. An unreachable machine keeps the entry and its later mail waits. A remote FAILED
-entry stays queued and is retried each run without holding later mail. On the first failure the forwarder tries
-once to write a tool-fault line and logs any error to forward.log.
+~/.local/state/codeteam/mail-outbox/ go oldest first. Each entry runs the sender's command on the other machine over ssh,
+and is removed once it succeeded. An entry with no string `program` or no `args` list cannot be run: it goes
+straight to refused/ with one NOTE to creator, and no ssh call is made. An unreachable machine keeps the entry
+and its later mail waits. A remote FAILED entry stays queued and is retried each run without holding later mail.
+On the first failure the forwarder tries once to write a tool-fault line and logs any error to forward.log.
 Once that machine has accepted a later entry, or 24 h after the first failure, it goes to refused/ with one NOTE to
-creator, as any other refusal does.
+creator, as an entry that cannot be run and any other refusal do.
 The log is ~/.local/state/codeteam-mail-forward/forward.log.
 """
 import datetime
@@ -23,6 +23,7 @@ from pathlib import Path
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.paths.env_name import env_name
+from dan.paths.mail_outbox import mail_outbox
 from dan.paths.new_stored_names import NEW_STORED
 from dan.runtime.link_log import link_log
 from dan.program.mail import mail_route
@@ -91,10 +92,15 @@ def _refuse(machine, path, entry, out):
     path.replace(refused / path.name)
     (FAILED / path.name).unlink(missing_ok=True)
     _log(f"REFUSED on {machine} {path.name} (moved to refused/): {out}")
-    words = [a if isinstance(a, str) else "~/" + a["home"] for a in entry["args"]]
+    args = entry.get("args")
+    words = [a if isinstance(a, str) else "~/" + a["home"] for a in args] if isinstance(args, list) else []
     subprocess.run([str(CODETEAM2), "say", str(TEAMS / "codeteam-jj.toml"), "general", NEW_STORED.sender, "NOTE", "creator",
                     f"Mail refused on {machine}, not delivered: {' '.join(words[1:6])}: {out[:300]}"],
                    capture_output=True, text=True, timeout=60, env={**os.environ, env_name("CODETEAM_MAIL_FORWARDED"): "1"})
+
+
+def _runnable(entry):
+    return isinstance(entry.get("program"), str) and isinstance(entry.get("args"), list)
 
 
 def _forward(path, hosts, blocked):
@@ -104,6 +110,9 @@ def _forward(path, hosts, blocked):
         _log(f"unreadable {path.name}, left in place")
         return
     machine = entry.get("to")
+    if not _runnable(entry):
+        _refuse(machine, path, entry, "no program or args to run")
+        return
     if machine in blocked:
         return
     ssh = hosts.get("machines", {}).get(machine, {}).get("ssh")
@@ -131,7 +140,7 @@ def _forward(path, hosts, blocked):
 
 def mail_forward(root: Path, argv: list[str]) -> None:
     route = mail_route()
-    box = Path(route.adopt_old_outbox())
+    box = mail_outbox(HOME)
     if not box.is_dir() and not FAILED.is_dir():
         return
     FAILED.mkdir(parents=True, exist_ok=True)

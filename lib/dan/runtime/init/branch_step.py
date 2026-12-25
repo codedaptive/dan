@@ -16,12 +16,14 @@ def _default_answers(session: Session, missing: list[str], record: dict) -> tupl
     top = {"mirror_remote": remote} if remote and "mirror_remote" in missing else {}
     for key, value in (branches | top).items():
         Output.say_line(session, f"{key} = {value}")
+    if not remote and "mirror_remote" in missing:
+        Output.say_line(session, "mirror_remote = private mirror")
     return branches, top
 
 
 def _fill_answers(session: Session, t, record: dict) -> None:
     missing = [key for key in ("candidate", "main")
-               if key not in t.m.get("branches", {})]
+               if not str(t.m.get("branches", {}).get(key, "")).strip()]
     if "mirror_remote" not in t.m:
         missing.append("mirror_remote")
     if not missing:

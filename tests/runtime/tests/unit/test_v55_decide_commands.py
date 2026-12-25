@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from moot_replies import timeline
+from moot_replies import search, timeline
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.model.moot_failure import MootFailure
@@ -36,9 +36,10 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         "missing": [(OK, 61), (active, 0)],
         "unknown": [(filed, 0), (None, 0)],
         "failure-text": [(active, 0)],
-        "retire-failed": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", old), 0)],
-        "retire-settled": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", {**old, "state": "withdrawn"}), 0)],
-        "retire-unknown": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", new), 0)],
+        "retire-failed": [(filed, 0), (both, 0), (OK, 61), (timeline(old, completeness="complete"), 0),
+                          (OK, 61), (timeline(old, completeness="complete"), 0)],
+        "retire-settled": [(filed, 0), (both, 0), (OK, 61), (timeline({**old, "state": "withdrawn"}, completeness="complete"), 0)],
+        "retire-unknown": [(filed, 0), (both, 0), (OK, 61), (timeline(new, completeness="complete"), 0)],
     }[outcome]
     home = Path("/memory")
     clock = FakeClock()
@@ -49,13 +50,14 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
     net, call = moot_script(answers, clock)
     def call_with_failure(net, tool, arguments, *, timeout, caller=None):
         if tool == "moot_file_fact":
-            return MootFailure("fact store is read-only", caller=caller)
+            return MootFailure("fact store is read-only", caller=caller, reply_keys=("id", "jsonrpc", "result"),
+                               has_result=True, has_is_error=True)
         return call(net, tool, arguments, timeout=timeout, caller=caller)
 
     session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output,
-                                                    stderr=lambda: errors),
-                              expand=lambda value: str(home), net=net,
-                              moot_call=call_with_failure if outcome == "failure-text" else call)
+                                                    stderr=lambda: errors,
+                                                    moot_call=call_with_failure if outcome == "failure-text" else call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     args = SimpleNamespace(subject=subject, list=False, read=False, text=["cut"])
     if outcome in ("confirmed", "retire-settled"):
@@ -68,14 +70,14 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         with pytest.raises(SystemExit) as exc:
             command(session, team, args)
         expected = {
-            (cmd_decide, "missing"): "ccdan decide: moot did not confirm the decision was filed: file: timed out",
+            (cmd_decide, "missing"): "ccdan decide: moot did not confirm the decision was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
             (cmd_decide, "unknown"): "ccdan decide: moot did not confirm the decision was filed: read-back: HTTP Error 404",
             (cmd_decide, "failure-text"): "ccdan decide: moot did not confirm the decision was filed: file: fact store is read-only",
-            (cmd_milestone, "missing"): "ccdan milestone: moot did not confirm the milestone status was filed: file: timed out",
+            (cmd_milestone, "missing"): "ccdan milestone: moot did not confirm the milestone status was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
             (cmd_milestone, "unknown"): "ccdan milestone: moot did not confirm the milestone status was filed: read-back: HTTP Error 404",
             (cmd_milestone, "failure-text"): "ccdan milestone: moot did not confirm the milestone status was filed: file: fact store is read-only",
-            (cmd_decide, "retire-failed"): "ccdan decide: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
-            (cmd_milestone, "retire-failed"): "ccdan milestone: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
+            (cmd_decide, "retire-failed"): "ccdan decide: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active; retried: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
+            (cmd_milestone, "retire-failed"): "ccdan milestone: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active; retried: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
             (cmd_decide, "retire-unknown"): "ccdan decide: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown: read-back: fact 1 not found",
             (cmd_milestone, "retire-unknown"): "ccdan milestone: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown: read-back: fact 1 not found",
         }
@@ -91,7 +93,7 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
     else:
         assert tools == {
             "confirmed": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact"],
-            "retire-failed": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline"],
+            "retire-failed": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline", "moot_retire_fact", "moot_fact_timeline"],
             "retire-settled": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline"],
             "retire-unknown": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline"],
             "missing": ["moot_fact_search", "moot_file_fact", "moot_fact_search"],
@@ -110,7 +112,11 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         {"fact_id": str(i), "subject": "codeteam-jj", "predicate": "milestone status codeteam-jj", "state": "active"}
         for i in range(100)
     ]}}}}).encode(), "", "ccdan milestone: the milestone status was not read: search: full page; facts were not read in full"),
-], ids=["found", "none", "fault"])
+    (OK, "", "ccdan milestone: the milestone status was not read: search: no facts in reply"),
+    (search({"fact_id": "1", "subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
+             "object": "M1 done", "state": "active", "event_time": "2026-12-17T00:00:00Z"}),
+     "2026-12-17 milestone status codeteam-jj: M1 done\n", None),
+], ids=["found", "none", "fault", "no-facts", "live"])
 def test_milestone_read(response, expected_output, expected_error, moot_script):
     home = Path("/memory")
     clock = FakeClock()
@@ -118,8 +124,8 @@ def test_milestone_read(response, expected_output, expected_error, moot_script):
     files.write_text(home / ".claude" / "plugins" / "installed_plugins.json", '{"plugins":{"mootx01@x":{}}}')
     output = StringIO()
     net, call = moot_script(response, clock)
-    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output),
-                              expand=lambda value: str(home), net=net, moot_call=call)
+    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output, moot_call=call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     args = SimpleNamespace(read=True, text=[])
     if expected_error:
@@ -136,7 +142,8 @@ def test_milestone_read(response, expected_output, expected_error, moot_script):
 
 @pytest.mark.parametrize("response, expected_error", [
     (b'{"result":{"isError":true}}', "ccdan decide: the decisions were not read in full: search: tool error"),
-], ids=["tool-error"])
+    (OK, "ccdan decide: the decisions were not read in full: search: no facts in reply"),
+], ids=["tool-error", "no-facts"])
 def test_decide_list(response, expected_error, moot_script):
     home = Path("/memory")
     clock = FakeClock()
@@ -144,8 +151,8 @@ def test_decide_list(response, expected_error, moot_script):
     files.write_text(home / ".claude" / "plugins" / "installed_plugins.json", '{"plugins":{"mootx01@x":{}}}')
     output = StringIO()
     net, call = moot_script(response, clock)
-    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output),
-                              expand=lambda value: str(home), net=net, moot_call=call)
+    session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output, moot_call=call),
+                              expand=lambda value: str(home), net=net)
     team = SimpleNamespace(product="codeteam-jj", home=Path("/team"))
     with pytest.raises(SystemExit) as exc:
         cmd_decide(session, team, SimpleNamespace(subject="lanes", list=True, text=[]))

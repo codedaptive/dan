@@ -1,10 +1,22 @@
 import json
 
-def timeline(completeness, *facts):
+def timeline(*facts, completeness="incomplete"):
     return json.dumps({"result": {"structuredContent": {
         "meta": {"completeness": completeness, "effect": "read"},
         "data": {"facts": list(facts)}, "surface_version": "v2", "tool": "moot_fact_timeline",
     }}}).encode()
+
+
+def search(*facts):
+    return json.dumps({"result": {"structuredContent": {
+        "meta": {"completeness": "incomplete", "effect": "read"},
+        "data": {"facts": list(facts)}, "surface_version": "v2", "tool": "moot_fact_search",
+    }}}).encode()
+
+
+BOTH = b'{"result":{"structuredContent":{"data":{"facts":[{"fact_id":"1","subject":"lanes","predicate":"decided","object":"old","state":"active"},{"fact_id":"2","subject":"lanes","predicate":"decided","object":"cut","state":"active"}]}}}}'
+SEARCH = ("moot_fact_search", {"subject": "lanes", "limit": 100})
+RETIRE = ("moot_retire_fact", {"fact_id": "1", "reason": "superseded"})
 
 
 EMPTY = b'{"result":{"structuredContent":{"data":{"facts":[]}}}}'

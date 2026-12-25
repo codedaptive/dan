@@ -24,6 +24,7 @@ Features (a name chosen by the orchestrator; it travels with the work)
   codeteam pull-down MANIFEST LANE [-f FEATURE]         exchange -> lane, or lane -> worker
   codeteam ready     MANIFEST NAME STEP FEATURE...      post READY for integrate or promote
   codeteam integrate MANIFEST -m MESSAGE FEATURE...     exchange -> integration
+  codeteam publish   MANIFEST                           move main to candidate (v5.5); move nothing if main..candidate has an open security finding or the Backporter refuses
   codeteam discard   MANIFEST                           undo the last integrate
   codeteam approve   MANIFEST FEATURE                   tell the lanes FEATURE's worktrees can go
   codeteam retire    MANIFEST LANE FEATURE              remove an approved worker worktree

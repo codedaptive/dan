@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.manifest import reader
+from dan.manifest.v54_refusal import v54_refusal
 from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
 from dan.ports.session import CheckPorts
@@ -24,6 +25,9 @@ def check(ports: CheckPorts, team: str, seats: Callable[[Path], list[tuple[str, 
         say(ports, False, f"manifest {mpath}")
         return
     m = reader.loads(ports.files.read_text(mpath))
+    if (line := v54_refusal(m)) is not None:
+        say(ports, False, line)
+        return
     env = m.get("env", {})
     repo = ports.expand(Path(m['repo']))
     root = Path(ports.files.expanduser(m.get("worktree_root") or f"~/devlop/{m['product']}-team"))

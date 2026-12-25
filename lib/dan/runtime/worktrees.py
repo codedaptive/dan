@@ -10,6 +10,7 @@ from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.paths.env_name import env_name
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
+from dan.runtime.is_zone_head import is_zone_head
 
 from .resources import Resources
 
@@ -63,9 +64,9 @@ class Worktrees(Resources):
     @staticmethod
     def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
-        Compare zone/* on refs/backup even after a rewrite. Other branches use refs/heads
-        for the base, branch_keep and allow globs, otherwise refs/backup. A differing backup
-        counts as behind for any zone branch, but only for ancestors on other branches.
+        Branches compare on refs/heads for the base, branch_keep and allow globs, otherwise
+        on refs/backup. A differing backup counts as behind only when it is an ancestor.
+        Zone heads (is_zone_head) are never leftover candidates.
         branch_leftovers filters the candidates for team, work order and request refs."""
         backup = {
             ref.replace("refs/backup/", "", 1): sha
@@ -76,14 +77,15 @@ class Worktrees(Resources):
         )
 
         def mirror(b):
-            if b.startswith("zone/") or not heads_name(b):
+            if not heads_name(b):
                 return backup.get(b)
             return remote.get(b) if heads_enabled else local.get(b)
 
         extra_remote = sorted(
             [
-                *(b for b in remote if not heads_name(b)),
-                *(f"refs/backup/{b}" for b in backup if b not in local and not heads_name(b)),
+                *(b for b in remote if not heads_name(b) and not is_zone_head(b)),
+                *(f"refs/backup/{b}" for b in backup
+                  if b not in local and not heads_name(b) and not is_zone_head(b)),
             ]
         )
 
@@ -91,8 +93,6 @@ class Worktrees(Resources):
             sha = backup.get(b)
             if sha is None or sha == local_sha:
                 return False
-            if b.startswith("zone/"):
-                return True
             return not heads_name(b) and lines("merge-base", sha, local_sha) == [sha]
 
         return mirror, extra_remote, behind

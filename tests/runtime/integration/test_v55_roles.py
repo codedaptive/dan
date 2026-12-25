@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.paths.env_name import env_name
 from seat_role_team import seat_role_team  # noqa: F401
 
 
@@ -15,7 +16,7 @@ def lab_roles(runtime_session):
             lab=lab,
             base="main",
             integration="integration",
-            m={"land": {"enabled": True, "v55": False}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}},
+            m={"land": {"enabled": True}, "seats": {"reviewer": "Kong", "lander": "Nagatha"}},
             guard="Kong",
             orc_name=lambda: "Orc",
             ledger=lambda name: Path("ledgers") / name,
@@ -139,3 +140,57 @@ def test_common_values_without_mirror_remote(runtime_session, seat_role_team):
     del seat_role_team.mirror_remote
     values = runtime_session.common_values(seat_role_team)
     assert values["backup_note"] == "This team keeps its branches local."
+
+
+@pytest.mark.parametrize("name,role,landing,approval,review,session,interface,prefix", [
+    pytest.param("Kong", "kong", True, "kong", "fix-forward", True, "fix-forward", None, id="kong-v55"),
+    pytest.param("Kong", "kong", True, "kong", None, True, "send-back", None, id="kong-v55-send-back"),
+    pytest.param("Kong", "kong", True, "scripted", None, True, "scripted", None, id="kong-v55-scripted"),
+    pytest.param("Nagatha", "nagatha", True, "kong", None, True, None, None, id="nagatha-v55"),
+    pytest.param("Perkins", "perkins", True, "kong", None, True, None, None, id="perkins-land"),
+    pytest.param("Kong", "kong", False, "kong", None, False, "v1", None, id="kong-v1"),
+    pytest.param("Nagatha", "nagatha", False, "kong", None, False, None, None, id="nagatha-v1"),
+    pytest.param("Kong", "kong", True, "kong", None, True, None, "DAN_", id="kong-v55-prefixed"),
+])
+def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, monkeypatch, name, role, landing, approval, review, session, interface, prefix):
+    root = Path(__file__).resolve().parents[3] / "roles"
+    shared_files.ensure_folder(runtime_session.ROLES_DIR / "assistants")
+    shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", (root / "orchestrator.md").read_text())
+    for template in (root / "assistants").glob("*.md"):
+        shared_files.write_text(runtime_session.ROLES_DIR / "assistants" / template.name, template.read_text())
+    seat_role_team.m["land"].update(enabled=landing, approval=approval)
+    if review is not None:
+        seat_role_team.m["review"] = review
+    seat_role_team.mirror_remote = "none"
+    seat_role_team.assistants = {name: {"role": role}}
+    seat_role_team.staff = lambda: ["orc", name]
+    if prefix:
+        monkeypatch.setattr("dan.runtime.role_values.env_name", lambda key: prefix + key)
+    runtime_session.render_roles(seat_role_team, {"lanes": {}})
+    text = shared_files.read_text(seat_role_team.home / "roles" / f"{name}.md")
+    if interface == "scripted":
+        assert "Interface sync:" not in text
+        assert "boundary finding, severity 1" in runtime_session.land_role_values(seat_role_team)["kong_interface_flaw"]
+    elif interface:
+        line = next(line for line in text.splitlines() if "Interface sync:" in line)
+        if interface == "fix-forward":
+            assert "the squash still lands" in line
+            assert "boundary finding, severity 1" in line
+        elif interface == "send-back":
+            assert "nothing lands" in line
+            assert "the squash still lands" not in line
+        else:
+            assert "boundary finding" not in line
+            assert "lands" not in line
+    if session:
+        if prefix:
+            assert "`DAN_CODETEAM_SESSION=Kong`" in text
+        else:
+            assert f"`{env_name('CODETEAM_SESSION')}={name}`" in text
+        assert "CCDAN_SESSION" not in text
+    if not landing and role == "kong":
+        assert "the same for `promote`" not in text
+    if not landing and role == "nagatha":
+        assert "promote <feature>" not in text
+        assert "{{promote}}" not in text
+    assert "{{" not in text
