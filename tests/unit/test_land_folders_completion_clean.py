@@ -46,6 +46,8 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
     tree = team.root / "wo/app/work"
     ports.files.ensure_folder(tree)
     ports.here = Path("/tool/bin")
+    ports.child_env = lambda **changes: {"MAKEFILES": "/other/zone/zone.mk", "CODETEAM_HOME": "/other",
+                                         "KEEP": "1", **changes}
     if case not in ("zone-clean", "missing-zone-mk"):
         ports.files.write_text(tree / "Makefile", "clean:\n")
     if case == "zone-clean":
@@ -70,8 +72,8 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
     assert rec["make_clean"] == clean
     saved = json.loads(ports.files.read_text(path))
     assert saved["make_clean"] == clean
-    assert [(tuple(c.args[0]), c.kwargs["cwd"]) for c in ports.proc.run.call_args_list
-            if c.args[0][0] == "make"] == [(call, str(tree)) for call in calls]
+    assert [(tuple(c.args[0]), c.kwargs["cwd"], c.kwargs.get("env")) for c in ports.proc.run.call_args_list
+            if c.args[0][0] == "make"] == [(call, str(tree), {"KEEP": "1"}) for call in calls]
     output = capsys.readouterr()
     assert output.out == ""
     expected = {"pass": [], "zone-clean": [],
