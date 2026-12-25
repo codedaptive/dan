@@ -15,7 +15,7 @@ def _without_query(location: str) -> str:
 
 
 def without_credentials(remote: str) -> str:
-    if remote.startswith(("/", "./", "../", "~")):
+    if remote.startswith(("/", "./", "../", "~")) and ":" not in remote.rpartition("@")[0]:
         return remote
     scheme, separator, rest = remote.partition("://")
     if not separator or not _SCHEME.fullmatch(scheme):
