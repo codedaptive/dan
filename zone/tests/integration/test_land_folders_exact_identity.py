@@ -34,6 +34,9 @@ def namesakes(tmp_path, monkeypatch):
     ports.files = LocalFiles()
     ports.proc = ProcAdapter()
     ports.here = Path(__file__).resolve().parents[3] / "bin"
+    ports.bin_dir = tmp_path / "home" / "bin"
+    (tmp_path / "home" / "zone").mkdir(parents=True)
+    (tmp_path / "home" / "zone" / "zone.mk").write_text("clean:\n\t@:\n")
     ports.history = workflow(files=ports.files, proc=ports.proc, clock=ports.clock)
     ports.git_history = ports.history.git
     ports.history_git = ports.history._git
