@@ -84,8 +84,9 @@ def test_docs_land_approves_only_the_current_squash(
 
 
 def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
-    ports, team, repo, _, record_file, _ = _batch(tmp_path, monkeypatch, 0)
+    ports, team, repo, folder, record_file, _ = _batch(tmp_path, monkeypatch, 0)
     record_file.unlink()
+    _git(repo, "worktree", "remove", str(folder))
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "user.email", "test@example.invalid")
     _git(repo, "checkout", "-b", "docs-work")
