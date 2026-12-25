@@ -59,16 +59,24 @@ def _clean(root: str, folder_bytes: Callable[[Files, list[Path]], dict[str, int]
     return exit_code
 
 
+def _held_by(files: Files, path: Path) -> str:
+    holder = read_zit_holder(files, path)
+    if holder is None:
+        return "an unrecorded holder"
+    pid, command = holder
+    command = " ".join(command.splitlines())
+    return f"pid {pid} ({command})" if command else f"pid {pid}"
+
+
 def _clean_locked(root: str, folder_bytes: Callable[[Files, list[Path]], dict[str, int]], ports: Ports,
                   zone: str, path: Path, wait: bool) -> int:
-    token = ports.files.lock(path, timeout=LOCK_WAIT_BOUND if wait else 0, mode=0o666)
+    try:
+        token = ports.files.lock(path, timeout=LOCK_WAIT_BOUND if wait else 0, mode=0o666)
+    except FileError as error:
+        return _refuse(f"could not take the ZIT lock of zone {zone}: {error}; nothing removed")
     if token is None:
-        if not wait:
-            return _refuse(f"the ZIT lock of zone {zone} is held; nothing removed")
-        holder = read_zit_holder(ports.files, path)
-        held_by = f"pid {holder[0]} ({holder[1]})" if holder else "an unrecorded holder"
-        return _refuse(f"the ZIT lock of zone {zone} is still held after {LOCK_WAIT_BOUND:g} seconds by {held_by}; "
-                       "nothing removed")
+        print(f"zone-clean: held by {_held_by(ports.files, path)}")
+        return 2
     try:
         return _clean(root, folder_bytes, ports)
     finally:
