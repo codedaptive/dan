@@ -23,7 +23,7 @@ class Session:
         self.root, self.cwd, self.python, self.parent_pid = root, cwd, python, parent_pid
         self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
         self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", AGENT_TYPE="", CALL_PATHS=(), ASK=None,
-                                     REFEED=0, TOP_LEVEL_COMMAND="", TILDE_QUOTES={}, QUOTED_WORDS={},
+                                     REFEED=0, TOP_LEVEL_COMMAND="", TILDE_QUOTES={}, QUOTED_WORDS={}, EXPORTED={},
                                      SUBSTITUTIONS_JUDGED=0, _depth=0, _judged=0, _judging=0,
                                      _SET_ON_LINE={}, _UNSET_USES={}, ORCHESTRATOR_OWNS=False)
         self.HOME = Path(env["HOME"])
