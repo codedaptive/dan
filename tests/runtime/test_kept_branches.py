@@ -75,7 +75,7 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, mo
 @pytest.mark.parametrize("branch", ["zone/cli", "zone/1.x/cli", "zone-replay/1.x/cli/base", "zone-replay/gitio/bc8e7d632",
                                     "checkpoint/a"],
                          ids=["zone", "versioned-zone", "zone-replay", "wuji-replay", "checkpoint"])
-@pytest.mark.parametrize("location", ["local", "github", "orphan-backup"])
+@pytest.mark.parametrize("location", ["local", "github", "orphan-backup", "github-matching", "github-differs"])
 def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, branch, location):
     team = FakeTeam({"land": {"v55": v55}})
     team.repo = tmp_path
@@ -87,10 +87,11 @@ def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, br
                 "aaa main\nddd scratch/x\n" + (f"bbb {branch}\n" if location == "local" else ""),
             ("ls-remote", "--heads", "origin"):
                 "aaa\trefs/heads/main\nddd\trefs/heads/scratch/x\n"
-                + (f"bbb\trefs/heads/{branch}\n" if location == "github" else ""),
+                + (f"bbb\trefs/heads/{branch}\n" if location.startswith("github") else ""),
             ("remote", "get-url", "origin"): "url\n",
             ("ls-remote", "/mirror", "refs/backup/*"):
-                f"bbb\trefs/backup/{branch}\n" if location == "orphan-backup" else "",
+                {"orphan-backup": f"bbb\trefs/backup/{branch}\n", "github-matching": f"bbb\trefs/backup/{branch}\n",
+                 "github-differs": f"eee\trefs/backup/{branch}\n"}.get(location, ""),
         }
         return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
