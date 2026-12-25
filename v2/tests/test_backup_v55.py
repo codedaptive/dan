@@ -1,18 +1,17 @@
 # codechi:test rit
-"""Branch selection and push destinations for v5.5 and v5.4 backups."""
+"""Branch selection and push destinations for backups."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from dan.manifest.landing import land_v55
 from dan.model.git import Worktree
 from dan.program.mirror import PUSH_THEN_SWEEP
 from dan.testing import scheduler as loop
 
 from loop_support import make_runtime
 
-LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
+DISABLED_MANIFESTS = [{}, {"land": {}}, {"land": {"enabled": False}}, {"land": {"v55": True}}]
 
 
 def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n",
@@ -31,27 +30,23 @@ def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n
         return branches, [call.args for call in queries.call_args_list]
 
 
-@pytest.mark.parametrize("manifest,expected", [({"land": {"v55": True}}, True),
-                                              *[(m, False) for m in LEGACY_MANIFESTS]])
-def test_backup_v55_manifest_boolean_predicate(manifest, expected):
-    assert land_v55(SimpleNamespace(m=manifest)) is expected
-
-
 @pytest.mark.parametrize("manifest, options, expected, calls_mode", [
-    pytest.param({"land": {"v55": True, "enabled": True, "landing": "landing"}}, {
+    pytest.param({"land": {"enabled": True, "landing": "landing"}}, {
         "lane_heads": "lane/v2\nlane/cli\nmain\npin/other\nland/temp\nworktree-lead\nfeature/missing\n",
         "zone_heads": "zone/detached\nzone/v2\nlane/v2\nfeature/missing\n",
         "worktree_heads": ("feature/wip", "zone/work", "zone/v2", "main", "pin/work", "land/work", "worktree-1"),
     }, ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "exchange", "integration", "landing", "feature/wip",
-        "zone/work"], None, id="v55-selection"),
-    pytest.param({"land": {"v55": True}}, {}, None, "zone-query", id="v55-zone-query"),
-    pytest.param({"land": {"v55": True}}, {"prefix": "zone/", "lane_heads": "zone/v2\nzone/cli\n",
-                                           "worktree_heads": ("feature/wip",)},
-                 ["zone/v2", "zone/cli", "exchange", "integration", "feature/wip"], None, id="zone-prefix"),
+        "zone/work"], "zone-query", id="enabled-selection"),
+    pytest.param({"land": {"enabled": True, "v55": False}}, {},
+                 ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "exchange", "integration", "landing",
+                  "feature/wip", "zone/work"], "zone-query", id="enabled-v55-false"),
+    pytest.param({"land": {"enabled": True}}, {"prefix": "zone/", "lane_heads": "zone/v2\nzone/cli\n",
+                                               "worktree_heads": ("feature/wip",)},
+                 ["zone/v2", "zone/cli", "exchange", "integration", "landing", "feature/wip"], None, id="zone-prefix"),
     *[pytest.param(manifest, {}, ["lane/v2", "lane/cli", "exchange", "integration", "feature/wip", "zone/work"],
-                   "no-zone-query", id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
+                   "no-zone-query", id=f"disabled-{i}") for i, manifest in enumerate(DISABLED_MANIFESTS)],
 ])
-def test_backup_v55_selection(manifest, options, expected, calls_mode):
+def test_backup_branches_selection(manifest, options, expected, calls_mode):
     branches, calls = backup_branches(manifest, **options)
     if expected is not None:
         assert branches == expected
@@ -78,16 +73,16 @@ def push_args(tmp_path, monkeypatch, manifest):
 
 
 @pytest.mark.parametrize("manifest, refs", [
-    pytest.param({"land": {"v55": True}}, [
+    pytest.param({"land": {"enabled": True}}, [
         "refs/heads/lane/v2:refs/backup/lane/v2", "refs/heads/zone/v2:refs/backup/zone/v2",
         "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
-    ], id="v55"),
+    ], id="enabled"),
     *[pytest.param(manifest, [
         "refs/heads/lane/v2:refs/backup/lane/v2", "refs/heads/zone/v2:refs/backup/zone/v2",
         "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
-    ], id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
+    ], id=f"disabled-{i}") for i, manifest in enumerate(DISABLED_MANIFESTS)],
 ])
-def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):
+def test_backup_push_refs(tmp_path, monkeypatch, manifest, refs):
     assert push_args(tmp_path, monkeypatch, manifest) == [[
         "/bin/sh", "-c", PUSH_THEN_SWEEP, "backup", *refs,
     ]]

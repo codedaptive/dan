@@ -59,21 +59,27 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     assert cleans == [(team, session, rt.log)] * expected
 
 
-@pytest.mark.parametrize("v55, relative", [
-    pytest.param(True, "zwt/alpha", id="v55-zone-folder"),
-    pytest.param(False, "workcrews/alpha/fixture-exchange-alpha", id="standing-tree"),
+@pytest.mark.parametrize("manifest, relative", [
+    pytest.param({"land": {"enabled": True}}, "zwt/alpha", id="enabled-zone-folder"),
+    pytest.param({"land": {"enabled": True, "v55": False}}, "zwt/alpha", id="enabled-v55-false"),
+    pytest.param({}, "workcrews/alpha/fixture-exchange-alpha", id="standing-tree"),
 ])
-def test_clean_idle_lane_folder(tmp_path, monkeypatch, v55, relative):
+def test_clean_idle_lane_folder(tmp_path, manifest, relative):
     module = importlib.import_module("dan.scheduler.clean_idle_lane")
-    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest={"land": {"v55": v55}}))
+    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest=manifest))
     folder = team.data.root / relative
     rt = make_runtime(team)
     rt.files.ensure_folder(folder)
     loop.repository(folder)
-    starts = []
-    monkeypatch.setattr(module, "start_zone_clean", lambda ports, path, home: starts.append((path, home)) or True)
+    jobs = []
+    loop.capture_job(rt.ports.proc, "make", jobs)
     module.clean_idle_lane(rt.ports, team, team.session("alpha"), lambda *_: None)
-    assert starts == [(folder, CT_HOME)]
+    assert len(jobs) == 1
+    assert jobs[0].cwd == str(folder)
+    assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(CT_HOME / "zone" / "zone.mk"),
+                            "zone-clean")
+    assert "MAKEFILES" not in jobs[0].env
+    assert jobs[0].env["CODETEAM_HOME"] == str(CT_HOME)
 
 
 @pytest.mark.parametrize("exists", [True, False], ids=["detached-clean", "missing-folder"])
@@ -90,9 +96,9 @@ def test_start_zone_clean(tmp_path, monkeypatch, exists):
     assert len(calls) == int(exists)
     if exists:
         job, = calls
-        assert job.argv == ("make", "--no-print-directory", "zone-clean")
+        assert job.argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(home / "zone" / "zone.mk"), "zone-clean")
         assert job.cwd == str(folder)
-        assert job.env["MAKEFILES"] == str(home / "zone" / "zone.mk")
+        assert "MAKEFILES" not in job.env
         assert job.env["CODETEAM_HOME"] == str(home)
         assert job.new_session and not job.stdin
         assert rt.ports.proc.pid_alive(next(iter(rt.ports.proc.processes)))

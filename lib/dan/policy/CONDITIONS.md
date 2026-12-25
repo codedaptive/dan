@@ -9,11 +9,9 @@
 - A starving lane is selected from the eligible waiters — v2/tests/test_starving_lane.py::test_starving_lane
 - The lane session is the current transcript or the empty string — v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session
 - Waiting rows stay out of lead and parked counts on every team — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
-- Landing names come from the matching command and its set arguments — v2/tests/test_stalled.py::test_landing_work_order_names
-- Work is measured from the selected base or v5.5 bookmark — v2/tests/test_own_since.py::test_own_since
+- Work is measured from the record's bookmark, else zone/<zone> — v2/tests/test_own_since.py::test_own_since
 - A named wait reports only a quiet target with supporting evidence — v2/tests/test_stalled_waits.py::test_stalled_named_waits
 - Delivered requests with subsequent work or replies are suppressed — v2/tests/test_patrol_unanswered_requests.py::UnansweredRequestsTest::test_unanswered_requests
-- Review requests advance only at the configured repeat ages — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
 - Low disk warnings rearm only after sustained recovery — v2/tests/test_disk_watch.py::test_disk_warning_cases
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/test_lane_row_waits.py::test_lane_states_non_landing_waits

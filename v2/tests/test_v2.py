@@ -106,7 +106,7 @@ class PatrolTests(unittest.TestCase):
         def parked(land):
             ports = patrol_inputs("/team")
             ports.ledger.rows["alpha"] = [["r", "x", "-"], ["s", "x", "-"]]
-            t = SimpleNamespace(root=Path("/team"), m={"land": {"enabled": True, "v55": False}} if land else {})
+            t = SimpleNamespace(root=Path("/team"), m={"land": {"enabled": True}} if land else {})
             team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
                                    held=lambda k: False)
             lines = findings(ports, team, {}, {}, FakeMailStore(ports.clock), now=1000.0)

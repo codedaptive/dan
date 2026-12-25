@@ -14,7 +14,7 @@ def patrol_team():
     now = 1_800_000_000
     tree = Path("/team/B")
     records = [{"wo": name, "zone": "z", "tree": str(tree)} for name in ("A", "B")]
-    ports, session = wait_evidence(records, {"z": "A · waits for B · -"}, [], now, now - 5 * 3600)
+    ports, session = wait_evidence(records, {"z": "A · waits for B · -"}, now, now - 5 * 3600)
     import json
     for row in records:
         ports.files.write_text(session.root / "land/wo" / (row["wo"] + ".json"), json.dumps(row))

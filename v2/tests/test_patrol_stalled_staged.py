@@ -13,7 +13,7 @@ from dan.testing.patrol_records import work_tree
 def staged_team(patrol_inputs, tmp_path):
     root = tmp_path / "team"
     ports = patrol_inputs(root / "land/wo")
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}})
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True}})
     def build(zone, wo, ledgers, age):
         for lane, text in ledgers.items():
             directory = root / "workcrews" / lane
@@ -25,7 +25,7 @@ def staged_team(patrol_inputs, tmp_path):
         base = work_tree(ports, tree, now - age)
         return SimpleNamespace(team=team, ports=ports, land_dir=root / "land", now=now,
                                lanes={k: {} for k in ledgers},
-                               record={"tree": str(tree), "zone": zone, "wo": "repair", "base": base})
+                               record={"tree": str(tree), "zone": zone, "wo": "repair", "bookmark": base})
     return build
 
 
@@ -83,7 +83,7 @@ def test_staged_trees_are_not_reported_stalled(stalled_staged_case, expect_stall
 )
 def test_stalled_wait_exempts_only_the_staged_tree(staged_wait_case, expected_prefix):
     case = staged_wait_case
-    lines = patrol_stalled_waits(case.ports, case.team, case.lanes, [case.record], frozenset(), frozenset(), case.now, {})
+    lines = patrol_stalled_waits(case.ports, case.team, case.lanes, [case.record], frozenset(), case.now, {})
     if expected_prefix is None:
         assert lines == []
     else:

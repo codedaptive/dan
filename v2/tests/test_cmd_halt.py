@@ -12,18 +12,18 @@ from dan.cli.cmd_halt import cmd_halt
 
 
 @pytest.mark.parametrize(
-    ("case", "v55"),
+    ("case", "enabled"),
     [
-        pytest.param("halted-build-output", False, id="v54-build-output"),
+        pytest.param("halted-build-output", False, id="disabled-build-output"),
         pytest.param("source-and-ledger", False, id="source-and-ledger"),
         pytest.param("other-team", False, id="other-team"),
-        pytest.param("halted-build-output", True, id="v55-build-output"),
+        pytest.param("halted-build-output", True, id="enabled-build-output"),
         pytest.param("someone-inside", False, id="someone-inside"),
         pytest.param("not-own-work-tree", False, id="not-own-work-tree"),
     ],
 )
-def test_cmd_halt(halt_teams, capsys, case, v55):
-    setup = halt_teams(case, v55)
+def test_cmd_halt(halt_teams, capsys, case, enabled):
+    setup = halt_teams(case, enabled)
     roots, zones = setup.roots, setup.zones
     files = setup.commands.files
     cmd_halt(setup.commands, setup.teams[0], setup.rt, SimpleNamespace(reason="test halt", wait=0, grace=0))

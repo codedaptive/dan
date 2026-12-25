@@ -8,10 +8,10 @@ from dan.scheduler import runtime_patrol
 
 from loop_support import make_runtime
 
-LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
+DISABLED_MANIFESTS = [{}, {"land": {}}, {"land": {"enabled": False}}]
 
 
-@pytest.mark.parametrize("manifest", [{}, {"land": {"v55": True}}], ids=["v54", "v55"])
+@pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["disabled", "enabled"])
 @pytest.mark.parametrize("label,action", [
     ("IDLE WITH WORK or ASLEEP WITH WORK", ("send that lane its next queued request",)),
     ("DEAD LEAD", ("records", "new", "folder", "order")),
@@ -38,7 +38,7 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
         assert any(w in label for w in WAKES) == (label == "DEAD LEAD")
 
 
-@pytest.mark.parametrize("manifest", [{"land": {"v55": True}}, *LEGACY_MANIFESTS])
+@pytest.mark.parametrize("manifest", [{"land": {"enabled": True}}, *DISABLED_MANIFESTS])
 def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatch, manifest):
     sent = []
     rt = make_runtime(SimpleNamespace())

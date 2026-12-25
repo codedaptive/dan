@@ -1,10 +1,10 @@
 """TEAM IDLE WITH WORK: the patrol line for a whole team stopped with open work (Bob, Q-stall-alarm (a), 2026-11-15;
 Orc-Mortar #4448).
 
-Mortar lost 7 hours (04:43-11:36) to a squash held for a ruling that never reached its designer while its orchestrator
-was stuck. Every patrol line goes to the orchestrator, so when the orchestrator is the stuck one nobody else hears. This
-line wakes the orchestrator and, through the scheduler, tells Bob as well. It is new once per episode: it names the time
-of the team's last work, which stays the same until a session works again.
+Mortar lost 7 hours (04:43-11:36) while its orchestrator was stuck. Every patrol line goes to the
+orchestrator, so when the orchestrator is the stuck one nobody else hears. This line wakes the orchestrator and, through
+the scheduler, tells Bob as well. It is new once per episode: it names the time of the team's last work, which stays the
+same until a session works again.
 """
 import json
 from pathlib import Path
@@ -17,12 +17,11 @@ QUIET = ("idle", "done", "absent")
 
 
 def _open_work(files, land_dir, held=frozenset()):
-    """(work orders open, not queued and not held with wo-hold; queued landings held by land-hold), from the landing
-    tool's records. The landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and
-    so is a work order whose zone the user holds (team/held/<lane>): that lane is stopped on purpose. A work order
-    held with wo-hold is left out too: it waits on purpose. A held landing still counts: the landing tool runs it, not
-    the lane. A wo record that cannot be parsed as an object counts as an open work order with no zone, and a queue
-    entry like that is not a hold."""
+    """How many work orders are open, not queued and not held with wo-hold, from the landing tool's records. The
+    landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and so is a work order
+    whose zone the user holds (team/held/<lane>): that lane is stopped on purpose. A work order held with wo-hold is
+    left out too: it waits on purpose. A wo record that cannot be parsed as an object counts as an open work order with
+    no zone."""
     land = Path(land_dir)
     orders = 0
     for f in sorted(entries(files, land / "wo", "*.json")):
@@ -35,13 +34,7 @@ def _open_work(files, land_dir, held=frozenset()):
         if (not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
                 and not str(rec.get("wo", f.stem)).startswith(("docs-", "revert-"))):
             orders += 1
-    holds = 0
-    for f in sorted(entries(files, land / "queue", "*.json")):
-        try:
-            holds += bool(_object(files.read_bytes(f)).get("hold"))
-        except OSError:
-            continue
-    return orders, holds
+    return orders
 
 
 def _object(data):
@@ -60,17 +53,15 @@ def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozense
     sets while a session works or completes a turn; state_since for a session not seen working since that was added)
     is idle_min or more ago. Session keys in `timed` (seats with a timed wake) are left out: neither their state nor
     their worked_at/state_since counts. Work means a work order open, not queued and not held with wo-hold, whose zone
-    is not in held (the lanes the user holds), or a queued landing held. A blocked session is not idle: it has its own
-    alert."""
+    is not in held (the lanes the user holds). A blocked session is not idle: it has its own alert."""
     status = {key: state for key, state in status.items() if key not in timed}
     if not status or any(s not in QUIET for s in status.values()):
         return None
     last = max((st.get(k, {}).get("worked_at") or st.get(k, {}).get("state_since") or 0) for k in status)
     if not last or now - last < idle_min * 60:
         return None
-    if not any(_open_work(files, land_dir, held)):
+    if not _open_work(files, land_dir, held):
         return None
     since = stamp(last, Stamp.IDLE)
     return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while a work "
-            "order is open or a queued landing is held (codeteam-land queue; land/wo). Find what each waits on and "
-            "send the next step; Bob is told too, once.")
+            "order is open (land/wo). Find what each waits on and send the next step; Bob is told too, once.")

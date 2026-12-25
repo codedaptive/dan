@@ -1,6 +1,6 @@
 # codechi:test rit
-"""team_idle over in-memory land records, among them wo and queue records
-that are not JSON objects or not decodable (a wo record counts as open work, a queue entry as no hold)."""
+"""team_idle over in-memory land records, among them wo records
+that are not JSON objects or not decodable, which count as open work, and held queue entries, which do not."""
 from pathlib import Path
 
 import pytest
@@ -27,13 +27,7 @@ from dan.patrol.team_idle import team_idle
              ("queue/b-good.json", '{"wo": "squash", "hold": true}'),
              ("wo/squash.json", '{"wo": "squash", "zone": "eventlog", '
                                 '"queued": "2026-11-15T04:39:00-06:00"}')],
-            "TEAM IDLE WITH WORK:", id="good_hold_read_past_malformed_entry",
-        ),
-        pytest.param(
-            [("queue/a.json", "null"),
-             ("wo/squash.json", '{"wo": "squash", "zone": "eventlog", '
-                                '"queued": "2026-11-15T04:39:00-06:00"}')],
-            None, id="malformed_queue_entry_is_no_hold",
+            None, id="held_queue_past_malformed_entry_is_not_work",
         ),
     ],
 )

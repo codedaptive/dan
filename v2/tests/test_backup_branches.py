@@ -28,13 +28,13 @@ def runtime(repo, *, lab=False, manifest=None):
 
 
 @pytest.mark.parametrize("branches, lab, manifest, expected", [
-    pytest.param(("landing",), False, {"land": {"enabled": True, "v55": False}},
+    pytest.param(("landing",), False, {"land": {"enabled": True}},
                  ["lane/a", "exchange", "integration", "landing"], id="default-landing"),
-    pytest.param((), False, {"land": {"enabled": True, "v55": False}},
+    pytest.param((), False, {"land": {"enabled": True}},
                  ["lane/a", "exchange", "integration"], id="missing-landing"),
-    pytest.param(("staged", "landing"), False, {"land": {"enabled": True, "landing": "staged", "v55": False}},
+    pytest.param(("staged", "landing"), False, {"land": {"enabled": True, "landing": "staged"}},
                  ["lane/a", "exchange", "integration", "staged"], id="custom-landing"),
-    pytest.param(("landing",), True, {"land": {"enabled": True, "v55": False}},
+    pytest.param(("landing",), True, {"land": {"enabled": True}},
                  ["lane/a", "exchange", "integration"], id="lab"),
     pytest.param(("landing",), False, {}, ["lane/a", "exchange", "integration"], id="v1"),
 ])
