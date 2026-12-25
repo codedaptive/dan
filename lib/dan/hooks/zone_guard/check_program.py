@@ -30,7 +30,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
         return cd_move(ctx, args, prefix, cwd)
     check_memory_reads(ctx, args, cwd)
     if cmd == "ccwuji":
-        check_ccwuji_landing(ctx, args)
+        check_ccwuji_landing(ctx, args, cwd)
     if ctx.LANE:
         tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
     if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
