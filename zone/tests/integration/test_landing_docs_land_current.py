@@ -93,7 +93,8 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
     (repo / "A").write_text("docs content\n")
     _git(repo, "add", "A")
     source = _git(repo, "rev-parse", "HEAD")
-    _git(repo, "commit", "-m", f"docs request\n\nWuji-Change-Id: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\nWuji-Squash-Of: {source}")
+    _git(repo, "commit", "-m", f"docs request\n\nWuji-Change-Id: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\nWuji-Zone: orc\n"
+         f"Wuji-Squash-Of: {source}\nWuji-Squash-Request: rwt-docs-follow-107")
     commit = _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", commit)
     ensure_ccwuji_repo(ports, team)
