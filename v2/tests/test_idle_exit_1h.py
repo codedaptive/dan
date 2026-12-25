@@ -4,7 +4,6 @@ import importlib
 import tomllib
 
 import pytest
-from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
@@ -59,21 +58,24 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     assert cleans == [(team, session, rt.log)] * expected
 
 
-@pytest.mark.parametrize("v55, relative", [
-    pytest.param(True, "zwt/alpha", id="v55-zone-folder"),
-    pytest.param(False, "workcrews/alpha/fixture-exchange-alpha", id="standing-tree"),
+@pytest.mark.parametrize("manifest, relative", [
+    pytest.param({"land": {"enabled": True}}, "zwt/alpha", id="enabled-zone-folder"),
+    pytest.param({"land": {"enabled": True, "v55": False}}, "zwt/alpha", id="enabled-v55-false"),
+    pytest.param({}, "workcrews/alpha/fixture-exchange-alpha", id="standing-tree"),
 ])
-def test_clean_idle_lane_folder(tmp_path, monkeypatch, v55, relative):
+def test_clean_idle_lane_folder(tmp_path, manifest, relative):
     module = importlib.import_module("dan.scheduler.clean_idle_lane")
-    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest={"land": {"v55": v55}}))
+    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest=manifest))
     folder = team.data.root / relative
     rt = make_runtime(team)
     rt.files.ensure_folder(folder)
     loop.repository(folder)
-    starts = []
-    monkeypatch.setattr(module, "start_zone_clean", lambda ports, path, home: starts.append((path, home)) or True)
+    jobs = []
+    loop.capture_job(rt.ports.proc, "make", jobs)
     module.clean_idle_lane(rt.ports, team, team.session("alpha"), lambda *_: None)
-    assert starts == [(folder, CT_HOME)]
+    assert len(jobs) == 1
+    assert jobs[0].cwd == str(folder)
+    assert jobs[0].argv == ("make", "--no-print-directory", "zone-clean")
 
 
 @pytest.mark.parametrize("exists", [True, False], ids=["detached-clean", "missing-folder"])

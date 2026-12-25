@@ -8,32 +8,12 @@ from dan.model.patrol import TEXT
 from dan.patrol.findings import findings
 from dan.patrol.layout_drift_report import layout_drift_report
 from dan.patrol.record import record
-from dan.patrol.review_waits import review_waits
-from dan.policy.review_requests import review_requests
 from dan.policy.unanswered_requests import DAY_S
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.task_list_env import milestones_list_id
 
 from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
-
-
-def _review_requests(self, meta, now):
-    """A REQUEST to each reviewer whose Stage 3 reviews wait, the first time and as the oldest passes each of
-    STEPS_H (patrol/review_requests.py). What was sent is kept in meta["review_requests"]: meta is the state's
-    "_patrol", saved every tick. A reviewer with no session is logged, and its record still advances."""
-    try:
-        waits = review_waits(self.files, self.team.data.root / "land", now, self.team.manifest)
-        due, meta["review_requests"] = review_requests(waits, meta.get("review_requests", {}))
-        for row in due:
-            s = self.team.managed(row["reviewer"])
-            if not s:
-                self.log(f"patrol: no session for reviewer {row['reviewer']}; waiting reviews not sent")
-                continue
-            self.store.add("general", "codeteam", "REQUEST", s.display, s.key, row["line"])
-            self.log(f"patrol: waiting reviews sent to {s.display}")
-    except Exception as e:
-        self.log(f"patrol review requests skipped: {type(e).__name__}: {e}")
 
 
 def _milestones(self, meta, now):
@@ -81,11 +61,10 @@ def _layout_drift(self, meta, now):
 
 def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads (by their own records), blocked, retry-wait, quiet, handed-back and not-found leads, serial leads, branches outside
-    the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work, a landing refusal in the
-    queue runner's log), plus v2's own (absent lanes with mail waiting, requests not taken up), every patrol_min.
-    New findings of stopped work wake the orchestrator (patrol_wakes splits them); the rest, waiting reviews among them, ride along with its
-    next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
-    passes 4, 8, 16 and 32 h. A dead lead and a team idle with open work tell Bob as well. A team with
+    the rule) and v5's (stalled work orders, a team idle with open work), plus v2's own (absent lanes with mail
+    waiting, requests not taken up), every patrol_min.
+    New findings of stopped work wake the orchestrator (patrol_wakes splits them); the rest ride along with its
+    next prompt (decision 44). A dead lead and a team idle with open work tell Bob as well. A team with
     `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,
     and each designer gets the milestone summary riding along when it changes. Layout drift is reported daily."""
     every = getattr(self.team, "patrol_min", 0)
@@ -101,7 +80,6 @@ def patrol(self, status, st, now):
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
         return
     new = record(self.files, self.clock, self.team.dir / "patrol.json", lines, now)
-    _review_requests(self, meta, now)
     _milestones(self, meta, now)
     _layout_drift(self, meta, now)
     if not new:

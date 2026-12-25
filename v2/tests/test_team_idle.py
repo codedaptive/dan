@@ -16,56 +16,61 @@ HOUR_AGO = NOW - 3700
 
 
 class LandFolder:
-    """An in-memory land folder with work order records and queue entries, for team_idle."""
+    """An in-memory land folder with work order records, for team_idle."""
 
     def setUp(self):
         self.ports = patrol_inputs()
         self.land = Path("/land")
         self.ports.files.ensure_folder((self.land / "wo"))
-        self.ports.files.ensure_folder((self.land / "queue"))
 
     def wo(self, name, **rec):
         self.ports.files.write_text((self.land / "wo" / f"{name}.json"), json.dumps({"wo": name, "zone": "eventlog", **rec}))
-
-    def entry(self, name, hold):
-        self.ports.files.write_text((self.land / "queue" / f"{name}.json"), json.dumps({"wo": name, "hold": hold}))
 
     def line(self, status, st):
         return team_idle(self.ports.files, status, st, NOW, self.land)
 
 
-@pytest.mark.parametrize("status, state, record, timed, expected", [
+@pytest.mark.parametrize("status, state, record, timed, expected, queue, held", [
     pytest.param({"Orc": "idle", "eventlog": "working"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, id="working"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, None, (), id="working"),
     pytest.param({"Orc": "idle", "eventlog": "blocked"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, id="blocked"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, None, False, None, (), id="blocked"),
     pytest.param({"Orc": "idle", "eventlog": "idle"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, {}, None, False, id="recent_work"),
-    pytest.param({}, {}, {}, None, False, id="no_sessions"),
-    pytest.param({"Orc": "idle"}, {}, {}, None, False, id="no_times"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, {}, None, False, None, (), id="recent_work"),
+    pytest.param({}, {}, {}, None, False, None, (), id="no_sessions"),
+    pytest.param({"Orc": "idle"}, {}, {}, None, False, None, (), id="no_times"),
     pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
-                 {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, None, False, id="wo_held"),
+                 {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, None, False, None, (), id="wo_held"),
     pytest.param({"Orc": "idle", "Director": "working"},
                  {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO}},
-                 {}, {"Director"}, True, id="timed-working"),
+                 {}, {"Director"}, True, None, (), id="timed-working"),
     pytest.param({"Orc": "idle", "Director": "idle"},
                  {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO, "worked_at": NOW - 60}},
-                 {}, {"Director"}, True, id="timed-recent-work"),
+                 {}, {"Director"}, True, None, (), id="timed-recent-work"),
     pytest.param({"Orc": "idle", "Director": "idle"},
                  {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": NOW - 60}},
-                 {}, {"Director"}, True, id="timed-recent-state"),
+                 {}, {"Director"}, True, None, (), id="timed-recent-state"),
     pytest.param({"Orc": "idle", "Director": "working"},
                  {"Orc": {"state_since": HOUR_AGO}, "Director": {"state_since": HOUR_AGO}},
-                 {}, None, False, id="untimed-working"),
+                 {}, None, False, None, (), id="untimed-working"),
+    pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
+                 None, None, False, {"hold": True}, (), id="held_queue_without_work_order"),
+    pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
+                 {"queued": "2026-11-15T04:39:00-06:00"}, None, False, {"hold": True}, (), id="held_queue_with_queued_order"),
+    pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
+                 {"queued": "2026-11-15T04:39:00-06:00"}, None, False, {"hold": True}, ("eventlog",), id="held_queue_with_held_zone"),
 ])
-def test_team_idle_without_idle_work(tmp_path, status, state, record, timed, expected):
+def test_team_idle_without_idle_work(tmp_path, status, state, record, timed, expected, queue, held):
     ports = patrol_inputs(tmp_path)
     land = tmp_path / "land"
     ports.files.ensure_folder((land / "wo"))
     ports.files.ensure_folder((land / "queue"))
-    ports.files.write_text((land / "wo" / "rework.json"), json.dumps({"wo": "rework", "zone": "eventlog", **record}))
+    if record is not None:
+        ports.files.write_text((land / "wo" / "rework.json"), json.dumps({"wo": "rework", "zone": "eventlog", **record}))
+    if queue is not None:
+        ports.files.write_text((land / "queue" / "rework.json"), json.dumps(queue))
     kwargs = {} if timed is None else {"timed": frozenset(timed)}
-    line = team_idle(ports.files, status, state, NOW, land, **kwargs)
+    line = team_idle(ports.files, status, state, NOW, land, held=frozenset(held), **kwargs)
     if expected:
         assert line is not None and line.startswith("TEAM IDLE WITH WORK:")
     else:
@@ -79,7 +84,7 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
                         {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 7200}})
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK: no session of this team has worked since "))
         self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(HOUR_AGO)), out)
-        self.assertIn("while a work order is open or a queued landing is held", out)
+        self.assertIn("while a work order is open (land/wo)", out)
         self.assertTrue(any(w in out for w in WAKES))
 
     def test_worked_at_comes_before_state_since(self):
@@ -90,17 +95,11 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         self.assertIsNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200, "worked_at": NOW - 600}}))
 
     def test_no_open_work_is_not_reported(self):
-        self.wo("waiting", queued="2026-11-15T10:00:00-06:00")      # the runner's, not a session's
-        self.wo("docs-stamp")                                       # the landing tool's own
+        self.wo("waiting", queued="2026-11-15T10:00:00-06:00")
+        self.wo("docs-stamp")
         self.ports.files.write_text((self.land / "wo" / "old.landed.json"), json.dumps({"wo": "old"}))
         self.ports.files.write_text((self.land / "wo" / "gone.retired.json"), json.dumps({"wo": "gone"}))
-        self.entry("waiting", hold=False)
         self.assertIsNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}))
-
-    def test_a_held_landing_is_open_work(self):
-        self.wo("squash", queued="2026-11-15T04:39:00-06:00")
-        self.entry("squash", hold=True)
-        self.assertIsNotNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}))
 
     def test_the_line_is_the_same_for_the_whole_episode(self):
         self.wo("rework")
@@ -122,28 +121,17 @@ class PatrolHeldTeamIdleTest(LandFolder, unittest.TestCase):
                         held=frozenset({"eventlog"}))
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK:"))
 
-    def test_patrolheld_landing_hold_remains_open_work(self):
-        self.wo("squash", queued="2026-11-15T04:39:00-06:00")
-        self.entry("squash", hold=True)
-        out = team_idle(self.ports.files, {"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}}, NOW, self.land,
-                        held=frozenset({"eventlog"}))
-        self.assertTrue(out.startswith("TEAM IDLE WITH WORK:"))
-
 
 class TeamIdleRecordTest(LandFolder, unittest.TestCase):
     """ZIT: team_idle's line through patrol.record, which decides what is new."""
 
     def test_open_work_changing_within_an_episode_is_not_new(self):
-        # Kong (Orc-Codeteam-jj #4500, D520): a held landing released or a work order cut while nobody works must not
-        # make the line new, or the orchestrator is woken and Bob told a second time in one episode.
         self.wo("one")
         self.wo("two")
-        self.entry("squash", hold=True)
         st = {"Orc": {"state_since": HOUR_AGO}}
         rec = Path("/patrol.json")
         self.assertEqual(len(record(self.ports.files, self.ports.clock, rec, [self.line({"Orc": "idle"}, st)], NOW)), 1)
         self.ports.files.remove((self.land / "wo" / "two.json"))
-        self.entry("squash", hold=False)
         self.wo("fix-recheck-1")
         self.wo("fix-recheck-2")
         self.assertEqual(record(self.ports.files, self.ports.clock, rec, [team_idle(self.ports.files, {"Orc": "idle"}, st, NOW + 1800, self.land)], NOW + 1800), [])

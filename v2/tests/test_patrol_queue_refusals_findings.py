@@ -5,7 +5,6 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 from dan.fakes.mailstore import FakeMailStore
@@ -26,13 +25,6 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                                     held=lambda k: False)
         self.ports = patrol_inputs(root, now=NOW)
         self.store = FakeMailStore(self.ports.clock, zone=UTC)
-
-    def test_findings_carry_the_refusal_and_it_wakes(self):
-        with patch("dan.patrol.findings.queue_refusals", return_value=["LANDING REFUSED: x"]) as refusals:
-            lines = patrol.findings(self.ports, self.team, {"alpha": "working"}, {}, self.store, NOW)
-        self.assertIn("LANDING REFUSED: x", lines)
-        self.assertEqual(refusals.call_args.args, (self.ports.files, Path("/nonexistent-root/land"), 2_000_000_000.0))
-        self.assertIn("LANDING REFUSED", WAKES)
 
     def test_findings_ignore_ride_and_broadcast_for_absent_mail(self):
         cases = (
@@ -100,7 +92,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
 @pytest.mark.parametrize("mail, expected", [("none", True), ("no-wake", True), ("ride", True), ("waking", False)])
 def test_findings_work_lines_with_non_waking_mail(token, mail, expected):
     root = Path("/team")
-    team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}}),
+    team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True}}),
                            dir=root, manifest="demo.toml", team_json=lambda: {"lanes": {"core": {}}},
                            held=lambda key: False)
     wo = root / "land/wo"
@@ -109,7 +101,7 @@ def test_findings_work_lines_with_non_waking_mail(token, mail, expected):
     tree = root / "wo/core/repair"
     base = work_tree(ports, tree, NOW - 7200)
     ports.files.write_text(wo / "repair.json", json.dumps({
-        "wo": "repair", "zone": "core", "tree": str(tree), "base": base}))
+        "wo": "repair", "zone": "core", "tree": str(tree), "bookmark": base}))
     store = FakeMailStore(ports.clock)
     if mail != "none":
         mid = store.add("team", "sender", "NOTE", "core", "core", "message", ride=mail == "ride")
