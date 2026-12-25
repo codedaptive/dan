@@ -17,6 +17,12 @@ from dan.landing.folders.unheld_findings import unheld_findings
     pytest.param({"findings_held": [["a:1", "first"], ["b:2", "second"]]},
                  [{"where": "a:1", "text": "first"}, {"where": "b:2", "text": "second"}],
                  [], id="all-held"),
+    pytest.param({"findings_held": [["a:1", "first"]]},
+                 [{"where": "a:1", "text": "changed"}],
+                 [{"where": "a:1", "text": "changed"}], id="same-where-different-text"),
+    pytest.param({"findings_held": [["a:1", "first"]]},
+                 [{"where": "b:2", "text": "first"}],
+                 [{"where": "b:2", "text": "first"}], id="same-text-different-where"),
 ])
 def test_unheld_findings(rec, findings, expected):
     assert unheld_findings(rec, findings) == expected
