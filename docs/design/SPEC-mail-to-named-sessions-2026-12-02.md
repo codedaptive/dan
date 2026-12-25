@@ -58,7 +58,9 @@ There are two `say` commands:
    - **Refusal.** When no manifest names the other side, the command sends nothing. It refuses, and names the
      `codeteam2 say` command that would reach that team.
    - **The record.** After a successful forward, the link's own log (`team-links/<a>--<b>.log`) gets the line, with
-     TO as written. A failed forward writes no line and exits non-zero.
+     TO as written. A failed forward writes no link line. It is a tool fault (SPEC v5.5 §28): its row stays queued for
+     the retry, one fault line is written, and the command exits 0, since a caller never treats a tool fault as a stop
+     (Coord-loop #51327, Kong; ADR 0255).
 4. **Never the sender.** A message never reaches the session that sent it, even when TO names it.
 5. **The record.** The channel's log keeps the line as today, with TO as written.
 
