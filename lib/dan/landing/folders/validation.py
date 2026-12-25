@@ -41,18 +41,19 @@ def standing_zit_pass(ports: LandingPorts, team: Team, zone: str, tip: str) -> s
     return row["commit"]
 
 
-def zone_run_tip(ports: LandingPorts, folder: Path, zone: str) -> str:
-    """The tip tested by a run on the zone alone."""
-    return ports.history_report(["rev-parse", f"zone/{zone}"], folder).stdout.strip()
+def zone_run_tip(ports: LandingPorts, folder: Path) -> str:
+    """The commit a run on the zone alone tests: the folder's HEAD, which stays put when a join moves zone/<zone>
+    during the run."""
+    return ports.history_report(["rev-parse", "HEAD"], folder).stdout.strip()
 
 
 def plain_zit_run(ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None) -> bool:
-    """G4 without ccjin: zit_passes. A zone run alone first asks standing_zit_pass for its tip (zone/<zone> in folder):
+    """G4 without ccjin: zit_passes. A zone run alone first asks standing_zit_pass for its tip (the folder's HEAD):
     a standing pass is carried and nothing runs (SPEC v5.5 §6 step 5); else zit_passes runs and its G4 row (the tip,
     passed) goes to landed.log. A set run (merge) only runs zit_passes."""
     if merge:
         return zit_passes(ports, team, folder, zone)
-    tip = zone_run_tip(ports, folder, zone)
+    tip = zone_run_tip(ports, folder)
     carried = standing_zit_pass(ports, team, zone, tip)
     if carried:
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
