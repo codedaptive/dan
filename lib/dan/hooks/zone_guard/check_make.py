@@ -19,7 +19,7 @@ from dan.hooks.zone_guard.worktree_root import worktree_root
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
-                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean"}
+                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean", "tingclean"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
 _LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL", "CLEAN_DIRS"}
 
