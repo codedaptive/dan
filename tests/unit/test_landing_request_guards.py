@@ -20,6 +20,7 @@ def request_case():
     ports = folder_case()
     ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
+    ports.here = team.root / "bin"
     team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")
