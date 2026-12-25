@@ -27,6 +27,7 @@ from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.set_command import cmd_set
 from dan.landing.folders.setup import cmd_ensure_ccwuji
 from dan.landing.folders.zit import cmd_zit
+from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.hook.attributes import cmd_install_hook
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.landing.backout import cmd_back_out
@@ -109,6 +110,7 @@ def commands(ports):
         "join": partial(proof_command, partial(native_errors, (FileError, ProcessError),
                                                partial(retry_known_failure, cmd_join)), ports),
         "zit": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zit), ports),
+        "zone-push": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zone_push), ports),
         "squash": partial(cmd_squash, ports),
         "squash-withdraw": partial(cmd_squash_withdraw, ports),
         "show": partial(cmd_show, ports),

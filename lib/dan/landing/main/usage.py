@@ -58,11 +58,20 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
                                              paused, or the request or its zone is in a landing set;
-                                             4: joined, but the zone folder sync failed); the request
-                                             folder stays after the join
+                                             4: joined, but the zone folder's sync failed; 7: not joined,
+                                             its checkpoint was not pushed); the folder stays until the
+                                             request closes, at the zone's next passing zit
   codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock
                                              (exit 2: a landing set holds the zone); --fresh: every check whose
-                                             last receipt is not proven runs fresh; a proven receipt answers
+                                             last receipt is not proven runs fresh; a proven receipt answers;
+                                             a pass on the zone alone then does zone-push's work (exits 6, 7)
+  codeteam-land MANIFEST zone-push ZONE         [land] v55: push the zone's tip to zone/<line>/<zone> on the
+                                             checkpoint remote, or to zone-replay/<line>/<zone>/<base> when that is
+                                             no fast-forward, read it back, then close every joined request it
+                                             holds and remove its folder; runs no test, and pushes nothing when the
+                                             manifest has local_only or heads_remote "none" (exit 3: no zit pass
+                                             stands on the tip; 6: closed, but a folder was kept (folder-remove
+                                             removes it); 7: not pushed or not read back, nothing closed)
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
                                              refused it; 2: conflicted, naming its files, or its zone paused,
