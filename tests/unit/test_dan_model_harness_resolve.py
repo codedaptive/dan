@@ -55,6 +55,21 @@ def test_resolve(settings, narrow, available, rule, harness, model):
         assert (result.rule, result.harness, result.model) == (rule, harness, model)
 
 
+@pytest.mark.parametrize("settings,narrow,reason", [
+    pytest.param([Setting("seat", X, "fable")], {},
+                 "Default narrow excludes codex for fable", id="default-narrow"),
+    pytest.param([Setting("seat", G, "claude-opus-5-5")], {"other": {C}},
+                 "Manifest excludes grok for claude-opus-5-5", id="manifest-narrow"),
+    pytest.param([Setting("seat", X, "fable")], {"openai": {C}},
+                 "Default narrow excludes codex for fable", id="manifest-other-family"),
+])
+def test_resolve_narrow_reason(settings, narrow, reason):
+    result = resolve(settings, narrow, ALL)
+    assert isinstance(result, BrokenRule)
+    assert result.rule == "manifest-narrow"
+    assert result.reason == reason
+
+
 @pytest.mark.parametrize("selection,narrow,available,rule,harness,model", [
     pytest.param(Selection(C, "gpt-6.1-sol"), {}, ALL, None, X, "gpt-6.1-sol", id="openai-to-codex"),
     pytest.param(Selection(C, "opus"), {"other": {C, G}}, ALL, None, G, "opus", id="other-narrow-to-grok"),
