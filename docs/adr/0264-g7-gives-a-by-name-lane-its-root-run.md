@@ -42,3 +42,22 @@ zone/docs/SPEC.md, the G7 integration steps:
 Land's Chose fails a step "only when NO TESTS is its only verdict". That matches item 2 only if a reached zone with
 no integration test file builds no step, or its step passes. Land confirms the build does one or the other, or adds
 the row.
+
+## Amendment 1 (2026-12-25): G7 takes G4's whole selected-nothing rule, a missing step included
+
+- **Who decided:** the designer, on Orc-Dan's decision needed g7-file-no-step (#54116, from land #54115, sev 3),
+  taking Orc's pick (a).
+- **What changed (zone/docs/SPEC.md, G7 integration steps).**
+  - A reached zone has selected nothing when G7 builds no step for it, or when every step it ran ends `NO TESTS`.
+  - Either way, it fails when it holds a test file of the kind G7 asked of it, and passes when it holds none.
+  - The kind is its integration tests. Under `[land] rit_selector`, a reached zone that owns no changed file is asked
+    only for its RITs, so only a RIT file counts there.
+- **Why.**
+  - Item 2 already said G7 takes G4's rule whole, and then named only the `NO TESTS` half. A zone that holds an
+    integration test file but gets no step is the same silent pass by another road. G4 counts it in
+    `selected_nothing_cause`, and one selection rule for both gates is house rule 1's point.
+  - *The kind asked for, not every test file.* Under `rit_selector`, a reached zone that owns no changed file is
+    meant to run only its RITs. Failing it for holding ZITs that G7 never asked for would turn intended narrowing into
+    a red gate.
+- **Option not taken.**
+  - *(b) Keep only the `NO TESTS` rule.* That leaves the no-step road to a silent pass open.
