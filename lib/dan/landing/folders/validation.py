@@ -6,23 +6,22 @@ import re
 from errno import ENOENT
 from pathlib import Path
 
+from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import missing_root_files
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
-from dan.landing.landing.roots import lane_rec, test_folder, test_folders
+from dan.landing.landing.roots import test_folder
 from dan.landing.landing.steps import no_check_judge, run_steps
 from dan.landing.landing.workspace import team_env
-from dan.landing.queue.units import root_run_step, unit_plan
+from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.reach.paths import touches_zone
 from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import now
 from dan.landing.validation.changes import changed_since
 from dan.paths.build_output_dirs import BUILD_OUTPUT_DIRS
-from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.testsel.kinds import kinds_by_name
 from dan.zone.storage import children
 
 
@@ -107,13 +106,9 @@ def _run_and_report(ports: LandingPorts, team: Team, folder: Path, zone: str, st
 
 
 def selected_nothing(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
-    """G4 selected nothing (SPEC v5.5 §6 step 2; SPEC-tatertot-stage5 §2 G4): a zone holding an integration test
-    file (zone_integration_tests) fails, naming the first; one with none prints `no zone integration tests` and
-    passes."""
-    tests = ports.zone_integration_tests(team, zone, ports.tree_files(team, folder))
-    print(f"zit {zone}: FAIL: holds test file {tests[0]} and selects no zone check; the zone needs a zone check "
-          "for its tests" if tests else f"zit {zone}: no zone integration tests")
-    return not tests
+    cause = selected_nothing_cause(ports, team, folder, zone)
+    print(f"zit {zone}: FAIL: {cause}" if cause else f"zit {zone}: no zone integration tests")
+    return cause is None
 
 
 def _could_not_start(ports: LandingPorts, team: Team, folder: Path) -> list[str]:
@@ -214,18 +209,4 @@ def _print_records(ports: LandingPorts, folder: Path, start: float) -> tuple[lis
 
 
 def zone_zit_steps(ports: LandingPorts, team: Team, folder: Path, zone: str) -> list[tuple[str, str]]:
-    """A named zone's G4 steps. With CODETEAM_KINDS_BY_NAME on, a lane with no `test` command of its own that owns
-    test files in none of its integration roots (loose_owned_tests) gets the root run at class post (root_run_step),
-    so zone-tool runs each owned test in the integration group, integration_module markers included. A loose file
-    counts when zone-tool's integration plan lists a run for it and its folder kind (folder_kind) is not unit or
-    validation: those are no ZITs, while an unnamed pytest file is left to the run's probe. Otherwise zone_tests'
-    integration steps."""
-    if not kinds_by_name(getattr(team, "m", {}).get("env", {})) or lane_rec(team, zone).get("test"):
-        return zone_tests(ports, team, folder, zone, "post", group="integration")
-    plan = unit_plan("integration", ports=ports)
-    if ports.loose_owned_tests(Path(folder), team.zones.get(zone, []),
-                               test_folders(ports, team, folder, zone, "integration"),
-                               lambda path, rel: folder_kind(rel) not in ("unit", "validation")
-                               and plan(path, rel)):
-        return [root_run_step(team, zone, "post", ports=ports)]
-    return zone_tests(ports, team, folder, zone, "post", group="integration")
+    return zone_integration_steps(ports, team, folder, zone, "post")

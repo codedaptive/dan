@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.integration.rit_roots import rit_roots
 from dan.integration.serial_results import serial_results
 from dan.integration.zone_steps import zone_steps
 from dan.landing.checks import g7, plan
@@ -38,6 +39,7 @@ def test_cmd_g7_run(case, capsys, output, content, kind, jin, expected):
         ports.files.write_text(folder / path, content)
     ports.tree_files = lambda team, folder: [path] if content is not None else []
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
+    ports.rit_roots = partial(rit_roots, files=ports.files)
     record = folder / "record.json"
     ports.files.write_text(record, json.dumps({"result": "NO TESTS" if output == "summary" else "PASS"}))
     text = {"line": "test-one: app: no tests\n",

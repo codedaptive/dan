@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from dan.failures.integration import step_failed
+from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.landing.step_fault import step_fault
 from dan.landing.landing.steps import step_results
@@ -27,7 +29,7 @@ def rerun_g7_steps(
     for result in _run_steps(ports, team, folder, steps):
         name = result["name"]
         ports.emit(f"G7 rerun in {folder}: {name}: {result['outcome']}")
-        if reason := step_fault(ports, folder, result):
+        if not result.get("selected_nothing") and (reason := step_fault(ports, folder, result)):
             raise ToolFault(f"G7 rerun of {name}: {reason}")
         if step_failed(result["outcome"]):
             failed.append({"step": name, "check": None, "tests": []})
@@ -38,7 +40,8 @@ def _run_steps(ports: LandingPorts, team: Team, folder: Path, steps: list[tuple[
     for name, command in steps:
         _check_parses(ports, folder, name, command)
     try:
-        return step_results(ports, folder, steps, team_env(ports, team, "integration"), concurrent=False, keep_text=True)
+        return step_results(ports, folder, steps, team_env(ports, team, "integration"), concurrent=False,
+                            on_result=partial(g7_no_tests, ports, team, folder), keep_text=True)
     except ProcessError as error:
         names = ", ".join(name for name, _ in steps)
         raise ToolFault(f"G7 rerun of {names}: could not start: {error}") from error

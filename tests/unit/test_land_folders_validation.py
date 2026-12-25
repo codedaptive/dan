@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.landing.folders import validation
+from dan.landing.landing import zone_integration_steps as integration_steps
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -341,7 +342,7 @@ def test_named_zone_with_integration_paths_uses_no_roots(ports, monkeypatch):
     team = _walk_team({"zone": ["tests/integration", "tests/validation"]})
     zone_tests = _fake_zit_walk(ports, monkeypatch, folder, {"tests", "tests/integration", "tests/validation"})
     validation.zit_passes(ports, team, folder, "zone")
-    zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration")
+    zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration", files=())
 
 
 def test_orc_excludes_configured_integration_and_validation_folders(ports, monkeypatch):
@@ -359,6 +360,7 @@ def test_orc_excludes_configured_integration_and_validation_folders(ports, monke
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, validation, 'no_check_judge', 'run_steps', 'team_env', 'test_folder', 'zone_tests')
+    isolate(monkeypatch, integration_steps, 'zone_tests')
 
 
 def test_vitest_failed_record_prints_plain_summaries_and_failing_file(ports, monkeypatch, tmp_path, capsys):
