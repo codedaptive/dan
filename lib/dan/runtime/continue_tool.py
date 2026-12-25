@@ -146,12 +146,14 @@ def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[s
                            partial(h.agent_prompt, name), product)
 
 
-def lost_connection(ports: ContinuePorts, seat: IdleSeat) -> bool:
+def needs_continue(ports: ContinuePorts, screen, seat: IdleSeat) -> bool:
     try:
         text = seat.read()
     except (HerdrError, TerminalError, OSError):
         return False
-    return any(ERROR in line for line in last_lines_above_box(ports, text))
+    if not any(ERROR in line for line in last_lines_above_box(ports, text)):
+        return False
+    return seat.herdr_product is None or not screen.draft(text)
 
 
 def hourly_cap_reached(ports: ContinuePorts, h, name: str, rec: dict, now: float) -> bool:
@@ -166,12 +168,12 @@ def hourly_cap_reached(ports: ContinuePorts, h, name: str, rec: dict, now: float
     return True
 
 
-def nudge(ports: ContinuePorts, h, seat: IdleSeat, rec: dict, now: float) -> None:
+def nudge(ports: ContinuePorts, h, screen, seat: IdleSeat, rec: dict, now: float) -> None:
     """Type "continue" to a seat whose ended turn lost its connection, and record it in rec, the seat's state entry."""
     name = seat.name
     if seat.turn is not None and rec.get("nudged_at_completion") == seat.turn:
         return
-    if not lost_connection(ports, seat) or hourly_cap_reached(ports, h, name, rec, now):
+    if not needs_continue(ports, screen, seat) or hourly_cap_reached(ports, h, name, rec, now):
         return
     if seat.herdr_product is not None and (owner := owner_refused(ports, h, seat.herdr_product, name)):
         rec["unknown_owner"] = owner
@@ -191,14 +193,14 @@ def nudge(ports: ContinuePorts, h, seat: IdleSeat, rec: dict, now: float) -> Non
     log(ports, f"{name}: '{ERROR}' was its last output; typed continue")
 
 
-def main(ports: ContinuePorts, environ: Mapping[str, str]):
+def main(ports: ContinuePorts, environ: Mapping[str, str], screen):
     h = ports.open_panes(ports.session)
     tmap = teams(ports)
     idle, recorded = recorded_seats(ports, ports.open_terminals(environ), tmap)
     st = json.loads(ports.files.read_text(ports.state)) if ports.files.exists(ports.state) else {}
     now = ports.clock.now()
     for seat in chain(idle, herdr_seats(ports, h, tmap, recorded)):
-        nudge(ports, h, seat, st.setdefault(seat.name, {"nudged_at_completion": None, "times": []}), now)
+        nudge(ports, h, screen, seat, st.setdefault(seat.name, {"nudged_at_completion": None, "times": []}), now)
     ports.files.ensure_folder(ports.state.parent)
     tmp = ports.state.with_suffix(".tmp")
     ports.files.write_text(tmp, json.dumps(st, indent=1))

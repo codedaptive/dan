@@ -10,6 +10,8 @@ It types only when all of these hold:
 - the session is a codeteam team's (in herdr, its name starts with a team's product) and the team is not HALTED or down;
 - its status is idle or done (its turn has ended; never into a working or blocked session);
 - the error is the last thing it printed: among the last few non-empty lines above its input box;
+- for a session still reached through herdr: its input box is empty (nobody is typing in it); hc waits for a draft
+  itself;
 - it hasn't been nudged since its turn ended (its turn count has moved since the last nudge);
 - for a session still reached through herdr only: herdr's pid and birth token for it equal the identity its team's
   state recorded for this start (identity_refused); a session with no recorded identity, or none in its team, gets
@@ -65,7 +67,7 @@ teams = partial(_run, continue_tool.teams)
 stopped = partial(_run, continue_tool.stopped)
 last_lines_above_box = partial(_run, continue_tool.last_lines_above_box)
 owner_refused = partial(_run, continue_tool.owner_refused)
-main = partial(_run, continue_tool.main, os.environ)
+main = partial(_run, continue_tool.main, os.environ, screen_mod)
 
 
 if __name__ == "__main__":
