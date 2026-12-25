@@ -8,6 +8,7 @@ from dan.ports.session import WorktreePorts
 
 from .link_excluded import link_excluded
 from .link_tracked_claude import link_tracked_claude
+from .log_unlinked_settings import log_unlinked_settings
 from .resources import Resources
 
 SKILLS_MARK = "team skills linked into a tracked .claude/skills"
@@ -97,6 +98,8 @@ class Provision(Resources):
         else:
             linked, kept, refused = tracked
             changed = bool(linked)
+            if "settings.local.json" in kept:
+                log_unlinked_settings(self.ports, self.home(), launch_dir)
             if not quiet:
                 for name in kept:
                     self.warn(f"{d / name} is a real file or folder; left in place")
