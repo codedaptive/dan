@@ -35,6 +35,26 @@ def test_version_floor(hc_core: Terminals, hc_floor, version, generation, accept
         assert "hc update" in error.value.hint
 
 
+@pytest.mark.parametrize("mode,operation,kind", [
+    pytest.param("dead", "version", "core_unreachable", id="version-dead"),
+    pytest.param("garbage", "version", "bad_reply", id="version-garbage"),
+    pytest.param("events-dead", "events", "core_unreachable", id="events-dead"),
+    pytest.param("events-garbage", "events", "bad_reply", id="events-garbage"),
+])
+def test_socket_failures(hc_broken, mode, operation, kind):
+    core, stop = hc_broken(mode)
+    if operation == "events":
+        assert core.version() == TerminalCore("0.1.23", 1)
+        if mode == "events-dead":
+            stop()
+    with pytest.raises(TerminalError) as error:
+        if operation == "version":
+            core.version()
+        else:
+            core.events().close()
+    assert error.value.kind == kind
+
+
 def test_run_labels(hc_core: Terminals, hc_spawn):
     labels = {"dan.team": "contract-team", "dan.zone": "shared", "dan.seat": "lead",
               "herdr.space": "floor", "herdr.tab": "one"}
