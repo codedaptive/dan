@@ -143,6 +143,12 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
     pytest.param("integration", None, "bin/dan", ["bin/dan", "bin/dan/contracts/integration", "bin/dan/integration"], [
         "bin/dan/contracts/integration", "bin/dan/contracts/validation", "bin/dan/integration", "bin/dan/landing/validation",
     ], ["skipped 1 test file(s) in bin/dan/contracts/validation: the validation group's"], "bin-dan", id="bin-dan-integration"),
+    pytest.param("integration", "pkg:pkg/tests/integration", ".", ["pkg", "pkg/tests/integration"],
+                 ["pkg/tests/integration", "pkg/tests/unit"],
+                 ["skipped 1 test file(s) in pkg/tests/unit: the unit group's"], {
+                     "pkg/tests/test_plain.py": "", "pkg/tests/unit/test_u.py": "",
+                     "pkg/tests/integration/test_i.py": "",
+                 }, id="overlapping-owned-integration"),
 ])
 def test_folder_run_leaves_out_other_kinds(zone_ports, bin_dan_sources, group, owns, target, targets, ignored, skipped, sources):
     from dan.model.process import Result
