@@ -237,7 +237,18 @@
 - The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
 - Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for
 
+## Seat record
+
+- SeatRecord.live_address(seat) answers the seat's live recorded address, or None — lib/dan/contracts/test_seat_record.py::test_live_address
+
+## Transport
+
+- Transport.deliver returns True exactly when the send started a turn — tests/unit/test_dan_seat_transport.py::test_deliver_sends_to_recorded_address
+
 ## terminals
+
+- The deck opens the terminals port from its environment: a working Terminals when HC_SESSION is set, none otherwise — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- An opener built from a configured environment gives a working core of generation 1, and gives none without HC_SESSION — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
 - The task is the final argument, and terminal labels survive lookup, filtering and changes to other labels — lib/dan/contracts/test_terminals.py::test_run_labels

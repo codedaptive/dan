@@ -33,3 +33,6 @@
 - Only repository-root receipt directories count as Jin receipts — tests/unit/test_land_folders_receipt_path.py::test_receipt_path
 - Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches
 - Lanes and staff use their respective context warning records — tests/unit/test_context_state_path.py::test_context_state_path
+- BUILD_OUTPUT_DIRS is the one list of build-output names for finished folders: cargo-target, target, .build, DerivedData, node_modules, __pycache__ (SPEC v5.5 §28 step 1) — tests/unit/test_dan_paths_tracked_output.py::test_build_output_dirs
+- tracked_output(folder, ls_files) keeps a folder as source when the injected runner lists a path equal to it or under it, ignoring letter case, or when the runner returns None; an empty listing is build output — tests/unit/test_dan_paths_tracked_output.py::test_tracked_output
+- clean_make_env(env) returns a new dict without MAKEFILES and CODETEAM_HOME and never changes its input — tests/unit/test_dan_paths_clean_make_env.py::test_clean_make_env
