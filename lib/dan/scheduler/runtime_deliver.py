@@ -1,13 +1,9 @@
-"""Runtime.deliver: one prompt carrying a session's waiting messages, sent once to its recorded terminal address.
-
-With no terminals or no live recorded address nothing is sent, and the messages are held; a seat with no run record is
-still in a herdr pane, and while a person types there its mail stays queued. A slash command is delivered when the send
-returns; mail whose send starts no turn goes through Runtime.redeliver."""
 from dan.model.errors import HerdrError, Refused
 from dan.model.mail import RUNTIME
 from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
 
+from .record_delivery import record_delivery
 from .recorded_address import recorded_address
 from .timed_wake_sent import timed_wake_sent
 from .transcript_state import transcript_state
@@ -37,7 +33,6 @@ def _typing(self, s: Session, rec: dict) -> bool:
 
 
 def _delivered(self, rec: dict, msgs, started: bool, slash: bool):
-    """Records the delivery. slash_sent marks a slash command, which plan never redelivers."""
     command = msgs[0]["body"] if msgs[0]["kind"] == RUNTIME else ""
     compacting = command.startswith("/compact")
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started or compacting,
@@ -64,6 +59,7 @@ def _send(self, s: Session, rec: dict, msgs, st):
     except Refused as e:
         _hold(self, s, msgs, e.code)
         return
+    record_delivery(rec, [m["id"] for m in msgs], recorded_address(rec))
     for m in msgs:
         self.store.mark(m["id"], "delivered")
     slash = text.startswith("/")

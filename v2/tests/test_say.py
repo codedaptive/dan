@@ -120,11 +120,10 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
 
 @pytest.mark.parametrize("kind", ["RULING", "ruling"])
 def test_cmd_say_refuses_ruling(kind):
-    # No team and no store: the refusal comes before either is touched, so a type that got past it fails here.
     with pytest.raises(SystemExit) as exc:
         cmd_say(commands(), None, None, SimpleNamespace(type=kind, text=["hello"], channel="general",
                                                 sender="Orc-Codeteam", to="Kong"))
-    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
+    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY, REPORT"
 
 
 class SayTest(unittest.TestCase):

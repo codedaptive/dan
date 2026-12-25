@@ -1,4 +1,3 @@
-"""Runtime.start: a session started in its own terminal, its first prompt carrying its mail."""
 from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.model.errors import TerminalError
@@ -10,6 +9,7 @@ from dan.transcripts.earlier_sids import earlier_sids
 
 from .constants import BUNDLE_MAX
 from .orchestrator_display import orchestrator_display
+from .record_delivery import record_delivery
 from .recorded_address import recorded_address
 from .run_record import record_end, record_start
 from .runtime_refuse_launch import refuse_launch
@@ -118,6 +118,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         if address is None:
             return False
         record_start(rec, address, starting_at, record.pop("start_reason", None) or reason, record.get("address"))
+        record_delivery(rec, rec["startup_mids"], address)
         record.update(rec)
         self.team._write_state(fresh)
         st.setdefault(s.key, {}).update(rec)
