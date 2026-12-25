@@ -15,6 +15,7 @@ from loop_support import DiskTeam, FakeHerdr, make_runtime
     pytest.param("working-turn", id="row-1-working-and-turn"),
     pytest.param("finished", id="row-2-finished"),
     pytest.param("lost", id="row-3-lost"),
+    pytest.param("finished-start", id="finished-start-same-tick"),
     pytest.param("missed", id="row-4-missed"),
     pytest.param("first-finished", id="row-5-first-finished"),
     pytest.param("first-gone", id="row-5-first-gone"),
@@ -35,14 +36,17 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         return stream
 
     monkeypatch.setattr(FakeTerminals, "events", event_stream)
-    team = FakeTeam(tmp_path, ["a", "b"] if case == "missed" else ["a"])
+    team = (DiskTeam if case == "finished-start" else FakeTeam)(tmp_path, ["a", "b"] if case == "missed" else ["a"])
     team.data = SimpleNamespace(root=tmp_path, manifest=team.t.m, assistants={})
     herdr = FakeHerdr({"a": "working"} if case == "other-address" else {})
     rt = make_runtime(team, log=logs.append, herdr=herdr)
     terminals = rt.ports.open_terminals(rt.ports.child_env())
     seat = team.sessions()[0]
     address = put_seat(rt, seat, "a")
-    team.state["a"].update(starting_at=1_799_999_900.0, awaiting_turn=True, first_turn_seen=False)
+    state = team.load_state()
+    state["a"].update(starting_at=1_799_999_000.0 if case == "finished-start" else 1_799_999_900.0,
+                      awaiting_turn=True, first_turn_seen=False)
+    team.save_state(state)
 
     if case == "missed":
         live = put_seat(rt, team.sessions()[1], "b")
@@ -81,16 +85,32 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         assert rec["first_turn_seen"] is True
         assert rec["awaiting_turn"] is False
         assert subscriptions == [{"dan.team": "fake"}]
-    elif case in ("finished", "lost"):
-        if case == "finished":
-            terminals.exit(address, 0)
-        else:
+    elif case in ("finished", "lost", "finished-start"):
+        state = team.load_state()
+        state["a"]["deliveries"] = [{"mid": 1, "address": address, "attempt": 1},
+                                    {"mid": 2, "address": address, "attempt": 2}]
+        team.save_state(state)
+        if case == "lost":
             terminals.lose(address)
+        else:
+            terminals.exit(address, 0)
+        if case == "finished-start":
+            rt.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "work")
         rt.tick()
         rec = team.load_state()["a"]
-        assert rec["ended_at"] == 1_800_000_000.0
-        assert rec["exit_code"] == (0 if case == "finished" else None)
-        assert rec["status"] == "absent"
+        if case == "finished-start":
+            assert rec["address"] != address
+            assert rec["previous_address"] == address
+        else:
+            assert rec["ended_at"] == 1_800_000_000.0
+            assert rec["exit_code"] == (None if case == "lost" else 0)
+            assert rec["status"] == "absent"
+        lines = [line for line in logs if line.startswith("run end ")]
+        assert len(lines) == 1
+        assert "Coord-a" in lines[0] and f"at {address}:" in lines[0]
+        assert "ended_at 1800000000.0" in lines[0]
+        assert ("exit code" not in lines[0]) if case == "lost" else ("exit code 0" in lines[0])
+        assert ", delivered 2" in lines[0] and ", redelivered 1" in lines[0]
     elif case == "missed":
         assert streams
         terminals.exit(address, 0)
