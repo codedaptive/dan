@@ -23,6 +23,7 @@ def run_on_new_slot(test_args, *, ports):
         while more:
             more, chunks = ports.proc.pump(child, 0.5)
             errors += b"".join(data for stream, data in chunks if stream == 2)
+            print(b"".join(data for stream, data in chunks if stream == 1).decode(), end="", flush=True)
     finally:
         ports.proc.close_output(child)
     rc = ports.proc.wait(child)
