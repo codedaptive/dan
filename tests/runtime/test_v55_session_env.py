@@ -22,28 +22,16 @@ def test_session_env_keeps_defaults_and_overrides(runtime_session, team, manifes
     }
 
 
-def test_session_env_v55_removes_jj_config(runtime_session, team):
-    team.m = ON
+def test_session_env_removes_jj_config(runtime_session, team):
+    team.m = {}
     team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
     assert runtime_session.session_env(team) == {**runtime_session.SESSION_ENV_DEFAULTS, "CUSTOM": "value"}
 
 
-@pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_session_env_off_keeps_jj_config(runtime_session, team, manifest):
-    team.m = manifest
-    team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
-    assert runtime_session.session_env(team) == {
-        **runtime_session.SESSION_ENV_DEFAULTS, "JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value",
-    }
-
-
-def test_launch_off_preserves_path_and_jj_config(runtime_session, team):
+def test_launch_off_preserves_path(runtime_session, team):
     team.m = {}
-    team.env = {"JJ_CONFIG": "/x/jj.toml"}
     script = script_text(runtime_session, team)
     assert f'export PATH="{runtime_session.TOOL_DIR}/bin:$PATH"' in script.splitlines()
-    assert "unset JJ_CONFIG" not in script
-    assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
 
 
 @pytest.mark.parametrize("manifest", [ON, {}], ids=["landing", "off"])
@@ -84,8 +72,8 @@ def test_recover_launch_prompt_reads_handoff(runtime_session, team):
     assert "reports/handoff.md" not in script
 
 
-def test_v55_path_and_jj_config(runtime_session, team):
-    team.m, team.env = ON, {"JJ_CONFIG": "/x/jj.toml"}
+def test_path_and_jj_config(runtime_session, team):
+    team.m, team.env = {}, {"JJ_CONFIG": "/x/jj.toml"}
     lines = script_text(runtime_session, team).splitlines()
     paths = [line for line in lines if line.startswith('export PATH=')]
     assert paths[-1] == 'export PATH="/tools/bin:$PATH"'
