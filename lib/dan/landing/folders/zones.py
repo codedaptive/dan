@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from dan.landing.folders.ting_index import index_folder_later
 from collections.abc import Callable
-from contextlib import ExitStack, nullcontext
+from contextlib import nullcontext
 from pathlib import Path
 
 from dan.landing.folders.guards import jj_failures
@@ -142,7 +142,7 @@ def ensure_zone_folder(ports: LandingPorts, team: Team, zone: str, *, wait: bool
     return folder, bookmark
 
 
-def widen_zone_folder(ports: LandingPorts, team: Team, zone: str, folder: Path, *, held: bool = False,
+def widen_zone_folder(ports: LandingPorts, team: Team, zone: str, folder: Path, *,
                       paths: list[str] | None = None, raise_errors: bool = False, wait: bool = False) -> bool | None:
     """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit, best effort: a widen only adds paths
     the folder worked without until now, so a JjError prints `zone folder <zone> not widened: <e>`, a die in
@@ -168,28 +168,26 @@ def widen_zone_folder(ports: LandingPorts, team: Team, zone: str, folder: Path, 
     as above, even under raise_errors."""
     if wait:
         try:
-            return ccwuji_folder_retry(ports, lambda: widen_zone_folder(ports, team, zone, folder, held=held, paths=paths,
+            return ccwuji_folder_retry(ports, lambda: widen_zone_folder(ports, team, zone, folder, paths=paths,
                                                                            raise_errors=True), f"zone folder {zone}")
         except JjError as e:
             print(f"zone folder {zone} not widened: {e}", file=sys.stderr)
         return False
-    with ExitStack() as stack:
-        try:
-            if not held:
-                stack.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}", lock=ports.try_exclusive))
-                stack.enter_context(change_lock(ports, team, zone, wait=False))
+    try:
+        with (ports.history.zit_lock(team.repo, f"zone/{zone}", lock=ports.try_exclusive),
+              change_lock(ports, team, zone, wait=False)):
             ports.history.widen_folder(folder, zone_folder_paths(ports, team, zone) if paths is None else paths,
                                        wait=False)
-        except BlockingIOError:
-            return None
-        except JjError as e:
-            if raise_errors:
-                raise
-            print(f"zone folder {zone} not widened: {e}", file=sys.stderr)
-            return False
-        except SystemExit:
-            print(f"zone folder {zone} not widened", file=sys.stderr)
-            return False
+    except BlockingIOError:
+        return None
+    except JjError as e:
+        if raise_errors:
+            raise
+        print(f"zone folder {zone} not widened: {e}", file=sys.stderr)
+        return False
+    except SystemExit:
+        print(f"zone folder {zone} not widened", file=sys.stderr)
+        return False
     return True
 
 
