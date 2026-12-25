@@ -58,6 +58,7 @@ def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group,
     pytest.param("crates/x/tests", None, None, True, None, id="rust-tests-request"),
     pytest.param("crates/x/tests/stamp_tests", None, None, True, None, id="rust-target-request"),
     pytest.param("tests/integration", "GROUP", "integration", True, None, id="root-cargo-python-integration-request"),
+    pytest.param("tests/integration", None, None, True, None, id="python-folder-request-unset"),
 ])
 def test_dir_group_refusal(real_zone, target, variable, group, is_request, record_group):
     repo, env, run = real_zone
