@@ -1,19 +1,20 @@
-- System turn endings and local commands end turns, compaction summaries give no verdict — tests/unit/test_dan_transcripts.py::test_record_state
-- Tail decoding ignores invalid UTF-8 and retains cut and unfinished lines — tests/unit/test_dan_transcripts.py::test_tail_lines
-- JSON decoding skips malformed lines without discarding valid scalars — tests/unit/test_dan_transcripts.py::test_decoded
-- Record parsing keeps only objects and accepts byte JSON with a BOM — tests/unit/test_dan_transcripts.py::test_parse_lines
-- Incremental windows retain only whole records while unfinished lines can supply state — tests/unit/test_dan_transcripts.py::test_parse_window
-- Latest state and most recent team prompt are independent — tests/unit/test_dan_transcripts.py::test_scan
-- Header fields retain message order and punctuation — tests/unit/test_dan_transcripts.py::test_prompt_header
-- Matching recognizes literal headers at line starts in bare and pasted prompts — tests/unit/test_dan_transcripts.py::test_prompt_names
-- Text blocks join with spaces and ignore non-object items — tests/unit/test_dan_transcripts.py::test_message_text
-- Team prompts preserve the user's original text — tests/unit/test_dan_transcripts.py::test_record_prompt
-- Typed prompts exclude meta and tool-result records — tests/unit/test_dan_transcripts.py::test_typed
-- The most recent main-thread prompt starts the Stop hook's turn — tests/unit/test_dan_transcripts.py::test_turn_lines
-- The latest nonempty main-thread reply supplies the handoff text — tests/unit/test_dan_transcripts.py::test_last_reply
+- System turn endings and local commands end turns, compaction summaries give no verdict — tests/integration/test_dan_transcripts.py::test_record_state
+- Tail decoding ignores invalid UTF-8 and retains cut and unfinished lines — tests/integration/test_dan_transcripts.py::test_tail_lines
+- JSON decoding skips malformed lines without discarding valid scalars — tests/integration/test_dan_transcripts.py::test_decoded
+- Record parsing keeps only objects and accepts byte JSON with a BOM — tests/integration/test_dan_transcripts.py::test_parse_lines
+- Incremental windows retain only whole records while unfinished lines can supply state — tests/integration/test_dan_transcripts.py::test_parse_window
+- Latest state and most recent team prompt are independent — tests/integration/test_dan_transcripts.py::test_scan
+- Header fields retain message order and punctuation — tests/integration/test_dan_transcripts.py::test_prompt_header
+- Matching recognizes literal headers at line starts in bare and pasted prompts — tests/integration/test_dan_transcripts.py::test_prompt_names
+- Text blocks join with spaces and ignore non-object items — tests/integration/test_dan_transcripts.py::test_message_text
+- Team prompts preserve the user's original text — tests/integration/test_dan_transcripts.py::test_record_prompt
+- Typed prompts exclude meta and tool-result records — tests/integration/test_dan_transcripts.py::test_typed
+- The most recent main-thread prompt starts the Stop hook's turn — tests/integration/test_dan_transcripts.py::test_turn_lines
+- The latest nonempty main-thread reply supplies the handoff text — tests/integration/test_dan_transcripts.py::test_last_reply
 - Helper scans retain tool calls, results, completion and handback evidence — v2/tests/test_helper_state.py::test_helper_state
 - Earlier session IDs are preserved across restarts — v2/tests/test_seat_sid_history.py::test_earlier_sids
 - Agent listings respect the start timestamp and replay additions and removals in order — v2/tests/test_initial_agents.py::test_initial_agents
-- Sidechain records never establish the main seat’s turn state — tests/unit/test_dan_transcripts.py::test_record_state
+- Sidechain records never establish the main seat’s turn state — tests/integration/test_dan_transcripts.py::test_record_state
+- read_tail(files, path, size) returns the tail lines of the last size bytes, keeping cut and unfinished edge lines, and None when the file is unreadable (absent, or a directory) — tests/unit/test_dan_transcripts_read_tail.py::test_read_tail
 - read_codex_turn(data) returns a Codex rollout's current context-window tokens (last_token_usage.total_tokens of the newest token_count), the last non-blank assistant reply since the last user message, and that turn's function and custom tool calls as CodexToolCall(name, input, text) — lib/dan/tests/test_codex_turn.py::test_read_codex_turn
 - _codex_payloads yields response_item records — lib/dan/tests/test_codex_turn.py::test_read_codex_turn
