@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.paths.is_zone_head import is_zone_head
+from dan.paths.is_zone_head import ZONE_HEAD_PREFIXES, is_zone_head
 
 
 @pytest.mark.parametrize("branch,expected", [
@@ -18,3 +18,7 @@ from dan.paths.is_zone_head import is_zone_head
 ])
 def test_is_zone_head(branch, expected):
     assert is_zone_head(branch) is expected
+
+
+def test_zone_head_prefixes():
+    assert ZONE_HEAD_PREFIXES == ("zone/", "zone-replay/", "checkpoint/")
