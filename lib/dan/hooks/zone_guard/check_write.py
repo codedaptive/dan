@@ -19,8 +19,8 @@ from dan.hooks.zone_guard.write_target import write_target
 
 def check_write(ctx, path, cwd, how, literal=False, destructive=False):
     if literal:
-        if path:
-            _check_one(ctx, path, cwd, how, destructive)
+        for p in dict.fromkeys((path, glued_tilde(path))) if path else ():
+            _check_one(ctx, p, cwd, how, destructive)
         return
     for p in write_target(ctx, path, cwd, how):
         _check_one(ctx, p, cwd, how, destructive)
