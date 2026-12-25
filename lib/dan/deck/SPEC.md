@@ -149,7 +149,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   `{warm, hit_ratio, expires_in_s}`, `cost` `{session_usd, seat_today_usd, seat_today_partial}`: all five are None
   when the session has no status-line record.
 - `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}` (`waiting`, `held`, `broadcasts` and the oldest ages leave out ride-along mail), None when the team has no messages.db.
-- `draft_since`, `prompt_first_seen` (epoch seconds when the loop first saw the permission question in the session's pane; Nos and retries do not restart it; None when there is none), `prompt_since` (the loop's 2-minute No clock, from state.json; None when there is none), `api_error`, `idle_exit_in_s` (None unless herdr shows the session idle or done and the loop will end it).
+- `draft_since`, `prompt_first_seen` (epoch seconds when the loop first saw the permission question in the session's pane; Nos and retries do not restart it; None when there is none), `prompt_since` (the loop's 2-minute No clock, from state.json; None when there is none), `api_error`, `idle_exit_in_s` (seconds until idle exit, at least zero, when herdr shows the session idle, done or error, its state time is known, idle exit is configured, it is not kept awake and no mail is waiting; otherwise None).
 - `recent`: `{"tools", "trace", "messages"}`: up to 5 `{name, summary}` tool calls, up to 12 tool names, oldest first, and up
   to 5 `{ts, dir, peer, kind, text}` messages (`dir` is `in` or `out`).
 - `turns`: up to 12 entries, oldest first, each the turn's output tokens, or `{"compacted": true}` where a compaction fell;
