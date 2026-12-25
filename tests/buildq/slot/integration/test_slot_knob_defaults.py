@@ -38,4 +38,4 @@ def test_ccjin_never_runs_without_admission(ports, monkeypatch):
     monkeypatch.setattr(admission, "write_job", unavailable)
     with pytest.raises(QueueUnavailable) as exc:
         admission.wait_for_turn(ports, "ccjin", ["prove", "--level", "rit"])
-    assert str(exc.value) == "build queue unavailable (queue offline)"
+    assert str(exc.value) == "build queue unavailable (queue offline); not run"
