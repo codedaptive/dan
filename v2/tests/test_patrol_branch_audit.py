@@ -11,7 +11,9 @@ from dan.patrol import findings as patrol
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        pytest.param(RuntimeError("git read failed"), "branch audit skipped (RuntimeError: git read failed)", id="raise"),
+        pytest.param(RuntimeError("git ls-remote https://u:tok@host/x.git refs/backup/*: denied"),
+                     "branch audit skipped (RuntimeError: git ls-remote https://host/x.git refs/backup/*: denied)",
+                     id="raise"),
         pytest.param(None, None, id="clean"),
     ],
 )
