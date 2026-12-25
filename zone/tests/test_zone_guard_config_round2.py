@@ -105,11 +105,25 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("docker-echo", 'docker exec ctr echo "$SHELL" -s'),
             ("docker-run-echo", 'docker run img echo "$SHELL" -s'),
             ("kubectl-echo", 'kubectl exec pod -- echo "$SHELL" -s'),
+            ("docker-echo-sh", "docker exec ctr echo sh -s"),
+            ("docker-printf-sh", "docker exec ctr printf sh -s"),
+            ("docker-run-echo-sh", "docker run img echo sh -s"),
+            ("kubectl-echo-sh", "kubectl exec pod -- echo sh -s"),
             ("podman-a", 'podman exec ctr a "$SHELL" -s'),
             ("kubectl-a", 'kubectl exec pod -- a "$SHELL" -s'),
             ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
             ("python-container", 'python3 container "$SHELL" -s'),
         )
+    ],
+    *[
+        pytest.param(seat, "echo x | docker exec ctr frob git config --global x.y z", True,
+                     id=f"{seat}-runner-list-docker-frob-config")
+        for seat in ("kong", "docs", "zoned")
+    ],
+    *[
+        pytest.param(seat, "echo x | parallel echo sh -s ::: a", REMOTE,
+                     id=f"{seat}-runner-list-parallel-limit")
+        for seat in ("kong", "docs", "zoned")
     ],
     *[
         pytest.param(seat, f"echo x | {form}",
@@ -119,10 +133,24 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         for name, form in (
             ("docker-i", 'docker exec -i ctr "$SHELL"'),
             ("podman-i", 'podman exec -i ctr "$SHELL"'),
+            ("podman-latest", 'podman exec --latest ctr "$SHELL"'),
+            ("docker-run-publish-all", 'docker run -P img "$SHELL"'),
+            ("docker-run-read-only", 'docker run --read-only img "$SHELL"'),
             ("kubectl-i", 'kubectl exec -i pod -- "$SHELL"'),
             ("kubectl-it", 'kubectl exec -it pod -- "$SHELL"'),
             ("parallel-pipe", 'parallel --pipe "$SHELL"'),
             ("parallel-pipe-sh", "parallel --pipe sh"),
+        )
+    ],
+    *[
+        pytest.param(seat, f'echo x | parallel {flag} "$SHELL"',
+                     "is rewritten by the shell" if seat == "zoned" else True,
+                     id=f"{seat}-runner-list-lone-parallel-flag-{flag.lstrip('-')}")
+        for seat in ("kong", "docs", "zoned")
+        for flag in (
+            "-k", "-u", "-t", "-r", "-m", "-X", "-0", "-q", "-v", "-g",
+            "--tag", "--dry-run", "--pipepart", "--null", "--line-buffer", "--keep-order",
+            "--ungroup", "--group", "--link", "--tty", "--bar",
         )
     ],
     *[
