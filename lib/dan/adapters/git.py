@@ -342,14 +342,14 @@ class GitAdapter:
 
     def restore(self, repo, paths, *, source="HEAD", index_only=False):
         flags = [] if index_only else ["--worktree"]
-        self._run(repo, "restore", f"--source={source}", "--staged", *flags, "--", *paths)
+        self._run(repo, "restore", f"--source={source}", "--staged", *flags, "--", *paths, literal=True)
 
     def remove_files(self, repo, paths, *, index_only=False):
         self._run(repo, "rm", "-q", "--cached" if index_only else "-f", "--ignore-unmatch", "--", *paths)
 
     def clean(self, repo, paths, *, include_ignored=False):
         if paths:
-            self._run(repo, "clean", "-fdx" if include_ignored else "-fd", "--", *paths)
+            self._run(repo, "clean", "-fdx" if include_ignored else "-fd", "--", *paths, literal=True)
 
     def snapshot_tree(self, repo, *, tracked_only=False, keep_head=()):
         with self._index() as index:
