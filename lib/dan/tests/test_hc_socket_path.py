@@ -4,21 +4,22 @@ from pathlib import Path
 import pytest
 
 from dan.adapters.hc.socket_path import hc_socket_path
-from dan.model.errors import TerminalError
 
 
-@pytest.mark.parametrize("environ,expected,raises", [
-    pytest.param({}, None, False, id="no-session"),
-    pytest.param({"HC_SESSION": ""}, None, False, id="empty-session"),
-    pytest.param({"HC_SESSION": "s", "XDG_RUNTIME_DIR": "/run/u"},
-                 Path("/run/u/herdr-core/s.sock"), False, id="session"),
-    pytest.param({"HC_SESSION": "s"}, None, True, id="runtime-dir-missing"),
-    pytest.param({"HC_SESSION": "s", "XDG_RUNTIME_DIR": ""}, None, True, id="runtime-dir-empty"),
+@pytest.mark.parametrize("environ,dirs,expected", [
+    pytest.param({}, set(), None, id="no-session"),
+    pytest.param({"HC_SESSION": ""}, set(), None, id="empty-session"),
+    pytest.param({"HC_SOCKET": "/x/core.sock"}, set(), None, id="socket-without-session"),
+    pytest.param({"HC_SESSION": "s", "HC_SOCKET": "/x/core.sock", "XDG_RUNTIME_DIR": "/run/u"},
+                 set(), Path("/x/core.sock"), id="hc-socket"),
+    pytest.param({"HC_SESSION": "s", "HC_SOCKET": "", "XDG_RUNTIME_DIR": "/run/u"},
+                 set(), Path("/run/u/herdr-core/s.sock"), id="runtime-dir"),
+    pytest.param({"HC_SESSION": "s", "XDG_RUNTIME_DIR": ""}, {Path("/run/user/501")},
+                 Path("/run/user/501/herdr-core/s.sock"), id="run-user"),
+    pytest.param({"HC_SESSION": "s", "XDG_STATE_HOME": "/st"}, {Path("/run/user/501/herdr-core")},
+                 Path("/st/herdr-core/s/s.sock"), id="state-home"),
+    pytest.param({"HC_SESSION": "s", "XDG_STATE_HOME": ""}, set(),
+                 Path("/h/.local/state/herdr-core/s/s.sock"), id="home-state"),
 ])
-def test_hc_socket_path(environ, expected, raises):
-    if raises:
-        with pytest.raises(TerminalError) as error:
-            hc_socket_path(environ)
-        assert error.value.kind == "runtime_dir_unset"
-    else:
-        assert hc_socket_path(environ) == expected
+def test_hc_socket_path(environ, dirs, expected):
+    assert hc_socket_path(environ, Path("/h"), 501, lambda path: path in dirs) == expected
