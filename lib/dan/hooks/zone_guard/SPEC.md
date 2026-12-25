@@ -96,7 +96,7 @@ event (argv[1]):
             folder, tool, reason and by fields and timezone-aware written and expires
             datetimes; it is live when written <= now < expires and its interval is at
             most four hours. The working folder and resolved run words, including the
-            program and command-prefix environment values, must lie inside the record
+            program but not command-prefix environment values, must lie inside the record
             folder. The check reads brace expansions, $HOME and CODETEAM_* expansions,
             attached short-option values including leading punctuation, --option=value
             and pieces after comma, equals or colon. An earlier export segment does not
@@ -105,6 +105,23 @@ event (argv[1]):
             cannot expand or one with a backtick cannot lift the refusal. An unreadable
             parallel command is never lifted, nor may a subagent use the lift to run
             make zone-test. Only the orchestrator seat may write these records.
+            Independently of that lift, the guard judges write destinations in inline
+            assignments and carried exports against the walls: TMPDIR, HOME,
+            CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR, CARGO_HOME, GOCACHE, GOMODCACHE,
+            GOPATH (its first entry), PYTHONPYCACHEPREFIX, COVERAGE_FILE, XDG_CACHE_HOME,
+            UV_CACHE_DIR and PIP_CACHE_DIR. It expands known values from the line and
+            session, including PWD at the export's folder; an unknown value remains as
+            written for the write check. It considers both left-to-right prefix assignment
+            and expansion from the prior environment. Exports, declare -x, typeset -x
+            and bare assignments carry to later segments; alternative readings include
+            no carried exports and prior rebindings. More than 16 readings is refused
+            with the re-bound variable named and a direction to split the line.
+            For make, environment prefixes ZONE_TOOL and ZONE_ROOT pass; ZONE_TEST is
+            judged as a command from make's folder, and a ZONE prefix naming another
+            zone is refused unless overridden by a command-line ZONE. Make command-line
+            ZONE_TEST, ZONE_ROOT and ZONE_TOOL overrides remain refused. Git builtins
+            in a scratch repository are not looked up as aliases; commit and push there
+            remain refused.
             A lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
