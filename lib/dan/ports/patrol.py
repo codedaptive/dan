@@ -16,6 +16,8 @@ class PatrolTeam(Protocol):
     root: Path
     repo: str | Path
     m: dict
+    backup_prefix: str
+    integration_branch: str
 
 
 class Ledger(Protocol):

@@ -22,6 +22,8 @@ class BranchLeftovers:
     unmirrored: list[str]
 
 
+BACKUP_PREFIX = "refs/backup/"
+
 TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD ON PURPOSE is information only and "
         "needs no action. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
         "its next queued request. DEAD LEAD: its records show the lead ended; tell the lane to start a new one in the "
