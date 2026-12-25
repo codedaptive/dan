@@ -7,6 +7,7 @@ from dan.landing.folders.contained_in_tip import contained_in_tip
 from dan.landing.folders.folder_present import folder_present
 from dan.landing.folders.forget_missing import forget_missing
 from dan.landing.folders.keep_joined_tip import keep_joined_tip
+from dan.landing.folders.release_closed_requests import release_closed_requests
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_worktree import request_worktree
 from dan.landing.folders.retirement import retire_request
@@ -30,6 +31,7 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
         if contained_in_tip(ports, team, rec, joined, tip):
             rec["closed"] = {"joined": joined, **evidence}
             ports.emit(f"closed {rec['wo']}: {branch} {tip}")
+            release_closed_requests(ports, team, [rec])
             all_removed &= _finish(ports, team, rec, tip)
         elif not folder_present(ports, Path(rec["tree"])):
             reason = f"zone-push-uncontained {rec['wo']}: folder gone and {tip} lacks {joined or 'its joined commit'}"
