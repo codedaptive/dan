@@ -11,6 +11,7 @@ from dan.manifest.landing import land_v55
 from dan.paths.env_name import env_name
 
 from .resources import Resources
+from .seat_settings_files import seat_settings_files
 from dan.ports.files import is_file
 
 # Each <cwd>/.claude entry (self.CLAUDE_ENTRIES) by what a change to it needs, in the order the listing's keys take;
@@ -153,6 +154,7 @@ class Scripts(Resources):
         the path it reads them from (<cwd>/.claude links not resolved), grouped by what a change to them needs: a re-read
         of the role, or a restart. commands are re-read: a command loads when it is invoked, not at start. hooks need
         nothing: a hook script runs from the live checkout on each call, and its config is in settings.json, a restart.
+        settings also lists settings.local.json when it is the link to the team's settings (a tracked .claude).
         role is empty when the seat's role file is missing. env holds values, not files, as the seat's launch script
         sets them: {"flags", "exports" as [name, value] pairs (null for an unset), "settings": its --settings object}.
         On a v2 team (team/v2/up exists) a seat the loop runs gets the loop's Team.seat_env, whose flags stop before
@@ -180,7 +182,9 @@ class Scripts(Resources):
                 if group != "none" and entry in self.CLAUDE_ENTRIES:
                     path = claude / entry
                     groups[group][kind] = (
-                        ([str(path)] if is_file(self.ports.files, path) else []) if kind == "settings" else self._files(path)
+                        seat_settings_files(self.ports.files, claude, t.home / "claude")
+                        if kind == "settings"
+                        else self._files(path)
                     )
             groups["restart"]["mcp"] = [str(self.MCP_FILE)] if self.ports.files.exists(self.MCP_FILE) else []
             groups["restart"]["env"] = self._env(t, v2team, name, display, agent, mode, model)
