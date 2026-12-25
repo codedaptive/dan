@@ -139,3 +139,7 @@
   seat keeps one run record and the next start replaces it. The counts now ride on the run-end event the loop already
   writes when it sets `ended_at` (address, `ended_at`, exit code, the two counts). That event is the history item D
   counts from. No run log of its own is added, since the events already are one.
+  The designer's first correction named a run-end event the loop "already writes"; it writes none (loop #9765, Orc
+  #9766: `record_end` alone, at the state watcher and at a start). The history is one run-end line through the loop's
+  log (`Runtime.log`) at both places, naming the seat, address, `ended_at`, exit code and the two counts. A run-end
+  event file was not taken, since it would be a new store.

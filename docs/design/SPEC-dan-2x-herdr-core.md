@@ -1108,10 +1108,11 @@ sent to it, so a later count needs no migration.
   - **Kept for the live run only** (loop's m4-delivery-record, Orc #9655 and #9756). The record keeps the delivery
     entries of the seat's live run. When a run ends (`ended_at`), its entries leave the record and two counts take
     their place: the messages delivered to it and the redeliveries among them. A seat keeps one run record, which the
-    next start replaces, so the counts last there only until then. Their history is the run-end event the loop
-    already writes when it sets `ended_at`: that event carries the run's address, `ended_at`, its exit code when one
-    came, and the two counts. So the record stays bounded, and the count the Director's item D asks for is in the
-    run-end events with no migration and no new store. A message redelivered to a new run starts its attempt count
+    next start replaces, so the counts last there only until then. Their history is one run-end line the loop writes
+    through its log (`Runtime.log`) wherever it sets `ended_at` (the state watcher and the start that replaces an
+    ended run; loop #9765). The line names the seat, the run's address, `ended_at`, its exit code when one came, and
+    the two counts. So the record stays bounded, and the count the Director's item D asks for is in those log lines
+    with no migration and no new store. A message redelivered to a new run starts its attempt count
     again, since the new run is a fresh program.
   - **One lost entry is accepted.** A start by another process in the same tick can overwrite one delivery entry, the
     same window `last_mids` already accepts. It costs at most one count on one run's row, and the message itself is
