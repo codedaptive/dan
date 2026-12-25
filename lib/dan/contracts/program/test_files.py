@@ -1,3 +1,6 @@
+import os
+import socket
+from contextlib import ExitStack
 from threading import Timer
 from time import monotonic
 
@@ -44,6 +47,21 @@ def wait_clock(files):
 @pytest.fixture
 def make_link(files):
     return files.symlink if isinstance(files, FakeFiles) else lambda name, target: name.symlink_to(target)
+
+
+@pytest.fixture
+def make_special(files, monkeypatch):
+    with ExitStack() as stack:
+        def create(path, kind):
+            if isinstance(files, FakeFiles):
+                files.make_special(path, kind)
+            elif kind == "fifo":
+                os.mkfifo(path)
+            else:
+                monkeypatch.chdir(path.parent)
+                stack.enter_context(socket.socket(socket.AF_UNIX)).bind(path.name)
+
+        yield create
 
 
 @pytest.fixture
