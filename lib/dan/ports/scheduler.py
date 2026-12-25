@@ -1,5 +1,5 @@
 """Inputs to one loop. Other teams share the machine turn records, never a mailbox or terminal."""
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -10,6 +10,7 @@ from .net import Net
 from .panes import Panes
 from .patrol import PatrolPorts
 from .proc import Proc
+from .terminals import Terminals
 
 
 class SessionGit(GitHistory, GitRefs, GitWorktrees, GitRemotes, Protocol):
@@ -21,16 +22,13 @@ class Screen(Protocol):
     def exit_dialog(self, text: str) -> bool: ...
     def agent_view(self, text: str) -> str | None: ...
     def task_list_focused(self, text: str) -> bool: ...
-    def draft(self, text: str) -> str | None: ...
     def permission_prompt(self, text: str) -> dict | None: ...
-    def api_error(self, text: str) -> str | None: ...
     def view_key(self, text: str) -> str | None: ...
-    def insert_mode(self, text: str) -> bool: ...
     def retry_line(self, text: str) -> str | None: ...
 
 
 class Transport(Protocol):
-    def deliver(self, agent_name: str, text: str) -> None: ...
+    def deliver(self, agent_name: str, text: str) -> bool: ...
 
 
 class DocsQueue(Protocol):
@@ -46,10 +44,10 @@ class SchedulerPorts(PatrolPorts):
     session_git: SessionGit
     proc: Proc
     panes: Panes
+    open_terminals: Callable[[Mapping[str, str]], Terminals | None]
     store: MailStore
     transport: Transport
     screen: Screen
-    own_paste: Callable[[str, str | None], bool]
     question: str
     docs_queue: Callable[[], DocsQueue]
     disk_free_gib: Callable[[Path], float | None]

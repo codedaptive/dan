@@ -33,3 +33,4 @@
 - A moved remote resets integration and preserves the pending squash — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_origin_moved
 - Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
 - Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of
+- Workflow has a required env (the program passes os.environ); land's cut and fix-retry cleanup runs make zone-clean with clean_make_env(env) — tests/unit/test_dan_wujiflow_folders.py::test_add_request_folder

@@ -56,7 +56,7 @@
 ## Hook team
 
 - The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/integration/test_hook_team.py::test_session, fixture lib/dan/contracts/integration/program/test_hook_team.py::hook_team
-- `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats and access — lib/dan/testing/commands.py
+- `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats, access and narrowing — lib/dan/fakes/memory_check_table.py
 
 ## Fault log
 
@@ -100,6 +100,8 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone
+- FakeGit and the real git answer tracks_top('.') True when the repository tracks any file — lib/dan/contracts/test_git.py::test_tracks_top_root
+- GitIndex.files ignores an inherited GIT_LITERAL_PATHSPECS, GIT_GLOB_PATHSPECS, GIT_NOGLOB_PATHSPECS or GIT_ICASE_PATHSPECS, shown on the real leg (the stand-in has no environment) — lib/dan/contracts/test_git.py::test_files_ignores_pathspec_environment
 
 ## wuji
 
@@ -134,6 +136,14 @@
 - Exit, kill, removal and unknown machine produce their specified outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - Both cores emit a signaled lost event for the terminal when its kept program is killed — lib/dan/contracts/test_terminals.py::test_lost
 - No address is given out again after the core restarts: a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
+- The opener row runs on the in-memory core and on the suite's own scratch hc core, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- Terminals.events returns an EventStream whose take(0) returns [] when no events are waiting and whose take(timeout) returns the waiting events — lib/dan/contracts/test_terminals.py::test_take
+
+## Transport
+
+- The Transport suite delivers only to the recorded address, on the fake and on a real hc; a live terminal with the seat's labels gets nothing — lib/dan/contracts/test_transport.py::test_deliver_sends_to_recorded_address
+- An absent seat (no run, an ended run, a finished terminal) is refused not_found — lib/dan/contracts/test_transport.py::test_deliver_refuses_absent_seat
+- A blocked seat is refused blocked — lib/dan/contracts/test_transport.py::test_deliver_refuses_with_terminal_error_kind
 
 ## mailstore
 

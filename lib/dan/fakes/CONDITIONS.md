@@ -98,6 +98,15 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[fake]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[fake]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[fake]
+- FakeGit.tracks_top('.') answers whether the repository tracks any file — lib/dan/contracts/test_git.py::test_tracks_top_root
+
+## Seat record
+
+- FakeSeatRecord(runs) follows the SeatRecord contract by way of live_address_of — lib/dan/contracts/test_seat_record.py::test_live_address
+
+## Memory check
+
+- MemoryCheckTable grants by seat, seats, access and narrowing, checking the grant before the target, as verb_access does — lib/dan/contracts/test_memory_check.py::test_memory_check
 
 ## wuji
 

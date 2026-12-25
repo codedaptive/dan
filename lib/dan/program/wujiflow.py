@@ -50,6 +50,7 @@ def workflow(*, proc=None, files=None, clock=None, binary=None, codeteam_home=No
         lambda: os.environ.get("CODETEAM_MANIFEST", ""),
         lambda: (os.getpid(), shlex.join(sys.argv)),
         codeteam_home or CT_HOME,
+        os.environ,
     )
 
     flow._git = git.report

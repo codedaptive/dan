@@ -1,6 +1,6 @@
 """A team's history operations. Each method receives the same explicit port bundle."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partialmethod
 from pathlib import Path
@@ -25,6 +25,7 @@ class Workflow:
     manifest: Callable[[], str]
     holder: Callable[[], tuple[int, str]]
     codeteam_home: Path
+    env: Mapping[str, str]
 
     from .coverage import (
         commit_files,

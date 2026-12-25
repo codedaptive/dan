@@ -182,6 +182,21 @@ def test_index(repository):
         g.read_tree(r, "missing")
 
 
+@pytest.mark.parametrize("name", [
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
+])
+def test_files_ignores_pathspec_environment(repository, monkeypatch, name):
+    if not hasattr(repository.git, "env"):
+        pytest.skip("the stand-in has no inherited environment")
+    monkeypatch.setitem(repository.git.env, name, "1")
+    g, r = repository.git, repository.repo
+    assert g.files(r, paths=("*file",)) == ["dir/file"]
+    assert g.files(r, paths=("BYTES",)) == []
+
+
 def test_clean_generated_files(repository):
     g, r = repository.git, repository.repo
     repository.write(".gitignore", b".jin/\nkeep/\n")
@@ -406,6 +421,14 @@ def test_hook_config_and_tracked_names(repository):
     assert override.returncode == 0 and override.text() == "log\n"
     alias = g.query_config(r, ("--config-env=alias.zz=ACTION",), query, dict(env, ACTION="commit"))
     assert alias.returncode == 0 and alias.text() == "commit\n"
+
+
+def test_tracks_top_root(empty_repository):
+    g, r = empty_repository.git, empty_repository.repo
+    assert not g.tracks_top(r, ".")
+    empty_repository.write("dir/file", b"x")
+    g.stage(r)
+    assert g.tracks_top(r, ".")
 
 
 def test_verified_commit(repository):

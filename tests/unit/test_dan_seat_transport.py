@@ -1,71 +1,62 @@
 # codechi:test zut
 import pytest
 
+from dan.fakes.seat_record import FakeSeatRecord
 from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import Refused
+from dan.model.seat_run import SeatRun
 from dan.model.terminal_core import TerminalCore
 from dan.seat.terminals_transport import TerminalsTransport
 
 
-class _IncludingFinishedTerminals(FakeTerminals):
-    def list(self, labels=None, machine=None):
-        prefix = self._scope(machine)
-        return [t for t in self._terms.values() if t.address.startswith(prefix)
-                and (labels or {}).items() <= t.labels.items()]
-
-
-@pytest.mark.parametrize(
-    "seats, finished_names, expected",
-    [
-        pytest.param(
-            [("orc-b", "other", "orc"), ("builder", "dan-2x", "builder"), ("orc", "dan-2x", "orc")],
-            [], [("t3", "[codeteam] hello\r")], id="matching-seat-last",
-        ),
-        pytest.param(
-            [("orc-main", "dan-2x", "orc"), ("builder", "dan-2x", "builder"), ("orc-b", "other", "orc")],
-            [], [("t1", "[codeteam] hello\r")], id="terminal-name-differs",
-        ),
-        pytest.param(
-            [("old", "dan-2x", "orc"), ("live", "dan-2x", "orc")],
-            ["old"], [("t2", "[codeteam] hello\r")], id="finished-before-live",
-        ),
-    ],
-)
-def test_deliver_resolves_team_and_seat_address(seats, finished_names, expected):
+@pytest.mark.parametrize("started", [pytest.param(True, id="started"), pytest.param(False, id="no-turn")])
+def test_deliver_sends_to_recorded_address(started):
     received = []
-    terminals = _IncludingFinishedTerminals(on_input=lambda address, text: received.append((address, text)))
-    for name, team, seat in seats:
-        terminal = terminals.run(name, "/tmp", ["bash"], labels={"dan.team": team, "dan.seat": seat})
-        if name in finished_names:
-            terminals.exit(terminal.address, 0)
 
-    try:
-        result = TerminalsTransport(terminals, "dan-2x").deliver("orc", "[codeteam] hello")
-    except Refused as exc:
-        result = exc.code
-    assert result is None
-    assert received == expected
+    def on_input(address, text):
+        received.append((address, text))
+        if started:
+            terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input)
+    terminals.run("decoy", "/tmp", ["bash"], labels={"dan.team": "dan-2x", "dan.seat": "frey"})
+    recorded = terminals.run("recorded", "/tmp", ["bash"])
+    terminals.report(recorded.address, "idle")
+    record = FakeSeatRecord([SeatRun(recorded.address, "frey", 1.0, None, "mail")])
+
+    result = TerminalsTransport(terminals, record).deliver("frey", "[codeteam] hello")
+    assert result is started
+    assert received == [(recorded.address, "[codeteam] hello\r")]
 
 
 @pytest.mark.parametrize(
-    "state, expected",
+    "case, code",
     [
-        pytest.param("missing", "not_found", id="missing"),
+        pytest.param("no-run", "not_found", id="no-run"),
+        pytest.param("run-ended", "not_found", id="run-ended"),
+        pytest.param("address-missing", "not_found", id="address-missing"),
+        pytest.param("terminal-finished", "not_found", id="terminal-finished"),
         pytest.param("blocked", "blocked", id="blocked"),
-        pytest.param("finished", "not_found", id="finished"),
-        pytest.param("unsupported", "unsupported_core", id="unsupported-core"),
+        pytest.param("unsupported-core", "unsupported_core", id="unsupported-core"),
     ],
 )
-def test_deliver_refuses_unavailable_seat(state, expected):
-    terminals = FakeTerminals(core=TerminalCore("0.1.22" if state == "unsupported" else "0.1.23", 1))
-    if state != "unsupported":
-        seat = "builder" if state == "missing" else "orc"
-        terminal = terminals.run("seat-terminal", "/tmp", ["bash"], labels={"dan.team": "dan-2x", "dan.seat": seat})
-        if state == "blocked":
-            terminals.report(terminal.address, "blocked")
-        elif state == "finished":
-            terminals.exit(terminal.address, 0)
-
+def test_deliver_refuses_with_kind(case, code):
+    received = []
+    core = TerminalCore("0.1.22" if case == "unsupported-core" else "0.1.23", 1)
+    terminals = FakeTerminals(core=core, on_input=lambda address, text: received.append((address, text)))
+    address = "missing"
+    if case != "unsupported-core":
+        term = terminals.run("seat", "/tmp", ["bash"], labels={"dan.team": "dan-2x", "dan.seat": "frey"})
+        if case != "address-missing":
+            address = term.address
+        if case == "terminal-finished":
+            terminals.exit(term.address, 0)
+        if case == "blocked":
+            terminals.report(term.address, "blocked")
+    runs = [] if case == "no-run" else [
+        SeatRun(address, "frey", 1.0, None, "mail", ended_at=2.0 if case == "run-ended" else None)
+    ]
     with pytest.raises(Refused) as exc:
-        TerminalsTransport(terminals, "dan-2x").deliver("orc", "[codeteam] hello")
-    assert exc.value.code == expected
+        TerminalsTransport(terminals, FakeSeatRecord(runs)).deliver("frey", "[codeteam] hello")
+    assert exc.value.code == code
+    assert received == []

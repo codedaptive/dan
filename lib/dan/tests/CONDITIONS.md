@@ -6,3 +6,4 @@
 - Unrepresentable instants raise ClockError — lib/dan/tests/test_stamp.py::test_invalid_stamp
 - Invalid or obsolete Wuji versions fail with a diagnostic — lib/dan/tests/test_wuji.py::test_version_floor
 - Herdr job labels escape underscores and UTF-8 bytes — lib/dan/tests/test_jobs.py::test_server_labels
+- The hc socket is HC_SOCKET, else XDG_RUNTIME_DIR/herdr-core/<session>.sock, else /run/user/<uid>/herdr-core/<session>.sock when /run/user/<uid> exists, else the state home's herdr-core/<session>/<session>.sock; none without HC_SESSION — lib/dan/tests/test_hc_socket_path.py::test_hc_socket_path
