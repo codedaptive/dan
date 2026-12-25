@@ -38,8 +38,8 @@ creator (Dan-Creator for Dan 1.x), is fixed on 1.x, and comes to 2.x as a merged
   question or auth) when the program says.
 
 A real turn, seen by hand by Dan2x-Creator at 06:20 on 2026-12-17: Claude Code 2.1.328 under hc 0.1.23, in its own
-`HC_SESSION`, read from hc events (dan-2x #33). This is a one-time observation, not a test: no test Jin proves starts
-a model or reads an API token (dan-2x #30).
+`HC_SESSION`, read from hc events (dan-2x #33). This is a one-time observation, not a test: no test the team's check runs
+starts a model or reads an API token (dan-2x #30).
 
 - A turn goes status `working`, then status `done`, then a turn event `{turn: n, state: done}`. The status comes
   before the turn event.
@@ -804,7 +804,8 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
    - As today, a message is marked delivered only after the transport returns.
 4. **Stop.** Dan sends `/exit` with `Terminals.send` to the seat's address, then waits for the `finished` event for
    that address, with its exit code, from the stream. The forced stop, Claude's exit dialogs and a kill after a wait
-   are step 5's.
+   are step 5's. Step 4 splits this (§13.2): `stop_seat` sends `/exit` and returns, and the `finished` event comes
+   through the loop's own stream.
 
 ### 11.4 Tests
 
@@ -835,7 +836,7 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
 
 ### 11.5 Seen once, not a test
 
-The step 2 lead makes one observation (creator, 2026-12-17, dan-2x #278). It is not a test that Jin proves.
+The step 2 lead makes one observation (creator, 2026-12-17, dan-2x #278). It is not a test that the team's check runs.
 - **The run:** one real seat, started through its launch script (`bash`, then `claude-home`) with no
   `CODETEAM_CLAUDE_BIN`, in a scratch `HC_SESSION`. It takes one short turn, then gets `/exit`.
 - **Already seen (§2):** a `claude-home` turn under hc, and `send`'s answer with its turn number.
@@ -847,7 +848,7 @@ The step 2 lead makes one observation (creator, 2026-12-17, dan-2x #278). It is 
 ### 11.6 Done
 
 1. The four pieces, their unit tests, the `Transport` contract suite and the end-to-end test are on `develop-2.x`,
-   and Jin proves them.
+   and the team's check proves them (§13.9 item 1 says how).
 2. The observation of §11.5 is recorded in §2.
 3. No caller of the panes port moves in step 2.
 
@@ -893,7 +894,8 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
 
 1. The rule of §12.1 is on `develop-2.x` with its unit tests, and both the herdr panes and the `herdr.tab` label use
    it.
-2. The timed wake and the `team_idle` exclusion of §12.2 are on `develop-2.x`, and Jin proves them. The tests show
+2. The timed wake and the `team_idle` exclusion of §12.2 are on `develop-2.x`, and the team's check proves them
+   (§13.9 item 1 says how). The tests show
    that a seat with `timed_wake_min`:
    - gets one REQUEST per period;
    - never has two waiting;
@@ -933,13 +935,28 @@ through step 2's `start_seat` and stop through its `stop_seat` (§11.3 pieces 1 
 seat's state from hc unless the seat runs in hc, so these move with the state, in step 4. A whole team's start and
 stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait and Claude's exit dialogs stay step 5's
 (§6, §11.3 piece 4).
+- **A stop does not wait** (Coord-shared #7431). `stop_seat` sends `/exit` and returns. The loop learns that the seat
+  ended from the `finished` event in its own stream (§13.1), as it does for any seat. Step 4 has no separate wait
+  call. Step 5 writes one when its one-shot commands (`down`, `sleep`, `halt`) need it.
+
+### 13.2.1 Finding hc
+
+- **The socket** (Orc #7404). Dan finds hc's socket in the order hc's own docs give (herdr-core repository,
+  `docs/security.md`, "State and endpoints"): `HC_SOCKET` when set; else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`;
+  else `/run/user/<uid>/herdr-core/<session>.sock` when that folder exists; else the session's state folder,
+  `<XDG_STATE_HOME, or ~/.local/state>/herdr-core/<session>/<session>.sock`. `XDG_RUNTIME_DIR` is normally unset on
+  macOS, so the state folder is where the socket is on this Mac. One resolver does this, in the lowest place that the
+  deck and the program both reach. Dan does not read hc's config file, so `HC_SOCKET` is the one override it honours.
+- **The session** is `HC_SESSION`. Until step 5 picks the session a team runs in, a program uses hc only when
+  `HC_SESSION` is set and not empty. hc's own default session is named `default`.
 
 ### 13.3 Which terminal is the seat
 
 - **The recorded address.** `start_seat` returns the address `run` gave. The loop writes it in the seat's record
   (§13.7) before it sends anything. `send`, `keys`, `interrupt`, `read` and the stop go to that address only.
-- **Not live is absent.** A recorded address that `get` cannot find, or that has had a `finished` or `lost` event, is
-  an absent seat, and nothing is sent to it.
+- **Not live is absent.** A run whose record has `ended_at` (§13.7), or whose address `get` does not report live, is
+  an absent seat, and nothing is sent to it. A transport opens no stream, so it cannot see a `finished` or `lost`
+  event itself: it relies on the record, and checks with `get` before it sends (Coord-shared #7477).
 - **Delivery uses the record too.** §11.3 piece 3's transport finds the seat's address from the seat's record, not
   from a label search. The record is on disk, so delivery still works after the loop restarts.
 - **Labels are for people and for step 5.** `hc ls` and the Herdr app show who a terminal is by its labels. A live
@@ -1018,6 +1035,10 @@ sent to it, so a later count needs no migration.
 - **Each run of a seat:** its address, the seat, when it started, the address of the run before it (none for a
   first run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
   that is empty for a seat and that step 8 sets for a helper.
+- **When a run ended** (Coord-shared #7477): `ended_at`, with the exit code when one came. The loop sets it on a
+  `finished` or `lost` event for the run's address in its stream. At the loop's start and after a `missed` event,
+  where it reads with `list` (§13.1), it also sets it for a recorded run whose address is no longer live, so a loss
+  while the loop was down still ends the run. The record's live address is none for a run with `ended_at`.
 - **Each delivery:** the message, the address, and the attempt, which counts up with each redelivery of that message.
 - **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels.
 - **One run at a time.** A seat has at most one live run. A start for a seat whose recorded address is live is
@@ -1040,7 +1061,8 @@ sent to it, so a later count needs no migration.
 ### 13.9 Done
 
 1. The pieces of §13.1 to §13.5 and §13.7, their unit tests, the contract rows and the end-to-end test are on
-   `develop-2.x`, and Jin proves them.
+   `develop-2.x`, and the team's check proves them. While the team runs with Jin off (`land.jin = 0`, as dan-2x
+   does), that check is the team's Make targets; with Jin on, it is Jin (Kong via Orc #7357).
 2. The scheduler reaches a seat only through the terminals port. The loop's own terminal and a whole team's start,
    stop, halt and restart (step 5) are the exceptions.
 3. The readers and checks that §13.3 to §13.6 retire are deleted, each confirmed by its lane first (§7). The readers
