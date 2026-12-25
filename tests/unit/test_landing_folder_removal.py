@@ -141,7 +141,7 @@ def test_containment_requires_all_work(request_tree, change):
     if change == "local-only":
         history.update_ref(str(team.repo), zone, tip)
     expected = tip if change in ("partial", "unique", "no-remote-ref", "unknown-remote-sha", "local-only") else None
-    assert changes.uncontained_tip(history, str(tree), "app", remote) == expected
+    assert changes.uncontained_tip(history, str(team.repo), tip, "app", remote) == expected
 
 
 @pytest.mark.parametrize("fail", [True, False])
