@@ -23,7 +23,6 @@ from . import (
     runtime_ingest_v1_inboxes,
     runtime_init,
     runtime_leave_view,
-    runtime_legacy_pane,
     runtime_loop_alive,
     runtime_manifest_mtime,
     runtime_message_text,
@@ -64,7 +63,6 @@ class Runtime:
     tab_of = runtime_tab_of.tab_of
     tab_id = runtime_tab_id.tab_id
     panes_by_label = runtime_panes_by_label.panes_by_label
-    legacy_pane = runtime_legacy_pane.legacy_pane
     ensure_pane = runtime_ensure_pane.ensure_pane
     ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
