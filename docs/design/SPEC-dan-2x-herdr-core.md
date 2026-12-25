@@ -937,6 +937,8 @@ step 4 the scheduler reaches a seat only through the terminals port.
 - **A seat has ended** at a `finished` or `lost` event for its address, with the exit code. It is then absent.
 - **What the stream cannot answer.** At the loop's start, and after a `missed` event, the loop reads its team's
   terminals with `list` and takes each seat's state and turn count from there.
+- **A stream that ends.** When hc closes the stream, `take` returns no events and the stream reads `ended`. The loop
+  opens a new stream on its next take and counts the gap as a `missed` event (Orc #8874).
 - **One-shot commands** (`status`, `up`, `down`, `launch`, `sleep`, `halt`) read with `list` and `get`, and open no
   stream.
 - **No scheduler code reads screen text to learn whether a seat is working, idle or finished** (§8 item 2).
@@ -1016,6 +1018,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   list has focus, `agent_view`, `view_key`, `task_list_focused` and `leave_view` stay, reading through
   `Terminals.read` and pressing through `Terminals.keys`. If the observation shows that `send` reaches it, they retire
   in step 4. Loop's question 3.
+  - **`agent_view` reads only what a typed line cannot make** (loop #8885, Orc #8891). In plain text a person's
+    draft `Message @x…` looks the same as the empty box's placeholder in a subagent's view, so the placeholder check
+    retires, as the draft reader did, because it needed faint text. `agent_view` decides from the agent list below
+    the input box alone: `main` marked ⏺ is the main conversation, and `main` marked ◯ shows the row marked ⏺. With no
+    list, no `main` row or no row marked ⏺, it reports the main conversation. So a draft never holds a seat's mail,
+    and the walk back never presses a key into a person's draft.
 - **A permission prompt** stays Dan's (§4). `blocked` with kind `permission` is what starts the read. The command
   and the No still come from the screen, read with `Terminals.read`, and the answer goes with `Terminals.keys`.
   `permission_prompt`, `plain` and `QUESTION` stay (§7).
