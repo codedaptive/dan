@@ -6,6 +6,7 @@ from dan.buildq.read_json import read_json
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import git_stdout
+from dan.landing.folders.require_own_paths_unmoved import require_own_paths_unmoved
 from dan.landing.folders.set_row_members import set_row_members
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.tool_check_rows import tool_check_rows
@@ -24,28 +25,36 @@ def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict)
     if not unjoined <= members <= {f"{member['zone']}:{member['wo']}" for member in record_set["members"]}:
         return False
     from_folder = unjoined | {f"{rec['zone']}:{rec['wo']}"}
+    owners = []
     for patch in row["patches"]:
         label, _, recorded = patch.rpartition("@")
         if label not in from_folder:
             _require_joined_held(ports, team, rec, row, label, recorded)
-        elif not _folder_unchanged(ports, team, rec, row, label, recorded):
+            continue
+        member = _unchanged_member(ports, team, rec, row, label, recorded)
+        if member is None:
             return False
+        owners.append(member)
+    tree = Path(rec["tree"])
+    require_own_paths_unmoved(ports, team, tree, row["commit"], tool_check_base(ports, team, tree), owners)
     return True
 
 
-def _folder_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict, label: str, recorded: str) -> bool:
+def _unchanged_member(
+    ports: LandingPorts, team: Team, rec: dict, row: dict, label: str, recorded: str
+) -> dict | None:
     member = read_json(ports.files, team.wo_file(label.partition(":")[2]))
     if member is None:
-        return False
+        return None
     tree = Path(member["tree"])
     if own_patch_hash(ports, team, tree, tool_check_base(ports, team, tree)) != recorded:
-        return False
+        return None
     head = git_stdout(ports, tree, "rev-parse", "HEAD")
     if not _holds(ports, rec, head):
         old = _pinned(row, label)
         raise RuntimeError(f"{label}'s current commit {head} is not in {rec['tree']}"
                            + (f"; the row was checked at {old}" if old else ""))
-    return True
+    return member
 
 
 def _require_joined_held(ports: LandingPorts, team: Team, rec: dict, row: dict, label: str, recorded: str) -> None:
