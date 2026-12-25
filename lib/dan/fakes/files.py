@@ -149,7 +149,8 @@ class FakeFiles:
         import fnmatch
         paths = folder is not None and pattern is not None
         root = _path(folder if paths else root_dir or ".")
-        mask = Path(folder if pattern is None else pattern)
+        given = os.fspath(folder if pattern is None else pattern)
+        mask = Path(given)
         matches = []
         for name in self._files.keys() | self._folders.keys() | self.links.keys():
             if not mask.is_absolute():
@@ -160,7 +161,11 @@ class FakeFiles:
                 fnmatch.fnmatchcase(s, pat) and (paths or not s.startswith(".") or pat.startswith("."))
                 for s, pat in zip(name.parts, mask.parts)
             ):
-                matches.append(root / name if paths else str(name))
+                if paths:
+                    matches.append(root / name)
+                    continue
+                found = iter(name.parts[1:] if mask.is_absolute() else name.parts)
+                matches.append("/".join(p if p in ("", ".") else next(found) for p in given.split("/")))
         return sorted(matches) if paths else matches
 
     def walk(self, path):
