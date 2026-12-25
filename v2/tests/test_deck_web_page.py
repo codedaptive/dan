@@ -10,7 +10,7 @@ import unittest
 import pytest
 
 
-from dan.testing.deck import NOW, render_agent
+from dan.testing.deck import NOW, render_agent, render_session
 from deck_support import BASE_UI, JS, Elements, call_js, classes, needs_node, snapshot
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
@@ -109,12 +109,14 @@ class RenderDeckTests(DeckCase):
     def test_session_rows(self):
         snap = snapshot()
         snap["teams"][0]["sessions"][2]["draft_since"] = NOW - 20
+        snap["teams"][0]["sessions"].append(render_session("alpha", "err", "Error-Seat", "lane", status="error"))
         _, row_els = self.render(snap)
         for sid, facts, glyph, glyph_colour, role_colour, bar in (
                 ("alpha/orc", ("Orc-Alpha", "10m", "42%", "$3.20"), "◐", "c-sky", "c-coral",
                  r'<span class="bar ctx"><i class="bg-orange" style="width:42\.00%">'),
                 ("alpha/a", ("Coord-a", "3m", "85%", "$3.20", "blocked"), "■", "c-salmon", "c-blue", None),
                 ("alpha/b", ("Coord-b", "1m", "60%", "$3.20"), "○", "c-dim", "c-blue", None),
+                ("alpha/err", ("Error-Seat", "10m", "42%", "$3.20"), "✗", "c-salmon", "c-blue", None),
                 ("beta/kong", ("Kong", "?", "$?"), "?", "c-amber", "c-teal", None)):
             with self.subTest(sid):
                 el = self.session(row_els, sid)

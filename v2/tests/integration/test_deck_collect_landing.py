@@ -3,8 +3,7 @@ from loop_support import deck_inputs
 import pytest
 
 
-from dan.testing.deck import ReadOnlyHerdr
-from deck_support import landing_scenario
+from deck_support import landing_scenario, seated
 from dan.deck.collect import snapshot as collect
 
 @pytest.mark.parametrize(("case", "want"), [
@@ -20,7 +19,7 @@ from dan.deck.collect import snapshot as collect
 ])
 def test_collect_landing(tmp_path, case, want):
     with landing_scenario(tmp_path, case) as (dirs, ps):
-        snapshot = collect.collect(deck_inputs(), now=1_700_000_000, herdr=ReadOnlyHerdr([], []),
+        snapshot = collect.collect(seated(deck_inputs())[0], now=1_700_000_000,
                                    ps_text=ps, tasks_dir=tmp_path / "tasks", **dirs)
     assert len(snapshot["teams"]) == 1
     team = snapshot["teams"][0]
@@ -53,7 +52,7 @@ def test_collect_landing(tmp_path, case, want):
 ])
 def test_collect_landing_two_teams(tmp_path, case, tessa_landing, alpha_waiting):
     with landing_scenario(tmp_path, case) as (dirs, ps):
-        snapshot = collect.collect(deck_inputs(), now=1_700_000_000, herdr=ReadOnlyHerdr([], []),
+        snapshot = collect.collect(seated(deck_inputs())[0], now=1_700_000_000,
                                    ps_text=ps, tasks_dir=tmp_path / "tasks", **dirs)
     teams = {team["name"]: team for team in snapshot["teams"]}
     assert set(teams) == {"tessa", "alpha"}

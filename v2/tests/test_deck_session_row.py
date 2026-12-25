@@ -2,14 +2,20 @@
 """Tests for collect/_session_row.py through collect(): a session row keeps its fields and carries the tool trace,
 the turns and turns left (SPEC-deck-motion B3-B5, DECISIONS 207-209)."""
 from loop_support import deck_inputs
+from dataclasses import replace
 import json
+from unittest.mock import Mock
+
+import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.testing import scheduler as loop
 import unittest
 
 import deck_support
-from dan.testing.deck import NOW, ReadOnlyHerdr, iso
+from dan.testing.deck import NOW, iso
 from deck_support import (
-    BOUNDARY, assistant, records_with_contexts, silent_lane_fixture, tool_result, user, user_blocks,
+    BOUNDARY, assistant, records_with_contexts, seated, seat_state, silent_lane_fixture, tool_result, user, user_blocks,
     write_jsonl
 )
 from dan.deck.collect._read_new import TAIL
@@ -81,9 +87,9 @@ class SessionRowTurnsTests(unittest.TestCase):
             "ts": iso(NOW - 60), "session_id": "sid-a", "cwd": str(cwd),
             "raw": {"session_id": "sid-a", "context_window": {"used_percentage": 10.0,
                                                               "context_window_size": 200000}}}])
-        herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-                              panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        snap = self.c.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text="", **folders)
+        ports, _, addresses = seated(deck_inputs(), {"a": "working"})
+        seat_state(root / "team-tessa" / "team" / "v2" / "state.json", addresses)
+        snap = self.c.collect(ports, now=NOW, ps_text="", **folders)
         json.dumps(snap)
         return snap["teams"][0]["sessions"][0], transcript.stat().st_size
 
@@ -108,3 +114,60 @@ class SessionRowTurnsTests(unittest.TestCase):
                 got = {"trace": s.get("recent", {}).get("trace"), "turns": s.get("turns"),
                        "turns_left": s.get("turns_left")}
                 self.assertEqual({key: got[key] for key in want}, want)
+
+
+@pytest.mark.parametrize("scenario,expected,since,errors", [
+    ("idle", "idle", None, 0),
+    ("working", "working", NOW - 600, 0),
+    ("done", "done", None, 0),
+    ("blocked", "blocked", None, 0),
+    ("error", "error", None, 0),
+    ("unreported", "unknown", None, 0),
+    ("finished", "absent", None, 0),
+    ("removed", "absent", None, 0),
+    ("missing-address", "absent", None, 0),
+    ("other-address-same-labels", "absent", None, 0),
+    ("ended-live", "absent", None, 0),
+    ("unavailable", "?", None, 1),
+    ("list-error", "?", None, 1),
+    ("absent-no-sid", None, None, 0),
+    ("absent-old", None, None, 0),
+], ids=["idle", "working", "done", "blocked", "error", "unreported", "finished", "removed", "missing-address",
+        "other-address-same-labels", "ended-live", "unavailable", "list-error", "absent-no-sid", "absent-old"])
+def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected, since, errors):
+    from dan.deck.collect.snapshot import collect
+
+    monkeypatch.setattr("loop_support.volume_reading", lambda path: 100.0)
+    folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
+    terminals = FakeTerminals()
+    terminal = terminals.run("tessa-a", str(tmp_path), ["agent"], {"dan.team": "tessa", "dan.seat": "a"})
+    record = {"sid": "sid-a", "status": "working", "state_since": NOW - 600, "address": terminal.address}
+    if scenario in {"idle", "working", "done", "blocked", "error"}:
+        terminals.report(terminal.address, scenario, "permission" if scenario == "blocked" else None)
+    if scenario in {"finished", "removed"}:
+        terminals.exit(terminal.address, 0)
+    if scenario == "removed":
+        terminals.rm(terminal.address)
+    if scenario in {"missing-address", "absent-no-sid", "absent-old"}:
+        del record["address"]
+    if scenario == "other-address-same-labels":
+        record["address"] = "some-other-address"
+    if scenario == "ended-live":
+        record["ended_at"] = NOW - 60
+    if scenario == "absent-no-sid":
+        del record["sid"]
+    if scenario == "absent-old":
+        record["state_since"] = NOW - 3601
+    state = tmp_path / "team-tessa" / "team" / "v2" / "state.json"
+    state.write_text(json.dumps({"a": record}))
+    terminals.list = Mock(wraps=terminals.list, side_effect=TerminalError("unavailable") if scenario == "list-error" else None)
+    ports = deck_inputs()
+    ports = replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
+                    open_terminals=lambda environ: None if scenario == "unavailable" else terminals)
+    snap = collect(ports, now=NOW, ps_text="", **folders)
+    rows = [row for team in snap["teams"] for row in team["sessions"] if row["key"] == "a"]
+    assert len(rows) == (0 if expected is None else 1)
+    if rows:
+        assert rows[0]["herdr"] == {"status": expected, "since": since}
+    assert len(snap["errors"]) == errors
+    assert terminals.list.call_count == (0 if scenario == "unavailable" else 1)

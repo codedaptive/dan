@@ -221,7 +221,7 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertEqual(before["herdr"]["since"], NOW - 600)
         self.state.write_text(json.dumps(
             {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1,
-                   "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
+                   "address": self.addresses["a"], "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
         self.touch(self.state, NOW + 2)
         after = self.row(self.refresh(NOW + 2))
         self.assertEqual(after["herdr"]["since"], NOW + 1)

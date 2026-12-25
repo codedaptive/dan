@@ -9,8 +9,8 @@ import json
 import pytest
 
 
-from dan.testing.deck import NOW, ReadOnlyHerdr
-from deck_support import REL, SEEN, home, home_fixture, seen  # noqa: F401 (home is a pytest fixture)
+from dan.testing.deck import NOW
+from deck_support import REL, SEEN, home, home_fixture, seated, seen  # noqa: F401 (home is a pytest fixture)
 from dan.deck.collect import snapshot as collect
 from dan.deck.server.log_error import log_error
 from dan.deck.collect.team_manifests import team_manifests
@@ -32,7 +32,7 @@ def test_collect_reads_tilde_paths_under_home(home, monkeypatch, key, env):  # n
         monkeypatch.setenv(env, f"~/{REL[key]}")
     else:
         kwargs[key] = f"~/{REL[key]}"
-    snap = collect.collect(deck_inputs(), now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", **kwargs)
+    snap = collect.collect(seated(deck_inputs())[0], now=NOW, ps_text="", **kwargs)
     assert seen(snap) == SEEN
 
 @pytest.mark.parametrize(("teams_dir", "args", "want"), [
@@ -56,7 +56,7 @@ def test_deck_on_another_home(home, monkeypatch):  # noqa: F811
     for key, var in ENV.items():
         monkeypatch.setenv(var, f"~/{REL[key]}")
     kwargs = {key: f"~/{rel}" for key, rel in REL.items() if key not in ENV and key != "metrics_dir"}
-    snap = collect.collect(deck_inputs(), now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **kwargs)
+    snap = collect.collect(seated(deck_inputs())[0], now=NOW, ps_text="", cache=collect.Cache(), **kwargs)
     assert seen(snap) == SEEN
     team = snap["teams"][0]
     assert (team["home"], team["root"]) == (str(home / "team-tessa" / "team"), str(home / "team-tessa"))

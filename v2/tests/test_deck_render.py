@@ -152,6 +152,8 @@ def team_cases():
         *(case(f"row {status}", A3, "Orc-Alpha", tweak=set_status("Orc-Alpha", status), order=(glyph, "Orc-Alpha"),
                colours=((glyph, colour),))
           for status, glyph, colour in (("working", "●", "green"), ("done", "✓", "green"), ("absent", "·", "faint"))),
+        case("row error", focus("Orc-Alpha"), 0, tweak=set_status("Orc-Alpha", "error"),
+             order=("✗", "error"), colours=(("✗", "salmon"), ("error", "salmon"))),
         *(case(f"badge {name}", A3, "Orc-Alpha", tweak=tweak, has=(badge,), colours=((badge, colours),),
                absent=absent) for name, tweak, badge, colours, absent in badges),
         case("cursor row", A3, "Coord-a", cursor=1, has=("▸",), colours=(("▸", "coral bold"), ("Coord-a", "bold"))),

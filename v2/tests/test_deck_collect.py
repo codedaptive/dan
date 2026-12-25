@@ -10,16 +10,17 @@ import os
 from dan.model.errors import ProcessError
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from dan.testing.deck import NOW, RUNNER_KEYS, ReadOnlyHerdr, job, queue_class
+from dan.testing.deck import NOW, RUNNER_KEYS, job, queue_class
 from deck_support import (
     QUEUE_TOML, CollectEndToEndCase, CollectReaderCase, QueueReadCase, assert_same, lane_agent, put_file,
-    put_job, quiet_disk_free, silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner
+    put_job, quiet_disk_free, seated, silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner
 )
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
@@ -59,7 +60,7 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
     elif source == "environment-conf":
         monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
     with patch("loop_support.volume_reading", return_value=100.0):
-        snap = collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
+        snap = collect(seated(deck_inputs())[0], teams_dir=teams, now=NOW, ps_text=PS_RUNNER,
                        metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
                        state_dir=tmp_path / "state", **kwargs)
     assert "queue" not in snap["builds"]
@@ -96,10 +97,9 @@ class QueueCollectTests(QueueReadCase):
         self.metrics = self.root / "metrics"
         for d in (self.teams, self.projects, self.metrics):
             d.mkdir()
-        self.herdr = ReadOnlyHerdr(agents=[], panes=[])
 
     def snapshot(self, now=NOW, cache=None):
-        return self.c.collect(deck_inputs(), teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
+        return self.c.collect(seated(deck_inputs())[0], teams_dir=self.teams, now=now, ps_text=PS_RUNNER,
                               queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, cache=cache,
                               state_dir=self.root / "empty-state")
 
@@ -163,7 +163,7 @@ class QueueCollectTests(QueueReadCase):
                 kwargs["queue_conf"] = root / given_conf
             with self.subTest(name), patch("dan.deck.collect.snapshot.CT_HOME", root), \
                     patch.dict(os.environ, {k: v and str(root / v) for k, v in env.items()}):
-                snap = self.c.collect(deck_inputs(), teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
+                snap = self.c.collect(seated(deck_inputs())[0], teams_dir=self.teams, now=NOW, ps_text=PS_RUNNER,
                                       metrics_dir=self.metrics, projects_dir=self.projects,
                                       state_dir=self.root / "empty-state", **kwargs)
                 full = queue_class(snap["builds"]["queues"][0], "full")
@@ -253,7 +253,7 @@ class IntegrationTests(CollectEndToEndCase):
                 assert_same(self, got, want)
 
 
-@pytest.mark.parametrize("row", ["volume", "herdr", "inflight"])
+@pytest.mark.parametrize("row", ["volume", "terminals", "inflight"])
 def test_collect_blocked_sources(tmp_path, request, row):
     from dan.deck.collect.snapshot import Cache, collect
 
@@ -265,9 +265,10 @@ def test_collect_blocked_sources(tmp_path, request, row):
         calls.append("volume")
         release.wait()
 
-    def herdr(*args):
-        calls.append(args)
+    def list_terminals():
+        calls.append("terminals")
         release.wait()
+        return []
 
     class RecordingPool(ThreadPoolExecutor):
         def submit(self, *args, **kwargs):
@@ -279,21 +280,24 @@ def test_collect_blocked_sources(tmp_path, request, row):
     cache = Cache()
     with patch("loop_support.volume_reading", side_effect=volume), \
             patch("dan.deck.collect.snapshot.VOLUME_WAIT_S", 0), \
-            patch("dan.deck.collect._v2_team.HERDR_WAIT_S", 0), \
+            patch("dan.deck.collect._v2_team.TERMINALS_WAIT_S", 0), \
             patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):
-        snap = collect(deck_inputs(), now=NOW, herdr=SimpleNamespace(panes=lambda: herdr("pane", "list"), agents=lambda: herdr("agent", "list")), ps_text="", cache=cache, **folders)
+        inputs = deck_inputs()
+        inputs = replace(inputs, environ={**inputs.environ, "HC_SESSION": "test"},
+                         open_terminals=lambda environ: SimpleNamespace(list=list_terminals))
+        snap = collect(inputs, now=NOW, ps_text="", cache=cache, **folders)
         if row == "inflight":
-            collect(deck_inputs(), now=NOW, herdr=SimpleNamespace(panes=lambda: herdr("pane", "list"), agents=lambda: herdr("agent", "list")), ps_text="", cache=cache, **folders)
+            collect(inputs, now=NOW, ps_text="", cache=cache, **folders)
         release.set()
         wait(futures)
 
     if row == "volume":
         assert snap["volume"]["free_gb"] is None
         assert "volume: no answer in 0 s" in snap["errors"]
-    elif row == "herdr":
-        assert "herdr codeteam: no answer in 0 s" in snap["errors"]
+    elif row == "terminals":
+        assert any("terminal" in error.lower() and "no answer" in error.lower() for error in snap["errors"])
     else:
-        assert (calls.count("volume"), calls.count(("pane", "list")), calls.count(("agent", "list"))) == (1, 1, 1)
+        assert (calls.count("volume"), calls.count("terminals")) == (1, 1)
 
 
 class SilentAgentTests(CollectReaderCase):
