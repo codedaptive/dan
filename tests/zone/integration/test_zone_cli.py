@@ -10,7 +10,7 @@ from dan.zone.cmd_test_one import cmd_test_one
     ("pkg:sh*", ["pkg", "shpkg/tests/a.sh"], 0),
     ("pkg:ba*", ["pkg", "bad"], 1),
     ("pkg:nomatch*", ["pkg"], 0),
-    ("pkg/", ["pkg"], 0),
+    ("pkg/", ["pkg/"], 0),
 ])
 def test_owned_globs(checkout, owns, expected, code):
     checkout.write("pkg/test_ok.py", "")

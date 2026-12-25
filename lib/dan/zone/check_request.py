@@ -17,8 +17,7 @@ def check_request(root: Path, target: str | None, *,
         return root.name, commit, None, None
     base = _request_base(root, ports=ports)
     paths = None if base is None else _own_paths(root, base, ports=ports)
-    cctao = None if paths == [] else _cctao(root, ports=ports)
-    return root.name, commit, {"base": base, "cctao": cctao}, paths
+    return root.name, commit, {"base": base, "cctao": None if paths == [] else _cctao(root, ports=ports)}, paths
 
 
 def _request_base(root, *, ports):

@@ -1,6 +1,6 @@
-import math
 from pathlib import Path
 
+from dan.model.lock_take_time import lock_take_time
 from dan.zone.ports import ZoneContext
 from dan.zone.run_beating import run_beating
 
@@ -12,9 +12,9 @@ def run_hung(q: Path, held: bool, age: float | None, stale: float, *, ports: Zon
     if age is not None:
         return f"last beat {int(age)} s ago"
     try:
-        taken = float(ports.files.read_text(q / ".runner.lock").strip())
+        taken = lock_take_time(ports.files.read_text(q / ".runner.lock"))
     except (OSError, ValueError):
         return None
-    if not math.isfinite(taken):
+    if taken is None:
         return None
     return "no beat" if ports.clock.now() - taken >= stale else None

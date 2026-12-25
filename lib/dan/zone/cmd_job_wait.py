@@ -1,11 +1,8 @@
 """zone-tool job wait <ticket> [--max SECONDS]: wait on a queued or running job."""
-import re as _re
-
+from dan.zone.job_ticket import TICKET
 from dan.zone.usage_error import usage_error
 from dan.zone.wait_job import wait_job
 from dan.zone.wait_seconds import wait_seconds
-
-TICKET = _re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}")
 
 
 def cmd_job_wait(args, *, ports):

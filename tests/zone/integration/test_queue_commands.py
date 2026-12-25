@@ -34,6 +34,7 @@ def test_ticket_fields(runner):
     key = hashlib.sha256(b"one pkg").hexdigest()[:12]
     assert job["record"] == str(p.cwd / f".test-record-{key}.json")
     assert job["warm_lock"] == str(p.cwd / ".git/codeteam-warm.lock")
+    assert "submitter" in job and job["submitter"] is None
 
 
 def test_bad_class_and_absent_runner(runner):
@@ -66,11 +67,31 @@ def test_single_and_status(runner):
     assert status.returncode == 0 and status.stdout.splitlines() == [header, line]
 
 
-@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit"])
+@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined", "busy", "busy-late"])
 def test_queue_wait(runner, mode):
-    if mode == "submit":
-        result = runner.repo.run(cmd_job_submit, "--wait", "1", "--", "true")
-        ticket, = runner.jobs()
+    if mode in ("busy", "busy-late"):
+        p = runner.p
+        p.files.ensure_folder(runner.queue)
+        runner.save({"ticket": "busy", "kind": "run", "class": "dev", "state": "running",
+                     "submitted": p.clock.now(), "key": "other", "command": ["other"],
+                     "worktree": str(p.cwd), "test_flags": [], "record": str(p.cwd / "busy-record"), "pid": None})
+        if mode == "busy":
+            p.files.lock(runner.queue / ".runner.lock")
+            runner.beat(1000)
+        else:
+            p.env[env_name("CODETEAM_BUILDQ_STALE")] = "1"
+        result = runner.repo.run(cmd_job_submit, "--wait", "1" if mode == "busy" else "3", "--", "true")
+        ticket, = set(runner.jobs()) - {"busy"}
+    elif mode in ("submit", "joined"):
+        if mode == "joined":
+            ticket = submit(runner, "--single")
+            runner.save(runner.jobs()[ticket], submitter=7)
+        options = ("--single",) if mode == "joined" else ()
+        result = runner.repo.run(cmd_job_submit, *options, "--wait", "1", "--", "true")
+        if mode == "submit":
+            ticket, = runner.jobs()
+        else:
+            assert list(runner.jobs()) == [ticket]
     else:
         ticket = submit(runner)
         if mode == "warm":
@@ -82,9 +103,11 @@ def test_queue_wait(runner, mode):
     assert result.stdout.splitlines()[-1] == f"WAITING: zone-tool job wait {ticket}"
     if mode == "stale":
         assert "WAITING: the runner is not responding (last beat 1000 s ago)" in result.stdout.splitlines()
-    else:
+    elif mode not in ("busy", "busy-late"):
         assert "WAITING: queued, number 1 in class dev" in result.stdout
         assert result.stdout.splitlines()[0].endswith(", held: warm") == (mode == "warm")
+    if mode in ("submit", "joined", "busy", "busy-late"):
+        assert runner.jobs()[ticket]["submitter"] == (7 if mode == "joined" else None)
 
 
 @pytest.mark.parametrize("verb,code", [("wait", 0), ("wait", 1), ("wait", None), ("submit", 0),
@@ -108,6 +131,9 @@ def test_completion(runner, verb, code):
         assert p.files.exists(p.cwd / ".test-record.json")
         verdict = "FAIL" if code else "PASS"
         assert result.stdout.splitlines()[-1] == f"zone-test: {verdict} (exit {code}); record {p.cwd}/.test-record.json"
+    if verb in ("submit", "auto") and code == 0:
+        ticket, = runner.jobs()
+        assert runner.jobs()[ticket].get("submitter") == runner.p.pid
 
 
 def test_answered_job(runner):
@@ -117,3 +143,13 @@ def test_answered_job(runner):
     result = runner.repo.run(cmd_job_wait, ticket, "--max", "0")
     assert result.returncode == 0
     assert result.stdout.splitlines()[-1] == f"zone-test: PASS (exit 0); answered from record {job['record']}"
+
+
+def test_dropped_env_refilled(runner):
+    seen = {}
+    runner.p.proc.programs["show"] = lambda call: (seen.update(call.env), (0, Result(0)))[1]
+    ticket = submit(runner, command=("show",))
+    runner.save(runner.jobs()[ticket], env_dropped=["API_TOKEN"])
+    runner.p.env["API_TOKEN"] = "from-runner"
+    runner.tick()
+    assert seen.get("API_TOKEN") == "from-runner"

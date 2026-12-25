@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dan.zone.ports import local_time
 from dan.model.files import record_text
-from dan.zone._file_seconds import DURATION_LINE, DURATIONS_HEADER
+from dan.zone.read_duration_line import read_duration_line
 from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
@@ -22,6 +22,7 @@ from dan.zone.placeholder_only import placeholder_only
 from dan.zone.proof import prove
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
+from dan.zone.run_dir_group import run_dir_group
 from dan.zone.run_group import test_group
 from dan.zone.run_proof import run_proof
 from dan.zone.run_stop_tree import stop_tree
@@ -45,6 +46,7 @@ from dan.zone.constants import REFUSED
 from dan.zone.refused_reason import refused_reason
 
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
+_DURATIONS_HEADER = _re.compile(r"^=+ slowest (?:\d+ )?durations =+$")
 
 
 def cmd_test(args, *, ports):
@@ -54,9 +56,13 @@ def cmd_test(args, *, ports):
     cached, single = opts["--cached"], opts["--single"]
     key, salt, scope_arg = " ".join(opts["--key"].split()), opts["--salt"], opts["--scope"]
     root = Path(ports.git.root(str(ports.cwd)))
-    if whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
+    jin = jin_team(ports.env, ports=ports)
+    refusal = None
+    if not jin:
+        ports, key, refusal = run_dir_group(root, scope_arg, key, entry="test", ports=ports)
+    if not refusal and whole_set_refused(root, scope_arg or _zone_dir(ports=ports), ports=ports):
         return REFUSED
-    if jin_team(ports.env, ports=ports):
+    if jin:
         if ccjin_unselected(root, scope_arg, ports=ports):
             return REFUSED
         stopped = run_stopped(ports)
@@ -74,16 +80,16 @@ def cmd_test(args, *, ports):
         wait_for_lock(try_lock, ports.clock.monotonic, ports.clock.sleep, lambda line: print(line, flush=True),
                       every, min(1.0, every))
     try:
-        return _run(root, key, salt, scope_arg, cmd, cached, single, ports=ports)
+        return _run(root, key, salt, scope_arg, cmd, cached or single, refusal, ports=ports)
     finally:
         if lock is not None:
             ports.files.unlock(lock)
 
 
-def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
+def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
     import signal
     hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg, " ".join(cmd), ports=ports)
-    if (cached or single) and hit:
+    if cached and hit and not refusal:
         return answer_from_record(root, key, hit, before, ports=ports)
     commit, clean = commit_state(root, ports=ports)
     group = test_group(ports.env)
@@ -100,12 +106,13 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
     ident = {"hash": before, "commit": commit, "clean": clean, "group": group, "scope": scope, "scope_hash": sbefore,
              "key": key, "salt": salt, "command": " ".join(cmd)}
     started = (start, t0, ru0, load)
-    if scope_arg and placeholder_only(root, scope_arg, ports=ports):
-        line = f"test-one: {scope_arg}: no tests"
-        print(line, flush=True)
+    if refusal or (scope_arg and placeholder_only(root, scope_arg, ports=ports)):
+        line = refusal or f"test-one: {scope_arg}: no tests"
+        rc, result = (REFUSED, "REFUSED") if refusal else (0, "NO TESTS")
+        print(line, file=sys.stderr if refusal else sys.stdout, flush=True)
         ports.files.write_atomic(log_path, line + "\n")
-        write_run_record(root, key, ident, started, clock, log_path, [line], 0, "NO TESTS", None, ports=ports)
-        return 0
+        write_run_record(root, key, ident, started, clock, log_path, [line], rc, result, refusal, ports=ports)
+        return rc
     ports.files.write_atomic(log_path, "")
     pid = ports.proc.start_job(cmd, env=ports.env)
     out = sys.stdout
@@ -130,7 +137,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, single, *, ports):
                     out_of_space = (label, stripped[lo:lo + 200])
                     break
         ports.files.append(log_path, line)
-        if not (DURATION_LINE.match(line) or DURATIONS_HEADER.match(line.rstrip("\n"))):
+        if read_duration_line(line) is None and not _DURATIONS_HEADER.match(line.rstrip("\n")):
             out.write(line); out.flush(); tail.append(line.rstrip("\n"))
 
     def run_result(rc):

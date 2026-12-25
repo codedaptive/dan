@@ -77,6 +77,7 @@ def test_record_newlines(repo, capsys):
     assert capsys.readouterr().out == "test-one: run python -m pytest\nfirst\nsecond\n1 passed\n"
     assert repo.files.read_bytes(repo.cwd / rec["log"]) == raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     assert rec["file_seconds"] == {"test_a.py": 1.1}
+    assert rec["test_seconds"] == {"test_a.py::test_a": 1.1}
 
 
 def test_run_record_in_place(repo):
