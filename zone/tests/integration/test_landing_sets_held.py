@@ -142,8 +142,8 @@ def held_set_case(tmp_path, monkeypatch, request):
 
 
 @pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base",
-                                           "partner_order_flips", "set_partner_order"], indirect=True)
-def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch):
+                                           "partner_order_flips", "set_partner_order", "set_replay"], indirect=True)
+def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch, tmp_path):
     ports, team, git, repo, app, web, wo, _ = held_set_case
     case = request.node.callspec.params["held_set_case"]
     reverse = True
@@ -196,6 +196,18 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch)
         assert join_partners == [("web/rwt-WEB", "api/rwt-API", "core/rwt-CORE")]
     assert tool_check_set(ports, team, "pair") == 0
     capsys.readouterr()
+    if case == "set_replay":
+        zone = tmp_path / "zwt/app"
+        (zone / "app").mkdir(exist_ok=True)
+        (zone / "app/unrelated").write_text("unrelated\n")
+        git(zone, "add", "app/unrelated")
+        git(zone, "commit", "-m", "unrelated zone work")
+        with pytest.raises(SystemExit) as moved:
+            joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+        assert moved.value.code == 3
+        output = capsys.readouterr().out
+        assert output.startswith("moved APP")
+        assert "tool-check not carried" not in output
     reverse = False
     try:
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
