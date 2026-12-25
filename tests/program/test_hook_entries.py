@@ -126,4 +126,4 @@ def test_broken_zone_guard_import_is_logged(tmp_path, checkout, home):
     assert len(lines) == 1
     prefix = " | zone-guard | lane=Widget | zone=hooks | result=error_fail_open | "
     assert prefix in lines[0]
-    assert "ImportError: import of dan.paths.env_name halted" in lines[0].split(prefix, 1)[1]
+    assert "ModuleNotFoundError: import of dan.paths.env_name halted" in lines[0].split(prefix, 1)[1]
