@@ -14,9 +14,9 @@ restarting the session. Subagents share their session's MCP connection, so the s
 A recorded seat is found from its team's run records and typed to at its recorded address through hc; a seat with no
 run record is found and typed to through herdr. A seat whose recorded run has ended is left alone.
 
-A session gets the command only when its own turn has ended (idle or done, or working only because of a background
-agent: v2's between-turns test), and it isn't on a dialog or showing a subagent's view; a seat still in a herdr
-pane also waits while its input box holds a draft (hc waits for the draft itself). A busy session is tried again
+A session gets the command only when its own turn has ended (idle, done or error, or working only because of a
+background agent: v2's between-turns test), and it isn't on a dialog or showing a subagent's view; a seat still in a
+herdr pane also waits while its input box holds a draft (hc waits for the draft itself). A busy session is tried again
 every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
 
 A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a

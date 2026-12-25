@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from dan.model.errors import HerdrError, Refused, TerminalError
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 from dan.seat.terminals_transport import TerminalsTransport
 
 from .resources import Resources
@@ -95,8 +95,7 @@ class TypeAll(Resources):
             entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
             return "refused" if final else "left", entry
         name = f"{t.product}/{seat.session.display}"
-        takes = (*READY, "error") if seat.address else READY
-        ready = seat.status in takes or (not idle_only and seat.status == "working" and rt.between_turns(
+        ready = seat.status in AT_INPUT or (not idle_only and seat.status == "working" and rt.between_turns(
             seat.session.key, dict(rec), self.ports.clock.now()))
         if not ready or (text and self._screen_holds(seat, text)):
             return "left", f"{name} ({seat.status})"
