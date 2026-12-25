@@ -38,12 +38,13 @@ def close_fixes(
     closed, already, reasons = _sort_findings(ports, team, change_id, fixes)
     for fid in closed:
         update_finding(team, fid, state="closed", fixed_by=change_id, closed=now(ports), ports=ports)
-    closed += _close_slow(ports, team, change_id, fixes)
+    slow_closed, slow_reasons = _close_slow(ports, team, change_id, fixes)
+    closed += slow_closed
+    reasons.update(slow_reasons)
     done = {*closed, *already}
     for fid in dict.fromkeys(fixes):
         if fid not in done:
-            reason = reasons.get(fid, "not open")
-            ports.emit(f"finding {fid} fixed by {change_id} not closed: {reason}", file=ports.stderr())
+            ports.emit(f"finding {fid} fixed by {change_id} not closed: {reasons[fid]}", file=ports.stderr())
     _drop_entry(ports, team, path, change_id, squash, fixes, done)
     return closed
 
@@ -102,19 +103,27 @@ def _eligible(
     return [fid for fid in fixes if fid not in named or fid in landed]
 
 
-def _close_slow(ports: LandingPorts, team: Team, change_id: str, fixes: list[str]) -> list[str]:
+def _close_slow(
+    ports: LandingPorts, team: Team, change_id: str, fixes: list[str]
+) -> tuple[list[str], dict[str, str]]:
     """Closes the slow#N ids in fixes through close_slow_followups, once, by change_id, and returns those whose
-    follow-up, read after the close, is closed by change_id, in entry order. No slow#N id: [] and no call."""
+    follow-up, read after the close, is closed by change_id, in entry order, and the reason each other one is not:
+    missing, or not open with its state. No slow#N id: nothing and no call."""
     slow = [fid for fid in fixes if re.fullmatch(r"slow#\d+", fid)]
     if not slow:
-        return []
+        return [], {}
     close_slow_followups(team, {"wo": change_id, "slow_fixes": slow}, now(ports), ports=ports)
-    mine = {
-        x.get("id")
-        for x in load_slow_tests(team, ports=ports)
-        if x.get("state") == "closed" and x.get("closed_by") == change_id
-    }
-    return [fid for fid in slow if fid in mine]
+    items = {x.get("id"): x for x in load_slow_tests(team, ports=ports)}
+    closed, reasons = [], {}
+    for fid in slow:
+        item = items.get(fid)
+        if item is None:
+            reasons[fid] = "missing"
+        elif item.get("state") == "closed" and item.get("closed_by") == change_id:
+            closed.append(fid)
+        else:
+            reasons[fid] = f"not open ({item.get('state')})"
+    return closed, reasons
 
 
 def _drop_entry(
