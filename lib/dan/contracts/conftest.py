@@ -48,6 +48,7 @@ from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_wuji import (
     advance_origin, approved, approved_seed, configured_seed, request_seed, wuji_seed,
+    bounded_busy_folder,
     broken_wuji,
     busy_folder,
     configured,
