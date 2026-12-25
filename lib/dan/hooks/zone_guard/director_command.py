@@ -40,4 +40,6 @@ def _say(ctx, words: list[str], cwd: str) -> bool:
     if any(isinstance(entry, dict) and entry.get("name") == words[3] and entry.get("external")
            for entry in manifest.get("assistants", [])):
         return False
+    if words[5].upper() == "REPORT":
+        return words[3] == "reports" and os.path.basename(words[6]) == words[6] and words[6].endswith(".md")
     return _recipients(manifest, words[6], ctx.ports.is_user)
