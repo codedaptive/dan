@@ -113,19 +113,30 @@ def test_non_git_tree_is_reported_once(shared_files):
     assert all(call.args[1:3] == ("log", "-1") for call in ports.git.call_args_list)
 
 
-def test_clean_only_past_idle_limit(shared_files):
+@pytest.mark.parametrize(
+    "code,stderr,cleaned",
+    [
+        pytest.param(1, b"", True, id="exit-one"),
+        pytest.param(2, b"zone-clean: REFUSED: the ZIT lock of zone busy is held; nothing removed\n",
+                     False, id="lock-refused"),
+        pytest.param(2, b"make: *** [zone-clean] Error 3\n", True, id="other-recipe-error"),
+    ],
+)
+def test_clean_only_past_idle_limit(shared_files, code, stderr, cleaned):
     team, ports = review_case(shared_files)
-    ports.clean_dirs = lambda: ['target']
     ports.bin_dir = team.root / "bin"
+    ports.here = ports.bin_dir
     ports.child_env = dict
+    shared_files.ensure_folder(team.root / "zone")
+    shared_files.write_text(team.root / "zone/zone.mk", "CLEAN_DIRS ?= target\n")
     shared_files.ensure_folder(team.repo / "target")
     jobs = []
-    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(1))
+    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(code, b"", stderr))
     ports.clock.sleep(60)
     assert not idle._clean_idle_make(team.repo, 0, 60, ports=ports)
     ports.clock.sleep(1)
-    assert idle._clean_idle_make(team.repo, 0, 60, ports=ports)
-    assert len(jobs) == 1 and jobs[0].argv == ("make", "--no-print-directory", "zone-clean")
+    assert idle._clean_idle_make(team.repo, 0, 60, ports=ports) is cleaned
+    assert len(jobs) == 1 and jobs[0].argv == ("make", "--no-print-directory", "zone-clean", "ZONE_CLEAN_NO_WAIT=1")
     assert jobs[0].cwd == str(team.repo)
     assert jobs[0].env == {"CODETEAM_HOME": str(team.root), "MAKEFILES": str(team.root / "zone/zone.mk")}
 
