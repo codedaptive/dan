@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol, TextIO
+from typing import Any, Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
@@ -83,12 +83,11 @@ class ContinuePorts:
     session: str
     plain: Callable
     prompt: str
-    draft: Callable
     open_team: Callable
     open_panes: Callable
     identity_refused: Callable
     open_terminals: Callable[[Mapping[str, str]], Terminals | None]
-    open_seat_record: Callable[[str], SeatRecord]
+    open_seat_record: Callable[[Any], SeatRecord]
 
 
 @dataclass
