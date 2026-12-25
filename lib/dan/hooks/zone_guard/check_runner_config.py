@@ -9,14 +9,13 @@ from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
+from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
-from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
-from dan.hooks.zone_guard.ssh_local_refusal import SSH_LOCAL_REFUSAL
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.unknown_config import unknown_config
@@ -63,11 +62,11 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
 def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, awk: bool,
                         stdin: object = None) -> None:
     _check_program(ctx, words, cwd, envs, stdin)
-    if ssh_local_command(ctx, cmd, words, fed=stdin is not None):
-        deny(STDIN_SHELL_REFUSAL if stdin is not None else SSH_LOCAL_REFUSAL)
+    refuse_ssh_local(ctx, cmd, words, stdin)
     if awk:
         awk_program(ctx, words, cwd, config_judge=partial(_judge_config, envs=envs, stdin=stdin))
         return
     remote = ssh_file_fed(ctx, cmd, stdin)
-    for word, after, program, lone in runner_positions(cmd, runner_arguments(cmd, words)):
+    arguments = runner_arguments(cmd, words)
+    for word, after, program, lone in runner_positions(cmd, arguments, ctx.state.QUOTED_WORDS):
         _judge_config(ctx, word, cwd, envs, after, remote=remote, stdin=stdin if program else None, lone=lone)

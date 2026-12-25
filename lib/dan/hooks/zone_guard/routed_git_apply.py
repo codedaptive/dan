@@ -1,7 +1,6 @@
-from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.check_write import check_write
-from dan.hooks.zone_guard.inner_git import ROUTES
+from dan.hooks.zone_guard.git_routed import git_routed
 from dan.model.errors import Denied
 
 
@@ -20,6 +19,6 @@ def routed_git_apply(ctx, args: list[str], cwd: str | None, stdin: object, proce
     try:
         check_git_apply(ctx, args, cwd, stdin, process, judge=judge, envs=envs)
     except Denied as error:
-        if error in from_write or str(error).startswith(ROUTES):
+        if error in from_write:
             raise
-        raise Denied(f"{GIT_ROUTE}{error}", error.ask) from None
+        raise git_routed(error) from None

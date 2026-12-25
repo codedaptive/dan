@@ -53,7 +53,7 @@ def _follow(ctx, args, i, sub, folder, aliases, envs, readable):
     unknown, includes = option_aliases(args[:i], envs)[1], config_includes(args[:i], envs)
     previous = None
     for words in alias_chain([sub], aliases, envs, lookup, unknown, includes):
-        unread = includes + [option for key, option in unknown if sets_alias(key, words[0])]
+        unread = includes + [entry.option for entry in unknown if sets_alias(entry.key, words[0])]
         if words[0] not in GIT_BUILTINS and unread:
             deny(GIT_ROUTE + f"git `{words[0]}` with {', '.join(f'`{u}`' for u in unread)}, in a repository in the "
                  "lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit or push from "

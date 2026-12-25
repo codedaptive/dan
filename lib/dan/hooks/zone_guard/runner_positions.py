@@ -1,5 +1,5 @@
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 
 from dan.hooks.words.shell_lines import SHELL_LINES
 from dan.hooks.zone_guard.filled import FILLED
@@ -57,15 +57,26 @@ def _slot(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | N
     return slot, slot and _runs(subcommand), unknown
 
 
-def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], *, rewritten: bool = False
-                     ) -> Iterator[tuple[str, list[str], bool, bool]]:
+def _one_word(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | None,
+              quoted: Mapping[str, bool]) -> bool:
+    """Whether `word` is a quoted container word or option value of docker, podman or kubectl exec or run: one word
+    whatever it expands to, so it is no program and moves no program slot."""
+    if not quoted.get(word) or word.startswith("-") or not _runs(subcommand):
+        return False
+    return 0 < leading < RUNNERS[cmd].leading or (is_value and leading >= 0 and RUNNERS[cmd].leading > 0)
+
+
+def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], quoted: Mapping[str, bool], *,
+                     rewritten: bool = False) -> Iterator[tuple[str, list[str], bool, bool]]:
     """For each of `arguments`: the word, the words after it, whether it may be a program, and whether it is a shell
     reading stdin when the shell rewrites it and no word follows (ssh's words, and the program slot of parallel and
     of docker, podman and kubectl exec and run). Nothing after a NOT_RUNNERS program that docker, podman or kubectl
     exec or run starts: its words are data. When the shell rewrites a word before that program, which may move the
     program slot, each word after it may be a program instead; `rewritten` says an outer runner had such a word.
     Podman exec or run with --latest, or exec with -l, takes no container word, so the next word is the program.
-    After an option unknown_option names, before that program, every later word may be the program."""
+    After an option unknown_option names, before that program, every later word may be the program. A word that
+    `quoted` (quoted_words) says stays whole is left out where _one_word holds; parallel joins its words into a line
+    its shell splits again, so the runner it starts has no such word."""
     if cmd not in RUNNERS:
         yield from ((word, after, True, cmd == "ssh") for word, after in arguments)
         return
@@ -75,6 +86,9 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], *, re
     for word, after in rest:
         if word in RUNNER_INPUT_MARKERS:
             leading = -1
+        if _one_word(cmd, word, leading, is_value, subcommand, quoted):
+            leading, is_value, subcommand = _advance(cmd, word, leading, is_value, subcommand)
+            continue
         slot, starts, unknown = _slot(cmd, word, leading, is_value, subcommand)
         yield word, after, leading >= 0, starts
         program = os.path.basename(word)
@@ -85,7 +99,7 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], *, re
             yield from ((later, others, True, unknown) for later, others in rest)
             return
         if slot and program in RUNNERS and RUNNERS[program].program_slot:
-            yield from runner_positions(program, rest, rewritten=rewritten)
+            yield from runner_positions(program, rest, {} if cmd == "parallel" else quoted, rewritten=rewritten)
             return
         rewritten = rewritten or shell_rewrites(word)
         leading, is_value, subcommand = _advance(cmd, word, leading, is_value, subcommand)

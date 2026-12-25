@@ -7,6 +7,7 @@ from dan.hooks.zone_guard.config_alias import config_alias
 from dan.hooks.zone_guard.config_includes import config_includes
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, option_aliases
+from dan.hooks.zone_guard.refuse_unsplit_alias import refuse_unsplit_alias
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.zone_ref_config import zone_ref_config
 from dan.hooks.zone_guard.zone_ref_shell import zone_ref_shell
@@ -54,9 +55,9 @@ def _readable(name, unknown):
              "leading `=`) cannot be judged; a lane may not run one that could move its zone ref (the guard's "
              "generated-write check reads the request's base from it); write the command with literal words")
     if unknown:
-        deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{option}`' for _, option in unknown)}: the variable is not "
-             "set on the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a lane may "
-             "not move its zone ref (the guard's generated-write check reads the request's base from it); set the "
+        deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{unread.option}`' for unread in unknown)}: the variable "
+             "is not set on the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a "
+             "lane may not move its zone ref (the guard's generated-write check reads the request's base from it); set the "
              "config variable to a literal value on the command")
 
 
@@ -84,15 +85,6 @@ def _expansion(ctx, name, lookup, folder, args, envs, extra, sources, given):
     return ctx.state._SET_ON_LINE.get(key, configured)
 
 
-def _check_split(name, expansion):
-    try:
-        shlex.split(expansion)
-    except ValueError:
-        deny(GIT_ROUTE + f"git `{name}`: the guard cannot read the alias (its expansion does not split into "
-             "words), and a lane may not move its zone ref (the guard's generated-write check reads the request's "
-             "base from it); write the alias as literal words")
-
-
 def _shell(ctx, name, expansion, words, folder):
     command = " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion
     zone_ref_shell(ctx, name, command, folder)
@@ -104,10 +96,10 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
     unknown, extra = option_aliases(given, envs)[1], []
     sources = config_includes(given, envs) + [key for key in CONFIG_POINTERS if key in envs]
     command = f"git `{words[0]}`" if words else "git"
-    shell = False
+    shell, unsplit = False, None
 
     def resolve(words, options, lookup):
-        nonlocal shell
+        nonlocal shell, unsplit
         extra.extend(_config_words(options))
         name = words[0]
         if name in GIT_BUILTINS:
@@ -120,10 +112,13 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
             shell = True
             _shell(ctx, name, expansion, words, folder)
         else:
-            _check_split(name, expansion)
+            unsplit = name
         return expansion
 
-    *_, words = alias_chain(words, aliases, envs, unknown=unknown, includes=sources, resolve=resolve)
+    for words in alias_chain(words, aliases, envs, unknown=unknown, includes=sources, resolve=resolve):
+        unsplit = None
+    if unsplit is not None:
+        refuse_unsplit_alias(f"git `{unsplit}`", "expansion")
     if shell:
         words = []
     _record(ctx, words, folder)

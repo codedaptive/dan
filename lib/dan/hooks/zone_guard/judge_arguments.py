@@ -1,14 +1,16 @@
 import os
 import re
 
-from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.filled import FILLED
+from dan.hooks.zone_guard.git_routed import git_routed
+from dan.hooks.zone_guard.has_config_option import has_config_option
 from dan.hooks.zone_guard.judged_part import judged_part
+from dan.hooks.zone_guard.lone_word import lone_word
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
 from dan.hooks.zone_guard.reparsed_config import reparsed_config
@@ -23,15 +25,11 @@ _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 def _judge_patch(ctx, args, cwd, envs):
     """Judges the patch files the git command `args` names (inner_git judges a patch on stdin), sending a refusal
     that names no route to GIT_ROUTE."""
-    from dan.hooks.zone_guard.inner_git import ROUTES
-
     previous, ctx.state.TILDE_QUOTES = ctx.state.TILDE_QUOTES, {}
     try:
         check_git_apply(ctx, args, cwd, envs=envs, files_only=True)
     except Denied as error:
-        if str(error).startswith(ROUTES):
-            raise
-        raise Denied(f"{GIT_ROUTE}{error}", error.ask) from None
+        raise git_routed(error) from None
     finally:
         ctx.state.TILDE_QUOTES = previous
 
@@ -40,7 +38,7 @@ def _judge(ctx, program, rest, cwd, envs):
     if not rest:
         return
     if shell_rewrites(program):
-        runs_git = rewritten_program(program, rest) or any(w.startswith(("-c", "--config-env")) for w in rest)
+        runs_git = rewritten_program(program, rest) or has_config_option(rest)
     else:
         runs_git = os.path.basename(program) == "git"
     if runs_git:
@@ -90,7 +88,7 @@ def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None
     the runner runs a substitution, with the real config."""
     for word, after in arguments:
         commands, inside = argument_commands(word)
-        if len(commands) == 1 and len(" ".join(commands[0][0]).split()) == 1:
+        if lone_word(commands):
             _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):

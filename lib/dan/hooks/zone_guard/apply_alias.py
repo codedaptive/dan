@@ -37,10 +37,10 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if quiet and any(sets_alias(key, name) for key, _ in unknown):
+        if quiet and any(sets_alias(unread.key, name) for unread in unknown):
             return None
         if reading and unknown:
-            _unread_config_env(name, [option for _, option in unknown])
+            _unread_config_env(name, [unread.option for unread in unknown])
         if staff_lookup or lane_session(ctx) or (quiet and folder is not None):
             return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
         missing = name
@@ -64,14 +64,14 @@ def _expansion_includes(words, aliases, envs):
 
 
 def _check_unknown(name, unknown, reading, staff_envs):
-    unread = [option for key, option in unknown if sets_alias(key, name)]
+    unread = [entry for entry in unknown if sets_alias(entry.key, name)]
     if reading and unread:
-        _unread_config_env(name, unread)
-    for source in unread:
-        if source.endswith("=GIT_CONFIG_COUNT") and not source.startswith("--config-env="):
+        _unread_config_env(name, [entry.option for entry in unread])
+    for entry in unread:
+        if entry.from_environment and entry.variable == "GIT_CONFIG_COUNT":
             continue
-        if source.rpartition("=")[2] in staff_envs:
-            deny(f"git `{name}` with `{source}`: the guard cannot read the alias: use git apply FILE")
+        if entry.variable in staff_envs:
+            deny(f"git `{name}` with `{entry.option}`: the guard cannot read the alias: use git apply FILE")
 
 
 def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_envs):

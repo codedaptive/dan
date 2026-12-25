@@ -4,6 +4,7 @@ CREW_ROUTE = "CREW:"
 GIT_ROUTE = "GIT:"
 CCWUJI_ROUTE = "CCWUJI:"
 PKG_ROUTE = "PKG:"
+ROUTES = (TEST_ROUTE, OWNER_ROUTE, CREW_ROUTE, GIT_ROUTE, CCWUJI_ROUTE, PKG_ROUTE)
 
 PACKAGE_MANAGERS = ("pnpm", "pnpx", "npm", "npx", "yarn", "yarnpkg", "bun", "bunx", "corepack")
 

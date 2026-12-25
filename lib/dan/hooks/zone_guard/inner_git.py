@@ -1,22 +1,22 @@
 import os
 
-from dan.hooks.words.config import CCWUJI_ROUTE, CREW_ROUTE, GIT_ROUTE, OWNER_ROUTE, PKG_ROUTE, TEST_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.argument_commands import argument_commands
 from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.check_runner_config import check_runner_config
+from dan.hooks.zone_guard.first_operand import first_operand
+from dan.hooks.zone_guard.git_routed import git_routed
 from dan.hooks.zone_guard.judge_arguments import judge_arguments
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.placeholder_program import placeholder_program
+from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
-from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
-from dan.hooks.zone_guard.ssh_local_refusal import SSH_LOCAL_REFUSAL
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.model.errors import Denied
@@ -24,7 +24,6 @@ from dan.model.errors import Denied
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
 _SAY_PROGRAMS = frozenset(("codeteam", "codeteam2", "ccdan"))
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
-ROUTES = (TEST_ROUTE, OWNER_ROUTE, CREW_ROUTE, GIT_ROUTE, CCWUJI_ROUTE, PKG_ROUTE)
 
 
 def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, workshop_only: bool = False,
@@ -39,8 +38,7 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)
         return
-    if ssh_local_command(ctx, cmd, words, fed=stdin is not None):
-        deny(STDIN_SHELL_REFUSAL if stdin is not None else SSH_LOCAL_REFUSAL)
+    refuse_ssh_local(ctx, cmd, words, stdin)
     arguments = runner_arguments(cmd, words)
     if stdin is not None:
         _check_stdin(ctx, cmd, words, stdin, arguments)
@@ -50,14 +48,14 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
 
 def _takes_message(cmd, words):
     if cmd in _SAY_PROGRAMS:
-        return next((word for word in words[1:] if not word.startswith("-")), None) == "say"
+        return first_operand(words[1:]) == "say"
     return cmd in _MESSAGE_TAKERS
 
 
 def _check_stdin(ctx, cmd, words, stdin, arguments):
     if ssh_file_fed(ctx, cmd, stdin):
         return
-    for word, after, program, lone in runner_positions(cmd, arguments):
+    for word, after, program, lone in runner_positions(cmd, arguments, ctx.state.QUOTED_WORDS):
         if stdin_shell_argument(word, after, fed=program, lone=lone):
             deny(STDIN_SHELL_REFUSAL)
 
@@ -75,8 +73,6 @@ def _stdin_git(ctx, arguments, cwd, envs, stdin):
             try:
                 check_git_apply(ctx, args, cwd, stdin=stdin, envs=envs | own)
             except Denied as error:
-                if str(error).startswith(ROUTES):
-                    raise
-                raise Denied(f"{GIT_ROUTE}{error}", error.ask) from None
+                raise git_routed(error) from None
             finally:
                 ctx.state.TILDE_QUOTES = previous

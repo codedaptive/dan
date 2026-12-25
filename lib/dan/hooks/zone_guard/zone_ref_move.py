@@ -4,6 +4,7 @@ from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.zone_guard.config_set import config_set
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.prior_ref import prior_ref
+from dan.hooks.zone_guard.refuse_unsplit_alias import refuse_unsplit_alias
 from dan.hooks.zone_guard.remote_config_move import remote_config_move
 from dan.hooks.zone_guard.zone_ref import zone_ref
 from dan.hooks.zone_guard.zone_ref_branch import zone_ref_branch
@@ -43,9 +44,7 @@ def _config_set(ctx, rest, folder, aliases, envs):
     try:
         words = shlex.split(value)
     except ValueError:
-        deny(GIT_ROUTE + f"git config `{key}`: the guard cannot read the alias (its value does not split into words), "
-             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from "
-             "it); write the alias as literal words")
+        refuse_unsplit_alias(f"git config `{key}`", "value")
     zone_ref_move(ctx, words, folder, aliases, envs)
     return None
 
