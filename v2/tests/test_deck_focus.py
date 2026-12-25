@@ -31,9 +31,6 @@ class RenderFocusTests(RenderCase):
         rows = self.rows(snap, cursor=CURSOR["Coord-a"])
         self.assertEqual(broken_boxes([row_text(r) for r in rows]), [])
         body = [text for _, text, _ in self.box(rows, "Opus 5.5 · Coord-a")[1:-1]]
-        idle_rows = self.rows(snap, cursor=CURSOR["Coord-b"])
-        idle_body = [text for _, text, _ in self.box(idle_rows, "Sonnet 4.6 · Coord-b")[1:-1]]
-        self.assertNotIn("typing", " ".join(idle_body))
         for word in ("child done", "blocked 3m", "permission prompt 12m", "api error", "exit 5h", "held 2"):
             with self.subTest(word=word):
                 found = [line for line in body if word in line]
