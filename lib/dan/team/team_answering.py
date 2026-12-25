@@ -11,6 +11,7 @@ def answering(self, name: str) -> list[Session]:
     seats = {seat.key: seat for seat in self.sessions()}
     for key in data.seats:
         if key not in data.staff:
-            seats[key] = external_seat(data.manifest, data.root, key, data.assistants[key], lanes, expand)
+            seats[key] = external_seat(data.manifest, self.product, data.root, key, data.assistants[key],
+                                       lanes, expand)
     order = [*data.seats, *(key for key in seats if key not in data.seats)]
     return [seats[key] for key in order if key in seats and seats[key].answers(name)]
