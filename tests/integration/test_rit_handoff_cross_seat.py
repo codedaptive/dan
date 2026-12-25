@@ -19,6 +19,7 @@ def test_rit_handoff_main_shared_verb_access_cross_seat(
     for key in tuple(os.environ):
         if key.startswith(("CODETEAM_", "HERDR_", "GIT_", "MOOT", "XDG_")) or "ESTATE" in key:
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CODETEAM_TEAM", "cross-seat-rit")
     home = tmp_path / "home"
     home.mkdir()
     for key, value in scratch_env(tmp_path).items():

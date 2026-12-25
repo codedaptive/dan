@@ -148,7 +148,6 @@ owns = [
         "lib/dan/runtime/roles_landing.py",
         "lib/dan/runtime/rt_mail.py",
         "lib/dan/runtime/rt_registry.py",
-        "lib/dan/runtime/rt_sweep.py",
         "lib/dan/runtime/say.py",
         "lib/dan/runtime/scripts.py",
         "lib/dan/runtime/seats.py",
