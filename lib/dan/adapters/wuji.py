@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
-from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 from dan.model.wuji import PUBLISH_EVIDENCE, lock_held, supported_version
 from dan.model.wuji_held_flags import held_flags
 from dan.paths.old_stored_names import OLD_STORED
@@ -26,7 +25,7 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False, lock_wait_s: float = LOCK_WAIT_BOUND
+        history=False, lock_wait_s: float = float("inf")
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
