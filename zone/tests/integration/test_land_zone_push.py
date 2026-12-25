@@ -86,7 +86,8 @@ def _refs(c):
 
 
 @pytest.mark.parametrize("case", ["push", "pushed-by-hand", "refused-retry", "read-back-mismatch", "unreachable",
-                                   "local-only", "none", "local-path", "file-url", "no-pass", "failed-zit", "dirty", "extra-commit",
+                                   "local-only", "none", "local-path", "file-url", "missing-named", "missing-origin",
+                                   "no-pass", "failed-zit", "dirty", "extra-commit",
                                    "uncontained-request", "missing-contained", "missing-uncontained"])
 def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     c = zone_push_case
@@ -110,6 +111,10 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     if case in ("local-path", "file-url"):
         url = c.remote if case == "local-path" else c.remote.as_uri()
         c.git(c.repo, "remote", "set-url", "backup", url)
+    if case == "missing-named":
+        c.team.m["heads_remote"] = "nosuch"
+    if case == "missing-origin":
+        c.team.m.pop("heads_remote")
     if case == "unreachable":
         c.remote.rename(c.remote.with_name("away.git"))
     if case in ("uncontained-request", "missing-uncontained"):
@@ -162,7 +167,10 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     args = SimpleNamespace(zone="app")
     result = _exit(cmd_zone_push, c.ports, c.team, args)
     output = capsys.readouterr().out
-    if case in ("refused-retry", "read-back-mismatch", "unreachable", "local-path", "file-url", "no-pass", "failed-zit"):
+    no_remote = [line for line in output.splitlines() if line.startswith("zone-push app: no remote")]
+    assert len(no_remote) == (1 if case in ("local-only", "none") else 0)
+    if case in ("refused-retry", "read-back-mismatch", "unreachable", "local-path", "file-url", "missing-named",
+                "missing-origin", "no-pass", "failed-zit"):
         assert result == (3 if case in ("no-pass", "failed-zit") else 7)
         assert c.tree.exists() and c.team.wo_file("APP").exists() and not retired.exists()
         if case == "read-back-mismatch":
@@ -177,9 +185,16 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
         assert len(faults) == 1
         reason = {"refused-retry": "zone-push-refused ", "read-back-mismatch": "zone-push-read-back ",
                   "unreachable": "zone-push-unreachable ", "local-path": "zone-push-no-remote",
-                  "file-url": "zone-push-no-remote"}[case]
+                  "file-url": "zone-push-no-remote", "missing-named": "zone-push-unreachable ",
+                  "missing-origin": "zone-push-unreachable "}[case]
         assert faults[0].reason.startswith(reason)
         assert faults[0].tool == ("land" if case == "read-back-mismatch" else "creator")
+        if case in ("missing-named", "missing-origin"):
+            key = "heads_remote nosuch" if case == "missing-named" else "origin"
+            assert faults[0].reason.startswith(f"zone-push-unreachable {key} zone/1.x/app {tip}")
+            assert faults[0].reason.endswith(": no such remote")
+            assert faults[0].reason in output
+            return
         assert "backup" in faults[0].reason
         if case == "read-back-mismatch":
             assert faults[0].reason.endswith(f": the remote holds {c.git(c.repo, 'rev-parse', f'{tip}^')}")
