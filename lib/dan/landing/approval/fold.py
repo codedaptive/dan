@@ -128,12 +128,12 @@ def _fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, what: str)
 
 def _dispose_fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, folder: Path, fails: list[dict]) -> None:
     """Preserve the folded fix on the remote before cleaning and removing its folder."""
+    rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
     try:
-        keep_unique_work(ports, team, zone, folder, joined=True)
+        keep_unique_work(ports, team, zone, rec.get("workspace", fix), folder, joined=True)
     except GitError as error:
         ports.emit(kept_line(fix, "; ".join(str(error).splitlines())), file=ports.stderr())
         return
-    rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
     if not completion_clean(ports, team, rec, folder):
         return
     with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
