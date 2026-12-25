@@ -42,6 +42,13 @@ the script does with them is a script-file matter (Q-dan-guard-scripts, open wit
   `-s` anywhere in what parallel runs, while stdin feeds it, is refused. It is pinned as a documented over-refusal.
   The form is rare in ordinary work, and reading parallel's joined text would be new machinery that no recorded case
   asks for (Bob's guardrails ruling, creator #50151).
-- **docker exec, docker run and kubectl exec pass it.** They run a program with its argv, not shell text. So in
-  `echo x | docker exec ctr echo sh -s` the program is `echo`, and `sh -s` is its data under the rule above. The line
-  passes. A shell given directly as the program, such as `docker exec -i ctr sh -s`, is still judged as a shell.
+- **docker exec, docker run and kubectl exec pass it after a known non-runner.** They run a program with its argv,
+  not shell text. So in `echo x | docker exec ctr echo sh -s` the program is `echo`, and `sh -s` is its data under
+  the rule above. The line passes. A shell given directly as the program, such as `docker exec -i ctr sh -s`, is
+  still judged as a shell.
+- **Only a program on the guard's `NOT_RUNNERS` list makes its later words data** (hooks #51374, at preflight). The
+  rule above makes a program's words data unless the program is itself a runner or a shell, and the guard knows a
+  program is neither only when `NOT_RUNNERS` names it (`echo`, `printf` and the like). After `env`, an unknown program
+  such as `frob`, or any program not on that list, the later words stay judged. So
+  `echo x | docker exec ctr frob git config --global x.y z` stays refused, as it is today. This applies to exec and
+  run. parallel stays as the bullet above has it.
