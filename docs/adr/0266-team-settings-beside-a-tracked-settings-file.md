@@ -39,3 +39,23 @@
 - **`--settings` at launch.** It touches no file, but it would need the launch script to know which seats need it,
   and the restart compare would have to read a file outside `.claude`. It stays available if the both-taken case
   ever recurs.
+
+## Amendment 1 (2026-12-25): who compares settings at a publish, and settings outside the repository
+
+- **Who decided:** the designer, on runtime #54388 and #54465 and Orc-Dan #54369 and #54469.
+- **What changed (SPEC v5.5 §9, the restart's settings compare).**
+  - Runtime owns the one settings reader (house rule 1). It exports a snapshot of each seat's resolved settings
+    content and `seats_with_changed_settings` (runtime 084eb0efe).
+  - Land's `after_promote` takes the before and after snapshots and calls it through `dan.runtime` (house rule 2).
+  - Loop's `restart-when-safe` writes the mark.
+  - The team-home settings copy is outside the repository, so a publish never changes it. A change there is
+    creator's setup, and creator marks that restart.
+- **Why.**
+  - *The compare was owed, not optional.* Runtime found §9's settings compare unbuilt, with `seat_files` as the only
+    settings reader. The spec states what Dan does, so the missing part was a work order and not a "when built"
+    hedge.
+  - *Content, not the diff, decides.* A seat reads its settings through links, so the publish diff can name a source
+    while the file the seat reads is elsewhere. Comparing the resolved content catches every change a publish makes to
+    what a seat reads.
+  - *Team setup is creator's* (product rules: "Team setup is creator's"). A settings file creator copies into the team
+    home changes only when creator changes it, so creator owns that restart.
