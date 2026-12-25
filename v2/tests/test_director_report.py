@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from dan.cli.director_report import director_report
+from dan.team.team import Team
+from dan.testing.team import team_inputs
 
 
 @pytest.mark.parametrize("case,name,error", [
@@ -19,10 +21,8 @@ from dan.cli.director_report import director_report
     pytest.param("link", "today.md", OSError, id="symlinked-reports"),
 ])
 def test_director_report(tmp_path, case, name, error):
-    manifest = tmp_path / "team.toml"
-    data = SimpleNamespace(root=tmp_path, manifest={"assistants": [{"agent": "director", "name": "Director-Test"}]})
-    team = SimpleNamespace(data=data, manifest=manifest, session=lambda key: key == "Director-Test")
-    env = {"CODETEAM_SESSION": "Director-Test", "CODETEAM_MANIFEST": str(manifest)}
+    team = Team(*team_inputs(tmp_path, assistants={"Director-Test": {"agent": "director"}}))
+    env = {"CODETEAM_SESSION": "Director-Test", "CODETEAM_MANIFEST": team.manifest}
     args = SimpleNamespace(sender="Director-Test", channel="reports", to=name)
     reports = tmp_path / "design" / "Director-Test" / "ledger" / "reports"
     if case == "missing":
