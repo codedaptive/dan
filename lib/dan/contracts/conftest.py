@@ -9,7 +9,7 @@ from dan.model.decision import Decision
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
-from dan.contracts.program.test_continue_ports import continue_ports
+from dan.contracts.program.test_continue_ports import continue_ports_arguments
 from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
     files,
