@@ -17,6 +17,7 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
+from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
 from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
 from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.shared.commands import GATE, die
@@ -61,7 +62,8 @@ def publish_batch(
     The tested tip saved before the move follows each member into LANDING_FILE Each goes to publish_landing with recheck=False, the new base (published=) and
     moves=False, so it publishes nothing again: it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
     prints `published <id> ...` and runs §9 for the member. After all rows, queue_zone_moves runs one pass for the
-    batch using the first member's zone and change, or queues it until the landing lock is released. A member's
+    batch using the first member's zone and change, or queues it until the landing lock is released. The docs folders
+    whose approved commit is on base are then closed once (close_docs_after_publish). A member's
     SystemExit does not stop later members or the moves. The first exit code from a member or inline moves is then
     raised. On a member error, LANDING_FILE saves one unfinished member as its own record or two or more as a batch
     without placeless failures or the held set, so `land-verdict pass` finishes them. A failed save prints one line
@@ -149,6 +151,7 @@ def _publish_members(
         publication_followups.queue_zone_moves(ports, team, first["zone"], first["change_id"], step)
     except SystemExit as e:
         exit_code = e.code if exit_code is None else exit_code
+    close_docs_after_publish(ports, team)
     if exit_code is not None:
         raise SystemExit(exit_code)
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.folders.cleanup import close_joined_requests
+from dan.landing.folders.git_error_reason import git_error_reason
+from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.folders.zone_push_ref import zone_push_ref
@@ -13,11 +15,6 @@ from dan.ports.team import LandingTeam as Team
 
 KEPT = 6
 _NOT_FORWARD = ("non-fast-forward", "fetch first", "[rejected]")
-_CAUSES = (
-    ("refused", ("[remote rejected]", "hook declined")),
-    ("unreachable", ("could not read from remote", "not appear to be a git repository", "not a git repository",
-                     "could not resolve host", "unable to access", "unable to connect", "connection ")),
-)
 
 
 class _PushFailed(Exception):
@@ -63,7 +60,7 @@ def _push(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> 
         branch = zone_push_ref(develop, zone, base)
         refusal = _refusal(ports, team, remote, branch, tip)
     if refusal:
-        outcome = _outcome(refusal)
+        outcome = remote_outcome(refusal)
         raise _PushFailed("land" if outcome == "failed" else "creator",
                           f"zone-push-{outcome} {remote} {branch} {tip}: {refusal}")
     _read_back(ports, team, remote, branch, tip)
@@ -74,7 +71,7 @@ def _refusal(ports: LandingPorts, team: Team, remote: str, branch: str, tip: str
     try:
         ports.git_history.push_ref(str(team.repo), remote, f"refs/heads/{branch}", tip)
     except GitError as error:
-        return _reason(error)
+        return git_error_reason(error)
     return None
 
 
@@ -84,20 +81,8 @@ def _read_back(ports: LandingPorts, team: Team, remote: str, branch: str, tip: s
     try:
         held = ports.git_history.remote_refs(str(team.repo), remote, (ref,)).get(ref)
     except GitError as error:
-        reason = _reason(error)
-        owner = "creator" if _outcome(reason) == "unreachable" else "land"
+        reason = git_error_reason(error)
+        owner = "creator" if remote_outcome(reason) == "unreachable" else "land"
         raise _PushFailed(owner, f"{label}: {reason}") from error
     if held != tip:
         raise _PushFailed("land", f"{label}: the remote holds {held or 'no such branch'}")
-
-
-def _reason(error: GitError) -> str:
-    """Git's own words on one line, without its destination and hint lines."""
-    lines = error.stderr.decode(errors="replace").splitlines()
-    kept = " ".join(line for line in lines if not line.startswith(("To ", "hint:")))
-    return " ".join((kept.strip() or str(error)).split())
-
-
-def _outcome(reason: str) -> str:
-    text = reason.lower()
-    return next((outcome for outcome, marks in _CAUSES if any(mark in text for mark in marks)), "failed")

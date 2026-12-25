@@ -3,12 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, uncommitted
+from dan.landing.folders.contained_in_tip import contained_in_tip
+from dan.landing.folders.folder_present import folder_present
+from dan.landing.folders.forget_missing import forget_missing
 from dan.landing.folders.keep_joined_tip import keep_joined_tip
-from dan.landing.folders.missing_folder import missing_folder
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_worktree import request_worktree
 from dan.landing.folders.retirement import retire_request
-from dan.landing.folders.ting_index import forget_gone_folder
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.shared.commands import git
 from dan.landing.shared.records import open_records
@@ -26,28 +27,15 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
         if rec.get("zone") != zone or "joined" not in rec:
             continue
         joined = rec.get("joined_tip", "")
-        if _contained(ports, team, rec, joined, tip):
+        if contained_in_tip(ports, team, rec, joined, tip):
             rec["closed"] = {"joined": joined, **evidence}
             ports.emit(f"closed {rec['wo']}: {branch} {tip}")
             all_removed &= _finish(ports, team, rec, tip)
-        elif not _present(ports, Path(rec["tree"])):
+        elif not folder_present(ports, Path(rec["tree"])):
             reason = f"zone-push-uncontained {rec['wo']}: folder gone and {tip} lacks {joined or 'its joined commit'}"
             zone_push_fault(ports, team, f"coord-{zone}", reason)
             ports.emit(reason)
     return all_removed
-
-
-def _contained(ports: LandingPorts, team: Team, rec: dict, joined: str, tip: str) -> bool:
-    """tip holds the joined commit, or, after a zone move replayed it, a patch-equal copy of each own commit."""
-    if not joined:
-        return False
-    if not git(ports, team.repo, "merge-base", "--is-ancestor", joined, tip, check=False).returncode:
-        return True
-    boundary = rec.get("zone_boundary") or rec.get("base")
-    if not boundary:
-        return False
-    cherry = git(ports, team.repo, "cherry", tip, joined, boundary, check=False)
-    return not cherry.returncode and not any(line.startswith("+") for line in cherry.stdout.splitlines())
 
 
 def _finish(ports: LandingPorts, team: Team, rec: dict, tip: str) -> bool:
@@ -65,16 +53,16 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
     """Remove the folder, or say why it stays."""
     tree = Path(rec["tree"])
     try:
-        if not _present(ports, tree):
+        if not folder_present(ports, tree):
             rec["closed"]["folder"] = "already removed"
-            _forget_missing(ports, team, rec, tree)
+            forget_missing(ports, team, rec, tree)
             return None
         request_worktree(ports, team.repo, tree, rec["zone"], rec["workspace"])
         if not own_work_tree(ports, tree):
             return f"cannot check for changes in {tree}"
         if dirty := uncommitted(ports, rec, except_records=True):
             return f"unsaved changes: {dirty}"
-        if not _contained(ports, team, rec, git(ports, tree, "rev-parse", "HEAD").stdout.strip(), tip):
+        if not contained_in_tip(ports, team, rec, git(ports, tree, "rev-parse", "HEAD").stdout.strip(), tip):
             return f"it holds a commit {tip} lacks"
         keep_joined_tip(ports, team, rec)
         remove_request_tree(ports, team, rec, drop=True)
@@ -83,14 +71,3 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
     except SystemExit:
         return f"{tree} is still there"
     return None
-
-
-def _forget_missing(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> None:
-    """Drop what is still registered for a folder that is already gone."""
-    registered = missing_folder(ports, team, rec, tree, force=True, drop=True)
-    remove_request_tree(ports, team, rec, drop=registered, force=True)
-    forget_gone_folder(ports, team.repo, tree)
-
-
-def _present(ports: LandingPorts, tree: Path) -> bool:
-    return ports.files.exists(tree) or ports.files.is_link(tree)
