@@ -175,10 +175,12 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
      Otherwise tool-check runs again on the new tree. When the join cannot read an answer, whether from a git error or because Ting gives none, it keeps nothing and the check runs again: missing evidence never carries (§28 step 1). A `ccting affected` answer is unreadable when any of these hold (Coord-land #53134; ADR 0261 amendment 1):
      - its exit is not 0, or its JSON does not parse;
      - the index is not fresh;
-     - a file of the call, from the own diff or a move path, is listed as not indexed;
-     - it names an unresolved reference to a module or path inside the repository.
+     - a file of the call, from the own diff or a move path, is listed as not indexed, or the answer gives a nonzero
+       not-indexed count without naming the files, so none can be ruled out (ADR 0261 amendment 3);
+     - it names an unresolved reference to a module or path inside the repository, or it cuts its unresolved list
+       (`+N more`), since a reference it does not show may be inside the repository (ADR 0261 amendment 3).
 
-     `complete: false` from unresolved references to code outside the repository alone is readable, since an outside name cannot hide a reach between two repository files. The join asks per file (`-f FILE`), once per file in each direction, and its carry line names the calls. Land built the touched-path half (set-carry-refuses-moved-path); the affected-caller half is its next order. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
+     `complete: false` from unresolved references to code outside the repository alone is readable, since an outside name cannot hide a reach between two repository files. The join asks per file (`-f FILE`), once per file in each direction, and writes one carry line per file: the file, each direction's call, and its result (no reach, reach, or unreadable with the reason). Land built the touched-path half (set-carry-refuses-moved-path); the affected-caller half is its next order. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
      - **A record under today's rules** (Coord-land #47459; ADR 0210 amendment 1). On the `cctao` path, the join
        takes a passing record only when its rule-file digest and `cctao --version` match the ones in force at the
        join. A record made under another rule file or another `cctao` version judged other rules, so it is not a pass
