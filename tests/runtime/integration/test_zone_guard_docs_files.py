@@ -23,6 +23,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "Docs", 2, False, id="docs-restore-interface"),
     pytest.param("Docs", "Bash", "zone/docs", "rm -r zone/docs", "request", "Docs", 2, False, id="docs-rm-docs-dir"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "tee", "request", "Docs", 2, False, id="rework-docs-tee-interface"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "~/x" && echo x > INTERFACE.md', "request", "Docs", 2, False, id="docs-unknown-quoted-tilde-interface"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && echo x > INTERFACE.md', "request", "Docs", 2, False, id="docs-unknown-variable-interface"),
+    pytest.param("Docs", "Bash", "SPEC.md", 'cd "$X" && echo x > SPEC.md', "request", "Docs", 0, False, id="docs-unknown-variable-spec"),
+    pytest.param("Docs", "Bash", "notes.txt", 'cd "$X" && echo x > notes.txt', "request", "Docs", 0, False, id="docs-unknown-variable-notes"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "patch -p1 -i {interface_diff}", "request", "Docs", 2, False, id="r3-docs-patch-interface"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "patch -p1 -i {spec_diff}", "request", "Docs", 0, False, id="r3-docs-patch-spec"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "patch zone/docs/SPEC.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 2, False, id="r3-kong-patch-spec-no-workshop"),
@@ -113,6 +117,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 ])
 def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     home, team, repo, folder, sandbox, env = docs_team(tmp_path, session, kind, docs, workshop)
+    env.pop("X", None)
     original_command = command
     command = command.replace("{diff}", shlex.quote(str(home / "outside/fix.diff")))
     command = command.replace("{spec_diff}", shlex.quote(str(home / "outside/spec.diff")))
@@ -143,6 +148,8 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
     else:
         if tool != "Bash" or command in ("git-add", "tee"):
             assert (path if command == "git-add" else str(target)) in result.stderr
+        if session == "Docs" and command in ('cd "~/x" && echo x > INTERFACE.md', 'cd "$X" && echo x > INTERFACE.md'):
+            assert "cannot resolve" in result.stderr
         if "{interface_diff}" in original_command:
             assert "INTERFACE.md" in result.stderr
             assert "cannot read the diff" not in result.stderr
