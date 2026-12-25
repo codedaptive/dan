@@ -75,6 +75,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.program.mirror import MIRROR_PROGRAM
     from dan.scheduler.runtime import Runtime
     from dan.screen import reader as screen
+    from dan.screen.codex_screen import CodexScreen
     from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
@@ -92,4 +93,4 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, mirror_script=MIRROR_PROGRAM)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, CodexScreen(screen), log)

@@ -28,5 +28,5 @@ def test_forward_retry(times, counts, enabled, error):
 
 def test_runtime_forward_retrier_default():
     ports = SimpleNamespace(clock=None, files=None, panes=None, store=None, transport=None)
-    rt = Runtime(SimpleNamespace(), ports)
+    rt = Runtime(SimpleNamespace(), ports, object())
     assert rt.forward_retrier is None
