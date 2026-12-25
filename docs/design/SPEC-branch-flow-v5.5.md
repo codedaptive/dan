@@ -835,6 +835,19 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     3. **No one squash's removal makes them pass:** nothing in the batch publishes, since a new break never does, and
        the orchestrator gets the failure with each run's record.
 
+    **A selected-nothing failure goes to the base run too** (land's g7-selected-nothing, Orc #9898; ADR 2048). G7
+    fails a reached zone that selected nothing while it holds a test file of the kind G7 asked of it: G7 built no step
+    for it, or every step it ran ended `NO TESTS` (land's zone docs, the G7 integration steps, ported from Dan 1.x ADR
+    0264 amendments 1 and 2). That failure names no squash's changed lines, so it is traced to no squash like any
+    other, and its failing check on the base is that zone's G7 selection, planned from the same reach and run on the
+    base commit. Item 2 applies when the base selects tests and they pass: the batch caused the empty selection (a
+    moved test, a changed selector or manifest), and the squash whose removal brings the selection back goes back.
+    Item 1 applies when the base selects nothing too: the gap was there before the batch, so the script records
+    `g7-no-new-failure`, the batch publishes, and the fix order goes to the zone that owns the unselected tests. The
+    failure is never judged on the tip alone. A gap the batch did not make is a missing test step, not a failing test,
+    and only a failing test or a failing build stops work (Bob, METHOD-no-false-stops, 2026-12-18). It is still filed
+    as a failure and never counted as a pass.
+
     **A failure that names no place, beside a send-back** (Coord-land #28255). Some failures name no file and no
     missing item, so no zone owns them and no trace can follow them. When no member is traced, they go to the base
     run with the rest, as above. When the same verdict sends a squash back (§8 step 3), they get no base run of their
