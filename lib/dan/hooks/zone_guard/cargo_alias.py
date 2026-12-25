@@ -11,6 +11,7 @@ _BUILTIN = frozenset((
     "read-manifest", "remove", "report", "run", "rustc", "rustdoc", "search", "test", "tree", "uninstall", "update",
     "vendor", "verify-project", "version", "yank",
 ))
+_SHORT = {"b": "build", "c": "check", "d": "doc", "r": "run", "rm": "remove", "t": "test"}
 _STEPS = 16
 
 
@@ -70,13 +71,15 @@ def cargo_alias(ctx, words: list[str], cwd: str | None, envs: Mapping[str, str])
     to _STEPS times. An alias is read where cargo reads it, the first found winning: `--config alias.NAME=...` or
     `--config FILE` (the last one first), CARGO_ALIAS_<NAME> in `envs` or the session's environment, `[alias]` in
     .cargo/config and .cargo/config.toml from the folder cargo runs in (_folder) up through its parents, then in
-    $CARGO_HOME. A builtin subcommand is never an alias."""
+    $CARGO_HOME. A builtin subcommand is never an alias; cargo's own short names (_SHORT) apply when no alias of that
+    name is found."""
     env, here = {**ctx.env, **envs}, _folder(ctx, words, cwd)
     for _ in range(_STEPS):
         at = _subcommand_at(words)
         if at is None or words[at] in _BUILTIN:
             return words
-        value = next((found for found in _values(ctx, words, words[at], here, env) if found is not None), None)
+        value = next((found for found in _values(ctx, words, words[at], here, env) if found is not None),
+                     _SHORT.get(words[at]))
         if not isinstance(value, (str, list)):
             return words
         expansion = value.split() if isinstance(value, str) else [str(word) for word in value]
