@@ -78,7 +78,7 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
         args = ["shell-loop-guard.py"]
     elif case == "effort":
         payload = _payload("pre-tool-use-spawn-agent-typed")
-        payload["tool_input"]["model"] = "fable"
+        payload["tool_input"]["model"] = "gpt-5.5"
         args = ["agent-effort-guard.py"]
     else:
         charter = tmp_path / "charter"
