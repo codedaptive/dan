@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import posixpath
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 
@@ -42,15 +42,21 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
 
 
 def _pattern_paths(pattern: str, tree: SparseTree, zone: str, commit: str, requested: set[str]) -> list[str]:
-    """A glob's matches; a literal as given when requested or in the tree, else nothing and one stderr line."""
-    if any(ch in pattern for ch in "*?["):
+    """A glob's matches (_is_glob); else the pattern when requested or in the tree, or nothing and one stderr line."""
+    if _is_glob(pattern, tree, requested):
         return _glob(pattern, tree)
     if pattern in (".", "./") and pattern not in requested and tree.files:
-        return ["."]        # the whole tree; known never holds the root, and callers test for "." itself
-    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:   # drops a trailing "/" and a leading "./"
+        return ["."]
+    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:
         return [pattern]
     print(f"zone {zone}: {pattern} is not in commit {commit}; left out of its folder", file=sys.stderr)
     return []
+
+
+def _is_glob(pattern: str, tree: SparseTree, requested: Collection[str] = ()) -> bool:
+    """Whether pattern is no path in the tree and holds * or ?, or, when not requested, [."""
+    return (any(ch in pattern for ch in ("*?" if pattern in requested else "*?["))
+            and str(PurePosixPath(pattern)) not in tree.known)
 
 
 def _owned_tests(team: Team, zone: str, own: list[str] | None) -> list[str]:
@@ -76,12 +82,7 @@ class SparseTree:
 
     def __init__(self, files: list[str]) -> None:
         self.files = set(files)
-        self.under: dict[str, list[str]] = {}
-        for file in files:
-            for parent in PurePosixPath(file).parents:
-                if parent.name:
-                    self.under.setdefault(str(parent), []).append(file)
-        self.known = self.files | self.under.keys()
+        self.known = self.files | {str(parent) for file in files for parent in PurePosixPath(file).parents if parent.name}
         self.by_depth: dict[int, list[str]] = {}
         for path in sorted(self.known):
             self.by_depth.setdefault(path.count("/"), []).append(path)
@@ -89,13 +90,8 @@ class SparseTree:
     def expand(self, patterns: list[str]) -> list[str]:
         """Only actual files and directories can be given to Wuji, even for literal inputs."""
         paths = [str(PurePosixPath(pattern)) for pattern in patterns]
-        return [match for p in paths for match in (_glob(p, self) if any(c in p for c in "*?[") else [p])
+        return [match for p in paths for match in (_glob(p, self) if _is_glob(p, self) else [p])
                 if match in self.known]
-
-    def input_files(self, patterns: list[str]):
-        """Use the same expansion at join. Check each selected directory down to its tracked leaves."""
-        for path in self.expand(patterns):
-            yield from self.under.get(path, [path])
 
 
 def _crate_paths(paths: list[str], tree: SparseTree, read: Callable[[str], bytes]) -> list[str]:
