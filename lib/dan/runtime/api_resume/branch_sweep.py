@@ -11,10 +11,12 @@ from dan.runtime.records import Records
 from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.text_without_credentials import text_without_credentials
 from dan.runtime.api_resume.branches import (
     kept_branches,
 )
 from dan.runtime.api_resume.settings import SWEEP_BRANCH_KINDS
+from dan.runtime.heads_label import heads_label
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.save_push_on import save_push_on
 from dan.runtime.git import content_matches, git_error_line
@@ -36,7 +38,8 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     if target:
         listed = ports.proc.capture(['git', '-C', repo, 'ls-remote', '--heads', target])
         if listed.returncode:
-            Output.warn(session, f"GitHub branches not read ({git_error_line(listed)}); none deleted there")
+            Output.warn(session, text_without_credentials(
+                f"{heads_label(t)} branches not read ({git_error_line(listed)}); none deleted there"))
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
             remote[ref.replace("refs/heads/", "")] = sha
@@ -201,11 +204,13 @@ def delete_github_copies(session: Session, repo: str, b: str, go_remote: bool, g
     if go_remote:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', b])
         if gone.returncode:
-            Output.say_line(session, f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
+            Output.say_line(session, text_without_credentials(
+                f"kept {b} on {remote}: deleting it there failed ({git_error_line(gone)})"))
             go_remote = False
     if go_backup:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', f'refs/backup/{b}'])
         if gone.returncode:
-            Output.say_line(session, f"kept {b} on backup mirror: deleting refs/backup/{b} there failed ({git_error_line(gone)})")
+            Output.say_line(session, text_without_credentials(
+                f"kept {b} on backup mirror: deleting refs/backup/{b} there failed ({git_error_line(gone)})"))
             go_backup = False
     return go_remote, go_backup

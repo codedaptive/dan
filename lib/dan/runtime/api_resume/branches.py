@@ -16,6 +16,7 @@ from pathlib import Path
 from dan.manifest.branch_lines import branch_lines
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.model.errors import ManifestError
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
@@ -37,7 +38,9 @@ def branch_leftovers(session: Session, t, team):
     On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers
     (here, on the heads remote or as refs/backup copies) or as behind. Under v55 a local zone/,
     zone-replay/ or checkpoint/ head with no refs/backup copy after a mirror run recorded
-    success (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    success (<team home>/v2/mirror-success.json) is listed as unmirrored. Under v55 the integration
+    branch is listed as unmirrored only when its refs/backup copy is missing after a recorded
+    mirror success, and never as behind.
 
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
@@ -53,7 +56,7 @@ def branch_leftovers(session: Session, t, team):
         if result.returncode:
             if args[0] == "merge-base":
                 return []
-            raise RuntimeError(f"git {' '.join(args)}: {git_error_line(result)}")
+            raise RuntimeError(text_without_credentials(f"git {' '.join(args)}: {git_error_line(result)}"))
         return [line for line in result.stdout.splitlines() if line]
 
     keep = kept_branches(session, t, team)
@@ -88,7 +91,8 @@ def branch_leftovers(session: Session, t, team):
         )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(
-            local, compare, mirror, behind, functools.cache(lambda: mirror_ran(ports.files, t.home)), exempt
+            local, compare, mirror, behind, functools.cache(lambda: mirror_ran(ports.files, t.home)), exempt,
+            t.integration,
         )
     else:
         extra_remote = sorted(b for b in remote if not ok(b) and not is_zone_head(b))
@@ -107,12 +111,12 @@ def branch_leftovers(session: Session, t, team):
             backup_behind, sweep_due)
 
 
-def _mirror_status(local, compare, mirror, behind, ran, exempt):
+def _mirror_status(local, compare, mirror, behind, ran, exempt, integration):
     unmirrored, backup_behind = [], []
     for branch in sorted(compare):
         if mirror(branch) == local[branch]:
             continue
-        if is_zone_head(branch):
+        if branch == integration or is_zone_head(branch):
             if mirror(branch) is None and ran():
                 unmirrored.append(branch)
             continue
@@ -188,6 +192,8 @@ def cmd_branch_audit(session: Session, t, args):
     On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers (here, on the heads remote
     or as refs/backup copies) or as behind. Under v55 a local zone/, zone-replay/ or checkpoint/ head with no
     refs/backup copy after a mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    Under v55 the integration branch is listed as unmirrored only when its refs/backup copy is missing after a
+    recorded mirror success, and never as behind. The counts and the remote leftovers name the team's heads remote.
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory or the manifest
     cannot be read (a malformed branch line or candidate).
     The declared main and candidates are never reported as unmirrored. Ancestral backups are behind,
