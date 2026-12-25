@@ -17,3 +17,5 @@
 - Other teams keep their receipt and make advice — zone/tests/test_zone_guard_jin2.py::test_legacy_advice
 - Lane notices name the team's proof verb — zone/tests/test_zone_guard_jin2.py::test_notice
 - Herdr warns the main seat once at the threshold and records the request for turn end — zone/tests/test_zone_guard_context_turn.py::test_turn_end_warning
+- A Wuji record that is there but cannot be read refuses Edit, shell writes and a lane's Bash calls in that folder; no record means not Wuji — tests/runtime/integration/test_zone_guard_wuji_record.py::test_pretool_wuji_record
+- Moving ccwuji verbs are refused to every session and subagent; the integrator session keeps land and publish — tests/runtime/integration/test_zone_guard_ccwuji_verbs.py::test_pretool_ccwuji_staff_verbs

@@ -5,3 +5,4 @@
 - Stop and SubagentStop start a snapshot without waiting — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot
 - Snapshot failures log the last stderr line, the stdout fallback or the launch error — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_snapshot_child_log
 - Live ownership falls back only when the lane record cannot supply the list — tests/unit/test_lane_own_owns.py::test_lane_own_owns
+- A Wuji record that cannot be read logs a snapshot fault and starts nothing — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot_fault

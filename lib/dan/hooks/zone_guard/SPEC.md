@@ -118,20 +118,40 @@ event (argv[1]):
             with the re-bound variable named and a direction to split the line.
             For make, ZONE_ROOT is judged as a write location in prefixes and on its
             command line, including under -e or MAKEFLAGS=e; relative values are read
-            from make's folder after -C. An unresolved make folder is refused. ZONE_TOOL
+            from make's folder after -C. An unresolved make folder is refused. In a lane session an empty ZONE_ROOT, from a
+            make command's prefix, its environment (make -e or MAKEFLAGS=e) or its command
+            line, is refused. A DIR holding a command substitution is refused unless it is a
+            plain `mktemp -d`, judged as the folder it makes; under parallel the same holds
+            when the substitution is one word of the make line. A DIR variable the guard can
+            resolve is judged as its value; one it cannot resolve is left to make.
+            Make-syntax `$(NAME)` in DIR is refused in a lane, because the guard's words
+            carry no quotes. ZONE_TOOL
             environment prefixes pass; ZONE_TEST is judged as a command from make's
             folder, and a ZONE prefix naming another zone is refused unless overridden
             by a command-line ZONE. Make command-line ZONE_TEST and ZONE_TOOL overrides
             remain refused. Git builtins
             in a scratch repository are not looked up as aliases; commit and push there
             remain refused.
-            A lane session's `ccwuji` command is refused with --actor on a verb
-            that writes (save, absorb, resolve), and when its verb is neither an agent verb
-            (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
-            not one of the lane's own (check_ccwuji.py).
-            `ccwuji land`, `publish` and `publish-hotfix` (without a help flag) are refused in every codeteam
-            session but the integrator's own (the manifest assistant whose agent is integration-builder), its
-            subagents too (check_ccwuji_landing.py).
+            Every codeteam session and its subagents, lane or staff, are refused `ccwuji --actor`
+            (or `--actor=`) on a verb that writes: save, absorb and resolve. The one exception is
+            `resolve` in a folder whose Wuji record is of kind zone (ccwuji_actor_refused.py, from
+            check_ccwuji_landing.py). Every session and its subagents are also refused a raw verb
+            that moves a branch, a folder or a record, with a line naming `codeteam-land`. A verb counts
+            as moving when it is neither an agent verb (status, save, resolve, absorb) nor a staff
+            read (log, stats, help, overlap, disk, `guard status`, `evidence list`); any unknown
+            option before the verb is refused too. For a lane session with walls (lane_session.py:
+            walls and a lane both set), check_ccwuji.py also refuses any verb that is neither an agent verb (status,
+            save, resolve, absorb) nor a lane read (log, stats, help), and refuses an agent verb in
+            a folder that is not one of the lane's own.
+            `land`, `publish` and `publish-hotfix` pass only in the integrator's own session (the
+            manifest assistant whose agent is integration-builder), not its subagents. Help is read
+            as Wuji reads it: `--help` or `-h` anywhere before `--`, including where a `--key` or
+            `--actor` value would stand; `--version` only when it is the whole line after the known
+            globals (check_ccwuji_landing.py, ccwuji_help.py, ccwuji_words.py).
+            A write in a folder whose Wuji record is there but cannot be read, or lacks a valid
+            kind or a string zone, is refused to every session, naming the file and saying the
+            folder must be cut again (wuji_record_refusal.py, via staff_refusal). A lane's Bash
+            call in such a folder is refused, reads included (shell_writes_record.py).
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
@@ -191,7 +211,9 @@ event (argv[1]):
             Edit or MultiEdit of the lane's ledger/memory/pending-moot.md after the push counts
             as filed (the pair parked while moot does not answer). First of
             all, a lane session starts `ccwuji snapshot` of its Wuji request or attempt folder,
-            detached, and never waits for it (ccwuji_snapshot.py).
+            detached, and never waits for it (ccwuji_snapshot.py). A folder whose `wuji-folder.json` is there
+            but cannot be read gets no snapshot and one `ccwuji_snapshot_fault` line in the
+            hook log.
   start     SessionStart (startup, resume, compact). The zone brief, including the handoff
             line, is also shown for a whole-repo lane. An unwalled whole-repo lane's
             brief names the test route selected by proving_route and the main refusals;
@@ -262,5 +284,9 @@ a runner or eval) is expanded in the outer folder. A write variable set to a rec
 standalone $(mktemp -d) is judged as a new folder in the current TMPDIR; an explicit
 path template is judged by its path. Some nested and appended forms are not recognized.
 Each prefix value on a parallel line is judged; a placeholder in one can be unknown.
+A parallel line in which make or gmake is the program of any of its commands, a `cd`
+or a shell `-c` line included, gets make's full checks, with the parallel command's own
+VAR= prefix (ZONE_TEST) handed to them; other lines keep package checks and no prefix
+is handed.
 Hooks cost no tokens; only the text they add to a context does.
 ```
