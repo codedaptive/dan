@@ -7,6 +7,7 @@ from typing import Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
+from .git import GitWorktrees
 from .moot_call import moot_call
 from .net import Net
 from .proc import Proc
@@ -99,6 +100,7 @@ class Backup:
 class WorktreePorts:
     files: Files
     proc: Proc
+    git: GitWorktrees | None = None
 
 
 @dataclass(kw_only=True)
