@@ -62,8 +62,10 @@ session whose turn ended on an API error.
    - So the loop sends a second Esc when the box showed `-- INSERT --` before the first Esc and the line still
      stands after it.
    - It never sends a second Esc in any other case, because two Escs at an idle prompt open the rewind menu.
-3. **Confirming the interrupt.** The interrupt has taken when a read shows the line gone and herdr no longer shows
-   the session `working`. Only then does the loop type the resume line (point 4).
+3. **Confirming the interrupt.** The interrupt has taken when a read shows the line gone and the session's state is
+   `idle` or `error`, the states at which the delivery rule takes mail (herdr-core §13.4). Only then does the loop type
+   the resume line (point 4). Any other state that is not `working` (`blocked` on a permission question, or no state)
+   does not confirm it: the loop types nothing and reads again at each pass, as below (Orc #9333).
    - While the line still stands, the interrupt has not taken. The loop types nothing and sends the keys again after
      another 5 minutes.
    - A read that shows the line gone while herdr still shows the session `working` does not confirm it either. The

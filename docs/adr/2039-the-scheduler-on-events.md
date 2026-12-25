@@ -93,3 +93,15 @@
   then held, repeating its effect each time. Mail must start a turn, so the no-turn path stays for mail.
 - **Options not taken:** a live hc check of each command's answer before 2.x goes live. Whatever it shows, the command
   is delivered, so the check would change no code. Holding the command after three tries holds a command that worked.
+
+## Amendment 4 (2026-12-25): one timed wake per tick on every step, and when an interrupt has taken
+
+- **Who decided:** the designer, answering loop's hc-error-start-wake as Orc #9333 brought it.
+- **What changed in the spec:** herdr-core §12.2's "one REQUEST" for a due wake now covers every step of the tick, the
+  plan step included: whichever step files it first sets the seat's time, and no later step files another.
+  SPEC-api-retry §2.3 confirms an interrupt only when the line is gone and the state is `idle` or `error`; `blocked`
+  or no state does not confirm it.
+- **Why:** §12.2 promises one timed wake every `timed_wake_min` minutes, and the start's case was only the one loop
+  had met first. "No longer working" was written for herdr's two states. Under hc it would also count `blocked`, and
+  the resume line typed into a permission question answers the question. `idle` and `error` are the states §13.4
+  already takes mail at, so the text narrows to the code.
