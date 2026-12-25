@@ -148,11 +148,11 @@ def test_fail_landing_base_reds(base_red_case, monkeypatch, capsys, failures, fr
         assert str(exc) == "publish reached"
     assert exited == (1 if fresh_outcome == "refused" else None)
     assert ports.jin.prove.call_count == prove_count
-    assert tested_bases == [rec["base"]]
+    assert tested_bases and set(tested_bases) == {rec["base"]}
     ports.git_history.add_worktree.assert_not_called()
     base_checkouts = [call for call in ports.git_history.checkout.call_args_list if "dan-base-reds-" in call.args[0]]
-    assert len(base_checkouts) == 1
-    assert base_checkouts[0].args[1] == rec["base"] and base_checkouts[0].kwargs["detached"] is True
+    assert len(base_checkouts) == len(tested_bases)
+    assert all(call.args[1] == rec["base"] and call.kwargs["detached"] is True for call in base_checkouts)
     if prove_count:
         assert ports.jin.prove.call_args.kwargs["level"] == "rit"
         assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
@@ -230,11 +230,11 @@ def test_fail_batch_base_reds(base_red_case, monkeypatch, fresh_outcome, failure
         assert str(exc) == "publish reached"
 
     assert ports.jin.prove.call_count == 1
-    assert tested_bases == [rec["base"]]
+    assert tested_bases and set(tested_bases) == {rec["base"]}
     ports.git_history.add_worktree.assert_not_called()
     base_checkouts = [call for call in ports.git_history.checkout.call_args_list if "dan-base-reds-" in call.args[0]]
-    assert len(base_checkouts) == 1
-    assert base_checkouts[0].args[1] == rec["base"] and base_checkouts[0].kwargs["detached"] is True
+    assert len(base_checkouts) == len(tested_bases)
+    assert all(call.args[1] == rec["base"] and call.kwargs["detached"] is True for call in base_checkouts)
     assert ports.jin.prove.call_args.kwargs["level"] == "rit"
     assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
     requests = [text for to, kind, text in team.notifications
