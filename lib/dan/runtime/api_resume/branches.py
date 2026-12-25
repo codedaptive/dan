@@ -16,6 +16,7 @@ from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import git_error_line
+from dan.runtime.is_zone_head import is_zone_head
 from dan.runtime.mirror_target import mirror_target
 
 _SWEEP_DUE_MIN = 60
@@ -26,11 +27,14 @@ def branch_leftovers(session: Session, t, team):
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
     for merge-base, where failure means ancestry could not be established.
 
+    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed: not here,
+    on GitHub or as refs/backup copies, and not as unmirrored or behind.
+
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
     even when checked out. Finished request backups are never remote leftovers; recent
-    ones appear in sweep due. Differing zone backups and other ancestral backups count
-    as behind. Neither main nor candidate is reported as unmirrored under v55.
+    ones appear in sweep due. Ancestral backups count as behind. Neither main nor candidate
+    is reported as unmirrored under v55.
     Without v55, backups behind and sweeps due are empty.
     """
     ports = session.ports
@@ -64,7 +68,7 @@ def branch_leftovers(session: Session, t, team):
 
     extra_local = Backups.local_leftovers(session, t, local, ok)
     allowed = {b for b in local if ok(b)}
-    compare = allowed - (checked_out - keep)
+    compare = {b for b in allowed - (checked_out - keep) if not is_zone_head(b)}
     target, _ = backup_remote(ports, t, create=False)
     if v55:
         mirror, candidates, behind = Worktrees.v55_mirror(
@@ -73,7 +77,7 @@ def branch_leftovers(session: Session, t, team):
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
     else:
-        extra_remote = sorted(b for b in remote if not ok(b))
+        extra_remote = sorted(b for b in remote if not ok(b) and not is_zone_head(b))
         if target:
             backups = {
                 ref.removeprefix("refs/backup/"): sha
@@ -153,8 +157,7 @@ def cmd_branch_audit(session: Session, t, args):
     """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
     GitHub mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
     and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange,
-    integration, one lane/<lane> per lane (and, under [land] v55, one zone/<zone> per lane
-    plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
+    integration, one lane/<lane> per lane, the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
     manifest's `branch_allow` globs; under [land] v55 a non-lab team's integration and landing
     branches are allowed too, and a wo/* branch is work in progress until its work order is finished by its
@@ -163,10 +166,11 @@ def cmd_branch_audit(session: Session, t, args):
     unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
+    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed: not here, on GitHub
+    or as refs/backup copies, and not as unmirrored or behind.
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
-    Under v55, main and candidate are never reported as unmirrored. Differing zone backups
-    and other ancestral backups are behind, not cleanup. Finished request backups are not
-    cleanup either; those published within the past hour are listed as sweep due."""
+    Under v55, main and candidate are never reported as unmirrored. Ancestral backups are behind,
+    not cleanup. Finished request backups are not cleanup either; those published within the past hour are listed as sweep due."""
     team = Records.load_team(session, t)
     try:
         (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind,
