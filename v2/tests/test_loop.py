@@ -614,7 +614,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(mail)["state"], "delivered")
         self.assertFalse(self.team.state["a"]["compacting"])
 
-    def test_a_slash_command_typed_into_an_idle_session_ran_when_its_transcript_says_so(self):
+    def test_a_slash_command_typed_into_an_idle_or_error_session_ran_when_its_transcript_says_so(self):
         """A runtime slash command such as /mcp reconnect starts no turn: the session stays idle and its
         status seq still, and Claude Code writes the command and its output to the transcript at once. A
         typed record after the delivery is the command running: the message stays delivered, is not typed again,
