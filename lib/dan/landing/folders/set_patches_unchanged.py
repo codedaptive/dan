@@ -8,7 +8,10 @@ from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import git_stdout
 from dan.landing.folders.set_row_members import set_row_members
 from dan.landing.folders.set_source import set_source
+from dan.landing.folders.tool_check_rows import tool_check_rows
+from dan.landing.folders.zone_record import zone_record
 from dan.landing.shared.commands import git
+from dan.landing.shared.records import read_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -18,27 +21,53 @@ def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict)
     if record_set is None or record_set["name"] != row.get("set"):
         return False
     members, unjoined = set_row_members(ports, team, record_set, row)
-    if members != unjoined:
+    if not unjoined <= members <= {f"{member['zone']}:{member['wo']}" for member in record_set["members"]}:
         return False
+    from_folder = unjoined | {f"{rec['zone']}:{rec['wo']}"}
     for patch in row["patches"]:
         label, _, recorded = patch.rpartition("@")
-        member = read_json(ports.files, team.wo_file(label.partition(":")[2]))
-        if member is None:
+        if label not in from_folder:
+            _require_joined_held(ports, team, rec, row, label, recorded)
+        elif not _folder_unchanged(ports, team, rec, row, label, recorded):
             return False
-        tree = Path(member["tree"])
-        if own_patch_hash(ports, team, tree, tool_check_base(ports, team, tree)) != recorded:
-            return False
-        _require_held(ports, rec, row, label, git_stdout(ports, tree, "rev-parse", "HEAD"))
     return True
 
 
-def _require_held(ports: LandingPorts, rec: dict, row: dict, label: str, head: str) -> None:
-    held = git(ports, rec["tree"], "merge-base", "--is-ancestor", head, "HEAD", check=False)
-    if held.returncode == 0:
-        return
-    if held.returncode != 1:
-        raise RuntimeError(f"git merge-base --is-ancestor {head} HEAD exited {held.returncode} in {rec['tree']}: "
+def _folder_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict, label: str, recorded: str) -> bool:
+    member = read_json(ports.files, team.wo_file(label.partition(":")[2]))
+    if member is None:
+        return False
+    tree = Path(member["tree"])
+    if own_patch_hash(ports, team, tree, tool_check_base(ports, team, tree)) != recorded:
+        return False
+    head = git_stdout(ports, tree, "rev-parse", "HEAD")
+    if not _holds(ports, rec, head):
+        old = _pinned(row, label)
+        raise RuntimeError(f"{label}'s current commit {head} is not in {rec['tree']}"
+                           + (f"; the row was checked at {old}" if old else ""))
+    return True
+
+
+def _require_joined_held(ports: LandingPorts, team: Team, rec: dict, row: dict, label: str, recorded: str) -> None:
+    zone, _, wo = label.partition(":")
+    checked = tool_check_rows(ports, team, wo)
+    if not checked or checked[-1].get("own_patch") != recorded:
+        raise RuntimeError(f"{label} has joined and its newest tool-check row is not for the own patch {recorded}")
+    record = zone_record(ports, team, zone, wo) or read_record(
+        ports.files, team.wo_file(wo).with_suffix(".landed.json"), {})
+    tip, pin = record.get("joined_tip"), _pinned(row, label)
+    if not any(commit and _holds(ports, rec, commit) for commit in (tip, pin)):
+        raise RuntimeError(f"{label} has joined and {rec['tree']} holds neither its joined tip "
+                           f"{tip or '(none recorded)'} nor its checked commit {pin or '(none recorded)'}")
+
+
+def _pinned(row: dict, label: str) -> str | None:
+    return next((pin.rpartition("@")[2] for pin in row.get("pins", []) if pin.rpartition("@")[0] == label), None)
+
+
+def _holds(ports: LandingPorts, rec: dict, commit: str) -> bool:
+    held = git(ports, rec["tree"], "merge-base", "--is-ancestor", commit, "HEAD", check=False)
+    if held.returncode not in (0, 1):
+        raise RuntimeError(f"git merge-base --is-ancestor {commit} HEAD exited {held.returncode} in {rec['tree']}: "
                            f"{held.stderr.strip()}")
-    old = next((pin.rpartition("@")[2] for pin in row.get("pins", []) if pin.rpartition("@")[0] == label), None)
-    raise RuntimeError(f"{label}'s current commit {head} is not in {rec['tree']}"
-                       + (f"; the row was checked at {old}" if old else ""))
+    return held.returncode == 0
