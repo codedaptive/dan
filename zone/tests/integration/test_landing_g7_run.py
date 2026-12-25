@@ -1,20 +1,28 @@
 # codechi:test zit
 
 import json
+import shlex
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.integration.keep_stage2_records import keep_stage2_records
+from dan.integration.loose_owned import loose_owned_tests
+from dan.integration.rit_roots import rit_roots
+from dan.integration.zone_steps import zone_steps
 from dan.landing.checks import g7
+from dan.landing.checks.plan import g7_test_commands
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.model.process import Result
+from dan.program.zone_rules import ZoneRules
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
+from dan.zone.scope_dirs import scope_dirs
 
 
 @pytest.fixture
@@ -29,8 +37,10 @@ def case():
     return ports, team
 
 
-@pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"],
-                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between"])
+@pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
+                                      "no-tests-line", "no-tests-summary"],
+                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
+                              "no-tests-line", "no-tests-summary"])
 def test_g7_run_plans_missing_steps(case, capsys, scenario):
     ports, team = case
     ports.pid = g7_marker(ports, "live")["g7_pid"]
@@ -55,10 +65,14 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         runs.append(invocation)
         if scenario == "runs-and-fails":
             return 0, Result(1)
+        if scenario == "no-tests-line":
+            return 0, Result(0, b"test-one: zone/tests/hook_cases: no tests\n")
+        if scenario == "no-tests-summary":
+            return 0, Result(0, b"zone-test: NO TESTS (exit 0); record .test-record-0271a3d94d89.json\n")
         return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
 
     ports.proc.programs["/bin/sh"] = shell
-    if scenario in ("plans-and-runs", "runs-and-fails"):
+    if scenario in ("plans-and-runs", "runs-and-fails", "no-tests-line", "no-tests-summary"):
         ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
     elif scenario == "changed-between":
         def zone_steps(*args, **kwargs):
@@ -89,6 +103,12 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         assert row["g7_result"] == {
             "steps": [{"step": "app", "outcome": "FAIL"}], "passed": 0, "failed": 1,
         }
+    elif scenario in ("no-tests-line", "no-tests-summary"):
+        assert stop.value.code == 3
+        assert row["g7_failed"] == ["app"]
+        assert row["g7_result"]["steps"][0]["outcome"] == "FAIL"
+        assert row["g7_result"]["passed"] == 0
+        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 0 of 1 steps passed"
     elif scenario == "empty-plan":
         assert stop.value.code == 0
         assert row.get("g7") == [] and "g7_started" not in row
@@ -97,6 +117,37 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         assert stop.value.code == 3
         assert "g7-run: the waiting landing changed" in capsys.readouterr().err
         assert "g7" not in row and not runs
+
+
+def test_g7_test_commands_selects_root_for_loose_owned_tests(case):
+    ports, team = case
+    owns = ["src", "zone/tests/hook_cases", "zone/tests/integration/test_*_hook.py"]
+    team.m = {"land": {"jin": 0}, "env": {"CODETEAM_KINDS_BY_NAME": "1"},
+              "lanes": [{"name": "app", "path": ".", "owns": owns}]}
+    team.zones = {"app": owns}
+    zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
+    ports.zone_ports = lambda: zone
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
+    ports.rit_roots = partial(rit_roots, files=ports.files)
+    ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
+    for name, content in [("src/hook.py", "value = 1\n"),
+                          ("zone/tests/hook_cases/input.json", "{}\n"),
+                          ("zone/tests/integration/test_sample_hook.py", "def test_hook(): pass\n")]:
+        target = team.repo / name
+        ports.files.ensure_folder(target.parent)
+        ports.files.write_text(target, content)
+
+    steps = g7_test_commands(ports, team, team.repo, ["app"], ["src/hook.py"])
+
+    assert [step["step"] for step in steps] == ["tests app (.)"]
+    tokens = shlex.split(steps[0]["command"])
+    assert "zone-test-one" in tokens
+    assert "DIR=." in tokens
+    assert "CLASS=land" in tokens
+    assert "CODETEAM_KINDS_BY_NAME=1" in tokens
+    assert f"CODETEAM_OWNS={':'.join(owns)}" in tokens
+    assert all("DIR=zone/tests/hook_cases" not in step["command"] for step in steps)
 
 
 @pytest.mark.parametrize("outcome,code,missing", [
