@@ -166,7 +166,9 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
 @pytest.mark.parametrize("scenario,expected", [
     pytest.param("identical-replay", True, id="identical-replay"),
     pytest.param("member-patch-changed", False, id="member-patch-changed"),
-    pytest.param("member-joined", False, id="member-joined"),
+    pytest.param("partner-joined-old-ids", True, id="partner-joined-old-ids"),
+    pytest.param("partner-joined-replayed", True, id="partner-joined-replayed"),
+    pytest.param("partner-joined-not-held", False, id="partner-joined-not-held"),
     pytest.param("partner-holds-old-copy", False, id="partner-holds-old-copy"),
 ])
 def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
@@ -176,8 +178,21 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
     (case.repo / "unrelated.txt").write_text("new base\n")
     case.git(case.repo, "add", "unrelated.txt")
     case.git(case.repo, "commit", "-m", "move base")
+    if scenario.startswith("partner-joined-"):
+        joined_tree = case.repo
+        if scenario != "partner-joined-replayed":
+            joined_tree = case.repo.parent / "joined-B"
+            case.git(case.repo, "worktree", "add", "-b", "zone/b", str(joined_tree), "main")
+        case.git(joined_tree, "cherry-pick", "request/B")
+        joined_tip = case.git(joined_tree, "rev-parse", "HEAD")
+        assert joined_tip != case.git(case.trees["B"], "rev-parse", "HEAD")
+        member = case.team.wo("B")
+        member["joined"] = "2026-12-24T00:00:00"
+        member["joined_tip"] = joined_tip
+        case.team.save_wo(member)
     case.git(case.trees["A"], "rebase", "main")
-    case.git(case.trees["A"], "merge", "--no-ff", "request/B", "-m", "compose members")
+    if scenario not in ("partner-joined-replayed", "partner-joined-not-held"):
+        case.git(case.trees["A"], "merge", "--no-ff", "request/B", "-m", "compose members")
     monkeypatch.setattr(case.ports, "wuji_base", lambda tree: case.git(tree, "merge-base", "HEAD", "main"))
     if scenario == "partner-holds-old-copy":
         case.git(case.trees["B"], "commit", "--amend", "-m", "reworded B")
@@ -185,10 +200,6 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
         (case.trees["B"] / "b.txt").write_text("changed B\n")
         case.git(case.trees["B"], "add", "b.txt")
         case.git(case.trees["B"], "commit", "--amend", "--no-edit")
-    if scenario == "member-joined":
-        member = case.team.wo("B")
-        member["joined"] = "2026-12-24T00:00:00"
-        case.team.save_wo(member)
     rec = case.team.wo("A")
     assert carry_tool_check(case.ports, case.team, rec, original) is expected
     rows = [json.loads(line) for line in case.records["A"].read_text().splitlines()]
