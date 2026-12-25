@@ -1,10 +1,9 @@
 """Start a run or its proof continuation on the same queue ticket."""
-import math
 from pathlib import Path
 
+from dan.buildq.runner.build_jobs import build_jobs
 from dan.buildq.runner.constants import CLASS_NICE
 from dan.model.job_child_env import job_child_env
-from dan.buildq.runner.load_config import load_config
 from dan.buildq.runner.proof import log_offset
 from dan.buildq.runner.runner_log import runner_log
 from dan.paths.env_name import env_name
@@ -49,12 +48,8 @@ class RunnerChild:
         flags = list(job.get("test_flags") or [])
         env = job_child_env(job, self.ports.env)[0]
         env.update({env_name("CODETEAM_SLOT_HELD"): "1", env_name("CODETEAM_BUILDQ_TICKET"): job["ticket"]})
-        cfg = load_config(self.ports, self.conf)
-        budget = max(1.0, float(cfg.budget))
-        jobs = max(2, math.ceil(float(job.get("cost") or 1) * (self.ports.cores) / budget))
-        if job.get("class") == "land":
-            jobs = max(jobs, int(cfg.land_jobs))
-        env[env_name("CODETEAM_BUILD_JOBS")] = str(jobs)
+        env[env_name("CODETEAM_BUILD_JOBS")] = str(
+            build_jobs(self.ports, self.q, job, self.ports.cores, conf=self.conf))
         nice = max(CLASS_NICE.get(job.get("class"), 5), self.ports.priority)
 
         log = self.q / f"{job['ticket']}.log"

@@ -6,11 +6,10 @@ from typing import TYPE_CHECKING
 
 from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.constants import CLASSES, QUICK_MAX
-from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
+from dan.buildq.runner.job_cost import job_cost
 from dan.buildq.runner.long_lane import long_lane
-from dan.buildq.runner.median import median
 from dan.buildq.runner.pool_jobs import pool_jobs
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.round_robin import round_robin
@@ -25,19 +24,11 @@ if TYPE_CHECKING:
 
 
 class RunnerStart(RunnerChild):
-    def cost_of(self, job: dict, cfg: Config) -> float:
-        if job.get("kind") == "slot":
-            return cfg.slot_cost
-        rows = self.history.recent(hkey(job))
-        if not rows:
-            return 4 if job["class"] in ("full", "land") else 1
-        ratio = median(r["cpu_seconds"] / max(r["wall_seconds"], 1) for r in rows)
-        return max(1, min(cfg.budget, ratio))
-
     def price_queued(self, cfg: Config) -> None:
         for job in list(self.jobs.values()):
             if job.get("state") == "queued" and job.get("cost") is None:
-                self.guarded(job, lambda j: self.write(j["ticket"], {"cost": self.cost_of(j, cfg)}, expect="queued"))
+                self.guarded(job, lambda j: self.write(
+                    j["ticket"], {"cost": job_cost(j, cfg, self.history)}, expect="queued"))
 
     def class_order(self, cls: str, jobs: list[dict]) -> list[dict]:
         """Oldest front jobs first, then round-robin by team, skipping jobs that raised this decision and Jin
