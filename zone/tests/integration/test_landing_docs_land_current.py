@@ -14,6 +14,7 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing import documentation, membership
 from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.integration import zone_squash_commit
+from dan.landing.shared.records import save_record
 from tests.unit.landing_cases import landing_case  # noqa: F401
 from test_landing_sets_held import make_held_set_case
 
@@ -88,7 +89,7 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
         tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin"
     )
     team.m["land"]["jin"] = 2
-    team.save_record(team.dir / "ccwuji-setup.json", {})
+    save_record(ports, team.dir / "ccwuji-setup.json", {})
     git(app, "commit", "--amend", "-m", "docs request\n\nWuji-Change-Id: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
     commit = git(app, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", commit)
