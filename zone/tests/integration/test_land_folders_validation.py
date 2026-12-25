@@ -383,7 +383,7 @@ def test_named_zone_with_integration_paths_uses_no_roots(ports, monkeypatch):
     team = _walk_team({"zone": ["tests/integration", "tests/validation"]})
     zone_tests = _fake_zit_walk(ports, monkeypatch, folder, {"tests", "tests/integration", "tests/validation"})
     validation.zit_passes(ports, team, folder, "zone")
-    zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration")
+    zone_tests.assert_called_once_with(team, folder, "zone", "post", group="integration", files=())
 
 
 def test_orc_excludes_configured_integration_and_validation_folders(ports, monkeypatch):
