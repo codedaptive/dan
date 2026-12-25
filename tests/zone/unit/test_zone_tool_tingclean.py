@@ -190,7 +190,8 @@ def test_cmd_tingclean(zone_ports, tmp_path, case):
                 "new-file-during-remove", "schema-after-remove", "changed-during-remove"):
         assert result.returncode != 0
         if case in ("live-writer", "foreign-writer"):
-            assert "live writer" in result.stderr and "no longer registered" not in result.stderr
+            assert "live writer" in result.stderr and str(pid) in result.stderr
+            assert "no longer registered" not in result.stderr
             assert p.proc.pid_alive(pid)
         elif case in ("remove-fails", "idle-remove-fails"):
             assert "remove failed deliberately" in result.stderr
