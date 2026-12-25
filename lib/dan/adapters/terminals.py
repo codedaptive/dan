@@ -14,6 +14,7 @@ from dan.adapters.hc.decode_lines import decode_lines
 from dan.adapters.hc.decode_reply import decode_reply
 from dan.adapters.hc.decode_terminal import decode_terminal
 from dan.adapters.hc.hc_socket_path import hc_socket_path
+from dan.adapters.hc.socket_failures import socket_failures
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
 from dan.model.terminal_event import TerminalEvent
@@ -34,13 +35,14 @@ def _rpc(stream, method, **params):
 class _SocketEventStream(EventStream):
     def __init__(self, socket_path: str, labels: dict[str, str] | None, machine: str | None, idle: float | None):
         self.ended = False
-        self._machine, self._idle = machine, idle
+        self._path, self._machine, self._idle = socket_path, machine, idle
         self._buffer = b""
         self._events: deque[TerminalEvent] = deque()
         self._sock = socket.socket(socket.AF_UNIX)
         try:
-            self._sock.connect(socket_path)
-            self._subscribe({} if labels is None else {"labels": labels})
+            with socket_failures(socket_path):
+                self._sock.connect(socket_path)
+                self._subscribe({} if labels is None else {"labels": labels})
         except BaseException:
             self.close()
             raise
@@ -58,7 +60,8 @@ class _SocketEventStream(EventStream):
     def _receive(self, timeout):
         if self._sock.fileno() < 0 or not select.select([self._sock], [], [], timeout)[0]:
             return False
-        chunk = self._sock.recv(65536)
+        with socket_failures(self._path):
+            chunk = self._sock.recv(65536)
         if not chunk:
             self.ended = True
             self.close()
@@ -105,7 +108,7 @@ class SocketTerminals(Terminals):
 
     @contextmanager
     def _connection(self):
-        with socket.socket(socket.AF_UNIX) as sock:
+        with socket_failures(self._path), socket.socket(socket.AF_UNIX) as sock:
             sock.connect(self._path)
             with sock.makefile("rwb") as stream:
                 yield sock, stream
