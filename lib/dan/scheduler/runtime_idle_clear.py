@@ -1,8 +1,8 @@
 """Clear an idle seat only if team memory returns a handoff written at or after the clear began."""
 import math
 
-from dan.model.scheduler import READY
 from dan.model.team_memory_error import TeamMemoryError
+from dan.policy.at_input import AT_INPUT
 from dan.timefmt.utc import utc_epoch
 
 from .background_tasks import background_tasks
@@ -32,7 +32,7 @@ def idle_clear(self, status, pending, st, now, held, sessions):
     acted = []
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if status.get(k) not in READY or k in held or self.store.pending(k, held=True):
+        if status.get(k) not in AT_INPUT or k in held or self.store.pending(k, held=True):
             continue
         p = self.transcript(rec)
         if not p:

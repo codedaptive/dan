@@ -6,7 +6,7 @@ import datetime as dt
 
 from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE
-from dan.model.scheduler import READY, START_GRACE_S
+from dan.model.scheduler import START_GRACE_S
 from dan.policy.at_input import AT_INPUT
 from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
@@ -97,7 +97,7 @@ def tick(self):
                 rec["alerted"] = False
             if s == "absent":
                 rec["stopping_at"] = None
-        if turned or was == "working" and s in READY:
+        if turned or was == "working" and s in AT_INPUT:
             self.record_turn(k, rec)
             ended.add(k)
         if s == "absent":

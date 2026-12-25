@@ -1,5 +1,5 @@
 """The scheduling rules as a pure function: one tick's actions from the sessions' states."""
-from dan.model.scheduler import READY, START_GRACE_S
+from dan.model.scheduler import START_GRACE_S
 from dan.policy.at_input import AT_INPUT
 from dan.policy.staff_starts import staff_starts
 from dan.policy.starving_lane import starving_lane
@@ -94,7 +94,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             n_awake += 1
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
-                             if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
+                             if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
                              and not retrying(v) and not viewed(v) and not drafted(v)
                              and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
@@ -108,7 +108,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     excess = len(running) - cap
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
-                      if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
+                      if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
                       and not retrying(v) and not viewed(v) and not drafted(v)
                       and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
@@ -122,7 +122,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
                     or retrying(k) or viewed(k) or drafted(k) or g(k, "idle_clear"):
                 continue
-            if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
+            if status.get(k) in AT_INPUT and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
                 acts.append(("stop", k, "idle"))
 

@@ -1,5 +1,5 @@
 """Runtime.refresh_idle: an idle session with a big context refreshed while its cache is warm."""
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 
 from .constants import REFRESH_COMMANDS
 from .queue_refresh import queue_refresh
@@ -26,7 +26,7 @@ def refresh_idle(self, status, pending, st, now, held, sessions):
     queued = []
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if status.get(k) not in READY or k in held or k in skip or s.display in skip:
+        if status.get(k) not in AT_INPUT or k in held or k in skip or s.display in skip:
             continue
         if pending.get(k) or rec.get("view") or rec.get("draft_since") or rec.get("awaiting_turn") \
                 or rec.get("no_turn") or rec.get("stopping_at"):
