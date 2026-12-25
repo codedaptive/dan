@@ -80,25 +80,17 @@ def test_runtime_bad_number():
 
 
 @pytest.mark.parametrize("root,landing,session", [
-    ({}, "~/devlop/team-file", "~/devlop/product-team"),
+    ({}, "~/devlop/team-file", "~/devlop/team-file"),
     ({"worktree_root": ""}, "~/devlop/team-file", ""),
     ({"worktree_root": "~/custom"}, "~/custom", "~/custom"),
+    ({"product": "product"}, "~/devlop/team-file", "~/devlop/team-file"),
 ])
 def test_worktree_defaults(root, landing, session):
     from dan.manifest.reader import landing_root, session_root
 
-    team = {"product": "product", **root}
+    team = dict(root)
     assert landing_root(team, "file") == landing
-    assert session_root(team) == session
-
-
-@pytest.mark.parametrize("team", [{}, {"repo": "~/r"}], ids=["empty", "unrelated"])
-def test_session_root_needs_a_root(team):
-    from dan.manifest.reader import session_root
-    from dan.model.errors import ManifestError
-
-    with pytest.raises(ManifestError, match=r"\Amanifest has neither worktree_root nor product: set one\Z"):
-        session_root(team)
+    assert session_root(team, "file") == session
 
 
 def test_guard_marker():
