@@ -3,10 +3,11 @@ from dan.runtime.init import checks
 from dan.ports.files import HomePaths
 
 
-def ports(files):
+def ports(files, env=None):
     result = HomePaths()
     result.files = files
     result.home = files.home
+    result.env = {} if env is None else env
     return result
 
 import json
@@ -43,10 +44,30 @@ def test_mission_missing(case, tmp_path, shared_files):
 
 @pytest.mark.parametrize(
     "case",
-    ["allowed", "absent", "not-allowed", "asked"],
+    ["allowed", "absent", "not-allowed", "asked", "config-dir-env", "config-dir-manifest", "config-dir-absent",
+     "config-dir-relative", "config-dir-expanded"],
 )
 def test_claude_settings_missing(case, tmp_path, shared_files):
     settings = tmp_path / ".claude" / "settings.json"
+    process_env = {}
+    manifest_env = {}
+    expected_path = settings
+    if case in ("config-dir-env", "config-dir-absent"):
+        process_env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "cfg")
+        expected_path = tmp_path / "cfg" / "settings.json"
+        if case == "config-dir-env":
+            settings = expected_path
+    elif case == "config-dir-manifest":
+        process_env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "cfg-other")
+        manifest_env["CLAUDE_CONFIG_DIR"] = str(tmp_path / "cfg-m")
+        settings = tmp_path / "cfg-m" / "settings.json"
+        expected_path = settings
+    elif case == "config-dir-relative":
+        process_env["CLAUDE_CONFIG_DIR"] = "cfg-rel"
+        settings = tmp_path / "team" / "cfg-rel" / "settings.json"
+    elif case == "config-dir-expanded":
+        manifest_env["CLAUDE_CONFIG_DIR"] = "{home}/cfg-x"
+        settings = tmp_path / "cfg-x" / "settings.json"
     if case != "absent":
         shared_files.ensure_folder(settings.parent)
         tool = "mcp__plugin_mootx01_memory__moot_memory_search"
@@ -54,12 +75,13 @@ def test_claude_settings_missing(case, tmp_path, shared_files):
         if case == "asked":
             permissions["ask"] = [tool]
         shared_files.write_text(settings, json.dumps({"permissions": permissions}))
-    result = checks.claude_settings_missing(ports(shared_files), SimpleNamespace())
-    if case == "allowed":
+    team = SimpleNamespace(env=manifest_env, expand=lambda v: v.replace("{home}", str(tmp_path)), root=tmp_path / "team")
+    result = checks.claude_settings_missing(ports(shared_files, process_env), team)
+    if case in ("allowed", "config-dir-env", "config-dir-manifest", "config-dir-relative", "config-dir-expanded"):
         assert result is None
     else:
         assert result == (
-            "step 9, settings: ~/.claude/settings.json (Bob's) must allow the moot memory tools agents use daily "
+            f"step 9, settings: {expected_path} (Bob's) must allow the moot memory tools agents use daily "
             "(for example mcp__plugin_mootx01_memory__moot_memory_search in permissions.allow) and ask for none of them"
         )
 

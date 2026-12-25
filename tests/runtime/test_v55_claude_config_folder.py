@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import pytest
-from dan.runtime.scripts import Scripts
+from dan.runtime.claude_config_folder import claude_config_folder
 
 
 @pytest.mark.parametrize(
@@ -18,4 +18,4 @@ from dan.runtime.scripts import Scripts
     ],
 )
 def test_claude_config_folder(exports, env, expected):
-    assert Scripts.claude_config_folder(exports, env, "/h", "/w") == expected
+    assert claude_config_folder(exports, env, "/h", "/w") == expected
