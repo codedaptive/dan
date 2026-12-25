@@ -36,8 +36,8 @@
 - A scheduled release wakes the waiter before expiry — lib/dan/contracts/test_files.py::test_timed_handoff
 - Unbounded waits can be released by another thread — lib/dan/contracts/test_files.py::test_blocking_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
-- is_file is true only for a regular file after following links; a fifo, a socket and a link to a fifo are false; link_mode answers the entry's type — lib/dan/contracts/test_file_kind.py::test_regular_file_kind
-- FakeFiles.make_special(path, "fifo" | "socket") makes a special entry for tests — lib/dan/contracts/test_file_kind.py::test_regular_file_kind
+- is_file is true only for a regular file after following links; a fifo, a socket and a link to a fifo are false; link_mode answers the entry's type — lib/dan/contracts/test_files.py::test_regular_file_kind
+- FakeFiles.make_special(path, "fifo" | "socket") makes a special entry for tests — lib/dan/contracts/test_files.py::test_regular_file_kind
 
 ## team
 
@@ -96,7 +96,7 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[fake]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[fake]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[fake]
-- Clean, restore, remove_files and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree — lib/dan/contracts/test_git_literal_paths.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git_literal_paths.py::test_remove_files_tree_literal_paths
+- Clean, restore, remove_files and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree — lib/dan/contracts/test_git.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git.py::test_remove_files_tree_literal_paths
 
 ## wuji
 
