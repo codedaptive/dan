@@ -211,7 +211,19 @@ WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
-zone_remove_build = cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done
+zone_remove_build = cd "$(ZONE_ROOT)" || exit 1; \
+	for d in $(CLEAN_DIRS); do \
+	  [ -d "$$d" ] || continue; \
+	  tracked=$$(git -C "$(ZONE_ROOT)" ls-files -- "$$d") || { \
+	    echo "$@: refused, nothing removed: git cannot list the tracked files of $$d in $(ZONE_ROOT)" >&2; exit 1; }; \
+	  if [ -n "$$tracked" ]; then \
+	    echo "kept $$d: $$(($$(printf '%s\n' "$$tracked" | wc -l))) tracked files"; \
+	  else set -- "$$@" "$$d"; fi; \
+	done; \
+	for d in "$$@"; do \
+	  du -sh "$$d" | sed 's/^/removing /'; \
+	  rm -rf "$$d" || exit 1; \
+	done
 zone-clean:
 	@$(zone_remove_build); echo "zone-clean: done"
 
