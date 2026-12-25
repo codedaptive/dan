@@ -1,5 +1,6 @@
 # codechi:test zit
 """Zone checks and fallback runs take a build slot."""
+import os
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
@@ -148,7 +149,7 @@ def test_type_check_slotted(check_repo, live_zone_pid, operation, mode, code, ex
     pytest.param(False, "fault", 7, 7, None, id="no-ticket-slot-7"),
     pytest.param(False, "missing", 0, 2, None, id="no-ticket-no-slot"),
 ])
-def test_fallback_slotted(runner, live_zone_pid, capsys, ticketed, mode, code, expected, state):
+def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, expected, state):
     p = runner.p
     p.proc.files = p.files
     q = p.queue
@@ -198,28 +199,35 @@ def test_fallback_slotted(runner, live_zone_pid, capsys, ticketed, mode, code, e
     p.proc.programs[sys.executable] = python
     p.proc.programs["probe"] = probe
     forwarded, pending = [], []
+    snapshot = None
     if mode == "output":
         original_pump = p.proc.pump
 
         def pump(pid, timeout):
+            nonlocal snapshot
             if not forwarded:
                 _, chunks = original_pump(pid, timeout)
                 pending.extend(chunks)
+            else:
+                snapshot = capfd.readouterr()
             chunk = pending.pop(0)
             forwarded.append(chunk)
+            os.write(*chunk)
             return bool(pending), [chunk]
 
         p.proc.pump = pump
     rc = run_here(q, ticket, "queue unavailable", ["--", "probe"], ports=p)
-    captured = capsys.readouterr()
+    captured = capfd.readouterr()
     output = captured.out + captured.err
     assert rc == expected
     if mode == "output":
         assert len(forwarded) == 2
         assert forwarded[0][0] == 1 and b"child stdout line\n" in forwarded[0][1]
         assert forwarded[1][0] == 2 and b"child stderr line\n" in forwarded[1][1]
-        assert "child stdout line" not in output
-        assert "child stderr line" not in output
+        assert snapshot.out.count("child stdout line\n") == 1
+        assert "child stderr line" not in snapshot.err
+        assert "child stdout line" not in captured.out
+        assert captured.err.count("child stderr line\n") == 1
     if not ticket and mode == "fault":
         assert "zone-tool: the fallback run got no build slot (codeteam-slot exited 7): ccdan slot: no build slot; it did not run" in captured.err
     if ticket:
