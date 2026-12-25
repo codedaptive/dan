@@ -9,7 +9,8 @@ def start_is_newer(saved: dict, rec: dict) -> bool:
 START_FIELDS = ("sid", "earlier_sids", "starting_at", "awaiting_turn", "alerted", "wake_requested",
                 "first_turn_seen", "last_mid", "last_mids", "startup_mids",
                 "agents_checked", "agents_resumed", "agents_resume", "agents_missing", "agents_resumes",
-                "address", "started_at", "previous_address", "reason", "parent", "ended_at", "exit_code")
+                "address", "started_at", "previous_address", "reason", "parent", "ended_at", "exit_code",
+                "deliveries", "delivered_count", "redelivered_count")
 
 
 def merge_starts(st: dict, disk: dict) -> list[str]:

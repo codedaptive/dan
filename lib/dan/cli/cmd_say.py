@@ -10,8 +10,9 @@ from .forward import forward
 from .link_target import link_target
 from .other_team import other_team
 from .say_hint import say_hint
+from .say_report import say_report
 
-TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
+TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY", "REPORT")
 
 
 def cmd_say(ports, team, rt, a):
@@ -24,6 +25,8 @@ def cmd_say(ports, team, rt, a):
     why = sender_refusal(ports.files, ports.open_team, team, a, kind, text, ports.env)
     if why:
         raise SystemExit(why)
+    if kind == "REPORT":
+        return say_report(ports, team, a, text)
     ext = a.channel in t.assistants and not t.managed(a.channel)
     if a.channel.startswith("link:") or ext:
         _say_link(ports, team, rt, a, kind, text, ext, no_wake)

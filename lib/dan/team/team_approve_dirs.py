@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.model.is_director import is_director
+
 if TYPE_CHECKING:
     from dan.ports.files import Files
 
@@ -16,7 +18,8 @@ _FLAGS = ("hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved",
 
 def approve_dirs(self, warn=None) -> int:
     """Every session folder trusted, and its .claude links (outside the folder) approved as
-    imports, so no session starts on a dialog (codeteam v1 trusts only). Returns the number of
+    imports, so no session starts on a dialog (codeteam v1 trusts only). A Director's folder is
+    only trusted: runtime decides its include flags. Returns the number of
     session folders; with no sessions nothing is written and 0 is returned. The write needs the
     installer record's yes for Claude Code ([harness] claude_code) and a manifest that does not
     set trust = false. Otherwise nothing is written, 0 is returned and one line saying why
@@ -24,7 +27,8 @@ def approve_dirs(self, warn=None) -> int:
     read or written, or it, its "projects" or a session folder's entry is not a JSON object,
     nothing more is written (an earlier retry pass may already have written), 0 is returned and
     one line naming the file and the reason goes to warn. warn is stderr when None."""
-    dirs = sorted({str(s.cwd) for s in self.sessions()})
+    sessions = self.sessions()
+    dirs = sorted({str(s.cwd) for s in sessions})
     if not dirs:
         return 0
     say = warn or self.ports.log
@@ -38,10 +42,14 @@ def approve_dirs(self, warn=None) -> int:
         if not manifest.get("trust", True):
             say("trust: trust = false in the manifest, no trust entries written")
             return 0
-        return _approve(self.ports.files, cfg_path, dirs)
+        return _approve(self.ports.files, cfg_path, dirs, _directors(self, sessions))
     except (OSError, ValueError) as e:
         say(f"trust: {cfg_path}: {e}")
         return 0
+
+
+def _directors(self, sessions) -> set[str]:
+    return {str(s.cwd) for s in sessions if is_director(self.data.assistants.get(s.key, {}))}
 
 
 def _refusal(record: dict | Exception) -> str | None:
@@ -65,16 +73,18 @@ def _unreadable(error):
     return f"installer record not read, no trust entries written: {type(error).__name__}: {error}"
 
 
-def _approve(files: Files, cfg_path: Path, dirs: list[str]) -> int:
-    # Re-read and retry: a running session may rewrite the file between our read and replace.
+def _approve(files: Files, cfg_path: Path, dirs: list[str], directors: set[str]) -> int:
+    def flags(d):
+        return _FLAGS[:1] if d in directors else _FLAGS
+
     for _ in range(5):
         cfg = _read_config(files, cfg_path)
         projects = _object(cfg.setdefault("projects", {}))
-        missing = [d for d in dirs if not all(_object(projects.get(d, {})).get(f) for f in _FLAGS)]
+        missing = [d for d in dirs if not all(_object(projects.get(d, {})).get(f) for f in flags(d))]
         if not missing:
             return len(dirs)
         for d in missing:
-            projects.setdefault(d, {}).update(dict.fromkeys(_FLAGS, True))
+            projects.setdefault(d, {}).update(dict.fromkeys(flags(d), True))
         files.write_atomic(cfg_path, json.dumps(cfg, indent=2))
     return len(dirs)
 
