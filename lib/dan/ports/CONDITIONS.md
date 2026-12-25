@@ -118,7 +118,7 @@
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone
 - files(repo, *, untracked=False, paths=(), literal=False): with literal=True each path is taken as written, so no glob and no ':' magic, under any GIT_*_PATHSPECS setting; without it, paths are git pathspecs and a leading ':' is git's short magic. FakeGit reads :x, :/x and ::x as x, and :!x and :^x as excludes, as git does — lib/dan/contracts/test_git.py::test_literal_files
 - GitHistory.patch(repo, base, head=None, *, paths=(), context=3, binary=False, literal=False): with literal=True each path is read as written and the patch holds that path and the files under it, nothing else; the default reads paths as git pathspecs — lib/dan/contracts/test_git_literal_paths.py::test_patch_literal_paths
-- Clean and restore take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path names that file or everything under that folder, and '.' is the whole tree — lib/dan/contracts/test_git_literal_paths.py::test_clean_restore_literal_paths
+- Clean, restore, remove_files and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree — lib/dan/contracts/test_git_literal_paths.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git_literal_paths.py::test_remove_files_tree_literal_paths
 
 ## wuji
 
