@@ -21,7 +21,7 @@ BODIES = {
     (TI, False, "unit", [("script", TI)], []),
     (TI, True, "unit", [], [(TI, "integration")]),
     (TI, True, "integration", [("script", TI)], []),
-    ("tests/name_of.py", True, "unit", [], []),
+    ("tests/name_of.py", True, "unit", [], [("tests/name_of.py", "helper")]),
     ("tests/unit/test_b.py", True, "unit", [("py", "tests/unit/test_b.py")], []),
     ("tests/unit/conftest.py", True, "unit", [], []),
     ("tests/unit", False, "unit", [("py", "tests/unit"), ("script", TU), ("sh", "tests/unit/c.sh")], []),
