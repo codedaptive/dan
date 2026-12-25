@@ -259,7 +259,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/x.py`: `tools/stray` has no lane; its code would fall to the orc zone (R-41)\n"
+        "stderr": "Zone guard: Edit of `/home/devlop/fixture/home/devlop/team-x/design/repo/tools/stray/x.py`: `tools/stray` has no lane; its code would fall to the orc zone (R-41); ask creator to give it a lane in the manifest\n"
       },
       {
         "mode": "pretool",

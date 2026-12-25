@@ -12,7 +12,7 @@ from dan.hooks.zone_guard.wuji_kind import wuji_kind
 
 _PREFIXES = ("SPEC", "INTERFACE")
 _WRITERS = ("the designer writes SPEC and INTERFACE files; the docs seat writes SPEC files only; "
-            "send the change to the designer")
+            "put the wording in your hand-back; the docs seat writes it after the code lands")
 
 
 def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
