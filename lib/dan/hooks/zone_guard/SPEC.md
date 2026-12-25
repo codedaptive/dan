@@ -290,3 +290,17 @@ VAR= prefix (ZONE_TEST) handed to them; other lines keep package checks and no p
 is handed.
 Hooks cost no tokens; only the text they add to a context does.
 ```
+
+## The Director seat
+
+A session whose `CODETEAM_SESSION` names an `[[assistants]]` entry with `agent = "director"` is read-only (herdr-core §14). The guard allows Read, Glob, Grep, ToolSearch, the task list (TaskCreate, TaskUpdate, TaskList, TaskGet) and Ting. It also allows the specified MOOT reads, memory filing, journal and fact tools, subject to the memory check except as stated below.
+
+Bash is allowed only for:
+
+- `codeteam2 status`;
+- `codeteam-question`;
+- `codeteam2 say` on the Director's own team's manifest and under its own name, to the orchestrator, designer, a user, creator or codeteam, never to `all`, on a `link:` channel or on an external assistant's channel;
+- `codeteam2 say <manifest> reports <Director> REPORT <name>.md <text>`, where `<name>.md` is a bare file name.
+
+`--no-wake` is dropped before the words are read. A line with a redirect, a `VAR=` prefix, `$`, a backtick, a heredoc or a process substitution is refused. Edit, Write, MultiEdit, NotebookEdit, Agent, Task and other tools outside the allowlist are refused with `a Director seat is read-only`. Only the Director's `moot_file_memory` skips the memory-policy check; journal, fact and read calls pass it like any seat's.
+
