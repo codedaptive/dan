@@ -9,7 +9,6 @@ from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.model.seat_run import SeatRun
 from dan.runtime.type_all import TypeAll
-from dan.seat.terminals_transport import TerminalsTransport
 
 
 @pytest.mark.parametrize("case", [
@@ -46,7 +45,7 @@ def test_type_pass(runtime_session, capsys, case):
                             "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
     seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
     team = SimpleNamespace(product="demo", sessions=lambda: [seat], load_state=lambda: {"cli": rec})
-    rt = SimpleNamespace(terminals=terminals, transport=TerminalsTransport(terminals, FakeSeatRecord([run])),
+    rt = SimpleNamespace(terminals=terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
                          between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"),
                          screen=lambda s: dialog if case == "herdr_exit_dialog" else "plain screen")
@@ -54,6 +53,7 @@ def test_type_pass(runtime_session, capsys, case):
         {"name": "demo-cli", "agent_status": "idle"}]
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
+    tool.seat_record = lambda team: FakeSeatRecord([run])
     tool.identity_refused = Mock(return_value="unknown owner: 42" if case in
                                  ("identity_refused", "recorded_identity_ignored", "dry_run") else None)
     calls = Mock()
@@ -140,12 +140,13 @@ def test_run(runtime_session, capsys, case):
              for seat, term in zip(seats, (first, second))}
     team = SimpleNamespace(product="demo", sessions=lambda: seats, load_state=lambda: state)
     runs = [SeatRun(term.address, seat.agent, 1.0, None, "start") for seat, term in zip(seats, (first, second))]
-    rt = SimpleNamespace(terminals=terminals, transport=TerminalsTransport(terminals, FakeSeatRecord(runs)),
+    rt = SimpleNamespace(terminals=terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
                          between_turns=lambda key, rec, now: False, screen=lambda s: "plain screen")
     rt.herdr.agents.return_value = []
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
+    tool.seat_record = lambda team: FakeSeatRecord(runs)
     tool.identity_refused = Mock(return_value=None)
     start = runtime_session.ports.clock.monotonic()
 

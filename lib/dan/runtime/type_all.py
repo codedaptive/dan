@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from dan.model.errors import HerdrError, Refused, TerminalError
 from dan.model.scheduler import READY
 from dan.screen import reader as screen_mod
+from dan.seat.terminals_transport import TerminalsTransport
 
 from .resources import Resources
 from .team_seats import team_seats
@@ -66,10 +67,12 @@ class TypeAll(Resources):
     def _present(self, rt, t, state, command):
         """Yields a _Seat for each seat that is there: recorded ones through the terminals port, then those with no run
         record through herdr, whose address is None."""
-        live, herdr = team_seats(rt.terminals, t, state)
+        record = self.seat_record(t)
+        live, herdr = team_seats(rt.terminals, record, t, state)
+        transport = TerminalsTransport(rt.terminals, record)
         for s, address, status, _turn in live:
             yield _Seat(s, address, status, partial(self._read, rt, address),
-                        partial(rt.transport.deliver, s.agent, command))
+                        partial(transport.deliver, s.agent, command))
         if not herdr:
             return
         try:

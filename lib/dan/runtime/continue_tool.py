@@ -115,13 +115,14 @@ def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
                 continue
             t = ports.open_team(str(manifest))
             st = t.load_state()
+            record = ports.open_seat_record(t)
             try:
-                live, herdr = team_seats(terminals, t, st)
+                live, herdr = team_seats(terminals, record, t, st)
             except (TerminalError, OSError) as e:
                 log(ports, f"hc: {product}: {e}")
-                live, herdr = team_seats(None, t, st)
+                live, herdr = team_seats(None, record, t, st)
             recorded[product] = {s.agent for s in t.sessions()} - {s.agent for s in herdr}
-            transport = TerminalsTransport(terminals, ports.open_seat_record(t))
+            transport = TerminalsTransport(terminals, record)
         except (SystemExit, Exception):
             continue
         idle += [IdleSeat(s.agent, turn, partial(terminals.read, address, lines=40), partial(transport.deliver, s.agent))
