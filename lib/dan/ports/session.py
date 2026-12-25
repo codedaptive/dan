@@ -8,6 +8,8 @@ from typing import Protocol, TextIO
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
 from .proc import Proc
+from .seat_record import SeatRecord
+from .terminals import Terminals
 
 
 class CommandResult(Protocol):
@@ -85,6 +87,8 @@ class ContinuePorts:
     open_team: Callable
     open_panes: Callable
     identity_refused: Callable
+    open_terminals: Callable[[Mapping[str, str]], Terminals | None]
+    open_seat_record: Callable[[str], SeatRecord]
 
 
 @dataclass
