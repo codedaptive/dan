@@ -1105,6 +1105,14 @@ sent to it, so a later count needs no migration.
   where it reads with `list` (§13.1), it also sets it for a recorded run whose address is no longer live, so a loss
   while the loop was down still ends the run. The record's live address is none for a run with `ended_at`.
 - **Each delivery:** the message, the address, and the attempt, which counts up with each redelivery of that message.
+  - **Kept for the live run only** (loop's m4-delivery-record, Orc #9655). The record keeps the delivery entries of
+    the seat's live run. When a run ends (`ended_at`), its entries leave the record, and its run row keeps two counts
+    in their place: the messages delivered to it and the redeliveries among them. So the record stays bounded, and
+    the count the Director's item D asks for is on each run's row with no migration. A message redelivered to a new
+    run starts its attempt count again, since the new run is a fresh program.
+  - **One lost entry is accepted.** A start by another process in the same tick can overwrite one delivery entry, the
+    same window `last_mids` already accepts. It costs at most one count on one run's row, and the message itself is
+    still delivered or held as §13.4 says.
 - **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels.
 - **One run at a time.** A seat has at most one live run. A start for a seat whose recorded address is live is
   refused.

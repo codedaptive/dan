@@ -120,3 +120,18 @@
 - **The agents check's moment** (loop's ff-plan-one-timed-row, Orc #9508). SPEC-agent-check §1.1 said "once the
   session is ready", herdr's word. Under hc it reads "at its input": state `idle`, `done` or `error`, the states
   §13.4 delivers at, as loop's check now does.
+
+## Amendment 6 (2026-12-25): a seat's deliveries, bounded by run
+
+- **Who decided:** the designer, answering loop's m4-delivery-record as Orc #9655 brought it.
+- **What changed in the spec:** herdr-core §13.7's "Each delivery" gains two sub-bullets. The record keeps only the
+  live run's delivery entries. When a run ends, its entries leave the record and its run row keeps the messages
+  delivered and the redeliveries as counts. A start by another process in the same tick may lose one entry, and that
+  is accepted.
+- **Why:** with no bound, a seat's record grew one entry per message for as long as the seat lived, and the loop reads
+  it every tick. Loop proposed keeping entries since the seat's last turn start, the horizon `last_mids` uses. That
+  would also drop the history the Director's telemetry item D keeps the record for ("a later count needs no
+  migration"). Bounding by run keeps the live record small and leaves a count on every run's row. The race costs one
+  count at most, never a message.
+- **Option not taken:** since the last turn start. It keeps the record smaller, but a later count over runs would have
+  nothing to read.
