@@ -1,4 +1,4 @@
-"""A git remote without credentials: a plain ssh or scp user stays, a URL query goes, a local path is unchanged."""
+"""A git remote without credentials: only a plain ssh or scp user stays, and a URL loses its query and fragment."""
 import re
 
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*")
