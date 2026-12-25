@@ -7,15 +7,18 @@ from unittest.mock import Mock
 from dan.fakes.mailstore import FakeMailStore
 
 from dan.fakes.panes import FakePanes
+from dan.fakes.terminals import FakeTerminals
 from dan.ports.deck import DeckPorts
 from dan.testing import scheduler as loop
 
 
 def fake_deck(**overrides):
     panes = FakePanes(loop.clock)
+    terminals = FakeTerminals()
     values = dict(files=loop.files, clock=loop.clock, proc=loop.machine.proc, environ={}, home=loop.files.home,
                   open_panes=lambda name: panes, read_mail=Mock(), manifest=Mock(), open_team=Mock(),
-                  disk_free_gib=lambda path: 100.0)
+                  disk_free_gib=lambda path: 100.0,
+                  open_terminals=lambda environ: terminals if environ.get("HC_SESSION") else None)
     return DeckPorts(**(values | overrides))
 
 

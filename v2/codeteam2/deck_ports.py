@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.adapters.mailstore import SqliteMailStore
+from dan.adapters.terminals import SocketTerminals
 from dan.ports.deck import DeckPorts
 
 from dan.ports.git import RepositoryNames
@@ -30,4 +31,5 @@ def deck_ports():
     reader = deck_session(machine.git)
     team = partial(open_team, session=reader)
     return DeckPorts(machine.files, machine.clock, machine.proc, os.environ, Path.home(), open_panes, read_mail,
-                     reader.Team, team, partial(disk_free_gib, proc=machine.proc))
+                     reader.Team, team, partial(disk_free_gib, proc=machine.proc),
+                     SocketTerminals.from_environ)
