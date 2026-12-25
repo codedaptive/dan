@@ -45,6 +45,7 @@ class _Folder:
     extra: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)
     marked: bool = False
+    broken: bool = False
 
 
 _DEFAULT_VERSION = ".".join(map(str, MIN_VERSION))
@@ -514,8 +515,13 @@ class FakeWuji:
                 if f.request and files.is_dir(path) and not files.exists(Path(path) / ".git"):
                     raise WujiRefused({"verb": "after-publish", "ok": False, "exit": 5, "outcome": "failed",
                                            "lines": [f"git could not find the git dir of {path}"]})
-        moved, current, paused, conflicted, lines = [], [], [], [], []
-        for zone in ([published] if published else []) + list(movers):
+        zones = ([published] if published else []) + list(movers)
+        held = [zone for zone in zones if "join-" + zone in self.held]
+        lines = [f"zone {zone} not moved: join-{zone} is held" for zone in held]
+        moved, current, paused, conflicted, refused, failed = [], [], [], [], [], []
+        for zone in zones:
+            if zone in held:
+                continue
             if self.bases[zone] == self.origin:
                 current.append(zone)
                 continue
@@ -549,9 +555,25 @@ class FakeWuji:
             self.zones[zone] = tip
             self._ref(f"refs/heads/zone/{zone}", tip)
             self.bases[zone] = self.origin
-            for f in self.folders.values():
-                if f.zone == zone and not f.request and not f.partners:
-                    f.base = f.tip = self.zones[zone]
+            for folder, f in self.folders.items():
+                if f.zone != zone or f.request or f.partners:
+                    continue
+                old, new = self.trees[f.tip], self.trees[tip]
+                blocking = sorted(path for path in f.edits if old.get(path) != new.get(path))
+                if f.broken:
+                    failed.append(str(folder))
+                    lines.append(f"the zone folder {folder} was not brought to {tip}: git could not read its index")
+                elif blocking:
+                    refused.append(str(folder))
+                    lines.append(f"the zone folder {folder} was not brought to {tip}: "
+                                 f"unsaved changes are in the way: {', '.join(blocking)}")
+                else:
+                    f.base = f.tip = tip
             moved.append(zone)
-        return _ok("after-publish", "after-published", moved=moved, current=current,
-                   held=[], paused=paused, conflicted=conflicted) | {"lines": lines}
+        answer = _ok("after-publish", "after-published", moved=moved, current=current, held=held, paused=paused,
+                     conflicted=conflicted, folders_refused=refused, folders_failed=failed) | {"lines": lines}
+        for stopped, reason, code in ((failed, Refusal.FOLDER_FAILED, 5), (refused, Refusal.FOLDER_NOT_MOVED, 3),
+                                      (held, Refusal.ZONE_HELD, 3)):
+            if stopped:
+                raise WujiRefused(answer | {"ok": False, "exit": code, "outcome": reason.value})
+        return answer
