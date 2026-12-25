@@ -1,13 +1,13 @@
 from dan.hooks.words.brace_words import brace_words
 from dan.hooks.words.glob_matches import glob_matches
-from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.unknown_folder import unknown_folder
+from dan.hooks.zone_guard.unread_tilde import unread_tilde
 
 
 def cd_folder(ctx, word, base, stay, globs=True):
-    if quoted_tilde(ctx, word):
+    if unread_tilde(ctx, word):
         return unknown_folder(ctx, word)
     if not shell_rewrites(word):
         return resolve(ctx, word, base)
