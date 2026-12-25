@@ -4,7 +4,7 @@ from dan.paths.env_name import env_name
 from dan.zone.configured_manifest import configured_manifest
 
 
-def nameless_lane(*, ports) -> bool:
+def lane_nameless(*, ports) -> bool:
     lanes = (configured_manifest(ports.env, ports=ports) or {}).get("lanes")
     if not isinstance(lanes, list):
         return False
