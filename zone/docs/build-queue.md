@@ -103,7 +103,10 @@ and 2.x keep this contract the same on the host queue they share.
   from the submitter to its detached child, so the fallback writes `pid_stamp` in the same write as each pid, taken
   after that process started: at the claim for the submitter, and after the spawn for the child (shared #48456;
   ADR 0206 amendment 5). A ticket whose job has no stamp is never verified on its pid alone (Orc-Dan #48415; ADR
-  0206 amendment 4).
+  0206 amendment 4). When a running job has a null pid and a runner is alive, the slot client waits for the pid for at
+  most `CODETEAM_BUILDQ_START_WAIT` seconds (default 10), measured from the start of that wait. If the bound expires,
+  the ticket fails verification and the call takes a new ticket; the client leaves the running job for the runner to
+  settle.
   - **One predicate for alive** (shared #48691; ADR 0206 amendment 6). Every check where a job being alive lets a
     caller take or keep a ticket, count a twin or the same build as running, or skip a run asks
     `dan.model.job_alive(job, pid_alive)`. It is true only for an int pid with a start time from `pid_started`, and
@@ -284,7 +287,10 @@ prints the bytes freed per folder and in total.
   chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window.
   One process table is shared by the run jobs at each decision, excluding the runner and its subtree from CPU.
   A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
-- **The environment.** A run job carries the submitter's whole environment (`env`) while it is queued or running; its
+- **The environment.** In `queue.toml`'s `[job_env]`, `drop_affixes` and `drop_parts` are read independently. A key
+  whose value is not a list contributes no additional patterns and produces a stderr diagnostic; the other key still
+  applies. A list's invalid entries are dropped individually with a diagnostic, while its valid entries still apply.
+  A run job carries the submitter's environment (`env`) while it is queued or running; its
   env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
   starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
