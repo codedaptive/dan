@@ -83,7 +83,7 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
     assert [store.get(mid)["state"] for mid in mids] == [expected] * len(mids)
     if case == "no-turn-interleaved":
         assert sorted(st[seat.key].get("deliveries", []), key=lambda entry: entry["mid"]) == [
-            {"mid": mids[0], "address": address, "attempt": 2},
+            {"mid": mids[0], "address": address, "attempt": attempt},
             {"mid": mids[1], "address": address, "attempt": 1},
         ]
     else:
