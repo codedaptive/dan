@@ -95,6 +95,13 @@ from dan.model.patrol import BranchLeftovers, branch_lines
             id="default-remotes",
         ),
         pytest.param(
+            BranchLeftovers(["local-a"], ["remote-a"], ["unmirrored-a"]),
+            dict(heads_remote="none", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
+            ["BRANCHES: 1 here outside the rule, 1 not mirrored "
+             "(codeteam branch-audit lists them): local-a, unmirrored-a"],
+            id="heads-remote-none-here-only",
+        ),
+        pytest.param(
             BranchLeftovers([], ["remote-a", "refs/backup/other"], []),
             dict(heads_remote="https://user:pw@github.com/o/r.git", mirror_remote="https://tok@host/r",
                  lane_prefix="lane/", integration="integration"),
