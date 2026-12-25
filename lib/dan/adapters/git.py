@@ -60,9 +60,8 @@ class GitAdapter:
             self.env["CODETEAM_LAND_TOOL"] = "1"
         self.guarded = guarded
 
-    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None, env=None):
-        if env is None:
-            env = dict(self.env) if self.history else self.env
+    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None):
+        env = _without_pathspecs(self.env)
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
             env.update(GIT_CEILING_DIRECTORIES=str(Path(repo).absolute().parent), GIT_LITERAL_PATHSPECS="1")
@@ -290,8 +289,7 @@ class GitAdapter:
 
     def files(self, repo, *, untracked=False, paths=()):
         options = ["--others", "--exclude-standard"] if untracked else []
-        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths,
-                                 env=_without_pathspecs(self.env)).stdout)
+        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths).stdout)
 
     def status(self, repo, *, untracked="all"):
         data = self._run(repo, "status", "--porcelain", "-z", "--no-renames", f"--untracked-files={untracked}")
@@ -356,9 +354,7 @@ class GitAdapter:
         with self._index() as index:
             real = Path(self.git_path(repo, "index"))
             if self._files.exists(real):
-                # Preserve the timestamp Git uses to detect racily clean files.
                 self._files.copy_metadata_and_bytes(real, index)
-            # An unborn repository has no tracked path matching ".".
             args = ("-u",) if tracked_only else ("-A", "--", ".")
             self._run(repo, "add", *args, index=index)
             if keep_head:
