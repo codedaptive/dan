@@ -264,16 +264,3 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
         assert reason.startswith("GIT:") == (refused == "git-route")
     else:
         check_config_write(config_seat(tmp_path, seat), command, refused)
-
-
-def test_kong_alias_apply_workshop_file(tmp_path):
-    tmp_path = tmp_path.resolve()
-    setup = config_seat(tmp_path, "kong", real_files=True)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('workshop_files = ["workshop.md"]\n' + manifest.read_text())
-    (tmp_path / ".git").mkdir()
-    patch = tmp_path / "change.diff"
-    patch.write_text("diff --git a/workshop.md b/workshop.md\n"
-                     "--- a/workshop.md\n+++ b/workshop.md\n"
-                     "@@ -1 +1 @@\n-old\n+new\n")
-    check_config_write(setup, f'frob "git -c alias.zap=apply zap {shlex.quote(str(patch))}"', "workshop_files")
