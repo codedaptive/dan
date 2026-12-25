@@ -131,7 +131,7 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
         "skipped 1 test file(s) in pkg/tests/integration: the integration group's",
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
     ], None, id="owned-folder-kinds-unset"),
-    pytest.param("unit", ".", ".", ["."], [], [], {"test_root.py": "def test_x(): pass\n"}, id="root-test-only"),
+    pytest.param("unit", "test_root.py", ".", ["test_root.py"], [], [], {"test_root.py": "def test_x(): pass\n"}, id="root-test-only"),
 ])
 def test_folder_run_leaves_out_other_kinds(zone_ports, group, owns, target, targets, ignored, skipped, sources):
     from dan.model.process import Result
