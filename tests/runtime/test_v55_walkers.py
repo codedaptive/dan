@@ -84,6 +84,18 @@ def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, b
     assert result[:3] == ([], [], [])
 
 
+def test_branch_leftovers_v55_heads_remote_equal_is_not_differs(runtime_session, tmp_path, branch_git):
+    calls = branch_git("a develop-1.0\nb integration\n", "", "b\trefs/backup/integration\n", merge_base={
+        ("remote", "get-url", "github"): "url",
+        ("ls-remote", "--heads", "github"): "a\trefs/heads/develop-1.0\nb\trefs/heads/integration\n",
+    })
+    t = team({"land": {"v55": True}, "heads_remote": "github"}, tmp_path)
+    t.base, t.heads_remote = "develop-1.0", "github"
+    result = runtime_session.branch_leftovers(t, {"lanes": {}})
+    assert result[:3] == ([], [], [])
+    assert ["git", "-C", str(tmp_path), "ls-remote", "--heads", "github"] in calls
+
+
 @pytest.mark.parametrize("base,branch,heads", [
     ("main", "main", ""),
     ("main", "main", "b\trefs/heads/main\n"),
