@@ -6,13 +6,14 @@ from pathlib import Path
 from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
 from dan.hooks.zone_guard.worktree_root import worktree_root
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
 
 
 _PREFIXES = ("SPEC", "INTERFACE")
-_WRITERS = ("the designer writes SPEC and INTERFACE files; the docs seat writes SPEC files only; "
-            "put the wording in your hand-back; the docs seat writes it after the code lands")
+_WRITERS = ("the docs seat writes SPEC files from what landed; put nothing about it in your hand-back; "
+            "there are no hand-written INTERFACE files")
 
 
 def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
@@ -28,7 +29,7 @@ def docs_files_refusal(ctx, p: str, destructive: bool = False) -> str | None:
     path = Path(p)
     folder = destructive and ctx.isdir(path)
     prefixes = ("INTERFACE",) if docs_seat(ctx) else _PREFIXES
-    if not folder and not path.name.startswith(prefixes):
+    if not folder and not names_protected_doc(path.name, prefixes):
         return None
     root = worktree_root(ctx, p)
     if root is None or (wuji_kind(ctx, root) or ("",))[0] != "request" or designer_seat(ctx):
