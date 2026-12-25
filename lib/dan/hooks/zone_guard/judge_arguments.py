@@ -10,8 +10,11 @@ from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
+from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
+from dan.hooks.zone_guard.reparsed_config import reparsed_config
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.hooks.zone_guard.unknown_config import unknown_config
 from dan.model.errors import Denied
 
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
@@ -75,7 +78,16 @@ def _refeed(ctx, line, raw, cwd):
         ctx.state.REFEED -= 1
 
 
+def _refeed_line(ctx, raw, cwd):
+    line = judged_part(f"{FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
+    if line is not None:
+        _refeed(ctx, line, raw, cwd)
+
+
 def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
+    """Judges what each of `arguments` (a runner's word and the words after it) may run. A word that is a line of its
+    own is re-fed as one, then its part outside substitutions again under reparsed_config's mark: the shell that runs
+    the runner runs a substitution, with the real config."""
     for word, after in arguments:
         commands, inside = argument_commands(word)
         if len(commands) == 1 and len(" ".join(commands[0][0]).split()) == 1:
@@ -85,6 +97,8 @@ def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None
                     _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
         elif _line_runs(ctx, commands + inside, cwd, envs):
             raw = ESCAPE.sub("", word)
-            line = judged_part(f"{FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
-            if line is not None:
-                _refeed(ctx, line, raw, cwd)
+            _refeed_line(ctx, raw, cwd)
+            mark = unknown_config(raw)
+            if mark and not mark.keys() <= ctx.state.EXPORTED.keys():
+                with reparsed_config(ctx, raw):
+                    _refeed_line(ctx, outside_substitutions(raw), cwd)

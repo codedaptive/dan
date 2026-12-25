@@ -5,6 +5,7 @@ from dan.hooks.words.shell_lines import SHELL_LINES
 from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.program_slot_runners import PROGRAM_SLOT_RUNNERS
+from dan.hooks.zone_guard.runner_flag_letters import RUNNER_FLAG_LETTERS
 from dan.hooks.zone_guard.runner_input_markers import RUNNER_INPUT_MARKERS
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.takes_no_value import takes_no_value
@@ -19,14 +20,27 @@ def _runs(subcommand: str | None) -> bool:
     return subcommand is None or subcommand in ("exec", "run") or shell_rewrites(subcommand)
 
 
+def _option(cmd: str, word: str, subcommand: str | None) -> tuple[bool, bool]:
+    """Whether the option `word` holds podman's --latest, and whether the next word is its value. Podman exec's short
+    options are read letter by letter: `l` is --latest, and the first letter that takes a value ends the cluster, its
+    value the rest of the word or, with none left, the next word."""
+    if cmd != "podman" or subcommand != "exec" or word == "-" or word.startswith("--"):
+        latest = cmd == "podman" and word == "--latest"
+        return latest, not (latest or takes_no_value(cmd, word))
+    letters = word[1:]
+    end = next((k for k, c in enumerate(letters) if c not in RUNNER_FLAG_LETTERS[cmd] + "l"), len(letters))
+    return "l" in letters[:end], end == len(letters) - 1
+
+
 def _advance(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | None
              ) -> tuple[int, bool, str | None]:
     """After `word`: how many words still come before the program, whether the next word is an option's value, and
-    the subcommand once read. Podman exec or run's --latest, and exec's -l, stand in for the container word."""
+    the subcommand once read. Podman exec or run's --latest, and exec's -l alone or in a cluster (_option), stand in
+    for the container word."""
     if word.startswith("-"):
-        latest = cmd == "podman" and (word == "--latest" or (word == "-l" and subcommand == "exec"))
+        latest, valued = _option(cmd, word, subcommand)
         no_container = latest and leading == 1 and _runs(subcommand) and not is_value
-        return 0 if no_container else leading, not (latest or takes_no_value(cmd, word)), subcommand
+        return 0 if no_container else leading, valued, subcommand
     if is_value:
         return leading, False, subcommand
     if leading == TARGET_FIRST_RUNNERS[cmd]:
