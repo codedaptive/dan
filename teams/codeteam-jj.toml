@@ -627,6 +627,7 @@ owns = [
         "lib/dan/testing/hooks.py",
         "lib/dan/testing/request.py",
         "tests/program/test_hook_entries.py",
+        "tests/program/integration/test_hook_entries*",
         "tests/program/golden/*-guard.py.json",
         "tests/program/golden/worktree-*.py.json",
         "tests/program/golden/effort-mode.py.json",
