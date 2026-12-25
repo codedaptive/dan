@@ -13,7 +13,10 @@ def lane_nameless(*, ports) -> bool:
         if not isinstance(lane, dict):
             continue
         owns = ":".join(lane.get("owns", []))
-        if owns == session_owns and "jin_checks" in lane and "name" not in lane:
-            print(f"ccjin: lane with owns {owns} has jin_checks but no name", file=sys.stderr)
-            return True
+        if owns != session_owns:
+            continue
+        if "jin_checks" not in lane or "name" in lane:
+            return False
+        print(f"ccjin: lane with owns {owns} has jin_checks but no name", file=sys.stderr)
+        return True
     return False
