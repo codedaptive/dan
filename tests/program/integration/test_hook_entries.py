@@ -1,15 +1,16 @@
-# codechi:test zut
+# codechi:test zit
 """Exercise hook launchers directly so their interpreter choice is part of the contract."""
 from dan.paths.env_name import env_name
 import json
+from pathlib import Path
 import shutil
 import subprocess
 
 import pytest
 
 from dan.testing.program_tools import calls, tool_environment
-from entry_team import ROOT
 
+ROOT = Path(__file__).resolve().parents[3]
 pytestmark = pytest.mark.program
 HOOKS = ROOT / "share/claude-hooks"
 
