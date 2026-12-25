@@ -1017,6 +1017,13 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
   delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
   `sent_text` retire. Loop's question 2.
+  - **A slash command is delivered when `send` returns** (loop's m4-delivery-holds-2, Orc #9278). A command the loop
+    types for the program itself, text that begins with `/` (`/clear`, `/compact`, `/mcp reconnect`, `/exit`), is run
+    by the program and need not start a turn: §2 saw `/exit` answer `started: false` and take effect. So a `send` of a
+    slash command that answers with `started` true or false has delivered it, and it never goes through `redeliver`,
+    because typing `/clear` or `/compact` again repeats its effect. A `send` that fails (a `TerminalError`) is a
+    failure as for any message. Where the loop needs the command's effect, it reads it from what follows, as the
+    `finished` event after `/exit`. The no-turn path is for mail, which must start a turn.
 - **A seat in `error` takes mail.** `error` stays its own state (§13.1), so `status`, the watchers and the run record
   can name it, and no code maps it to `idle`. A turn that ended on an error leaves the program at its input box, so
   the delivery rule takes mail for a seat in `error` as it does for one in `idle` (Orc #8672).

@@ -81,3 +81,15 @@
   seat. A reply that is not JSON is a fault that a wait does not end. One kind would make every caller guess which.
 - **Option not taken:** keep the plain-text placeholder check until §13.6's observation. It holds mail and presses
   keys on a person's typing until then, which is the error the draft reader's retirement was meant to end.
+
+## Amendment 3 (2026-12-25): a slash command and started false
+
+- **Who decided:** the designer, answering loop's m4-delivery-holds-2 as Orc #9278 brought it.
+- **What changed in the spec:** herdr-core §13.4 "The Enter" gains "A slash command is delivered when `send` returns":
+  a `send` of text that begins with `/` has delivered it whether it answers `started` true or false, and it never goes
+  through `redeliver`. A `send` that fails is a failure as for any message.
+- **Why:** a slash command is run by the program and need not start a turn; §2 saw `/exit` answer `started: false` and
+  take effect. Sent through the no-turn path, a working `/clear` or `/compact` would be typed up to three times and
+  then held, repeating its effect each time. Mail must start a turn, so the no-turn path stays for mail.
+- **Options not taken:** a live hc check of each command's answer before 2.x goes live. Whatever it shows, the command
+  is delivered, so the check would change no code. Holding the command after three tries holds a command that worked.
