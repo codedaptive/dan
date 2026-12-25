@@ -149,7 +149,7 @@ parents (`docs/_public`, `docs/internal`) alike.
 
 The lane's own copies, as the guard knows them, are its standing worktree folder (`workcrews/<lane>/`),
 `wo/<lane>/<name>` request trees, `zwt/<lane>` (the v5.5 zone folder) and `.claude/worktrees/` trees under the team
-folder; another lane's `zwt/` or `wo/` folder, a look-alike (`zwt/<lane>X`) and a file directly in `zwt/` are outside.
+folder; another lane's `workcrews/<lane>/repo-<lane>`, `zwt/` or `wo/` folder, a look-alike (`zwt/<lane>X`) and a file directly in `zwt/` are outside. A write to another lane's worktree is refused naming that lane.
 A lane session's `ccwuji` command is judged by `check_ccwuji`.
 Every codeteam session's guard refuses ccwuji's `land`, `publish` and `publish-hotfix` (`check_ccwuji_landing.py`), with a line naming `codeteam-land`, unless the session is the integrator's own (`integrator_session.py`: the manifest assistant whose agent is `integration-builder`) or the command holds a help flag (`--help`, `-h`, `--version`); the integrator's subagents are refused (SPEC v5.5 §11).
 The agent verbs are `status`, `save`, `resolve` and `absorb`, in the lane's own folders only (`resolve` and `absorb` in a
@@ -187,7 +187,7 @@ The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CO
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
 the package-manager cases above and ccwuji's landing verbs are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
-worktree; `orchestrator_owns` is not read for it, and `git add` is not judged, except that a path under `workshop_files` is refused to it by `git add` (and `git rm` and `git mv`) as by a write. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, the ccjin receipt refusal and, on the four edit tools, the workshop-file refusal (the designer's session is not refused it) alone.
+worktree; `orchestrator_owns` is not read for it, and `git add` is not judged, except that a path under `workshop_files` is refused to it by `git add` (and `git rm` and `git mv`) as by a write. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, the ccjin receipt refusal and, on the four edit tools, the workshop-file refusal (the designer's session is not refused it). The read-only seats (`spec-guard`, `docs`, `docs-review`) also get git config pointer and include refusals. A git config write outside the clone is refused on every seat. A zoned or walled lane's git command with a config pointer or include on the line or in an expanded alias is refused, including a builtin; the refusal names the source.
 
 After each Bash call of a lane and of its subagents in the lane's Wuji request folder (a zone or attempt folder is not checked),
 the zone-guard context check

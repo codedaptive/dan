@@ -26,13 +26,13 @@ merge, git add, a branch switch by git switch or checkout <branch>) are listed i
 get the context, stop and start hooks (staff_session; start shows the orchestrator and designer the
 product's charter after a compaction); the designer and guard sessions get, in pretool, the
 package-manager and du/df checks and the landing-verb, test-runner, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
-refusals alone (mode_packages.py). A lane on a zone (not ".") gets
+refusals (mode_packages.py). Read-only seats also get the git refusals described below. A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
 git command that moves a zone ref: zone_ref_move.py, which also refuses a ref word the shell expands (`$`, a backtick, a leading `~`),
 a git subcommand word holding `$` or a backtick, and a non-builtin git subcommand whose alias it cannot read: run
-with a git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) holding `$`, a backtick
+with a git config variable (GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>, GIT_DIR, GIT_COMMON_DIR) holding `$`, a backtick
 or `~` in its own VAR= prefix, with a global option word holding `$` or a backtick (a `-c` value only for an alias., include.,
 includeIf. or remote. key, or a key holding `$` or a backtick), or with a -C, --git-dir,
 --work-tree or `-c core.worktree` value starting with `~`; each prints as its own text, not as "outside zone"),
@@ -119,6 +119,7 @@ event (argv[1]):
             sessions and an unwalled whole-repo lane without orchestrator_owns get
             these two checks and the landing-verb refusal alone, on Bash commands, and the ccjin receipt, workshop-file
             and request-folder SPEC/INTERFACE refusals above, on the edit tools (mode_packages.py).
+            The read-only seats also get the git refusals described below.
             For the orchestrator, besides that and the workshop-file and request-folder SPEC/INTERFACE refusals, only
             an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
@@ -182,3 +183,34 @@ before its quote that never closes are judged: judged_part.py), and pretool's st
 to judge in the hook's time (judge_substitutions.py).
 Hooks cost no tokens; only the text they add to a context does.
 ```
+
+### Git, patch input and seats
+
+The read-only seats are identified by the manifest agent `spec-guard`, `docs` or `docs-review`, without a lane worktree. A git config write outside the clone is refused on every seat. On a read-only seat a git command with a config pointer is refused, as is one with an include on the line or in an alias chain. A read-only seat without a worktree also refuses a shell alias it cannot read.
+
+A zoned or walled lane's git command with a config pointer (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `HOME` or `XDG_CONFIG_HOME` set for the command) or an `include.` or `includeIf.` config on the line or in an expanded alias is refused, including for a builtin. The refusal names the source. The guard reads aliases through git config, including its includes, when the command is not reading stdin; an alias reaching apply is judged as apply. Includes on the line or in an alias affect which `-c alias.*` values can be trusted.
+
+`git am` is judged as a patch reader like `git apply`, including in a command substitution; its session commands such as `--continue`, `--skip`, `--abort`, `--quit`, `--resolved`, `--retry`, `--show-current-patch`, `--allow-empty` and `--help` do not read a new patch. A patch the guard cannot read is refused on the sessions subject to diff inspection, except the designer. A patch naming a workshop file is refused, including a nested `git apply`. An apply refusal caused by reading the patch is printed on the git route as its own reason, not as an outside-zone refusal. Git apply is judged under each reading of its words; diff names beginning with `~` are literal paths beginning `./~`.
+
+### Shell words and runners
+
+For a write, a leading tilde the shell may leave literal (including a quoted or escaped tilde, one in `env -S`, a glob's start or an attached option value) is judged both as HOME and as `./~`; an unquoted leading tilde is judged as HOME. A quoted tilde pattern whose literal reading matches nothing is refused. A quoted tilde used as a folder by `cd`, `pushd`, `env -C` or `sudo -D` leaves the folder unknown; `~+`, `~-` and `~N` do too. A lane is refused an unknown folder. An attached `env -C` or `sudo -D` tilde value is read as `./~`.
+
+The guard judges the command line run by `parallel`, Docker and Podman `exec` and `run`, and kubectl `exec` and `run`, after their options, subcommand and target. A nested runner or shell is judged in turn. Words following an interpreter's script operand are data; after a non-runner program under Docker, Podman or kubectl, its arguments are data. A shell-rewritten word before the program can make later words possible program positions. Podman `--latest`, and `podman exec -l`, take the place of the container word. With stdin fed, arguments of an unknown runner are also considered as possible stdin shells. `xargs` normally gives its child `/dev/null` as stdin; `-o`, `--open-tty`, `-a`, `--arg-file` and unknown options can change that.
+
+The restricted shells rbash, rzsh, rksh, yash, posh, oksh, loksh, pdksh and lksh are judged as shells, including when reading stdin. Shell `-c` text, `su -c`, `sudo` or `doas -s`, `flock` and `script -c`, and `watch` without `-x` are read as shell text. Python `-c` and Node `-e` program text is not read as shell words, although substitutions are judged. The message text of `codeteam say`, `codeteam2 say` and `ccdan say` is data; substitutions and commands after shell separators are still judged. A relative worktree file may be sourced on a line with git unless the line also sets a guarded config pointer, config environment entry or include; a source found through PATH or read from stdin is refused.
+
+SSH `-F`, `-o Include` and the `-o` options `LocalCommand`, `ProxyCommand`, `KnownHostsCommand` and `Match exec` are refused, including through runners and without stdin. SSH's user config is scanned when stdin is fed.
+
+### Test and package routes
+
+An unknown launcher option for npx, mise, uv, poetry, pipenv or pdm is refused when the guard cannot tell what it runs. A lane's `cargo publish` is refused directly or through a cargo alias; `--dry-run` is allowed. Aliases are read from command `--config` entries, `CARGO_ALIAS_*`, then `.cargo/config` or `.cargo/config.toml` from the working folder upward and `$CARGO_HOME`, following at most 16 expansions; builtins are not aliases.
+
+Coder and test-writer subagents are refused `make test-one`, `test-one-no-features`, `test-repeat`, `zone-test-one`, `zone-test` and `zone-check`: the test-runner runs them. A test-runner may run `make zone-test`; other subagents may not. A lane may run `make clean` or `make zone-clean` in its own live or finished folder, but not in another lane's folder or with `CLEAN_DIRS` set.
+
+### Limits
+
+The guard does not read script file contents, including a file written earlier and then sourced. A source without git on its line is not judged; sourced paths are not resolved against a `cd` on the line. A builtin made to run a command by a `-c` configuration key is not refused. A lane's shell alias written to a config file and then run is not refused. Docker compose exec, kubectl debug and exec `-f`, and some nested or unknown runners are not fully read; `parallel` can over-refuse a shell word fed on stdin. `git hash-object --stdin` and `git update-index --stdin` are not judged, and `git am` mail bodies are read raw. On packages-only seats a substitution the guard cannot read can pass with the rest of the line; package-manager commands inside a case span can pass unjudged.
+
+If the hook cannot import `dan`, it logs `result=error_fail_open` to `$HOME/.claude/audit/hook-events.log` and exits successfully without output.
+
