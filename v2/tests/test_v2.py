@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zut
 """codeteam v2 unit tests of screen and patrol, which have no test file of their own."""
 import json
 import unittest

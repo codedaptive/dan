@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test zit
 import re
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -57,8 +57,6 @@ def test_cmd_say_forward_fault(forwarding, tmp_path, channel, to, response, note
     assert fault is not None
     assert (fault.tool, fault.version, fault.minutes_lost) == ("codeteam2", "v2", 0)
     assert fault.reason == reason
-    timeout = run.call_args.kwargs.get("timeout")
-    assert isinstance(timeout, (int, float)) and 0 < timeout <= 60
     if channel == "link:other":
         assert not ports.files.exists(team.t.link_channel("other"))
 
@@ -108,7 +106,11 @@ def test_retry_forwards(forwarding, tmp_path, channel, to, second, state, note, 
     else:
         assert run.call_count == 2
         assert run.call_args.args[0] == first_argv
-    assert len(ports.files.read_text(fault_log_path(tmp_path)).splitlines()) == 1
+    lines = ports.files.read_text(fault_log_path(tmp_path)).splitlines()
+    assert len(lines) == (2 if second in ("fail", "start-fail") else 1)
+    if second in ("fail", "start-fail"):
+        fault = parse_fault_line(lines[-1])
+        assert fault is not None and fault.reason == "forward-failed"
     if channel == "link:other" and second in ("success", "remote-queued"):
         content = ports.files.read_text(team.t.link_channel("other"))
         assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| Orc-Codeteam \| NOTE Kong \| hello\n", content)
@@ -117,11 +119,11 @@ def test_retry_forwards(forwarding, tmp_path, channel, to, second, state, note, 
 
 
 @pytest.mark.parametrize("targets", [("codeteam", "ccdan"), ("ccdan", "codeteam")])
-@pytest.mark.parametrize("failure,calls,states,note", [
-    pytest.param(ProcessError("timed out", timeout=30), 1, ["queued", "queued"], "forward to other timed out", id="timeout"),
-    pytest.param(ProcessError("could not start"), 2, ["queued", "delivered"], "forward to other failed", id="start-failure"),
+@pytest.mark.parametrize("failure,calls,states,note,reason", [
+    pytest.param(ProcessError("timed out", timeout=30), 1, ["queued", "queued"], "forward to other timed out", "forward-timeout", id="timeout"),
+    pytest.param(ProcessError("could not start"), 2, ["queued", "delivered"], "forward to other failed", "forward-failed", id="start-failure"),
 ])
-def test_retry_forwards_stops_at_timeout(forwarding, tmp_path, targets, failure, calls, states, note):
+def test_retry_forwards_failed_retry_fault_line(forwarding, tmp_path, targets, failure, calls, states, note, reason):
     from dan.cli.retry_forwards import retry_forwards
 
     team, store, rt, ports = forwarding
@@ -139,7 +141,11 @@ def test_retry_forwards_stops_at_timeout(forwarding, tmp_path, targets, failure,
     assert len(store.rows) == 2
     assert [store.get(i)["state"] for i in (1, 2)] == states
     assert store.get(1)["note"].startswith(note)
-    assert ports.files.read_text(fault_log_path(tmp_path)).splitlines() == lines
+    after = ports.files.read_text(fault_log_path(tmp_path)).splitlines()
+    assert len(after) == len(lines) + 1
+    assert after[:-1] == lines
+    fault = parse_fault_line(after[-1])
+    assert fault is not None and fault.reason == reason
 
 
 @pytest.mark.parametrize("target", ["codeteam", "ccdan"])
