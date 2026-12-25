@@ -38,18 +38,18 @@ class ScreenTests:
         from dan.screen.retry_line import retry_line
         assert retry_line(text) == expected
 
-    def test_agent_view(self):
+    @pytest.mark.parametrize("text, expected", [
+        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), None, id="typed line, faint"),
+        pytest.param(SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…"), None, id="typed line, normal"),
+        pytest.param(SCREEN_MAIN_VIEW, None, id="main ⏺"),
+        pytest.param(SCREEN_SUBAGENT_VIEW, "request-lead", id="main ◯ shows the ⏺ row"),
+        pytest.param(SCREEN_SUGGESTION, None, id="no list"),
+        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ◯ main", "  ◯ scout"), None, id="no main row"),
+        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ⏺ request-lead", "  ◯ request-lead"), None, id="no ⏺ row"),
+    ])
+    def test_agent_view(self, text, expected):
         from dan.screen import reader as screen
-        assert screen.agent_view(SCREEN_SUBAGENT_VIEW) == "request-lead"
-        assert screen.agent_view(SCREEN_MAIN_VIEW) is None
-        assert screen.agent_view(SCREEN_SUGGESTION) is None           # no agent list, a faint suggestion
-        assert screen.agent_view(SCREEN_TYPED) is None
-        # No agent list: Claude Code's faint `Message @<name>…` placeholder alone says whose view it is.
-        faint = SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…")
-        assert screen.agent_view(faint) == "kong"
-        # The same words at normal intensity are a person's draft, not a view.
-        typed = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…")
-        assert screen.agent_view(typed) is None
+        assert screen.agent_view(text) == expected
 
     def test_view_key(self):
         """The next key back to `main` through the agent list: down from the box, up from any other row, enter
