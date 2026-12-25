@@ -9,6 +9,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
 from dan.hooks.zone_guard.lane_copy import lane_copy
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.parse_make_args import MAKE_VAR_RE, parse_make_args
 from dan.hooks.zone_guard.protected import protected
 from dan.hooks.zone_guard.refuses_run import refuses_run
@@ -38,7 +39,7 @@ def _check_make_vars(ctx, args: list[str], line_vars: dict[str, str]) -> None:
             deny(f"make with {k}= (it would let a zone target run other code); run the target without `{k}=`")
     if "ZONE" in line_vars and _other_zone(ctx, line_vars["ZONE"]):
         deny(f"{RUN_ROUTE}make ZONE={line_vars['ZONE']}")
-    if any(m[1] == "DIR" and m[2] == "!" for m in map(MAKE_VAR_RE.match, args) if m):
+    if lane_session(ctx) and any(m[1] == "DIR" and m[2] == "!" for m in map(MAKE_VAR_RE.match, args) if m):
         deny("make with DIR!= (a `!=` value is a command whose output the guard cannot read); write the value out as "
              "DIR=<path>")
 
