@@ -63,8 +63,8 @@ contract used by landing: `VERB` is `--always`, `DEADLINE_FLAG` is `--deadline`,
   bound; otherwise it returns `None`. It reads `CODETEAM_SLOT_TICKET` before
   `CODETEAM_BUILDQ_TICKET`; `CODETEAM_SLOT_HELD` alone grants no turn.
   `dan.paths.pid_started.pid_started` uses a slot's submitted time, or a
-  non-fallback run's started time plus `RUN_STAMP_SLACK` (one second); a
-  fallback run or a missing or nonnumeric stamp gives `None`.
+  run's started time plus `RUN_STAMP_SLACK` (one second), including a
+  fallback run; a missing or nonnumeric stamp gives `None`.
   `dan.paths.runs_under.runs_under` follows the supplied process table and
   refuses an invalid ancestor before reading it. `dan.paths.ticket_env.TicketEnv`
   names these environment variables. Zone test child environments retain
