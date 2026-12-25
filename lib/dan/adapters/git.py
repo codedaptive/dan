@@ -248,10 +248,10 @@ class GitAdapter:
             changes.append(Change(next(fields), status, _entry(old, a), _entry(new, b), source))
         return changes
 
-    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False):
+    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False, literal=False):
         options = ["--binary", "--no-textconv"] if binary else []
         return self._run(repo, "diff", "--no-ext-diff", "--no-color", "--no-relative", f"-U{context}",
-                         *options, base, *([head] if head else []), "--", *paths).stdout
+                         *options, base, *([head] if head else []), "--", *paths, literal=literal).stdout
 
     def untracked_patch(self, repo, path):
         return self._run(repo, "diff", "--binary", "--no-index", "--", "/dev/null", path, ok=(0, 1)).stdout
