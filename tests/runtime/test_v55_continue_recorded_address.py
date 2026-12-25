@@ -100,7 +100,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     assert len(entry.get("times", [])) == times
     if case in ("unrecorded-herdr", "herdr-identity-refused", "no-terminal-socket"):
         ports.identity_refused.assert_called_once()
-    elif case != "herdr-draft":
+    else:
         ports.identity_refused.assert_not_called()
     if case == "herdr-identity-refused":
         assert entry.get("unknown_owner") == "unknown owner: 42"
