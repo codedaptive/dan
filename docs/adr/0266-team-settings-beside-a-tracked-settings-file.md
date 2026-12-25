@@ -59,3 +59,7 @@
     what a seat reads.
   - *Team setup is creator's* (product rules: "Team setup is creator's"). A settings file creator copies into the team
     home changes only when creator changes it, so creator owns that restart.
+- **The names as built** (runtime a6f3e1547, Orc-Dan #54520). The snapshot is
+  `dan.runtime.seat_settings_digests(session, t, team)`, returning `{seat: {settings path: sha256}}`. The compare is
+  `dan.runtime.seats_with_changed_settings(before, after)`. Landing holds no runtime session today, so the program
+  hands it one.
