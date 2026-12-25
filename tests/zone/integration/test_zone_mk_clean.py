@@ -6,32 +6,33 @@ import pytest
 from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query", [
-    pytest.param({}, "clean", "repo", "", (), False, id="no-makefile"),
+@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit", [
+    pytest.param({}, "clean", "repo", "", (), False, 0, id="no-makefile"),
+    pytest.param({}, "clean", "repo", "", (), False, 1, id="zone-clean-fails"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, id="repo-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, id="repo-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), False, id="repo-without-clean"),
+                 "clean", "repo", "", (), False, 0, id="repo-without-clean"),
     pytest.param({"Makefile": "distclean clean: \n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, id="repo-multi-target"),
+                 "clean", "repo", "repo-clean", (), False, 0, id="repo-multi-target"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, id="included-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, id="included-clean"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\ndistclean: clean\n\t@echo distclean\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "distclean", "repo", "repo-clean", (), False, id="included-clean-prerequisite"),
+                 "distclean", "repo", "repo-clean", (), False, 0, id="included-clean-prerequisite"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "my repo", "repo-clean", (), False, id="repo-root-with-space"),
+                 "clean", "my repo", "repo-clean", (), False, 0, id="repo-root-with-space"),
     pytest.param({"Makefile": "all:\n\t@echo all\nifeq ($(MAKECMDGOALS),clean)\n"
                   "clean:\n\t@echo repo-clean\nendif\n"},
-                 "clean", "repo", "repo-clean", (), False, id="goal-dependent-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, id="goal-dependent-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), True, id="failed-inner-query"),
+                 "clean", "repo", "", (), True, 0, id="failed-inner-query"),
     pytest.param({"Makefile": "test-one:\n\t@echo repo-test-one\n"},
-                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False,
+                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0,
                  id="test-one-root-with-space"),
 ])
-def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query):
+def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit):
     repo = tmp_path / repo_name
     repo.mkdir()
     for name, content in makefiles.items():
@@ -39,7 +40,7 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     zone_tool = bin_dir / "zone-tool"
-    zone_tool.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_ZONE_LOG"\n')
+    zone_tool.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_ZONE_LOG"\nexit {zone_exit}\n')
     zone_tool.chmod(0o755)
     ccting = bin_dir / "ccting"
     ccting.write_text('#!/bin/sh\nprintf "called\\n" >> "$TEST_CCTING_LOG"\n')
@@ -64,7 +65,7 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
         make_args = (*make_args, f"MAKE={inner_make}")
     result = subprocess.run(["/usr/bin/make", goal, f"ZONE_ROOT={repo}", f"ZONE_TOOL={zone_tool}",
                              *make_args], cwd=repo, env=env, capture_output=True, text=True)
-    assert (result.returncode != 0) == failed_query, result.stderr
+    assert (result.returncode != 0) == (failed_query or zone_exit != 0), result.stderr
     assert "overriding recipe" not in result.stderr
     assert "ignoring old recipe" not in result.stderr
     assert "overriding commands" not in result.stderr
