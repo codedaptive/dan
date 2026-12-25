@@ -113,6 +113,21 @@ def test_check_teams_ensure_loop_session(ports, extra_text, expected):
     assert loops[0].env["HERDR_SESSION"] == expected
 
 
+def test_check_teams_continues_after_non_table_land(ports, messages):
+    bad = ports.root / "teams/aaa.toml"
+    good = ports.root / "teams/demo.toml"
+    team_tree(ports, good)
+    ports.files.write_atomic(bad, f'worktree_root = "{ports.home / "scratch-team"}"\nland = "x"\n')
+    assert manifests(ports) == [bad, good]
+
+    teams.check_teams(ports)
+
+    assert [body for _, body in ports.panes.notifications] == DOWN
+    assert [title for title, _ in ports.panes.notifications] == ["ccdan watchdog: demo"] * 3
+    state = json.loads(ports.files.read_text(ports.root / "run/watchdog.json"))
+    assert set(state) == {"demo: landing queue", "demo: recheck runner", "demo: validation runner", "told"}
+
+
 def test_check_teams_uses_resolved_manifest_stem_for_runner_labels(ports, messages):
     target = ports.home / "devlop/team-jin/team/manifest/jin.toml"
     team_tree(ports, target)
