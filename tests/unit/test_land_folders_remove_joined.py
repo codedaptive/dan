@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import join
+from dan.landing.folders import join_save
 from dan.landing.folders import retirement as folders_retirement
 from dan.landing.folders import reviews as folders_reviews
 from dan.model.process import Result
@@ -103,6 +104,7 @@ class TestJoinRemoval:
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, join, 'git', 'now')
+    isolate(monkeypatch, join, 'git')
+    isolate(monkeypatch, join_save, 'now')
     isolate(monkeypatch, folders_retirement, 'now')
     isolate(monkeypatch, folders_reviews, 'hold_security_findings', 'now', 'security_findings')

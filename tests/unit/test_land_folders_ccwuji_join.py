@@ -13,6 +13,7 @@ from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.record import record_tool_check
 from dan.landing.folders import join as joining
+from dan.landing.folders import join_save
 from dan.model.errors import JjError
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
@@ -122,7 +123,8 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, joining, 'git', 'now')
+    isolate(monkeypatch, joining, 'git')
+    isolate(monkeypatch, join_save, 'now')
 
 
 @pytest.mark.parametrize("joined,boundary,own,past,expected", [
