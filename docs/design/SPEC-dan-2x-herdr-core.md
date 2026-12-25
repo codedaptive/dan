@@ -560,8 +560,8 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
     shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
   - **A caller of another team is refused** (Coord-shared #6021). A seat key alone does not name a team, since two
     teams can share one (`orc`).
-    - At launch, runtime sets `CODETEAM_TEAM` to the team name of the manifest the seat was started from, and a
-      subagent inherits it.
+    - For every session, agent and lane it launches, runtime sets `CODETEAM_TEAM` to the launching manifest's
+      `product`, or its file stem when `product` is absent. A subagent inherits it.
     - `verb_access` refuses when that differs from the team of the manifest the verb was handed, and when it is
       unset or empty. The refusal names both teams, or the missing variable.
     - Program code that acts for a seat passes its own manifest's team.
@@ -617,7 +617,10 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
       it, so an external seat is never started or stopped. `seats` is the orc plus every assistant in manifest
       order, external ones included. Handoff, the `decide` and `milestone-status` verbs (to find the caller's seat)
       and the hook's team read it. `dan.model.team.SeatData` carries
-      both, and runtime's `Team.seats()` gives the second (ADR 2026).
+      both, and runtime's `Team.seats()` gives the second (ADR 2026). Runtime's environment lookup uses the loop's
+      managed sessions: an external seat takes the v1 environment rather than a managed seat's environment. The
+      continue owner check also uses managed sessions; for an external seat it returns `unknown owner: ?` without
+      reading state or identity and sends nothing.
     - An external seat sends no `codeteam2 say` under its own session. The sender check knows only the managed
       sessions, so a `CODETEAM_SESSION` naming an external seat is refused, as today. Mail to an external seat
       is delivered as before.
