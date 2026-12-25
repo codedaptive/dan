@@ -80,7 +80,6 @@ def write_files(ports, *names):
 
 def reach_ports():
     ports = memory()
-    ports.zone_tool = lambda: None
     for folder in ("src", "caller", "other"):
         ports.files.ensure_folder("/tree/" + folder)
     return ports
@@ -250,7 +249,8 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     write_files(ports, "tools/packager/Package.swift", "tools/packager/Plugins/gen/Package.swift",
                 "tools/guardian/Cargo.toml", "scripts/helper/tests/test_x.py", "scripts/setup/pyproject.toml",
                 "scripts/setup/tests/test_a.py")
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder])
+    plan_legs = ports.zone_tool().plan_legs
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder], plan_legs=plan_legs)
     files = ["tools/packager/Plugins/gen/x.swift", "tools/packager/foo", "tools/guardian/src/lib.rs",
              "scripts/helper/tests/test_x.py", "scripts/setup/run.py", "scripts/plain.sh"]
     for folder in (".", "tools/*"):

@@ -46,6 +46,9 @@ def _bind_zone_tool(ports):
     pytest.param("tests/integration", [("check_x.py", "def test_a():\n    assert True\n")], "integration", "land", "/zt", [
         ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/check_x.py || rc=1; exit $rc'")
     ], id="nontest-named-pytest-file"),
+    pytest.param("tests/integration", [("check_x.py", "def test_a():\n    assert True\n"), "test_t.py"], "integration", "land", "/zt", [
+        ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/check_x.py tests/integration/test_t.py || rc=1; exit $rc'")
+    ], id="nontest-named-beside-test-files"),
     pytest.param("tests/integration", ["run.sh", ("a.py", "print(1)\n")], "integration", "land", "/zt", [
         ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 tests/integration/a.py || rc=1; exit $rc'")
     ], id="manual-runner-skipped"),

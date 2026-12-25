@@ -120,5 +120,6 @@ def test_folders(
     skip = team.c("skip_tests", []) if group == "unit" else []
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
-    roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
-    return _reached(ports, team, tree, roots, files) if files else roots
+    if files:
+        roots = _reached(ports, team, tree, roots, files)
+    return roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
