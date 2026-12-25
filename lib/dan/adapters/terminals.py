@@ -2,18 +2,16 @@ from __future__ import annotations
 
 import json
 import socket
-from collections.abc import Iterator
 from contextlib import contextmanager
-from time import monotonic
 
-from dan.adapters.hc.decode_event import decode_event
+from dan.adapters.hc.decode_reply import decode_reply
 from dan.adapters.hc.decode_terminal import decode_terminal
-from dan.model.errors import TerminalError
+from dan.adapters.socket_event_stream import SocketEventStream
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
-from dan.model.terminal_event import TerminalEvent
 from dan.model.terminal_sent import TerminalSent
 from dan.model.terminal_wait import TerminalWait
+from dan.ports.event_stream import EventStream
 from dan.ports.terminals import Terminals
 
 
@@ -22,12 +20,7 @@ def _rpc(stream, method, **params):
                "params": {k: v for k, v in params.items() if v is not None}}
     stream.write((json.dumps(request) + "\n").encode())
     stream.flush()
-    reply = json.loads(stream.readline())
-    if "error" in reply:
-        error = reply["error"]
-        data = error["data"]
-        raise TerminalError(data["kind"], error["message"], data.get("hint") or "")
-    return reply["result"]
+    return decode_reply(stream.readline())
 
 
 class SocketTerminals(Terminals):
@@ -97,34 +90,6 @@ class SocketTerminals(Terminals):
         self._call("rm", terminal, machine)
 
     def events(self, labels: dict[str, str] | None = None, machine: str | None = None,
-               idle: float | None = None) -> Iterator[TerminalEvent]:
+               idle: float | None = None) -> EventStream:
         self.version()
-        events = self._subscribe(labels, machine, idle)
-        next(events)
-        return events
-
-    def _subscribe(self, labels, machine, idle):
-        with self._connection() as (sock, stream):
-            _rpc(stream, "events.subscribe", labels=labels)
-            yield
-            last = monotonic()
-            while True:
-                if idle is not None:
-                    remaining = last + idle - monotonic()
-                    if remaining <= 0:
-                        return
-                    sock.settimeout(remaining)
-                try:
-                    line = stream.readline()
-                except TimeoutError:
-                    return
-                if not line:
-                    return
-                message = json.loads(line)
-                if message["method"] not in ("event", "missed"):
-                    continue
-                event = decode_event(message)
-                if machine and event.terminal and not event.terminal.startswith(f"{machine}/"):
-                    continue
-                yield event
-                last = monotonic()
+        return SocketEventStream(self._path, labels, machine, idle)

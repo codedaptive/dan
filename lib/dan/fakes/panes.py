@@ -20,7 +20,6 @@ class FakePanes:
         self._agents = {}
         self.processes = {}
         self.screens = {}
-        self.metadata = {}
         self.runs = []
         self.keys = []
         self.prompts = []
@@ -104,22 +103,10 @@ class FakePanes:
         self.runs.append((pane, command))
         self.screens[pane] = self.screens.get(pane, "") + command + "\n"
 
-    def pane_metadata(self, pane, source, display=None, tokens=None):
-        self._item(self._panes, pane, "pane")
-        values = self.metadata.setdefault((pane, source), {})
-        if display:
-            values["display"] = display
-        for key, value in (tokens or {}).items():
-            if value in (None, ""):
-                values.pop(key, None)
-            else:
-                values[key] = str(value)
-
     def pane_close(self, pane):
         row = self._item(self._panes, pane, "pane", True)
         for table in (self._panes, self._agents, self.processes, self.screens):
             table.pop(pane, None)
-        self.metadata = {k: v for k, v in self.metadata.items() if k[0] != pane}
         if not any(p["tab_id"] == row["tab_id"] for p in self._panes.values()):
             del self._tabs[row["tab_id"]]
 

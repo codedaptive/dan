@@ -1,10 +1,10 @@
 from __future__ import annotations
-from collections import deque
-from collections.abc import Callable, Iterator, Set
+from collections.abc import Callable, Set
 from dataclasses import replace
 from itertools import count
 from weakref import WeakValueDictionary
 
+from dan.fakes.terminals_stream import FakeEventStream
 from dan.model.errors import TerminalError
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
@@ -12,6 +12,7 @@ from dan.model.terminal_event import TerminalEvent
 from dan.model.terminal_sent import TerminalSent
 from dan.model.terminal_status import TerminalStatus
 from dan.model.terminal_wait import TerminalWait
+from dan.ports.event_stream import EventStream
 from dan.ports.terminals import Terminals
 
 
@@ -41,10 +42,8 @@ class FakeTerminals(Terminals):
                 queue.append(item)
 
     def events(self, labels: dict[str, str] | None = None, machine: str | None = None,
-               idle: float | None = None) -> Iterator[TerminalEvent]:
-        queue = deque()
-        self._streams[id(queue), self._scope(machine), frozenset((labels or {}).items())] = queue
-        return iter(lambda: queue.popleft() if queue else None, None)
+               idle: float | None = None) -> EventStream:
+        return FakeEventStream(self._streams, self._scope(machine), frozenset((labels or {}).items()))
 
     def list(self, labels: dict[str, str] | None = None, machine: str | None = None) -> list[Terminal]:
         prefix = self._scope(machine)
