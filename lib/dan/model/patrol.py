@@ -27,17 +27,18 @@ class BranchLeftovers:
 
 def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror_remote: str | None,
                  lane_prefix: str, integration: str) -> list[str]:
-    """One line each for the branches outside the rule on the heads remote, those on the backup mirror and the legacy
-    lane mirrors; a group with no entries gives no line. Each line names at most six entries. The integration branch
-    is left out, except that an unmirrored one stays in the not-mirrored count."""
     local, heads, unmirrored, backup, legacy = branch_groups(
         leftovers.local, leftovers.remote, leftovers.unmirrored, lane_prefix=lane_prefix, integration=integration)
+    if heads_remote == "none":
+        heads = []
+        where = f"{len(local)} here"
+    else:
+        where = f"{len(local)} here and {len(heads)} on {without_credentials(heads_remote or 'origin')}"
     rest = local + heads + unmirrored
     lines = []
     if rest:
-        lines.append(f"BRANCHES: {len(local)} here and {len(heads)} on {without_credentials(heads_remote or 'origin')} "
-                     f"outside the rule, {len(unmirrored)} not mirrored (codeteam branch-audit lists them): "
-                     + ", ".join(rest[:6]))
+        lines.append(f"BRANCHES: {where} outside the rule, {len(unmirrored)} not mirrored "
+                     "(codeteam branch-audit lists them): " + ", ".join(rest[:6]))
     if backup:
         lines.append(f"BRANCHES: {len(backup)} on {without_credentials(mirror_remote or 'the backup mirror')} "
                      "outside the rule (codeteam branch-audit lists them): " + ", ".join(backup[:6]))
