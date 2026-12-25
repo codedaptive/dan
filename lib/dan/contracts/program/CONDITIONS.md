@@ -85,6 +85,7 @@
 - Both cores interrupt a working scripted agent — lib/dan/contracts/test_terminals.py::test_interrupt
 - Both cores expose exit, kill, removal and unknown machine outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - The fake and a private hc with a kept terminal produce signaled loss — lib/dan/contracts/test_terminals.py::test_lost
+- The fake and a private hc restarted under its own `HC_SESSION` and scratch XDG folders give out no earlier address — lib/dan/contracts/test_terminals.py::test_address_not_reused
 
 ## mailstore
 

@@ -132,6 +132,7 @@
 - Interrupt leaves working and reports stopped — lib/dan/contracts/test_terminals.py::test_interrupt
 - Exit, kill, removal and unknown machine produce their specified outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - Both cores emit a signaled lost event for the terminal when its kept program is killed — lib/dan/contracts/test_terminals.py::test_lost
+- No address is given out again after the core restarts: a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
 
 ## mailstore
 
