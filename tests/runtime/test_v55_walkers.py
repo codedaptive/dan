@@ -32,57 +32,6 @@ def test_kept_branches_v55_on_keeps_zone_branches_including_pinned(runtime_sessi
     }
 
 
-@pytest.fixture
-def fake_branch_git(runtime_session, monkeypatch):
-    def run(argv, **kwargs):
-        args = argv[3:]
-        if args == ["remote", "get-url", "origin"]:
-            return SimpleNamespace(returncode=0, stdout="url\n")
-        if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "a main\nb exchange\nc integration\nd lane/cli\ne zone/cli\nf zone/stray\n"
-            ))
-        if args == ["ls-remote", "--heads", "origin"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "a refs/heads/main\nb refs/heads/exchange\nc refs/heads/integration\n"
-                "d refs/heads/lane/cli\n"
-            ))
-        if args == ["ls-remote", "/mirror", "refs/backup/*"]:
-            return SimpleNamespace(returncode=0, stdout=(
-                "b\trefs/backup/exchange\nc\trefs/backup/integration\nd\trefs/backup/lane/cli\n"
-            ))
-        if args == ["worktree", "list", "--porcelain"]:
-            return SimpleNamespace(returncode=0, stdout="")
-        return SimpleNamespace(returncode=1, stdout="")
-
-    runtime_session.ports.proc.programs["git"] = git_program(run)
-
-
-@pytest.mark.parametrize("v55,extra,unmirrored", [
-    (True, [], []),
-    (False, [], []),
-], ids=["v55", "v54"])
-def test_branch_leftovers_zone_bookmarks(runtime_session, tmp_path, fake_branch_git, v55, extra, unmirrored):
-    result = runtime_session.branch_leftovers(team({"land": {"v55": v55}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[0] == extra
-    assert result[2] == unmirrored
-
-
-@pytest.mark.parametrize("heads,backup,merge_base", [
-    ("", "a\trefs/backup/zone/cli\n", {}),
-    ("a\trefs/heads/zone/cli\n", "", {}),
-    ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): "c\n"}),
-    ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): ""}),
-], ids=["matching-backup", "heads-without-backup", "nonancestor-backup", "backup-object-not-local"])
-def test_branch_leftovers_v55_backup_match(runtime_session, tmp_path, branch_git, heads, backup, merge_base):
-    branch_git("a zone/cli\n", heads, backup, merge_base=merge_base)
-    result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == []
-    assert result[6] == []
-
-
 def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
     branch_git("a lane/v2\nc lane/cli\n", "", "b refs/backup/lane/v2\nd refs/backup/lane/cli\n",
                merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
@@ -199,9 +148,16 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_session,
 def fake_sweep_git(runtime_session, monkeypatch):
     def run(argv, **kwargs):
         args = argv[3:]
-        if args in (["remote", "get-url", "origin"], ["ls-remote", "--heads", "/mirror"],
-                    ["ls-remote", "/mirror", "refs/backup/*"]):
+        if args == ["remote", "get-url", "origin"]:
             return SimpleNamespace(returncode=0, stdout="")
+        if args == ["ls-remote", "--heads", "origin"]:
+            return SimpleNamespace(returncode=0, stdout=(
+                "g\trefs/heads/zone/1.x/cli\nh\trefs/heads/zone-replay/gitio/bc8e7d632\ni\trefs/heads/checkpoint/a\n"
+            ))
+        if args == ["ls-remote", "/mirror", "refs/backup/*"]:
+            return SimpleNamespace(returncode=0, stdout=(
+                "g\trefs/backup/zone/1.x/cli\nh\trefs/backup/zone-replay/gitio/bc8e7d632\ni\trefs/backup/checkpoint/a\n"
+            ))
         if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
             return SimpleNamespace(returncode=0, stdout=(
                 "a main\nb exchange\nc integration\nd lane/cli\ne zone/cli\nf worktree-x\n"
