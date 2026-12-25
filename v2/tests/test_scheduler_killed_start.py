@@ -252,8 +252,7 @@ def test_runtime_start_records_terminal(case, expected_reason):
         assert record["reason"] == expected_reason
         assert "start_reason" not in record
         if case in ("mail", "mail_again"):
-            expected_deliveries = [{"mid": mid, "address": listed[0].address,
-                                    "attempt": 2 if case == "mail_again" else 1}]
+            expected_deliveries = [{"mid": mid, "address": listed[0].address, "attempt": 1}]
             assert record["deliveries"] == expected_deliveries
             assert state["a"]["deliveries"] == expected_deliveries
         if old_address is not None:

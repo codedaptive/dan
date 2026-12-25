@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.run_record import record_end
 from dan.scheduler.runtime import Runtime
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
@@ -22,7 +23,7 @@ from loop_support import SCREEN_EMPTY, SCREEN_TYPED, make_runtime
     pytest.param("blocked", "held", 0, id="blocked"),
     pytest.param("no-turn", "queued", 1, id="no-turn"),
     pytest.param("no-turn-redelivered", "queued", 2, id="no-turn-redelivered"),
-    pytest.param("no-turn-new-address", "queued", 2, id="no-turn-new-address"),
+    pytest.param("no-turn-new-address", "queued", 1, id="no-turn-new-address"),
     pytest.param("no-turn-interleaved", "queued", 2, id="no-turn-interleaved"),
     pytest.param("no-run-draft", "queued", 0, id="herdr-draft"),
     pytest.param("slash-no-turn", "delivered", 1, id="slash-no-turn"),
@@ -69,9 +70,9 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         rt.deliver(seat, [mids[0]], st)
     if case in ("no-turn-redelivered", "no-turn-new-address"):
         if case == "no-turn-new-address":
-            team.save_state(st)
             terminals.exit(address, 0)
-            team.update_state(seat.key, {"ended_at": 1001.0})
+            record_end(st[seat.key], 1001.0, 0)
+            team.save_state(st)
             old_address = address
             assert inputs[0][0] == old_address
             address = put_seat(rt, seat, "b", reason="restart", previous_address=old_address)
@@ -97,7 +98,7 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         assert "second message" in inputs[1][1]
         assert "first message" in inputs[2][1]
     elif case == "started" or case.startswith("no-turn"):
-        assert len(inputs) == attempt
+        assert len(inputs) == (2 if case == "no-turn-new-address" else attempt)
         assert inputs[-1][0] == address
         assert all("first message" in text and "second message" in text for _, text in inputs)
     elif case in ("slash-no-turn", "slash-started"):
