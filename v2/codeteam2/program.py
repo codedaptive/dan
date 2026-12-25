@@ -79,8 +79,8 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     from dan.ports.scheduler import SchedulerPorts
     from dan.program.mirror import PUSH_THEN_SWEEP
     from dan.scheduler.runtime import Runtime
-    from dan.scheduler.team_seat_record import TeamSeatRecord
     from dan.screen import reader as screen
+    from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
     from dan.landing.documents.jobs import DocumentationJobs
@@ -92,8 +92,8 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
-        panes=panes, open_terminals=lambda environ: terminals, store=mail, transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
-        screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
+        panes=panes, store=mail, transport=transport or pick_transport(panes, team.product, terminals),
+        screen=screen, own_paste=own_paste, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, mirror_script=PUSH_THEN_SWEEP)
