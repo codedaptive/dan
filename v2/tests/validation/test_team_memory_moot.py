@@ -18,22 +18,7 @@ from dan.adapters.net import HttpNet
 from dan.contracts.validation.bound_net import BoundNet
 from dan.contracts.validation.moot_server import moot_server  # noqa: F401
 from dan.contracts.validation.moot_url import moot_url  # noqa: F401
-from dan.contracts.validation.scratch_env import scratch_env
 from dan.fakes.clock import FakeClock
-
-
-@pytest.fixture(scope="module", autouse=True)
-def isolated_memory_env(tmp_path_factory):
-    root = tmp_path_factory.mktemp("memory-moot").resolve()
-    values = scratch_env(root)
-    with pytest.MonkeyPatch.context() as env:
-        for key in os.environ.keys() - values.keys():
-            env.delenv(key)
-        for key, value in values.items():
-            env.setenv(key, value)
-        env.setenv("CODETEAM_CLAUDE_JSON", str(root / "claude.json"))
-        env.setenv("CODETEAM_SESSION", "orc")
-        yield root
 
 
 @pytest.mark.parametrize("steps", [

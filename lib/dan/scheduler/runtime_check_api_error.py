@@ -20,7 +20,7 @@ def check_api_error(self, key, rec):
     The session otherwise takes mail as usual."""
     if (rec.get("api_retry") or {}).get("esc_at") is not None:
         return
-    s = self.team.session(key) if hasattr(self.team, "session") else None
+    s = self.team.managed(key)
     if not s:
         return
     text = self.screen(s)

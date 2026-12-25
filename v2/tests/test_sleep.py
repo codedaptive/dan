@@ -23,6 +23,8 @@ class FakeTeam:
     def session(self, name):
         return COORD if name == "Coord-extract" else None
 
+    managed = session
+
     def load_state(self):
         return {"coord-extract": {"sid": "s1"}}
 

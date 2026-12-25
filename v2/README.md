@@ -91,7 +91,14 @@ $V2/bin/codeteam2 down <manifest> [--close]
 `handoff`, `decide`, `decisions` and `milestone-status` check your seat (`CODETEAM_SESSION`) against the team's
 memory policy before reading or writing. Without a seat or the required access, the command names the reason and
 exits non-zero without reading or writing team memory. Reading another seat's handoff with `handoff --read SEAT`
-requires `team` handoff access. `decide --by WHO` names the decider; it does not give you permission to write.
+requires `team` handoff access, checked before the command answers about the name: a caller whose access does not
+cover it gets the access refusal, never "no session named". `SEAT` is a seat key, or a display name only one seat of
+the team has; a name two seats share is refused, naming their seat keys, and nothing is read or written. A
+`CODETEAM_SESSION` that names a display two seats share is refused the same way by `handoff`, `decide` and
+`milestone-status`, and an unknown `CODETEAM_SESSION` is refused as naming no session, both before any access check.
+`handoff` stamps the handoff with a full UTC time (`YYYY-MM-DDTHH:MM:SSZ`). `handoff --read` reads only through team
+memory: a seat's old `ledger/reports/handoff.md` is not read, imported or deleted. `decide --by WHO` names the
+decider; it does not give you permission to write.
 The commands also exit non-zero if the team's store (moot or files) does not answer.
 
 `--scope central` on `decide`, `decisions` and `milestone-status` uses the machine's central memory

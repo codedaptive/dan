@@ -26,13 +26,13 @@ def _review_requests(self, meta, now):
         waits = review_waits(self.files, self.team.data.root / "land", now, self.team.manifest)
         due, meta["review_requests"] = review_requests(waits, meta.get("review_requests", {}))
         for row in due:
-            s = self.team.session(row["reviewer"])
+            s = self.team.managed(row["reviewer"])
             if not s:
                 self.log(f"patrol: no session for reviewer {row['reviewer']}; waiting reviews not sent")
                 continue
             self.store.add("general", "codeteam", "REQUEST", s.display, s.key, row["line"])
             self.log(f"patrol: waiting reviews sent to {s.display}")
-    except Exception as e:      # a patrol must never stop the loop
+    except Exception as e:
         self.log(f"patrol review requests skipped: {type(e).__name__}: {e}")
 
 

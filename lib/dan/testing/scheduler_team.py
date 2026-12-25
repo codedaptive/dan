@@ -61,6 +61,8 @@ class FakeTeam(SessionList):
     def session(self, name):
         return next((s for s in self._sessions if name in (s.key, s.display, s.agent)), None)
 
+    managed = session
+
     def launch_refusal(self, s: object, resume_sid: str | None = None) -> None:
         return None
 

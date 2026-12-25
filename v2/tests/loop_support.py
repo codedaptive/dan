@@ -177,6 +177,7 @@ class DiskTeam(Team, FakeTeam):
 
     sessions = FakeTeam.sessions
     session = FakeTeam.session
+    managed = FakeTeam.managed
     held = FakeTeam.held
     write_launch_script = FakeTeam.write_launch_script
     launch_refusal = FakeTeam.launch_refusal

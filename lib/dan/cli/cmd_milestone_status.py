@@ -12,13 +12,13 @@ from .scoped_memory import scoped_memory
 
 
 def cmd_milestone_status(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> None:
+    caller = memory_caller(ports, team, "milestone-status")
     memory_access_check(ports, "milestone-status", "milestone_status", "read-write" if a.text else "read", scope=a.scope)
     memory = scoped_memory(team, a.scope)
     try:
         if a.text:
             memory.set_milestone_status(MilestoneStatus(
-                stamp(ports.clock.now(), Stamp.DATE), memory_caller(ports, team, "milestone-status"),
-                " ".join(a.text)))
+                stamp(ports.clock.now(), Stamp.DATE), caller, " ".join(a.text)))
             return
         status = memory.milestone_status()
     except TeamMemoryError as error:

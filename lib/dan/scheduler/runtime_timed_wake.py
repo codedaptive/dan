@@ -6,7 +6,7 @@ def timed_wake(self, st: dict, now: float) -> None:
         for name, minutes in timed_wake_seats(
             self.team, on_error=lambda name, error: _log_once(self.log, st.setdefault(name, {}), str(error))
         ).items():
-            session = self.team.session(name)
+            session = self.team.managed(name)
             if session is None:
                 _log_once(self.log, st.setdefault(name, {}), f"no session for {name}")
                 continue

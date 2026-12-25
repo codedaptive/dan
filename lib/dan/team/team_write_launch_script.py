@@ -4,7 +4,6 @@ import shlex
 from dan.model.team import Session
 from dan.team.constants import CODETEAM2
 from dan.team.team_launch_line import launch_line
-from dan.team.team_launch_refused import LaunchRefused
 
 
 def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None):
@@ -16,7 +15,7 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     under the launch cwd; otherwise the start is fresh."""
     target, exports, flags, refusal = launch_line(self, s, resume_sid, self.ports.clock.new_sid)
     if refusal:
-        raise LaunchRefused(refusal)
+        raise refusal
     cwd, display = target.cwd, target.display
     ledger = target.session_dir / "ledger"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""

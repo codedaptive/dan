@@ -20,7 +20,7 @@ def cmd_say(ports, team, rt, a):
         raise SystemExit(f"type must be one of {', '.join(TYPES)}")
     text = " ".join(a.text)
     t = ports.channels(team)
-    no_wake = getattr(a, "no_wake", False)     # nudge's namespace has no --no-wake
+    no_wake = getattr(a, "no_wake", False)
     why = sender_refusal(ports.files, ports.open_team, team, a, kind, text, ports.env)
     if why:
         raise SystemExit(why)
@@ -29,14 +29,13 @@ def cmd_say(ports, team, rt, a):
         _say_link(ports, team, rt, a, kind, text, ext, no_wake)
         return
     if team.is_user(a.to):
-        # For Bob: kept in the store and the log, shown by status, and a herdr notification.
         mid = rt.store.add(a.channel, a.sender, kind, a.to, "user", text)
         team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
         rt.store.mark(mid, "delivered", "for the user")
         rt.herdr.notify(f"codeteam {team.product}: {kind} from {a.sender}", text[:300])
         ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
         return
-    sender = team.session(a.sender)
+    sender = team.managed(a.sender)
     if any(n.strip().lower() == "all" for n in a.to.split(",")) and not (sender and sender.key == "orc"):
         orc = seat_name(team.data.manifest, "orchestrator")
         ports.err(f"codeteam: only {orc} messages everyone; this goes to {orc} alone. "
@@ -54,7 +53,6 @@ def cmd_say(ports, team, rt, a):
         ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{ids[0] if ids else '-'}..#{ids[-1] if ids else '-'} | "
               f"{a.sender} | {kind} all -> every awake session | {text}")
         return
-    # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
     names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
     unknown = unknown_names(team, names, sender, a.channel, lambda n: other_team(ports, team, n, kind) is not None)
     if unknown:
@@ -81,15 +79,15 @@ def cmd_say(ports, team, rt, a):
                   f"inbox ({ports.inbox}) | {text}")
             continue
         if n.lower() == "codeteam":
-            continue            # an answer to codeteam itself (an idle check): recorded, delivered to no session
+            continue
         s = team.resolve_recipient(n, a.channel)
         if sender and s.key == sender.key:
-            continue            # never the sender (v1's rule): Designer-Moot's "idle" came back to it (2026-10-27)
+            continue
         if s.key not in [t.key for t in targets]:
             targets.append(s)
     if not targets:
         if len(taken) == len(names):
-            return              # each name was the creator's: recorded once there (it was twice before 2026-11-12)
+            return
         mid = rt.store.add(a.channel, a.sender, kind, a.to, "codeteam", text)
         rt.store.mark(mid, "delivered", "for codeteam; no session")
         team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
@@ -99,7 +97,7 @@ def cmd_say(ports, team, rt, a):
     for s in targets:
         ids.append(rt.store.add(a.channel, a.sender, kind, a.to, s.key, text,
                                 flags=FLAG_NO_WAKE if no_wake else 0))
-    team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)   # exactly v1's line: v1 parses it (READY)
+    team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
     ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{','.join(map(str, ids))} | {a.sender} | {kind} {a.to} -> "
           f"{', '.join(t.display for t in targets)} | {text}")
 
@@ -118,7 +116,7 @@ def _say_link(ports, team, rt, a, kind, text, ext, no_wake):
         return
     other = a.channel[5:]
     target = link_target(ports, team, other)
-    s = team.session(a.sender)
+    s = team.managed(a.sender)
     name = s.display if s else a.sender
     if other in t.assistant_links(name):
         log = t.assistant_link_channel(name, other)

@@ -7,7 +7,7 @@ RESTART_GRACE_S = 300
 
 
 def cmd_sleep(ports, team, rt, a):
-    s = team.session(a.name)
+    s = team.managed(a.name)
     if not s:
         raise SystemExit(f"unknown session {a.name}")
     st = team.load_state()
@@ -29,7 +29,6 @@ def cmd_sleep(ports, team, rt, a):
                   f"(--force ends it with its work)")
         team.save_state(st, base)
     else:
-        # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (Orc-Tessera #4027).
         ports.out(f"{s.display} is {status}: not ended, and nothing is queued; run sleep again once it is idle, "
               f"or use --force to end it now (its background agents with it)")
 

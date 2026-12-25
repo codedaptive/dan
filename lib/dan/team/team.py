@@ -30,8 +30,9 @@ class Team:
         vars(self).update(runtime_settings(self.cfg, m.get("session_cache_ttl", "1h")))
 
     from .team_sessions import sessions
+    from .team_answering import answering
     from .team_session import session
-    from .team_seat import seat
+    from .team_managed import managed
 
     USER_NAMES = {"bob", "user", "the-user", "human"}
 

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
 
-from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime
+from loop_support import FakeHerdr, FakeStore, FakeTeam, Team, make_inputs, make_runtime
 
 T0 = 2_000_000_000.0
 EXPECTED = {
@@ -26,11 +26,14 @@ def timed_wake_case(tmp_path, monkeypatch):
     monkeypatch.setattr(loop.clock, "now", lambda: now[0])
     monkeypatch.setattr(loop.clock, "monotonic", lambda: now[0])
 
-    def build(assistants):
-        team = FakeTeam(tmp_path, ["Director"])
-        team.data = SimpleNamespace(root=team.dir, manifest={}, assistants=assistants)
+    def build(assistants, external=False):
+        if external:
+            team = Team(*make_inputs(tmp_path, assistants=assistants))
+        else:
+            team = FakeTeam(tmp_path, ["Director"])
+            team.data = SimpleNamespace(root=team.dir, manifest={}, assistants=assistants)
         team.gather_s, team.warm_s = 10**10, 0
-        herdr = FakeHerdr({"Director": "idle"})
+        herdr = FakeHerdr({} if external else {"Director": "idle"})
         store = FakeStore()
         rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
         return SimpleNamespace(clock=now, team=team, store=store, herdr=herdr, rt=rt)
@@ -46,12 +49,15 @@ def timed_wake_case(tmp_path, monkeypatch):
     pytest.param("down", id="down-file"),
     pytest.param("held", id="held-seat"),
     pytest.param("unset", id="no-period"),
+    pytest.param("external", id="external-not-woken"),
 ])
 def test_runtime_tick_timed_wake(timed_wake_case, case):
     assistants = {"Director": {"name": "Director", "timed_wake_min": 30}}
     if case == "unset":
         assistants = {"Director": {"name": "Director"}}
-    scenario = timed_wake_case(assistants)
+    if case == "external":
+        assistants = {"Backporter": {"external": True, "timed_wake_min": 30}}
+    scenario = timed_wake_case(assistants, external=case == "external")
     clock, team, store, rt = scenario.clock, scenario.team, scenario.store, scenario.rt
 
     if case == "halted":
@@ -98,3 +104,5 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
     clock[0] = T0 + 60 * 60
     rt.tick()
     assert len(timed_rows(store)) == 0
+    if case == "external":
+        assert not any("fixture-backporter" in str(event) for event in scenario.herdr.runs + scenario.herdr.prompts)

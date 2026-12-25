@@ -49,6 +49,8 @@ class FakeTeam(SessionList):
     def session(self, name):
         return next((s for s in self._sessions if s.key == name), None)
 
+    managed = session
+
     def load_state(self):
         return copy.deepcopy(self.disk)
 
