@@ -140,7 +140,7 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
     if case == "partner-base":
         record["zone"] = "land"
         monkeypatch.setattr(ports, "request_partners", lambda team, zone, wo: ["shared"])
-        monkeypatch.setattr(ports, "wuji_base", lambda tree: base if Path(tree).resolve() == top.resolve()
+        monkeypatch.setattr(ports, "wuji_base", lambda tree: zone_head if Path(tree).resolve() == top.resolve()
                             and not list(scratch.glob("dan-tool-check-*")) else None)
     team.save_wo(record)
     before = subprocess.check_output(["git", "-C", str(repo), "worktree", "list", "--porcelain"], text=True)
@@ -180,7 +180,7 @@ def test_tool_check_full_tree(tmp_path, monkeypatch, capsys, case, sparse, check
         return
     seen = json.loads(observed.read_text())
     if case == "partner-base":
-        assert base in seen["argv"]
+        assert zone_head in seen["argv"] and base not in seen["argv"]
     if case == "not-registered":
         assert not any(line.startswith("worktree ") and "dan-tool-check-" in line
                        for line in seen["worktrees"].splitlines())
