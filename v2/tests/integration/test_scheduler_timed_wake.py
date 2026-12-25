@@ -2,6 +2,7 @@
 import pytest
 from types import SimpleNamespace
 
+from dan.fakes.terminals import FakeTerminals
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 
@@ -27,7 +28,7 @@ def timed_wake_case(tmp_path, monkeypatch):
     monkeypatch.setattr(loop.clock, "now", lambda: now[0])
     monkeypatch.setattr(loop.clock, "monotonic", lambda: now[0])
 
-    def build(assistants, external=False, absent=False):
+    def build(assistants, external=False, absent=False, terminals=None):
         if external:
             team = Team(*make_inputs(tmp_path, assistants=assistants))
         else:
@@ -36,7 +37,7 @@ def timed_wake_case(tmp_path, monkeypatch):
         team.gather_s, team.warm_s = 10**10, 0
         herdr = FakeHerdr({})
         store = FakeStore()
-        rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+        rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store, terminals=terminals)
         if not external and not absent:
             rt.terminals.report(put_seat(rt, team.session("Director"), "Director"), "idle")
         return SimpleNamespace(clock=now, team=team, store=store, herdr=herdr, rt=rt)
@@ -63,7 +64,15 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         assistants = {"Director": {"name": "Director"}}
     if case == "external":
         assistants = {"Backporter": {"external": True, "timed_wake_min": 30}}
-    scenario = timed_wake_case(assistants, external=case == "external", absent=case == "start")
+    inputs = []
+
+    def on_input(address, text):
+        inputs.append((address, text))
+        terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input) if case == "deliver" else None
+    scenario = timed_wake_case(assistants, external=case == "external", absent=case == "start",
+                               terminals=terminals)
     clock, team, store, rt = scenario.clock, scenario.team, scenario.store, scenario.rt
 
     if case == "deliver":
@@ -110,7 +119,7 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         clock[0] = T0 + 3600
         rt.tick()
         assert store.get(first_id)["state"] == "delivered"
-        assert any(f"#{first_id} REQUEST" in text for _, text in scenario.herdr.prompts)
+        assert any(f"#{first_id} REQUEST" in text for _, text in inputs)
         assert len(timed_rows(store)) == 1
         assert team.load_state()["Director"]["timed_wake_at"] == T0 + 3600
         return
