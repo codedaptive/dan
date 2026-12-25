@@ -146,6 +146,9 @@ def test_command_joins_queued_job(ports, world, name, args, scenario):
             assert world.files.glob(world.q, "*.json") == [old_path]
             assert json.loads(world.files.read_text(old_path))["state"] == ("broken" if scenario in ("broken", "unknown") else "done")
             assert not ports.env.get(env_name("CODETEAM_SLOT_HELD"))
+        if name != "cctao":
+            log = world.files.read_text(old_path.with_suffix(".log"))
+            assert f"ccdan slot: the same {name} is queued in this tree" in log
 
     ports.clock.call_later(0.1, join)
     with suppress(QueueUnavailable):
