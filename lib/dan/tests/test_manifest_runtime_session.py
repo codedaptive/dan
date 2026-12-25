@@ -2,6 +2,7 @@
 import pytest
 
 from dan.manifest.checkpoint_remote import checkpoint_remote
+from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.manifest.runtime import runtime_settings
 from dan.model.errors import ManifestError
 
@@ -54,6 +55,17 @@ def test_runtime_settings_v2_not_table(cfg):
 ])
 def test_checkpoint_remote(manifest, expected):
     assert checkpoint_remote(manifest) == expected
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param({}, ("origin", None), id="unset"),
+    pytest.param({"heads_remote": "mirror"}, ("mirror", None), id="named"),
+    pytest.param({"heads_remote": "none"}, (None, "heads_remote none"), id="heads-remote-none"),
+    pytest.param({"local_only": True, "heads_remote": "mirror"}, (None, "local_only"), id="local-only"),
+    pytest.param({"local_only": True, "heads_remote": "none"}, (None, "local_only"), id="local-only-and-none"),
+])
+def test_checkpoint_remote_reason(manifest, expected):
+    assert checkpoint_remote_reason(manifest) == expected
 
 
 @pytest.mark.parametrize("manifest", [
