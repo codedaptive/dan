@@ -12,6 +12,7 @@ from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zone_push import land_zone
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.shared.commands import GATE, REFUSED, now
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
@@ -20,28 +21,43 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cmd_zit(ports: LandingPorts, team, a):
+    """Test the zone's newest commit, joins going on meanwhile (SPEC v5.5 G3, §6 step 2). A run that ends with the zone
+    on another commit is followed at once by a run on that commit; the last run gives the verdict and the landing. A
+    folder that could not be brought back to its zone ends the runs."""
     require_landing(ports, "zit", team)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
-    record = ports.zone_set(team, a.zone)
-    partners = [member["zone"] for member in record["members"] if member["zone"] != a.zone] if record else []
-    owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {_refresh_back: None} if partners else {}
-    passed = False
-    fault = None
-    tip = ""
-    try:
+    while True:
+        passed, tip, merge, fault = _run(ports, team, folder, a.zone)
+        if fault is not None:
+            break
         with jj_failures(ports, f"zit {a.zone}"):
-            lock, merged = _folder_lock(ports, team, folder, a.zone, partners)
-            with lock:
-                tip = _zone_tip(ports, team, a.zone)
-                passed = _gate(ports, team, folder, a.zone, merged, owed)
-    finally:
-        fault = restore_zone_folder(ports, team, folder, a.zone, owed)
-        if fault is not None and not passed:
-            print(f"zit {a.zone}: {fault}", file=sys.stderr)
+            newest = _zone_tip(ports, team, a.zone)
+        if newest == tip:
+            break
+        print(f"zit {a.zone}: the zone moved to {newest} during the run; the next run starts on it")
     if not passed:
         print(f"zit {a.zone}: FAIL")
         sys.exit(GATE)
-    _finish_pass(ports, team, a.zone, tip, merged[0], fault)
+    _finish_pass(ports, team, a.zone, tip, merge, fault)
+
+
+def _run(ports: LandingPorts, team: Team, folder: Path, zone: str) -> tuple[bool, str, str | None, str | None]:
+    """One run: its start step, the tests and its end step. Return whether it passed, the zone commit it started on,
+    a set run's merge, and why the folder could not be brought back, if it could not."""
+    record = ports.zone_set(team, zone)
+    partners = [member["zone"] for member in record["members"] if member["zone"] != zone] if record else []
+    owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {}
+    passed = False
+    try:
+        with jj_failures(ports, f"zit {zone}"):
+            lock, merged, tip = _folder_lock(ports, team, folder, zone, partners, owed)
+            with lock:
+                passed = _gate(ports, team, folder, zone, merged, owed)
+    finally:
+        fault = restore_zone_folder(ports, team, folder, zone, owed)
+        if fault is not None and not passed:
+            print(f"zit {zone}: {fault}", file=sys.stderr)
+    return passed, tip, merged[0], fault
 
 
 def _finish_pass(ports: LandingPorts, team: Team, zone: str, tip: str, merge: str | None, fault: str | None) -> None:
@@ -67,24 +83,31 @@ def _land(ports: LandingPorts, team: Team, zone: str, tip: str, merge: str | Non
     if merge:
         print(f"zit {zone}: a set run lands no zone commit", file=sys.stderr)
         return 0
-    if _zone_tip(ports, team, zone) != tip:
-        print(f"zit {zone}: the zone moved during the run; it lands on the next pass")
-        return 0
     return land_zone(ports, team, zone, tip) if tip else 0
 
 
-def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, partners: list[str]) -> tuple:
-    key = f"zone/{zone}"
-
+def _folder_lock(
+    ports: LandingPorts, team: Team, folder: Path, zone: str, partners: list[str], owed: dict,
+) -> tuple:
+    """A run's start step: put the folder on the zone's tip, or on its merge with partners, and detach its HEAD there.
+    A folder a killed run left detached is first brought back to its zone. The zone's change lock is held for this step
+    only; the ZIT lock is returned held, with the merge and the zone's tip. From the moment the ZIT lock is taken the
+    run owes its end step (owed)."""
     def attempt() -> tuple:
         with ExitStack() as stack:
-            stack.enter_context(ports.history.zit_lock(team.repo, key))
+            stack.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
+            owed[_refresh_back] = None
             merged = (None, ())
-            if partners:
-                merged = ports.history.refresh_with(folder, partners, wait=False)
-            else:
-                ports.history.widen_folder(folder, zone_folder_paths(ports, team, zone), wait=False)
-            return stack.pop_all(), merged
+            with change_lock(ports, team, zone):
+                if not ports.git_history.current_branch(str(folder)):
+                    bring_zit_folder_back(ports, folder, zone, _refresh_back)
+                if partners:
+                    merged = ports.history.refresh_with(folder, partners, wait=False)
+                else:
+                    ports.history.widen_folder(folder, zone_folder_paths(ports, team, zone), wait=False)
+                set_zit_folder_head(ports, folder, zone, attached=False)
+                tip = _zone_tip(ports, team, zone)
+            return stack.pop_all(), merged, tip
 
     return ccwuji_folder_retry(ports, attempt, f"zit {zone}")
 
@@ -93,7 +116,7 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
     merge, tips = merged
     try:
         if jin2(team.m):
-            commit = merge or zone_run_tip(ports, folder, zone)
+            commit = merge or zone_run_tip(ports, folder)
             answer = gate(ports, team, folder, level="zit", timing=("G4", commit, zone))
             passed = answer["exit"] == 0
             row = {"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "result_ids": result_ids(answer)}
@@ -103,18 +126,21 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
         else:
             passed = plain_zit_run(ports, team, folder, zone, merge)
     finally:
-        _settle(ports, owed, _refresh_back, folder)
+        _settle(ports, team, folder, zone, owed)
     return passed
 
 
-def _settle(ports: LandingPorts, owed: dict, step: Callable[[LandingPorts, Path], object], folder: Path) -> None:
-    if step not in owed:
+def _settle(ports: LandingPorts, team: Team, folder: Path, zone: str, owed: dict) -> None:
+    """The run's end step, under the ZIT lock its run holds: HEAD back on the zone's branch, then the folder brought to
+    the branch's tip. A refusal stays in owed for restore_zone_folder."""
+    if _refresh_back not in owed:
         return
     try:
-        step(ports, folder)
-        del owed[step]
+        with change_lock(ports, team, zone):
+            bring_zit_folder_back(ports, folder, zone, _refresh_back)
+        del owed[_refresh_back]
     except JjError as e:
-        owed[step] = e
+        owed[_refresh_back] = e
 
 
 def _refresh_back(ports: LandingPorts, folder: Path) -> None:
