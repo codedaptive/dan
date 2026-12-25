@@ -1,4 +1,5 @@
 """ledgered_trees: the work trees that any row of a lane's ledger names."""
+import errno
 from pathlib import Path
 
 from dan.manifest.landing import landing as is_landing
@@ -21,5 +22,7 @@ def ledgered_trees(ports, t, lanes) -> frozenset[Path]:
 def _rows(files, led: Path) -> list[list[str]]:
     try:
         return parse_rows(files.read_text(led, errors="ignore"))
-    except FileNotFoundError:
-        return []
+    except OSError as e:
+        if e.errno in (errno.ENOENT, errno.ENOTDIR):
+            return []
+        raise
