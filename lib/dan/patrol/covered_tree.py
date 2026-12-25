@@ -8,8 +8,9 @@ from dan.team.entries import directory
 
 def covered_tree(ports, rec, ledgered) -> bool:
     """True when no ledger row names the tree (ledgered, from ledgered_trees), it is clean, untracked files included,
-    and every commit in it has its patch in the ref own_since gives. False when ledgered is None or a read fails."""
-    if ledgered is None:
+    and every commit in it has its patch in the ref own_since gives. False when ledgered is None, the record
+    has no tree or zone, or a read fails."""
+    if ledgered is None or not all(isinstance(rec.get(k), str) and rec.get(k) for k in ("tree", "zone")):
         return False
     tree, since = Path(rec["tree"]), own_since(rec, rec["zone"])
     if not since or tree in ledgered:
