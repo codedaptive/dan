@@ -31,6 +31,7 @@ def setup_question(tmp_path: Path, session: str, manifest_extra: str, backend: s
         (team / "questions.md").write_text(questions)
     env = os.environ | {
         "CODETEAM_SESSION": session,
+        "CODETEAM_TEAM": "sample",
         "HOME": str(tmp_path),
         "PYTHONPATH": os.pathsep.join((str(root / "lib"), os.environ.get("PYTHONPATH", ""))),
     }

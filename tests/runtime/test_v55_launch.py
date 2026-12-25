@@ -7,6 +7,16 @@ from dan.model.process import Result
 from dan.runtime.roles import Roles
 
 
+@pytest.mark.parametrize("manifest,filename,expected", [
+    ({"product": "alpha"}, "one.toml", "alpha"),
+    ({}, "beta.toml", "beta"),
+])
+def test_launch_exports_name_the_team(runtime_session, team, tmp_path, manifest, filename, expected):
+    team.m = manifest
+    team.manifest = tmp_path / filename
+    assert dict(runtime_session.launch_exports(team, "seat", "Seat", "model"))["CODETEAM_TEAM"] == expected
+
+
 @pytest.mark.parametrize("git,ours,ready", [(True, True, True), (False, True, False), (True, False, False)])
 def test_zone_folder_needs_worktree_and_our_hooks(runtime_session, team, shared_files, git, ours, ready, capsys):
     team.m = {"land": {"enabled": True, "v55": True}}
@@ -130,16 +140,22 @@ def test_forward_link_logs_only_after_acceptance(runtime_session, team, tmp_path
         assert shared_files.read_text(path).endswith(" | Me | NOTE someone | text\n")
 
 
-def test_seat_environment_prefers_matching_v2_session(runtime_session, team):
+@pytest.mark.parametrize("case,name", [("managed", "cli"), ("external", "cli"), ("other", "other")])
+def test_seat_environment_prefers_matching_v2_session(runtime_session, team, case, name):
     seat = SimpleNamespace(key="cli")
-    v2 = SimpleNamespace(session=lambda name: seat, seat_env=Mock(return_value={"flags": ["--v2"]}))
-    assert runtime_session._env(team, v2, "cli", "", "", "", "") == {"flags": ["--v2"]}
-    v2.seat_env.assert_called_once_with(seat)
-    runtime_session.launch_flags = lambda *args: ["--v1"]
-    runtime_session.launch_settings = lambda *args: {}
-    runtime_session.launch_exports = lambda *args: [("A", "1")]
-    assert runtime_session._env(team, v2, "other", "", "", "", "") == {
-        "flags": ["--v1"], "settings": {}, "exports": [["A", "1"]]}
+    v2 = SimpleNamespace(session=lambda name: seat, managed=lambda name: None if case == "external" else seat,
+                         seat_env=Mock(return_value={"flags": ["--v2"]}))
+    runtime_session.launch_exports = lambda *args: [("CODETEAM_SESSION", args[1])]
+    result = runtime_session._env(team, v2, name, "Display", "agent", "auto", "model")
+    if case == "managed":
+        assert result == {"flags": ["--v2"]}
+        v2.seat_env.assert_called_once_with(seat)
+    else:
+        assert set(result) == {"flags", "exports", "settings"}
+        assert result["flags"] == ["--agent", "agent", "--model", "model", "--permission-mode", "auto"]
+        assert result["exports"] == [["CODETEAM_SESSION", name]]
+        assert result["settings"]["autoMemoryDirectory"] == str(team.home / "ledger" / name / "memory/auto")
+        v2.seat_env.assert_not_called()
 
 
 def test_manifest_paths_use_the_session_home(runtime_session, tmp_path, shared_files):
