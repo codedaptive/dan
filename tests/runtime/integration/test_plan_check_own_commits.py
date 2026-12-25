@@ -13,22 +13,28 @@ from dan.runtime.approvals import Approvals
 from dan.runtime.planning import Planning
 
 
-@pytest.mark.parametrize("case,expected,base_file,moves,exit_code,outside", [
-    pytest.param("partner-commit", ["overlap", "z", "a"], None, None, 0, [], id="partner-commit"),
-    pytest.param("partner-merge", ["overlap", "z", "a"], None, None, 0, [], id="partner-merge"),
-    pytest.param("own-commits", ["overlap", "z", "a"], None, None, 0, [], id="own-commits"),
+@pytest.mark.parametrize("case,expected,base_file,moves,exit_code,unplanned,outside", [
+    pytest.param("partner-commit", ["overlap", "z", "a"], None, None, 0, [], [], id="partner-commit"),
+    pytest.param("partner-merge", ["overlap", "z", "a"], None, None, 0, [], [], id="partner-merge"),
+    pytest.param("own-commits", ["overlap", "z", "a"], None, None, 0, [], [], id="own-commits"),
     pytest.param("temp-rename-into-owned", ["cli/test_model_switch.py"], None,
                  [("v2/tests/test_model_switch.py", None), ("v2/tests/test_model_switch.py", "cli/test_model_switch.py")],
-                 0, [], id="temp-rename-into-owned"),
-    pytest.param("outside-change", ["other/x"], None, [("other/x", None)], 1, ["other/x"], id="outside-change"),
-    pytest.param("rename-out", ["cli/a", "other/a"], "cli/a", [("cli/a", "other/a")], 1, ["other/a"], id="rename-out"),
-    pytest.param("rename-in", ["cli/b", "other/b"], "other/b", [("other/b", "cli/b")], 1, ["other/b"], id="rename-in"),
+                 0, [], [], id="temp-rename-into-owned"),
+    pytest.param("outside-change", ["other/x"], None, [("other/x", None)], 1, [], ["other/x"], id="outside-change"),
+    pytest.param("rename-out", ["cli/a", "other/a"], "cli/a", [("cli/a", "other/a")], 1, [], ["other/a"], id="rename-out"),
+    pytest.param("rename-in", ["cli/b", "other/b"], "other/b", [("other/b", "cli/b")], 1, [], ["other/b"], id="rename-in"),
     pytest.param("deleted-inside-paths", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
-                 0, [], id="deleted-inside-paths"),
+                 0, [], [], id="deleted-inside-paths"),
     pytest.param("deleted-outside-paths", ["other/old.py"], "other/old.py", [("other/old.py", "DELETE")],
-                 1, ["other/old.py"], id="deleted-outside-paths"),
+                 1, ["other/old.py"], ["other/old.py"], id="deleted-outside-paths"),
+    pytest.param("deleted-in-expanded-only-path", ["dep/old.py"], "dep/old.py", [("dep/old.py", "DELETE")],
+                 1, ["dep/old.py"], ["dep/old.py"], id="deleted-in-expanded-only-path"),
+    pytest.param("deleted-inside-glob", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 0, [], [], id="deleted-inside-glob"),
+    pytest.param("added-inside-cut-paths", ["cli/new.py"], None, [("cli/new.py", None)],
+                 1, ["cli/new.py"], [], id="added-inside-cut-paths"),
 ])
-def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, base_file, moves, exit_code, outside):
+def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, base_file, moves, exit_code, unplanned, outside):
     _, git, make = init_git_team
     make()
     tree = tmp_path / "repo"
@@ -74,14 +80,16 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
     record = tmp_path / "land/wo/job.json"
     record.parent.mkdir(parents=True)
     record_data = {"tree": str(tree), "zone": "cli", "base": base}
-    if case.startswith("deleted-"):
-        record_data["paths"] = ["cli/"]
+    real_plan = case.startswith("deleted-") or case == "added-inside-cut-paths"
+    if real_plan:
+        record_data["paths"] = ["cli/", "dep/"]
+        record_data["cut_paths"] = ["cli/*.py"] if case == "deleted-inside-glob" else ["cli/"]
     record.write_text(json.dumps(record_data))
     out = io.StringIO()
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
                             stdout=lambda: out, stderr=io.StringIO)
     module = Planning(ports)
-    if case.startswith("deleted-"):
+    if real_plan:
         Path(Planning.plan_record_path(str(tree))).write_text(json.dumps({"time": "2026-01-01", "files": []}) + "\n")
         module.plan_findings = Mock(wraps=module.plan_findings)
     else:
@@ -97,11 +105,13 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
     team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
     result = module.plan_check(team, "job")
     assert module.plan_findings.call_args.args[0] == expected
+    if case == "deleted-inside-paths":
+        assert "cli/old.py" in module.plan_findings.call_args.args[1]
     assert module.plan_walls.call_args.args[2] == expected
     assert result == exit_code
-    if case.startswith("deleted-"):
+    if real_plan:
         assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("unplanned-file ")] == [
-            ("unplanned-file", path + ":") for path in outside
+            ("unplanned-file", path + ":") for path in unplanned
         ]
     if moves is not None:
         assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("outside-walls ")] == [
