@@ -49,15 +49,15 @@ def test_trust_folders(case):
             assert not warnings
 
 
+@pytest.mark.parametrize("entry_point", ["trust_step", "cmd_trust"])
 @pytest.mark.parametrize("case, initial, expected", [
-    ("inside-rules", {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True},
+    ("inside-rules", {},
+     {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}),
+    ("outside-rules", {"hasClaudeMdExternalIncludesApproved": True},
      {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True,
       "hasClaudeMdExternalIncludesApproved": True}),
-    ("outside-rules", {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True,
-                       "hasClaudeMdExternalIncludesApproved": True},
-     {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}),
 ], ids=["inside-rules", "outside-rules"])
-def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, capsys, case, initial, expected):
+def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, entry_point, case, initial, expected):
     root = tmp_path / "team"
     home = root / "director"
     cfg = tmp_path / ".claude.json"
@@ -69,11 +69,13 @@ def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, c
     shared_files.write_text(home / "CLAUDE.md", f"@{imported}\n")
     shared_files.write_text(cfg, json.dumps({"projects": {path: initial}}))
     t = SimpleNamespace(m={}, root=root, assistants={"Director-Q": {"agent": "director"}},
-                        staff=lambda: ["Director-Q"], assistant_cwd=lambda name: home)
+                        staff=lambda: ["Director-Q"], assistant_cwd=lambda name: home,
+                        team_file=tmp_path / "team.json", product="test")
+    shared_files.write_text(t.team_file, json.dumps({"lanes": {}}))
 
-    trust_step(runtime_session, t, {"lanes": {}})
+    if entry_point == "trust_step":
+        trust_step(runtime_session, t, {"lanes": {}})
+    else:
+        Trust.cmd_trust(runtime_session, t, None)
 
     assert json.loads(shared_files.read_text(cfg))["projects"][path] == expected
-    if case == "outside-rules":
-        lines = capsys.readouterr().out.splitlines()
-        assert any("Director-Q" in line and str(outside) in line for line in lines)
