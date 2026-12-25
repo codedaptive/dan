@@ -67,10 +67,13 @@ class LocalZone(LocalGit, ZoneContext):
 
     def zit_lock(self, root: Path) -> tuple[str, Path] | None:
         from dan.hooks.zone_guard.wuji_kind import wuji_kind
+        from dan.model.errors import JjError
         from dan.model.history import ZIT_LOCK_PREFIX
         from dan.program.wujiflow import workflow
         record = wuji_kind(SimpleNamespace(ports=SimpleNamespace(files=self.files)), root)
         if record is None or not isinstance(record[1], str) or not record[1]:
+            if record is not None and record[0] == "zone":
+                raise JjError(f"{root} is a zone folder whose Wuji record names no zone; nothing removed")
             return None
         zone = record[1]
         flow = workflow(files=self.files, proc=self.proc, clock=self.clock)
