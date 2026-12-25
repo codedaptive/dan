@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest import launch, reader
 from dan.manifest.assistants_by_name import assistants_by_name
+from dan.manifest.landing import uses_v55
 from dan.manifest.seat_display import seat_display
 from dan.manifest.seat_home import seat_home
 from dan.manifest.staff import staff
@@ -77,7 +78,7 @@ class FakeSeats:
         repo = self._path(lane.get("repo", m["repo"])).name.removesuffix(".git")
         name = repo if ref else m.get("repo_name") or repo
         wt = folder / f"{name}-{branch.split('/')[0]}-{key}"
-        ledger = folder if m.get("land", {}).get("enabled") and not ref else wt
+        ledger = folder if uses_v55(m) and not ref else wt
         return LanePaths(wt, ledger, None if lab else self._tier("exchange"))
 
     def _lane_cwd(self, key, lane):
@@ -113,7 +114,7 @@ class FakeSeats:
             tier = a.get("tier") if not a.get("external") else None
             display, agent, mode = key, a.get("agent", ""), a.get("permission_mode", mode)
             if tier:
-                cwd = folder if tier != "design" and m.get("land", {}).get("enabled") else self._tier(tier)
+                cwd = folder if tier != "design" and uses_v55(m) else self._tier(tier)
             else:
                 cwd = self._path(a.get("home") or a["worktree"])
             if agent == "docs":
