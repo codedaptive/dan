@@ -161,6 +161,22 @@ def test_relink_creates_managed_session_folders_only(runtime_session, team, shar
     assert not shared_files.exists(tmp_path / "exchange")
 
 
+def test_relink_provisions_tracked_zone_folder(runtime_session, team, shared_files, tmp_path):
+    team.m = {"land": {"v55": True}}
+    team.tiers = lambda: []
+    team.assistants = {}
+    team.ledger = lambda name: tmp_path / "workcrews" / name / "ledger"
+    zone = tmp_path / "zwt/runtime"
+    shared_files.ensure_folder(zone / ".claude")
+    shared_files.write_text(zone / ".claude/PROJECT.md", "project\n")
+    runtime_session.provision_claude = Mock(return_value=True)
+
+    runtime_session.relink_claude(team, {"lanes": {"runtime": {"workdir": str(tmp_path / "elsewhere")}}})
+
+    runtime_session.provision_claude.assert_called_once_with(
+        team, zone, tmp_path / "workcrews/runtime/ledger/memory", quiet=True)
+
+
 @pytest.mark.parametrize("with_zwt, land_v55, expected", [
     pytest.param(True, True, ("standing/two/beta", "standing/one/alpha", "zwt/a", "zwt/b"), id="zone-folders"),
     pytest.param(False, True, ("standing/two/beta", "standing/one/alpha"), id="no-zone-folder"),

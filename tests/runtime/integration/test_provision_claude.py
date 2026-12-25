@@ -21,6 +21,46 @@ def test_provision_claude(runtime_session, shared_files, tmp_path, present):
         assert shared_files.resolve(folder / "agent-memory") == memory
 
 
+@pytest.mark.parametrize("collisions", [False, True], ids=["free-names", "tracked-settings-and-rules"])
+def test_provision_claude_tracked_directory(init_git_team, tmp_path, collisions):
+    _, git, make = init_git_team
+    session, team = make()
+    tracked = team.repo / ".claude"
+    tracked.mkdir()
+    (tracked / "PROJECT.md").write_text("project\n")
+    if collisions:
+        (tracked / "settings.json").write_text('{"local": true}\n')
+        (tracked / "rules").mkdir()
+        (tracked / "rules/local.md").write_text("local rules\n")
+    git("add", ".claude")
+    git("commit", "-qm", "tracked claude")
+    launch, memory = tmp_path / "launch", tmp_path / "memory"
+    git("worktree", "add", "-qb", "launch", str(launch))
+    for name in ("agents", "skills", "rules", "hooks", "commands"):
+        (team.home / "claude" / name).mkdir(parents=True)
+    (team.home / "claude/settings.json").write_text('{}\n')
+
+    assert session.provision_claude(team, launch, memory) is True
+    folder = launch / ".claude"
+    for name in ("agents", "skills", "hooks", "commands"):
+        assert (folder / name).is_symlink()
+        assert (folder / name).resolve() == (team.home / "claude" / name).resolve()
+    if collisions:
+        assert not (folder / "settings.json").is_symlink()
+        assert (folder / "settings.json").read_text() == '{"local": true}\n'
+        assert not (folder / "rules").is_symlink()
+        assert (folder / "rules/local.md").read_text() == "local rules\n"
+    else:
+        for name in ("settings.json", "rules"):
+            assert (folder / name).is_symlink()
+            assert (folder / name).resolve() == (team.home / "claude" / name).resolve()
+    assert (folder / "agent-memory").is_symlink()
+    assert (folder / "agent-memory").resolve() == memory.resolve()
+    assert not (folder / ".gitignore").exists()
+    assert git("-C", str(launch), "status", "--porcelain") == ""
+    assert session.provision_claude(team, launch, memory) is False
+
+
 @pytest.mark.parametrize("ignored", [set(), {"refocus"}, {"refocus", "zone-tests"}],
                          ids=["all-visible", "mixed", "all-ignored"])
 def test_tracked_team_skills(runtime_session, shared_files, tmp_path, ignored):
