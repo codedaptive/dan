@@ -30,14 +30,13 @@
 - A queued compaction keeps mail out of the startup prompt — v2/tests/test_refresh_at_point.py::test_start_keeps_mail_behind_queued_compaction
 - Idle clear clears a staff seat or ends a lane only when team memory returns the seat's handoff written at or after the moment the clear began, to the second — v2/tests/test_idle_mode.py::test_idle_clear
 - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
-- Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
+- Mirror selection includes the zone branches of a team with [land] enabled and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_branches_selection
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
 - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
 - The loop never closes a docs job; the job in flight ends only when the docs queue shows it closed by the seat's docs-done, and a queue or store read error leaves it open and is logged — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch[turn-ends-job-open]
 - The docs review seat defaults to docs-review when omitted or empty — v2/tests/test_scheduler_docs_review.py
 - Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review
-- Patrol sends review requests on their escalation schedule — v2/tests/test_patrol_review_requests.py::test_patrol_review_requests
 - Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
 - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
 - Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
