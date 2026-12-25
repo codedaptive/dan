@@ -111,7 +111,6 @@ def test_mail_forward_failed(forwarder, tmp_path, steps):
     box = mail_outbox(home)
     box.mkdir(parents=True)
     hosts = mail_hosts(home)
-    hosts.parent.mkdir(parents=True)
     hosts.write_text(json.dumps({"machines": {"remote": {"ssh": "example-host"}}}))
     stubs = tmp_path / "stubs"
     stubs.mkdir()
