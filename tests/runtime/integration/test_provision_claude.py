@@ -84,7 +84,7 @@ def test_provision_claude_tracked_directory(init_git_team, tmp_path, capsys, col
         name = "hooks" if case == "tracked-link" else "settings.local.json"
         assert f"{folder / name} is a link git tracks; left in place" in capsys.readouterr().out
     elif case == "quiet-real":
-        assert f"{folder / 'settings.json'} is a real file or folder; left in place" in capsys.readouterr().out
+        assert f"{folder / 'rules'} is a real file or folder; left in place" in capsys.readouterr().out
     if collisions:
         assert not (folder / "settings.json").is_symlink()
         assert (folder / "settings.json").read_text() == '{"local": true}\n'
