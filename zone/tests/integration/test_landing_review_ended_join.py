@@ -301,7 +301,7 @@ def test_ended_join_records_no_check_the_head_moved_under(tmp_path, monkeypatch,
     assert "joined" not in team.wo("R")
     checks = team.dir / "checks" / "R.jsonl"
     assert not checks.exists()
-    assert any("HEAD moved" in line and head in line for line in capsys.readouterr().err.splitlines())
+    assert any("HEAD moved" in line and head in line for line in capsys.readouterr().out.splitlines())
 
 
 @pytest.mark.parametrize("case", ["exit-3-unmoved", "jj-error", "process-error"])
