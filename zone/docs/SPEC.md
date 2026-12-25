@@ -105,6 +105,7 @@ and exit behavior are described under `bin/codeteam-slot` below.
   refuses an invalid ancestor before reading it. `dan.paths.ticket_env.TicketEnv`
   names these environment variables. Zone test child environments retain
   `CODETEAM_SLOT_TICKET` as well as `CODETEAM_BUILDQ_TICKET`.
+- `dan.model.is_director.is_director(row) -> bool` returns true exactly when the dictionary's `agent` is `director`; a `role` alone does not select a Director seat.
 - `dan.model.plugin_install_path.plugin_install_path(record_text, plugin)`
   reads the installed-plugins record and returns the first non-empty string
   `installPath` in an entry under a key whose part before `@` equals the
