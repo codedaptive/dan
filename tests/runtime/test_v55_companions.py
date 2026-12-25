@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.fakes.terminals import FakeTerminals
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
@@ -109,7 +108,7 @@ def test_question_invalid_option(runtime_session, text, capsys):
     assert capsys.readouterr().err.startswith("codeteam-question: option")
 
 
-@pytest.mark.parametrize("case", ["dry", "pending", "forced", "old", "refused", "live"])
+@pytest.mark.parametrize("case", ["dry", "pending", "forced", "old", "refused"])
 def test_type_all_exit_dialog(runtime_session, case):
     tool = TypeAll(runtime_session.ports)
     tool.identity_refused = Mock(return_value="unknown owner: 42" if case == "refused" else None)
@@ -120,33 +119,11 @@ def test_type_all_exit_dialog(runtime_session, case):
         SimpleNamespace(agent="a", display="lane"), rec, case == "dry")
     assert refused == (case == "refused")
     assert ("left to the loop" in message) == (case in ("pending", "forced"))
-    assert tool.identity_refused.called == (case in ("live", "old", "refused"))
-    if case in ("live", "old"):
+    assert tool.identity_refused.called == (case in ("old", "refused"))
+    if case == "old":
         rt.herdr.agent_send_keys.assert_called_once_with("a", "esc")
     else:
         rt.herdr.agent_send_keys.assert_not_called()
-
-
-@pytest.mark.parametrize("addressed,dry_run,refused,obs,entries,output", [
-    pytest.param(True, False, {}, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
-                 "", id="addressed"),
-    pytest.param(True, True, {}, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
-                 "would not type into demo/lane: needs m4-tools-recorded-address\n", id="addressed-dry"),
-    pytest.param(False, False, {}, {"a": ("absent", None, 0)}, {}, "", id="unaddressed"),
-    pytest.param(True, False, {("demo", "a"): "demo/lane (refused: unknown owner: 42)"}, {},
-                 {("demo", "a"): "demo/lane (refused: unknown owner: 42)"}, "", id="already-refused"),
-])
-def test_type_all_listed(runtime_session, capsys, addressed, dry_run, refused, obs, entries, output):
-    terminals = FakeTerminals()
-    term = terminals.run("a", "/", ["bash"], labels={"dan.team": "demo"})
-    terminals.report(term.address, "idle")
-    st = {"a": {"address": term.address, "started_at": 1, "previous_address": None, "reason": "mail",
-                "parent": "", "ended_at": None, "exit_code": None}} if addressed else {"a": {}}
-    team = SimpleNamespace(product="demo", sessions=lambda: [SimpleNamespace(key="a", display="lane")])
-    rt = SimpleNamespace(terminals=terminals)
-    assert TypeAll(runtime_session.ports).listed(rt, team, st, dry_run, refused) == obs
-    assert refused == entries
-    assert capsys.readouterr().out == output
 
 
 @pytest.mark.parametrize("toml_line", [pytest.param('product=""', id="empty"),

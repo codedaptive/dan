@@ -2,20 +2,23 @@
 """codeteam-continue: a mechanical sweep (Bob, 2026-11-04). Run by cron every minute.
 
 A turn that ends on "API Error: Connection lost mid-response. The response above may be incomplete." leaves the
-session idle mid-task, and nothing wakes it until mail arrives. This finds those sessions in herdr and types
-"continue" to them, once per ended turn.
+session idle mid-task, and nothing wakes it until mail arrives. This finds those sessions from their teams'
+run records and types "continue" to them at their recorded addresses through hc, once per ended turn. A session with
+no run record yet is found and reached through herdr.
 
 It types only when all of these hold:
-- the session is a codeteam team's (its herdr name starts with a team's product) and the team is not HALTED or down;
-- herdr shows it idle or done (its turn has ended; never into a working or blocked session);
+- the session is a codeteam team's (in herdr, its name starts with a team's product) and the team is not HALTED or down;
+- its status is idle, done or error (its turn has ended; never into a working or blocked session);
 - the error is the last thing it printed: among the last few non-empty lines above its input box;
-- its input box is empty (nobody is typing in it);
-- it hasn't been nudged since its turn ended (herdr's completion count has moved since the last nudge);
-- herdr's pid and birth token for it equal the identity its team's state recorded for this start (identity_refused);
-  a session with no recorded identity, or none in its team, gets nothing; the refusal text is logged and kept as
-  `unknown_owner` in its state entry. The owner is checked only when it is about to type (after the error line, no
-  draft, under the hourly cap); an agent those tests stop keeps the mark until a later check finds the recorded
-  owner again and clears it.
+- for a session still reached through herdr: its input box is empty (nobody is typing in it); hc waits for a draft
+  itself;
+- it hasn't been nudged since its turn ended (its turn count has moved since the last nudge);
+- for a session still reached through herdr only: herdr's pid and birth token for it equal the identity its team's
+  state recorded for this start (identity_refused); a session with no recorded identity, or none in its team, gets
+  nothing; the refusal text is logged and kept as `unknown_owner` in its state entry. The owner is checked only when
+  it is about to type (after the error line, under the hourly cap); an agent those tests stop keeps the mark until a
+  later check finds the recorded owner again and clears it. A session reached at its recorded address needs no such
+  check, and a mark left from herdr is cleared when it is about to type.
 After 5 nudges in an hour for the same session it stops nudging it and sends Bob a herdr notification instead.
 Log: codeteam/scratchpad/continue.log.
 State: codeteam/run/continue-state.json (per session: nudge record and any `unknown_owner`).
@@ -40,9 +43,11 @@ from codeteam2.program import open_team as Team  # noqa: E402
 from functools import partial
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.adapters.terminals import SocketTerminals
 from dan.ports.session import ContinuePorts
 from dan.runtime import continue_tool
 from dan.runtime.continue_tool import TAIL, ERROR, MAX_PER_HOUR
+from dan.scheduler.team_seat_record import TeamSeatRecord
 
 SESSION = os.environ.get("HERDR_SESSION", "codeteam")
 LOG = HOME / "scratchpad/continue.log"
@@ -52,7 +57,8 @@ STATE = HOME / "run/continue-state.json"
 def _run(job, *args, **kwargs):
     ports = ContinuePorts(files=LocalFiles(), clock=SystemClock(), home=HOME, log=LOG, state=STATE,
                           session=SESSION, plain=screen_mod.plain, prompt=screen_mod.PROMPT,
-                          draft=screen_mod.draft, open_team=Team, open_panes=Herdr, identity_refused=identity_refused)
+                          open_team=Team, open_panes=Herdr, identity_refused=identity_refused,
+                          open_terminals=SocketTerminals.from_environ, open_seat_record=TeamSeatRecord)
     return job(ports, *args, **kwargs)
 
 
@@ -61,7 +67,7 @@ teams = partial(_run, continue_tool.teams)
 stopped = partial(_run, continue_tool.stopped)
 last_lines_above_box = partial(_run, continue_tool.last_lines_above_box)
 owner_refused = partial(_run, continue_tool.owner_refused)
-main = partial(_run, continue_tool.main)
+main = partial(_run, continue_tool.main, os.environ, screen_mod)
 
 
 if __name__ == "__main__":
