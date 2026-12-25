@@ -82,9 +82,7 @@ def main():
         for t in teams:
             rt = Runtime(t, log=print)
             st = t.load_state()
-            obs, unreached = commands.listed(rt, t, st, a.dry_run)
-            for key, entry in unreached.items():
-                refused.setdefault(key, entry)
+            obs = commands.listed(rt, t, st, a.dry_run, refused)
             for s in t.sessions():
                 key = (t.product, s.key)
                 status = obs.get(s.key, ("absent",))[0]
