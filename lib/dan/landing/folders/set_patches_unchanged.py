@@ -17,7 +17,7 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict) -> int | None:
+def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict) -> list[str] | None:
     record_set = set_source(ports, team, rec)
     if record_set is None or record_set["name"] != row.get("set"):
         return None

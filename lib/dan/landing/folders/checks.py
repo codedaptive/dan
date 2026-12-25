@@ -60,13 +60,13 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
     tree = Path(rec["tree"])
     try:
         if "composition" in row:
-            calls = set_patches_unchanged(ports, team, rec, row)
-            if calls is None:
+            lines = set_patches_unchanged(ports, team, rec, row)
+            if lines is None:
                 return False
             carried = _carried_set_row(ports, tree, row)
         else:
             base = tool_check_base(ports, team, tree)
-            calls = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
+            lines = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
             if "own_patch" in row:
                 if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
                     return False
@@ -77,7 +77,8 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
     except (OSError, RuntimeError, KeyError) as e:
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False
-    print(f"join {rec['wo']}: tool-check carried; ccting affected calls: {calls}")
+    for line in lines:
+        print(f"join {rec['wo']}: tool-check carried; {line}")
     return True
 
 
