@@ -9,7 +9,7 @@ of the team's last work, which stays the same until a session works again.
 import json
 from pathlib import Path
 
-from dan.patrol.joined import joined
+from dan.policy.joined import joined
 from dan.team.entries import entries
 from dan.timefmt.stamp import Stamp, stamp
 
