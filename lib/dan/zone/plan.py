@@ -4,7 +4,8 @@ from pathlib import Path
 
 from dan.paths.is_test_name import is_test_name
 from dan.zone._runs_under_pytest import _runs_under_pytest
-from dan.zone.storage import children, is_dir, is_file, matches, walk
+from dan.zone.pytest_walk import pytest_walk
+from dan.zone.storage import children, is_dir, is_file, matches
 
 TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build", "build", "dist", "venv"}
 
@@ -37,12 +38,12 @@ def _repo_script_kind(path, *, ports):
     return None
 
 
-def _py_tests(folder, rel, *, ports):
-    """Yield the Python test files anywhere below folder, as paths under rel, lazily so a caller that
-    only asks whether there is one stops at the first."""
-    for here, dirs, files in walk(folder, ports=ports):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in TEST_ONE_SKIP_DIRS)
-        yield from (str(Path(rel) / Path(here).relative_to(folder) / f) for f in sorted(files) if is_test_name(f))
+def _test_paths(path, rel, *, ports):
+    """The pytest files a path holds, as paths under rel: a folder's test files, or the file itself."""
+    if not is_dir(path, ports=ports):
+        return [rel]
+    return [str(Path(rel) / sub / name)
+            for sub, names in pytest_walk(path, skip_dirs=TEST_ONE_SKIP_DIRS, ports=ports) for name in names]
 
 
 def _other_kind(path, norm, group, *, ports):
@@ -80,7 +81,7 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
             runs.append((kind, rel_file))
 
     if is_dir(path, ports=ports):
-        if any(_py_tests(path, rel, ports=ports)):
+        if any(names for _, names in pytest_walk(path, skip_dirs=TEST_ONE_SKIP_DIRS, ports=ports)):
             runs.append(("py", rel))
         shdir = path if path.name == "tests" else path / "tests"
         if is_dir(shdir, ports=ports):
@@ -111,7 +112,7 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
             shells.append((rel, path))
     if owned and ("py", rel) in runs and (other := _other_kind(path, norm, group, ports=ports)):
         runs.remove(("py", rel))
-        skipped += [(t, other) for t in (_py_tests(path, rel, ports=ports) if is_dir(path, ports=ports) else [rel])]
+        skipped += [(t, other) for t in _test_paths(path, rel, ports=ports)]
     for sh, sh_path in shells:
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))

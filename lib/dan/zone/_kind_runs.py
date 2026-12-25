@@ -2,9 +2,9 @@
 import os
 from pathlib import Path
 
-from dan.paths.is_test_name import is_test_name
 from dan.zone.plan import TEST_ONE_SKIP_DIRS
-from dan.zone.storage import is_dir, is_file, walk
+from dan.zone.pytest_walk import pytest_walk
+from dan.zone.storage import is_dir, is_file
 
 
 def _kind(folder: str, *, ports) -> str | None:
@@ -16,13 +16,12 @@ def _owners(root: Path, rel: str, *, ports) -> tuple[dict[str, str | None], dict
     """The region roots below rel (folders whose kind differs from their parent's), each with its kind, and the
     Python test files by the deepest region root holding them (None: under no root, an unnamed file)."""
     roots, files = {}, {}
-    for here, dirs, names in walk(root / rel, ports=ports):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in TEST_ONE_SKIP_DIRS)
-        folder = os.path.normpath(os.path.join(rel, os.path.relpath(here, root / rel)))
+    for sub, names in pytest_walk(root / rel, skip_dirs=TEST_ONE_SKIP_DIRS, ports=ports):
+        folder = os.path.normpath(os.path.join(rel, sub))
         if folder != rel and _kind(folder, ports=ports) != _kind(os.path.dirname(folder), ports=ports):
             roots[folder] = _kind(folder, ports=ports)
         owner = next((r for r in reversed(roots) if folder == r or _under(folder, r)), None)
-        files.setdefault(owner, []).extend(os.path.join(folder, n) for n in names if is_test_name(n))
+        files.setdefault(owner, []).extend(os.path.join(folder, n) for n in names)
     return roots, files
 
 
