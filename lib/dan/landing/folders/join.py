@@ -12,6 +12,7 @@ from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.rebase import pass_stands
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
+from dan.landing.shared.findings import hold_security_findings, raise_security_findings, security_findings
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -22,7 +23,8 @@ SYNC_FAILED = 4
 
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17). The joined folder and its live record stay
-    until the zone commit holding them lands on the remote (§30).
+    until the zone commit holding them lands on the remote (§30); its security findings are held for the zone's next
+    publish and raised here.
     Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed."""
     require_landing(ports, "join", team)
     rec = team.wo(a.wo)
@@ -34,13 +36,13 @@ def cmd_join(ports: LandingPorts, team, a):
     bookmark = rec["bookmark"]
     result = _join_under_locks(ports, team, rec, row)
     if result.status == "joined":
-        rec["joined"] = now(ports)
-    team.save_wo(rec)
-    if result.status == "joined":
+        findings, states = _save_joined(ports, team, rec)
         print(f"joined {a.wo}: {bookmark}")
+        raise_security_findings(team, rec, findings, states)
         if _sync_warning(a.wo, result):
             sys.exit(SYNC_FAILED)
         return
+    team.save_wo(rec)
     _sync_warning(a.wo, result)
     if result.status == "moved" and not result.conflicts:
         carry_tool_check(ports, team, rec, row)
@@ -48,6 +50,24 @@ def cmd_join(ports: LandingPorts, team, a):
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+
+
+def _save_joined(ports: LandingPorts, team: Team, rec: dict) -> tuple[list[dict], list[str]]:
+    """Save the record as joined, holding the folder's security findings unless an earlier join held them; a save that
+    raises takes them back. Returns the findings held and the hold's sentence on each. Findings that cannot be read are
+    one stderr line and leave the record without "findings_held", so the folder's removal reads them again."""
+    rec["joined"] = now(ports)
+    findings = []
+    if "findings_held" not in rec:
+        try:
+            findings = security_findings(ports, Path(rec["tree"]))
+            rec["findings_held"] = now(ports)
+        except Exception as error:
+            print(f"{rec['wo']}: joined, but its security findings cannot be read: {error}; its removal reads them again",
+                  file=sys.stderr)
+    with hold_security_findings(ports, team, rec, findings) as states:
+        team.save_wo(rec)
+    return findings, states
 
 
 def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
