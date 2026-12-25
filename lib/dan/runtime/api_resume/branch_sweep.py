@@ -16,10 +16,6 @@ from dan.runtime.api_resume.branches import (
 from dan.runtime.api_resume.settings import SWEEP_BRANCH_KINDS
 from dan.runtime.git import content_matches, git_error_line
 
-# Over 150 lines: its nested helpers (landed, wo_landed, content_in, clean_merge, where_of) share the refs the
-# sweep reads once (local, keep, archives, merged, squashed, retired); split into files, each would take them all
-# as arguments.
-
 
 def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     """Bob's rule (2026-10-23): no leftover branches when work is done, here or on GitHub.
@@ -87,8 +83,6 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     def ok(*a):
         return ports.proc.run(['git', '-C', repo, *a], stdin=None).returncode == 0
 
-    retired = {}               # a retired wo/* branch -> its archive ref, pushed to GitHub before the branch goes there
-
     def clean_merge(c):
         """c merges two parents and its tree is exactly git's merge of them: no hand edit, no conflict resolved."""
         parents = (git_lines("rev-list", "--parents", "-n1", c) or [""])[0].split()[1:]
@@ -99,15 +93,14 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         return r.returncode == 0 and tree == (git_lines("rev-parse", f"{c}^{{tree}}") or [None])[0]
 
     def wo_landed(name, sha):
-        """A work order branch has landed or been retired, by the landing tool's own record of it. Landed
+        """Whether a work order branch has landed, by the landing tool's own record of it. Landed
         (<wo>.landed.json): the tip is the recorded tip, an older state of it, or on an archived landing (a copy made
         before a rewrite of the landed history); or every commit outside the tip, the base and the archives is a clean
         merge (integration merged in after it landed); or, for a copy rebased since, every commit of its own has its
         patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on the base. A copy
         that predates a rewrite with no archive kept walks the whole old chain in `git cherry` (moot, 11-11: about 17 s
         each), once: it goes on its first sweep.
-        Retired (<wo>.retired.json): the record's tip is kept under refs/archive/wo/<wo>, and this tip is that or an older
-        state of it. No record: the generic test."""
+        Retired (<wo>.retired.json): given up, not landed, so its branch is kept. No record: None, the generic test."""
         wo = name.rsplit("/", 1)[-1]
         if not ok("cat-file", "-e", f"{sha}^{{commit}}"):
             return False
@@ -122,11 +115,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
                        for r in (ports.proc.capture(['git', '-C', repo, 'cherry', up, sha])
                                  for up in (rec["tip"], t.base)))
         if ports.files.exists(wo_dir / f'{wo}.retired.json'):
-            archive = f"refs/archive/wo/{wo}"
-            if not ok("merge-base", "--is-ancestor", sha, archive):
-                return False
-            retired[name] = archive
-            return True
+            return False
         return None
 
     def landed(name, sha):
@@ -149,11 +138,10 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
             return any(content_in(sha, k) for k in homes)
         return False
 
-    def where_of(b, go_local, go_remote, go_backup):
-        """Where branch b goes from, and the archive ref a retired work order keeps on GitHub when a copy goes there."""
+    def where_of(go_local, go_remote, go_backup):
+        """Where a branch goes from."""
         return " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote), ("GitHub backup", go_backup))
-                            if on) + (f"; {retired[b]} kept on GitHub"
-                                      if (go_remote or go_backup) and b in retired else "")
+                            if on)
 
     backups = Backups.sweep_backups(session, t, repo) if github else {}
     legacy = lambda b: (b.startswith("branches/") and b in backups and b.removeprefix("branches/") not in local
@@ -174,14 +162,8 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
             continue
         if not (go_local or go_remote or go_backup):
             continue
-        if (go_remote or go_backup) and b in retired and not dry_run:
-            if not ok("push", "-q", "origin", f"{retired[b]}:{retired[b]}"):
-                Output.say_line(session, f"kept {b} on GitHub: pushing {retired[b]} there failed")
-                if not go_local:
-                    continue
-                go_remote = go_backup = False
         if dry_run:
-            Output.say_line(session, f"would delete landed branch {b} ({where_of(b, go_local, go_remote, go_backup)})")
+            Output.say_line(session, f"would delete landed branch {b} ({where_of(go_local, go_remote, go_backup)})")
             n += 1
             continue
         if go_local:
@@ -189,7 +171,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         go_remote, go_backup = delete_github_copies(session, repo, b, go_remote, go_backup)
         if not (go_local or go_remote or go_backup):
             continue
-        Output.say_line(session, f"deleted landed branch {b} ({where_of(b, go_local, go_remote, go_backup)})"); n += 1
+        Output.say_line(session, f"deleted landed branch {b} ({where_of(go_local, go_remote, go_backup)})"); n += 1
     return n
 
 
