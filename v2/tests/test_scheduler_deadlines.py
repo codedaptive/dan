@@ -46,7 +46,8 @@ def seat():
     panes = FakePanes(clock)
     pane = panes.workspace_create("/", "test")["root_pane"]["pane_id"]
     panes.attach_agent(pane, "a", pid=1, birth="one")
-    rt = make_runtime(SimpleNamespace(), clock=clock, log=lambda _: None, herdr=panes, store=FakeMailStore(clock))
+    rt = make_runtime(SimpleNamespace(data=SimpleNamespace(manifest={})), clock=clock, log=lambda _: None, herdr=panes,
+                      store=FakeMailStore(clock))
     rt.screen_hold = lambda *args, **kwargs: None
     return clock, rt, SimpleNamespace(agent="a", key="a", display="A", kind="lane")
 
