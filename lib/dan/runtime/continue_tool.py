@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from dan.manifest import reader
 from dan.model.errors import HerdrError, Refused, TerminalError
-from dan.model.scheduler import READY
 from dan.model.team_name import team_name
+from dan.policy.at_input import AT_INPUT
 from dan.ports.session import ContinuePorts
 from dan.seat.terminals_transport import TerminalsTransport
 
@@ -104,9 +104,9 @@ class IdleSeat(NamedTuple):
 
 def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
                    tmap: dict[str, Path]) -> tuple[list[IdleSeat], dict[str, set[str]]]:
-    """The idle seats at their recorded addresses, and for each team that is not stopped the agent names that have a
-    run record. A manifest or team that does not load is left out, so one bad team does not stop the sweep. When hc
-    does not answer, its team has no live seats."""
+    """The seats at their input box, at their recorded addresses, and for each team that is not stopped the agent
+    names that have a run record. A manifest or team that does not load is left out, so one bad team does not stop the
+    sweep. When hc does not answer, its team has no live seats."""
     idle, recorded = [], {}
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
@@ -126,13 +126,14 @@ def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
         except (SystemExit, Exception):
             continue
         idle += [IdleSeat(s.agent, turn, partial(terminals.read, address, lines=40), partial(transport.deliver, s.agent))
-                 for s, address, status, turn in live if status in (*READY, "error")]
+                 for s, address, status, turn in live if status in AT_INPUT]
     return idle, recorded
 
 
 def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[str, set[str]]) -> Iterator[IdleSeat]:
-    """The idle seats in herdr panes of the teams in recorded, without those that have a run record. A name is matched
-    against every team in tmap, so a pane of a team that is left out is never taken for a shorter-named team's."""
+    """The seats at their input box in herdr panes of the teams in recorded, without those that have a run record. A
+    name is matched against every team in tmap, so a pane of a team that is left out is never taken for a
+    shorter-named team's."""
     try:
         agents = h.agents()
     except HerdrError as e:
@@ -141,7 +142,7 @@ def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[s
     for a in agents:
         name = a.get("name") or ""
         product = next((p for p in sorted(tmap, key=len, reverse=True) if name.startswith(p + "-")), None)
-        if a.get("agent_status") in READY and product in recorded and name not in recorded[product]:
+        if a.get("agent_status") in AT_INPUT and product in recorded and name not in recorded[product]:
             yield IdleSeat(name, a.get("completion_seq"), partial(h.agent_screen, name, lines=40),
                            partial(h.agent_prompt, name), product)
 

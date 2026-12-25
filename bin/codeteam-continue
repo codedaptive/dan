@@ -8,7 +8,7 @@ no run record yet is found and reached through herdr.
 
 It types only when all of these hold:
 - the session is a codeteam team's (in herdr, its name starts with a team's product) and the team is not HALTED or down;
-- its status is idle or done (its turn has ended; never into a working or blocked session);
+- its status is idle, done or error (its turn has ended; never into a working or blocked session);
 - the error is the last thing it printed: among the last few non-empty lines above its input box;
 - for a session still reached through herdr: its input box is empty (nobody is typing in it); hc waits for a draft
   itself;
