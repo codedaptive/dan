@@ -64,7 +64,7 @@ def retire_gone_workspace(ports: LandingPorts, team: Team, rec: dict, retired: P
     folder, and when the folder's guard file cannot be read for its security findings or failed reviews
     (security_findings, review_fails). It deletes the
     folder only when every top-level entry is generated (generated_cache: a real `.pytest_cache`, `__pycache__` or
-    `.codegraph` directory, a real directory of the build output clean_dirs names, or a regular `.test-record*`
+    `.codegraph` directory, a real directory of the build output BUILD_OUTPUT_DIRS names, or a regular `.test-record*`
     file), and keeps it otherwise. A deleted folder's live record is retired by
     retire_request (removed_by "folder-remove"), and a retired record (retired, its path) gains removed_by and
     folder_removed. A kept folder's live record becomes <wo>.retired.json with retired and a retired_reason naming the

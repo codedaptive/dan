@@ -8,7 +8,6 @@ from dan.zone.ports import local_time
 
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
-BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "DerivedData", "node_modules")
 CONFLICT, GATE, REFUSED, NOT_LANDED = 2, 3, 5, 7
 SECURITY_HELD_DIR = "security-held"
 

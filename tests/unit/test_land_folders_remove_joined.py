@@ -43,7 +43,7 @@ class TestJoinRemoval:
         ports.proc.programs["make"] = Mock(return_value=(0, Result(0)))
         ports.here = Path("/repo/bin")
         ports.files.ensure_folder("/repo/zone")
-        ports.files.write_text("/repo/zone/zone.mk", "CLEAN_DIRS ?= cargo-target target .build DerivedData\n")
+        ports.files.write_text("/repo/zone/zone.mk", "zone-clean:\n")
         team = RequestTeam(ports)
         team.m["land"] = {"enabled": True}
         tree = team.root / "wo" / "app" / name

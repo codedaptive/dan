@@ -59,7 +59,6 @@ def test_non_git_tree_is_reported_once(shared_files):
 @pytest.mark.parametrize("tracked", [False, True], ids=["untracked", "tracked"])
 def test_clean_only_past_idle_limit(shared_files, tracked):
     team, ports = review_case(shared_files)
-    ports.clean_dirs = lambda: ['target']
     ports.here = team.root / "bin"
     ports.child_env = lambda **changes: {"MAKEFILES": "/other/zone/zone.mk", "CODETEAM_HOME": "/other",
                                          "KEEP": "1", **changes}
@@ -84,4 +83,4 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, findings, 'now', 'save_record')
-    isolate(monkeypatch, idle, 'clean_dirs', 'git', 'now')
+    isolate(monkeypatch, idle, 'git', 'now')
