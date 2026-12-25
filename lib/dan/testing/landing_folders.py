@@ -67,7 +67,8 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
     proc.programs["lsof"] = lambda call: (0, Result(0, b""))
     ports = SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, clock=clock, files=files, proc=proc,
                             git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
-                            GATE=3, CONFLICT=2, pid=pid, home=home, **services)
+                            GATE=3, CONFLICT=2, pid=pid, home=home,
+                            zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
     install_make(ports)
     return ports
 

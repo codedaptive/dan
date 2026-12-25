@@ -62,6 +62,7 @@ def test_cmd_zit_refusal_is_tool_fault(capsys, shape):
         team.m = {"lanes": [{"name": "orc"}]}
         for name in ("refused", "failed"):
             ports.files.ensure_folder(folder / name / "tests")
+            ports.files.write(folder / name / "tests" / "test_a.py", "")
     ports.git_history.log = Mock(return_value=[])
     ports.history.zit_lock = Mock(return_value=nullcontext())
     ports.history.widen_folder = Mock()
