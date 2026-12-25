@@ -33,10 +33,10 @@ def warm_lock(ports):
 
 
 def slot_class(ports):
-    if ports.env.get("CODETEAM_SLOT_CLASS"):
-        return ports.env["CODETEAM_SLOT_CLASS"]
+    if ports.env.get(SlotAlways.CLASS_ENV):
+        return ports.env[SlotAlways.CLASS_ENV]
     if ports.env.get("CODETEAM_LANDING") == "1":
-        return "full" if ports.env.get("CODETEAM_TEST_GROUP") == "validation" else "land"
+        return SlotAlways.FULL if ports.env.get("CODETEAM_TEST_GROUP") == "validation" else "land"
     return "dev"
 
 
@@ -46,7 +46,7 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
            "worktree": worktree, "env": {}, "session": ports.env.get("CODETEAM_SESSION") or None,
-           "team": worktree_team(worktree),
+           "team": worktree_team(worktree), "folder": str(ports.cwd),
            "submitted": ports.clock.now(), "started": None, "finished": None, "pid": ports.pid, "state": "queued",
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(ports), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,

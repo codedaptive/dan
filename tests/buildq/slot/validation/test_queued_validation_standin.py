@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test validation
 """Stand-in for the native proof: real Dan 1.x and 2.x validation on one host queue, supplied by team dan after both squashes publish."""
 import copy
 import json
