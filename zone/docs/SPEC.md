@@ -2629,9 +2629,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     uncommitted, and a refused save fails the join (exit 1). Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
     zone/ZONE` and exits 0, or 4 when the zone folder's sync failed. The request folder stays: the join removes
     nothing, writes no `removed_by`, and keeps the record live, marked "joined". The folder goes at the request's
-    close (SPEC v5.5 §5 steps 4 and 6). Until land builds the close, `folder-remove WO` removes it, run only after
-    the zone's `zit` has passed on a tip holding the request's joined commit and the remote's read-back holds that
-    tip (ADR 0262). A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, the fix is a new request
+    close (SPEC v5.5 §5 steps 4 and 6): the tool removes it after the zone's passing `zit` and the zone push's
+    read-back, with no `folder-remove` by hand, and the join's keep ships only together with that close (ADR 0262
+    amendment 1). A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, the fix is a new request
     cut under its own name from the zone's newest commit; `wo-cut ZONE WO` of the failed request is refused
     (`work order WO exists`) while its folder is there.
     A set member whose folder no longer holds a partner's side (as ccwuji resolve leaves it) and whose join then
@@ -2649,8 +2649,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past the deadline succeeds. A shorter wait writes no line. A lasting refusal that is not about a lock, after
   green tests, is a tool fault: one fault line, `zit <zone>: REFUSED: zone folder not brought back to its zone:
   ...`, exit 5.
-- **zit removes no request folder.** A pass removes nothing: a joined request's folder goes at its close, after the
-  zone push's read-back (SPEC v5.5 §5 step 6), and until land builds the close, by `folder-remove WO` (ADR 0262).
+- **zit removes no request folder before the read-back.** A joined request's folder goes at its close, which follows
+  the passing run's zone push and its read-back, automatically and in the same step (SPEC v5.5 §5 step 6; ADR 0262
+  amendment 1).
   The idle sweep (`review/idle_sweep.py`) leaves alone every folder whose record is open.
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
