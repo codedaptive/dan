@@ -108,7 +108,7 @@ def _need(self, repo, folder, path, *, wait) -> None:
 def _remove_and_raise(self, repo, folder, path, error, *, wait) -> None:
     """Clean and remove the folder after git could not be run twice for path's need, and raise JjError saying so; a
     failed clean keeps the folder."""
-    if failed := clean_folder(self.proc, folder, Path(self.codeteam_home) / "zone" / "zone.mk"):
+    if failed := clean_folder(self.proc, folder, Path(self.codeteam_home) / "zone" / "zone.mk", self.env):
         raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; {failed}; the folder "
                          f"is still at {folder}")
     else:

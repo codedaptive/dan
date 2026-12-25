@@ -18,7 +18,7 @@ def fake_workflow(workflow, root):
     git = FakeGit(clock, files=files)
     git.init(str(root))
     return workflow(git, git, FakeWuji(clock), files, clock, FakeProc(clock, cwd=str(root)), lambda: "",
-                    lambda: (123, "codeteam-land join 'wo x'"), Path("/home/devlop/codeteam"))
+                    lambda: (123, "codeteam-land join 'wo x'"), Path("/home/devlop/codeteam"), {})
 
 
 @contextmanager
