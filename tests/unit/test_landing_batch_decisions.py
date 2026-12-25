@@ -187,34 +187,52 @@ def test_orc_once(landing_case, zones, expected):
 
 
 @pytest.mark.parametrize("lookup", ["commit", "change"])
-@pytest.mark.parametrize("scenario,expected", [
-    pytest.param("existing", "app", id="existing"),
-    pytest.param("both", "app", id="zone-before-docs"),
-    pytest.param("docs", "docs:docs-follow-107", id="docs-only"),
-])
-def test_first_zone_and_no_match(landing_case, monkeypatch, lookup, capsys, scenario, expected):
+def test_first_existing_zone_and_no_match(landing_case, lookup, capsys):
     ports, team = landing_case
     team.zones = {"app": [], "web": []}
     find = integration.zone_at_commit if lookup == "commit" else coordinators.zone_for_squash
-    if scenario == "existing":
-        ports.history_git = Mock(return_value=SimpleNamespace(stdout=""))
-        name = "zone_squash_commit" if lookup == "commit" else "zone_squash"
-        monkeypatch.setattr(integration, name, lambda *args: "same")
-        if lookup == "commit":
-            assert find(ports, team, "missing", None) is None
-        assert find(ports, team, "same", "inspect") == expected
-        with pytest.raises(SystemExit) as exc:
-            find(ports, team, "missing", "inspect")
-        assert exc.value.code == 5 and "inspect:" in capsys.readouterr().err
-        return
+    ports.history_git = Mock(return_value=SimpleNamespace(stdout=""))
+    ports.history.squash_out = Mock(return_value="same")
+    ports.history.resolve_revision = Mock(return_value=("same", "same"))
+    if lookup == "commit":
+        assert find(ports, team, "missing", None) is None
+    assert find(ports, team, "same", "inspect") == "app"
+    with pytest.raises(SystemExit) as exc:
+        find(ports, team, "missing", "inspect")
+    assert exc.value.code == 5 and "inspect:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("lookup", ["commit", "change"])
+@pytest.mark.parametrize("scenario,expected", [
+    pytest.param("both", "app", id="zone-before-docs"),
+    pytest.param("docs", "docs:docs-follow-107", id="docs-only"),
+    pytest.param("plain", None, id="plain-zone-request"),
+    pytest.param("missing", None, id="missing-work-order"),
+])
+def test_first_zone_and_no_match(landing_case, lookup, capsys, scenario, expected):
+    ports, team = landing_case
+    team.zones = {"app": [], "web": []}
+    find = integration.zone_at_commit if lookup == "commit" else coordinators.zone_for_squash
+    if scenario in ("both", "docs"):
+        team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"})
+    elif scenario == "plain":
+        team.save_wo({"wo": "APP1", "zone": "app", "goal": "g", "done": "d"})
     ports.history.squash_out = Mock(side_effect=lambda repo, folder, base, zone:
                                     "change-1" if scenario == "both" and zone == "zone/app" else None)
     ports.history.resolve_revision = Mock(return_value=("change-1", "commit-1"))
-    ports.history_git = lambda args, repo: SimpleNamespace(stdout=(
-        "refs/wuji/request-squash/orc/rwt-docs-follow-107 commit-1\n"
-        if args[0] == "for-each-ref" else "change-1\n"
-    ))
-    assert find(ports, team, "commit-1" if lookup == "commit" else "change-1", "inspect") == expected
+    ref = ("refs/wuji/request-squash/orc/rwt-docs-follow-107 commit-1\n"
+           if scenario in ("both", "docs") else "refs/wuji/request-squash/app/rwt-APP1 commit-1\n")
+    ports.history_git = lambda args, repo: SimpleNamespace(stdout=ref if args[0] == "for-each-ref" else "change-1\n")
+    if expected is None:
+        with pytest.raises(SystemExit) as exc:
+            find(ports, team, "commit-1" if lookup == "commit" else "change-1", "inspect")
+        assert exc.value.code == 5
+        assert capsys.readouterr().err.strip() == (
+            "inspect: no zone's squash out is at commit-1" if lookup == "commit"
+            else "inspect: no zone's squash record holds change-1"
+        )
+    else:
+        assert find(ports, team, "commit-1" if lookup == "commit" else "change-1", "inspect") == expected
 
 
 def test_integration_folder(landing_case, monkeypatch):

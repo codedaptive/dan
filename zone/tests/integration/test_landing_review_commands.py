@@ -56,12 +56,30 @@ def test_publication_guard(landing_case, monkeypatch, status, expected):
     assert git.call_args.args[-2:] == ("tip", "refs/heads/stable")
 
 
-@pytest.mark.parametrize("ledger", [None, "/guards/ledger.json"])
-def test_fix_folder(landing_case, monkeypatch, ledger, capsys):
+@pytest.mark.parametrize("ledger,docs", [
+    pytest.param(None, False, id="default-ledger"),
+    pytest.param("/guards/ledger.json", False, id="configured-ledger"),
+    pytest.param(None, True, id="docs-request-squash"),
+])
+def test_fix_folder(landing_case, monkeypatch, ledger, docs, capsys):
     ports, team = landing_case
     ports.history.current_commit = Mock(return_value=("change", "tip"))
     parent = team.root / "exchange/Kong" if not ledger else team.root.parent / "guards"
     ports.history.fix_folder = Mock(return_value=("change", "tip", parent / "fix", "fix"))
+    if docs:
+        team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"})
+        ports.history.squash_out = Mock(return_value=None)
+        ports.history_git = lambda args, repo: Args(stdout=(
+            "refs/wuji/request-squash/orc/rwt-docs-follow-107 tip\n"
+            if args[0] == "for-each-ref" else "change\n"
+        ))
+        with pytest.raises(SystemExit) as exc:
+            inspect.cmd_fix_folder(ports, team, Args(change="old"))
+        assert exc.value.code == 5
+        assert capsys.readouterr().err.strip() == "fix-folder old: no zone's squash out is at tip"
+        assert not ports.files.exists(parent)
+        ports.history.fix_folder.assert_not_called()
+        return
     monkeypatch.setattr(integration, "zone_at_commit", lambda *args: "app")
     monkeypatch.setattr(inspect, "guard_ledger", lambda *args, **kw: ledger)
     monkeypatch.setattr(inspect, "zone_folder_paths", lambda *args: ["src"])
