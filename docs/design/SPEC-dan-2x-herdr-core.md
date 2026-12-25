@@ -294,6 +294,8 @@ team's folder, and the manifest picks one.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
+  The hook's `TeamPlace.pick_args()` supplies the manifest, manifest path, team home and user home to the picker; it
+  does not derive or pass a separate team name.
 - **Moot's wire:** building a moot `tools/call` request and reading its answer is pure code, in
   `lib/dan/adapters/moot/` (kind `pure`), as hc's decoders are in `lib/dan/adapters/hc/`. Moot's address and headers
   live there too. The post itself stays with each caller, through the `Net` port.
@@ -566,9 +568,13 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   touches a store. `handoff`, `decide`, `decisions` and `milestone-status` use `CommandPorts.memory_check` with the
   scope, kind and action; the program binds it to `verb_access` with `~/.codeteam/machine.toml` and the manifest path.
   Reads need `read` and writes need `read-write`; a read of another seat's handoff passes that seat as `target`.
-  A refusal exits non-zero, names the rule, and reads and writes nothing. For `handoff --read`, the access check
-  precedes the answer that a target is unknown: it uses the resolved seat key when there is one, otherwise the supplied
-  name. An access refusal therefore takes precedence over `no session named`.
+  A refusal exits non-zero, names the rule, and reads and writes nothing. For `handoff --read`, the target is
+  resolved first, and the checks then run in this order (loop #8200):
+  1. A display name two seats share is refused, naming their seat keys, before any access check (the "named target
+     is one seat" bullet below).
+  2. The access check runs on the resolved seat key. A name that names no seat is checked as given.
+  3. A name that names no seat is then refused as `no session named`. An access refusal therefore takes precedence
+     over `no session named`.
   - **A caller with no seat is refused** (§10.8.2: a caller whose key cannot be found has none). That covers a
     shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
   - **A caller of another team is refused** (Coord-shared #6021). A seat key alone does not name a team, since two
@@ -976,6 +982,14 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   the pid, is the identity.
 - **Runtime's tools** that type to a seat or read its screen (`codeteam-continue`, `codeteam-type-all`) take the
   seat's recorded address from its record and use the terminals port, as the loop does.
+  - **Which seats there are** (Orc #8121). A tool learns a team's seats from that team's run records (§13.7): each
+    record whose run has no `ended_at` names a seat and its address, and `get` says whether the address is live and
+    what its state is. A tool never finds a seat in hc with the panes port's `agents()`, which lists herdr panes, nor
+    by searching labels. A seat with no live run is absent, and the tool leaves it alone.
+  - **A seat still in a herdr pane.** Until step 5 moves a whole team's start into hc, a seat that a team start put
+    in a herdr pane has no run record. The tool keeps today's herdr path, `agents()` included, for such seats only,
+    and that path leaves with step 5. A herdr pane whose seat has a live run record is not that seat (the labels
+    bullet above), and the tool skips it.
 
 ### 13.4 Delivery and the holds
 
@@ -1000,7 +1014,8 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   (hc's schema, `terminal.read`). The draft reader needed faint text, and it retires. A reader that needs more than
   plain text is reported to the designer rather than kept on herdr (shared's question 1).
 - **The `Screen` protocol** keeps only the readers that stay: `permission_prompt` and `plain`, and, until §13.6's
-  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. The rest leave it.
+  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. `exit_dialog` stays until
+  step 5, which owns the exit dialog and `confirm_exit` (Coord-shared #7542). The rest leave it.
 
 ### 13.5 The watchers
 
@@ -1037,8 +1052,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 
 The Director's telemetry item D (Director-Dan2x #6296): step 4's record of each run is written before anything is
 sent to it, so a later count needs no migration.
-- **Each run of a seat:** its address, the seat, when it started, the address of the run before it (none for a
-  first run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
+- **Each run of a seat,** kept under the seat's state key, which names the seat, so the record holds no separate seat
+  field (loop and Kong, Orc #7729): its address, when it started, the address of the run before it (none for a first
+  run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
   that is empty for a seat and that step 8 sets for a helper.
 - **When a run ended** (Coord-shared #7477): `ended_at`, with the exit code when one came. The loop sets it on a
   `finished` or `lost` event for the run's address in its stream. At the loop's start and after a `missed` event,
