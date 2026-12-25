@@ -175,6 +175,24 @@ def test_slash_last_refresh_outlasts_a_turn_end_in_its_own_second(seat):
     assert refresh_in_progress(seat.rt, seat.rec) is False
 
 
+def test_compact_that_starts_no_turn_holds_the_seat_for_its_grace(seat):
+    seat.rt.terminals._input = lambda *sent: seat.sent.append(sent)
+    record(seat, "system", subtype="turn_duration")
+    seat.rt.terminals.report(seat.address, "idle")
+    seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
+    mail = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+    compact, resume = seat.rec["refresh_mids"]
+    seat.rt.tick()
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
+    loop.clock.sleep(599)
+    seat.rt.tick()
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
+    assert [seat.store.get(mid)["state"] for mid in (compact, resume, mail)] == ["delivered", "queued", "queued"]
+    loop.clock.sleep(1)
+    seat.rt.tick()
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r"), (seat.address, RESUME + "\r")]
+
+
 def test_start_keeps_mail_behind_queued_compaction(tmp_path):
     team = DiskTeam(tmp_path, ["a"])
     session = team.session("a")

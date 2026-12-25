@@ -38,9 +38,10 @@ def _typing(self, s: Session, rec: dict) -> bool:
 def _delivered(self, rec: dict, msgs, started: bool, slash: bool):
     """Records the delivery. slash_sent marks a slash command, which plan never redelivers."""
     command = msgs[0]["body"] if msgs[0]["kind"] == RUNTIME else ""
-    rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started,
+    compacting = command.startswith("/compact")
+    rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started or compacting,
                 "last_mids": [m["id"] for m in msgs], "slash_sent": slash,
-                "last_mid": None, "delivered_seq": rec.get("seq"), "compacting": command.startswith("/compact")})
+                "last_mid": None, "delivered_seq": rec.get("seq"), "compacting": compacting})
     if rec["compacting"] and msgs[0]["id"] in (rec.get("refresh_mids") or ()):
         rec["refreshed_at"] = rec["delivered_at"]
     if command == "/clear":
