@@ -17,6 +17,7 @@ from loop_support import (
     PermissionPromptPane,
     make_runtime,
     owned,
+    put_seat,
 )
 
 
@@ -71,7 +72,8 @@ def test_tick_permission_prompt(tmp_path, monkeypatch, text, mode, keys, command
     herdr.pane = PermissionPromptPane(text, mode)
     herdr.screen = herdr.pane.screen()
     rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
-    rt.workspace = lambda create=True: "w1"
+    address = put_seat(rt, team.sessions()[0], "a")
+    rt.terminals.report(address, "blocked", "permission")
     clock = [NOW]
     monkeypatch.setattr(loop.clock, "now", lambda: clock[0])
     rt.tick()

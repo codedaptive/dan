@@ -194,6 +194,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 def test_runtime_start_records_terminal(case, expected_reason):
     from copy import deepcopy
     from dataclasses import replace
+    from dan.scheduler.run_record import record_end, record_start
     from dan.scheduler.runtime import Runtime
 
     setup = KilledStartSetup()
@@ -207,10 +208,13 @@ def test_runtime_start_records_terminal(case, expected_reason):
     if case in ("ended", "live", "finished"):
         old = terminals.run("a", str(seat.cwd), ["bash", "old.sh"])
         old_address = old.address
+        record = {}
+        record_start(record, old_address, 100.0, "old", None)
         if case != "live":
             terminals.exit(old_address, 0)
-        team.save_state({"a": {"address": old_address, "ended_at": 123.0 if case == "ended" else None,
-                               "reason": "old", "previous_address": None}})
+        if case == "ended":
+            record_end(record, 123.0, 0)
+        team.save_state({"a": record})
     if case == "stored_reason":
         team.save_state({"a": {"start_reason": "restart"}})
     if case == "no_terminals":

@@ -10,6 +10,7 @@ from loop_support import (
     FakeHerdr,
     FakeTeam,
     make_runtime,
+    put_seat,
     seed_owned,
 )
 
@@ -80,24 +81,29 @@ def test_deliver_after_unsent_paste(scenario, sent_paste, draft, identity, keys,
         assert not team.state["a"].get("draft_since")
 
 
-@pytest.mark.parametrize("legacy,keys,typing", [
-    pytest.param(False, [("a", "enter")], False, id="own-paste"),
-    pytest.param(True, [], True, id="legacy-identity"),
-])
-def test_tick_resolves_own_paste(scenario, sent_paste, legacy, keys, typing):
+def test_tick_resolves_own_paste(scenario, sent_paste):
     team, herdr, _, rt = scenario
     sent, paste = sent_paste
     team.state["a"].update(draft_since=1000.0, status="idle")
-    if legacy:
-        team.state["a"].pop("identity")
-        team.state["a"].pop("identity_owed", None)
-        team.state["a"]["starting_at"] = 2000.0
+    rt.terminals.report(put_seat(rt, team.session("a"), "a"), "idle")
     herdr.screen = SCREEN_TYPED.replace("please also check the", paste)
     rt.tick()
-    assert herdr.keys == keys
+    assert herdr.keys == [("a", "enter")]
     assert herdr.prompts == []
     assert team.state["a"].get("sent_text") == sent
-    assert bool(team.state["a"].get("draft_since")) is typing
+    assert not team.state["a"].get("draft_since")
+
+
+def test_screen_hold_keeps_own_paste_without_identity(scenario, sent_paste):
+    team, herdr, _, rt = scenario
+    sent, paste = sent_paste
+    team.state["a"].pop("identity")
+    team.state["a"].update(starting_at=2000.0, status="idle")
+    herdr.screen = SCREEN_TYPED.replace("please also check the", paste)
+    assert rt.screen_hold(team.session("a"), team.state) == "typing"
+    assert herdr.keys == []
+    assert team.state["a"].get("sent_text") == sent
+    assert team.state["a"].get("draft_since")
 
 
 @pytest.mark.parametrize("next_draft,keys,state,typed", [
@@ -109,6 +115,7 @@ def test_deliver_after_tick_enter(scenario, sent_paste, next_draft, keys, state,
     team, herdr, store, rt = scenario
     sent, paste = sent_paste
     team.state["a"].update(draft_since=1000.0, status="idle")
+    rt.terminals.report(put_seat(rt, team.session("a"), "a"), "idle")
     herdr.screen = SCREEN_TYPED.replace("please also check the", paste)
     rt.tick()
     assert herdr.keys == [("a", "enter")]
@@ -131,18 +138,18 @@ def test_deliver_after_tick_enter(scenario, sent_paste, next_draft, keys, state,
         assert not team.state["a"].get("sent_text")
 
 
-@pytest.mark.parametrize("reason,result,keys,prompts", [
-    pytest.param("asked", True, [("a", "enter")], [("a", "/exit")], id="asked"),
-    pytest.param("idle", False, [], [], id="idle"),
-    pytest.param("sleep", False, [], [], id="sleep"),
+@pytest.mark.parametrize("reason,result", [
+    pytest.param("asked", True, id="asked"),
+    pytest.param("idle", False, id="idle"),
+    pytest.param("sleep", False, id="sleep"),
 ])
-def test_stop_resolves_own_paste(scenario, sent_paste, reason, result, keys, prompts):
+def test_stop_resolves_own_paste(scenario, sent_paste, reason, result):
     team, herdr, _, rt = scenario
     _, paste = sent_paste
     team.state["a"].update(status="idle")
+    address = put_seat(rt, team.session("a"), "a")
+    rt.terminals.report(address, "idle")
+    rt.terminals._input = herdr.events.terminal
     herdr.screen = SCREEN_TYPED.replace("please also check the", paste)
     assert rt.stop(team.session("a"), team.state, reason) is result
-    assert herdr.keys == keys
-    assert herdr.prompts == prompts
-    if reason == "asked":
-        assert herdr.events.mock_calls == [call.keys("a", "enter"), call.prompt("a", "/exit")]
+    assert herdr.events.mock_calls == ([call.keys("a", "enter"), call.terminal(address, "/exit\r")] if result else [])

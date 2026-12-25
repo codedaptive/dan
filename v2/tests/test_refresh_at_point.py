@@ -12,7 +12,7 @@ from dan.testing.scheduler import COMPACT, utc_stamp
 from dan.testing.scheduler_panes import FakeHerdr, owned
 from dan.testing.scheduler_team import FakeTeam
 
-from loop_support import make_runtime
+from loop_support import DiskTeam, make_runtime, put_seat
 
 RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
           "back if needed, check the repo), then carry on with the work in progress.")
@@ -32,7 +32,9 @@ def seat(tmp_path):
     owned(pane, team.state, "a")
     store = FakeMailStore(loop.clock)
     rt = make_runtime(team, herdr=pane, store=store)
-    return SimpleNamespace(team=team, rt=rt, pane=pane, store=store, path=path, rec=rec)
+    address = put_seat(rt, team.session("a"), "a")
+    rt.terminals.report(address, "working")
+    return SimpleNamespace(team=team, rt=rt, pane=pane, store=store, path=path, rec=rec, address=address)
 
 
 def record(seat, kind, **fields):
@@ -94,7 +96,8 @@ def test_tick_refresh_before_mail(seat, source):
 @pytest.mark.parametrize("ctx,expected", [(139_999, False), (140_000, True)])
 def test_threshold_without_warning(seat, ctx, expected):
     seat.team.idle_exit_min = 1
-    seat.pane.status["a"] = seat.rec["status"] = "idle"
+    seat.rec["status"] = "idle"
+    seat.rt.terminals.report(seat.address, "idle")
     seat.rec["state_since"] = loop.clock.now() - 120
     seat.rec.pop("bg_until")
     record(seat, "assistant", message={"usage": {"input_tokens": ctx}})
@@ -139,14 +142,13 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     record(seat, "assistant", message={"content": "still working"})
     record(seat, "system", subtype="turn_duration", isSidechain=True)
     seat.rt.tick()
-    seat.pane.status["a"] = "idle"
+    seat.rt.terminals.report(seat.address, "idle")
     seat.rt.tick()
     assert seat.pane.prompts == []
     record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
     assert seat.pane.prompts == [("a", COMPACT[2])]
-    seat.pane.status["a"] = "working"
-    seat.pane.seqs["a"] = 2
+    seat.rt.terminals.report(seat.address, "working")
     seat.rt.tick()
     assert seat.pane.prompts == [("a", COMPACT[2])]
     record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
@@ -154,9 +156,14 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     assert seat.pane.prompts[-1] == ("a", RESUME)
 
 
-def test_start_keeps_mail_behind_queued_compaction(seat):
-    mail = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
-    seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
-    assert seat.rt.start(seat.team.session("a"), seat.team.state)
-    assert seat.team.launched == ("a", None)
-    assert seat.store.get(mail)["state"] == "queued"
+def test_start_keeps_mail_behind_queued_compaction(tmp_path):
+    team = DiskTeam(tmp_path, ["a"])
+    session = team.session("a")
+    session.kind = "staff"
+    store = FakeMailStore(loop.clock)
+    rt = make_runtime(team, store=store)
+    mail = store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+    team.save_state({"a": queue_compaction(store, session, loop.clock.now())})
+    assert rt.start(session, team.load_state())
+    assert team.launched == ("a", None)
+    assert store.get(mail)["state"] == "queued"

@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 from dan.testing import scheduler as loop
 
-from loop_support import NOW, DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime, owned
+from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime, put_seat
 from dan.testing.scheduler_panes import FakeHerdr
 
 
@@ -33,13 +33,13 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
 
         from dan.testing.stagger import Clock
 
-        def run(pane, command):
-            if pane == "p-b":
+        def run(address, argv, env):
+            if terminals.get(address).name == "b":
                 raise KeyboardInterrupt()
-            self.herdr.runs.append((pane, command))
 
         clock = Clock()
-        self.herdr.pane_run = run
+        terminals = FakeTerminals(on_start=run)
+        self.rt = Runtime(self.team, replace(self.rt.ports, open_terminals=lambda _: terminals), self.logs.append)
         with mock.patch("dan.testing.scheduler.clock.now", clock.now), mock.patch("dan.testing.scheduler.clock.sleep", clock.sleep):
             with self.assertRaises(KeyboardInterrupt):
                 cmd_up(commands(), self.team, self.rt, self.args)
@@ -51,15 +51,15 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.team.save_state({"a": {"starting_at": loop.clock.now() - 10, "sid": "sid-existing"}})
         self.args.targets = ["a"]
         cmd_up(commands(), self.team, self.rt, self.args)
-        self.assertEqual(self.herdr.runs, [])
+        self.assertEqual(self.rt.terminals.list(), [])
         self.assertTrue(any("Coord-a: started" in line and "not started again" in line for line in self.logs))
 
     def test_tick_preserves_interleaved_cli_drop(self):
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "task")
         self.store.mark(mid, "delivered")
-        self.herdr.status["a"] = "idle"
         self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "last_mids": [mid],
                                     "last_mid": mid, "delivered_at": loop.clock.now()}})
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("a"), "a"), "idle")
         self.rt.backup = lambda st, now: cmd_drop(commands(),
             self.team, self.rt, SimpleNamespace(ids=[str(mid)], note=None))
         self.rt.tick()
@@ -69,19 +69,16 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertIs(record["awaiting_turn"], False)
 
     def test_sleep_preserves_interleaved_tick_fields(self):
-        self.herdr.status["a"] = "idle"
-        self.herdr.births["a"] = 1000.0
-        st = {"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}}
-        owned(self.herdr, st, "a")          # the process in its pane is the one its start recorded
-        self.team.save_state(st)
-        observe = self.rt.observe
+        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}})
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("a"), "a"), "idle")
+        listed = self.rt.terminals.list
 
-        def observe_with_tick(ws):
-            obs = observe(ws)
+        def list_with_tick(labels):
+            obs = listed(labels)
             self.team.update_state("a", {"awaiting_turn": False, "delivered_seq": 7})
             return obs
 
-        self.rt.observe = observe_with_tick
+        self.rt.terminals.list = list_with_tick
         cmd_sleep(commands(), self.team, self.rt, SimpleNamespace(name="Coord-a", force=False))
         record = self.team.load_state()["a"]
         self.assertEqual(record["stop_reason"], "sleep")
@@ -91,48 +88,49 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(record["delivered_seq"], 7)
 
     def test_killed_start_gap_launch_keeps_concurrent_other_record(self):
-        from dan.cli.cmd_launch import cmd_launch
         self.team.session("a").kind = "lane"
-        observe = self.rt.observe
+        listed = self.rt.terminals.list
         newer = {"sid": "other-process", "starting_at": loop.clock.now()}
 
-        def observe_with_start(ws):
-            obs = observe(ws)
+        def list_with_start(labels):
+            obs = listed(labels)
             self.team.save_state({"b": newer.copy()})
             return obs
 
-        self.rt.observe = observe_with_start
+        self.rt.terminals.list = list_with_start
         cmd_launch(commands(), self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
         disk = self.team.load_state()
         self.assertEqual(disk.get("b", {}).get("sid"), "other-process")
         self.assertTrue(disk.get("a", {}).get("wake_requested"))
-        self.assertEqual(self.herdr.runs, [])
+        self.assertEqual(listed(), [])
 
 
 @pytest.mark.parametrize("status, age, dialog, prompts, first_key, included, excluded, reason, bg", [
     pytest.param("working", 60, False, [], None, "restarted", "/exit sent", None, False,
                  id="recent-restart-forced"),
-    pytest.param("working", 400, False, [("extract", "/exit")], None, "/exit sent", None, "asked", False,
+    pytest.param("working", 400, False, [("t1", "/exit\r")], None, "/exit sent", None, "asked", False,
                  id="restart-window-passed-forced"),
     pytest.param("idle", None, True, [], "1", "ends with its background work", "left running", "asked", False,
                  id="forced-dialog-exit-and-stop"),
 ])
-def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dialog, prompts, first_key, included, excluded,
+def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts, first_key, included, excluded,
                         reason, bg):
     setup = exit_dialog_setup
     now = loop.clock.now()
     rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
-    setup.herdr.births["extract"] = now - 400
-    owned(setup.herdr, {"extract": rec}, "extract")         # its pane holds the process its start recorded
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
     setup.team._write_state({"extract": rec})
-    setup.herdr.status["extract"] = status
+    terminals.report(put_seat(rt, setup.session, "extract"), status)
     if dialog:
         setup.herdr.pane = ExitDialogPane(1, "close")
         setup.herdr.screen = setup.herdr.pane.screen()
-    cmd_sleep(commands(), setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
+    cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]
-    assert setup.herdr.prompts == prompts
+    assert sent == prompts
+    assert setup.herdr.prompts == []
     assert setup.herdr.keys == ([("extract", first_key)] if first_key else [])
     assert included in out
     if excluded:
@@ -252,6 +250,7 @@ def test_cmd_down_terminal_listing(tmp_path):
     team._write_state(st)
     cmd_down(commands(), team, rt, SimpleNamespace(close=False))
     assert sent == [(address, "/exit\r") for address in addresses]
+    assert all(terminals.get(address).state == "live" for address in addresses)
 
 
 def test_cmd_halt_terminal_listing(exit_dialog_setup, capsys):

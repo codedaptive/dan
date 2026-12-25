@@ -3,6 +3,7 @@ import datetime as dt
 
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.identity_refused import identity_refused
+from dan.scheduler.listed_seats import listed_seats
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -26,8 +27,7 @@ def cmd_halt(ports, team, rt, a):
     cmd_down(ports, team, rt, SimpleNamespace(close=False))
     start, nudged = ports.clock.now(), set()
     while True:
-        ws = rt.workspace(create=False)
-        obs = rt.observe(ws) if ws else {}
+        obs = listed_seats(rt.terminals, team, team.load_state())
         left = [s for s in team.sessions() if obs.get(s.key, ("absent",))[0] != "absent"]
         if not left:
             ports.out(f"{team.product}: every session has exited")

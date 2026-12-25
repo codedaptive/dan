@@ -4,7 +4,7 @@
 - Resume turns match the team, seat and start and expire after sixty seconds — v2/tests/test_check_agents_resume.py::test_check_agents_resume_one_at_a_time
 - A start waits for the newest unobserved start within the stagger interval — v2/tests/test_start_held.py::test_start_held
 - Resume choice respects both saved state and launch configuration — v2/tests/test_start_resumes.py::test_start_resumes
-- A first turn is measured against the same terminal and its initial count — v2/tests/test_turn_since_start.py::test_turn_since_start
+- A first turn is measured by the recorded run's own turn count — v2/tests/test_seat_states.py::test_tick_seat_state
 - Staff starts respect presence, mail and pending starts — v2/tests/test_staff_starts.py::test_staff_starts
 - A starving lane is selected from the eligible waiters — v2/tests/test_starving_lane.py::test_starving_lane
 - The lane session is the current transcript or the empty string — v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session

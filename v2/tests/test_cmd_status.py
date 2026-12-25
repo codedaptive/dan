@@ -12,6 +12,7 @@ from loop_support import (  # noqa: E402
     FakeHerdr,
     FakeTeam,
     make_runtime,
+    put_seat,
 )
 
 
@@ -82,11 +83,11 @@ class CliStatusTests(unittest.TestCase):
         t = loop.clock.now()
         rec = {"view": "request-lead", "view_since": t - 120, "draft_since": t - 120}
         self.team.state = {"a": dict(rec), "b": dict(rec)}
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("b"), "b"), "idle")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_status(commands(), self.team, self.rt, SimpleNamespace())
         lines = {k: next(x for x in out.getvalue().splitlines() if f"Coord-{k} " in x) for k in ("a", "b")}
-        # the running session with the same record shows both notes: the gate, not a missing feature
         self.assertIn("TYPING", lines["b"])
         self.assertIn("VIEW", lines["b"])
         self.assertNotIn("TYPING", lines["a"])
@@ -100,6 +101,7 @@ class CliStatusTests(unittest.TestCase):
 
         now = loop.clock.now()
         self.team.state = {k: {"prompt_first_seen": now - 300, "prompt_since": now - 30} for k in ("a", "b")}
+        self.rt.terminals.report(put_seat(self.rt, self.team.session("b"), "b"), "idle")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_status(commands(), self.team, self.rt, SimpleNamespace())
@@ -110,21 +112,22 @@ class CliStatusTests(unittest.TestCase):
         self.assertNotIn("TYPING", lines["b"])
 
 
-@pytest.mark.parametrize("herdr_status, owner, expected_status, expected_note", [
-    ("idle", "unknown owner: 84557", "unknown", "unknown owner: 84557"),
-    ("absent", "unknown owner: 84557", "absent", ""),
-    ("idle", None, "idle", ""),
-])
-def test_cmd_status_unknown_owner(tmp_path, monkeypatch, capsys, herdr_status, owner, expected_status, expected_note):
+@pytest.mark.parametrize("status, expected_status", [(None, "unknown"), ("idle", "idle"), ("absent", "absent")])
+def test_cmd_status_unknown_owner(tmp_path, capsys, status, expected_status):
     from dan.cli.cmd_status import cmd_status
 
     loop.clock.wall_ns = 1000 * 10**9
     team = FakeTeam(tmp_path, ["a"])
     team.halted = lambda: False
-    team.state = {"a": {"unknown_owner": owner}}
-    store = FakeStore()
-    rt = make_runtime(team, log=lambda *_: None, herdr=FakeHerdr({"a": herdr_status}), store=store)
+    team.state = {"a": {"unknown_owner": "unknown owner: 84557"}}
+    rt = make_runtime(team, log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=FakeStore())
+    address = put_seat(rt, team.session("a"), "a")
+    if status == "absent":
+        rt.terminals.exit(address, 0)
+        rt.terminals.run("a", str(tmp_path), ["bash"], labels={"dan.team": team.product, "dan.seat": "a"})
+    elif status:
+        rt.terminals.report(address, status)
     cmd_status(commands(), team, rt, SimpleNamespace())
     line = next(line for line in capsys.readouterr().out.splitlines() if "Coord-a " in line)
     assert line[25:34].strip() == expected_status
-    assert ("unknown owner: 84557" in line) == bool(expected_note)
+    assert "unknown owner: 84557" not in line

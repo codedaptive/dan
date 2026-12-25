@@ -7,9 +7,12 @@ for this start."""
 from dan.model.errors import HerdrError
 from dan.model.team import Session
 
+from .recorded_address import recorded_address
+
 
 def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | None:
-    """None when herdr's current pid and birth token for s.agent both equal rec["identity"]'s. Otherwise records
+    """None, with herdr not asked, when rec names a live terminal address: the address is that run's identity. For
+    any other seat, None when herdr's current pid and birth token for s.agent both equal rec["identity"]'s. Otherwise records
     rec["unknown_owner"] = "unknown owner: <pid>" (the pid herdr reports now, "?" when it reports none), logs it,
     and returns that text: the caller sends no key and types no text. A record with no identity (none captured, or written before
     identities were recorded and not adopted by the tick, capture_identity) is refused; typing_refused lets mail
@@ -19,6 +22,8 @@ def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | Non
     The first refusal of an episode records when it began (rec["unknown_owner_since"], kept by later refusals);
     a match ends the episode, clearing unknown_owner, unknown_owner_since and the stop backoff (stop_retry_at,
     stop_refusals; Runtime.stop)."""
+    if recorded_address(rec) is not None:
+        return None
     try:
         now = rt.herdr.agent_identity(s.agent)
     except HerdrError as e:

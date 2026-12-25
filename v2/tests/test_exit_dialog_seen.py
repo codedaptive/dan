@@ -1,20 +1,11 @@
 # codechi:test rit
 """Plan exit confirmation and discard stale stop state at start."""
-import copy
-from contextlib import nullcontext
-from types import SimpleNamespace
-from unittest.mock import patch
-
 import pytest
-from dan.scheduler.runtime import Runtime
-from dan.testing import scheduler as loop
+from dan.scheduler.plan import plan
 
-from loop_support import loop_screen
-
-from dan.scheduler.plan import plan  # noqa: E402
+from loop_support import DiskTeam, make_runtime
 
 NOW = 1_000_000.0
-SESSION = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
 
 
 def actions(record):
@@ -34,44 +25,14 @@ def test_plan_blocked_exit_dialog(record, expected):
     assert (("confirm_exit", "a") in actions(record)) is expected
 
 
-class FakeTeam:
-    def __init__(self, state):
-        self.state = copy.deepcopy(state)
-
-    def state_lock(self):
-        return nullcontext()
-
-    def _read_state(self):
-        return copy.deepcopy(self.state)
-
-    def _write_state(self, state):
-        self.state = copy.deepcopy(state)
-
-    def launch_refusal(self, s: object, resume_sid: str | None = None) -> None:
-        return None
-
-    def write_launch_script(self, session, resume_sid, mail):
-        return "fake-script", "new-sid"
-
-
 @pytest.mark.parametrize("field", ["stopping_at", "stop_reason"])
-def test_start_clears_previous_stop_state(field):
+def test_start_clears_previous_stop_state(tmp_path, field):
+    team = DiskTeam(tmp_path, ["a"])
+    seat = team.session("a")
+    seat.kind = "staff"
     st = {"a": {"stopping_at": NOW - 120, "stop_reason": "sleep"}}
-    team = FakeTeam(st)
-    rt = SimpleNamespace(
-        team=team,
-        store=SimpleNamespace(pending=lambda key: []),
-        herdr=SimpleNamespace(pane_run=lambda pane, command: None),
-        ensure_lane_rendered=lambda session: None,
-        workspace=lambda: "workspace",
-        ensure_pane=lambda session, workspace: "pane",
-        panes_by_label=lambda workspace: {"agent-a": {"pane_id": "pane"}},
-        log=lambda line: None,
-    )
-    rt.clock = loop.clock
-    rt.ports = loop_screen()
-    rt.files = loop.files
-    with patch.object(loop.clock, "now", return_value=NOW):
-        assert Runtime.start(rt, SESSION, st)
+    team.save_state(st)
+    rt = make_runtime(team, log=lambda _: None)
+    assert rt.start(seat, st)
     assert st["a"].get(field) is None
-    assert team.state["a"].get(field) is None
+    assert team.load_state()["a"].get(field) is None

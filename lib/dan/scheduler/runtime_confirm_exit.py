@@ -3,6 +3,7 @@ from dan.model.errors import HerdrError
 from dan.model.team import Session
 
 from .constants import STOP_GRACE_S
+from .recorded_address import recorded_address
 
 BG_HOLD_S = 600              # a session whose /exit was cancelled or withheld for its background work is not ended again for
                              # this long (Orc-Tessera #4220: a lane's own land runs in the background, and an
@@ -28,17 +29,15 @@ def confirm_exit(self, s: Session, st):
     an idle exit (clean_on_exit None) and its next start is not a seat resume (seat_resume None).
     "confirm_exit answers only a pending stop whose check has already passed" (SPEC-gortex-additions-2026-11-28,
     section 3, "How the loop applies it" point 3): Runtime.stop checks the session's identity before it writes
-    the stop record, so a pending stop whose record holds an identity has passed it. A pending stop with no
-    recorded identity (a record written before identities were recorded) never passed it. A dialog with no
-    pending stop, or with a pending stop and no recorded identity, is left for a person: nothing is read or
+    the stop record, so a pending stop whose record holds an identity, or names a live terminal address, has passed
+    it. A pending stop with neither (a record written before identities were recorded) never passed it. A dialog
+    with no pending stop, or with a pending stop that has neither, is left for a person: nothing is read or
     sent and no hold is set; only dialog_checked is recorded. That covers a halted team or one going down,
     where the halt answers the dialog itself."""
     rec = st.setdefault(s.key, {})
-    # Marked before the read: a read that fails is not tried again in this blocked episode, as a pending
-    # stop's exit_confirmed is not.
     rec["dialog_checked"] = rec.get("state_since")
-    if not rec.get("stopping_at") or rec.get("exit_confirmed") or not rec.get("identity"):
-        return              # no stop whose identity check passed: the dialog is left for a person (spec point 3)
+    if not rec.get("stopping_at") or rec.get("exit_confirmed") or not (rec.get("identity") or recorded_address(rec)):
+        return
     forced = rec.get("stop_reason") == "asked"
     rec["exit_confirmed"] = True
     if not _dialog_shown(self, s, rec, forced):

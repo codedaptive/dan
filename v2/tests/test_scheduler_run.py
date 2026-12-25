@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
-from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime, seed_owned  # noqa: E402
+from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime, put_seat, seed_owned  # noqa: E402
 
 
 class RunPacingTests(unittest.TestCase):
@@ -92,7 +92,8 @@ class RealTickRunTests(unittest.TestCase):
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
+        for s in self.team.sessions():
+            self.rt.terminals.report(put_seat(self.rt, s, s.key), "idle")
         self.rt.manifest_mtime = lambda: None
         self.rt.transcript = lambda rec: None
         clock = count(2_000_000_000)
@@ -102,12 +103,11 @@ class RealTickRunTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.herdr.last_action = 0.0
-        for name in ("agent_prompt", "pane_run", "pane_close", "pane_rename", "agent_rename"):
-            def action(*args, _original=getattr(self.herdr, name), **kwargs):
-                result = _original(*args, **kwargs)
-                self.herdr.last_action = self.now()
-                return result
-            setattr(self.herdr, name, action)
+        prompt = self.herdr.agent_prompt
+        def action(*args, **kwargs):
+            prompt(*args, **kwargs)
+            self.herdr.last_action = self.now()
+        self.herdr.agent_prompt = action
         self.ids = [self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}") for k in "abc"]
 
     def test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses(self):

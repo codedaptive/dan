@@ -11,10 +11,9 @@ from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.run_record import record_start, record_end
 from dan.scheduler.runtime import Runtime
 from dan.testing.scheduler_panes import FakeHerdr
-from dan.testing.scheduler_team import FakeTeam
 from dan.testing import scheduler as loop
 
-from loop_support import NOW, loop_screen, make_runtime
+from loop_support import NOW, DiskTeam, loop_screen, make_runtime
 
 
 @pytest.mark.parametrize("reason, task, completed, prior, hold, expected", [
@@ -49,14 +48,14 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
             record.update(type="user", message={"content": notification})
         records.append(record)
     loop.write(transcript, "".join(json.dumps(record) + "\n" for record in records))
-    prompts = []
-    ident = {"pid": 4100, "birth": "1000"}         # the process this start recorded, still in its pane
-    rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text),
-                                               agent_identity=lambda agent: dict(ident)),
-                         log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    rt = SimpleNamespace(terminals=terminals, log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
                          transcript=lambda rec: transcript)
     session = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
-    rec = {"status": "idle", "starting_at": NOW - 100, "identity": dict(ident)}
+    term = terminals.run(session.agent, str(tmp_path), ["bash"])
+    rec = {"status": "idle", "starting_at": NOW - 100}
+    record_start(rec, term.address, NOW - 100, "mail", None)
     if hold:
         rec["bg_until"] = NOW + 60
     rt.clock = loop.clock
@@ -65,8 +64,25 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
     with patch.object(loop.clock, "now", return_value=NOW):
         result = Runtime.stop(rt, session, {"a": rec}, reason)
     assert result is expected
+    assert sent == ([(term.address, "/exit\r")] if expected else [])
     if task and not completed and not prior and reason != "asked":
         assert rec["bg_until"] == NOW + 600
+
+
+def test_blocked_stop_restores_pending_fields(tmp_path):
+    logs = []
+    team = DiskTeam(tmp_path, ["a"])
+    rt = make_runtime(team, herdr=FakeHerdr({}), log=logs.append)
+    seat = team.session("a")
+    term = rt.terminals.run(seat.agent, str(tmp_path), ["bash"], labels={"dan.team": team.product})
+    rt.terminals.report(term.address, "blocked")
+    rec = {"stopping_at": NOW - 50, "stop_reason": "sleep"}
+    record_start(rec, term.address, NOW - 100, "mail", None)
+    assert not rt.stop(seat, {seat.key: rec}, "asked")
+    assert rec["stopping_at"] == NOW - 50
+    assert rec["stop_reason"] == "sleep"
+    assert "exit_confirmed" not in rec
+    assert any("blocked" in line for line in logs)
 
 
 @pytest.mark.parametrize("recorded, reason, restart", [
@@ -77,7 +93,7 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
 def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
     sent = []
     terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
-    team = FakeTeam(tmp_path, ["a"])
+    team = DiskTeam(tmp_path, ["a"])
     team.halted = lambda: False
     session = team.session("a")
     session.kind = "staff"
@@ -100,5 +116,6 @@ def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
     if restart:
         terminals.exit(term.address, 0)
         record_end(rec, before, 0)
+        team.save_state(st)
         assert rt.start(session, st)
         assert team.load_state()["a"]["reason"] == "swap"

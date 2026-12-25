@@ -7,6 +7,7 @@ import pytest
 from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.model.mail import RUNTIME  # noqa: E402
+from dan.scheduler.runtime import Runtime
 from dan.scheduler.constants import COMPACT_GRACE_S, TURN_GRACE_S
 from dan.seat.seat_labels import seat_labels
 from dan.testing import scheduler as loop
@@ -25,9 +26,10 @@ from loop_support import (  # noqa: E402
     FakeTeam,
     _jsonl,
     _record,
+    seat_run,
     make_runtime,
     owned,
-    seat_run,
+    put_seat,
     seed_owned,
 )
 
@@ -50,7 +52,6 @@ def test_finished_terminal_removed_after_loop_stop(tmp_path, source, stopped, en
     stream = terminals.events(labels=seat_labels(team.product, session.display))
     terminals.exit(address, 0)
     rt = make_runtime(team, log=lambda *_: None, herdr=herdr, terminals=terminals)
-    rt.workspace = lambda create=True: "w1"
     if source == "event":
         rt.watch_events(team.state, list(stream))
     else:
@@ -90,11 +91,22 @@ def test_alert_blocked_kind(tmp_path, kind):
 class LoopTests(unittest.TestCase):
     def setUp(self):
         self.team = FakeTeam(loop.root, ["a", "b"])
+        self.team.data = SimpleNamespace(root=self.team.dir, manifest=self.team.t.m, assistants={})
+        self.team.team_json = dict
+        self.team.ports.seats.launch_target = lambda *_: SimpleNamespace(display="Orc-Fake")
         self.herdr = FakeHerdr({"a": "idle", "b": "working"})
         seed_owned(self.herdr, self.team)
         self.store = loop.FakeMailStore(loop.clock)
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
+        self.terminals = self.rt.terminals
+        self.sent = []
+        self.terminals._input = lambda *sent: self.sent.append(sent)
+        self.address = {s.key: put_seat(self.rt, s, s.key) for s in self.team.sessions()}
+        self.report("a", "idle")
+        self.report("b", "working")
+
+    def report(self, key, state):
+        self.terminals.report(self.address[key], state)
 
     def test_burst_is_one_prompt(self):
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first thing")
@@ -114,7 +126,7 @@ class LoopTests(unittest.TestCase):
 
     def test_nothing_started_or_typed_while_halted(self):
         self.team.halted = lambda: True
-        self.herdr.status["b"] = "absent"
+        self.terminals.exit(self.address["b"], 0)
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "waits")
         self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "waits too")
         self.rt.tick()
@@ -160,24 +172,30 @@ class LoopTests(unittest.TestCase):
         self.assertEqual({self.store.get(x)["state"] for x in (r, m)}, {"delivered"})
 
     def test_first_turn_seen_from_completed_turns(self):
-        self.herdr.status["b"] = "absent"
-        self.rt.start(self.team._sessions[1], self.team.state)
-        self.herdr.status["b"] = "idle"           # its whole first turn ran between two polls
-        self.herdr.completions = {"b": 1}
+        self.terminals.exit(self.address["b"], 0)
+        self.assertTrue(self.rt.start(self.team._sessions[1], self.team.state))
+        self.address["b"] = self.team.state["b"]["address"]
+        self.rt.tick()
+        self.assertFalse(self.team.state["b"]["first_turn_seen"])
+        self.report("b", "working")
+        self.report("b", "idle")
         self.rt.tick()
         self.assertTrue(self.team.state["b"]["first_turn_seen"])
 
     def test_mail_goes_in_the_first_prompt(self):
-        self.herdr.status["b"] = "absent"
+        self.terminals.exit(self.address["b"], 0)
         m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "start on this")
         self.rt.tick()
         self.assertEqual(self.team.launched[0], "b")
         self.assertIn("start on this", self.team.launched[1])
         self.assertEqual(self.store.get(m)["state"], "delivered")
-        # it never came up: the mail goes back in the queue, and the next start carries it again
+        first = self.team.state["b"]["address"]
+        self.assertNotEqual(first, self.address["b"])
+        self.terminals.exit(first, 1)
         self.team.state["b"]["starting_at"] -= 1000
         self.rt.tick()
-        self.assertEqual(len([r for r in self.herdr.runs if r[0] == "p-b"]), 2)
+        self.assertNotEqual(self.team.state["b"]["address"], first)
+        self.assertEqual(self.team.state["b"]["previous_address"], first)
         self.assertEqual(self.team.state["b"]["startup_mids"], [m])
         self.assertIn("start on this", self.team.launched[1])
 
@@ -204,26 +222,20 @@ class LoopTests(unittest.TestCase):
         rows = [("subagent view", SCREEN_SUBAGENT_VIEW, "idle", []),
                 ("main in the list, working", in_list, "working", []),
                 ("main in the list, idle", in_list, "idle", ["esc"])]
-        self.herdr.births["a"] = 1000.0
+        record = self.team.state["a"]
         for name, text, status, keys in rows:
             with self.subTest(name):
                 self.herdr.keys.clear()
-                self.herdr.prompts.clear()
                 self.herdr.screen = text
-                self.team.state = {"a": {"status": status}}
-                owned(self.herdr, self.team.state, "a")     # its pane holds the process its start recorded
+                self.team.state = {"a": {**record, "status": status}}
                 self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
                 self.assertEqual(self.herdr.keys, [("a", k) for k in keys])
-                self.assertEqual(self.herdr.prompts, [])
+                self.assertEqual(self.sent, [])
 
     def test_hold_notifies_bob_only_with_mail_waiting(self):
         """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
         self.team.draft_alert_min = 0
         a, b = self.team._sessions
-        self.herdr.births.update(a=1000.0, b=1000.0)
-        self.team.state = {"a": {}, "b": {}}
-        owned(self.herdr, self.team.state, "a")             # each pane holds the process its start recorded
-        owned(self.herdr, self.team.state, "b")
         self.herdr.screen = SCREEN_SUBAGENT_VIEW
         self.assertFalse(self.rt.stop(a, self.team.state))
         self.assertEqual(self.herdr.notified, [])              # no mail: nothing to tell Bob
@@ -253,14 +265,14 @@ class LoopTests(unittest.TestCase):
 
     def test_a_held_view_is_read_again_each_tick(self):
         """A lane recorded as held in a subagent's view has its screen read each tick, mail or not, so the record clears."""
-        self.team.state = {"a": {"view": "request-lead", "view_since": loop.clock.now() - 60}}
+        self.team.state["a"].update(view="request-lead", view_since=loop.clock.now() - 60)
         self.herdr.screen = SCREEN_MAIN_VIEW
         self.rt.tick()
         self.assertIsNone(self.team.state["a"].get("view"))
 
     def test_a_held_draft_is_read_again_each_tick(self):
         """A lane recorded with a draft has its screen read each tick, mail or not, so the record clears when the draft goes."""
-        self.team.state = {"a": {"draft_since": loop.clock.now() - 60}}
+        self.team.state["a"]["draft_since"] = loop.clock.now() - 60
         self.herdr.screen = SCREEN_MAIN_VIEW
         self.rt.tick()
         self.assertFalse(self.team.state["a"].get("draft_since"))
@@ -275,14 +287,13 @@ class LoopTests(unittest.TestCase):
             "    3. Stay\n\n"
             "  Enter to confirm · Esc to cancel\n"
         )
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
+        record = dict(self.team.state["a"])
         for name, screen in (("dialog", dialog), ("no dialog", SCREEN_MAIN_VIEW)):
             with self.subTest(name=name):
                 now = loop.clock.now()
-                self.team.state = {"a": {"stopping_at": now - 5, "exit_confirmed": False,
+                self.team.state = {"a": {**record, "stopping_at": now - 5, "exit_confirmed": False,
                                          "stop_reason": "sleep", "state_since": now - 60}}
-                self.herdr.births["a"] = now - 60
-                owned(self.herdr, self.team.state, "a")     # its stop passed the identity check
                 self.herdr.keys.clear()
                 self.herdr.screen = screen
                 self.rt.tick()
@@ -301,9 +312,9 @@ class LoopTests(unittest.TestCase):
         """A session not running holds nothing: its view and draft records clear on every tick (a state file that
         already says absent too)."""
         t = loop.clock.now()
-        self.herdr.status["a"] = "absent"
-        self.team.state = {"a": {"status": "absent", "view": "request-lead", "view_since": t - 60,
-                                 "view_alerted": True, "draft_since": t - 60, "draft_alerted": True}}
+        self.terminals.exit(self.address["a"], 0)
+        self.team.state["a"].update(status="absent", view="request-lead", view_since=t - 60,
+                                    view_alerted=True, draft_since=t - 60, draft_alerted=True)
         self.rt.tick()
         rec = self.team.state["a"]
         for f in ("view", "view_since", "view_alerted", "draft_since", "draft_alerted"):
@@ -311,17 +322,17 @@ class LoopTests(unittest.TestCase):
 
     def test_held_mail_waits_for_a_change(self):
         """Held mail is not prompted again tick after tick: it goes back to the queue when the session's
-        herdr status changes (or it completes a turn)."""
-        self.rt.tick()                                         # a's status is known (idle) before the mail
+        status changes (or it completes a turn)."""
+        self.rt.tick()
         m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
         self.store.mark(m, "held", "agent_blocked")
         self.rt.tick()
         self.rt.tick()
         self.assertEqual(self.herdr.prompts, [])
         self.assertEqual(self.store.get(m)["state"], "held")
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
         self.rt.tick()
-        self.herdr.status["a"] = "idle"
+        self.report("a", "idle")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 1)
         self.assertEqual(self.store.get(m)["state"], "delivered")
@@ -378,7 +389,7 @@ class LoopTests(unittest.TestCase):
         the messages it newly holds."""
         clock = self.patch_clock()
         (m1,) = self.stuck_bundle(clock, n=1)
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
         self.rt.tick()                                      # a status change ends the episode; m1 is queued again
         m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "second")
         self.store.mark(m1, "delivered")
@@ -396,7 +407,7 @@ class LoopTests(unittest.TestCase):
         clock = self.patch_clock()
         (m1,) = self.stuck_bundle(clock, n=1)
         self.assertEqual(len(self.herdr.notified), 1)       # the first episode told Bob once
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
         self.rt.tick()
         self.store.mark(m1, "delivered")
         self.rt.redeliver(self.team._sessions[0], [m1], self.team.state)
@@ -478,62 +489,61 @@ class LoopTests(unittest.TestCase):
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
-        restarted = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
-        restarted.workspace = lambda create=True: "w1"
-        restarted.tick()
+        Runtime(self.team, self.rt.ports, log=lambda *_: None).tick()
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
         self.assertFalse(self.team.state["a"].get("no_turn"))
 
-    def test_episode_ends_on_a_herdr_status_change(self):
-        """A change in the session's herdr status ends the episode: the held mail is released, and prompted once
+    def test_episode_ends_on_a_status_change(self):
+        """A change in the session's status ends the episode: the held mail is released, and prompted once
         the session is ready again."""
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
         self.rt.tick()
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
-        self.herdr.status["a"] = "idle"
+        self.report("a", "idle")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_episode_ends_on_a_completed_turn(self):
         """A turn completing on the session's terminal ends the episode: the held mail is released and prompted."""
-        self.herdr.completions = {"a": 0}
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
-        self.herdr.completions = {"a": 1}
+        self.report("a", "working")
+        self.report("a", "idle")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
-    def test_episode_ends_when_the_state_change_seq_moves(self):
-        """herdr's state_change_seq moving from its value at the episode's start ends the episode."""
+    def test_episode_ends_when_the_status_seq_moves(self):
+        """The last status event's seq moving from its value at the episode's start ends the episode."""
+        self.rt.tick()
+        self.report("a", "idle")
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
-        self.herdr.seqs["a"] = 2
+        self.report("a", "idle")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_a_seq_unknown_at_the_start_does_not_end_the_episode(self):
-        """The state_change_seq comparison runs only when both values are known: an episode that began with no
-        seq is not ended by a seq that shows up later."""
-        self.herdr.seqs["a"] = None
+        """The seq comparison runs only when both values are known: an episode that began before any status event
+        is not ended by a seq that shows up later."""
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
-        self.herdr.seqs["a"] = 5
+        self.report("a", "idle")
         self.rt.tick()
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
@@ -605,8 +615,8 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(self.team.state["a"]["compacting"])
 
     def test_a_slash_command_typed_into_an_idle_session_ran_when_its_transcript_says_so(self):
-        """A runtime slash command such as /mcp reconnect starts no turn: herdr keeps the session idle and its
-        state_change_seq still, and Claude Code writes the command and its output to the transcript at once. A
+        """A runtime slash command such as /mcp reconnect starts no turn: the session stays idle and its
+        status seq still, and Claude Code writes the command and its output to the transcript at once. A
         typed record after the delivery is the command running: the message stays delivered, is not typed again,
         opens no no-turn episode and the session's next mail is prompted (Orc-Moot #4385, Orc-Codeteam-jj #4384:
         the /mcp reconnect broadcast of 2026-11-14 held the mail of 58 sessions in five teams at 21:4x; DECISIONS 493)."""
@@ -652,8 +662,7 @@ class LoopTests(unittest.TestCase):
         _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "[codeteam] #1 an earlier prompt"),
                       _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
-        self.team.state["a"] = {"sid": "s-a", "transcript": str(path)}
-        seed_owned(self.herdr, self.team)
+        self.team.state["a"].update(sid="s-a", transcript=str(path))
         return path
 
     @staticmethod
@@ -745,16 +754,16 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(self.team.state["a"].get("no_turn"))
 
     def test_a_status_change_releases_all_held_mail_whatever_the_transcript(self):
-        """A herdr status change is checked before the transcript: it ends the episode and releases every held
+        """A status change is checked before the transcript: it ends the episode and releases every held
         message, those the transcript's later prompt names too, and all are prompted once the session is ready."""
         path = self.episode_transcript()
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.herdr.prompts[-1][1])], mode="a")
-        self.herdr.status["a"] = "working"
+        self.report("a", "working")
         self.rt.tick()
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
-        self.herdr.status["a"] = "idle"
+        self.report("a", "idle")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), mids)
@@ -778,7 +787,7 @@ class LoopTests(unittest.TestCase):
     def test_held_mail_released_when_the_loop_starts(self):
         """A loop start is a change: held mail for a lane that stays absent gets one more chance, and the
         lane is started with it, instead of waiting for a status change that never comes."""
-        self.herdr.status["b"] = "absent"
+        self.terminals.exit(self.address["b"], 0)
         m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held before the restart")
         self.store.mark(m, "held", "agent_blocked")
         self.rt.tick()
@@ -792,7 +801,7 @@ class LoopTests(unittest.TestCase):
         the next tick of the same Runtime releases the held mail and starts the absent lane with it."""
         import sqlite3
         from unittest import mock
-        self.herdr.status["b"] = "absent"
+        self.terminals.exit(self.address["b"], 0)
         m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held across a locked release")
         self.store.mark(m, "held", "agent_blocked")
         real, failed = self.store.release, []
@@ -849,7 +858,7 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
     herdr.screen = herdr.pane.screen()
     store = loop.FakeMailStore(loop.clock)
     rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
-    rt.workspace = lambda create=True: "w1"
+    rt.terminals.report(put_seat(rt, team.sessions()[0], "a"), main)
     m = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
     for tick in range(12):
         if tick == clear_draft_at:
@@ -899,10 +908,12 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
                           log):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
+    setup.rt.terminals.report(put_seat(setup.rt, setup.session, "extract"), "idle")
     st = setup.team.load_state()
     setup.herdr.births["extract"] = NOW - 120
-    owned(setup.herdr, st, "extract")                       # its pane holds the process its start recorded
-    setup.herdr.status["extract"] = "idle"
+    owned(setup.herdr, st, "extract")
+    sent = []
+    setup.rt.terminals._input = lambda *text: sent.append(text)
     setup.herdr.pane = ExitDialogPane(selected, mode)
     setup.herdr.screen = setup.herdr.pane.screen()
     setup.herdr.fail_after_1 = fails
@@ -910,7 +921,7 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert setup.rt.stop(setup.session, st) is stopped
     assert setup.herdr.keys == keys
-    assert setup.herdr.prompts == []
+    assert sent == []
     assert "bg_until" not in st["extract"]
     assert {k: st["extract"].get(k) for k in fields} == fields
     if log:
@@ -978,3 +989,16 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
         assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
     assert setup.herdr.keys == [("extract", key) for key in keys]
     assert {k: st["extract"].get(k) for k in fields} == fields
+
+
+def test_real_confirm_exit_recorded_address(exit_dialog_setup, monkeypatch):
+    setup = exit_dialog_setup
+    put_seat(setup.rt, setup.session, "extract")
+    st = setup.team.load_state()
+    st["extract"].update(stop_reason="asked", stopping_at=NOW - 1, exit_confirmed=False, state_since=NOW - 120)
+    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
+    setup.herdr.pane = ExitDialogPane(1, "close")
+    setup.herdr.screen = setup.herdr.pane.screen()
+    setup.rt.confirm_exit(setup.session, st)
+    assert setup.herdr.keys == [("extract", "1")]
+    assert st["extract"]["stopping_at"] == NOW - 1

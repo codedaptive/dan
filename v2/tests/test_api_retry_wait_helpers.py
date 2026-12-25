@@ -28,12 +28,12 @@ def setup(tmp_path, monkeypatch):
     logs = []
     paths = {key: tmp_path / f"sid-{key}.jsonl" for key in ("orc", "a")}
     terminals = FakeTerminals()
-    state = {}
+    addresses, state = {}, {}
     for key, path in paths.items():
         loop.write(path, '{}\n')
         herdr.births[key] = START - 10000
-        address = terminals.run(key, str(tmp_path), ["claude"],
-                                labels=seat_labels(team.product, team.session(key).display)).address
+        address = addresses[key] = terminals.run(
+            key, str(tmp_path), ["claude"], labels=seat_labels(team.product, team.session(key).display)).address
         terminals.report(address, herdr.status[key])
         terminals.write(address, "Claude Code\nworking")
         state[key] = {"sid": f"sid-{key}", "transcript": str(path), "starting_at": START - 10000,
@@ -42,7 +42,7 @@ def setup(tmp_path, monkeypatch):
     team.save_state(state)
     herdr.screen = "Claude Code\nworking"
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=store, terminals=terminals)
-    yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs, paths=paths, now=now)
+    yield SimpleNamespace(team=team, store=store, rt=rt, logs=logs, paths=paths, now=now, addresses=addresses)
 
 
 @pytest.mark.parametrize("case", ["record-path-not-directory", "helper-vanished"])
@@ -56,7 +56,7 @@ def test_tick_survives_oserror(setup, tmp_path, monkeypatch, case):
         stamp = dt.datetime.fromtimestamp(START, dt.timezone.utc).isoformat()
         loop.write(s.paths["a"], json.dumps({"type": "assistant", "timestamp": stamp,
             "message": {"model": "claude-opus-5-5", "content": [{"type": "text", "text": "done"}]}}) + "\n")
-        s.herdr.status["a"] = "idle"
+        s.rt.terminals.report(s.addresses["a"], "idle")
     else:
         folder = tmp_path / "sid-a" / "subagents"
         loop.files.ensure_folder(folder)

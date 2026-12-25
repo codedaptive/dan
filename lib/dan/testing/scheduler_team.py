@@ -28,7 +28,9 @@ class FakeTeam(SessionList):
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  m={"seats": {"orchestrator": "Orc-Fake"}},
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
-        self.ports = SimpleNamespace(seats=SimpleNamespace(inbox=self.t.inbox, session=self.t))
+        orc = SimpleNamespace(display=self.t.orc_name(), agent="", cwd=self.dir)
+        self.ports = SimpleNamespace(seats=SimpleNamespace(
+            inbox=self.t.inbox, session=self.t, launch_target=lambda _team, key: {"orc": orc}[key]))
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
                           for k in keys]
         self.state = {}
@@ -36,11 +38,14 @@ class FakeTeam(SessionList):
 
     @property
     def data(self):
-        return getattr(self, "_data", SimpleNamespace(root=self.t.root, manifest=self.t.m))
+        return getattr(self, "_data", SimpleNamespace(root=self.t.root, manifest=self.t.m, assistants={}))
 
     @data.setter
     def data(self, value):
         self._data = value
+
+    def team_json(self):
+        return {"lanes": {}}
 
     def load_state(self):
         return self.state

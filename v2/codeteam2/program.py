@@ -76,6 +76,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     from dan.adapters.mailstore import SqliteMailStore
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger
+    from dan.adapters.terminals import SocketTerminals
     from dan.ports.scheduler import SchedulerPorts
     from dan.program.mirror import PUSH_THEN_SWEEP
     from dan.scheduler.runtime import Runtime
@@ -90,11 +91,14 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     session_git = GitAdapter(proc, files, env=os.environ, session=True)
     panes = herdr or open_panes(team.herdr_session)
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
+    if terminals is None:
+        terminals = SocketTerminals.from_environ(os.environ)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
-        panes=panes, open_terminals=lambda environ: terminals, store=mail, transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
+        panes=panes, open_terminals=lambda _env: terminals, store=mail,
+        transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, mirror_script=PUSH_THEN_SWEEP)
-    return Runtime(team, ports, log, terminals=terminals)
+    return Runtime(team, ports, log)

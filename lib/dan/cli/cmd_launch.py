@@ -1,4 +1,5 @@
 from dan.policy.start_resumes import start_resumes
+from dan.scheduler.listed_seats import listed_seats
 from dan.team.up_start import up_start
 
 
@@ -11,22 +12,26 @@ def cmd_launch(ports, team, rt, a):
         raise SystemExit(f"{team.product} is HALTED ({team.home / 'HALTED'}): remove that file to start sessions")
     ports.files.remove(team.dir / "down", missing_ok=True)
     st = team.load_state()
-    ws = rt.workspace()
-    obs = rt.observe(ws)
-    names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
-    if a.targets == ["lanes"]:
-        names = [s.key for s in team.sessions() if s.kind == "lane"]
-    if a.targets == ["staff"]:
-        names = [s.key for s in team.sessions() if s.kind == "staff" and s.key != "orc" and not team.held(s.key)]
-    for name in names:
+    obs = listed_seats(rt.terminals, team, st)
+    for name in _targets(team, a.targets):
         s = team.managed(name)
         if not s:
             raise SystemExit(f"unknown session {name}")
-        if obs.get(s.key, ("absent",))[0] != "absent":
+        if obs[s.key][0] != "absent":
             ports.out(f"{s.display}: already running")
             continue
         if s.kind == "lane" and not a.now:
             team.update_state(s.key, {"wake_requested": ports.clock.now()})
             ports.out(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
             continue
-        up_start(ports.clock, rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
+        up_start(ports.clock, rt, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
+
+
+def _targets(team, targets):
+    if targets == ["all"]:
+        return [s.key for s in team.sessions()]
+    if targets == ["lanes"]:
+        return [s.key for s in team.sessions() if s.kind == "lane"]
+    if targets == ["staff"]:
+        return [s.key for s in team.sessions() if s.kind == "staff" and s.key != "orc" and not team.held(s.key)]
+    return targets

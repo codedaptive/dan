@@ -1,11 +1,12 @@
 # codechi:test rit
-"""codeteam v2 tests: how fresh the loop's observation of herdr is, against in-memory panes and mail."""
+"""codeteam v2 tests: how fresh the loop's observation of its seats is, against in-memory terminals, panes and mail."""
 import unittest
 
 from dan.scheduler import runtime_tick
+from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
+from loop_support import DiskTeam, FakeHerdr, make_runtime, put_seat, seed_owned  # noqa: E402
 
 
 class ObservationFreshnessFixture:
@@ -15,11 +16,14 @@ class ObservationFreshnessFixture:
         self.team = DiskTeam(loop.root, ["a", "b"])
         self.team.halted = lambda: False
         self.team.render_roles = lambda: None
-        self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
+        self.herdr = FakeHerdr({"a": "idle", "b": "idle"})
         seed_owned(self.herdr, self.team)
         self.store = loop.FakeStore()
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
+        self.terminals = self.rt.terminals
+        self.address = {s.key: put_seat(self.rt, s, s.key) for s in self.team.sessions()}
+        for address in self.address.values():
+            self.terminals.report(address, "idle")
         clock = count(2000000000)
         self.now = lambda: float(next(clock))
         self.clock_patch = patch.object(loop.clock, "now", self.now)
@@ -31,103 +35,13 @@ class ObservationFreshnessFixture:
 
 
 class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
-    def test_observe_only_gets_own_labelled_agents(self):
-        panes = self.herdr.panes
-        def measured_panes(ws):
-            return [dict(p, workspace_id=ws, terminal_id="term_x", agent="claude", agent_status="idle")
-                    for p in panes(ws)]
-        self.herdr.panes = measured_panes
-        result = self.rt.observe("w1")
-        self.assertEqual(self.herdr.list_calls, 0)
-        self.assertEqual(self.herdr.pane_calls, ["w1"])
-        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b"])
-        self.assertEqual(result["a"], ("idle", "p-a", 1, None, "t-a"))
-
-    def test_observe_skips_measured_bare_pane(self):
-        self.herdr.panes = lambda ws: [
-            {"workspace_id": "w1", "pane_id": "p-a", "tab_id": "w1:t1", "terminal_id": "term_x",
-             "label": "a", "agent_status": "unknown"}]
-        self.herdr.status["a"] = "absent"
-        result = self.rt.observe("w1")
-        self.assertEqual(self.herdr.list_calls, 0)
-        self.assertEqual(self.herdr.get_calls, [])
-        self.assertEqual(result["a"], ("absent", "p-a", None))
-
-    def test_observe_gets_legacy_pane_without_agent_keys(self):
-        result = self.rt.observe("w1")
-        self.assertIn("p-a", self.herdr.get_calls)
-        self.assertEqual(result["a"], ("idle", "p-a", 1, None, "t-a"))
-
-    def test_observe_agent_not_found_is_absent(self):
-        self.herdr.status["a"] = "absent"
-        result = self.rt.observe("w1")
-        self.assertIn("p-a", self.herdr.get_calls)
-        self.assertEqual(result["a"], ("absent", "p-a", None))
-
-    def test_observe_other_agent_error_propagates(self):
-        from dan.model.errors import HerdrError
-        def fail(target):
-            raise HerdrError("server_error")
-        self.herdr.agent_get = fail
-        with self.assertRaises(HerdrError) as raised:
-            self.rt.observe("w1")
-        self.assertEqual(raised.exception.code, "server_error")
-
-    def test_observe_renames_one_then_rereads_and_next_call_renames_second(self):
-        names = {"p-a": "old-a", "p-b": "old-b"}
-        renames = []
-        rows = self.herdr._agent_rows
-        self.herdr._agent_rows = lambda: [dict(row, name=names.get(row["pane_id"], row["name"])) for row in rows()]
-        original_get = self.herdr.agent_get
-        def get(target):
-            return dict(original_get(target), name=names[target], state_change_seq=len(renames) + 1)
-        def rename(target, name):
-            renames.append((target, name))
-            names[target] = name
-        self.herdr.agent_get = get
-        self.herdr.agent_rename = rename
-        result = self.rt.observe("w1")
-        self.assertEqual(renames, [("p-a", "a")])
-        self.assertEqual(self.herdr.pane_calls, ["w1", "w1"])
-        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b", "p-a", "p-b"])
-        self.assertEqual(result["a"][2], 2)
-        self.rt.observe("w1")
-        self.assertEqual(renames, [("p-a", "a"), ("p-b", "b")])
-
-    def test_observe_rereads_after_failed_rename(self):
-        from dan.model.errors import HerdrError
-        original_get = self.herdr.agent_get
-        self.herdr.agent_get = lambda target: dict(original_get(target), name="wrong")
-        def fail(target, name):
-            raise HerdrError("rename_failed")
-        self.herdr.agent_rename = fail
-        self.rt.observe("w1")
-        self.assertEqual(self.herdr.pane_calls, ["w1", "w1"])
-        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b", "p-a", "p-b"])
-
-    def test_obs_at_precedes_final_read_after_rename(self):
-        reads = []
-        panes = self.herdr.panes
-        def read(ws):
-            reads.append(self.now())
-            return panes(ws)
-        self.herdr.panes = read
-        original_get = self.herdr.agent_get
-        self.herdr.agent_get = lambda target: dict(original_get(target), name="wrong")
-        self.rt.observe("w1")
-        self.assertEqual(len(reads), 2)
-        self.assertLess(reads[0], self.rt.obs_at)
-        self.assertLess(self.rt.obs_at, reads[1])
-
     def track_actions(self):
         self.herdr.last_action = 0.0
-        for name in ("agent_prompt", "pane_run", "pane_close", "pane_rename", "agent_rename"):
-            original = getattr(self.herdr, name)
-            def action(*args, _original=original, **kwargs):
-                result = _original(*args, **kwargs)
-                self.herdr.last_action = self.now()
-                return result
-            setattr(self.herdr, name, action)
+        prompt = self.herdr.agent_prompt
+        def action(*args, **kwargs):
+            prompt(*args, **kwargs)
+            self.herdr.last_action = self.now()
+        self.herdr.agent_prompt = action
 
     def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
         from unittest.mock import patch
@@ -159,15 +73,34 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_tick_records_when_a_session_last_worked(self):
         """D516: patrol's TEAM IDLE WITH WORK reads worked_at, set on each tick a session works and when it completes a
         turn shorter than one poll; a session seen only idle gets none."""
-        self.herdr.status["a"] = "working"
-        self.herdr.completions = {"b": 1}
+        self.terminals.report(self.address["a"], "working")
+        self.terminals.report(self.address["b"], "working")
+        self.terminals.report(self.address["b"], "idle")
         self.rt.tick()
         st = self.team.load_state()
         self.assertIsNotNone(st["a"].get("worked_at"))
         self.assertIsNone(st["b"].get("worked_at"))
-        self.herdr.completions = {"b": 2}           # b ran a whole turn between two polls, still idle on both
+        self.terminals.report(self.address["b"], "working")
+        self.terminals.report(self.address["b"], "idle")
         self.rt.tick()
         self.assertIsNotNone(self.team.load_state()["b"].get("worked_at"))
+
+    def test_tick_without_terminals_shows_every_seat_absent(self):
+        from dataclasses import replace
+        rt = Runtime(self.team, replace(self.rt.ports, open_terminals=lambda _env: None), log=lambda *_: None)
+        _, status = rt.tick()
+        self.assertEqual(status, {"a": "absent", "b": "absent"})
+        saved = self.team.load_state()
+        self.assertEqual([saved[k]["status"] for k in "ab"], ["absent", "absent"])
+        self.assertEqual([saved[k]["ended_at"] for k in "ab"], [None, None])
+
+    def test_tick_keeps_a_start_made_while_it_ran(self):
+        self.terminals.exit(self.address["a"], 0)
+        self.rt.ingest_v1_inboxes = lambda: self.rt.start(self.team.session("a"), self.team.load_state())
+        self.rt.tick()
+        live, = [t.address for t in self.terminals.list() if t.name == "a"]
+        rec = self.team.load_state()["a"]
+        self.assertEqual((rec["address"], rec["ended_at"], rec["previous_address"]), (live, None, self.address["a"]))
 
     def test_tick_alert_runs_after_action_but_later_delivery_waits(self):
         from unittest.mock import patch
@@ -219,41 +152,28 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(calls, ["a", "b"])
         self.assertEqual([p[0] for p in self.herdr.prompts], ["b"])
 
-    def test_start_uses_fresh_labelled_pane_after_ensure(self):
-        def ensure(session, ws):
-            self.herdr.panes = lambda workspace: [{"pane_id": "new-pane", "label": "a", "tab_id": "t1"}]
-            return "old-pane"
-        self.rt.ensure_pane = ensure
-        self.rt.start(self.team.session("a"), {})
-        self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
 
-    def test_start_missing_label_raises_without_typing(self):
-        from dan.model.errors import HerdrError
-        def ensure(session, ws):
-            self.herdr.panes = lambda workspace: []
-            return "old-pane"
-        self.rt.ensure_pane = ensure
-        with self.assertRaises(HerdrError):
-            self.rt.start(self.team.session("a"), {})
-        self.assertEqual(self.herdr.runs, [])
-
-
-# Integration: the session cwd has no .claude, so starting first attempts to render roles.
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.terminals.exit(self.address["a"], 0)
+
+    def running(self):
+        return [t.name for t in self.terminals.list() if t.address not in self.address.values()]
+
     def test_start_renders_roles_first_when_the_session_cwd_has_no_claude(self):
-        # codeteam-jj #3802/#3803: a folder made by the lane's first message had no .claude, so its session exited.
         renders = []
-        self.team.render_roles = lambda: renders.append(self.herdr.runs[:])
+        self.team.render_roles = lambda: renders.append(self.running())
         self.rt.start(self.team.session("a"), {})
-        self.assertEqual(renders, [[]])                     # rendered once, before anything ran in the pane
-        self.assertEqual(len(self.herdr.runs), 1)
+        self.assertEqual(renders, [[]])
+        self.assertEqual(self.running(), ["a"])
 
     def test_a_render_error_never_stops_the_start(self):
         def broken():
             raise RuntimeError("template missing")
         self.team.render_roles = broken
         self.rt.start(self.team.session("a"), {})
-        self.assertEqual(len(self.herdr.runs), 1)
+        self.assertEqual(self.running(), ["a"])
 
     def test_a_render_refusal_never_stops_the_start(self):
         def refused():
@@ -262,5 +182,5 @@ class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest
         lines = []
         self.rt.log = lines.append
         self.rt.start(self.team.session("a"), {})
-        self.assertEqual(len(self.herdr.runs), 1)
+        self.assertEqual(self.running(), ["a"])
         self.assertTrue(any(line.startswith("render roles for Coord-a: SystemExit:") for line in lines))

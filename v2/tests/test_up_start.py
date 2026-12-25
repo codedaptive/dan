@@ -1,69 +1,42 @@
 # codechi:test rit
-"""up_start (work order up-stagger): up starts each session through the stagger it shares with the loop (start_held),
-waiting while another session's start is under START_STAGGER_S old and has not shown its first turn. Unit tests: a fake clock, sleep and runtime; the runtime
-replays scripted herdr observations, one per poll, and keeps a fake state file."""
+"""Staggered starts with a scripted terminal list and concurrent changes to team state."""
 import copy
 import unittest
-from types import SimpleNamespace
 
 import pytest
+from dan.scheduler.run_record import record_start
 from dan.team.up_start import up_start
-from dan.testing.stagger import Clock
+from dan.testing.stagger import A_NO_TURN as IDLE_A, A_TURNED as TURNED_A, Clock, FakeRuntime, FakeTeam
 
 T0 = 1000.0
 
 
-class FakeRuntime:
-    """observe() returns views[i] on its i-th call (the last one repeats); load_state() returns a copy of the state
-    file, to which disk_at[n] is added on its n-th call (a start made by a running loop)."""
-
-    def __init__(self, clock, views=(), disk_at=None, result=True):
-        self.clock = clock
-        self.views = list(views)
-        self.disk = {}
+class _Team(FakeTeam):
+    def __init__(self, disk_at):
+        super().__init__(["a", "b", "c"], {})
         self.disk_at = disk_at or {}
         self.loads = 0
-        self.observes = 0
-        self.starts = []
-        self.logs = []
-        self.log = self.logs.append
-        self.result = result
-        self.team = SimpleNamespace(load_state=self.load_state, halted=lambda: False)
 
     def load_state(self):
         self.loads += 1
         self.disk.update(copy.deepcopy(self.disk_at.get(self.loads, {})))
-        return copy.deepcopy(self.disk)
-
-    def observe(self, ws):
-        assert ws == "ws-1"
-        self.observes += 1
-        return self.views[min(self.observes, len(self.views)) - 1] if self.views else {}
-
-    def start(self, s, st, resume=False):
-        self.starts.append((s.key, resume, self.clock.t, self.observes))
-        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "address": "t1"}
-        st.setdefault(s.key, {}).update(rec)
-        self.disk.setdefault(s.key, {}).update(rec)
-        return self.result
+        return super().load_state()
 
 
-def session(key):
-    return SimpleNamespace(key=key, display=f"Coord-{key}")
+def _holder(address, at):
+    rec = {"starting_at": at, "first_turn_seen": False}
+    record_start(rec, address, at, "mail", None)
+    return rec
 
 
 def up(rt, clock, st, keys, resume=False):
-    return [up_start(clock, rt, "ws-1", session(k), st, resume) for k in keys]
-
-
-IDLE_A = {"a": ("idle", "t1", 0)}
-TURNED_A = {"a": ("idle", "t1", 1)}
+    return [up_start(clock, rt, rt.team.session(k), st, resume) for k in keys]
 
 
 class UpStartTests(unittest.TestCase):
     def test_a_start_that_never_turns_holds_for_thirty_seconds(self):
         clock = Clock()
-        rt = FakeRuntime(clock, views=[IDLE_A])
+        rt = FakeRuntime(_Team(None), clock, [IDLE_A])
         up(rt, clock, {}, ["a", "b"])
         self.assertEqual(rt.starts[1], ("b", False, 1030.0, 30))
         self.assertEqual(len(clock.sleeps), 30)
@@ -71,34 +44,31 @@ class UpStartTests(unittest.TestCase):
 
     def test_a_loop_s_start_seen_in_the_state_file_holds(self):
         clock = Clock()
-        loop_c = {"c": {"starting_at": 1001.0, "first_turn_seen": False, "address": "t3"}}
+        loop_c = {"c": _holder("t3", 1001.0)}
         c_idle = {"c": ("idle", "t3", 0)}
         views = [{**TURNED_A, **c_idle}, {**TURNED_A, **c_idle}, {**TURNED_A, "c": ("idle", "t3", 1)}]
-        rt = FakeRuntime(clock, views=views, disk_at={1: loop_c})
+        rt = FakeRuntime(_Team({1: loop_c}), clock, views)
         st = {}
         up(rt, clock, st, ["a", "b"])
         self.assertEqual(rt.starts[1], ("b", False, 1003.0, 3))
         self.assertEqual(clock.sleeps, [1, 1, 1])
         self.assertEqual(st["c"]["starting_at"], 1001.0)
 
-    HOLDERS = {"a": {"starting_at": 990.0, "first_turn_seen": False, "address": "t1"},
-               "c": {"starting_at": 995.0, "first_turn_seen": False, "address": "t3"}}
+    HOLDERS = {"a": _holder("t1", 990.0), "c": _holder("t3", 995.0)}
     POLL_1 = {"a": ("idle", "t1", 1), "c": ("idle", "t3", 0)}
 
+
 @pytest.mark.parametrize("views, halted_before, st, sleeps, observations, log_count", [
-    pytest.param([IDLE_A], False, {"a": {"starting_at": T0, "first_turn_seen": False,
-                                       "address": "t1"}}, [1], None, None,
-                 id="halt-during-wait"),
+    pytest.param([IDLE_A], False, {"a": _holder("t1", T0)}, [1], None, None, id="halt-during-wait"),
     pytest.param([], True, {}, [], None, 1, id="halt-before"),
     pytest.param([{**TURNED_A, "b": ("idle", "t2", 0)}], False,
-                 {"a": {"starting_at": T0, "first_turn_seen": False, "address": "t1"}},
-                 None, 1, 2, id="halt-before-present"),
+                 {"a": _holder("t1", T0), "b": _holder("t2", T0)}, None, 1, 2, id="halt-before-present"),
 ])
 def test_up_start_halted(views, halted_before, st, sleeps, observations, log_count):
     clock = Clock()
-    rt = FakeRuntime(clock, views=views)
+    rt = FakeRuntime(_Team(None), clock, views)
     rt.team.halted = lambda: halted_before or clock.t > T0
-    assert not up_start(clock, rt, "ws-1", session("b"), st, False)
+    assert not up_start(clock, rt, rt.team.session("b"), st, False)
     assert rt.starts == []
     if sleeps is not None:
         assert clock.sleeps == sleeps
@@ -120,8 +90,8 @@ def test_up_start_halted(views, halted_before, st, sleeps, observations, log_cou
 ])
 def test_up_start_reloaded_holders(second_view, disk_at, starts, sleeps):
     clock = Clock()
-    rt = FakeRuntime(clock, views=[UpStartTests.POLL_1, second_view], disk_at=disk_at)
-    rt.disk = copy.deepcopy(UpStartTests.HOLDERS)
+    rt = FakeRuntime(_Team(disk_at), clock, [UpStartTests.POLL_1, second_view])
+    rt.team.disk = copy.deepcopy(UpStartTests.HOLDERS)
     st = copy.deepcopy(UpStartTests.HOLDERS)
     up(rt, clock, st, ["b"])
     assert rt.starts == starts
@@ -135,16 +105,19 @@ def test_up_start_reloaded_holders(second_view, disk_at, starts, sleeps):
 ])
 def test_up_start_immediate(state, resume, start_result, expected_result, starts, check_no_wait):
     clock = Clock()
-    rt = FakeRuntime(clock, result=start_result)
+    rt = FakeRuntime(_Team(None), clock, [], result=start_result)
     assert up(rt, clock, state, ["b"], resume=resume) == expected_result
     assert rt.starts == starts
     if check_no_wait:
+        assert state["b"]["reason"] == "up"
         assert clock.sleeps == []
         assert rt.observes == 0
-        assert rt.loads == 0
+        assert rt.team.loads == 0
 
 
 @pytest.mark.parametrize("views, result, starts, observations, wait_logs, present_token, absent_token", [
+    pytest.param([{"a": ("working", "t1", 0)}, TURNED_A], [True, True],
+                 [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)], 2, None, None, None, id="working-before-turn"),
     pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
                  None, ["start Coord-b waits: a started 0s ago and has not shown its first turn"], None, None,
                  id="wait-first-turn"),
@@ -157,7 +130,9 @@ def test_up_start_immediate(state, resume, start_result, expected_result, starts
 ])
 def test_up_start_after_observation(views, result, starts, observations, wait_logs, present_token, absent_token):
     clock = Clock()
-    rt = FakeRuntime(clock, views=views)
+    concurrent = {i: {"b": _holder(view["b"][1], T0 + i)} for i, view in enumerate(views, 1)
+                  if "b" in view and view["b"][1] is not None}
+    rt = FakeRuntime(_Team(concurrent), clock, views)
     assert up(rt, clock, {}, ["a", "b"]) == result
     assert rt.starts == starts
     if observations is not None:

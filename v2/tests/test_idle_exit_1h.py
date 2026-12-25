@@ -9,7 +9,7 @@ from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
 
-from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned
+from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned, put_seat
 
 
 @pytest.mark.parametrize("setting, expected", [("", 60.0), ("idle_exit_h = 3\n", 180.0)], ids=["default", "override"])
@@ -36,14 +36,17 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     herdr.screen = "❯ "
     herdr.births["a"] = 1000.0
     team.save_state({"a": {}})
-    owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
-    logs, cleans = [], []
+    owned(herdr, team.state, "a")
+    logs, cleans, inputs = [], [], []
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=FakeStore())
+    address = put_seat(rt, session, "a")
+    rt.terminals.report(address, "idle")
+    rt.terminals._input = lambda *sent: inputs.append(sent)
     actions = [("stop", "a", reason)]
     monkeypatch.setattr(tick, "plan", lambda *a, **k: actions)
     monkeypatch.setattr(tick, "clean_idle_lane", lambda ports, t, s, log: cleans.append((t, s, log)), raising=False)
     rt.tick()
-    assert herdr.prompts == [("a", "/exit")]
+    assert inputs == [(address, "/exit\r")]
     assert cleans == []
     actions.clear()
     if cancel:
@@ -52,7 +55,7 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
         rt.tick()
         assert herdr.keys == [("a", "3")]
         assert cleans == []
-    herdr.status["a"] = "absent"
+    rt.terminals.exit(address, 0)
     rt.tick()
     assert cleans == [(team, session, rt.log)] * expected
     rt.tick()

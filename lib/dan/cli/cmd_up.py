@@ -1,4 +1,5 @@
 from dan.policy.start_resumes import start_resumes
+from dan.scheduler.listed_seats import listed_seats
 from dan.team.constants import CODETEAM2
 from dan.team.up_start import up_start
 from dan.timefmt.stamp import Stamp, stamp
@@ -21,26 +22,13 @@ def cmd_up(ports, team, rt, a):
     ws = rt.workspace()
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
-    obs = rt.observe(ws)
-    if team.halted():
-        targets = []
-        log(f"{team.product} is HALTED ({team.home / 'HALTED'}): no session starts and the loop types "
-            f"nothing until that file is removed")
-    elif a.loop_only:
-        targets = []
-    elif a.targets:
-        targets = a.targets
-    else:
-        targets = [s.key for s in team.sessions() if s.kind == "staff" and not team.held(s.key)]
-        for s in team.sessions():
-            if s.kind == "staff" and team.held(s.key):
-                log(f"{s.display}: held (team/held/{s.key}); not started")
-    for name in targets:
+    obs = listed_seats(rt.terminals, team, st)
+    for name in _targets(team, a, log):
         s = team.managed(name)
         if not s:
             raise SystemExit(f"unknown session {name}")
-        if obs.get(s.key, ("absent",))[0] == "absent":
-            up_start(ports.clock, rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
+        if obs[s.key][0] == "absent":
+            up_start(ports.clock, rt, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
     if not a.no_loop:
@@ -50,3 +38,23 @@ def cmd_up(ports, team, rt, a):
             log(f"loop started in pane {pane}")
         else:
             log(f"loop running in pane {pane}")
+
+
+def _targets(team, a, log):
+    if team.halted():
+        log(f"{team.product} is HALTED ({team.home / 'HALTED'}): no session starts and the loop types "
+            f"nothing until that file is removed")
+        return []
+    if a.loop_only:
+        return []
+    if a.targets:
+        return a.targets
+    targets = []
+    for s in team.sessions():
+        if s.kind != "staff":
+            continue
+        if team.held(s.key):
+            log(f"{s.display}: held (team/held/{s.key}); not started")
+        else:
+            targets.append(s.key)
+    return targets

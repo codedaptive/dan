@@ -1,12 +1,36 @@
-"""Runtime.start: a session started in its pane, its first prompt carrying its mail."""
-from dan.model.errors import HerdrError
+"""Runtime.start: a session started in its own terminal, its first prompt carrying its mail."""
+from dan.manifest.seats import seat_name
+from dan.manifest.tab_of import tab_of
+from dan.model.errors import TerminalError
 from dan.model.mail import RUNTIME
 from dan.model.scheduler import START_GRACE_S
 from dan.model.team import Session
+from dan.seat.start_seat import start_seat
 from dan.transcripts.earlier_sids import earlier_sids
 
 from .constants import BUNDLE_MAX
+from .orchestrator_display import orchestrator_display
+from .recorded_address import recorded_address
+from .run_record import record_end, record_start
 from .runtime_refuse_launch import refuse_launch
+
+
+def _last_run_over(rt, s, rec):
+    address = recorded_address(rec)
+    if address is None:
+        return True
+    try:
+        live = rt.terminals.get(address).state == "live"
+    except TerminalError as e:
+        if e.kind != "not_found":
+            rt.log(f"start {s.display} not made: its run at {address} cannot be read: {e}")
+            return False
+        live = False
+    if live:
+        rt.log(f"start {s.display} not made: its run at {address} is live")
+        return False
+    record_end(rec, rt.clock.now(), None)
+    return True
 
 
 def _can_start(rt, s, st, fresh, resume_sid):
@@ -34,8 +58,18 @@ def _claim_start(rt, key, fresh, seat):
                          if rt.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
 
 
-def _log_start(rt, s, pane, resumed, mail):
-    text = f"start {s.display} in {pane}"
+def _run(rt, s, script):
+    data = rt.team.data
+    tab = tab_of(s, data.assistants, orchestrator_display(rt.team), seat_name(data.manifest, "lander"))
+    try:
+        return start_seat(rt.terminals, s.agent, str(s.cwd), str(script), rt.team.product, s.kind, tab)
+    except TerminalError as e:
+        rt.log(f"start {s.display}: {e}")
+        return None
+
+
+def _log_start(rt, s, address, resumed, mail):
+    text = f"start {s.display} in {address}"
     if resumed:
         text += " (resume)"
     if mail:
@@ -43,19 +77,22 @@ def _log_start(rt, s, pane, resumed, mail):
     rt.log(text)
 
 
-def start(self, s: Session, st, resume=False) -> bool:
+def start(self, s: Session, st, resume=False, reason="mail") -> bool:
+    if self.terminals is None:
+        self.log(f"start {s.display} not made: no terminals (HC_SESSION is not set)")
+        return False
     self.ensure_lane_rendered(s)
     approve = getattr(self.team, "approve_dirs", None)
     if approve:
         approve(warn=self.log)
     with self.team.state_lock():
         fresh = self.team._read_state()
+        if not _last_run_over(self, s, fresh.get(s.key, {})):
+            return False
         seat = st.get(s.key, {}).get("seat_resume")
         resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
         if not _can_start(self, s, st, fresh, resume_sid):
             return False
-        ws = self.workspace()
-        self.ensure_pane(s, ws)
         starting_at, mail = _claim_start(self, s.key, fresh, seat)
         first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
         script, sid = self.team.write_launch_script(
@@ -71,15 +108,17 @@ def start(self, s: Session, st, resume=False) -> bool:
                "idle_clear": None,
                "identity": None, "identity_owed": True, "unknown_owner": None, "unrecorded_before_change": None,
                "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
-               "startup_mids": [m["id"] for m in mail],
-               "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
-               "start_term": st.get(s.key, {}).get("completion_term")}
-        fresh[s.key].update(rec)
+               "startup_mids": [m["id"] for m in mail]}
+        record = fresh[s.key]
+        record.update(rec)
         self.team._write_state(fresh)
-        pane = self.panes_by_label(ws).get(s.agent, {}).get("pane_id")
-        if not pane:
-            raise HerdrError("pane", f"no pane labelled {s.agent} after setup")
-        self.herdr.pane_run(pane, f"bash {script}")
+        address = _run(self, s, script)
+        if address is None:
+            return False
+        record_start(rec, address, starting_at, record.pop("start_reason", None) or reason, record.get("address"))
+        record.update(rec)
+        self.team._write_state(fresh)
         st.setdefault(s.key, {}).update(rec)
-        _log_start(self, s, pane, resume_sid and sid == resume_sid, mail)
+        st[s.key].pop("start_reason", None)
+        _log_start(self, s, address, resume_sid and sid == resume_sid, mail)
         return True
