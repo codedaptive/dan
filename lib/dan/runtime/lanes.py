@@ -5,7 +5,7 @@ import fnmatch
 import sys
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing
+from dan.manifest.landing import landing
 from dan.runtime.git import branch_exists, git, ref_exists, short
 
 from .resources import Resources
@@ -77,15 +77,14 @@ class Lanes(Resources):
         return f"pin/{t.product}/{name}" if rec.get("ref") else t.prefix + name
 
     def lane_cwd(self, t, name, rec) -> Path:
-        """The folder a lane's coordinator starts in. On a v5.5 team a zone-folder lane starts in its zone folder
+        """The folder a lane's coordinator starts in. On a landing team a zone-folder lane starts in its zone folder
         (zwt/<lane>) so CodeGraph serves the zone, once that folder is ready (zone_fallback says when it is not).
         Launch never creates it: land makes it at work order cut. Render's relink_claude provisions an existing one,
         and cmd_launch renders before it launches, so it is ready from that launch (never when it holds the repo's own
         .claude, which relink_claude leaves alone). Until then the session starts in the lane folder, and cmd_launch
-        says so on stderr when it launches. A v5.4 landing team has no zone folders: its zone-folder lanes start in the
-        lane folder. Other lanes start in their workdir or their worktree. Prints nothing."""
+        says so on stderr when it launches. Other lanes start in their workdir or their worktree. Prints nothing."""
         if self._zone_folder_lane(t, rec):
-            if not land_v55(t) or self.zone_fallback(t, name, rec):
+            if self.zone_fallback(t, name, rec):
                 return t.lane_dir(name)
             return t.root / "zwt" / name
         if rec.get("workdir"):
@@ -94,8 +93,8 @@ class Lanes(Resources):
         return wt if rec["path"] == "." else wt / rec["path"]
 
     def lane_ledger_dir(self, t, name, rec) -> Path:
-        """Use the lane folder (workcrews/<lane>) for a v5 lane without a ref, which has no standing worktree;
-        otherwise use the lane worktree. On a v5.5 team the coordinator's session starts in its zone folder once that
+        """Use the lane folder (workcrews/<lane>) for a landing team's lane without a ref, which has no standing worktree;
+        otherwise use the lane worktree. The landing team's coordinator's session starts in its zone folder once that
         folder is ready, but its ledger stays here."""
         return t.lane_dir(name) if self._zone_folder_lane(t, rec) else self.lane_wt(t, name, rec)
 
@@ -109,11 +108,11 @@ class Lanes(Resources):
         return t.lane_dir(name) / f"{t.repo_name}-{short(t.target)}-{name}"
 
     def zone_folders(self, t, lanes: dict) -> list[Path]:
-        """Standing worktrees in lane order, then v5.5 zone directories in name order."""
+        """Standing worktrees in lane order, then a landing team's zone directories in name order."""
         folders = [self.lane_wt(t, name, rec) for name, rec in lanes.items()]
         root = t.root / "zwt"
         files = self.ports.files
-        if land_v55(t) and files.is_dir(root):
+        if landing(t) and files.is_dir(root):
             folders.extend(root / name for name in sorted(files.list_folder(root)) if files.is_dir(root / name))
         return folders
 
@@ -144,12 +143,12 @@ class Lanes(Resources):
         return f"{lines[0].strip()} ({path})"
 
     def zone_fallback(self, t, name, rec) -> tuple[Path, Path] | None:
-        """(zone folder, lane folder) when lane `name` (manifest record `rec`) is a zone-folder lane on a v5.5 team whose
+        """(zone folder, lane folder) when lane `name` (manifest record `rec`) is a zone-folder lane on a landing team whose
         zone folder (zwt/<lane>) is not ready, so its session starts in the lane folder instead; else None. Ready means a
         ccwuji zone folder: a linked git worktree (a .git file, which CodeGraph's root test needs) that holds codeteam's
         .claude (else the session would run without codeteam's hooks and agents). Prints nothing: a caller that launches
         the session says so itself, as cmd_launch does."""
-        if not (self._zone_folder_lane(t, rec) and land_v55(t)):
+        if not self._zone_folder_lane(t, rec):
             return None
         zone = t.root / "zwt" / name
         if is_file(self.ports.files, zone / ".git") and self.ours(zone / ".claude"):

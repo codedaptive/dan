@@ -7,7 +7,7 @@ import contextlib
 from collections.abc import Iterator
 from pathlib import Path
 
-from dan.manifest.landing import land_v55
+from dan.manifest.landing import landing
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.api_resume.activity import (
     _build_dirs,
@@ -89,25 +89,18 @@ def _zone_zit_free(ports: RuntimePorts, t, zone: str) -> Iterator[bool]:
 
 def sweep_builds_and_units(session: Session, t, team, dry_run: bool, builds_only: bool = False):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their lane's standing worktree (not on a
-    v5.5 team), and build output in request, unit, v5.4 work order and v5.5 zone trees idle for
+    landing team), and build output in request, unit, work order and zone trees idle for
     REQUEST_BUILD_IDLE_HOURS; a zone tree's goes only while its ZIT lock is free, and the sweep holds that lock as it
     clears. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
-    # Zone folders come from zone_folders: each lane's standing worktree, then, on a v5.5 team, each folder in
-    # <worktree_root>/zwt/. All are compared resolved (macOS /var is /private/var).
     ports = session.ports
     zwt = ports.files.resolve(t.root / 'zwt')
     folders = [ports.files.resolve(p) for p in session.zone_folders(t, team["lanes"])]
-    # The helper lists the lanes first, in team["lanes"] order, so zip pairs each standing worktree with its lane.
     standing = {str(p): n for p, n in zip(folders, team["lanes"]) if p.parent != zwt}
     zones = {p for p in folders if p.parent == zwt}
     lane_dirs = {str(ports.files.resolve(t.lane_dir(n))): n for n in team["lanes"]}
-    # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
-    # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
     wo_root = str(ports.files.resolve(t.root / 'wo')) + "/"
     cutoff = ports.clock.now() - BUILD_IDLE_HOURS * 3600
-    # On a v5.5 team no unit is merged into a lane's standing worktree, whether or not one exists; its zone
-    # folders are swept for build output only.
-    units = not builds_only and not land_v55(t)
+    units = not builds_only and not landing(t)
     for tr in _worktrees(ports, t.repo):
         listed = _listed(ports, tr, standing)
         if listed is None:

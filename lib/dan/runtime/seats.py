@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dan.manifest import reader
+from dan.model.team_name import team_name
 
 from .resources import Resources
 
@@ -42,8 +43,7 @@ class Seats(Resources):
                 m = reader.loads(self.ports.files.read_text(manifest))
             except (OSError, reader.TOMLDecodeError):
                 continue
-            product = m.get("product") or manifest.stem
-            # v1's default (Team.root), so a manifest without worktree_root is found.
+            product = team_name(m.get("product"), manifest.stem)
             root = self.expand(Path(reader.session_root({**m, "product": product})))
             yield product, root, (m.get("v2") or {}).get("herdr_session") or "codeteam"
 

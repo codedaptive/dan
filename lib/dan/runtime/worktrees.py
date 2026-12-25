@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Protocol
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
 
 from .resources import Resources
@@ -32,7 +32,7 @@ class _V55Team(Protocol):
 
 
 class _Plan:
-    """What cmd_init does differently for a v55 team; truthy, so cmd_init can test the plan itself."""
+    """What cmd_init does differently for a landing team; truthy, so cmd_init can test the plan itself."""
 
     def __init__(self, session, t: _V55Team) -> None:
         self.session = session
@@ -53,12 +53,9 @@ class _Plan:
 class Worktrees(Resources):
 
     def refuse_landing_checkout(self, t: _LandingTeam, branch: str, repo: Path) -> None:
-        """Exit when a landing team's worktree of its own repository would be on integration or the landing branch."""
-        if landing(t) and repo == t.repo and branch in (t.integration, landing_branch(t)):
-            sys.exit(
-                f"refusing a worktree on '{branch}': codeteam-land moves that branch and refuses every "
-                "queue-run while a worktree holds it"
-            )
+        """Exit when a landing team's worktree of its own repository would be on integration."""
+        if landing(t) and repo == t.repo and branch == t.integration:
+            sys.exit(f"refusing a worktree on '{branch}': codeteam-land moves that branch")
 
     @staticmethod
     def v55_mirror(t, remote, local, allow, lines):
@@ -96,8 +93,8 @@ class Worktrees(Resources):
         return mirror, extra_remote, behind
 
     def v55_provision(self, t: _V55Team) -> _Plan | None:
-        """None when [land] v55 is off; else the plan."""
-        if not land_v55(t):
+        """None without [land] enabled; else the plan."""
+        if not landing(t):
             return None
         return _Plan(self, t)
 
@@ -109,7 +106,7 @@ class Worktrees(Resources):
 
     def backup(self, t, *branches):
         """Push each branch to origin as a backup. The base is never pushed here:
-        the base is shipped by the session that owns shipping. Under [land] v55 every branch goes to
+        the base is shipped by the session that owns shipping. With [land] enabled every branch goes to
         refs/backup/<branch> on the remote, never refs/heads: origin's fetch refspec maps refs/heads/* only, so
         a fetch brings back no remote-tracking ref for a backup. Restore with
         `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
@@ -117,7 +114,7 @@ class Worktrees(Resources):
             return
         if git(self.ports, t.repo, "remote", "get-url", "origin", check=False).returncode:
             return
-        target = "refs/backup" if land_v55(t) else "refs/heads"
+        target = "refs/backup" if landing(t) else "refs/heads"
         for b in branches:
             if b == t.base:
                 continue
@@ -143,9 +140,9 @@ class Worktrees(Resources):
         exact path -- other worktrees in flight are left alone.
 
         Every worktree is on a branch. An existing branch is checked out; a new
-        one is cut from `start`. A landing team's integration or landing branch
+        one is cut from `start`. A landing team's integration branch
         in its own repository is refused before anything is touched
-        (refuse_landing_checkout): codeteam-land moves those branches."""
+        (refuse_landing_checkout): codeteam-land moves that branch."""
         repo = repo or t.repo
         self.refuse_landing_checkout(t, branch, repo)
         if self.ports.files.exists(path):

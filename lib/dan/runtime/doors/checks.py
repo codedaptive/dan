@@ -83,13 +83,13 @@ def require_record(ports: RuntimePorts, t, wt, lane):
                  f"then push again. A change with no tests to run: push-up {lane} ... --untested '<why>'.")
 
 
-def refuse_if_landing(t, what: str, then: str | None = None) -> None:
-    """Refuse this command when [land] is enabled; branch flow v5 uses codeteam-land instead
-    (Bob, 2026-11-06; spec v5 §10). An optional message replaces the default land instruction."""
+def refuse_if_landing(t, what: str) -> None:
+    """Refuse this command when [land] is enabled: such a team lands with codeteam-land instead, and the refusal gives
+    its join and squash commands."""
     if (t.m.get("land") or {}).get("enabled"):
-        if then is None:
-            then = f"Queue a finished work order with: codeteam-land {t.manifest} land <work order>"
-        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). {then}")
+        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5.5). "
+                 f"Join a finished request with: codeteam-land {t.manifest} join <name>, "
+                 f"then squash its zone with: codeteam-land {t.manifest} squash <zone>")
 
 
 def changed_paths(ports: RuntimePorts, wt, tgt) -> list[str]:

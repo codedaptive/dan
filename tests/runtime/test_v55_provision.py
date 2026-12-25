@@ -6,7 +6,7 @@ import pytest
 
 @pytest.fixture
 def team_config(tmp_path):
-    return SimpleNamespace(repo=tmp_path, base="main", integration="integration", lab=False, m={"land": {"v55": True}})
+    return SimpleNamespace(repo=tmp_path, base="main", integration="integration", lab=False, m={"land": {"enabled": True}})
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def test_disabled_returns_none_without_other_effects_calls(runtime_session, team
     assert effects.calls == []
 
 
-def test_enabled_returns_plan_reading_only_land_v55(runtime_session, team_config, effects):
+def test_landing_returns_plan(runtime_session, team_config, effects):
     assert runtime_session.v55_provision(team_config) is not None
     assert effects.calls == []
 

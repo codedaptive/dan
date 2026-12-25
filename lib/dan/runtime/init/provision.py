@@ -8,16 +8,16 @@ import json
 import shlex
 import sys
 
-from dan.manifest.landing import land_v55
+from dan.manifest.landing import landing
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.init.plan import land_entries
 
 
 def add_docs_seat(ports: RuntimePorts, t, new) -> None:
-    """For a new [land] v55 team with no docs assistant, append one `[[assistants]]` entry whose agent is "docs",
-    named by seat_name(manifest, "docs"), to the manifest and to t.assistants (SPEC v5.5 §26 step 2). Writes nothing
-    when seat_name cannot be imported or refuses the manifest."""
-    if not new or not land_v55(t) or any(a.get("agent") == "docs" for a in t.assistants.values()):
+    """For a new team with [land] enabled and no docs assistant, append one `[[assistants]]` entry whose agent is
+    "docs", named by seat_name(manifest, "docs"), to the manifest and to t.assistants. Writes nothing when
+    seat_name cannot be imported or refuses the manifest."""
+    if not new or not landing(t) or any(a.get("agent") == "docs" for a in t.assistants.values()):
         return
     try:
         from dan.manifest.seats import seat_name

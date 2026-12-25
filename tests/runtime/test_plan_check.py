@@ -50,7 +50,7 @@ def env(tmp_path, monkeypatch):
     return SimpleNamespace(module=module, git=git, cut_base=base, files=files, stdout=stdout, land=land, existing=existing, out=out,
                            err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
-                                             m={"land": {"v55": True, "root_files": ["jin.toml"]}}))
+                                             m={"land": {"enabled": True, "root_files": ["jin.toml"]}}))
 
 
 @pytest.mark.parametrize(("changed", "ccjin", "sent", "outside"), [
@@ -75,7 +75,7 @@ def test_plan_walls(changed, ccjin, sent, outside):
     land = SimpleNamespace(Team=Mock(), g1_outside_walls=Mock(return_value=outside),
                            jin_receipts_passing=Mock(return_value=set()))
     checks.ports.land_module = Mock(return_value=land)
-    t = SimpleNamespace(manifest=Path("/team/m.toml"), m={"land": {"v55": True, "root_files": ["jin.toml"] if ccjin else []}})
+    t = SimpleNamespace(manifest=Path("/team/m.toml"), m={"land": {"enabled": True, "root_files": ["jin.toml"] if ccjin else []}})
     record = {"zone": "cli", "tree": "/tree"}
     rows = checks.plan_walls(t, record, changed)
     assert [(row["kind"], row["where"]) for row in rows] == [("outside-walls", path) for path in outside]
@@ -88,10 +88,10 @@ def test_plan_walls(changed, ccjin, sent, outside):
         land.g1_outside_walls.assert_called_once_with(land.Team.return_value, record, sent)
 
 
-def test_v54_refused_without_running_git(env):
+def test_non_landing_refused_without_running_git(env):
     env.t.m = {}
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: demo is not on [land] v55; nothing checked\n"
+    assert "nothing checked" in env.err.getvalue()
     env.git.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 

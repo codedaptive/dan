@@ -19,7 +19,7 @@ def test_launch_exports_name_the_team(runtime_session, team, tmp_path, manifest,
 
 @pytest.mark.parametrize("git,ours,ready", [(True, True, True), (False, True, False), (True, False, False)])
 def test_zone_folder_needs_worktree_and_our_hooks(runtime_session, team, shared_files, git, ours, ready, capsys):
-    team.m = {"land": {"enabled": True, "v55": True}}
+    team.m = {"land": {"enabled": True}}
     zone = team.root / "zwt/cli"
     shared_files.ensure_folder(zone / ".claude")
     if git:

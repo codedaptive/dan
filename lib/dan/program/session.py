@@ -37,8 +37,8 @@ def _open_team(manifest):
 
 
 def _open_panes(session):
-    from codeteam2.herdr import Herdr
-    return Herdr(session)
+    from codeteam2.program import open_panes
+    return open_panes(session)
 
 
 def _plugin_writer():

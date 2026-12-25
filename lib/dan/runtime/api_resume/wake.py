@@ -118,8 +118,8 @@ def run_elsewhere(ports: RuntimePorts, t, agents=None, teams=None) -> str | None
     that checkout's bin/codeteam-land and a manifest there (the watchdog's runs_from rule). None for a manifest
     outside this checkout's teams/, a team with no land job, or a job that runs this checkout's tool on this manifest.
     Cron's jobs stand aside for such a team (Orc-Codeteam-jj #4273):
-    mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy with no
-    v55, and its hourly sweep would remove worktrees and branches in mortar's repository by v1 rules; its minute wake
+    mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy without
+    [land] enabled, and its hourly sweep would remove worktrees and branches in mortar's repository by v1 rules; its minute wake
     would start this checkout's loop on that copy if mortar's died."""
     import plistlib
     manifest = ports.files.resolve(Path(t.manifest))

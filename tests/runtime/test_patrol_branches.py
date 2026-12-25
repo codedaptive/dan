@@ -33,7 +33,7 @@ def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch
 
 def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_setup, tmp_path, branch_git):
     runtime_session.ports.clock.sleep(datetime.fromisoformat("2026-12-10T10:00:00-06:00").timestamp())
-    patrol_setup.__dict__.update(vars(branch_team({"land": {"v55": True}}, tmp_path)))
+    patrol_setup.__dict__.update(vars(branch_team({"land": {"enabled": True}}, tmp_path)))
     patrol_setup.root = tmp_path
     runtime_session.ports.files.ensure_folder((tmp_path / "land"))
     runtime_session.ports.files.write_text((tmp_path / "land" / "v55-published.jsonl"), json.dumps({

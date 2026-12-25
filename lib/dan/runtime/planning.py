@@ -7,7 +7,7 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from dan.manifest.landing import land_v55
+from dan.manifest.landing import landing
 from dan.paths.landing import receipt_path
 from dan.ports.session import RuntimePorts
 from dan.runtime.git import git
@@ -64,8 +64,6 @@ def cut_base(ports: RuntimePorts, tree: str, zone: str, base: str, git: Callable
 BY = "plan-check"
 
 
-# Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
-# 11), and a gap in the plan is not that.
 SEVERITY = 2
 
 
@@ -91,11 +89,11 @@ class Planning(Resources):
         under validation/jin/ or .jin/ at the repository top (receipt_path); a changed file land's G1 walls verdict
         refuses as outside the zone's walls is a finding too. On ccjin teams only, plan_walls excludes every path
         under validation/jin/ or .jin/ at the repository top from the walls check.
-        Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
+        Exit 1 with findings, 0 without, 2 with nothing checked: without [land] enabled, when shared's reader refuses [land]
         history or the manifest names jj there, without a good request record (one with a str tree, a str zone and a
         40-hex base), when the two merge-bases are not in line, or when git fails or cannot start."""
-        if not land_v55(t):
-            print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=self.ports.stderr())
+        if not landing(t):
+            print(f"plan-check: {t.product} does not have [land] enabled; nothing checked", file=self.ports.stderr())
             return 2
         if problem := history_problem(self.ports, t.manifest):
             print(f"plan-check: {problem}", file=self.ports.stderr())

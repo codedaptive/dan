@@ -12,11 +12,11 @@ def module():
 
 
 def test_local_leftovers_v55_flag_hides_zone_branches(module):
-    team = SimpleNamespace(m={"land": {"v55": True}})
+    team = SimpleNamespace(m={"land": {"enabled": True}})
     assert module.local_leftovers(team, {"zone/cli": "a", "feature": "b"}, lambda b: False) == ["feature"]
 
 
-def test_local_leftovers_without_v55_includes_zone_branches(module):
+def test_local_leftovers_non_landing_includes_zone_branches(module):
     team = SimpleNamespace(m={})
     assert module.local_leftovers(team, {"zone/cli": "a"}, lambda b: False) == ["zone/cli"]
 
