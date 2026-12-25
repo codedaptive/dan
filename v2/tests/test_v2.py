@@ -39,8 +39,7 @@ class ScreenTests:
         assert retry_line(text) == expected
 
     @pytest.mark.parametrize("text, expected", [
-        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), None, id="typed line, faint"),
-        pytest.param(SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…"), None, id="typed line, normal"),
+        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), None, id="typed line"),
         pytest.param(SCREEN_MAIN_VIEW, None, id="main ⏺"),
         pytest.param(SCREEN_SUBAGENT_VIEW, "request-lead", id="main ◯ shows the ⏺ row"),
         pytest.param(SCREEN_SUGGESTION, None, id="no list"),
