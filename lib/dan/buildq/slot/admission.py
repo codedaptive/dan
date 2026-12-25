@@ -1,24 +1,26 @@
 from dan.paths.worktree import worktree_team
 import json
+from contextlib import suppress
 from pathlib import Path
 
+from dan.buildq.is_always import is_always
 from dan.buildq.launch import start_runner
 from dan.buildq.queue import queue_lock, store_job
-from dan.buildq.slot.always_refused import NOT_STARTED, AlwaysRefused
+from dan.buildq.shared_running import SHARED_RUNNING
+from dan.buildq.slot.always_refused import AlwaysRefused
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.heartbeat_age import heartbeat_age
-from dan.buildq.slot.is_always import is_always
 from dan.buildq.slot.job_origin import job_origin
 from dan.buildq.slot.lock_take_time import lock_take_time
+from dan.buildq.slot.no_fallback_refusal import no_fallback_refusal
+from dan.buildq.slot.own_job import own_job
 from dan.buildq.slot.queued_twin import queued_twin
 from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.join_running_twin import join_running_twin
 from dan.buildq.slot.served import Served
-from dan.buildq.slot.settle_unused import settle_unused
 from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.stamp_fingerprint import stamp_fingerprint
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
-from dan.buildq.twin_match import SHARED_RUNNING
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import QueueUnavailable
 from dan.model.job_alive import job_alive
@@ -187,7 +189,7 @@ def wait_for_same_build(ports, q, name, args):
 def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
                   estimate: float | None = None) -> Path | None:
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
-    jf = None
+    path = jf = None
     try:
         while True:
             wait_for_same_build(ports, q, name, args)
@@ -200,18 +202,14 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
         raise
     except Exception as e:
         why = fault_reason(e)
+        jf = jf or own_job(ports, path)
         if ports.env.get(env_name("CODETEAM_SLOT_NO_FALLBACK")) == "1":
-            reason = why + NOT_STARTED
-            if jf and not settle_unused(ports, jf, reason):
-                reason += f"; job {jf.stem} could not be withdrawn and is left for the runner to settle"
-            raise AlwaysRefused(7, reason, job_file=jf) from e
+            raise no_fallback_refusal(ports, jf, why) from e
         if jf:
-            try:
+            with suppress(Exception):
                 if claim_fallback(ports, q, jf, why) == "running":
                     stamp_fingerprint(ports, q, jf, name)
                     return jf
-            except Exception:
-                pass
         if name == "ccjin":
             raise QueueUnavailable(why) from e
         ports.report(f"{SLOT}: build queue unavailable ({why}); running the build now")

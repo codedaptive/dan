@@ -1,4 +1,4 @@
-SHARED_RUNNING = {"cctao"}
+from dan.buildq.shared_running import SHARED_RUNNING
 
 
 def twin_match(job: dict, other: dict) -> bool:

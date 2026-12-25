@@ -1,8 +1,8 @@
 from typing import Literal
 
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.running_twin import running_twin
-from dan.buildq.twin_match import SHARED_RUNNING
 
 
 def shared_join(ports: SlotPorts, name: str, args: list[str], job: dict) -> Literal["wait", "join", "replace"]:

@@ -1,5 +1,6 @@
 import signal
 import sys
+from pathlib import Path
 
 import pytest
 from dan.buildq.dependencies import Ports
@@ -20,6 +21,23 @@ def ports(tmp_path, monkeypatch):
     from dan.buildq.rules import queue_rules
 
     return Ports(**queue_services(tmp_path), rules=queue_rules(), python=sys.executable)
+
+
+@pytest.fixture
+def install_output(monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "bin"))
+    from buildq.install_service import install_service
+
+    def run(install, ports):
+        code = install_service(install, ports)
+        stdout, stderr = capsys.readouterr()
+        if code == 0:
+            assert stderr == ""
+            return code, stdout
+        assert stdout == ""
+        return code, stderr
+
+    return run
 
 
 @pytest.fixture

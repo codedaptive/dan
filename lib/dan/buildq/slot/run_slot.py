@@ -1,10 +1,10 @@
 from pathlib import Path
 from typing import Callable
 
+from dan.buildq.is_always import is_always
 from dan.buildq.queue import Queue
 from dan.buildq.read_json import read_json
 from dan.buildq.slot.admission import wait_in_queue
-from dan.buildq.slot.is_always import is_always
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.settle_unused import settle_unused
 from dan.buildq.slot.slot_name import SLOT

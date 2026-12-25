@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
-from dan.model.errors import InstallFailed
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 
@@ -79,17 +78,6 @@ def installation(ports, label, answers):
         service.refuse_unload.add(refused)
     service.bootstrap_errors = [message for code, message in answers.get("bootstraps", ()) if code]
     return service
-
-
-def install_message(install, ports, fails):
-    """An install returns a confirmation or raises the refusal the program will print."""
-    try:
-        message = install(ports)
-    except InstallFailed as error:
-        assert fails
-        return str(error)
-    assert not fails
-    return message
 
 
 def observe_retirement(ports, plist):

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.job_log import job_log
 from dan.buildq.slot.relay_streams import relay_streams
 from dan.buildq.slot.shared_join import shared_join
@@ -9,7 +10,6 @@ from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.take_twin_result import take_twin_result
 from dan.buildq.slot.twin_observe import twin_observe
 from dan.buildq.slot.twin_step_result import TwinStep
-from dan.buildq.twin_match import SHARED_RUNNING
 from dan.paths.env_name import env_name
 from dan.timefmt.env_seconds import env_seconds
 

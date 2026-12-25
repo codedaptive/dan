@@ -37,7 +37,7 @@ def check_teams(ports):
         age = now - ports.files.info(hb).mtime if ports.files.exists(hb) else None
         if age is None or age > STALE_S:
             problems.append(f"loop heartbeat {'missing' if age is None else f'{age / 60:.0f} min old'}")
-            session = (cfg.get("v2") or {}).get("herdr_session", OLD_STORED.session)
+            session = cfg["v2"].get("herdr_session", OLD_STORED.session) if isinstance(cfg.get("v2"), dict) else OLD_STORED.session
             ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
                            timeout=120, env=dict(ports.env, HERDR_SESSION=session))
         if (cfg.get("land") or {}).get("enabled"):

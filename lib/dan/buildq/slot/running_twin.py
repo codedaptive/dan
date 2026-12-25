@@ -1,6 +1,7 @@
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
-from dan.buildq.twin_match import SHARED_RUNNING, twin_match
+from dan.buildq.twin_match import twin_match
 from dan.buildq.slot.worktree import build_worktree
 
 

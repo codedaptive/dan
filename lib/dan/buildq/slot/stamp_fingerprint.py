@@ -3,8 +3,8 @@ from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
-from dan.buildq.twin_match import SHARED_RUNNING
 
 
 def stamp_fingerprint(ports: SlotPorts, q: Path, jf: Path | None, name: str) -> None:

@@ -71,6 +71,7 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
 @pytest.mark.parametrize("submitter, expected_state, reason", [
     pytest.param("gone", "broken", "submitter gone before start", id="run-submitter-gone"),
     pytest.param("alive", "queued", None, id="run-submitter-alive"),
+    pytest.param("reused", "broken", "submitter gone before start", id="run-submitter-reused"),
     pytest.param("absent", "queued", None, id="run-submitter-absent"),
 ])
 def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_state, reason):
@@ -78,7 +79,9 @@ def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_sta
     runner.start(world.put("blocker", cost=1))
     fields = {}
     if submitter != "absent":
-        fields["submitter"] = child(ports.proc, 0, duration=60 if submitter == "alive" else 0)
+        fields["submitter"] = child(ports.proc, 0, duration=0 if submitter == "gone" else 60)
+    if submitter == "reused":
+        fields["submitted"] = ports.clock.now() - 10
     world.put("T", **fields)
     runner.tick()
     saved = world.read("T")

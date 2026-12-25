@@ -1,0 +1,96 @@
+# codechi:test zit
+from pathlib import Path
+
+import pytest
+from dan.buildq.slot.client import command
+from dan.paths.env_name import env_name
+from dan.testing.buildq import held_slot
+
+
+def test_ccjin_plan_estimate_is_stored(ports, world):
+    from dan.model.process import Result
+
+    ports.git.init(str(ports.cwd))
+    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut"]\n')
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(world.q)})
+    ports.proc.programs["/tools/ccjin"] = lambda call: (
+        0, Result(0, b"size: this proof would run 3 tests, about 45 s by their stored durations."))
+    world.files.lock(world.q / ".runner.lock")
+    world.write(world.beat, {"beat": ports.clock.now()})
+
+    def grant():
+        for path in world.files.glob(world.q, "*.json"):
+            row = world.read(path.stem)
+            if row["state"] == "queued":
+                world.write(path, row | {"state": "running", "started": ports.clock.now()})
+
+    ports.clock.call_later(.1, grant)
+    command(ports, "ccjin", ["prove", "--level", "zut"])
+    path, = world.files.glob(world.q, "*.json")
+    assert world.read(path.stem)["jin_estimate_min"] == 0.75
+
+
+def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
+    ports.git.init(str(ports.cwd))
+    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut", "zit", "rit"]\n')
+    queue = tmp_path / "queue"
+    ports.files.ensure_folder(queue)
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(queue)})
+    argv = command(ports, "ccjin", ["prove", "--level", "bogus"])
+    assert argv == ["/tools/ccjin", "prove", "--level", "bogus"]
+    assert ports.files.glob(queue, "*.json") == []
+
+
+@pytest.mark.parametrize("args,mode", [
+    pytest.param(["prove"], "plain", id="prove"),
+    pytest.param(["prove"], "held", id="prove-held"),
+    pytest.param(["prove"], "inherited", id="prove-inherited"),
+    pytest.param(["tests-for", "lib/x.py"], "plain", id="tests-for"),
+    pytest.param(["prove", "--plan"], "plain", id="prove-plan"),
+])
+def test_command_jin_off_refusal(ports, world, capsys, args, mode):
+    from dan.buildq.slot.served import Served
+    from dan.model.process import Result
+
+    root = ports.home / "team"
+    ports.cwd = root / "checkout"
+    ports.git.init(str(ports.cwd))
+    manifest = ports.home / "example.toml"
+    ports.files.write_text(manifest, f'worktree_root = "{root}"\n[land]\njin = 0\n')
+    ports.env.update({env_name("CODETEAM_MANIFEST"): str(manifest), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      "PATH": "", "ZONE_CCJIN": "/tools/ccjin"})
+    if mode == "held":
+        ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
+    if mode == "inherited":
+        world.write(world.q / "ticket-1.json", dict(state="running", kind="run", pid=500, jin2=True))
+        ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = "ticket-1"
+        ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 500\n500 1\n1 0\n".encode()))
+    before = ports.files.glob(world.q, "*.json")
+    with pytest.raises(Served) as error:
+        command(ports, "ccjin", args)
+    assert error.value.code == 2
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("ccdan slot: ")
+    assert f"ccjin {args[0]} refused: [land] jin = 0" in lines[0]
+    assert ports.files.glob(world.q, "*.json") == before
+    assert env_name("CODETEAM_SLOT_TICKET") not in ports.env
+    assert (env_name("CODETEAM_SLOT_HELD") in ports.env) == (mode == "held")
+
+
+@pytest.mark.parametrize("args,jin,manifest_set,location", [
+    pytest.param(["prove"], 2, True, "team", id="jin-two-prove"),
+    pytest.param(["prove"], 0, False, "team", id="manifest-unset-prove"),
+    pytest.param(["show"], 0, True, "team", id="jin-zero-show"),
+    pytest.param(["prove"], 0, True, "outside", id="outside-team-prove"),
+])
+def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location):
+    root = ports.home / "team"
+    ports.cwd = root / "checkout" if location == "team" else ports.home / "elsewhere" / "repo"
+    ports.git.init(str(ports.cwd))
+    manifest = ports.home / "example.toml"
+    ports.files.write_text(manifest, f'worktree_root = "{root}"\n[land]\njin = {jin}\n')
+    ports.env.update(ZONE_CCJIN="/tools/ccjin")
+    held_slot(ports, world.q)
+    if manifest_set:
+        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]

@@ -148,10 +148,19 @@ def test_direct(ports, cargo, name, args, env):
     assert ports.files.glob(queue, "*.json") == ([queue / f"{ticket}.json"] if env else [])
 
 
-@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator"])
+@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error"])
 @pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
-def test_fallback(ports, cargo, case, code, capsys):
+def test_fallback(ports, cargo, case, code, capsys, monkeypatch):
     q = ports.root / "run/queue"
+    failed_reads = []
+    if case == "joined-read-error":
+        read_text = ports.files.read_text
+        def read_once(path, **kwargs):
+            if Path(path).parent == q and Path(path).suffix == ".json" and not failed_reads:
+                failed_reads.append(Path(path))
+                raise OSError("job read failed")
+            return read_text(path, **kwargs)
+        monkeypatch.setattr(ports.files, "read_text", read_once)
     if case == "stale":
         ports.files.ensure_folder(q, private=True)
         ports.files.lock(q / ".runner.lock")
@@ -164,6 +173,8 @@ def test_fallback(ports, cargo, case, code, capsys):
     assert argv[3:] == [cargo, *args] and ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     assert "ccdan slot: build queue unavailable" in capsys.readouterr().err
     path = Path(argv[2])
+    if case == "joined-read-error":
+        assert failed_reads == [path]
     row = json.loads(ports.files.read_text(path))
     assert row["fallback"] and row["env"] == {} and row["state"] == "running"
     record_exit(ports, path, execute(ports, cargo, args, code))
@@ -174,10 +185,19 @@ def test_fallback(ports, cargo, case, code, capsys):
     assert not any(p.invocation.argv[0] == "tmutil" for p in ports.proc.processes.values())
 
 
-@pytest.mark.parametrize("case", ["never-alive", "stale", "unwritable"])
-def test_no_fallback_on_queue_fault(ports, cargo, case, capsys):
+@pytest.mark.parametrize("case", ["never-alive", "stale", "unwritable", "joined-read-error"])
+def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, monkeypatch):
     q = ports.root / "run/queue"
     ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
+    failed_reads = []
+    if case == "joined-read-error":
+        read_text = ports.files.read_text
+        def read_once(path, **kwargs):
+            if Path(path).parent == q and Path(path).suffix == ".json" and not failed_reads:
+                failed_reads.append(Path(path))
+                raise OSError("job read failed")
+            return read_text(path, **kwargs)
+        monkeypatch.setattr(ports.files, "read_text", read_once)
     if case == "stale":
         ports.files.ensure_folder(q, private=True)
         ports.files.lock(q / ".runner.lock")
@@ -185,7 +205,7 @@ def test_no_fallback_on_queue_fault(ports, cargo, case, capsys):
     elif case == "never-alive":
         ports.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "dead", env_name("CODETEAM_BUILDQ_START_WAIT"): ".3"})
         ports.proc.programs["dead"] = lambda call: (0, Result(0))
-    else:
+    elif case == "unwritable":
         ports.files.write_atomic(ports.home / "blocked", "existing")
         q = ports.home / "blocked/queue"
         ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(q)
@@ -201,6 +221,9 @@ def test_no_fallback_on_queue_fault(ports, cargo, case, capsys):
         assert not ports.files.exists(q)
     else:
         path, = ports.files.glob(q, "*.json")
+        if case == "joined-read-error":
+            assert failed_reads == [path]
+            assert refused.value.job_file == path
         row = json.loads(ports.files.read_text(path))
         assert row["state"] == "broken" and not row.get("fallback")
 
@@ -224,12 +247,29 @@ def test_unwritable_queue(ports, cargo, capsys):
     assert execute(ports, cargo, ["build"], 7) == 7
 
 
-@pytest.mark.parametrize("jobs", [None, "3"])
-def test_jobs_per_slot(ports, cargo, jobs):
+@pytest.mark.parametrize("jobs,expected,grant", [
+    pytest.param(None, "4", False, id="default-fallback"),
+    pytest.param("3", "3", False, id="configured-fallback"),
+    pytest.param(None, "4", True, id="default-no-fallback-granted"),
+    pytest.param("3", "3", True, id="configured-no-fallback-granted"),
+])
+def test_jobs_per_slot(ports, cargo, jobs, expected, grant, request):
     if jobs:
         ports.env[env_name("CODETEAM_JOBS_PER_SLOT")] = jobs
-    command(ports, "cargo", ["build"])
-    assert ports.env["CARGO_BUILD_JOBS"] == (jobs or "4")
+    if grant:
+        world = request.getfixturevalue("world")
+        ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
+        world.files.lock(world.q / ".runner.lock")
+        world.write(world.beat, {"beat": ports.clock.now()})
+        def update():
+            path, = world.files.glob(world.q, "*.json")
+            world.write(path, json.loads(world.files.read_text(path)) | {"state": "running", "started": ports.clock.now()})
+        ports.clock.call_later(.5, update)
+    argv = command(ports, "cargo", ["build"])
+    if grant:
+        row = world.read(Path(argv[2]).stem)
+        assert row["state"] == "running" and row["fallback"] is False
+    assert ports.env["CARGO_BUILD_JOBS"] == expected
 
 
 def test_no_wrapper_recursion(ports, cargo):

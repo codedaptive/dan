@@ -9,7 +9,7 @@ from dan.buildq.runner.check_fields import check_fields
 from dan.buildq.runner.guard import Guard
 from dan.buildq.runner.history import History
 from dan.buildq.runner.jin_lanes import JinLanes
-from dan.buildq.runner.load_config import table_config
+from dan.buildq.runner.table_config import table_config
 from dan.buildq.runner.queue_toml import queue_toml
 from dan.buildq.runner.read_swap import read_swap
 from dan.buildq.runner.runner_hang import RunnerHang

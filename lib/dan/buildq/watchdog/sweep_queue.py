@@ -2,13 +2,14 @@ import json
 import signal
 from pathlib import Path
 
-from dan.buildq.slot.is_always import is_always
+from dan.buildq.is_always import is_always
 from dan.model.job_alive import job_alive
 from dan.model.pid_started import pid_started
 from dan.paths.program_name import program_name
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.cancel_job import cancel_job
-from dan.buildq.twin_match import SHARED_RUNNING, twin_match
+from dan.buildq.shared_running import SHARED_RUNNING
+from dan.buildq.twin_match import twin_match
 from dan.buildq.watchdog.runs import runs
 from dan.model.errors import ProcessError
 from dan.timefmt.stamp import Stamp, stamp

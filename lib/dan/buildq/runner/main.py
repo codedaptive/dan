@@ -1,5 +1,4 @@
 from dan.buildq.runner.logged_exit import logged_exit
-from dan.buildq.runner.queue_conf import queue_conf
 from dan.buildq.runner.runner import Runner
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.say import say
@@ -7,6 +6,7 @@ from dan.buildq.runner.serve_loop import serve_loop
 from dan.buildq.runner.take_runner_lock import take_runner_lock
 from dan.model.errors import LockStall
 from dan.paths.queue import queue_path
+from dan.paths.queue_conf_path import queue_conf_path
 
 
 def main(ports, argv: list[str]) -> int:
@@ -14,7 +14,7 @@ def main(ports, argv: list[str]) -> int:
     q = ports.cwd / queue_path(ports.env, ports.expand, lambda: ports.root)
 
     def _body() -> str:
-        conf = queue_conf(ports, q)
+        conf = queue_conf_path(ports.env, ports.cwd, q.parent / "queue.toml", ports.expand)
         ports.files.ensure_folder(q, private=True)
         lock = take_runner_lock(ports, q, standby)
         if lock is None:

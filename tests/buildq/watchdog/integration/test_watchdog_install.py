@@ -9,7 +9,7 @@ from dan.buildq.watchdog.install import install
 from dan.model.errors import InstallFailed
 from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
 from dan.model.jobs import PREFIX as LABEL_PREFIX
-from dan.testing.buildq import install_message, installation, observe_retirement
+from dan.testing.buildq import installation, observe_retirement
 
 LABEL = f"{LABEL_PREFIX}.codeteam-watchdog"
 OLD_LABEL = f"{OLD_LABEL_PREFIX}.codeteam-watchdog"
@@ -24,14 +24,14 @@ NEW_PLIST_BYTES = b"running job plist, not to be touched"
 @pytest.mark.parametrize(
     "answers,fails,printed,steps,targets,sleeps,old_plist_exists,new_plist_before,new_plist_exists,agents_exist",
     [
-        pytest.param(dict(prints=[113]), False, [f"installed {LABEL}"], RETIRED + ["bootstrap"], RETIRE_TARGETS,
+        pytest.param(dict(prints=[113]), False, [], RETIRED + ["bootstrap"], RETIRE_TARGETS,
                      [], False, None, True, True, id="unloaded"),
-        pytest.param(dict(prints=[113]), False, [f"installed {LABEL}"], RETIRED + ["bootstrap"], RETIRE_TARGETS,
+        pytest.param(dict(prints=[113]), False, [], RETIRED + ["bootstrap"], RETIRE_TARGETS,
                      [], False, None, True, False, id="missing-launchagents"),
         pytest.param(dict(bootstraps=[(5, ERROR), (5, ERROR)]), True, [LABEL, ERROR],
                      RETIRED + ["bootstrap", "bootstrap"], RETIRE_TARGETS, None, False, None, False, True,
                      id="bootstrap-fails-twice"),
-        pytest.param(dict(prints=[113]), False, [f"installed {LABEL}"], RETIRED + ["bootstrap"], RETIRE_TARGETS,
+        pytest.param(dict(prints=[113]), False, [], RETIRED + ["bootstrap"], RETIRE_TARGETS,
                      [], True, None, True, True, id="old-plist-removed"),
         pytest.param(dict(prints=[0]), True, [LABEL, "still loaded"], ["bootout", "print"],
                      [f"gui/1234/{OLD_LABEL}"], [], True, None, False, True, id="old-still-loaded"),
@@ -40,7 +40,7 @@ NEW_PLIST_BYTES = b"running job plist, not to be touched"
     ],
 )
 def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exists, new_plist_before,
-                 new_plist_exists, agents_exist, tmp_path, ports):
+                 new_plist_exists, agents_exist, tmp_path, ports, install_output):
     root = tmp_path / "checkout"
     fake = installation(ports, LABEL, answers)
     agents = tmp_path / "Library" / "LaunchAgents"
@@ -52,7 +52,10 @@ def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exis
     plist = agents / f"{LABEL}.plist"
     if new_plist_before is not None:
         ports.files.write_atomic(plist, new_plist_before)
-    output = install_message(install, ports, fails)
+    code, output = install_output(install, ports)
+    assert code == (1 if fails else 0)
+    if not fails:
+        assert output == f"installed {LABEL}\n"
     assert [action for action, _ in fake.actions] == steps
     assert [f"gui/{ports.uid}/{label}" for action, label in fake.actions if action == "bootout"] == targets
     assert not ports.files.exists(old_plist)
@@ -98,7 +101,7 @@ HERE, OTHER = True, False
                      id="file-named-apart-still-loaded"),
     ],
 )
-def test_install_retires_suffixed_old_job(plists, prints, fails, targets, kept, tmp_path, ports):
+def test_install_retires_suffixed_old_job(plists, prints, fails, targets, kept, tmp_path, ports, install_output):
     root = tmp_path / "checkout"
     fake = installation(ports, SUFFIXED, dict(prints=prints))
     agents = tmp_path / "Library" / "LaunchAgents"
@@ -109,10 +112,12 @@ def test_install_retires_suffixed_old_job(plists, prints, fails, targets, kept, 
         ports.files.write_atomic(agents / name, plistlib.dumps({"Label": label, "ProgramArguments": [str(program)]}))
     new_plist_at_bootout = observe_retirement(ports, plist)
 
-    output = install_message(install, ports, fails)
+    code, output = install_output(install, ports)
+    assert code == (1 if fails else 0)
+    if not fails:
+        assert output == f"installed {LABEL}\n"
     assert [f"gui/{ports.uid}/{label}" for action, label in fake.actions if action == "bootout"] == [f"gui/1234/{t}" for t in targets]
     assert {name: ports.files.exists(agents / name) for name in plists} == {name: name in kept for name in plists}
-    # The retire-first bootouts (all but shared reinstall's last two on success) come before the new plist exists.
     assert not any(new_plist_at_bootout[:len(targets) - (2 if not fails else 0)])
     assert (ports.files.exists(plist) and ports.files.info(plist).is_file) != fails
     if fails:

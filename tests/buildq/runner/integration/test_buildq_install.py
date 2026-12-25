@@ -6,7 +6,7 @@ import dan.buildq.runner.install as install_module
 import pytest
 from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
 from dan.model.jobs import PREFIX as LABEL_PREFIX
-from dan.testing.buildq import install_message, installation, observe_retirement
+from dan.testing.buildq import installation, observe_retirement
 
 LABEL = f"{LABEL_PREFIX}.codeteam-buildq"
 OLD_LABEL = f"{OLD_LABEL_PREFIX}.codeteam-buildq"
@@ -31,7 +31,7 @@ EXISTING = b"existing running job plist"
                      id="refused-keeps-new-plist"),
     ],
 )
-def test_install(answers, exit_code, existing, steps, error, agents_exist, ports, tmp_path, capsys):
+def test_install(answers, exit_code, existing, steps, error, agents_exist, ports, tmp_path, install_output):
     root = tmp_path / "checkout"
     agents = tmp_path / "Library" / "LaunchAgents"
     if agents_exist:
@@ -41,8 +41,10 @@ def test_install(answers, exit_code, existing, steps, error, agents_exist, ports
         ports.files.write_atomic(plist, existing)
     fake = installation(ports, LABEL, answers)
 
-    output = install_message(install_module.install, ports, exit_code == 1)
-    assert capsys.readouterr() == ("", "")
+    code, output = install_output(install_module.install, ports)
+    assert code == exit_code
+    if not exit_code:
+        assert output == f"installed {LABEL}\n"
     assert [action for action, _ in fake.actions] == steps
     assert f"gui/{ports.uid}/{fake.actions[0][1]}" == f"gui/1234/{OLD_LABEL}"
     if error is not None:
@@ -55,7 +57,6 @@ def test_install(answers, exit_code, existing, steps, error, agents_exist, ports
             assert ports.files.read_bytes(plist) == existing
         return
 
-    assert output == f"installed {LABEL}"
     assert (ports.files.exists(root / "run") and ports.files.info(root / "run").is_dir)
     data = ports.files.read_bytes(plist)
     assert b"~" not in data
@@ -100,7 +101,7 @@ HERE, OTHER = True, False
                      id="file-named-apart-still-loaded"),
     ],
 )
-def test_install_retires_suffixed_old_job(plists, prints, exit_code, targets, kept, ports, tmp_path, capsys):
+def test_install_retires_suffixed_old_job(plists, prints, exit_code, targets, kept, ports, tmp_path, install_output):
     root = tmp_path / "checkout"
     agents = tmp_path / "Library" / "LaunchAgents"
     ports.files.ensure_folder(agents)
@@ -111,11 +112,12 @@ def test_install_retires_suffixed_old_job(plists, prints, exit_code, targets, ke
     fake = installation(ports, SUFFIXED, dict(prints=prints))
     new_plist_at_bootout = observe_retirement(ports, plist)
 
-    output = install_message(install_module.install, ports, exit_code == 1)
-    assert capsys.readouterr() == ("", "")
+    code, output = install_output(install_module.install, ports)
+    assert code == exit_code
+    if not exit_code:
+        assert output == f"installed {LABEL}\n"
     assert [f"gui/{ports.uid}/{label}" for action, label in fake.actions if action == "bootout"] == [f"gui/1234/{t}" for t in targets]
     assert {name: ports.files.exists(agents / name) for name in plists} == {name: name in kept for name in plists}
-    # The retire-first bootouts (all but shared reinstall's last two on success) come before the new plist exists.
     assert not any(new_plist_at_bootout[:len(targets) - (0 if exit_code else 2)])
     assert (ports.files.exists(plist) and ports.files.info(plist).is_file) == (exit_code == 0)
     if exit_code:

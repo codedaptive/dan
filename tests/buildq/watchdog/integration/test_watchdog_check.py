@@ -93,6 +93,7 @@ def test_check_teams_respects_up_marker_for_placed_manifest(ports, messages, mar
 
 @pytest.mark.parametrize("extra_text, expected", [
     pytest.param('[v2]\nherdr_session = "other-session"\n', "other-session", id="v2-session"),
+    pytest.param('[[v2]]\nherdr_session = "other-session"\n', "codeteam", id="v2-not-table"),
     pytest.param("", "codeteam", id="no-v2-session"),
 ])
 def test_check_teams_ensure_loop_session(ports, extra_text, expected):

@@ -66,6 +66,7 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "same", "run", False, id="runner-ticket-same-process"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor", "run", False, id="runner-ticket-grandchild"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "unwritten", "run", False, id="runner-ticket-child-start"),
+    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "late", "run", True, id="null-pid-past-start-wait"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-unstamped", "run", True, id="no-start-time-not-verified"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-stamped", "run", False, id="fallback-stamped-held"),
     pytest.param("ccjin", env_name("CODETEAM_SLOT_TICKET"), "ancestor", "slot", False, id="slot-ticket-grandchild"),
@@ -104,9 +105,9 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
     else:
         assert ports.proc.pid_alive(pid, started=submitted)
     ticket = "ticket-1"
-    job = dict(state="running", kind=kind, pid=None if owner == "unwritten" else pid, submitted=submitted, started=submitted)
-    if owner == "unwritten":
-        ports.clock.call_later(.05, lambda: world.write(world.q / f"{ticket}.json", job | {"pid": ancestor}))
+    job = dict(state="running", kind=kind, pid=None if owner in ("unwritten", "late") else pid, submitted=submitted, started=submitted)
+    if owner in ("unwritten", "late"):
+        ports.clock.call_later(.5 if owner == "late" else .05, lambda: world.write(world.q / f"{ticket}.json", job | {"pid": ancestor}))
     if owner in ("fallback-unstamped", "fallback-stamped"):
         job["fallback"] = True
     if owner == "fallback-stamped":
@@ -121,6 +122,8 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
         ports.files.write_atomic(Path(tool), name, mode=0o755)
     ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "PATH": str(tmp_path / "tools"),
                       env_name("CODETEAM_QUEUE_DIR"): str(world.q), marker: "1" if owner == "flag" else ticket})
+    if owner == "late":
+        ports.env[env_name("CODETEAM_BUILDQ_START_WAIT")] = "0.3"
     ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 {ancestor}\n{ancestor} 1\n{unrelated} 1\n1 0\n".encode()))
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
@@ -132,11 +135,15 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
                 world.write(path, row | {"state": "running", "started": ports.clock.now()})
 
     ports.clock.call_later(.1, grant)
+    if owner == "late":
+        ports.clock.call_later(.6, grant)
     args = {"ccjin": ["prove", "--level", "zut"], "cctao": ["check"],
             "xcodebuild": ["-scheme", "S", "build"]}.get(name, ["build"])
     expected_args = (["build", "-j", "4"] if name == "swift" else
                      [*args, "-jobs", "4"] if name == "xcodebuild" else args)
     argv = command(ports, name, args)
+    if owner == "late":
+        assert world.read(ticket)["state"] == "running"
     new_jobs = [path for path in world.files.glob(world.q, "*.json") if path.stem != ticket]
     assert len(new_jobs) == int(waits)
     if waits:
@@ -221,92 +228,3 @@ def test_parallel_cctao_checks_take_own_tickets(ports, world, runner, tmp_path, 
               worktree="/work/team-x/c")
     decide()
     assert world.read("check-c")["state"] == third
-
-
-def test_ccjin_plan_estimate_is_stored(ports, world):
-    from dan.model.process import Result
-
-    ports.git.init(str(ports.cwd))
-    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut"]\n')
-    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(world.q)})
-    ports.proc.programs["/tools/ccjin"] = lambda call: (
-        0, Result(0, b"size: this proof would run 3 tests, about 45 s by their stored durations."))
-    world.files.lock(world.q / ".runner.lock")
-    world.write(world.beat, {"beat": ports.clock.now()})
-
-    def grant():
-        for path in world.files.glob(world.q, "*.json"):
-            row = world.read(path.stem)
-            if row["state"] == "queued":
-                world.write(path, row | {"state": "running", "started": ports.clock.now()})
-
-    ports.clock.call_later(.1, grant)
-    command(ports, "ccjin", ["prove", "--level", "zut"])
-    path, = world.files.glob(world.q, "*.json")
-    assert world.read(path.stem)["jin_estimate_min"] == 0.75
-
-
-def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
-    ports.git.init(str(ports.cwd))
-    ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut", "zit", "rit"]\n')
-    queue = tmp_path / "queue"
-    ports.files.ensure_folder(queue)
-    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(queue)})
-    argv = command(ports, "ccjin", ["prove", "--level", "bogus"])
-    assert argv == ["/tools/ccjin", "prove", "--level", "bogus"]
-    assert ports.files.glob(queue, "*.json") == []
-
-
-@pytest.mark.parametrize("args,mode", [
-    pytest.param(["prove"], "plain", id="prove"),
-    pytest.param(["prove"], "held", id="prove-held"),
-    pytest.param(["prove"], "inherited", id="prove-inherited"),
-    pytest.param(["tests-for", "lib/x.py"], "plain", id="tests-for"),
-    pytest.param(["prove", "--plan"], "plain", id="prove-plan"),
-])
-def test_command_jin_off_refusal(ports, world, capsys, args, mode):
-    from dan.buildq.slot.served import Served
-    from dan.model.process import Result
-
-    root = ports.home / "team"
-    ports.cwd = root / "checkout"
-    ports.git.init(str(ports.cwd))
-    manifest = ports.home / "example.toml"
-    ports.files.write_text(manifest, f'worktree_root = "{root}"\n[land]\njin = 0\n')
-    ports.env.update({env_name("CODETEAM_MANIFEST"): str(manifest), env_name("CODETEAM_QUEUE_DIR"): str(world.q),
-                      "PATH": "", "ZONE_CCJIN": "/tools/ccjin"})
-    if mode == "held":
-        ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
-    if mode == "inherited":
-        world.write(world.q / "ticket-1.json", dict(state="running", kind="run", pid=500, jin2=True))
-        ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = "ticket-1"
-        ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 500\n500 1\n1 0\n".encode()))
-    before = ports.files.glob(world.q, "*.json")
-    with pytest.raises(Served) as error:
-        command(ports, "ccjin", args)
-    assert error.value.code == 2
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1 and lines[0].startswith("ccdan slot: ")
-    assert f"ccjin {args[0]} refused: [land] jin = 0" in lines[0]
-    assert ports.files.glob(world.q, "*.json") == before
-    assert env_name("CODETEAM_SLOT_TICKET") not in ports.env
-    assert (env_name("CODETEAM_SLOT_HELD") in ports.env) == (mode == "held")
-
-
-@pytest.mark.parametrize("args,jin,manifest_set,location", [
-    pytest.param(["prove"], 2, True, "team", id="jin-two-prove"),
-    pytest.param(["prove"], 0, False, "team", id="manifest-unset-prove"),
-    pytest.param(["show"], 0, True, "team", id="jin-zero-show"),
-    pytest.param(["prove"], 0, True, "outside", id="outside-team-prove"),
-])
-def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location):
-    root = ports.home / "team"
-    ports.cwd = root / "checkout" if location == "team" else ports.home / "elsewhere" / "repo"
-    ports.git.init(str(ports.cwd))
-    manifest = ports.home / "example.toml"
-    ports.files.write_text(manifest, f'worktree_root = "{root}"\n[land]\njin = {jin}\n')
-    ports.env.update(ZONE_CCJIN="/tools/ccjin")
-    held_slot(ports, world.q)
-    if manifest_set:
-        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
-    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
