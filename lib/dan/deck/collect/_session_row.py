@@ -76,9 +76,6 @@ def _turn_cells(info, metrics):
 def _session_row(ports, ctx, team_ctx, s, rec, status, since):
     sid = rec.get("sid")
     root = _worktree_root(ports, ctx.cache, str(s.cwd))
-    # Refresh transcript state, status-line metrics and subagents every 5 s (the spec's cadence), per session
-    # and session id; unchanged tails are cached and a new sid is checked at once. Herdr's status and state.json
-    # fields are this refresh's.
     src = ctx.cache.every(("session", team_ctx.t2.product, s.key, sid), ctx.now, 5,
                           lambda: _session_sources(ports, ctx, s, rec, root))
     info = src["info"]
@@ -86,12 +83,11 @@ def _session_row(ports, ctx, team_ctx, s, rec, status, since):
     return {"team": team_ctx.t2.product, "key": s.key, "name": s.display, "role": _role(team_ctx.t2, s), "agent": s.agent,
             "cwd": str(s.cwd), "worktree": root, "sid": sid, "herdr": {"status": status, "since": since},
             "transcript_state": info["state"] if info else "?", "transcript_mtime": info["mtime"] if info else None,
-            **_metric_cells(src, ctx.now), "mail": mail, "draft_since": rec.get("draft_since"),
+            **_metric_cells(src, ctx.now), "mail": mail,
             "prompt_since": rec.get("prompt_since"), "prompt_first_seen": rec.get("prompt_first_seen"),
             "api_error": rec.get("api_error"),
             "idle_exit_in_s": _idle_exit(team_ctx, s.key, status, since, mail, ctx.now),
             "recent": {"tools": info["tools"] if info else [], "trace": info["trace"] if info else [],
                        "messages": _recent_messages(team_ctx.messages, team_ctx.recent, s)},
             **_turn_cells(info, src["metrics"]),
-            # Copies: model.derive writes each agent's flags into its dict, and src is reused by later snapshots.
             "agents": [dict(a) for a in src["agents"]]}
