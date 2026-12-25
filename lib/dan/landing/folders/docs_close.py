@@ -70,8 +70,7 @@ def _read_back(ports: LandingPorts, team: Team, remote: str, base: str) -> str:
     except LocalRemote as error:
         raise _NotReadBack("creator", f"the remote is on this machine: {error}") from error
     except MissingRemote as error:
-        key = f"heads_remote {error.remote}" if error.key == "heads_remote" else "origin"
-        raise _NotReadBack("creator", f"{key}: no such remote") from error
+        raise _NotReadBack("creator", f"{error.label}: no such remote") from error
     except GitError as error:
         reason = git_error_reason(error)
         raise _NotReadBack("creator" if remote_outcome(reason) == "unreachable" else "land", reason) from error

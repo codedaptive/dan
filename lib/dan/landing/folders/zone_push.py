@@ -42,9 +42,8 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, zit_commit: str, tip: 
     except LocalRemote as error:
         return _failed(ports, team, "creator", f"zone-push-no-remote {error}")
     except MissingRemote as error:
-        key = f"heads_remote {error.remote}" if error.key == "heads_remote" else "origin"
         branch = zone_push_ref(team.m.get("base", "main"), zone)
-        return _failed(ports, team, "creator", f"zone-push-unreachable {key} {branch} {tip}: no such remote")
+        return _failed(ports, team, "creator", f"zone-push-unreachable {error.label} {branch} {tip}: no such remote")
     except _PushFailed as error:
         return _failed(ports, team, error.owner, str(error))
     return 0 if close_joined_requests(ports, team, zone, tip, branch, evidence) else KEPT

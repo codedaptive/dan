@@ -5,3 +5,7 @@ class MissingRemote(Exception):
         super().__init__(remote)
         self.remote = remote
         self.key = key
+
+    @property
+    def label(self) -> str:
+        return f"heads_remote {self.remote}" if self.key == "heads_remote" else "origin"
