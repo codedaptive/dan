@@ -59,15 +59,20 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     assert plan_tests(plan_tree / rel, rel, owned, group, ports=zone_ports) == (runs, skipped)
 
 
-@pytest.mark.parametrize("target,group,record_group,child_group", [
-    pytest.param("tests/integration/test_x.py", None, "integration", "integration", id="python-unset"),
-    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", id="python-nested-unset"),
-    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", id="python-integration"),
-    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", id="rust-target-unset"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", id="rust-file-integration"),
-    pytest.param("tests/unit", None, "unit", None, id="root-cargo-python-unit"),
+@pytest.mark.parametrize("target,group,record_group,child_group,path_key", [
+    pytest.param("tests/integration/test_x.py", None, "integration", "integration", True, id="python-unset"),
+    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", True, id="python-nested-unset"),
+    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", False, id="python-integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", True, id="rust-target-unset"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", False, id="rust-file-integration"),
+    pytest.param("tests/unit", None, "unit", None, False, id="root-cargo-python-unit"),
+    pytest.param("tests/integration", None, "integration", "integration", True, id="python-folder-unset"),
+    pytest.param("tests/integration", "unit", "unit", None, False, id="python-folder-group-unit"),
+    pytest.param("tests/zone/integration", None, "integration", "integration", True, id="python-folder-nested-unset"),
+    pytest.param("pkg/tests/integration", None, "unit", None, False, id="python-folder-outside-tests"),
+    pytest.param("tests/integration/run.sh", None, "integration", "integration", True, id="shell-unset"),
 ])
-def test_dir_group_record(real_zone, target, group, record_group, child_group):
+def test_dir_group_record(real_zone, target, group, record_group, child_group, path_key):
     repo, env, run = real_zone
     if group:
         env["GROUP"] = group
@@ -83,9 +88,12 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group):
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
         (repo / "crates/x/tests/stamp_tests/main.rs").write_text("fn main() {}\n")
         (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+    elif not (repo / target).suffix:
+        (repo / target).mkdir(parents=True)
+        (repo / target / "test_x.py").write_text("def test_x(): pass\n")
     else:
         (repo / target).parent.mkdir(parents=True)
-        (repo / target).write_text("def test_x(): pass\n")
+        (repo / target).write_text("exit 0\n" if target.endswith(".sh") else "def test_x(): pass\n")
     program = ("import json, os; from pathlib import Path; "
                "Path('ran.json').write_text(json.dumps([os.getenv('CODETEAM_TEST_GROUP'), os.getenv('GROUP')])); "
                "print('1 passed in 0.01s')")
@@ -93,9 +101,13 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group):
     assert result.returncode == 0, result.stdout + result.stderr
     record = json.loads(next(repo.glob(".test-record*.json")).read_text())
     assert record["group"] == record_group
+    if path_key:
+        assert f"test-group={record_group}" in record["key"].split()
+    else:
+        assert not any(word.startswith("test-group=") for word in record["key"].split())
     child_groups = json.loads((repo / "ran.json").read_text())
     if child_group:
-        assert child_groups == [child_group, "integration"]
+        assert child_groups == [child_group, child_group]
 
 
 @pytest.mark.parametrize("target,group,code", [
