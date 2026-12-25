@@ -14,3 +14,9 @@
 - Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words
 - Successful empty legs and pytest exit 5 record no run — tests/unit/test_lane_leg_ran.py::test_leg_ran
 - Failure messages carry the relevant steps and incomplete callee evidence — tests/unit/test_codeteam_integration_send_back.py::test_integration_send_back
+- log_unreadable_records writes one ccdan unreadable-record fault line per unreadable record, naming the record's path, and never writes a second line for a record the log already names — lib/dan/tests/test_failures_log_unreadable_records.py::test_log_unreadable_records
+- append_unless_logged takes window: 60 seconds by default, None for no time limit — lib/dan/contracts/test_fault_log.py::test_append_unless_logged, lib/dan/tests/test_failures_log_unreadable_records.py::test_log_unreadable_records
+- bounded_lock refuses truncate without follow with ValueError, and a failed fault-log write does not end its lock wait — lib/dan/contracts/test_bounded_lock.py::test_bounded_lock
+- When a bounded_lock waiter passes the bound, the holder's pid record stays until the holder releases; with truncate the waiter empties the file only once it holds the lock — lib/dan/contracts/test_bounded_lock.py::test_bounded_lock
+- The lock-wait fault line's version is Dan's pyproject.toml [project] version — lib/dan/contracts/test_bounded_lock.py::test_bounded_lock
+- refuse_v54(files, clock, log, tool, manifest, line) writes one v54-refused fault line (dan_version, the manifest as folder, 0 minutes; an OSError is ignored) and raises V54Refused(line), exit 5; it does not print the line — lib/dan/tests/test_fault_line.py::test_refuse_v54

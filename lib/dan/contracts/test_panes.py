@@ -57,6 +57,10 @@ def test_pane_move(herdr: Panes, tmp_path):
         assert herdr.last_action > before
         assert moved["pane"]["pane_id"] == pane
         assert moved["pane"]["tab_id"] == target
+        if source_remains:
+            assert "closed_tab_id" not in moved
+        else:
+            assert moved["closed_tab_id"] == source
         assert any(p["pane_id"] == pane and p["tab_id"] == target for p in herdr.panes(ws))
         assert (source in {tab["tab_id"] for tab in herdr.tabs(ws)}) == source_remains
     for pane, tab, code in (("missing-pane", target, "pane_not_found"),

@@ -387,21 +387,3 @@ def hold_join(configured):
         timer.join()
     release()
 
-
-@pytest.fixture
-def busy_folder(tmp_path):
-    from dan.fakes.proc import FakeProc
-    from dan.model.process import Result
-
-    clock = FakeClock()
-    proc = FakeProc(clock)
-    holder = "folders.lock is held by pid 12; nothing ran"
-
-    def attempt(call):
-        if clock.monotonic() < 10:
-            answer = {"ok": False, "verb": "folder widen", "lines": [holder], "outcome": "busy"}
-            return 0, Result(4, json.dumps(answer).encode())
-        return 0, Result(0, b'{"ok":true}')
-
-    proc.programs["wuji"] = attempt
-    return Wuji(proc, FakeFiles(tmp_path, clock=clock), clock, binary="wuji", env={}), tmp_path, holder

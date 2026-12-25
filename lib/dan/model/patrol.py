@@ -2,6 +2,9 @@
 import re
 from dataclasses import dataclass
 
+from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
+from dan.model.without_credentials import without_credentials
+
 LeadState = tuple[str, str, str, str]  # agent id, kind, detail, timestamp
 
 
@@ -22,6 +25,29 @@ class BranchLeftovers:
     unmirrored: list[str]
 
 
+def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror_remote: str | None,
+                 lane_prefix: str, integration: str) -> list[str]:
+    local, heads, unmirrored, backup, legacy = branch_groups(
+        leftovers.local, leftovers.remote, leftovers.unmirrored, lane_prefix=lane_prefix, integration=integration)
+    if heads_remote == "none":
+        heads = []
+        where = f"{len(local)} here"
+    else:
+        where = f"{len(local)} here and {len(heads)} on {without_credentials(heads_remote or 'origin')}"
+    rest = local + heads + unmirrored
+    lines = []
+    if rest:
+        lines.append(f"BRANCHES: {where} outside the rule, {len(unmirrored)} not mirrored "
+                     "(codeteam branch-audit lists them): " + ", ".join(rest[:6]))
+    if backup:
+        lines.append(f"BRANCHES: {len(backup)} on {without_credentials(mirror_remote or 'the backup mirror')} "
+                     "outside the rule (codeteam branch-audit lists them): " + ", ".join(backup[:6]))
+    if legacy:
+        lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {BACKUP_PREFIX + lane_prefix}* copies "
+                     "from before v5.5, kept apart from outside the rule: " + ", ".join(legacy[:6]))
+    return lines
+
+
 TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD ON PURPOSE is information only and "
         "needs no action. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
         "its next queued request. DEAD LEAD: its records show the lead ended; tell the lane to start a new one in the "
@@ -34,7 +60,7 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD O
         "a request the join moved 3 or more times; ask its lane why it keeps moving and whether to land it now. "
         "OLD LEAD: a lead started over 4 h ago; ask its lane whether it is stuck and whether to split its request. "
         "BRANCHES: find whose they are; finished work's branches go (here and on GitHub); live work's are copied "
-        "hourly to refs/backup/* on GitHub, never pushed to its branches. Lines: ")
+        "hourly to refs/backup/* on the backup mirror, never pushed to its branches. Lines: ")
 
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
          "TEAM IDLE WITH WORK", "SQUASH HELD",

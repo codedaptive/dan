@@ -37,3 +37,20 @@ def history(flow, tmp_path):
     from dan.testing.wujiflow import configured_history
 
     return configured_history(flow, tmp_path)
+
+
+@pytest.fixture
+def session():
+    from types import SimpleNamespace
+
+    from dan.hooks.session import Session
+    from dan.paths.env_name import env_name
+
+    def make(home):
+        files = SimpleNamespace(expand_home=lambda path, home: str(path), realpath=lambda path: str(path))
+        env = {"HOME": "/home/u"}
+        if home is not None:
+            env[env_name("CODETEAM_HOME")] = home
+        return Session(SimpleNamespace(files=files), env, root=None, cwd=None, python=None,
+                       parent_pid=None, stdin=None, stdout=None, stderr=None)
+    return make

@@ -12,6 +12,8 @@ from dan.model.errors import JjError
 from dan.paths.wuji import GIT
 from dan.testing.wujiflow import observed_lock
 
+_LONG = [f"{i:04d}-" + "x" * 55 for i in range(1077)]
+
 CCWUJI = str(Path.home() / ".local/bin/ccwuji")
 
 
@@ -32,8 +34,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
     wire.files.ensure_folder(tmp_path / ".jj")
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
     # Each long path costs 61 argv bytes; 1,074 fit in 65,536 bytes, but 1,075 do not.
-    paths = (["src", "lib"] if scenario == "under-budget" else
-             [f"{i:04d}-" + "x" * 55 for i in range(1077)])
+    paths = ["src", "lib"] if scenario == "under-budget" else _LONG
     first, remaining = (paths, []) if scenario == "under-budget" else (paths[:1074], paths[1074:])
     events, sleeps = [], []
     monkeypatch.setattr(wire.clock, "sleep", sleeps.append)
@@ -50,7 +51,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
         if argv[1] == "ls-tree":
             return SimpleNamespace(returncode=0, stdout="\0".join(paths) + "\0", stderr="")
         if "--version" in argv:
-            answer = {"verb": "version", "ok": True, "version": "0.9.4"}
+            answer = {"verb": "version", "ok": True, "version": "0.9.5"}
         elif argv[1:3] == ["folder", "remove"]:
             answer = ({"verb": "folder", "ok": False, "outcome": "refused", "exit": 3,
                        "lines": ["remove blocked"]} if scenario == "git-twice-remove-fails" else
@@ -139,7 +140,7 @@ def test_add_request_folder_collapse(wire, tmp_path, monkeypatch, tree, paths, f
         events.append((list(argv), str(kw["cwd"])))
         if argv[1] == "ls-tree":
             return SimpleNamespace(returncode=int(failed), stdout="\0".join(tree) + "\0", stderr="failed" if failed else "")
-        answer = ({"verb": "version", "ok": True, "version": "0.9.4"} if "--version" in argv else
+        answer = ({"verb": "version", "ok": True, "version": "0.9.5"} if "--version" in argv else
                   {"verb": argv[1], "ok": True, "outcome": "made"})
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 
@@ -182,7 +183,7 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
         verb = "version" if "--version" in argv else "folder"
         if verb == refused and calls.count(list(argv)) == 1:
             return SimpleNamespace(returncode=4, stdout=json.dumps(refusal), stderr="")
-        answer = {"verb": "version", "ok": True, "version": "0.9.4"} if verb == "version" else {
+        answer = {"verb": "version", "ok": True, "version": "0.9.5"} if verb == "version" else {
             "verb": "folder", "ok": True, "outcome": "made"}
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 
@@ -200,6 +201,9 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
 @pytest.mark.parametrize("has_jj,sparse,listing,paths,added,record", [
     pytest.param(True, True, "src\n", ["src", "lib"], ("lib",), None, id="ccwuji-jj-entry-ignored"),
     pytest.param(False, True, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), None, id="ccwuji-missing-in-order"),
+    pytest.param(False, True, "src/\n", ["src", "lib", "docs", "bin"], ("lib", "docs", "bin"), None,
+                 id="three-missing-one-need"),
+    pytest.param(False, True, "src/\n", ["src", *_LONG], tuple(_LONG), None, id="two-batches-two-needs"),
     pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), None, id="ccwuji-nothing-missing"),
     pytest.param(False, False, "", ["src", "lib"], (), None, id="ccwuji-whole-tree"),
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
@@ -234,7 +238,8 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
                       ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
                       *([([GIT, "sparse-checkout", "list"], str(tmp_path))] if sparse else []),
-                      *[([CCWUJI, "need", path, "--json"], str(tmp_path)) for path in added]]
+                      *[([CCWUJI, "need", *batch, "--json"], str(tmp_path))
+                        for batch in ([added[:1074], added[1074:]] if len(added) > 1074 else [added] if added else [])]]
 
 
 @pytest.mark.parametrize("branch,waits", [
@@ -330,7 +335,9 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
         assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
                                  str(tmp_path))]
     elif scenario == "positional-no-match":
-        assert history.remove_folder(tmp_path, "missing") is None
+        with pytest.raises(JjError) as caught:
+            history.remove_folder(tmp_path, "missing")
+        assert "missing" in str(caught.value) and "none" in str(caught.value)
         assert events == git
     elif scenario == "positional-multiple-matches":
         with pytest.raises(JjError) as caught:

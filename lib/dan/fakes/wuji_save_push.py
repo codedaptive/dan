@@ -60,9 +60,7 @@ class Checkpoint:
 
     def _push(self, fields, checked):
         w = self.wuji
-        remote, ref, tip = fields["remote"], fields["ref"], fields["commit"]
-        if not remote or (w.git and not w.git.has_remote(w.config[0], remote)):
-            _refuse(fields, Refusal.NO_REMOTE, 2)
+        tip = fields["commit"]
         if self.unreachable:
             _refuse(fields, Refusal.REMOTE_UNREACHABLE, 5)
         old = self._read(fields)
@@ -93,20 +91,24 @@ class Checkpoint:
             self.diverge(ref)
 
     def save_push(self, folder: Path, paths: tuple[str, ...], sentence: str | None) -> dict:
-        fields = dict(verb="save-push", kept=True, saved=False, commit=None, remote=None,
+        fields = dict(verb="save-push", kept=None, saved=[], commit=None, remote=None,
                       ref=None, remote_commit=None, unsaved=[], reason=None)
         if self.hang:
             self.hang = False
             _refuse(fields, Refusal.TIMEOUT, None)
         w = self.wuji
         f = w._folder(folder)
+        branch = f"req/{f.zone}/{f.request}" if f.request else f"zone/{f.zone}"
+        ref, remote = f"refs/heads/{branch}", w.checkpoint_remote
+        if not remote or (w.git and not w.git.has_remote(w.config[0], remote)):
+            raise WujiRefused(dict(fields, ref=ref, ok=False, exit=2, outcome=Refusal.NO_REMOTE.value,
+                                   lines=[Refusal.NO_REMOTE.value]))
         if sentence is not None:
             try:
-                fields["saved"] = w.save(folder, paths, sentence)["written"]
+                fields["saved"] = w.save(folder, paths, sentence)["saved"]
             except WujiRefused as error:
                 raise WujiRefused(dict(fields, **error.answer) | {"verb": "save-push"}) from error
-        branch = f"req/{f.zone}/{f.request}" if f.request else f"zone/{f.zone}"
-        fields.update(commit=f.tip, remote=w.checkpoint_remote, ref=f"refs/heads/{branch}", unsaved=sorted(f.edits))
+        fields.update(commit=f.tip, remote=remote, ref=ref, unsaved=sorted(f.edits))
         outcome = self._push(fields, f.checked)
         f.checked = f.tip
         return dict(fields, ok=True, exit=0, outcome=outcome, lines=[])

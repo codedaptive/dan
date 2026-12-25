@@ -50,8 +50,7 @@ def _proof(code):
 
 
 @pytest.mark.parametrize("exits,expected", [
-    pytest.param([5, 5, 0], 5, id="exit-5-twice"),
-    pytest.param([5, 0, 5], 0, id="exit-5-then-0"),
+    pytest.param([5, 0], 5, id="exit-5-once"),
 ])
 def test_prove_tries(tmp_path, exits, expected):
     proc, calls = FakeProc(FakeClock()), []
@@ -62,7 +61,7 @@ def test_prove_tries(tmp_path, exits, expected):
         return 0, Result(code, _proof(code))
     proc.programs["ccjin"] = ccjin
     assert Ccjin(proc, "ccjin").prove(tmp_path, level="zut")["exit"] == expected
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("code,body,zone,expected", [
@@ -73,6 +72,8 @@ def test_prove_tries(tmp_path, exits, expected):
     pytest.param(0, b'not json', None, None, id="invalid-json"),
     pytest.param(0, b'[]', None, None, id="non-object"),
     pytest.param(1, b'{"exit":0}', None, None, id="exit-mismatch"),
+    pytest.param(0, b'{"exit":0}', None, None, id="no-findings"),
+    pytest.param(1, b'{"exit":1,"findings":"not proven"}', None, None, id="findings-not-list"),
     pytest.param(5, b'{"exit":5}', None, None, id="undocumented-exit"),
 ])
 def test_proven(tmp_path, code, body, zone, expected):

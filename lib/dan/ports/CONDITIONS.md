@@ -51,6 +51,7 @@
 - A blocking waiter takes over after release — lib/dan/contracts/test_files.py::test_blocking_handoff
 - Lock tokens protect an inode across rewrites and become invalid on release — lib/dan/contracts/test_files.py::test_locked_record
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
+- is_file is true only for a regular file after following links; a fifo, a socket and a link to a fifo are false; link_mode answers the entry's type — lib/dan/contracts/test_files.py::test_regular_file_kind
 
 ## team
 
@@ -64,11 +65,13 @@
 - Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/test_team.py::test_session_machine
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
+- LandingTeam declares heads_remote: str | None and local_only: bool, read from the manifest as runtime's Team reads them; it does not declare base, line, store or land_file — tests/unit/test_dan_ports_landing_team.py::test_landing_team_members
+- RuntimePorts.agent_name_legacy is required; it does not fall back to agent_name — lib/dan/tests/test_runtime_ports.py::test_runtime_ports_label_fields
 
 ## patrol
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
-- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/test_patrol.py::test_lane_evidence
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups; the patrol team carries the backup ref prefix and the integration branch — lib/dan/contracts/test_patrol.py::test_lane_evidence
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
 
@@ -88,6 +91,7 @@
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- held_signals(signums) blocks the signals for the scope and restores the previous mask on exit — lib/dan/contracts/test_proc.py::test_held_signals
 
 ## git
 
@@ -112,10 +116,13 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone
+- files(repo, *, untracked=False, paths=(), literal=False): with literal=True each path is taken as written, so no glob and no ':' magic, under any GIT_*_PATHSPECS setting; without it, paths are git pathspecs and a leading ':' is git's short magic. FakeGit reads :x, :/x and ::x as x, and :!x and :^x as excludes, as git does — lib/dan/contracts/test_git.py::test_literal_files
+- GitHistory.patch(repo, base, head=None, *, paths=(), context=3, binary=False, literal=False): with literal=True each path is read as written and the patch holds that path and the files under it, nothing else; the default reads paths as git pathspecs — lib/dan/contracts/test_git.py::test_patch_literal_paths
+- Clean, restore, remove_files, stage and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree, and stage with no paths stages the whole tree — lib/dan/contracts/test_git.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git.py::test_remove_files_tree_literal_paths, lib/dan/contracts/test_git.py::test_stage_literal_paths
 
 ## wuji
 
-- Require at least Wuji 0.9.4 and reject unreadable versions — lib/dan/tests/test_wuji.py::test_version_floor
+- Require at least Wuji 0.9.5, the first release whose need takes several paths, and reject unreadable versions — lib/dan/tests/test_wuji.py::test_version_floor
 - Initialize once and install a guard — lib/dan/contracts/test_wuji.py::test_setup
 - Create and refresh a zone, commit paths and withdraw the resulting squash — lib/dan/contracts/test_wuji.py::test_zone
 - Create a request, inspect it, widen and narrow it, add a need, release, save and remove it — lib/dan/contracts/test_wuji.py::test_folder
@@ -142,6 +149,7 @@
 - Preserve missing legacy selections, missing receipts and partial runs — lib/dan/contracts/test_ccjin.py::test_no_match
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
 - Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
+- Jin.proven's answer promises only exit (0 or 1, the process exit) and findings (a list); any other key is unpromised — lib/dan/integration/tests/test_ccjin_answer.py::test_proven, lib/dan/contracts/test_ccjin.py::test_proven
 
 ## panes
 
@@ -205,6 +213,7 @@
 
 - Each scheduler receives the machine, mailbox and pane dependencies used for its delivery stamps — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
 - The current herdr label waits through a pending bootout while the old label checks only once — lib/dan/contracts/test_launchd.py::test_bootout_already_pending
+- DocsQueue declares docs_is_done(team_root: Path, job_id: int) -> bool: whether a docs job id is at or below the done watermark in <team_root>/land/docs-queue.jsonl; docs_done stays — tests/unit/test_dan_ports_scheduler.py::test_docs_queue_docs_is_done_signature
 
 ## Deck and commands
 
@@ -213,6 +222,7 @@
 - Plugin pane queries inherit the socket and notifications omit the session sound — lib/dan/contracts/test_panes.py::test_plugin_inherits_socket
 - A command can replace process and repository access independently — v2/tests/test_cmd_halt.py::test_cmd_halt
 - Deck inputs can replace the mailbox independently of the clock — v2/tests/test_deck_collect_messages.py::CollectTests::test_incremental_messages_reuse_same_object_without_opening_unchanged_db
+- DeckPorts carries cwd, which defaults to the current folder — tests/unit/test_dan_ports_deck.py::test_deck_ports_cwd
 
 ## Landing history
 
@@ -233,3 +243,4 @@
 
 - The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
 - Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for
+- WorktreePorts.git: GitWorktrees | None = None, an optional git port for code that writes through dan.paths.write_excluded

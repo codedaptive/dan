@@ -33,11 +33,7 @@ class Wuji:
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True, timeout: float | None = None):
-        argv = [self.binary, *args, "--json"]
-        if actor is not None:
-            argv.extend(("--actor", actor))
-        if key is not None:
-            argv.extend(("--key", key))
+        argv = self._argv(args, actor, key)
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
         announced = False
@@ -49,12 +45,21 @@ class Wuji:
                 answer.setdefault("verb", args[0])
                 answer.setdefault("outcome", "failed")
             held = lock_held(answer)
-            if not wait or not held:
-                raise WujiRefused(answer, verb=args[0] if self.history else "")
-            if not announced:
-                print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-                announced = True
-            self.clock.sleep(5)
+            if wait and held:
+                if not announced:
+                    print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
+                    announced = True
+                self.clock.sleep(5)
+                continue
+            raise WujiRefused(answer, verb=args[0] if self.history else "")
+
+    def _argv(self, args, actor, key):
+        argv = [self.binary, *args, "--json"]
+        if actor is not None:
+            argv.extend(("--actor", actor))
+        if key is not None:
+            argv.extend(("--key", key))
+        return argv
 
     def _invoke(self, verb, argv, cwd, env, timeout):
         try:
@@ -197,8 +202,8 @@ class Wuji:
     def narrow(self, folder, *, wait=True):
         return self.command(["folder", "narrow", str(folder)], folder, wait=wait)
 
-    def need(self, folder, path, *, wait=True):
-        return self.command(["need", path], folder, actor=None, wait=wait)
+    def need(self, folder, paths, *, wait=True):
+        return self.command(["need", *paths], folder, actor=None, wait=wait)
 
     def status(self, folder, *, wait=True):
         return self.command(["status"], folder, actor=None, wait=wait)

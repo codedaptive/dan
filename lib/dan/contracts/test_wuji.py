@@ -54,7 +54,10 @@ def test_folder(configured):
     assert w.status(folder, wait=False)["base"] == made["base"]
     assert w.widen(folder, ("b",))["paths"] == ["a", "b"]
     assert w.narrow(folder)["paths"] == ["a"]
-    assert w.need(folder, "b/file")["paths"][0]["added"]
+    assert w.need(folder, ("b/file",))["outcome"] == "needed"
+    needed = w.need(folder, ("a/file", "b/file"))
+    assert needed["outcome"] == "needed"
+    assert [(each["path"], each["added"]) for each in needed["paths"]] == [("a/file", True), ("b/file", False)]
     assert w.release(folder)["outcome"] == "not-on-partners"
     assert w.save(folder, ("a/file",), "unchanged")["outcome"] == "unchanged"
     assert w.remove(repo, folder, drop=True)["outcome"] == "removed"
@@ -220,11 +223,11 @@ def test_join_wait(configured, hold_join, wait):
     w, _, _ = configured
     folder, release_later = hold_join
     if not wait:
+        released = release_later()
         answer = _refusal(Refusal.BUSY, w.join, folder, wait=False)
         assert answer["exit"] == 4
         held = lock_held(answer)
         assert held and "join-a.lock is held by" in held
-        released = release_later()
         w.clock.sleep(1)
         assert released.wait(5)
         assert w.join(folder)["outcome"] == "joined"
@@ -302,6 +305,13 @@ def test_lock_notice(busy_folder, capsys):
     assert capsys.readouterr().err == ""
     assert w.widen(folder, ("docs",))["ok"]
     assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
+
+
+def test_lock_wait_unbounded(held_busy_folder):
+    w, folder, clock, _ = held_busy_folder(100000)
+    start = clock.monotonic()
+    assert w.widen(folder, ("docs",))["ok"] is True
+    assert clock.monotonic() - start == 100000
 
 
 def test_prechecked_request(configured):
@@ -385,15 +395,24 @@ def test_save_push(save_push, case):
         if case == "no-sentence":
             rig.write("a/file", "second edit")
             answer = w.save_push(folder)
-            assert answer["ok"] is True and answer["saved"] is False
-            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            assert {k: answer[k] for k in ("ok", "outcome", "saved", "commit", "remote", "ref",
+                                           "remote_commit", "kept", "reason")} == {
+                "ok": True, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
+                "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
+                "kept": None, "reason": None,
+            }
+            assert answer["commit"] == answer["remote_commit"]
             assert "a/file" in answer["unsaved"]
             return
         if case == "retry-nothing-new":
             answer = w.save_push(folder, ("a/file",), "s")
-            assert answer["ok"] is True and answer["exit"] == 0
-            assert answer["outcome"] == "already-pushed" and answer["saved"] is False
-            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            assert {k: answer[k] for k in ("ok", "exit", "outcome", "saved", "commit", "remote", "ref",
+                                           "remote_commit", "unsaved", "kept", "reason")} == {
+                "ok": True, "exit": 0, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
+                "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
+                "unsaved": [], "kept": None, "reason": None,
+            }
+            assert answer["commit"] == answer["remote_commit"]
             return
         if case == "rebase-replaces":
             new = rig.rebase()
@@ -410,12 +429,23 @@ def test_save_push(save_push, case):
 
     if case == "sentence":
         answer = w.save_push(folder, ("a/file",), "save r")
-        assert answer["ok"] is True and answer["exit"] == 0
-        assert answer["outcome"] == "pushed" and answer["saved"] is True
-        assert answer["remote"] == "checkpoint"
-        assert answer["commit"] == rig.local_tip() == answer["remote_commit"] == rig.remote_tip()
-        assert answer["ref"] == "refs/heads/req/a/r"
-        assert answer["unsaved"] == []
+        assert {k: answer[k] for k in ("ok", "exit", "outcome", "saved", "commit", "remote", "ref",
+                                       "remote_commit", "unsaved", "kept", "reason")} == {
+            "ok": True, "exit": 0, "outcome": "pushed", "saved": [{"path": "a/file", "change": "modified"}],
+            "commit": rig.local_tip(), "remote": "checkpoint", "ref": "refs/heads/req/a/r",
+            "remote_commit": rig.remote_tip(), "unsaved": [], "kept": None, "reason": None,
+        }
+        assert answer["commit"] == answer["remote_commit"]
+        return
+
+    if case == "no-remote":
+        answer = _refusal(Refusal.NO_REMOTE, w.save_push, folder, ("a/file",), "s")
+        assert {k: answer[k] for k in ("exit", "saved", "commit", "remote", "ref", "remote_commit",
+                                       "unsaved", "kept", "reason")} == {
+            "exit": 2, "saved": [], "commit": None, "remote": None, "ref": "refs/heads/req/a/r",
+            "remote_commit": None, "unsaved": [], "kept": None, "reason": None,
+        }
+        assert rig.local_tip() == initial
         return
 
     if case == "timeout":
@@ -436,7 +466,7 @@ def test_save_push(save_push, case):
     reason = Refusal.PUSH_REFUSED if case == "dirty-survives" else Refusal(case)
     answer = _refusal(reason, w.save_push, folder, ("a/file",), "s")
     assert answer["exit"] == {"push-refused": 3, "dirty-survives": 3, "check-mismatch": 5,
-                              "remote-unreachable": 5, "no-remote": 2}[case]
+                              "remote-unreachable": 5}[case]
     assert rig.local_tip() == answer["commit"] != initial
     if case == "dirty-survives":
         assert rig.text("a/extra") == "keep this edit"

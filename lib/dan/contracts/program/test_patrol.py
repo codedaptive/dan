@@ -8,13 +8,15 @@ from dan.adapters.patrol import SessionLedger
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.patrol import FakeLedger
+from dan.model.patrol import BACKUP_PREFIX
 
 
 @pytest.fixture(params=["session", "memory"])
 def evidence(request, tmp_path, shared_files):
     team = SimpleNamespace(base="main", lab=False, exchange="exchange", integration="integration",
                            root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}},
-                           mirror_remote="",
+                           mirror_remote="none", heads_remote="none",
+                           backup_prefix=BACKUP_PREFIX, integration_branch="integration",
                            lane_dir=lambda n: tmp_path / "workcrews" / n,
                            ledger=lambda n: tmp_path / "workcrews" / n)
     tree = tmp_path / "wo/z/q"

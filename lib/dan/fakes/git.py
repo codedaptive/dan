@@ -4,6 +4,7 @@ import re
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 
+from dan.fakes.at_or_under import at_or_under
 from dan.fakes.clock import FakeClock
 from dan.model.errors import GitError
 from dan.model.git import Change, Commit, Worktree
@@ -134,7 +135,8 @@ class FakeGit:
         key = self.resolve(repo, revision)
         if key in store.commits:
             key = store.commits[key].tree
-        return {p: e for p, e in store.walk(key, recursive, directories) if selected(p, paths)}
+        return {p: e for p, e in store.walk(key, recursive, directories)
+                if not paths or at_or_under(p, paths)}
 
     def _contents(self, repo, revision):
         store = self._repo(repo)
@@ -282,11 +284,12 @@ class FakeGit:
             rows.append(Change(path, status, old.get(moves.get(path, path)), new.get(path), moves.get(path)))
         return rows
 
-    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False):
+    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False, literal=False):
         old = self._contents(repo, base)
         new = self._contents(repo, head) if head else self._tracked(repo)
+        chosen = (lambda p: not paths or at_or_under(p, paths)) if literal else (lambda p: selected(p, paths))
         return b"".join(file_patch(p, old.get(p), new.get(p), context, binary)
-                        for p in _delta(old, new) if selected(p, paths))
+                        for p in _delta(old, new) if chosen(p))
 
     def untracked_patch(self, repo, path):
         if path not in self.working(repo).files:
@@ -331,14 +334,15 @@ class FakeGit:
     def tracks_top(self, repo, top):
         return any(p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
 
-    def _untracked(self, repo, paths, *, include_ignored=False):
+    def _untracked(self, repo, *, include_ignored=False):
         w = self.working(repo)
-        return [p for p in w.files if p not in w.index and selected(p, paths)
-                and (include_ignored or not self.ignored(repo, p))]
+        return [p for p in w.files if p not in w.index and (include_ignored or not self.ignored(repo, p))]
 
-    def files(self, repo, *, untracked=False, paths=()):
+    def files(self, repo, *, untracked=False, paths=(), literal=False):
+        if literal:
+            return [p for p in self.files(repo, untracked=untracked) if not paths or at_or_under(p, paths)]
         if untracked:
-            return sorted(self._untracked(repo, paths))
+            return sorted(p for p in self._untracked(repo) if selected(p, paths))
         return sorted(p for p in self.working(repo).index if selected(p, paths))
 
     def status(self, repo, *, untracked="all"):
@@ -438,7 +442,7 @@ class FakeGit:
     def stage(self, repo, paths=(), *, tracked_only=False):
         w = self.working(repo)
         for path in w.files.keys() | w.index.keys():
-            if not selected(path, paths) or (path not in w.index and (tracked_only or self.ignored(repo, path))):
+            if (paths and not at_or_under(path, paths)) or (path not in w.index and (tracked_only or self.ignored(repo, path))):
                 continue
             if path in w.files:
                 w.index[path] = w.files[path]
@@ -450,8 +454,8 @@ class FakeGit:
     def restore(self, repo, paths, *, source="HEAD", index_only=False):
         w = self.working(repo)
         tree = self._contents(repo, source)
-        matched = [p for p in w.index.keys() | tree.keys() if selected(p, paths)]
-        if not paths or not matched:
+        matched = [p for p in w.index.keys() | tree.keys() if at_or_under(p, paths)]
+        if not matched:
             raise GitError("missing path")
         for path in matched:
             for target in [w.index] if index_only else [w.index, w.files]:
@@ -465,7 +469,7 @@ class FakeGit:
         if not paths:
             raise GitError("missing path")
         for path in list(w.index):
-            if selected(path, paths):
+            if at_or_under(path, paths):
                 del w.index[path]
                 if not index_only:
                     w.files.pop(path, None)
@@ -473,8 +477,9 @@ class FakeGit:
     def clean(self, repo, paths, *, include_ignored=False):
         if paths:
             w = self.working(repo)
-            for path in self._untracked(repo, paths, include_ignored=include_ignored):
-                del w.files[path]
+            for path in self._untracked(repo, include_ignored=include_ignored):
+                if at_or_under(path, paths):
+                    del w.files[path]
 
     def snapshot_tree(self, repo, *, tracked_only=False, keep_head=()):
         w = self.working(repo)
@@ -775,7 +780,8 @@ class FakeGit:
 
     def trailer(self, repo, revision, key):
         commit = self.log(repo, (revision,), limit=1)[0]
-        return "".join(line.partition(":")[2].strip() for line in commit.trailers
+        separator = "" if key == "Wuji-Change-Id" else "\n"
+        return separator.join(line.partition(":")[2].strip() for line in commit.trailers
                        if line.partition(":")[0].lower() == key.lower())
 
     def request_trailers(self, repo, revisions):

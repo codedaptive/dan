@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from io import StringIO
 from itertools import count
 from pathlib import Path
+from typing import Literal
 
 from dan.fakes.clock import FakeClock
 from dan.manifest.reader import manifest_data
@@ -32,6 +33,7 @@ class _Record:
     data: bytes = b""
     locked: bool = False
     atime_ns: int | None = None
+    kind: Literal["regular", "fifo", "socket"] = "regular"
 
 
 def _error(code: int, path: FilePath) -> FileError:
@@ -135,7 +137,10 @@ class FakeFiles:
         if not self.exists(path):
             raise FileNotFoundError(str(path))
         info = self.info(path)
-        return (stat.S_IFDIR if info.is_dir else stat.S_IFREG) | info.mode
+        if info.is_dir:
+            return stat.S_IFDIR | info.mode
+        kinds = {"regular": stat.S_IFREG, "fifo": stat.S_IFIFO, "socket": stat.S_IFSOCK}
+        return kinds[self._file(self.resolve(path)).kind] | info.mode
 
     def same_file(self, left, right):
         return self.info(left).inode == self.info(right).inode
@@ -144,7 +149,8 @@ class FakeFiles:
         import fnmatch
         paths = folder is not None and pattern is not None
         root = _path(folder if paths else root_dir or ".")
-        mask = Path(folder if pattern is None else pattern)
+        given = os.fspath(folder if pattern is None else pattern)
+        mask = Path(given)
         matches = []
         for name in self._files.keys() | self._folders.keys() | self.links.keys():
             if not mask.is_absolute():
@@ -155,7 +161,11 @@ class FakeFiles:
                 fnmatch.fnmatchcase(s, pat) and (paths or not s.startswith(".") or pat.startswith("."))
                 for s, pat in zip(name.parts, mask.parts)
             ):
-                matches.append(root / name if paths else str(name))
+                if paths:
+                    matches.append(root / name)
+                    continue
+                found = iter(name.parts[1:] if mask.is_absolute() else name.parts)
+                matches.append("/".join(p if p in ("", ".") else next(found) for p in given.split("/")))
         return sorted(matches) if paths else matches
 
     def walk(self, path):
@@ -312,7 +322,8 @@ class FakeFiles:
         if name in self.links and name not in self._link_info:
             self._link_info[name] = self._new(0o777, os.fsencode(self.links[name]))
         entry = self._folders.get(name) or self._link_info.get(name) or self._file(name)
-        return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders, name in self._files,
+        return FileInfo(len(entry.data), entry.mtime_ns, entry.inode, entry.mode, name in self._folders,
+                        name in self._files and entry.kind == "regular",
                         atime_ns=entry.atime_ns, birth=entry.birth_ns / 1e9)
 
     def set_times_ns(self, path, atime, mtime):
@@ -334,6 +345,12 @@ class FakeFiles:
             raise _error(errno.EEXIST, name)
         self.links[name] = os.fspath(target)
         self._touch(name.parent)
+
+    def make_special(self, path: FilePath, kind: Literal["fifo", "socket"]) -> None:
+        name = _path(path)
+        if name in self.links or self.exists(name):
+            raise _error(errno.EEXIST, name)
+        self._file(name, 0o666).kind = kind
 
     def resolve(self, path: FilePath) -> Path:
         return self._resolve(path, strict=True)

@@ -2,8 +2,8 @@
 from pathlib import Path
 
 from dan.model.errors import JjError
+from dan.paths.write_excluded import write_excluded
 
-# The test tool's records in a folder's top (SPEC v5.5 §11, step 4): never part of a commit.
 _TEST_RECORD = "/.test-record*"
 
 
@@ -20,9 +20,5 @@ def setup_repo(self, repo, *, base, remote="origin", checkpoint_remote: str | No
     except JjError:
         chain = ""
     self.wuji.install_guard(repo, chain)
-    exclude = repo / self.git.git_path(repo, "info/exclude")
-    text = self.files.read_text(exclude) if self.is_file(exclude) else ""
-    if _TEST_RECORD not in text.splitlines():
-        self.files.ensure_folder(exclude.parent)
-        self.files.write_text(exclude, text + ("\n" if text and not text.endswith("\n") else "") + _TEST_RECORD + "\n")
+    write_excluded(self.files, self.git, repo, [_TEST_RECORD])
     return answer["outcome"] in ("written", "replaced")

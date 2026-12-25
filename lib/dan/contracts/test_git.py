@@ -1,5 +1,7 @@
 # codechi:test zit
 """One set of repository promises. The pytest runner supplies the repository and working-file editor."""
+import re
+
 import pytest
 
 from dan.model.errors import GitError
@@ -191,12 +193,12 @@ def test_clean_generated_files(repository):
     repository.write("only/new", b"staged")
     g.stage(r, ("only/new",))
     g.remove_files(r, ("dir/file",))
-    g.restore(r, ("dir/**", "only/**"))
-    g.clean(r, ("dir/**", ".jin/**"))
+    g.restore(r, ("dir", "only"))
+    g.clean(r, ("dir", ".jin"))
     repository.write(".gitignore", b"")
     assert g.files(r, untracked=True) == [".gitignore", ".jin/run/cache", "keep/file"]
     repository.write(".gitignore", b".jin/\nkeep/\n")
-    g.clean(r, ("dir/**", ".jin/**"), include_ignored=True)
+    g.clean(r, ("dir", ".jin"), include_ignored=True)
     repository.write(".gitignore", b"")
     assert g.status(r) == {".gitignore": "??", "keep/file": "??"}
 
@@ -384,6 +386,17 @@ def test_patrol_history_reads(repository, history_calls):
         ]
 
 
+def test_literal_files(repository):
+    """The adapter lists the tracked files under each path as written when literal, and reads short pathspec magic otherwise."""
+    g, r = repository.git, repository.repo
+    for name in ("[slug]/target/x", ":abc/target/y", "abc/target/z", "s/target/w"):
+        repository.write(name, b"tracked")
+    g.stage(r)
+    assert g.files(r, paths=("[slug]/target", ":abc/target"), literal=True) == [":abc/target/y", "[slug]/target/x"]
+    assert g.files(r, paths=(":abc/target",)) == ["abc/target/z"]
+    assert g.files(r, paths=(":!abc", ":^s")) == [":abc/target/y", "[slug]/target/x", "bytes", "dir/file"]
+
+
 def test_unborn_snapshot(empty_repository):
     """The adapter uses a private Git repository and separate Git commands to inspect a repository before its first commit."""
     g, r = empty_repository.git, empty_repository.repo
@@ -419,7 +432,7 @@ def test_verified_commit(repository):
 def test_history_reads(repository):
     """The adapter uses a private Git repository and separate Git commands to compare history queries across revisions."""
     g, r, base = repository.git, repository.repo, repository.base
-    message = "work\n\nWuji-Change-Id: klmn\nWuji-Request: request"
+    message = "work\n\nWuji-Change-Id: klmn\nWuji-Request: request\nWuji-Request: next"
     tip = _change(repository, "dir/file", b"second\n", message)
     assert g.current_branch(r) == "main"
     assert g.revision(r, "HEAD^{commit}", verify=True, quiet=True) == tip
@@ -428,7 +441,8 @@ def test_history_reads(repository):
     assert g.tree_names(r, tip) == ["bytes", "dir/file"]
     assert g.tree_names(r, tip, directories=("absent", "dir")) == ["dir"]
     assert "+second" in g.diff_text(r, base, tip)
-    assert g.request_trailers(r, f"{base}..{tip}") == ["request"]
+    assert g.request_trailers(r, f"{base}..{tip}") == ["request\nnext"]
+    assert g.trailer(r, tip, "Wuji-Request") == "request\nnext"
     ref = "refs/wuji/request-squash/a/request"
     assert not g.squash_refs(r) and g.ref_change(r, ref) == ""
     g.update_ref(r, ref, tip)
@@ -447,3 +461,124 @@ def test_checkout_name(repository, history_calls):
             history_calls.clear()
         assert git.checkout_name(root) == git.checkout_name(linked) == expected
         assert not history_calls
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "operation, target, paths, expected",
+    [
+        pytest.param("clean", ":req", (":req/file", ":req/nested/file", ":reqx/file", "req/file", "other/file"),
+                     {":reqx/file": "??", "req/file": "??", "other/file": "??"}, id="clean-colon"),
+        pytest.param("clean", "[slug]", ("[slug]/file", "[slug]x/file", "s/file", "l/file", "u/file", "g/file"),
+                     {"[slug]x/file": "??", "s/file": "??", "l/file": "??", "u/file": "??", "g/file": "??"},
+                     id="clean-brackets"),
+        pytest.param("restore", ":req/file", (":req/file", ":req/filex", "req/file", "other/file"),
+                     {":req/filex": " M", "req/file": " M", "other/file": " M"}, id="restore-colon"),
+        pytest.param("restore", "[slug]/file", ("[slug]/file", "[slug]/filex", "s/file", "l/file", "u/file", "g/file"),
+                     {"[slug]/filex": " M", "s/file": " M", "l/file": " M", "u/file": " M", "g/file": " M"},
+                     id="restore-brackets"),
+        pytest.param("clean", ".", (":req/file", "[slug]/file", "other/file"), {}, id="clean-whole-tree"),
+    ],
+)
+def test_clean_restore_literal_paths(repository, literal_env, operation, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    if operation == "restore":
+        g.stage(r)
+        g.commit(r, "track paths")
+        for path in paths:
+            repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    getattr(g, operation)(r, (target,))
+    assert g.status(r) == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "target, paths, expected",
+    [
+        pytest.param(":req", (":req/file", ":reqx/file", "req/file", "other/file"), {":req/file"}, id="colon"),
+        pytest.param("[slug]", ("[slug]/file", "[slug]x/file", "s", "l/file", "u/file", "g/file"),
+                     {"[slug]/file"}, id="brackets"),
+    ],
+)
+def test_patch_literal_paths(repository, literal_env, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    for path in paths:
+        repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    patch = g.patch(r, "HEAD", paths=(target,), literal=True)
+    assert {path.decode() for path in re.findall(rb"^diff --git a/(.+) b/", patch, re.MULTILINE)} == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "operation, target, paths, expected",
+    [
+        pytest.param("remove_files", ":req", (":req", ":reqx", "req", "other"), {":req": "D "}, id="remove-colon"),
+        pytest.param("remove_files", "[slug]", ("[slug]", "[slug]x", "s", "l/file"), {"[slug]": "D "},
+                     id="remove-brackets"),
+        pytest.param("tree", ":req/file", (":req/file", ":reqx/file", "req/file", "other"), {":req/file"},
+                     id="tree-colon"),
+        pytest.param("tree", "[slug]", ("[slug]/file", "[slug]x/file", "s", "l/file"), {"[slug]/file"},
+                     id="tree-brackets"),
+    ],
+)
+def test_remove_files_tree_literal_paths(repository, literal_env, operation, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    if operation == "remove_files":
+        g.remove_files(r, (target,))
+        assert g.status(r) == expected
+    else:
+        assert set(g.tree(r, "HEAD", paths=(target,))) == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "target, tracked, untracked, tracked_only, expected",
+    [
+        pytest.param(":req", (":req", ":reqx", "req", "other"), (), False,
+                     {":req": "M ", ":reqx": " M", "req": " M", "other": " M"}, id="stage-colon"),
+        pytest.param("[slug]", ("[slug]", "[slug]x", "s", "l/file"), (), False,
+                     {"[slug]": "M ", "[slug]x": " M", "s": " M", "l/file": " M"}, id="stage-brackets"),
+        pytest.param(":req", (":req/a", ":reqx/a", "req/a"), (":req/b",), True,
+                     {":req/a": "M ", ":req/b": "??", ":reqx/a": " M", "req/a": " M"}, id="stage-tracked-only"),
+    ],
+)
+def test_stage_literal_paths(repository, literal_env, target, tracked, untracked, tracked_only, expected):
+    g, r = repository.git, repository.repo
+    for path in tracked:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    for path in tracked + untracked:
+        repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    g.stage(r, (target,), tracked_only=tracked_only)
+    assert g.status(r) == expected

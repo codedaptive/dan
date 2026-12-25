@@ -1,6 +1,7 @@
 # codechi:test rit
 """Fresh interpreter paths beyond the public argv and output cases in test_entry_points."""
 import json
+import os
 import shutil
 
 import pytest
@@ -39,8 +40,13 @@ def test_snapshot_child(tmp_path, launch):
 
 def test_detached_zone_fallback(tmp_path, launch):
     (tmp_path / ".git").mkdir()
+    slot = tmp_path / "slot"
+    slot.mkdir()
+    (slot / "codeteam-slot").write_text('#!/bin/sh\nshift 2\nexec "$@"\n')
+    (slot / "codeteam-slot").chmod(0o755)
+    path = os.pathsep.join([str(slot), str(tmp_path / "tools")])
     result = launch(ROOT / "bin/zone-tool", "job", "submit", "--class", "dev", "--wait", "0", "--",
-                    "xcodebuild", "test", env={"CODETEAM_BUILDQ_LAUNCH": "launchctl"})
+                    "xcodebuild", "test", env={"CODETEAM_BUILDQ_LAUNCH": "launchctl", "PATH": path})
     assert result.returncode == 0, result.stdout + result.stderr
     job, = (tmp_path / "queue").glob("*.json")
     row = json.loads(job.read_text())

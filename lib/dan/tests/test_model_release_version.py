@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.paths.release_version import release_version
+from dan.model.release_version import release_version
 
 
 @pytest.mark.parametrize("text, expected", [

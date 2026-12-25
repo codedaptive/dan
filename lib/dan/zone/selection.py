@@ -3,15 +3,15 @@ import re
 import shlex
 from collections.abc import Mapping
 from pathlib import Path
+from dan.paths.env_name import env_name
 from dan.paths.env_prefix import env_prefix
 from dan.paths.moves import folder_kind
 from dan.testsel.kinds import KIND_OPTION
 
 
-_TEST_GROUP = "CODETEAM_TEST_GROUP"
-_OWNS = "CODETEAM_OWNS"
-_PREFIX = env_prefix()
-_OLD_PREFIX = "CODETEAM_"
+_TEST_GROUP = env_name("CODETEAM_TEST_GROUP")
+_OWNS = env_name("CODETEAM_OWNS")
+_STRIP = (env_prefix(), env_name("CODETEAM_"), "HERDR_")
 GROUP_EXPANSION = re.compile(r"\$\{?(?:" + re.escape(_TEST_GROUP) + r"|GROUP)\b")
 
 
@@ -46,14 +46,14 @@ def dir_paths(target: str, root: Path, environ: Mapping[str, str], *, matches, c
     return [(m, True) for e in owns for m in sorted(matches(root, e))]
 
 
-KEEP = tuple(prefix + name for name in ("HOME", "BUILD_JOBS", "BUILDQ_TICKET", "LANDING", "TEST_GROUP", "RIT_SELECTOR")
-             for prefix in (_PREFIX, _OLD_PREFIX))
+KEEP = tuple(env_name("CODETEAM_" + name)
+             for name in ("HOME", "BUILD_JOBS", "BUILDQ_TICKET", "LANDING", "TEST_GROUP", "RIT_SELECTOR"))
 DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDOPTS")
 
 
 def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
     return {k: v for k, v in environ.items()
-            if k not in DROP and (k in KEEP or not k.startswith((_PREFIX, _OLD_PREFIX, "HERDR_")))}
+            if k not in DROP and (k in KEEP or not k.startswith(_STRIP))}
 
 
 def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:
