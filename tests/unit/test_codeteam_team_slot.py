@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.buildq.admission import team_slot
+from dan.buildq.admission import busy_teams, team_slot
 
 
 CLASSES = ("land", "full", "post", "pre", "dev")
@@ -27,3 +27,16 @@ def job(team, cls="dev", submitted=1, state="queued", **extra):
         "no-team", "worktree-team", "done-broken-with-waiting", "done-broken-only", "unknown-class"])
 def test_team_slot(jobs, expected):
     assert team_slot(jobs, CLASSES, lambda j: not j.get("held")) == expected
+
+
+@pytest.mark.parametrize("jobs, expected", [
+    pytest.param([], {None}, id="empty"),
+    pytest.param([job("team-a", state="running"), job("team-b"), job("team-c", state="done")], {"team-a", None},
+                 id="running-only"),
+    pytest.param([job("team-a", state="running", guarantee="quick"),
+                  {"worktree": "/x/team-b/wo", "class": "full", "state": "running", "guarantee": "long"}],
+                 {"team-a", "team-b", None}, id="quick-long-hold"),
+    pytest.param([job(None, state="running")], {None}, id="no-team"),
+])
+def test_busy_teams(jobs, expected):
+    assert busy_teams(jobs) == expected
