@@ -72,6 +72,11 @@ def user_ports(ctx):
     ctx.ports.is_user = LocalPorts({}).is_user
 
 
+def director_user_ports(ctx):
+    user_ports(ctx)
+    ctx.ports.memory_check = lambda *args, **kwargs: None
+
+
 def director_team(tmp_path, session):
     home = tmp_path / "home"
     team = home / "devlop/team-example"

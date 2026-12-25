@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from test_zone_guard_run_hook import director_team, run_hook, user_ports
+from test_zone_guard_run_hook import director_team, director_user_ports, run_hook, user_ports
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -58,10 +58,33 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
     tool_input = {key: value.format(manifest=shlex.quote(str(manifest)), file=str(repo / "x"))
                   for key, value in tool_input.items()}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=user_ports)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=director_user_ports)
     assert result.returncode == expected
     if expected == 2:
         assert "a Director seat is read-only" in result.stderr
+
+
+@pytest.mark.parametrize("tool,policy_allows,expected,text", [
+    pytest.param("mcp__plugin_mootx01_memory__moot_file_fact", False, 2, "is a MOOT repo tool", id="fact-policy-refuses"),
+    pytest.param("mcp__plugin_mootx01_memory__moot_file_fact", True, 0, None, id="fact-policy-allows"),
+    pytest.param("mcp__plugin_mootx01_memory__moot_write_journal", False, 2, "is a MOOT repo tool", id="journal-policy-refuses"),
+    pytest.param("mcp__plugin_mootx01_memory__moot_file_memory", False, 0, None, id="file-memory-skips-check"),
+])
+def test_pretool_director_memory_check(tmp_path, tool, policy_allows, expected, text):
+    repo, _, env = director_team(tmp_path, "Director-Dan")
+    payload = {"tool_name": tool, "tool_input": {}, "cwd": str(repo)}
+
+    def configure(ctx):
+        user_ports(ctx)
+        ctx.ports.memory_check = lambda *args, **kwargs: None if policy_allows else "refused by policy"
+
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=configure)
+    assert result.returncode == expected
+    assert "a Director seat is read-only" not in result.stderr
+    if text is None:
+        assert result.stderr == ""
+    else:
+        assert text in result.stderr
 
 
 @pytest.mark.parametrize("session,tool,tool_input,expected,text", [
