@@ -58,3 +58,16 @@
 - **Why:** every seat keeps its task list by the team's rules, and it writes nothing outside the session, so it is
   not a write the read-only rule meant to stop. The access check for questions already lives in the command
   (§10.8.3's row), and the guard checking it again would be a second copy of one rule.
+
+## Amendment 4 (2026-12-25): the Director's includes
+
+- **Who decided:** Dan 1.x's Director seat (`e1c24cd97`) built it; the designer wrote it into the 2.x spec on loop's
+  director-reports-loop-2 as Orc #9425 brought it.
+- **What changed in the spec:** herdr-core §14 gains "The Director's folder and its includes". A Director's folder gets
+  the external-includes approval only when every `@` import in its `CLAUDE.md` resolves inside
+  `<root>/team/claude/rules`; otherwise the approval is withheld or cleared, and one line names the import. Runtime's
+  Director seat is the one writer of that flag; `approve_dirs` and `init` give the folder its trust entry alone.
+- **Why:** a read-only seat that loads files from outside the team's rules could be steered by text nobody reviewed.
+  One writer for the flag keeps `team up` from undoing the Director seat's decision, as loop found it would.
+- **Option not taken:** withhold the includes from every Director folder. The team's own rules come in through those
+  imports, and the Director needs them.
