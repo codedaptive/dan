@@ -84,7 +84,8 @@ class Ccjin:
         words.append("--json")
         result = self._run(root, words, env)
         answer = self._decode(result)
-        if result.returncode in (0, 1) and answer is not None and answer.get("exit") == result.returncode:
+        if (result.returncode in (0, 1) and answer is not None and answer.get("exit") == result.returncode
+                and isinstance(answer.get("findings"), list)):
             return answer
         raise _failure(result, f"ccjin proven exited {result.returncode}: invalid answer {_detail(result)}")
 
