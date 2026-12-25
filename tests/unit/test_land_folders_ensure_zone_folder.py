@@ -13,12 +13,12 @@ from dan.testing.landing_jobs import isolate
 
 
 @pytest.fixture
-def setup(monkeypatch):
+def setup(monkeypatch, tmp_path):
     root = Path("/team")
     folder = root / "zwt/app"
-    ports = folder_case(root, ensure_zone_branch=lambda team, zone: "zone/" + zone,
+    ports = folder_case(root, tmp_path, ensure_zone_branch=lambda team, zone: "zone/" + zone,
                         root_links=Mock(), build_dirs=Mock(), try_exclusive=Mock())
-    team = SimpleNamespace(root=root, repo=root / "repo", m={"base": "main"})
+    team = SimpleNamespace(root=root, repo=root / "repo", dir=tmp_path, m={"base": "main"})
     events = []
 
     @contextmanager
@@ -90,20 +90,21 @@ def test_missing_zone_is_seeded_after_lock_exit(setup):
 def test_zone_paths_are_resolved_outside_locks_and_applied(setup, monkeypatch, existing):
     if existing:
         setup.ports.files.ensure_folder(setup.folder)
-    landing_lock = Mock()
+    landing_lock = Mock(wraps=setup.ports.files.lock)
     monkeypatch.setattr(setup.ports.files, "lock", landing_lock)
     zones.zone_folder_paths.side_effect = lambda *args: (setup.events.append("paths") or
                                                       ["app", "tao.toml", "tests/unit/conftest.py"])
 
     assert zones.ensure_zone_folder(setup.ports, setup.team, "app") == (setup.folder, "zone/app")
     zones.zone_folder_paths.assert_called_once_with(setup.ports, setup.team, "app")
-    landing_lock.assert_not_called()
     if existing:
+        landing_lock.assert_called_once_with(setup.team.dir / "v55-change-app.lock", mode=0o666, timeout=0)
         assert setup.calls == [(setup.folder, ["app", "tao.toml", "tests/unit/conftest.py"])]
         assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
                 < setup.events.index("zit-exit") < setup.events.index("exit"))
         setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=setup.ports.try_exclusive)
     else:
+        landing_lock.assert_not_called()
         assert setup.add.call_count == 1
         assert setup.add.call_args.args[:5] == (setup.team.repo, setup.folder, "zwt-app", "zone/app",
                                                ["app", "tao.toml", "tests/unit/conftest.py"])
