@@ -69,6 +69,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     landing = patrol_landing(ports, t, team.manifest)
+    ledgered = ledgered_trees(ports, t, tj["lanes"])
+
+    def covered(rec):
+        return covered_tree(ports, rec, ledgered)
+
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
@@ -80,13 +85,10 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         if n in held:
             continue
         try:
-            flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits)
+            flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits,
+                                 covered)
         except Exception:
             pass
-    try:
-        ledgered = ledgered_trees(ports, t, tj["lanes"])
-    except Exception:
-        ledgered = None
     try:
         if directory(ports.files, t.root / "land" / "wo"):
             flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
@@ -116,7 +118,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                 k for k, a in (getattr(getattr(team, "data", None), "assistants", None) or {}).items()
                 if "timed_wake_min" in a
             )
-            line = team_idle(ports.files, status, st, now, t.root / "land", held=held, timed=timed)
+            line = team_idle(ports.files, status, st, now, t.root / "land", held=held, timed=timed,
+                             covered=covered)
             if line:
                 flags.append(line)
     except Exception:
@@ -131,26 +134,25 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
     try:
-        flags += parked_lines(ports.files, ports.clock, team.dir, records, now,
-                              covered=lambda rec: covered_tree(ports, rec, ledgered))
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now, covered=covered)
     except Exception:
         pass
     return flags
 
 
-def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits) -> list[str]:
+def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits, covered) -> list[str]:
     """Lane n's NOT TAKEN UP line. sender_refusal lets a session send as its key, display or agent name, or its
     display name in any case; the store keeps the sender as typed, and recent(target=x) matches target exactly or
     sender in any case, so the rows are fetched under each name the lane sends as, joined by id, and the
     orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
     row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
-    base and landing branch commits, from _commits."""
+    base and landing branch commits, from _commits. covered: record -> whether its tree is no work."""
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
     rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
     has_work = ports.ledger.has_rows(ports.ledger.patrol_team(team), n, r, now, lane_session(st, n)) \
-        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) for rec in records)
+        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) and not covered(rec) for rec in records)
     return unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
                                        st.get(n, {}).get("state_since"), has_work, now, idle_min,
                                        orc_names=orc_names, commits=commits)
