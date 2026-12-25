@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import FakeHerdr, FakeStore, FakeTeam, Team, make_inputs, make_runtime
+from loop_support import FakeHerdr, FakeStore, FakeTeam, Team, _jsonl, _record, make_inputs, make_runtime
 
 T0 = 2_000_000_000.0
 EXPECTED = {
@@ -55,6 +55,7 @@ def timed_wake_case(tmp_path, monkeypatch):
     pytest.param("external", id="external-not-woken"),
     pytest.param("start", id="start-carries-wake"),
     pytest.param("deliver", id="deliver-sends-due-wake"),
+    pytest.param("settle", id="settle-held-wake"),
 ])
 def test_runtime_tick_timed_wake(timed_wake_case, case):
     assistants = {"Director": {"name": "Director", "timed_wake_min": 30}}
@@ -110,6 +111,23 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         rt.tick()
         assert store.get(first_id)["state"] == "delivered"
         assert any(f"#{first_id} REQUEST" in text for _, text in scenario.herdr.prompts)
+        assert len(timed_rows(store)) == 1
+        assert team.load_state()["Director"]["timed_wake_at"] == T0 + 3600
+        return
+    if case == "settle":
+        assert len(timed_rows(store)) == 1
+        first_id = timed_rows(store)[0]["id"]
+        store.mark(first_id, "held", "agent_blocked")
+        rec = team.load_state()["Director"]
+        rec["no_turn"] = {"seq": rec.get("seq"), "prompt": None, "since": T0 + 1800}
+        path = team.dir / "s-director.jsonl"
+        rec.update(sid="s-director", transcript=str(path))
+        _jsonl(path, [_record("user", "2033-05-18T04:23:20Z",
+                             f"[codeteam] #{first_id} REQUEST from codeteam to Coord-Director:\n"
+                             "Timed check (every 30 min): do your full check.")])
+        clock[0] = T0 + 3600
+        rt.tick()
+        assert store.get(first_id)["state"] == "delivered"
         assert len(timed_rows(store)) == 1
         assert team.load_state()["Director"]["timed_wake_at"] == T0 + 3600
         return
