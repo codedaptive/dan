@@ -719,7 +719,7 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
 ### bin/codeteam-land folder-widen: a v5.5 request folder widened on use
 
 - **`codeteam-land <m> folder-widen <wo> --tree <path> [--check]`** (`bin/land_v55/cmd_folder_widen.py`) exits 0 with no
-  output for a team that is not `[land] v55` or a `<wo>` with no record, and exits 2 with one line
+  output for a team without `[land] enabled = true` or a `<wo>` with no record, and exits 2 with one line
   when the record has no `workspace` or its `tree` does not resolve to `<path>`. Otherwise it calls `widen_request_folder` and prints
   `<wo>: folder widened: <path>, ...` when paths were added or, when none are added,
   `<wo>: nothing to widen: checked <n> paths (...)`; a `JjError`, without `--check`, is `folder-widen <wo>: <error>` on stderr,
@@ -755,8 +755,7 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   local `branch_keep` branch to origin's copy. On a team whose base is not main (temperare: base develop), main is a
   `branch_keep` branch, the Backporter's release line, moved on origin; this is how the local copy follows it. It
   writes no guard (Wuji's guard holds the refs).
-- Refusals, in this order, each exit 5 with the branch unchanged: the team is not `[land] v55` (`keep-sync needs [land]
-  v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
+- Refusals, in this order, each exit 5 with the branch unchanged: the team does not have `[land] enabled = true`; a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
   manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
   checked out in any worktree of the repo (a ref move would leave that worktree's files behind; the message names the
   path); a branch whose local ref is a symbolic ref (checked under the lock before the fetch; the message names the
@@ -774,7 +773,13 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
   a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged).
 
-### bin/codeteam-land wo-pull: merge integration or landing into a work order tree
+### Removed v5.4 landing commands
+
+The landing tool uses the v5.5 flow when `[land] enabled = true`; it no longer reads the `v55` key. The v5.4 `land`, `recheck-run`, `land-one`, `land-next`, `land-cancel`, `wo-retire`, `revert`, `wo-tag`, `feature-done`, `backfill-wos`, `promote`, `migrate-v54`, `alpha-bisect`, `migrate`, `doc-fix` and `wo-pull` commands are removed, as are `queue --waiting-on` and `layers --feature`. The v5.4 descriptions below are historical, not current commands.
+
+The landing planner picks a folder's pytest files with `dan.paths.is_test_name`, and nested ones with `is_nested_test` using `TEST_ONE_SKIP_DIRS`. Matching is case-sensitive. It keeps every reached name, nested tests included. When the reached names are every script in the group, it runs the whole group with the plain record key; otherwise it runs only reached names under an `only=` key, and unreached nested tests do not run.
+
+### Historical: bin/codeteam-land wo-pull
 
 - **`codeteam-land MANIFEST wo-pull WO [--landing]`** (`bin/land_v55/core/wo_trees/cmd_wo_pull.py`, `wo_pull.py`)
   merges integration into the work order tree, or with `--landing` the team's landing branch (`[land].landing`,
@@ -2416,7 +2421,7 @@ use the published fallback.
   - **`join WO`** (`bin/land_v55/cmd_join.py`) first runs `bin/land_v55/carry_receipts.py`: on a team that runs ccjin (as selected below), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
     uncommitted, and a refused save fails the join (exit 1). On a Jin team, when the zone tip is not an ancestor of the request's HEAD, join first rebases the request onto that tip and then proves it there; `zone_boundary` becomes that tip only after a clean move. Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
-    zone/ZONE`, then removes the request folder and its build output. Before disposal on join, `folder-remove`, the ended-folder sweep or a folded fix folder, the landing tool probes and runs the folder's own `make clean` if a root `GNUmakefile`, `makefile` or `Makefile` exists; otherwise it runs `make -C <folder> -f <tool>/zone/zone.mk zone-clean`. It records the command, whether it ran, exit and output byte count as `make_clean` in the live or retired request record when one exists. A failed or absent target, including a missing tool `zone.mk`, keeps the folder and reports the failure. A failed clean of a folded fix folder keeps that folder and the fold continues without carrying its failed reviews. On successful join cleanup, the tool deletes the folder's root-level
+    zone/ZONE`, then removes the request folder and its build output. Before disposal on join, `folder-remove`, the ended-folder sweep or a folded fix folder, the landing tool probes and runs the folder's own `make clean` if a root `GNUmakefile`, `makefile` or `Makefile` exists; otherwise it runs `make -C <folder> -f <tool>/zone/zone.mk zone-clean`. It records the command, whether it ran, exit and output byte count as `make_clean` in the live or retired request record when one exists. A folder that is not its own work tree top is refused without running make, is kept, and has the refusal recorded. A failed or absent target, including a missing tool `zone.mk`, also keeps the folder; each such clean prints one kept line. Land removes `MAKEFILES` and `CODETEAM_HOME` from the environment of every clean make it starts. A build-output folder containing a git-tracked file is kept by joined-folder cleanup and skipped by idle cleanup; when Git cannot list its tracked status, it is treated as tracked. A failed clean of a folded fix folder keeps that folder and the fold continues without carrying its failed reviews. On successful join cleanup, the tool deletes the folder's root-level
     `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the ccwuji request folder, and keeps the record as `WO.retired.json` with `removed_by` "join". A removal that fails leaves the join standing, prints `kept WO: <reason>; folder-remove WO removes it`
     (the reason is the library's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and exits
     6. No zone integration test run removes joined folders. A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the

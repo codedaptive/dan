@@ -1869,6 +1869,7 @@ where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned
    its own `clean`, which is the "make clean" of Bob's 2026-12-23 order, and `zone.mk` adds none, so the two never
    clash. `make zone-clean` is the same removal under Dan's own name, and step 5 and the code that must reach Dan's
    removal whatever the repository defines use it.
+   - A request folder that is not its own work tree top gets no make run: the clean is refused, the folder is kept and its record names the refusal. Each kept folder gets one kept line. Every clean make land starts runs with `MAKEFILES` and `CODETEAM_HOME` removed from its environment.
    - **`make tingclean` is a separate target.** It removes only the disposable Ting files of this checkout. `clean`
      never calls it and it never calls `clean`, directly or indirectly, so each leaves the other's files intact. Bob's
      order runs it at completion after `make clean` until recursive Ting is verified. Creator #6498 has suspended
