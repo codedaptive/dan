@@ -89,8 +89,8 @@ def cmd_squash(ports: LandingPorts, team, a):
             _exit_on_conflict(ports, a.zone, e)
             exit_on_paused(ports, f"squash {a.zone}", e)
             raise
-    widen_zone_folder(ports, team, a.zone, folder, wait=True)
     record_fixes(ports, team, made.change_id, fixes, a.zone, made.commit_id)
+    widen_zone_folder(ports, team, a.zone, folder, wait=True)
     ports.emit(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}")
     with jj_failures(ports, f"squash {a.zone}"):
         if not landing_membership.docs_seat_squash(ports, team, a.zone, subjects, made) and change:
