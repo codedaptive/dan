@@ -24,6 +24,9 @@ Each line and Esc first goes through the loop's identity check and is refused, w
 whose herdr pid and birth do not equal its recorded identity, or that has none. A refused session is not tried again
 in this run and is listed among those not reached. A dry run makes the same check on each session that would get the
 line and prints "would not type into" for one it would refuse.
+
+A live session found by its recorded address gets no line and no Esc: it needs m4-tools-recorded-address. It is not
+tried again and is listed among those not reached; a dry run prints "would not type into" for it.
 """
 import argparse
 import sys
@@ -78,11 +81,8 @@ def main():
         left = []
         for t in teams:
             rt = Runtime(t, log=print)
-            ws = rt.workspace(create=False)
-            if not ws:
-                continue
-            obs = rt.observe(ws)
             st = t.load_state()
+            obs = commands.listed(rt, t, st, a.dry_run, refused)
             for s in t.sessions():
                 key = (t.product, s.key)
                 status = obs.get(s.key, ("absent",))[0]

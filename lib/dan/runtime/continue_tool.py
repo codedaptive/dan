@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from dan.manifest import reader
 from dan.model.errors import HerdrError
+from dan.model.team_name import team_name
 from dan.ports.session import ContinuePorts
 
 
@@ -17,7 +18,7 @@ def log(ports: ContinuePorts, msg):
 
 
 def teams(ports: ContinuePorts):
-    """product -> team folder, for every manifest."""
+    """team name -> team folder, for every manifest."""
 
     out = {}
     for m in ports.files.glob(ports.home / 'teams', '*.toml'):
@@ -25,8 +26,9 @@ def teams(ports: ContinuePorts):
             d = reader.loads(ports.files.read_text(m))
         except Exception:
             continue
-        root = Path(ports.files.expanduser(d.get("worktree_root") or f"~/devlop/team-{d.get('product', m.stem)}"))
-        out[d.get("product", m.stem)] = root / "team"
+        name = team_name(d.get("product"), m.stem)
+        root = Path(ports.files.expanduser(d.get("worktree_root") or f"~/devlop/team-{name}"))
+        out[name] = root / "team"
     return out
 
 
@@ -51,17 +53,17 @@ def last_lines_above_box(ports: ContinuePorts, text):
 
 
 def owner_refused(ports: ContinuePorts, h, product: str, name: str) -> str | None:
-    """The strict identity check before "continue" is typed into agent `name` of the team whose product is `product`
+    """The strict identity check before "continue" is typed into agent `name` of the team named `product`
     (SPEC-gortex-additions-2026-11-28, section 3): None when herdr's pid and birth token for the session equal the
     identity its team's state recorded, else "unknown owner: <pid>" ("?" when herdr reports none) and nothing may
     be typed. A session with no recorded identity is refused. No team or no managed session for the name (an
     external seat included): "unknown owner: ?", with no state or identity read. main.py stores the returned text
     as the entry's `unknown_owner`.
-    Each manifest's `product` is read alone, and only the matching one is built as a Team. A manifest that does
-    not load is skipped: this runs from cron, and one bad manifest must not stop the sweep."""
+    Each manifest's team name (its product, else its file stem) is read alone, and only the matching one is built
+    as a Team. A manifest that does not load is skipped: this runs from cron, and one bad manifest must not stop the sweep."""
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
-            if reader.loads(ports.files.read_text(manifest)).get("product") != product:
+            if team_name(reader.loads(ports.files.read_text(manifest)).get("product"), manifest.stem) != product:
                 continue
             t = ports.open_team(str(manifest))
         except (SystemExit, Exception):
