@@ -12,6 +12,7 @@ from dan.landing.folders.folder_present import folder_present
 from dan.landing.folders.forget_missing import forget_missing
 from dan.landing.folders.git_error_reason import git_error_reason
 from dan.landing.folders.local_remote import LocalRemote
+from dan.landing.folders.missing_remote import MissingRemote
 from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_worktree import request_worktree
@@ -68,6 +69,9 @@ def _read_back(ports: LandingPorts, team: Team, remote: str, base: str) -> str:
             held = history.remote_refs(repo, remote, (ref,)).get(ref)
     except LocalRemote as error:
         raise _NotReadBack("creator", f"the remote is on this machine: {error}") from error
+    except MissingRemote as error:
+        key = f"heads_remote {error.remote}" if error.key == "heads_remote" else "origin"
+        raise _NotReadBack("creator", f"{key}: no such remote") from error
     except GitError as error:
         reason = git_error_reason(error)
         raise _NotReadBack("creator" if remote_outcome(reason) == "unreachable" else "land", reason) from error

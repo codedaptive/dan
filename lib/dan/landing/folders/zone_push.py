@@ -4,12 +4,12 @@ from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.folders.cleanup import close_joined_requests
 from dan.landing.folders.git_error_reason import git_error_reason
+from dan.landing.folders.missing_remote import MissingRemote
 from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.folders.zone_push_ref import zone_push_ref
 from dan.landing.moves.zone_base import zone_base
-from dan.landing.shared.commands import git
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -36,12 +36,15 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, zit_commit: str, tip: 
             cause = "local_only" if team.m.get("local_only") else "heads_remote none"
             ports.emit(f"zone-push {zone}: no remote ({cause}); local close on {tip}")
         else:
-            _require_configured(ports, team, zone, remote, tip)
             branch = _push(ports, team, zone, remote, tip)
             evidence |= {"remote": remote, "branch": branch, "pushed": tip, "read_back": tip}
             ports.emit(f"zone-push {zone}: pushed {tip} to {remote} {branch}")
     except LocalRemote as error:
         return _failed(ports, team, "creator", f"zone-push-no-remote {error}")
+    except MissingRemote as error:
+        key = f"heads_remote {error.remote}" if error.key == "heads_remote" else "origin"
+        branch = zone_push_ref(team.m.get("base", "main"), zone)
+        return _failed(ports, team, "creator", f"zone-push-unreachable {key} {branch} {tip}: no such remote")
     except _PushFailed as error:
         return _failed(ports, team, error.owner, str(error))
     return 0 if close_joined_requests(ports, team, zone, tip, branch, evidence) else KEPT
@@ -51,15 +54,6 @@ def _failed(ports: LandingPorts, team: Team, owner: str, reason: str) -> int:
     zone_push_fault(ports, team, owner, reason)
     ports.emit(reason)
     return NOT_PUSHED
-
-
-def _require_configured(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> None:
-    if ":" in remote.partition("/")[0] or git(ports, team.repo, "config", "--get", f"remote.{remote}.url",
-                                                check=False).stdout.strip():
-        return
-    key = f"heads_remote {remote}" if str(team.m.get("heads_remote") or "").strip() else remote
-    branch = zone_push_ref(team.m.get("base", "main"), zone)
-    raise _PushFailed("creator", f"zone-push-unreachable {key} {branch} {tip}: no such remote")
 
 
 def _push(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> str:

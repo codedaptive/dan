@@ -60,16 +60,20 @@ def forget_folder(ports: LandingPorts, folder: Path) -> None:
 def forget_gone_folder(ports: LandingPorts, clone: Path, folder: Path) -> None:
     """Unregister a folder that no longer exists, running ccting in the clone.
 
-    When a registered ancestor also covers the folder, report every covering registration and leave them all:
-    removing a gone path makes ccting adopt the ancestor's index.
+    When an ancestor or nested folder is registered, or another registration uses the folder's own .git,
+    report the registrations at, above and below the folder and leave them all.
     """
     ccting = _ccting(ports)
     if not ccting:
         return
     real = Path(ports.files.realpath(folder))
-    covering = _covering_roots(ports, ccting, clone, real)
-    shared = any(resolved != real for _, resolved in covering)
-    for root, _ in covering:
+    rows = [(root, Path(ports.files.realpath(root)), Path(ports.files.realpath(common)) if common else None)
+            for root, common in _registered_projects(ports, ccting, clone)]
+    related = [(root, resolved) for root, resolved, _ in rows
+               if real.is_relative_to(resolved) or resolved.is_relative_to(real)]
+    own_git_users = {resolved for _, resolved, common in rows if common == real / ".git"}
+    shared = any(resolved != real for _, resolved in related) or (real in own_git_users and len(own_git_users) > 1)
+    for root, _ in related:
         if shared:
             print(f"ccting {folder}: left {root} registered", file=sys.stderr)
         else:
@@ -77,15 +81,15 @@ def forget_gone_folder(ports: LandingPorts, clone: Path, folder: Path) -> None:
 
 
 def _covering_roots(ports: LandingPorts, ccting: str, cwd: Path, real: Path) -> list[tuple[str, Path]]:
-    return [(root, resolved) for root in _registered_roots(ports, ccting, cwd)
+    return [(root, resolved) for root, _ in _registered_projects(ports, ccting, cwd)
             if real.is_relative_to(resolved := Path(ports.files.realpath(root)))]
 
 
-def _registered_roots(ports: LandingPorts, ccting: str, folder: Path) -> list[str]:
+def _registered_projects(ports: LandingPorts, ccting: str, folder: Path) -> list[tuple[str, str | None]]:
     try:
         result = ports.proc.run([ccting, "project", "list", "--json"], cwd=str(folder), stdin=None)
         if not result.returncode:
-            return [project["root"] for project in json.loads(result.stdout)["projects"]]
+            return [(project["root"], project.get("commonDir")) for project in json.loads(result.stdout)["projects"]]
         problem = f"exited {result.returncode}"
     except (ProcessError, ValueError, KeyError, TypeError) as error:
         problem = repr(error)
