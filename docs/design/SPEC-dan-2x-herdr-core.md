@@ -1186,7 +1186,10 @@ and it may save a report it was asked for.
   Claude Code's approval of a folder's external `CLAUDE.md` includes (`hasClaudeMdExternalIncludesApproved`) is given
   to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's
   `<root>/team/claude/rules`. Otherwise the approval is withheld, and cleared if it was set, and one line names the
-  Director and the import that is outside. So a read-only seat loads only the team's own rules. Runtime's Director
+  Director and the import that is outside. So a read-only seat loads only the team's own rules. The check reads
+  the Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches. Those rules files are
+  workshop files: the guard keeps every floor agent out of them, and they change only through the designer on Bob's
+  word, so what they import is the workshop's choice (Kong, runtime's svtxstpw, Orc #10084). Runtime's Director
   seat sets or clears that flag, and is the only code that does. Every other writer of trust entries (`approve_dirs`
   in `team up`, `init`) gives a Director's folder the trust entry alone and leaves the includes flag as it is.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks

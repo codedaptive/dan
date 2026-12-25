@@ -84,3 +84,16 @@
   every seat at once.
 - **Option not taken:** widen the guard to any seat. Nothing the Director does needs it, and it would give a
   read-only seat a way to direct work.
+
+## Amendment 6 (2026-12-25): the includes check reads the Director's own CLAUDE.md only
+
+- **Who decided:** the designer, on Kong's question from runtime's svtxstpw fix as Orc #10084 brought it, taking
+  Orc's pick (a).
+- **What changed in the spec:** herdr-core §14 "The Director's folder and its includes" says the check reads the
+  Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches.
+- **Why:** the boundary is `<root>/team/claude/rules`, and every file inside it is a workshop file. The guard keeps
+  floor agents out of those files, and they change only through the designer on Bob's word. An import inside one is
+  the workshop's choice, made in the same file it governs. Checking again inside would police the workshop's own
+  files.
+- **Option not taken:** check imports recursively through each rules file. It adds a parser for a case only the
+  workshop can create, and it would refuse a rules import the workshop chose on purpose.
