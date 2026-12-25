@@ -131,7 +131,6 @@ def test_lock_closes(raises):
 ])
 def test_generated_cache(name, expected):
     ports = memory()
-    ports.files.write_text("/repo/zone/zone.mk", "OTHER = ignored\n")
     entry = TREE / name
     ports.files.ensure_folder(entry)
     assert generated_cache(ports, entry) is expected
