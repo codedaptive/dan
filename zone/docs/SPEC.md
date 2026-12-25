@@ -968,6 +968,8 @@ The landing planner picks a folder's pytest files with `dan.paths.is_test_name`,
   `kept <folder>: N tracked files`, with the folder's path from the root. `dan.paths.tracked_output` makes that
   decision from `git ls-files` with `:(icase,literal)` pathspecs, so a tracked `Target/` is kept on a case-insensitive
   disk. zone-tool's git calls drop the inherited `GIT_*_PATHSPECS` variables, so the pathspec magic is always read.
+  Shared's `GitAdapter` also removes the inherited literal, glob, noglob and icase pathspec variables from its git
+  calls; pathspec magic in operations such as `snapshot_tree` and `changed_paths` is not overridden by that environment.
 - It lists every matched folder before removing any. When there is no git root or git cannot list any one of them, it
   prints `clean-build: refused, nothing removed: <reason>` on stderr, removes nothing and exits 1.
 - It removes the other matched folders, prints `clean-build: N bytes freed` (the sizes of the files in them) and exits
