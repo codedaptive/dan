@@ -12,12 +12,14 @@ from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.queue import commands, merge, submit
 from dan.landing.shared.records import read_record, save_record
 from dan.model.errors import FileError
+from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 
 
 @pytest.fixture
 def case():
     ports = folder_case()
+    ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports

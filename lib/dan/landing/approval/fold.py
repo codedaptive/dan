@@ -15,6 +15,7 @@ import dan.landing.moves.save as moves_save
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.checks.proof import gate
+from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.reviews import carry_review_fails, review_fails
 from dan.landing.review.fixes import carry_fixes
@@ -32,7 +33,8 @@ def cmd_fold(ports: LandingPorts, team, a):
     """Fold Kong's fix request a.fix into zone a.zone's squash that is out (SPEC v5.5 §11 "Kong's fold", §7 step 3):
     the fix folder joins the zone (once more when the join answers "moved" without conflicts), codeteam_jj.fold_fix
     remakes the squash from what it carried plus the fix, keeping its change ID, and the fix folder is removed, its
-    failed reviews carried to <team.dir>/reviews/<zone>.jsonl first (review_fails, carry_review_fails). The
+    failed reviews carried to <team.dir>/reviews/<zone>.jsonl first (review_fails, carry_review_fails). A
+    failed completion_clean keeps the fix folder, and the fold carries on. The
     squash's approval, read before the fold, is then re-recorded at the folded commit (_rerecord); the approval carried
     is the one standing at the pre-fold commit (standing_approval): a record naming it, or one it was made at or after;
     none when it was made before the approval, and then a record the zone holds is void: printed, and Kong is sent a
@@ -71,8 +73,7 @@ def cmd_fold(ports: LandingPorts, team, a):
                 approval_squash.exit_on_paused(ports, what, e)
                 raise
             carry_fixes(ports, team, before, squash.commit_id)
-            with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
-                ports.history.remove_folder(team.repo, fix)
+            _dispose_fix_folder(ports, team, zone, fix, Path(folder), fails)
         if void:
             _void(ports, team, key, what, void, squash, "was made from a commit before it, or of unshown order")
         else:
@@ -120,6 +121,14 @@ def _fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, what: str)
     if dirty := git(ports, folder, "status", "--porcelain").stdout.strip():
         die(ports, f"{what}: unsaved changes in {folder}; save them (ccwuji save) first\n{dirty[:800]}")
     return folder
+
+
+def _dispose_fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, folder: Path, fails: list[dict]) -> None:
+    """Remove the folded fix's folder and carry its failed reviews; a failed completion_clean keeps the folder."""
+    rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
+    if completion_clean(ports, team, rec, folder):
+        with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
+            ports.history.remove_folder(team.repo, fix)
 
 
 def _rerecord(ports: LandingPorts, team: Team, zone: str, key: str, what: str, approved: str | None, squash) -> None:

@@ -11,12 +11,14 @@ from dan.landing.queue import commands, members
 from dan.landing.review import merge
 from dan.landing.shared import findings
 from dan.landing.wo_trees import cut
+from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 
 
 @pytest.fixture
 def request_case():
     ports = folder_case()
+    ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
     team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
     team.zones = {"app": ["app"]}
@@ -78,6 +80,7 @@ def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, m
     team, ports = request_case
     tree = team.root / "wo/land/w"
     ports.files.ensure_folder(tree)
+    ports.files.write_text(tree / "Makefile", "clean:\n")
     rec = dict(wo="w", zone="land", tree=str(tree), workspace="rwt-w")
     if joined:
         rec["joined"] = "earlier"

@@ -8,6 +8,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, remove
 from dan.model.errors import GitError, JjError, WujiRefused
+from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.wujiflow import history_store
 
@@ -15,6 +16,7 @@ from dan.testing.wujiflow import history_store
 @pytest.fixture
 def case():
     ports = folder_case()
+    ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
     tree = team.root / "wo/app/work"
     ports.files.ensure_folder(tree)

@@ -42,6 +42,7 @@ class TestJoinRemoval:
         ports = folder_case(now=lambda: "fixed-time", zone_set=lambda *args: None,
                             security_findings=lambda tree: [], hold_security_findings=lambda *args: nullcontext(),
                             raise_security_findings=Mock())
+        ports.proc.programs["make"] = lambda _: (0, Result(0))
         ports.here = Path("/repo/bin")
         ports.files.ensure_folder("/repo/zone")
         ports.files.write_text("/repo/zone/zone.mk", "CLEAN_DIRS ?= cargo-target target .build DerivedData\n")

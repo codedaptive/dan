@@ -214,6 +214,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.delenv("MAKEFILES", raising=False)
     repo = tmp_path / "repo"
     repo.mkdir()
 

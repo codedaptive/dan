@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from dan.landing.shared.zone_mk import zone_mk
 from dan.ports.landing import LandingPorts
 from dan.zone.storage import children, is_file
 
@@ -7,7 +8,7 @@ from dan.zone.storage import children, is_file
 def clean_dirs(ports: LandingPorts) -> tuple[str, ...]:
     """The folders `make zone-clean` removes: the words of zone/zone.mk's `CLEAN_DIRS ?=` line, read at each call so
     zone.mk stays their one source."""
-    for line in ports.files.read_text(ports.here.parent / "zone" / "zone.mk").splitlines():
+    for line in ports.files.read_text(zone_mk(ports)).splitlines():
         name, sep, words = line.partition("?=")
         if sep and name.strip() == "CLEAN_DIRS":
             return tuple(words.split())

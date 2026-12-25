@@ -5,6 +5,7 @@ from dan.landing.folders.ting_index import forget_folder
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
+from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import require_v55
 from dan.landing.folders.retirement import (
     gone_workspace,
@@ -47,17 +48,15 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
             die(ports, f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
     elif not a.force:
         _refuse_changes(ports, a.wo, tree, rec)
-    if a.drop:
-        rec["drop_reason"] = a.reason
     try:
         remove_request_tree(ports, team, rec, drop=a.drop, force=a.force)
     except JjError as e:
         die(ports, f"folder-remove {a.wo}: {e}", 1)
+    if a.drop:
+        rec["drop_reason"] = a.reason
     if retired is None:
         retire_request(ports, team, rec, "folder-remove")
         return
-    # retire_request writes nothing when only a retired record exists, so the removal is recorded here; the
-    # record keeps its retired and any retired_reason.
     mark_removed(ports, rec, retired)
     print(f"removed request folder {a.wo} ({rec['workspace']}) of retired record {retired.name}")
 
@@ -128,7 +127,14 @@ def _back_up(ports: LandingPorts, tree: Path, rec: dict, tip: str, saved: Path |
     rec["drop_reason"] = f"{reason}, unsaved work at {saved}" if saved else reason
 
 
-def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: bool = False, force: bool = False) -> None:
+def _remove_test_records(ports: LandingPorts, tree: Path) -> None:
+    for record in ports.files.glob(tree, '.test-record*'):
+        if is_file(record, ports=ports) and not ports.files.is_link(record):
+            ports.files.remove(record)
+
+
+def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: bool = False, force: bool = False,
+                        clean: bool = True) -> None:
     """Remove the request folder rec["tree"], the ccwuji request folder named rec["workspace"]
     (codeteam_jj.remove_folder), or with drop, through Wuji's `ccwuji folder remove <tree> --drop`, which removes a folder
     whose branch is not contained in the zone and keeps its tip under refs/wuji/dropped/; a JjError from the removal
@@ -137,7 +143,8 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     findings are then held for the zone's next publish (hold_security_findings), before the removal, since a joined
     folder's code lands with the zone's next squash; the failed reviews, joined or not, are carried to
     <team.dir>/reviews/<zone>.jsonl (carry_review_fails) for findings-count's G2 count. A removal that raises or dies
-    takes both back out. The zone tool's test records (each regular, non-symlink
+    takes both back out. Unless clean is False, completion_clean runs first in an existing folder, and its failure
+    dies with the folder kept. The zone tool's test records (each regular, non-symlink
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
     to the zone (a record the request's history tracks rides in the ccwuji join). A folder still there after the
     removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/ folder holding
@@ -148,10 +155,9 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     findings, fails = read_reviews(ports, rec, tree)
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):
-            # The zone tool's records, not work: they go before the folder's removal.
-            for record in ports.files.glob(tree, '.test-record*'):
-                if is_file(record, ports=ports) and not ports.files.is_link(record):
-                    ports.files.remove(record)
+            if clean and not completion_clean(ports, team, rec, tree):
+                die(ports, f"kept {rec['wo']}: {tree} not removed")
+            _remove_test_records(ports, tree)
         _remove_folder(ports, team, rec, tree, force=force, drop=drop)
         if cache_shell(ports, tree) and ports.files.resolve(team.root / "wo") in ports.files.resolve(tree).parents:
             ports.files.remove_tree(tree)
