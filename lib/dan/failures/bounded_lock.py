@@ -36,9 +36,9 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
                          folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=bound / 60)
         except OSError:
             pass
-        token = files.lock(path, mode=mode, follow=follow, truncate=truncate)
+        token = files.lock(path, mode=mode, follow=follow)
     try:
-        if truncate and not timed_out:
+        if truncate:
             files.write_locked(token, b"")
         yield token
     finally:
