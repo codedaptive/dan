@@ -2025,6 +2025,12 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
        skipped it.
        Whether the GitHub zone branch matches is not the audit's: the zone push reads it back and writes
        `zone-push-<outcome>` (§5 step 6);
+     - **The integration branch** (decision needed dan patrol-integration-line; ADR 0261 amendment 2). It is listed
+       by the same rule as a zone head, and by no other. It is never listed as a leftover, as stray or as `sweep due`.
+       A `refs/backup/integration` copy a landing has rewritten is not listed, since the next forced push carries
+       it. It is listed as unmirrored only when the mirror holds no copy after a mirror run that recorded success.
+       Where integration stands against the base is the landing's to report, not the audit's: every failed step
+       already sends integration back to origin (§8);
      - `main` and `candidate` are never listed as not mirrored, since the mirror never copies them;
      - a finished request's backup is not listed as a leftover on the remote; `sweep due` still shows the last
        hour's;
