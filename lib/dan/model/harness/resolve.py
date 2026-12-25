@@ -15,8 +15,10 @@ def resolve(settings: Sequence[Setting], narrow: Mapping[str, Collection[Harness
         return BrokenRule("no-model", harness, None, "No setting names a model")
     if harness not in allowed_harnesses(model, {}):
         return BrokenRule("route", harness, model, f"{model} cannot run on {harness}")
-    if harness not in allowed_harnesses(model, {**DEFAULT_NARROW, **narrow}):
+    if harness not in allowed_harnesses(model, narrow):
         return BrokenRule("manifest-narrow", harness, model, f"Manifest excludes {harness} for {model}")
+    if harness not in allowed_harnesses(model, {**DEFAULT_NARROW, **narrow}):
+        return BrokenRule("manifest-narrow", harness, model, f"Default narrow excludes {harness} for {model}")
     if harness not in available:
         return BrokenRule("harness-unavailable", harness, model, f"{harness} is unavailable")
     return Selection(harness, model)

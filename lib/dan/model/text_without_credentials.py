@@ -3,9 +3,11 @@ import re
 
 from dan.model.without_credentials import without_credentials
 
+_SCHEME = r"[A-Za-z][A-Za-z0-9+.-]*://"
+_CHARACTER = rf"""(?:(?!{_SCHEME})[^\s"'`<>])"""
 _REMOTE = re.compile(
-    r"""[A-Za-z][A-Za-z0-9+.-]*://[^\s"'`<>]+"""
-    r"""|[^\s"'`:/@]+:[^\s"'`@/]+@[^\s"'`:@/]+:[^\s"'`<>]*"""
+    rf"""{_SCHEME}{_CHARACTER}+"""
+    rf"""|[^\s"'`:/@]+:[^\s"'`:]+@[^\s"'`:@/]+:{_CHARACTER}*"""
 )
 
 
