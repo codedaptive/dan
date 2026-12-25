@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.ports.session import RuntimePorts
 from dan.ports.files import is_file
+from dan.runtime.claude_config_folder import claude_config_folder
 
 
 def mission_missing(ports: RuntimePorts, t) -> str | None:
@@ -61,12 +62,14 @@ DAILY_MOOT = ("__moot_memory_search", "__moot_file_memory", "__moot_fact_search"
 def claude_settings_missing(ports: RuntimePorts, t) -> str | None:
     """new-team.md step 9: the global settings allow the moot memory tools agents use daily and ask for none.
 
-    Reads ~/.claude/settings.json at call time. It is in place when it parses as JSON, an entry of
+    Reads settings.json in the Claude config folder at call time: CLAUDE_CONFIG_DIR from the manifest env, else the
+    process env, else ~/.claude. It is in place when it parses as JSON, an entry of
     permissions.allow contains "moot_memory_search", and permissions.ask holds none of the daily tools (DAILY_MOOT);
     asking for the rare heavy ones (reindex, dream, migrations, vault moves) is Bob's choice and stays.
     The file is Bob's, so init only names what it must hold.
     """
-    settings = ports.expand("~") / ".claude" / "settings.json"
+    exports = {k: t.expand(v) for k, v in t.env.items()}
+    settings = claude_config_folder(exports, ports.env, ports.expand("~"), t.root) / "settings.json"
     try:
         permissions = json.loads(ports.files.read_text(settings)).get("permissions") or {}
     except (OSError, ValueError):
@@ -75,12 +78,12 @@ def claude_settings_missing(ports: RuntimePorts, t) -> str | None:
     asked = any(entry.endswith(tool) for entry in permissions.get("ask") or [] for tool in DAILY_MOOT)
     if allowed and not asked:
         return None
-    return ("step 9, settings: ~/.claude/settings.json (Bob's) must allow the moot memory tools agents use daily "
+    return (f"step 9, settings: {settings} (Bob's) must allow the moot memory tools agents use daily "
             "(for example mcp__plugin_mootx01_memory__moot_memory_search in permissions.allow) and ask for none of them")
 
 
 def hand_step_missing(ports: RuntimePorts, t) -> str | None:
-    """The first new-team.md hand step not in place: mission (step 1), repo and gh (step 2), ~/.claude settings
+    """The first new-team.md hand step not in place: mission (step 1), repo and gh (step 2), Claude settings
     (step 9). Init cannot do these itself, so it stops before any write with the one line saying what to supply;
     the checks after a miss are not run. The settings step is a new team's only (Bob, 2026-12-13: adding a lane to a
     running team does not wait on it; its agents already run).
