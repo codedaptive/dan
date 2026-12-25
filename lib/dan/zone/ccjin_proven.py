@@ -2,15 +2,20 @@
 from dan.jin.argv import proof_level
 from dan.model.errors import JinError
 from dan.zone.ccjin_exit import NO_VERDICT
+from dan.zone.ccjin_zone import ccjin_zone
 from dan.zone.is_clean_head import is_clean_head
+from dan.zone.lane_nameless import lane_nameless
 
 
 def ccjin_proven(root, args, *, ports):
     if args and not is_clean_head(root, args[0], ports=ports):
         print(f"test-status: ccjin proven answers only for HEAD on a clean tree, not {args[0]}")
         return NO_VERDICT
+    if not args and lane_nameless(ports=ports):
+        return NO_VERDICT
     try:
-        answer = ports.jin.proven(root, level=proof_level(root, ports.env), env=ports.env)
+        answer = ports.jin.proven(root, level=proof_level(root, ports.env), zone=ccjin_zone(ports=ports),
+                                  env=ports.env)
     except JinError as error:
         print(f"ccjin proven cannot answer: {error}")
         return NO_VERDICT

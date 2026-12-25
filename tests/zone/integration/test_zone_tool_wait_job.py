@@ -1,7 +1,11 @@
 # codechi:test zit
 import json
+import os
+import subprocess
+import sys
 
 import pytest
+from dan.paths.env_name import env_name
 from dan.zone.wait_job import wait_job
 
 
@@ -30,3 +34,55 @@ def test_wait_job_broken_reports_exit(zone_ports, tmp_path, capsys, exit_code, r
     line = capsys.readouterr().out.splitlines()[0]
     assert line.startswith(f"BROKEN: {reason}")
     assert exit_text in line
+
+
+@pytest.mark.parametrize("items, maximum, expected, ordered", [
+    pytest.param((("done", 0), ("done", 1)), "0", 1,
+                 ["zone-test: PASS (exit 0)", "zone-test: FAIL (exit 1)"], id="done-pass-then-fail-unlimited"),
+    pytest.param((("done", 0), ("done", 1)), "auto", 1,
+                 ["zone-test: PASS (exit 0)", "zone-test: FAIL (exit 1)"], id="done-pass-then-fail-auto"),
+    pytest.param((("queued", 0),), "1", 4,
+                 ["WAITING: zone-tool job wait 20260101-000000-000001"], id="queued-deadline-expired"),
+    pytest.param((("queued", 0), ("done", 1)), "1", 1,
+                 ["output-1", "zone-test: FAIL (exit 1)", "WAITING: zone-tool job wait 20260101-000000-000001"],
+                 id="queued-then-failed-first-nonzero"),
+    pytest.param((("broken", 3), ("done", 1)), "1", 3,
+                 ["BROKEN: fixture (exit 3)", "zone-test: FAIL (exit 1)"], id="broken-then-fail"),
+    pytest.param((("queued", 0), ("queued", 0)), "1", 4,
+                 ["WAITING: zone-tool job wait 20260101-000000-000001",
+                  "WAITING: zone-tool job wait 20260101-000000-000002"], id="two-queued"),
+    pytest.param((8, ("queued", 0)), "1", 8,
+                 ["WAITING: zone-tool job wait 20260101-000000-000002"], id="code-eight-then-queued"),
+    pytest.param((("queued", 0), ("done", 0)), "1", 4,
+                 ["output-1", "zone-test: PASS (exit 0)", "WAITING: zone-tool job wait 20260101-000000-000001"],
+                 id="queued-then-pass"),
+])
+def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
+    queue = tmp_path / "queue"
+    queue.mkdir()
+    args = []
+    for index, item in enumerate(items):
+        if isinstance(item, int):
+            args.append(str(item))
+            continue
+        state, exit_code = item
+        ticket = f"20260101-000000-{index + 1:06d}"
+        args.append(ticket)
+        job = {"ticket": ticket, "kind": "run", "class": "dev", "state": state, "submitted": 1,
+               "key": "k", "command": [], "worktree": str(tmp_path), "test_flags": [], "record": None,
+               "exit": exit_code, "reason": "fixture", "tool": str(root / "bin/zone-tool"), "env": {}}
+        (queue / f"{ticket}.json").write_text(json.dumps(job))
+        (queue / f"{ticket}.log").write_text(f"output-{index}\n")
+    env = os.environ.copy()
+    env[env_name("CODETEAM_QUEUE_DIR")] = str(queue)
+    result = subprocess.run([sys.executable, str(root / "bin/zone-tool"), "job", "wait-all",
+                             "--since", "1", "--max", maximum, *args],
+                            cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
+    assert result.returncode == expected, (result.stdout, result.stderr)
+    lines = result.stdout.splitlines()
+    if items == (("done", 0), ("done", 1)):
+        assert lines == ["output-0", "zone-test: PASS (exit 0)", "output-1", "zone-test: FAIL (exit 1)"]
+    positions = [lines.index(line) for line in ordered]
+    assert positions == sorted(positions)
+    if ordered[-1].startswith("WAITING:"):
+        assert lines[-1] == ordered[-1]

@@ -6,6 +6,7 @@ from dan.zone._pytest_name import _is_py_test
 from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.is_helper_module import is_helper_module
 from dan.zone.cargo_test_file_command import cargo_test_file_command
+from dan.zone.check_outside_kind import check_outside_kind
 from dan.zone.storage import children, is_dir, is_file, matches, walk
 
 TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build"}
@@ -52,12 +53,6 @@ def _cargo_runs(folder, rel, rust_root, group, *, ports):
         norm = os.path.normpath(test)
         if _rust_test(test, norm, rust_root, group, ports=ports):
             yield "cargo", norm
-
-
-def _other_kind(path, norm, group, *, ports):
-    """The kind a path names (folder_kind; for a folder, its own kind) when it is a kind other than group; else None."""
-    kind = ports.rules.folder_kind(f"{norm}/x" if is_dir(path, ports=ports) else norm)
-    return None if kind in (None, group) else kind
 
 
 def _rust_test(path, norm, rust_root, group, *, ports):
@@ -107,7 +102,8 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path |
         kind = _repo_script_kind(path, ports=ports) if folder_group else None
         if kind:
             script(rel, kind, folder_group, gate=owned)
-        elif path.suffix == ".py" and not owned and (py_kind := _repo_script_kind(path, ports=ports)):
+        elif (path.suffix == ".py" and (py_kind := _repo_script_kind(path, ports=ports))
+              and (not owned or py_kind == "helper")):
             script(rel, py_kind, folder_group, gate=False)
         elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
             runs.append(("py", rel))
@@ -115,9 +111,11 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path |
             shells.append((rel, path))
         elif _rust_test(path, norm, rust_root, group, ports=ports):
             runs.append(("cargo", rel))
-    if owned and ("py", rel) in runs and (other := _other_kind(path, norm, group, ports=ports)):
-        runs.remove(("py", rel))
-        skipped += [(t, other) for t in (_py_tests(path, rel, ports=ports) if is_dir(path, ports=ports) else [rel])]
+    if owned and ("py", rel) in runs:
+        outside = check_outside_kind(path, rel, norm, group, _py_tests, ports=ports)
+        if outside is not None:
+            runs.remove(("py", rel))
+            skipped += outside
     for sh, sh_path in shells:
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))

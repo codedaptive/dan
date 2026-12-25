@@ -37,7 +37,8 @@ zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set $(call zone_env_name,CODETEAM_ZONE)"; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
-ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)
+zone_quote = '$(subst ','\'',$(1))'
+ZONE_ROOT_MAKEFILE := $(shell cd $(call zone_quote,$(ZONE_ROOT)) 2>/dev/null && for f in GNUmakefile makefile Makefile; do if test -e $$f; then echo $$f; break; fi; done)
 ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
 ZONE_TEST_RUN_GROUP = $(or $(strip $(call zone_env,CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
 ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
@@ -64,11 +65,29 @@ unexport ZONE_TEST_ONE_CMD
 ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_TEST_ONE_CMD)),$(findstring $(ZONE_TEST_ONE_CMD),$(ZONE_TEST_ONE_DEFAULT_CMD))),, cmd=$(shell printf '%s' '$(ZONE_TEST_ONE_CMD)' | shasum -a 256 | cut -c1-12))
 ZONE_TEST_SUBMIT_ENV = $(if $(strip $(ZONE_TEST_KEY_VARS)),ZONE_TEST_KEY_VARS='$(strip $(ZONE_TEST_KEY_VARS))' $(foreach v,$(ZONE_TEST_KEY_VARS),$(if \
 	$(or $(findstring ',$($(v))),$(findstring $$,$($(v)))),,$(if $(strip $($(v))),$(v)='$(strip $($(v)))' ))))
+ZONE_TEST_CRATE_MAKE = ZONE_TEST_ONE_CMD=$(call zone_quote,$(value ZONE_TEST_ONE_TEAM_CMD)) $(MAKE) --no-print-directory \
+	$(if $(ZONE_ROOT_MAKEFILE),-f $(ZONE_ROOT_MAKEFILE) )-f $(call zone_quote,$(ZONE_MK_DIR)zone.mk) zone-test-one ZONE_TEST_ONE_NO_FANOUT=1 ZONE_TEST_EXIT_LINE=1
+ZONE_TEST_FANS_OUT = $(if $(strip $(ZONE_TEST_ONE_NO_FANOUT) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) $(PYTEST_ARGS)),,1)
+ZONE_TEST_SUBMIT = $(if $(ZONE_TEST_FILE_KIND),$(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+ZONE_TEST_SUBMIT_CAPTURED = out=$$( $(ZONE_TEST_SUBMIT) )
+ZONE_TEST_WAITING_TICKET = $$(printf '%s\n' "$$out" | sed -n '$$s/^WAITING: zone-tool job wait //p')
+ZONE_TEST_PRINT_OUT = { test -z "$$out" || printf '%s\n' "$$out"; }
+ZONE_TEST_ADD_ITEM = test $$rc -eq 0 || items="$$items $${ticket:-$$rc}"
+ZONE_TEST_TAKE_EXIT_LINE = settled=$$(printf '%s\n' "$$out" | sed -n '$$s/^zone-test-exit \([0-9][0-9]*\)$$/\1/p'); \
+	if test -n "$$settled"; then rc=$$settled; out=$$(printf '%s\n' "$$out" | sed '$$d'); fi
+ZONE_TEST_FANOUT = items=; ticket=; test $$rc -ne 4 || ticket=$(ZONE_TEST_WAITING_TICKET); \
+	if test -n "$$ticket"; then printf '%s\n' "$$out" | sed '/^WAITING: /d'; else $(ZONE_TEST_PRINT_OUT); fi; $(ZONE_TEST_ADD_ITEM); \
+	crates=$$($(ZONE_TOOL) kit-crates $(call zone_quote,$(ZONE_TEST_DIR_REL))); rc=$$?; ticket=; $(ZONE_TEST_ADD_ITEM); \
+	for crate in $$crates; do \
+		out=$$($(ZONE_TEST_CRATE_MAKE) ZONE_JOB_WAIT=1 DIR="$$crate"); rc=$$?; $(ZONE_TEST_TAKE_EXIT_LINE); \
+		ticket=; test $$rc -ne 4 || ticket=$(ZONE_TEST_WAITING_TICKET); \
+		test -n "$$ticket" || $(ZONE_TEST_PRINT_OUT); $(ZONE_TEST_ADD_ITEM); done; \
+	rc=0; test -z "$$items" || $(ZONE_TOOL) job wait-all --since $$start --max $(ZONE_JOB_WAIT) $$items || rc=$$?;
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
 	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin $(call zone_env_name,CODETEAM_TEST_GROUP)))),echo 'zone-test-one: a $(call zone_env_name,CODETEAM_TEST_GROUP) on the command line would override the file'\''s kind in the job; run $(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),$(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(zone_skip_no_exec) $(if $(ZONE_TEST_FANS_OUT),start=$$(date +%s); )cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_SUBMIT_CAPTURED),$(ZONE_TEST_SUBMIT)); rc=$$?; $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_FANOUT),$(if $(filter 1,$(ZONE_TEST_EXIT_LINE)),echo "zone-test-exit $$rc";)) exit $$rc
 
 zone-check:
 	@cd $(ZONE_ROOT) && ZONE_CHECK_TARGET='$(if $(filter command line,$(origin TARGET)),$(subst ','\'',$(TARGET)))' $(ZONE_TOOL) check $(if $(filter command line,$(origin GROUP) $(origin TARGET)),,--all-groups )$(DIR)
@@ -87,13 +106,23 @@ WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
+ZONE_CLEAN_NO_WAIT ?=
 zone-clean:
-	@$(ZONE_TOOL) clean "$(ZONE_ROOT)"
+	@$(ZONE_TOOL) clean $(if $(filter 1,$(ZONE_CLEAN_NO_WAIT)),--no-wait )"$(ZONE_ROOT)"
 zone_hash := \#
-ZONE_ROOT_CLEAN := $(if $(ZONE_ROOT_MAKEFILE),$(shell grep -Eqs '^(([^$(zone_hash):=[:space:]][^$(zone_hash):=]*)?[[:space:]])?clean([[:space:]][^$(zone_hash):=]*)?::?([^:=]|$$)' $(ZONE_ROOT_MAKEFILE) && echo 1))
-ifeq ($(ZONE_ROOT_CLEAN),)
+ZONE_ROOT_RULES := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^(clean|tingclean)::?([^=]|$$)/ && files && !skip {split($$0,rule,":");found[rule[1]]=1} {skip=0} END{if(!answered || !files)print "failed failed"; else print (("clean" in found)?"repo":"absent"), (("tingclean" in found)?"repo":"absent")}')
+ZONE_ROOT_CLEAN := $(word 1,$(ZONE_ROOT_RULES))
+ZONE_ROOT_TINGCLEAN := $(word 2,$(ZONE_ROOT_RULES))
+ifeq ($(ZONE_ROOT_CLEAN),absent)
 .PHONY: clean
 clean: zone-clean
+else ifneq ($(ZONE_ROOT_CLEAN),repo)
+$(warning warning: the clean query failed in $(ZONE_ROOT); zone-clean is not added to clean and tingclean is not added)
+endif
+ifeq ($(ZONE_ROOT_TINGCLEAN),absent)
+.PHONY: tingclean
+tingclean:
+	@$(ZONE_TOOL) tingclean "$(ZONE_ROOT)"
 endif
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done

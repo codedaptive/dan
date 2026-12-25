@@ -1,14 +1,38 @@
 """Shared zone checkouts, group inputs and fake dependencies."""
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from functools import partial
+from io import StringIO
 from pathlib import Path
+import os
+import subprocess
+import sys
 
 import pytest
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.run_here import fallback_child
 from dan.testing.zone import fake_ports, fake_tree, sample_checkout
+from .package_tree import package_tree  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _zone_child(ports, call):
+    child = replace(ports, env=dict(call.env))
+    out, err = StringIO(), StringIO()
+    if call.argv[1:2] == (ports.fallback,):
+        q, ticket = Path(call.argv[2]), call.argv[3]
+        with redirect_stdout(out), redirect_stderr(out):
+            rc = fallback_child(str(q), ticket, list(call.argv[4:]), ports=child)
+        ports.files.append(q / f"{ticket}.log", out.getvalue(), mode=0o600)
+        return 0, Result(rc)
+    if call.argv[1:3] != (str(ports.root / "bin/zone-tool"), "test"):
+        return 0, Result(2, stderr=f"python: no stand-in for {call.argv[1:]}\n".encode())
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = cmd_test(list(call.argv[3:]), ports=child)
+    return 0, Result(rc, out.getvalue().encode(), err.getvalue().encode())
 
 
 @pytest.fixture(scope="session")
@@ -58,7 +82,7 @@ def zone_ports(tmp_path):
     from dan.program.zone import LocalZone
     from dan.program.zone_rules import ZoneRules
     from dan.zone.ports import Ports
-    ports = fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports)
+    ports = fake_ports(tmp_path, {"HOME": str(tmp_path)}, ZoneRules, Ports, child=_zone_child)
     ports.request_changes = partial(LocalZone.request_changes, ports)
     ports.request_base = partial(LocalZone.request_base, ports)
     ports.job_pid_alive = partial(LocalZone.job_pid_alive, ports)
@@ -114,6 +138,26 @@ def patch_zt(monkeypatch):
 @pytest.fixture
 def checkout(zone_ports):
     return sample_checkout(zone_ports)
+
+
+@pytest.fixture
+def real_zone(tmp_path):
+    repo = tmp_path / "wo" / "sample"
+    repo.parent.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("CODETEAM_", "GIT_", "PYTEST_")) and k != "GROUP"}
+    env.update(HOME=str(tmp_path), ZONE_PYTHON=sys.executable)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", str(seed)], env=env, check=True)
+    subprocess.run(["git", "-C", str(seed), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-q", "--allow-empty", "-m", "initial"], env=env, check=True)
+    subprocess.run(["git", "-C", str(seed), "worktree", "add", "-q", "--detach", str(repo)], env=env, check=True)
+    tool = [sys.executable, str(ROOT / "bin" / "zone-tool")]
+
+    def run(*args):
+        return subprocess.run([*tool, *args], cwd=repo, env=env, text=True, capture_output=True)
+
+    return repo, env, run
 
 
 @pytest.fixture

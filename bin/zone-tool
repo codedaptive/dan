@@ -27,14 +27,18 @@ from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_job_wait import cmd_job_wait
+from dan.zone.cmd_job_wait_all import cmd_job_wait_all
+from dan.zone.cmd_kit_crates import cmd_kit_crates
 from dan.zone.cmd_ledger import cmd_ledger
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.cmd_test_status import cmd_test_status
+from dan.zone.cmd_tingclean import cmd_tingclean
 from dan.zone.cmd_warm import cmd_warm
 from dan.zone.cmd_warm_zone import cmd_warm_zone
 from dan.zone.usage_error import usage_error
-JOB_VERBS = {"submit": cmd_job_submit, "wait": cmd_job_wait, "status": cmd_job_status, "cancel": cmd_job_cancel}
+JOB_VERBS = {"submit": cmd_job_submit, "wait": cmd_job_wait, "wait-all": cmd_job_wait_all, "status": cmd_job_status,
+             "cancel": cmd_job_cancel}
 
 
 def cmd_job(args, *, ports):
@@ -48,10 +52,12 @@ COMMANDS = {
     "test-one": cmd_test_one,
     "jin-team": cmd_jin_team,
     "env-names": cmd_env_names,
+    "kit-crates": cmd_kit_crates,
     "job": cmd_job,
     "grant": cmd_grant,
     "check": cmd_check,
     "clean": cmd_clean,
+    "tingclean": cmd_tingclean,
     "test-status": cmd_test_status,
     "commit-record": cmd_commit_record,
     "covered": cmd_covered,

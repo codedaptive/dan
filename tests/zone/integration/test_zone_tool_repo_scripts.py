@@ -4,6 +4,9 @@ from dan.zone.plan import plan_tests
 """zone-tool test-one plans the scripts in tests/unit, tests/integration and tests/validation as the landing tool runs
 them (D378, D386), and those in a path's own tests/<kind> folders the same way (D501). Checked on plan_tree; nothing
 runs."""
+import json
+import sys
+
 import pytest
 
 TU, TI, TV = "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py"
@@ -21,7 +24,7 @@ BODIES = {
     (TI, False, "unit", [("script", TI)], []),
     (TI, True, "unit", [], [(TI, "integration")]),
     (TI, True, "integration", [("script", TI)], []),
-    ("tests/name_of.py", True, "unit", [], []),
+    ("tests/name_of.py", True, "unit", [], [("tests/name_of.py", "helper")]),
     ("tests/unit/test_b.py", True, "unit", [("py", "tests/unit/test_b.py")], []),
     ("tests/unit/conftest.py", True, "unit", [], []),
     ("tests/unit", False, "unit", [("py", "tests/unit"), ("script", TU), ("sh", "tests/unit/c.sh")], []),
@@ -54,3 +57,86 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     if rel in BODIES:
         zone_ports.files.write_atomic(plan_tree / rel, BODIES[rel])
     assert plan_tests(plan_tree / rel, rel, owned, group, ports=zone_ports) == (runs, skipped)
+
+
+@pytest.mark.parametrize("target,group,record_group,child_group,path_key", [
+    pytest.param("tests/integration/test_x.py", None, "integration", "integration", True, id="python-unset"),
+    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", True, id="python-nested-unset"),
+    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", False, id="python-integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", True, id="rust-target-unset"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", False, id="rust-file-integration"),
+    pytest.param("tests/unit", None, "unit", None, False, id="root-cargo-python-unit"),
+    pytest.param("tests/integration", None, "integration", "integration", True, id="python-folder-unset"),
+    pytest.param("tests/integration", "unit", "unit", None, False, id="python-folder-group-unit"),
+    pytest.param("tests/zone/integration", None, "integration", "integration", True, id="python-folder-nested-unset"),
+    pytest.param("pkg/tests/integration", None, "unit", None, False, id="python-folder-outside-tests"),
+    pytest.param("tests/integration/run.sh", None, "integration", "integration", True, id="shell-unset"),
+])
+def test_dir_group_record(real_zone, target, group, record_group, child_group, path_key):
+    repo, env, run = real_zone
+    if group:
+        env["GROUP"] = group
+    if target == "tests/unit":
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        for kind, name in (("integration", "x"), ("unit", "y")):
+            (repo / "tests" / kind).mkdir(parents=True)
+            (repo / "tests" / kind / f"test_{name}.py").write_text(f"def test_{name}(): pass\n")
+    elif target.startswith("crates/"):
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
+        (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / "crates/x/tests/stamp_tests/main.rs").write_text("fn main() {}\n")
+        (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+    elif not (repo / target).suffix:
+        (repo / target).mkdir(parents=True)
+        (repo / target / "test_x.py").write_text("def test_x(): pass\n")
+    else:
+        (repo / target).parent.mkdir(parents=True)
+        (repo / target).write_text("exit 0\n" if target.endswith(".sh") else "def test_x(): pass\n")
+    program = ("import json, os; from pathlib import Path; "
+               "Path('ran.json').write_text(json.dumps([os.getenv('CODETEAM_TEST_GROUP'), os.getenv('GROUP')])); "
+               "print('1 passed in 0.01s')")
+    result = run("test", "--scope", target, "--", sys.executable, "-c", program)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = json.loads(next(repo.glob(".test-record*.json")).read_text())
+    assert record["group"] == record_group
+    if path_key:
+        assert f"test-group={record_group}" in record["key"].split()
+    else:
+        assert not any(word.startswith("test-group=") for word in record["key"].split())
+    child_groups = json.loads((repo / "ran.json").read_text())
+    if child_group:
+        assert child_groups == [child_group, child_group]
+
+
+@pytest.mark.parametrize("target,group,code", [
+    pytest.param("tests/integration/test_x.py", None, 0, id="unset"),
+    pytest.param("tests/integration/test_x.py", "unit", 5, id="unit-refused"),
+    pytest.param("tests/integration/test_x.py", "integration", 0, id="integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, 5, id="rust-target-unset"),
+])
+def test_one_dir_group(real_zone, target, group, code):
+    repo, env, run = real_zone
+    if target.startswith("crates/"):
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / target).mkdir(parents=True)
+        (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / target / "main.rs").write_text("fn main() {}\n")
+    else:
+        (repo / target).parent.mkdir(parents=True)
+        (repo / target).write_text(
+            "import os\nfrom pathlib import Path\ndef test_x():\n"
+            "    Path('started').write_text('yes')\n"
+            "    assert os.environ['CODETEAM_TEST_GROUP'] == 'integration'\n"
+            "    assert os.environ['GROUP'] == 'integration'\n"
+        )
+    if group:
+        env["GROUP"] = group
+    result = run("test-one", target)
+    assert result.returncode == code, result.stdout + result.stderr
+    if code:
+        assert any(line.startswith("REFUSED:") for line in result.stderr.splitlines())
+        assert not (repo / "started").exists()
+    else:
+        assert (repo / "started").exists()

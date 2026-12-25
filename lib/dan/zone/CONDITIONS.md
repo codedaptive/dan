@@ -24,6 +24,8 @@
 - A detached fallback completes and writes its result — tests/program/test_child_entries.py::test_detached_zone_fallback
 - Recorded test output retains the result — tests/zone/integration/test_record_output.py::test_record_result
 - Durations are summed per file across test legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_file_seconds
+- Durations are summed per test node across phases and legs — tests/zone/unit/test_zone_tool_file_seconds.py::test_test_seconds
+- A non-Jin single-file test-one runs only the selected file — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs[single-file-non-jin]
 - A cached record must match the selected group — tests/zone/integration/test_zone_tool_kinds.py::test_record_hit_requires_matching_kind_in_both_branches
 - The innermost named group determines collection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
 - Explicit pytest paths respect group selection — tests/zone/integration/test_zone_tool_kind_legs.py::test_selected_legs
@@ -88,6 +90,7 @@
 - A waiting client can consume a cached answer — tests/zone/integration/test_queue_fallback.py::test_cached_wait
 - A killed fallback child leaves its signal on the completed ticket — tests/zone/integration/test_queue_fallback.py::test_fallback_child_killed_records_signal
 - Fallback runs keep the active environment and clear it when settled — tests/zone/integration/test_queue_fallback.py::test_fallback_ownership
+- Fallback runs set the build job limit the build queue gives the job, over the caller's — tests/zone/integration/test_zone_tool_slotted.py::test_fallback_slotted
 - Fallback settlement distinguishes fresh records from earlier results — tests/zone/integration/test_queue_fallback.py::test_fallback_previous_mtime
 - The runner retains ownership of jobs it claimed — tests/zone/integration/test_queue_fallback.py::test_only_runner_executes
 - Failed pytest checks run their failures first and repeat the whole check on recovery — tests/zone/unit/test_receipt_team.py::test_ccjin_team_failed_pytest_first
@@ -244,3 +247,6 @@
 - A nested submission skips the queue only in the marked worktree — tests/zone/unit/test_ccjin_nested.py::test_submit_bypasses_queue_only_in_parent_folder
 - An inner test runs the supplied command once and preserves its exit without entering Jin again — tests/zone/unit/test_ccjin_nested.py::test_nested_test_runs_command_once_without_reselecting_jin
 - A nested test-one keeps the parent marker through its direct test plan — tests/zone/unit/test_ccjin_nested.py::test_nested_test_one_keeps_marker_for_its_children
+- make zone-test-one on a folder other than the repository root also submits one job per tracked crate or package beneath it, each under its own key, and waits for the unfinished ones together under one deadline; settled output prints first and every WAITING line last, and the exit is the first settled non-zero, the folder's own job first and then each crate's, or a waiting 4 only when none settled non-zero — tests/zone/integration/test_zone_mk_kit_crates.py::test_zone_test_one_kit_crates
+- zone-tool kit-crates names no crate for the repository root or on a ccjin team, so make zone-test-one submits only the folder's own job there — tests/zone/integration/test_zone_mk_kit_crates.py::test_zone_test_one_kit_crates
+- Job wait-all takes tickets and known exits, waits for the tickets under one deadline, prints settled output before every WAITING line, and exits with the first settled non-zero in the order given, or a waiting 4 only when none settled non-zero — tests/zone/integration/test_zone_tool_wait_job.py::test_zone_tool_wait_all

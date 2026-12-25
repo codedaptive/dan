@@ -19,8 +19,10 @@ from dan.zone.print_done import print_done
 from dan.zone.read_job import read_job
 from dan.zone.record_running_pid import record_running_pid
 from dan.zone.run_slot_argv import run_slot_argv
-from dan.zone.run_slot_fault import run_slot_fault
+from dan.zone.run_not_started import run_not_started
+from dan.zone.run_slot_fault_line import run_slot_fault_line
 from dan.zone.run_slot_missing import RunSlotMissing
+from dan.zone.run_on_new_slot import run_on_new_slot
 from dan.zone.settle_ccjin import settle_ccjin
 from dan.zone.update_job import update_job
 
@@ -33,11 +35,11 @@ _NO_EXIT = "no exit code was collected"
 def run_here(q, ticket, why, test_args, *, ports):
     print(f"zone-tool: build queue unavailable ({why}); running the test here", file=sys.stderr, flush=True)
     if not ticket:
-        return _run_unqueued(test_args, ports=ports)
+        return run_on_new_slot(test_args, ports=ports)
     try:
         child = _spawn(q, ticket, test_args, ports=ports)
     except (RunSlotMissing, ProcessError) as e:
-        reason = _not_started(e)
+        reason = run_not_started(e)
         with contextlib.suppress(Exception):
             update_job(q, ticket, state="broken", reason=reason, finished=ports.clock.now(),
                        **exit_fields(2, _NO_EXIT), ports=ports)
@@ -47,25 +49,10 @@ def run_here(q, ticket, why, test_args, *, ports):
     with contextlib.suppress(Exception):
         job = read_job(q, ticket, ports=ports)
         if job is None or job["state"] == "running":
-            fault = _slot_fault_line(rc, _log_text(q / f"{ticket}.log", ports=ports))
+            fault = run_slot_fault_line(rc, _log_text(q / f"{ticket}.log", ports=ports))
             job = _settle_fault(q, ticket, rc, fault, ports=ports) if fault else _settle(q, ticket, rc, ports=ports)
     print_done(q, job or {"ticket": ticket, "record": None, **exit_fields(rc, _NO_EXIT)}, ports=ports)
     return COULD_NOT_RUN if fault else rc
-
-
-def _slot_fault_line(rc, text):
-    """zone-tool's line for a fallback run that got no build slot, or None when the run's exit is its own."""
-    if (line := run_slot_fault(rc, text)) is None:
-        return None
-    return f"zone-tool: the fallback run got no build slot (codeteam-slot exited {rc}): {line}; it did not run"
-
-
-def _not_started(error):
-    """Print and return the line for a fallback run that never started: codeteam-slot not found, or no child."""
-    line = (str(error) if isinstance(error, RunSlotMissing) else
-            f"zone-tool: the fallback run could not start ({error}); it did not run")
-    print(line, file=sys.stderr, flush=True)
-    return line
 
 
 def _log_text(path, *, ports):
@@ -81,35 +68,11 @@ def _settle_fault(q, ticket, rc, fault, *, ports):
                       **exit_fields(rc, _NO_EXIT), ports=ports)
 
 
-def _run_unqueued(test_args, *, ports):
-    """The test as `zone-tool test` in a slotted child, its output passed on as it comes: its exit, 7 when it got no
-    build slot, 2 when codeteam-slot is not found or the child cannot start."""
-    sys.stdout.flush()
-    sys.stderr.flush()
-    try:
-        child = ports.proc.start_job(
-            run_slot_argv([sys.executable, str(ports.root / "bin/zone-tool"), "test", *test_args], ports=ports),
-            cwd=str(ports.cwd), env=ports.env, watch=True)
-    except (RunSlotMissing, ProcessError) as e:
-        _not_started(e)
-        return 2
-    errors, more = b"", True
-    try:
-        while more:
-            more, chunks = ports.proc.pump(child, 0.5)
-            errors += b"".join(data for stream, data in chunks if stream == 2)
-    finally:
-        ports.proc.close_output(child)
-    rc = ports.proc.wait(child)
-    if fault := _slot_fault_line(rc, errors.decode("utf-8", "replace")):
-        print(fault, file=sys.stderr, flush=True)
-    return COULD_NOT_RUN if fault else rc
-
-
 def _spawn(q, ticket, test_args, *, ports):
     argv = run_slot_argv([sys.executable, ports.fallback, str(q), ticket, *test_args], ports=ports)
-    child = ports.proc.start_job(argv, env={k: v for k, v in ports.env.items() if k != TICKET}, new_session=True,
-                                 log=str(q / f"{ticket}.log"))
+    env = {k: v for k, v in ports.env.items() if k != TICKET}
+    env[env_name("CODETEAM_BUILD_JOBS")] = str(ports.build_jobs(read_job(q, ticket, ports=ports)))
+    child = ports.proc.start_job(argv, env=env, new_session=True, log=str(q / f"{ticket}.log"))
     record_running_pid(q, ticket, child, ports=ports)
     return child
 
