@@ -344,6 +344,7 @@ def tab_runtime():
     from functools import partial
     from dan.fakes.clock import FakeClock
     from dan.fakes.panes import FakePanes
+    from dan.manifest.seat_harness import seat_harness
     from dan.model.team import Session
     from dan.scheduler.runtime import Runtime
     from dan.team.team_session import session as team_session
@@ -364,6 +365,7 @@ def tab_runtime():
     )
     rt.team.session = partial(team_session, rt.team)
     rt.herdr = FakePanes(FakeClock())
+    rt.seat_harness = seat_harness
     return rt
 
 
