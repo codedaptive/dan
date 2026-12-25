@@ -1957,7 +1957,10 @@ tests pass -> push zone to GitHub and read back SHA -> immediately close and rem
 data. NEVER wait for broader integration or grouping." And through creator #7676: "each zone stands alone, including
 in monorepos. Merge to zone is the completed work. … No other zone, grouping, squash or integration wait." This
 section uses that exact sequence. It replaces the removal at join (§5 step 4) and every earlier rule that kept a
-folder, a copy or a record on disk for later. ADR 2040 records it.
+folder, a copy or a record on disk for later. Creator then gave the replay names, in #7989: "Use (b) preserve
+canonical history and already verified checkpoint. Future replays use fresh zone-replay/2.x/<zone>/<published-base-SHA>
+per publication with subsequent fast-forward updates. Read back exact tested SHA. No force or remote deletion. No live
+cutover." ADR 2040 records it.
 
 1. **The order.** Each request goes through these steps in this order, and nothing of it is removed before the last:
    1. Its unit tests pass (G1) and it joins its zone (§5). Landing it in its zone is then the priority, and the
@@ -1975,11 +1978,20 @@ folder, a copy or a record on disk for later. ADR 2040 records it.
    - **Names carry the version** (creator #7676). Dan 1.x and Dan 2.x push to one GitHub repository,
      `codedaptive/dan`, and Dan 2.x's zone refs are `zone/2.x/<zone>` there. A local origin does not count as the
      remote: a push to it lands nothing.
-   - **No push is ever forced.** A push moves a zone ref only forward. When the remote's ref is not an ancestor of
-     the commit, as after a publish moved the zone onto a new origin (§9 step 3), a fold or a replay, the commit is
-     pushed instead to a new ref, `checkpoint/2.x/<zone>/<UTC time as yyyymmddThhmmssZ>-<first 12 characters of its
-     SHA>`, which holds until the canonical naming decision. Nothing ever moves or deletes a checkpoint ref. That push, read back, is the landing, and the zone ref
-     stays where it was until the canonical naming decision says how it follows.
+   - **No push is ever forced, and no remote ref is deleted** (creator #7989). A push moves a ref only forward, and
+     the SHA read back must be the exact commit the zone's tests passed on. Which ref takes the push:
+     - **Between publications,** the zone's landings fast-forward `zone/2.x/<zone>`.
+     - **After a publication** moves the zone onto the new `develop-2.x` (§9 step 3), the zone's next tip no longer
+       descends from what the remote holds. `zone/2.x/<zone>` and every checkpoint already read back stay where they
+       are. The zone's first landing after that publication is pushed to a new ref,
+       `zone-replay/2.x/<zone>/<published base SHA>`, where the SHA is the full `develop-2.x` commit the zone was
+       moved onto, and each later landing until the next publication fast-forwards that same ref. Each publication
+       starts a fresh replay ref.
+     - **Any other non-fast-forward,** such as a fold or a replay within one publication, is pushed to a new ref,
+       `checkpoint/2.x/<zone>/<UTC time as yyyymmddThhmmssZ>-<first 12 characters of its SHA>`, which nothing ever
+       moves.
+
+     Whichever ref takes it, that push, read back equal, is the landing.
 3. **What is removed, and what is left.**
    - **Removed:** the request's folder and its `wo/<zone>/agent-*` copies, after `make clean` (§28 step 1); its build
      output, scratch, private caches and indexes, its folder's Ting overlay included; and its local request branch.
@@ -1996,14 +2008,15 @@ folder, a copy or a record on disk for later. ADR 2040 records it.
      later zone commit that holds their work passes and lands (step 1).
    - **The push or its read-back fails** (the network, authentication, a refusal other than a non-fast-forward, or a
      SHA that differs). Nothing is removed. The step reports git's line to the orchestrator, and to creator when the
-     cause is setup, and the zone's next pass pushes again. A non-fast-forward goes to a checkpoint ref (step 2).
+     cause is setup, and the zone's next pass pushes again. A non-fast-forward goes to the ref step 2 names for it.
    - **Unique work that never landed is kept on the remote.** A folder retired without landing (closed, withdrawn,
      or given up with `--drop`, §5 step 4) whose commits the remote does not hold has them pushed to a checkpoint ref
      and read back before the folder is removed. When the remote cannot be reached, the folder stays and is reported.
 6. **The proof.** One end-to-end test at the program, on a scratch repository with a scratch bare remote, shows:
    - nothing is removed before the read-back (the order of step 1);
    - a failed push leaves the folder, and a later push lands it;
-   - a non-fast-forward goes to a new checkpoint ref and moves no existing ref;
+   - after a publication, the landing goes to a fresh `zone-replay` ref and the next landing fast-forwards it; any
+     other non-fast-forward goes to a new checkpoint ref; no ref is forced, moved back or deleted;
    - after the landing, no residue of the request is left.
 
    The lane that owns the landing tool reports the test's owner and result, which the orchestrator sends on to creator

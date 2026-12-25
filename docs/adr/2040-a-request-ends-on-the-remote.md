@@ -46,3 +46,20 @@
 - **The Ting overlay goes with the folder,** removed by Dan's folder removal. No seat runs `ccting uninit` or `make
   tingclean` by hand, which creator #6581 still forbids.
 - **A joined folder counts as joined, not open,** so it never holds a zone's move after a publish.
+
+## Amendment 1 (2026-12-25): replay refs after a publication
+
+- **Who decided:** creator #7989, answering the canonical-branch question (#52398) with option (b): "preserve
+  canonical history and already verified checkpoint. Future replays use fresh zone-replay/2.x/<zone>/<published-base-SHA>
+  per publication with subsequent fast-forward updates. Read back exact tested SHA. No force or remote deletion. No
+  live cutover."
+- **What changed in the spec:** SPEC v5.5 §30 step 2. Between publications a zone's landings fast-forward
+  `zone/2.x/<zone>`. After a publication the canonical ref and the checkpoints already read back stay, and the
+  zone's landings go to `zone-replay/2.x/<zone>/<published base SHA>`, created by the first landing and fast-forwarded
+  by each later one until the next publication. Step 5 and the proof follow. No remote ref is deleted.
+- **Why:** a checkpoint ref per landing after every publication would leave one immovable ref per landing. One replay
+  ref per publication keeps each zone's history after a publication on one fast-forward line, and the published base
+  in its name says which publication it follows.
+- **Choices the designer made:** the SHA in the name is the full 40-character `develop-2.x` commit the zone was moved
+  onto. A non-fast-forward that is not a publication, such as a fold or a replay within one publication, still goes
+  to a new checkpoint ref, as does unique work of a retired folder.
