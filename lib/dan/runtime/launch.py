@@ -7,11 +7,14 @@ from dan.model.model_refused import ModelRefused
 
 from .resources import Resources
 from .team import Team
+from .trust import Trust
 
 
 class Launch(Resources):
     def cmd_launch(self, t: Team, args):
         team = self.load_team(t)
+        if not args.dry_run:
+            Trust.trust_director_homes(self, t)
         refused = []
         self.render_roles(t, team)
         sessions = self.load_json(t.sessions_file, {})

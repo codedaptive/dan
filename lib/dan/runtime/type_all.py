@@ -24,6 +24,7 @@ class _Seat:
     status: str
     read: Callable[[], str | None]
     send: Callable[[], object]
+    unread: str = "screen unreadable"
 
 
 class TypeAll(Resources):
@@ -65,39 +66,46 @@ class TypeAll(Resources):
 
     def _present(self, rt, t, state, command):
         """Yields a _Seat for each seat that is there: recorded ones through the terminals port, then those with no run
-        record through herdr, whose address is None."""
+        record through herdr, whose address is None. A seat whose lookup failed comes last, with no screen to read and
+        the error in unread."""
         record = self.seat_record(t)
-        live, herdr = team_seats(rt.terminals, record, t, state)
+        failed = []
+        live, herdr = team_seats(rt.terminals, record, t, state, failed)
         transport = TerminalsTransport(rt.terminals, record)
         for s, address, status, _turn in live:
-            yield _Seat(s, address, status, partial(self._read, rt, address),
+            yield _Seat(s, address, status, partial(self._read, rt.terminals.read, address),
                         partial(transport.deliver, s.agent, command))
-        if not herdr:
-            return
+        statuses = {}
         try:
-            statuses = {a.get("name"): a.get("agent_status", "unknown") for a in rt.herdr.agents()}
-        except HerdrError:
-            return
+            if herdr:
+                statuses = {a.get("name"): a.get("agent_status", "unknown") for a in rt.herdr.agents()}
+        except HerdrError as e:
+            failed += [(s, str(e)) for s in herdr]
         for s in herdr:
             if s.agent in statuses:
-                yield _Seat(s, None, statuses[s.agent], partial(rt.screen, s),
+                yield _Seat(s, None, statuses[s.agent], partial(self._read, rt.herdr.agent_screen, s.agent, lines=40),
                             partial(rt.herdr.agent_prompt, s.agent, command))
+        for s, error in failed:
+            yield _Seat(s, None, "unknown", lambda: None, lambda: None, f"lookup failed: {error}")
 
-    def _read(self, rt, address):
+    def _read(self, screen, *args, **kwargs):
+        """The text screen returns for the arguments, or None when it cannot be read; an empty screen is ""."""
         try:
-            return rt.terminals.read(address)
-        except (TerminalError, OSError):
+            return screen(*args, **kwargs)
+        except (HerdrError, TerminalError, OSError):
             return None
 
     def _attempt(self, rt, t, seat, rec, dry_run, idle_only):
+        name = f"{t.product}/{seat.session.display}"
         text = seat.read()
-        if text and self.screen.exit_dialog(text):
+        if text is None:
+            return "left", f"{name} ({seat.unread})"
+        if self.screen.exit_dialog(text):
             entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
             return "refused" if final else "left", entry
-        name = f"{t.product}/{seat.session.display}"
         ready = seat.status in AT_INPUT or (not idle_only and seat.status == "working" and rt.between_turns(
             seat.session.key, dict(rec), self.ports.clock.now()))
-        if not ready or (text and self._screen_holds(seat, text)):
+        if not ready or self._screen_holds(seat, text):
             return "left", f"{name} ({seat.status})"
         return self._type(rt, seat, rec, name, dry_run)
 
