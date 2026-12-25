@@ -66,6 +66,7 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
     tree = Path(rec["tree"])
     try:
         if not _present(ports, tree):
+            rec["closed"]["folder"] = "already removed"
             _forget_missing(ports, team, rec, tree)
             return None
         request_worktree(ports, team.repo, tree, rec["zone"], rec["workspace"])

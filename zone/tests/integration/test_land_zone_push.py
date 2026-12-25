@@ -186,7 +186,8 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
     if case not in ("local-only", "none"):
         assert _refs(c)["refs/heads/zone/1.x/app"] == tip
         assert record["closed"] == {"joined": tip, "zit": tip, "remote": "backup", "branch": "zone/1.x/app",
-                                    "pushed": tip, "read_back": tip}
+                                    "pushed": tip, "read_back": tip,
+                                    **({"folder": "already removed"} if case == "missing-contained" else {})}
         assert f"zone-push app: pushed {tip} to backup zone/1.x/app" in output
     else:
         assert not _refs(c) and not _faults(c)

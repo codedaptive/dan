@@ -19,6 +19,7 @@ def lone_case(tmp_path, monkeypatch):
     ports, team, git, repo, app, _, _, _ = make_held_set_case(
         tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin"
     )
+    team.m["heads_remote"] = "none"
     save_record(ports, team.dir / SETS_FILE, {})
     git(repo, "update-ref", "refs/heads/zone/app", git(app, "rev-parse", "HEAD"))
     tool = tmp_path / "external-bin"
