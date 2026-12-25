@@ -197,13 +197,29 @@ def test_fallback_slotted(runner, live_zone_pid, capsys, ticketed, mode, code, e
     p.proc.programs[slot] = slot_program
     p.proc.programs[sys.executable] = python
     p.proc.programs["probe"] = probe
+    forwarded, pending = [], []
+    if mode == "output":
+        original_pump = p.proc.pump
+
+        def pump(pid, timeout):
+            if not forwarded:
+                _, chunks = original_pump(pid, timeout)
+                pending.extend(chunks)
+            chunk = pending.pop(0)
+            forwarded.append(chunk)
+            return bool(pending), [chunk]
+
+        p.proc.pump = pump
     rc = run_here(q, ticket, "queue unavailable", ["--", "probe"], ports=p)
     captured = capsys.readouterr()
     output = captured.out + captured.err
     assert rc == expected
     if mode == "output":
-        assert any(stream == 1 and b"child stdout line\n" in chunk for stream, chunk in p.proc.forwarded)
-        assert any(stream == 2 and b"child stderr line\n" in chunk for stream, chunk in p.proc.forwarded)
+        assert len(forwarded) == 2
+        assert forwarded[0][0] == 1 and b"child stdout line\n" in forwarded[0][1]
+        assert forwarded[1][0] == 2 and b"child stderr line\n" in forwarded[1][1]
+        assert "child stdout line" not in output
+        assert "child stderr line" not in output
     if not ticket and mode == "fault":
         assert "zone-tool: the fallback run got no build slot (codeteam-slot exited 7): ccdan slot: no build slot; it did not run" in captured.err
     if ticket:
