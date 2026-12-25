@@ -87,7 +87,7 @@ def queue_class(queue, name):
 def render_session(team, key, name, role, status="working", since=NOW - 600, flags=None, held=0, agents=(),
                    **fields):
     """A session as collect and model give it. `fields` replace whole top-level keys."""
-    base = {"between_turns": False, "blocked": False, "blocked_for_s": None, "held": False, "typing": False,
+    base = {"between_turns": False, "blocked": False, "blocked_for_s": None, "held": False,
             "permission_prompt": False, "permission_prompt_for_s": None,
             "api_error": False, "waiting_on_finished_child": False}
     return {"team": team, "key": key, "name": name, "role": role, "agent": f"{team}-{key}",
@@ -99,7 +99,7 @@ def render_session(team, key, name, role, status="working", since=NOW - 600, fla
             "cost": {"session_usd": 3.2, "seat_today_usd": 10.1, "seat_today_partial": False},
             "mail": {"waiting": held, "held": held, "delivered_today": 4,
                      "oldest_waiting_s": 300 if held else None},
-            "draft_since": None, "prompt_first_seen": None, "prompt_since": None, "api_error": None, "idle_exit_in_s": None,
+            "prompt_first_seen": None, "prompt_since": None, "api_error": None, "idle_exit_in_s": None,
             "recent": {"tools": [{"name": "Bash", "summary": "pytest -q"}], "messages": []},
             "agents": list(agents), "flags": {**base, **(flags or {})}, **fields}
 
@@ -225,7 +225,7 @@ def find_box(texts, title):
 
 def render_snapshot():
     """Three teams. alpha is up: Orc-Alpha (orc) between turns; Coord-a (lane) blocked 3m with held mail, context
-    85% and two subagents; Coord-b (lane, Sonnet, max effort, cold cache) idle, typing, with an api error and an idle
+    85% and two subagents; Coord-b (lane, Sonnet, max effort, cold cache) idle, with an api error and an idle
     exit. beta is down with one session (Kong, guard) whose fields are unknown; its messages are None (a failed
     source). gamma is HALTED with no sessions and mail waiting. Two alerts."""
     alpha = {"name": "alpha", "manifest": "/m/alpha.toml", "home": "/t/alpha/team", "root": "/t/alpha",
@@ -245,13 +245,13 @@ def render_snapshot():
                                 context={"used_pct": 85.0, "window": 1000000, "compactions": 2,
                                          "compactions_partial": False}),
                  render_session("alpha", "b", "Coord-b", "lane", status="idle", since=NOW - 60,
-                                flags={"typing": True, "api_error": True},
+                                flags={"api_error": True},
                                 model="claude-sonnet-4-6", effort="max",
                                 cache={"warm": False, "expires_in_s": None, "hit_ratio": None},
                                 cost={"session_usd": 3.2, "seat_today_usd": 10.1, "seat_today_partial": True},
                                 context={"used_pct": 60.0, "window": 1000000, "compactions": 2,
                                          "compactions_partial": True},
-                                draft_since=NOW - 20, api_error="overloaded", idle_exit_in_s=18000,
+                                api_error="overloaded", idle_exit_in_s=18000,
                                 recent={"tools": [], "messages": []})]}
     beta = {"name": "beta", "manifest": "/m/beta.toml", "home": "/t/beta/team", "root": "/t/beta", "state": "down",
             "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": None,
@@ -294,12 +294,12 @@ def stress_session(n):
               "context": {"used_pct": 100.0, "window": 1000000, "compactions": 123, "compactions_partial": True}}
     if n == 1:
         flags = {"waiting_on_finished_child": True, "blocked": True, "blocked_for_s": DAY_S, "held": True,
-                 "permission_prompt": True, "permission_prompt_for_s": DAY_S, "typing": True, "api_error": True}
+                 "permission_prompt": True, "permission_prompt_for_s": DAY_S, "api_error": True}
         mail = {"waiting": 123, "held": 123, "delivered_today": 123, "oldest_waiting_s": DAY_S}
         tools = [{"name": f"Tool{i}", "summary": f"summary of the tool call number {i}"} for i in range(5)]
         msgs = [{"dir": "in" if i % 2 else "out", "ts": NOW - 60 * i, "peer": stress_name(2), "kind": "REQUEST",
                  "text": f"message number {i} of the detail"} for i in range(5)]
-        fields.update(status="blocked", role="designer", effort="xhigh", draft_since=NOW - 20,
+        fields.update(status="blocked", role="designer", effort="xhigh",
                       prompt_since=NOW - DAY_S, api_error="overloaded", idle_exit_in_s=DAY_S,
                       recent={"tools": tools, "messages": msgs})
     elif n == 2:
@@ -309,8 +309,7 @@ def stress_session(n):
         flags = {"held": True}
         mail = {"waiting": 123, "held": 123, "delivered_today": 123, "oldest_waiting_s": DAY_S}
     elif n == 4:
-        flags = {"typing": True}
-        fields["draft_since"] = NOW - 20
+        flags = {}
     elif n == 5:
         flags = {"api_error": True}
         fields.update(status="idle", api_error="overloaded")
@@ -329,7 +328,7 @@ def stress_session(n):
 
 def stress_snapshot():
     """The worst case the screen must survive: stress-team-name (up, loop 23h59m) with eight sessions, one per badge
-    (Lane01 has every flag, held mail, and 5 tools and 5 messages of detail), second-team-long (up) with 20 sessions
+    (Lane04 has none; Lane01 has every flag, held mail, and 5 tools and 5 messages of detail), second-team-long (up) with 20 sessions
     to scroll, two teams not up with 3-digit mail; a running job whose pid is gone,
     12 queued jobs at 2-digit positions with holds, waits of 123 at 23h59m; 123 alerts and 123 source errors."""
     messages = {"hourly": [i % 7 for i in range(24)], "last_hour": 123,

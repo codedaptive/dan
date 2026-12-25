@@ -136,7 +136,6 @@
             "session_usd": 1.25
           },
           "cwd": "<root>/team-tessa/workcrews/a/tessa-exchange-a",
-          "draft_since": null,
           "effort": null,
           "flags": {
             "api_error": false,
@@ -146,7 +145,6 @@
             "held": false,
             "permission_prompt": false,
             "permission_prompt_for_s": null,
-            "typing": false,
             "waiting_on_finished_child": false
           },
           "herdr": {
