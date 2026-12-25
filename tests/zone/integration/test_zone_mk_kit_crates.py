@@ -13,6 +13,10 @@ from dan.paths.env_name import env_name
 @pytest.mark.parametrize("nested, tracked, directory, scopes, mode, wait, wait_exit, tickets", [
     pytest.param(True, True, "KIT", ["KIT", "KIT/rust", "KIT/rust/schema-migrations"], "normal", "0", 0, [],
                  id="schema-migrations-tracked"),
+    pytest.param(True, True, "KIT", ["KIT", "KIT/rust", "KIT/rust/schema-migrations"], "child-dir", "0", 0, [],
+                 id="child-dir-default"),
+    pytest.param(True, True, "KIT", ["KIT", "KIT/rust", "KIT/rust/schema-migrations"], "child-dir-custom", "0", 0, [],
+                 id="child-dir-custom"),
     pytest.param(False, True, "KIT", ["KIT"], "normal", "0", 0, [], id="swift-only"),
     pytest.param(True, True, "KIT/rust/schema-migrations", ["KIT/rust/schema-migrations"], "normal", "0", 0, [],
                  id="schema-migrations-direct"),
@@ -115,6 +119,8 @@ fi
     directory = directory.format(repo=repo)
     scopes = [scope.format(repo=repo) for scope in scopes]
     env.update(ZONE_JOB_WAIT=wait, ZONE_TOOL=str(stub), MODE=mode, WAIT_EXIT=str(wait_exit), REAL_WAIT="0")
+    if mode == "child-dir-custom":
+        env["ZONE_TEST_ONE_CMD"] = "custom-runner --dir $(DIR) DIR=$(DIR)"
     if mode in ("parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail",
                 "child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
         queue = tmp_path / "queue"
@@ -145,6 +151,23 @@ fi
     keys = [job[job.index("--key") + 1] for job in submits]
     assert len(set(keys)) == len(scopes)
     assert all(key.startswith(f"one {scope}") for key, scope in zip(keys, scopes))
+    if mode in ("child-dir", "child-dir-custom"):
+        custom = {
+            "KIT": ["custom-runner", "--dir", "KIT", "DIR=KIT"],
+            "KIT/rust": ["custom-runner", "--dir", "KIT/rust", "DIR=KIT/rust"],
+            "KIT/rust/schema-migrations": ["custom-runner", "--dir", "KIT/rust/schema-migrations",
+                                           "DIR=KIT/rust/schema-migrations"],
+        }
+        for job, scope in zip(submits, scopes):
+            assert job[-3:-1] == ["sh", "-c"]
+            tokens = shlex.split(job[-1])
+            assert f"DIR={scope}" in tokens
+            if scope != "KIT":
+                assert "DIR=KIT" not in tokens
+            if mode == "child-dir-custom":
+                assert tokens == custom[scope]
+            else:
+                assert tokens[1:] == ["--no-print-directory", "test-one", f"DIR={scope}"]
     if mode == "jin":
         assert submits[0][-3:] == ["sh", "-c", f"{stub} test-one KIT"]
     if mode in ("waiting", "mixed", "answered", "parent-waiting", "parent-waiting-children-waiting",
