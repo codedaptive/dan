@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.runtime.director_line import director_line
 from dan.runtime.roles_landing import history_words, landing_note
 
 from .resources import Resources
@@ -39,6 +40,7 @@ class RoleValues(Resources):
     def common_values(self, t):
         owner = self.process_owner(t)
         question = f"{self.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}"
+        codeteam2 = self.TOOL_DIR / "v2" / "bin" / "codeteam2"
         return {
             "product": t.product,
             "title": t.title,
@@ -80,8 +82,12 @@ class RoleValues(Resources):
             "sleep_cmd": t.cmd("sleep"),
             "watch": t.cmd("watch"),
             "cmd_await": t.cmd("await"),
-            "link_say": f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {t.manifest}",
-            "handoff": f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} handoff {t.manifest}",
+            "link_say": f"{codeteam2} say {t.manifest}",
+            "handoff": f"{codeteam2} handoff {t.manifest}",
+            "director": director_line(t),
+            "decide_cmd": f"{codeteam2} decide {t.manifest}",
+            "decisions_cmd": f"{codeteam2} decisions {t.manifest}",
+            "milestone_cmd": f"{codeteam2} milestone-status {t.manifest}",
             "spec_authors": ", ".join(t.spec_authors()),
             "designer": (t.designers() or [t.orc_name()])[0],
             "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
@@ -115,15 +121,11 @@ class RoleValues(Resources):
             "landing_note": landing_note(t),
             "dev_target": t.base if self.lab_lands(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
-            # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
-            # (process_owner). Other teams send every process request to creator, by a say line on the owner's general
-            # channel. The owner's own roles get PROCESS_RULE_CODETEAM. With no owner found: PROCESS_RULE_NO_OWNER, with
-            # no say line.
             "harness_rule": (
                 self.PROCESS_RULE_CODETEAM
                 if owner is t
                 else self.PROCESS_RULE.format(
-                    orc=t.orc_name(), say=f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {owner.manifest} general"
+                    orc=t.orc_name(), say=f"{codeteam2} say {owner.manifest} general"
                 )
                 if owner
                 else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
@@ -134,8 +136,6 @@ class RoleValues(Resources):
                 if t.backup
                 else "This team keeps its branches local."
             ),
-            # zone-v55's G1-G3 text for a team that does not run ccjin; render_roles overrides every key but `ccjin` per lane
-            # with ccjin_values on a ccjin team. Constants, so a render from these values alone needs no manifest.
             "ccjin": self.CCJIN,
             "ccjin_tests": "",
             "g1_tests": (
