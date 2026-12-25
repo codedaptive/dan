@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from dan.model.errors import JjError
+from dan.model.errors import JjError, WujiRecordFault
 from dan.paths.wuji import GIT
 from dan.team.constants import CT_HOME
 from dan.testing.wujiflow import observed_lock
@@ -210,6 +210,9 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
                                           "needed_paths": ["tools/AGENTS.md"]}, id="recorded-cone"),
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
                  ("Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"), {}, id="missing-record"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], WujiRecordFault, "{not json", id="corrupt-json"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], WujiRecordFault,
+                 {"work_order_paths": "Cargo.lock", "needed_paths": []}, id="corrupt-paths-type"),
 ])
 def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added, record):
     manifest = tmp_path / "team.toml"
@@ -222,7 +225,8 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
         wire.files.write_text(tmp_path / ".git", "gitdir: git-dir\n")
         wire.files.write_text(tmp_path / "Cargo.lock", "lock\n")
         if record:
-            wire.files.write_text(tmp_path / "git-dir/wuji-folder.json", json.dumps(record))
+            wire.files.write_text(tmp_path / "git-dir/wuji-folder.json",
+                                  record if isinstance(record, str) else json.dumps(record))
     events = []
 
     def run(argv, **kw):
@@ -233,6 +237,14 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
             json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
+    if added is WujiRecordFault:
+        with pytest.raises(WujiRecordFault) as caught:
+            wire(run).widen_folder(tmp_path, paths)
+        assert isinstance(caught.value, JjError)
+        assert Path(caught.value.path) == tmp_path / "git-dir/wuji-folder.json"
+        assert isinstance(caught.value.reason, str)
+        assert all(argv[0] != CCWUJI for argv, _ in events)
+        return
     assert wire(run).widen_folder(tmp_path, paths) == added
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
                       ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
