@@ -111,7 +111,11 @@ def _access_setup(config, repo):
                  id="none-self"),
     pytest.param("sample", "design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "seat",
                  id="none-other"),
-    pytest.param("sample", "team", "repo", "handoff", "read", "read-write", "valid", ("ghost", "/scratch/team.toml"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "ghost",
+                 id="own-unknown-target-grant-refusal"),
+    pytest.param("sample", "design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "ghost",
+                 id="none-unknown-target-grant-refusal"),
+    pytest.param("sample", "team", "repo", "handoff", "read", "read-write", "valid", ("ghost", "is not a seat", "/scratch/team.toml"),
                  False, "ghost", id="unknown-target"),
 ])
 def test_verb_access(caller, seat, scope, kind, action, repo, config, tokens, bound, target):
@@ -137,6 +141,8 @@ def test_verb_access(caller, seat, scope, kind, action, repo, config, tokens, bo
         assert isinstance(result, str) and result
         for token in tokens:
             assert token in result
+        if "grants none" in tokens:
+            assert "is not a seat" not in result
 
 
 @pytest.mark.parametrize("seats", [

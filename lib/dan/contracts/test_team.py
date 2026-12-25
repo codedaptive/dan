@@ -82,6 +82,18 @@ def test_launch_order(sessions, tmp_path, key, agent, model, effort):
         assert len(tail) == 2
 
 
+@pytest.mark.parametrize("product,expected", [
+    pytest.param("fixture", "fixture", id="product"),
+    pytest.param(None, "team", id="manifest-stem"),
+])
+def test_launch_config_team_export(sessions, product, expected):
+    ports, _, _ = sessions(product=product)
+    seats = ports.seats
+    target = seats.launch_target(seats.team_json(), "orc")
+    rows = seats.launch_config("orc", target).exports
+    assert [v for k, v in rows if k == "CODETEAM_TEAM"] == [expected]
+
+
 def test_landing_off_and_live_lanes(sessions, tmp_path):
     ports, _, _ = sessions(enabled=False)
     seats = ports.seats
