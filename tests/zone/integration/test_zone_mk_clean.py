@@ -6,24 +6,32 @@ import pytest
 from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("makefiles, goal, repo_name, repo_clean", [
-    pytest.param({}, "clean", "repo", False, id="no-makefile"),
+@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query", [
+    pytest.param({}, "clean", "repo", "", (), False, id="no-makefile"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", True, id="repo-clean"),
+                 "clean", "repo", "repo-clean", (), False, id="repo-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", False, id="repo-without-clean"),
+                 "clean", "repo", "", (), False, id="repo-without-clean"),
     pytest.param({"Makefile": "distclean clean: \n\t@echo repo-clean\n"},
-                 "clean", "repo", True, id="repo-multi-target"),
+                 "clean", "repo", "repo-clean", (), False, id="repo-multi-target"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", True, id="included-clean"),
+                 "clean", "repo", "repo-clean", (), False, id="included-clean"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\ndistclean: clean\n\t@echo distclean\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "distclean", "repo", True, id="included-clean-prerequisite"),
+                 "distclean", "repo", "repo-clean", (), False, id="included-clean-prerequisite"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "my repo", True, id="repo-root-with-space"),
+                 "clean", "my repo", "repo-clean", (), False, id="repo-root-with-space"),
+    pytest.param({"Makefile": "all:\n\t@echo all\nifeq ($(MAKECMDGOALS),clean)\n"
+                  "clean:\n\t@echo repo-clean\nendif\n"},
+                 "clean", "repo", "repo-clean", (), False, id="goal-dependent-clean"),
+    pytest.param({"Makefile": "all:\n\t@echo all\n"},
+                 "clean", "repo", "", (), True, id="failed-inner-query"),
+    pytest.param({"Makefile": "test-one:\n\t@echo repo-test-one\n"},
+                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False,
+                 id="test-one-root-with-space"),
 ])
-def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_clean):
+def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query):
     repo = tmp_path / repo_name
     repo.mkdir()
     for name, content in makefiles.items():
@@ -49,14 +57,24 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_clean):
     env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_ENV_TOOL=str(env_tool),
                PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
                TEST_ZONE_LOG=str(zone_log), TEST_CCTING_LOG=str(ccting_log))
-    result = subprocess.run(["/usr/bin/make", goal, f"ZONE_ROOT={repo}", f"ZONE_TOOL={zone_tool}"],
-                            cwd=repo, env=env, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    if failed_query:
+        inner_make = tmp_path / "failing-make"
+        inner_make.write_text("#!/bin/sh\nexit 2\n")
+        inner_make.chmod(0o755)
+        make_args = (*make_args, f"MAKE={inner_make}")
+    result = subprocess.run(["/usr/bin/make", goal, f"ZONE_ROOT={repo}", f"ZONE_TOOL={zone_tool}",
+                             *make_args], cwd=repo, env=env, capture_output=True, text=True)
+    assert (result.returncode != 0) == failed_query, result.stderr
     assert "overriding recipe" not in result.stderr
     assert "ignoring old recipe" not in result.stderr
+    assert "overriding commands" not in result.stderr
+    assert "ignoring old commands" not in result.stderr
     assert not ccting_log.exists()
-    if repo_clean:
-        assert "repo-clean" in result.stdout
+    if failed_query:
+        assert any("warning" in line.lower() for line in result.stderr.splitlines())
+        assert not zone_log.exists()
+    elif repo_output:
+        assert repo_output in result.stdout
         assert not zone_log.exists()
     else:
         assert zone_log.exists()
