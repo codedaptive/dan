@@ -630,6 +630,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     cannot be read or parsed, the guard fails closed: a write in that folder is refused with one line naming the file
     and saying the folder needs cutting again. The end-of-turn snapshot reports that fault instead of skipping
     quietly. A read never turns snapshots, shell-write records or docs protection off without saying so.
+    - **Every reader, not only the guard** (Coord-shared #9475, Kong). Dan's own reads of the record follow the same
+      rule, shared's `wujiflow` coverage read (the folder's paths, for widening) included. A record that is there but
+      is not valid JSON, has an unknown kind, a zone that is not a string, or a path list that is not a list of strings
+      raises a fault naming the file. It is never read as no record, which would treat a Wuji folder as a plain one.
   - **Only the integrator lands and publishes** (Bob, 2026-12-10, via creator #30157, decision 2 of the Dan gap list;
     the charter's always-true 4; Orc-Codeteam-jj #30207). `ccwuji land`, `ccwuji publish` and `ccwuji publish-hotfix`
     are refused to every session but the integrator's: the manifest assistant whose agent is `integration-builder`.
