@@ -42,7 +42,7 @@ def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
 
     sweep_idle_folders(team, ports=ports)
 
-    removed = scenario in ("idle", "configured", "joined")
+    removed = scenario in ("idle", "configured")
     assert request.exists() is not removed
     report = json.loads(report_path.read_text())
     assert report == {"time": ports.clock.now(), "removed": [{"folder": str(request), "bytes": 57}] if removed else [],
@@ -54,5 +54,5 @@ def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
     if scenario == "open":
         assert team.wo("R") == record
     if scenario == "joined":
-        assert not team.wo_file("R").exists()
-        assert json.loads(team.wo_file("R").with_suffix(".retired.json").read_text())["removed_by"] == "join"
+        assert team.wo("R") == record
+        assert not team.wo_file("R").with_suffix(".retired.json").exists()
