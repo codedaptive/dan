@@ -13,12 +13,12 @@ from dan.buildq.slot.heartbeat_age import heartbeat_age
 from dan.buildq.slot.job_origin import job_origin
 from dan.buildq.slot.lock_take_time import lock_take_time
 from dan.buildq.slot.no_fallback_refusal import no_fallback_refusal
-from dan.buildq.slot.own_job import own_job
 from dan.buildq.slot.queued_twin import queued_twin
 from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.join_running_twin import join_running_twin
 from dan.buildq.slot.served import Served
 from dan.buildq.slot.slot_name import SLOT
+from dan.buildq.slot.start_wait_seconds import start_wait_seconds
 from dan.buildq.slot.stamp_fingerprint import stamp_fingerprint
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
 from dan.buildq.slot.worktree import build_worktree
@@ -59,7 +59,7 @@ def slot_class(ports):
 
 
 def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=stamp, front=False,
-              estimate: float | None = None, always=False) -> Path:
+              estimate: float | None = None, always=False) -> tuple[Path, bool]:
     worktree = build_worktree(ports)
     ticket = format_stamp(ports.clock.now(), Stamp.TICKET) + "-" + ports.ticket_suffix()
     job = {"ticket": ticket, "kind": "slot", "class": slot_class(ports), "key": f"slot {name}", "command": [name, *args],
@@ -77,9 +77,9 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
     with queue_lock(ports, q):
         if twin := queued_twin(ports, q, job):
-            return twin
+            return twin, False
         store_job(ports, q, ticket, job)
-    return q / f"{ticket}.json"
+    return q / f"{ticket}.json", True
 
 
 def ensure_runner(ports, q) -> float:
@@ -87,7 +87,7 @@ def ensure_runner(ports, q) -> float:
     if not runner_alive(ports, q):
         if (why := start_runner(ports, q)):
             raise QueueUnavailable(why)
-        wait = env_seconds(env_name("CODETEAM_BUILDQ_START_WAIT"), 10, env=ports.env)
+        wait = start_wait_seconds(ports.env)
         deadline = ports.clock.now() + wait
         while ports.clock.now() < deadline:
             if runner_alive(ports, q):
@@ -190,10 +190,11 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
                   estimate: float | None = None) -> Path | None:
     q = queue_path(ports.env, ports.expand, lambda: ports.root)
     path = jf = None
+    own = False
     try:
         while True:
             wait_for_same_build(ports, q, name, args)
-            path = write_job(ports, q, name, args, binary=binary, front=front, estimate=estimate)
+            path, own = write_job(ports, q, name, args, binary=binary, front=front, estimate=estimate)
             if not Served.wait_if_joined(ports, path, name, args):
                 jf = path
                 break
@@ -202,7 +203,7 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
         raise
     except Exception as e:
         why = fault_reason(e)
-        jf = jf or own_job(ports, path)
+        jf = jf or (path if own else None)
         if ports.env.get(env_name("CODETEAM_SLOT_NO_FALLBACK")) == "1":
             raise no_fallback_refusal(ports, jf, why) from e
         if jf:

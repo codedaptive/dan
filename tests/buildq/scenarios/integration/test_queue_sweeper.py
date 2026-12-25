@@ -95,7 +95,7 @@ def test_minimal_always_job(ports, tmp_path, always, marked):
     files.ensure_folder(queued)
     queued_job = queued / "old.json"
     files.write_atomic(queued_job, json.dumps(row))
-    returned = write_job(ports, queued, "cargo", ["build"])
+    returned, own = write_job(ports, queued, "cargo", ["build"])
     unchanged = json.loads(files.read_text(queued_job))
 
     running = tmp_path / "running"
@@ -115,6 +115,7 @@ def test_minimal_always_job(ports, tmp_path, always, marked):
 
     assert unchanged == {**row, "state": "queued"}
     assert files.exists(returned)
+    assert own is marked
     assert ((returned != queued_job), found, proc.pid_alive(old),
             json.loads(files.read_text(older_job))["state"]) == (
                 marked, None if marked else row, marked, "running")

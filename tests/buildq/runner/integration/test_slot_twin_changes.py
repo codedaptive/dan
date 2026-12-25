@@ -32,7 +32,7 @@ def test_command_running_twin(ports, world, name, args, joined, change):
     old.ticket_suffix = lambda: "old"
     ports.pid = child(ports.proc, 0, 60)
     ports.ticket_suffix = lambda: "new"
-    path = write_job(old, world.q, name, args, binary=str(tool))
+    path, _ = write_job(old, world.q, name, args, binary=str(tool))
     world.write(path, world.read(path.stem) | {"state": "running", "started": ports.clock.now(), "stamped": True})
     if change == "tree":
         ports.git.working(str(ports.cwd)).files["new.txt"] = b"changed"
@@ -156,7 +156,7 @@ def test_command_does_not_join_changed_queued_job(ports, world, name, args, chan
     old.ticket_suffix = lambda: "old"
     ports.pid = child(ports.proc, 0, 60)
     ports.ticket_suffix = lambda: "new"
-    path = write_job(old, world.q, name, args, binary=str(tool))
+    path, _ = write_job(old, world.q, name, args, binary=str(tool))
     if change == "tree":
         ports.git.working(str(ports.cwd)).files["new.txt"] = b"changed"
     else:

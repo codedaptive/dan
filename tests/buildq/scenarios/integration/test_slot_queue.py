@@ -171,13 +171,12 @@ def fail_job_reads(ports, monkeypatch):
     return install
 
 
-@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error", "joined-read-error-twice"])
+@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error"])
 @pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
 def test_fallback(ports, cargo, case, code, capsys, fail_job_reads):
     q = ports.root / "run/queue"
-    if case in ("joined-read-error", "joined-read-error-twice"):
-        count = 2 if case == "joined-read-error-twice" else 1
-        failed_reads = fail_job_reads(count, q)
+    if case == "joined-read-error":
+        failed_reads = fail_job_reads(1, q)
     if case == "stale":
         ports.files.ensure_folder(q, private=True)
         ports.files.lock(q / ".runner.lock")
@@ -190,8 +189,8 @@ def test_fallback(ports, cargo, case, code, capsys, fail_job_reads):
     assert argv[3:] == [cargo, *args] and ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     assert "ccdan slot: build queue unavailable" in capsys.readouterr().err
     path = Path(argv[2])
-    if case in ("joined-read-error", "joined-read-error-twice"):
-        assert failed_reads == [path] * count
+    if case == "joined-read-error":
+        assert failed_reads == [path]
     row = json.loads(ports.files.read_text(path))
     assert row["fallback"] and row["env"] == {} and row["state"] == "running"
     record_exit(ports, path, execute(ports, cargo, args, code))
@@ -236,7 +235,9 @@ def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, fail_job_reads):
             assert failed_reads == [path] * count
             assert refused.value.job_file == path
         row = json.loads(ports.files.read_text(path))
-        assert row["state"] == "broken" and not row.get("fallback")
+        withdrawn = case != "joined-read-error-twice"
+        assert row["state"] == ("broken" if withdrawn else "queued") and not row.get("fallback")
+        assert message.endswith(f"job {path.stem} could not be withdrawn and is left for the runner to settle") != withdrawn
 
 
 @pytest.mark.parametrize("no_fallback", [False, True], ids=["fallback", "no-fallback"])
@@ -261,7 +262,7 @@ def test_joined_twin_read_error_preserves_job(ports, world, cargo, fail_job_read
 
 
 def test_grant_wins_stale_heartbeat_race(ports, world, cargo):
-    path = write_job(ports, world.q, "cargo", ["build"])
+    path, _ = write_job(ports, world.q, "cargo", ["build"])
     world.write(path, world.read(path.stem) | {"state": "running"})
     before = world.files.read_bytes(path)
     assert claim_fallback(ports, world.q, path, "stale") == "running"
