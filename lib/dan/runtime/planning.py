@@ -79,7 +79,11 @@ class Planning(Resources):
             return 2
         plan = self._plan(tree)
         if plan is not None:
-            deleted = deleted_in_paths(self._git, tree, record["base"], changed, record.get("cut_paths"))
+            cut = record.get("cut_paths")
+            if "cut_paths" in record and cut is None:
+                land = self.ports.land_module()
+                cut = land.Team(t.manifest, create=False).zones.get(record["zone"], [])
+            deleted = deleted_in_paths(self._git, tree, record["base"], changed, cut)
             if deleted is None:
                 return 2
             plan.update(deleted)
