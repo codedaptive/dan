@@ -162,8 +162,25 @@ def test_decide_store_for_selects_moot():
      [(ACTIVE, 0), (OK, 61), (NEW, 0), (OK, 0)], True,
      [SEARCH, FILE, SEARCH, RETIRE], 10),
     (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
-     [(ACTIVE, 0), (OK, 61), (ACTIVE, 0)], MootFailure("file: timed out", kind="timeout", caller="file"),
-     [SEARCH, FILE, SEARCH], 10),
+     [(ACTIVE, 0), (OK, 61), (ACTIVE, 0), (OK, 61), (ACTIVE, 0)],
+     MootFailure("file: timed out (timeout); retried: file: timed out", kind="timeout", caller="file"),
+     [SEARCH, FILE, SEARCH, FILE, SEARCH], 10),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (OK, 61), (ACTIVE, 0), (FILED, 0), (NEW, 0), (OK, 0)], True,
+     [SEARCH, FILE, SEARCH, FILE, SEARCH, RETIRE], 10),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (OK, 61), (ACTIVE, 61)],
+     MootFailure("file: timed out (timeout); the outcome is unknown: read-back: timed out",
+                 kind="timeout", caller="read-back"), [SEARCH, FILE, SEARCH], 10),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (OK, 61), (timeline("incomplete"), 0)],
+     MootFailure("file: timed out (timeout); the outcome is unknown: read-back: incomplete; facts were not read in full",
+                 kind="error", caller="read-back"), [SEARCH, FILE, SEARCH], 10),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(ACTIVE, 0), (b'{"result":{"isError":true,"content":[{"text":"fact store is read-only"}]}}', 0), (ACTIVE, 0)],
+     MootFailure("file: fact store is read-only", kind="error", caller="file"), [SEARCH, FILE, SEARCH], 10),
+    (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
+     [(OK, 0)], MootFailure("search: no facts in reply", kind="missing-data"), [SEARCH], 10),
     (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
      [(ACTIVE, 0), (FILED, 0), (OK, 61)], MootFailure("read-back: timed out", kind="timeout", caller="read-back"),
      [SEARCH, FILE, SEARCH], 10),
@@ -201,7 +218,8 @@ def test_decide_store_for_selects_moot():
     (DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"),
      [(BOTH, 0), (OK, 0)], True, [SEARCH, RETIRE], 10),
 ], ids=["retires-older", "new-subject", "milestone", "failure", "full-page", "slow-calls",
-        "slow-filing-landed", "filing-fails-keeps-old", "readback-timeout", "readback-missing",
+        "slow-filing-landed", "filing-fails-keeps-old", "file-timeout-retry-files", "file-timeout-readback-timeout",
+        "file-timeout-readback-incomplete", "file-error-no-retry", "search-no-facts", "readback-timeout", "readback-missing",
         "deadline-measured", "deadline-floor", "search-timeout", "search-refused", "search-missing-data",
         "readback-http", "retire-readback-fault", "milestone-keeps-decision", "decision-keeps-others", "rerun-identical"])
 def test_moot_file(entry, response, expected, calls, deadline, moot_script):
@@ -234,31 +252,36 @@ def test_moot_file(entry, response, expected, calls, deadline, moot_script):
         assert json.loads(body)["params"] == {"name": call[0], "arguments": call[1]}
 
 
-@pytest.mark.parametrize("readback, index", [("retired", 0), ("still-active", 1), ("incomplete", 2), ("absent", 3)],
-                         ids=["retired", "still-active", "incomplete", "absent"])
+@pytest.mark.parametrize("readback, index, retry", [
+    ("retired", 0, None), ("still-active", 1, "success"), ("still-active", 1, "failure"),
+    ("incomplete", 2, None), ("absent", 3, None),
+], ids=["retired", "still-active-retry-success", "still-active-retry-failure", "incomplete", "absent"])
 @pytest.mark.parametrize("kind, answer, texts", [
     ("error", b'{"result":{"isError":true,"content":[{"text":"The target fact is not available to this caller"}]}}', (
         "retire: The target fact is not available to this caller (error)",
         "retire: The target fact is not available to this caller (error); fact 1 is still active",
         "retire: The target fact is not available to this caller (error); the outcome is unknown: read-back: incomplete; fact 1 is withdrawn",
-        "retire: The target fact is not available to this caller (error); the outcome is unknown: read-back: fact 1 not found")),
+        "retire: The target fact is not available to this caller (error); the outcome is unknown: read-back: fact 1 not found",
+        "retire: The target fact is not available to this caller (error); fact 1 is still active; retried: retire: The target fact is not available to this caller (error); fact 1 is still active")),
     ("timeout", NetworkError("<urlopen error timed out>", timeout=True), (
         "retire: <urlopen error timed out> (timeout)",
         "retire: <urlopen error timed out> (timeout); the outcome is unknown and fact 1 is still active",
         "retire: <urlopen error timed out> (timeout); the outcome is unknown: read-back: incomplete; fact 1 is withdrawn",
-        "retire: <urlopen error timed out> (timeout); the outcome is unknown: read-back: fact 1 not found")),
+        "retire: <urlopen error timed out> (timeout); the outcome is unknown: read-back: fact 1 not found",
+        "retire: <urlopen error timed out> (timeout); the outcome is unknown and fact 1 is still active; retried: retire: <urlopen error timed out> (timeout); the outcome is unknown and fact 1 is still active")),
     ("missing-data", b'{"result":{}}', (
         "retire: no structuredContent (missing-data)",
         "retire: no structuredContent (missing-data); fact 1 is still active",
         "retire: no structuredContent (missing-data); the outcome is unknown: read-back: incomplete; fact 1 is withdrawn",
-        "retire: no structuredContent (missing-data); the outcome is unknown: read-back: fact 1 not found")),
+        "retire: no structuredContent (missing-data); the outcome is unknown: read-back: fact 1 not found",
+        "retire: no structuredContent (missing-data); fact 1 is still active; retried: retire: no structuredContent (missing-data); fact 1 is still active")),
     ("denied", NetworkError("HTTP Error 403", status=403), (
         "retire: HTTP Error 403 (denied)",
         "retire: HTTP Error 403 (denied); fact 1 is still active",
         "retire: HTTP Error 403 (denied); the outcome is unknown: read-back: incomplete; fact 1 is withdrawn",
         "retire: HTTP Error 403 (denied); the outcome is unknown: read-back: fact 1 not found")),
 ], ids=["error", "timeout", "missing-data", "denied"])
-def test_moot_file_retire_readback(kind, answer, texts, readback, index, moot_script):
+def test_moot_file_retire_readback(kind, answer, texts, readback, index, retry, moot_script):
     old = {"fact_id": "1", "state": "active", "subject": "lanes", "predicate": "decided", "object": "old",
            "event_time": "2026-12-17T00:00:00Z"}
     new = {"fact_id": "2", "state": "active", "subject": "lanes", "predicate": "decided", "object": "cut",
@@ -269,7 +292,18 @@ def test_moot_file_retire_readback(kind, answer, texts, readback, index, moot_sc
         "incomplete": timeline("incomplete", {**old, "state": "withdrawn"}),
         "absent": timeline("complete", new),
     }
-    net, call = moot_script([(BOTH, 0), (answer, 0), (replies[readback], 0)])
+    answers = [(BOTH, 0), (answer, 0), (replies[readback], 0)]
+    expected_calls = [SEARCH, RETIRE, ("moot_fact_timeline", {"subject": "lanes", "predicate": "decided"})]
+    expected_callers = ["search", "retire", "read-back"]
+    if retry and kind != "denied":
+        answers.append((OK if retry == "success" else answer, 0))
+        expected_calls.append(RETIRE)
+        expected_callers.append("retire")
+        if retry == "failure":
+            answers.append((replies[readback], 0))
+            expected_calls.append(("moot_fact_timeline", {"subject": "lanes", "predicate": "decided"}))
+            expected_callers.append("read-back")
+    net, call = moot_script(answers)
     callers = []
     def recording_call(net, tool, arguments, *, timeout, caller=None):
         callers.append(caller)
@@ -277,13 +311,15 @@ def test_moot_file_retire_readback(kind, answer, texts, readback, index, moot_sc
 
     result = MootDecideStore(net, "codeteam-jj", recording_call, net.clock).file(
         DecideEntry("2026-12-17", "decided", "codeteam-jj", "lanes", "cut"))
-    assert callers == ["search", "retire", "read-back"]
+    if retry == "success" and kind != "denied":
+        assert result is True
+    else:
+        assert (getattr(result, "text", None), getattr(result, "filed", False), getattr(result, "settled", False)) == (
+            texts[4 if retry == "failure" and kind != "denied" else index], True, readback == "retired")
+    assert callers == expected_callers
     assert [json.loads(request[2])["params"] for request in net.requests] == [
-        {"name": name, "arguments": args} for name, args in [
-            SEARCH, RETIRE, ("moot_fact_timeline", {"subject": "lanes", "predicate": "decided"})]]
-    assert [request[4] for request in net.requests] == [60, 10, 10]
-    assert (getattr(result, "text", None), getattr(result, "filed", False), getattr(result, "settled", False)) == (
-        texts[index], True, readback == "retired")
+        {"name": name, "arguments": args} for name, args in expected_calls]
+    assert [request[4] for request in net.requests] == [60] + [10] * (len(expected_calls) - 1)
 
 
 def test_moot_file_empty_failure_text(moot_script):

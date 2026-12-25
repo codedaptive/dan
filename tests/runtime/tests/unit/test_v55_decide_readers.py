@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from moot_replies import EMPTY, FULL_PAGE, OK
+from moot_replies import EMPTY, FULL_PAGE, OK, timeline
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.model.moot_failure import MootFailure
@@ -59,16 +59,12 @@ def test_moot_milestone_round_trip(case, expected, moot_script):
     }[case]
     answers = [(facts([old]), 0), (filed, 0), (facts([old, new]), 0), (OK, 61 if case == "retire-timeout" else 0)]
     if case == "retire-timeout":
-        answers.append((facts([old, new]), 0))
+        answers.extend([(timeline("complete", old, new), 0), (OK, 0)])
     answers.append(reader)
     net, call = moot_script(answers)
     store = MootDecideStore(net, "codeteam-jj", call, net.clock)
     written = store.file(DecideEntry("2026-12-17", "milestone status", "codeteam-jj", "codeteam-jj", "M1 done"))
-    if case == "retire-timeout":
-        assert (written.filed, written.text) == (
-            True, "retire: timed out (timeout); the outcome is unknown and fact 1 is still active")
-    else:
-        assert written is True
+    assert written is True
     result = store.milestone("codeteam-jj")
     if isinstance(expected, str):
         assert isinstance(result, MootFailure)
@@ -81,7 +77,7 @@ def test_moot_milestone_round_trip(case, expected, moot_script):
     assert (method, url, timeout) == ("POST", "http://127.0.0.1:4242", 60)
     assert json.loads(body)["params"] == {
         "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "limit": 100}}
-    assert len(net.requests) == (6 if case == "retire-timeout" else 5)
+    assert len(net.requests) == (7 if case == "retire-timeout" else 5)
 
 
 @pytest.mark.parametrize("response, expected", [
@@ -102,10 +98,16 @@ def test_moot_milestone_round_trip(case, expected, moot_script):
     (None, MootFailure("search: HTTP Error 404")),
     (FULL_PAGE, MootFailure("search: full page; facts were not read in full")),
     (b'{"result":{}}', MootFailure("search: no structuredContent", kind="missing-data")),
-], ids=["facts", "tool-error", "no-route", "full-page", "missing-data"])
+    (OK, MootFailure("search: no facts in reply", kind="missing-data")),
+    (b'{"result":{"structuredContent":{"data":null}}}', MootFailure("search: no facts in reply", kind="missing-data")),
+    (timeline("partial"), MootFailure("search: partial; facts were not read in full", kind="error")),
+], ids=["facts", "tool-error", "no-route", "full-page", "missing-data", "no-facts", "data-null", "incomplete"])
 def test_moot_entries(response, expected, moot_script):
     net, call = moot_script(response)
-    result = MootDecideStore(net, "codeteam-jj", call, net.clock).entries("lanes")
+    try:
+        result = MootDecideStore(net, "codeteam-jj", call, net.clock).entries("lanes")
+    except AttributeError as exc:
+        pytest.fail(f"entries raised instead of returning its result: {exc}")
     if isinstance(expected, MootFailure):
         assert isinstance(result, MootFailure)
         assert (result.text, result.kind) == (expected.text, expected.kind)
