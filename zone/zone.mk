@@ -88,8 +88,9 @@ WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
+ZONE_CLEAN_NO_WAIT ?=
 zone-clean:
-	@$(ZONE_TOOL) clean "$(ZONE_ROOT)"
+	@$(ZONE_TOOL) clean $(if $(filter 1,$(ZONE_CLEAN_NO_WAIT)),--no-wait )"$(ZONE_ROOT)"
 zone_hash := \#
 ZONE_ROOT_CLEAN := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^clean::?([^=]|$$)/ && files && !skip {f=1} {skip=0} END{if(!answered || !files)print "failed"; else if(f)print "repo"; else print "absent"}')
 ifeq ($(ZONE_ROOT_CLEAN),absent)
