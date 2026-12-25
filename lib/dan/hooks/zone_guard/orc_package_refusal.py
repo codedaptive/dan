@@ -38,9 +38,9 @@ What is checked:
 import os
 from pathlib import Path
 
-from dan.manifest.reader import session_root
 from dan.model.errors import ManifestError
 from dan.paths import walls as lane_walls
+from dan.hooks.team_folder import team_folder
 from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
 
 GLOB_CHARS = frozenset("*?[")
@@ -57,18 +57,18 @@ def _under(ctx, real: str, folder: Path) -> bool:
     return real == top or real.startswith(top + os.sep)
 
 
-def _tree_top(ctx, real: Path, team: Path) -> Path | None:
+def _tree_top(ctx, real: Path, team: Path | None) -> Path | None:
     """The nearest folder at or above real holding .git, else by position the
     wo/<lane>/<name> or zwt/<lane> folder of the (real) team root that real lies in, else None."""
     repo = next((a for a in [real, *real.parents] if ctx.ports.files.exists(a / '.git')), None)
-    if repo is not None or team not in real.parents:
+    if repo is not None or team is None or team not in real.parents:
         return repo
     parts = real.relative_to(team).parts
     n = TREE_DEPTH.get(parts[0], 0)
     return team.joinpath(*parts[:n]) if n and len(parts) >= n else None
 
 
-def _package_below(ctx, folder: str, team: Path) -> tuple[Path, Path | None] | None:
+def _package_below(ctx, folder: str, team: Path | None) -> tuple[Path, Path | None] | None:
     """The first code package folder inside folder and its tree top, walking in sorted order; a
     package's own subfolders are not searched, a tree top's are. A WALK_SKIP folder is not walked
     into, but counts when a marker lies directly inside it."""
@@ -98,10 +98,11 @@ def _owner(walls: lane_walls.Walls, rels: tuple[str, str]) -> str | None:
                  and isinstance(r, dict) and str(r.get("path", "")).strip("/") == "."), None)
 
 
-def _refusal(ctx, real: str, m: dict, team_root: Path, codeteam_home: str | Path) -> str | None:
-    """orc_package_refusal for one real path, the manifest already read as m and its team root expanded."""
-    team = Path(ctx.ports.files.realpath(team_root))
-    in_team = _under(ctx, real, team_root)
+def _refusal(ctx, real: str, m: dict, team_root: Path | None, codeteam_home: str | Path) -> str | None:
+    """orc_package_refusal for one real path, the manifest already read as m and its team root expanded, or
+    None when it has none: then only the repo checkout counts."""
+    team = Path(ctx.ports.files.realpath(team_root)) if team_root else None
+    in_team = team_root is not None and _under(ctx, real, team_root)
     if not (in_team or (m.get("repo") and _under(ctx, real, ctx.expanded(Path(str(m['repo'])))))):
         return None
     top = _tree_top(ctx, Path(real), team)
@@ -116,8 +117,9 @@ def _refusal(ctx, real: str, m: dict, team_root: Path, codeteam_home: str | Path
         return f"`{os.path.relpath(pkg, team)}` has no lane; its code would fall to the orc zone (R-41)"
     pkg_rel = os.path.relpath(pkg, top)
     rel = os.path.relpath(real, top) if _under(ctx, real, top) else pkg_rel
-    walls = ctx.load_walls(lane="orc", zone=".", owns=(), team_json=team_root / "team" / "team.json",
-                                  codeteam_home=codeteam_home)
+    walls = ctx.load_walls(lane="orc", zone=".", owns=(),
+                           team_json=team_root / "team" / "team.json" if team_root else None,
+                           codeteam_home=codeteam_home)
     lane = _owner(walls, (rel, pkg_rel))
     if lane is None:
         return f"`{pkg_rel}` has no lane; its code would fall to the orc zone (R-41)"
@@ -129,20 +131,15 @@ def orc_package_refusal(ctx, path: str | Path, manifest: str | Path, codeteam_ho
     """The refusal for an orc write to path, naming the package and its lane, or None when the
     path is outside the team root and the repo checkout, or in no tree and outside the team root,
     or neither in nor holding a code package folder. The team root is session_root's: the
-    manifest's worktree_root, else ~/devlop/team-<manifest stem>. A missing, unreadable or bad-TOML manifest gives
-    None, and so does one whose worktree_root is empty or relative. A path with
-    glob characters anywhere is judged by each match in sorted order, the first refusal returned, or as written
-    when it matches nothing."""
+    manifest's worktree_root, else ~/devlop/team-<manifest stem>. An empty or
+    relative worktree_root means no team root, and only the repo checkout is guarded. A missing, unreadable or
+    bad-TOML manifest gives None. A path with glob characters anywhere is judged by each match in sorted order, the
+    first refusal returned, or as written when it matches nothing."""
     try:
         m = ctx.ports.files.read_manifest(manifest, binary=True)
     except (OSError, ManifestError):
         return None
-    root = session_root(m, Path(manifest).stem)
-    if not isinstance(root, str) or not root:
-        return None
-    team_root = ctx.expanded(Path(root))
-    if not team_root.is_absolute():
-        return None
+    team_root = team_folder(ctx, m, Path(manifest).stem)
     paths = (sorted(ctx.ports.files.glob(str(path))) or [path]) if GLOB_CHARS & set(str(path)) else [path]
     return next(filter(None, (_refusal(ctx, ctx.ports.files.realpath(p), m, team_root, codeteam_home)
                              for p in paths)), None)

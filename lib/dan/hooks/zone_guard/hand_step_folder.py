@@ -1,12 +1,9 @@
 from pathlib import Path
 
+from dan.hooks.team_folder import team_folder
 from dan.hooks.zone_guard.manifest_table import cached_manifest
-from dan.manifest.reader import session_root
 
 
 def hand_step_folder(ctx) -> Path | None:
-    root = session_root(cached_manifest(ctx), Path(ctx.manifest).stem)
-    if not isinstance(root, str) or not root:
-        return None
-    home = Path(ctx.expand(root))
-    return home / "team" / "hand-steps" if home.is_absolute() else None
+    folder = team_folder(ctx, cached_manifest(ctx), Path(ctx.manifest).stem)
+    return folder / "team" / "hand-steps" if folder else None
