@@ -395,15 +395,24 @@ def test_save_push(save_push, case):
         if case == "no-sentence":
             rig.write("a/file", "second edit")
             answer = w.save_push(folder)
-            assert answer["ok"] is True and answer["saved"] is False
-            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            assert {k: answer[k] for k in ("ok", "outcome", "saved", "commit", "remote", "ref",
+                                           "remote_commit", "kept", "reason")} == {
+                "ok": True, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
+                "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
+                "kept": True, "reason": None,
+            }
+            assert answer["commit"] == answer["remote_commit"]
             assert "a/file" in answer["unsaved"]
             return
         if case == "retry-nothing-new":
             answer = w.save_push(folder, ("a/file",), "s")
-            assert answer["ok"] is True and answer["exit"] == 0
-            assert answer["outcome"] == "already-pushed" and answer["saved"] is False
-            assert answer["commit"] == first["commit"] == rig.remote_tip()
+            assert {k: answer[k] for k in ("ok", "exit", "outcome", "saved", "commit", "remote", "ref",
+                                           "remote_commit", "unsaved", "kept", "reason")} == {
+                "ok": True, "exit": 0, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
+                "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
+                "unsaved": [], "kept": True, "reason": None,
+            }
+            assert answer["commit"] == answer["remote_commit"]
             return
         if case == "rebase-replaces":
             new = rig.rebase()
@@ -420,12 +429,24 @@ def test_save_push(save_push, case):
 
     if case == "sentence":
         answer = w.save_push(folder, ("a/file",), "save r")
-        assert answer["ok"] is True and answer["exit"] == 0
-        assert answer["outcome"] == "pushed" and answer["saved"] is True
-        assert answer["remote"] == "checkpoint"
-        assert answer["commit"] == rig.local_tip() == answer["remote_commit"] == rig.remote_tip()
-        assert answer["ref"] == "refs/heads/req/a/r"
-        assert answer["unsaved"] == []
+        assert {k: answer[k] for k in ("ok", "exit", "outcome", "saved", "commit", "remote", "ref",
+                                       "remote_commit", "unsaved", "kept", "reason")} == {
+            "ok": True, "exit": 0, "outcome": "pushed", "saved": [{"path": "a/file", "change": "modified"}],
+            "commit": rig.local_tip(), "remote": "checkpoint", "ref": "refs/heads/req/a/r",
+            "remote_commit": rig.remote_tip(), "unsaved": [], "kept": True, "reason": None,
+        }
+        assert answer["commit"] == answer["remote_commit"]
+        return
+
+    if case == "no-remote":
+        answer = _refusal(Refusal.NO_REMOTE, w.save_push, folder, ("a/file",), "s")
+        assert {k: answer[k] for k in ("exit", "saved", "commit", "remote", "ref", "remote_commit",
+                                       "unsaved", "kept")} == {
+            "exit": 2, "saved": [], "commit": None, "remote": None, "ref": "refs/heads/req/a/r",
+            "remote_commit": None, "unsaved": ["a/file"], "kept": True,
+        }
+        assert isinstance(answer["reason"], str) and answer["reason"]
+        assert rig.local_tip() == initial
         return
 
     if case == "timeout":
@@ -446,7 +467,7 @@ def test_save_push(save_push, case):
     reason = Refusal.PUSH_REFUSED if case == "dirty-survives" else Refusal(case)
     answer = _refusal(reason, w.save_push, folder, ("a/file",), "s")
     assert answer["exit"] == {"push-refused": 3, "dirty-survives": 3, "check-mismatch": 5,
-                              "remote-unreachable": 5, "no-remote": 2}[case]
+                              "remote-unreachable": 5}[case]
     assert rig.local_tip() == answer["commit"] != initial
     if case == "dirty-survives":
         assert rig.text("a/extra") == "keep this edit"
