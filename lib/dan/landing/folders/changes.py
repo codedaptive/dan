@@ -44,8 +44,8 @@ def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
     tree = rec["tree"]
     paths = tuple(rec.get("paths") or ["."])
     history = ports.git_history
-    patch = history.patch(tree, "HEAD", paths=paths, binary=True, literal=True)
-    untracked = history.files(tree, untracked=True, paths=paths, literal=True)
+    patch = history.patch(tree, "HEAD", paths=paths, binary=True)
+    untracked = history.files(tree, untracked=True, paths=paths)
     patch += b"".join(history.untracked_patch(tree, name) for name in untracked)
     stamp = dt.datetime.fromtimestamp(ports.clock.now(), dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = team.dir / "discarded" / f"{rec['wo']}-{stamp}.diff"
