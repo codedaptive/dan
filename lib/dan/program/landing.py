@@ -180,7 +180,7 @@ def landing_ports(here, *, runtime=None):
     clock = runtime.clock if runtime is not None else SystemClock()
     ports = LocalLanding(
         files=files, clock=clock, here=here, zone_tool_path=here / "zone-tool",
-        environment=os.environ.copy, emit=print, stderr=lambda: sys.stderr, python=sys.executable,
+        environment=os.environ.copy, emit=partial(print, flush=True), stderr=lambda: sys.stderr, python=sys.executable,
         uid=os.getuid(), manifest_scope=manifest_scope,
         zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=partial(load_walls, files=files),
         exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
