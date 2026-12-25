@@ -2229,7 +2229,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `selected_nothing_cause`; ADR 0264 amendment 1). It has selected nothing when G7 builds no step for it, or when
     every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_no_tests`). Then it fails G7 when it holds a
     test file of the kind G7 asked of it, and passes when it holds none. That kind is its integration tests, or only
-    its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them.
+    its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them. This holds for a team whose
+    gates have not switched to Jin 2.0. On a `jin = 2` team, G7 is one `ccjin prove` with no steps, and its exit 0
+    passes even when nothing needed to run (SPEC v5.5 §1 principle 8, "The exits"; ADR 0264 amendment 2).
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain

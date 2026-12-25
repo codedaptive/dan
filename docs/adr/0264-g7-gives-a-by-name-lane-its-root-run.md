@@ -61,3 +61,21 @@ the row.
     a red gate.
 - **Option not taken.**
   - *(b) Keep only the `NO TESTS` rule.* That leaves the no-step road to a silent pass open.
+
+## Amendment 2 (2026-12-25): the selected-nothing rule is a Jin 1 rule
+
+- **Who decided:** the designer, on Orc-Dan's decision needed g7-no-step-jin2 (0c9a3db1, #54265), taking Orc's pick
+  (a). Land's g7-file-no-step (df6adb49a) already skips `jin = 2` teams.
+- **What changed (zone/docs/SPEC.md, G7 integration steps).** The selected-nothing rule holds for a team whose gates
+  have not switched to Jin 2.0. On a `jin = 2` team, G7 is one `ccjin prove` with no steps, and its exit 0 passes even
+  when nothing needed to run.
+- **Why.**
+  - *The spec already said so.* SPEC v5.5 §1 principle 8, "The exits": "0 passes, also when nothing needed to run",
+    and on a switched team that bullet governs. Item 2 and amendment 1 named steps and `NO TESTS` verdicts, which a
+    Jin 2.0 G7 does not have, so the line only makes the reach plain.
+  - *Jin alone selects tests.* Under Bob's correction via creator #54175, "Jin alone determines test impact and
+    selection". If Dan failed a Jin 2.0 proof because it selected nothing, Dan would be making its own test pick on
+    top of Jin's.
+- **Option not taken.**
+  - *Apply the rule to a Jin 2.0 proof as well.* There is no step or verdict to read, and the check would second-guess
+    Jin's selection.
