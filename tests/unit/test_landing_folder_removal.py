@@ -63,8 +63,9 @@ def test_refusals_keep_live_record_and_never_remove(case, state, monkeypatch):
 
 
 @pytest.mark.parametrize("state", ["retired", "drop", "missing", "live"])
-def test_success_keeps_original_retirement_or_drop_reason(case, state, monkeypatch):
-    team, ports, tree = case
+def test_success_keeps_original_retirement_or_drop_reason(request_tree, state, monkeypatch):
+    team, ports, tree = request_tree
+    ports.proc.programs["git"] = lambda inv: (0, Result(0, str(tree).encode() if "--show-toplevel" in inv.argv else b""))
     path = team.wo_file("work")
     retired = path.with_suffix(".retired.json")
     if state == "retired":
