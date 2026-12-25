@@ -8,6 +8,7 @@ import dan.landing.approval.storage as approval_storage
 import dan.landing.moves.locks as moves_locks
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.zones import existing_zone_folder
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.review.fixes import drop_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.ports.landing import LandingPorts
@@ -20,7 +21,8 @@ def cmd_squash_withdraw(ports: LandingPorts, team, a):
     approved. Exit 0 done, 1 a library refusal, the squash's commit could not
     be kept, or git could not tell whether that commit is on base (then nothing is withdrawn), or a step failed after
     the change ID was retired or while it could not be read whether it was (then the withdrawal stays recorded), 2 a
-    blank --reason, 3 the zone's ZIT lock held, 5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
+    blank --reason, 3 the zone's ZIT lock or change lock held,
+    5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
     waited for G8's approvals window."""
     require_landing(ports, "squash-withdraw", team)
     if not a.reason.strip():
@@ -33,8 +35,9 @@ def cmd_squash_withdraw(ports: LandingPorts, team, a):
 
 
 def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
-    """Under the zone's ZIT lock, taken without waiting, so squash commands on the zone stay apart. It takes no landing
-    lock (SPEC v5.5 §8 step 1) and waits at most for G8's approvals window, from G8's second review read until base
+    """Under the zone's ZIT lock and, inside it, its change lock, each taken without waiting, so squash commands and
+    joins on the zone stay apart. It takes no landing lock (SPEC v5.5 §8 step 1) and waits at most for
+    G8's approvals window, from G8's second review read until base
     has moved. A squash already on integration is refused from a plain read of the landing record (waiting_landing,
     §7 step 6).
     codeteam_jj.withdraw hands its keep the squash's commit before any write. keep, in one hold of the approvals lock,
@@ -55,10 +58,11 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
             held.enter_context(
                 ports.history.zit_lock(team.repo, key, lock=partial(moves_locks.file_lock, ports, wait=False))
             )
+            held.enter_context(change_lock(ports, team, a.zone, wait=False))
         except BlockingIOError:
             die(
                 ports,
-                f"squash-withdraw {a.zone}: {key} holds its ZIT lock (zone tests, a join or a squash running); "
+                f"squash-withdraw {a.zone}: {key} is busy (zone tests, a join or a squash running); "
                 "withdraw again later",
                 GATE,
             )

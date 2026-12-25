@@ -11,6 +11,7 @@ from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.join_save import save_joined
 from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.rebase import pass_stands
+from dan.landing.moves.change_lock import change_lock
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
 from dan.landing.shared.findings import raise_security_findings
@@ -23,7 +24,8 @@ SYNC_FAILED = 4
 
 
 def cmd_join(ports: LandingPorts, team, a):
-    """Join checked work under the zone locks (SPEC v5.5 §5 and §17). The joined folder and its live record stay
+    """Join checked work under the zones' change locks (SPEC v5.5 §5 and §17). The joined folder and its live record
+    stay
     until the zone commit holding them lands on the remote (§30); its security findings are held for the zone's next
     publish and raised here.
     Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed."""
@@ -82,7 +84,7 @@ def _lock_partners(
     seen: tuple[list[str], list[str], tuple | None], wo: str,
 ) -> list[str]:
     for zone in seen[1]:
-        locks.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
+        locks.enter_context(change_lock(ports, team, zone))
     partners, zones, landing_set = _join_view(ports, team, rec)
     if (partners, zones, landing_set) != seen:
         die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again", GATE)
@@ -206,8 +208,9 @@ def zone_boundary(ports: LandingPorts, rec: dict, zone: str) -> str:
     and the answer is zone. For a joined request (a folder kept after its join and joined again), its own commits are
     those after the recorded boundary (zone_boundary, else base) up to the folder's HEAD, less the history of any
     partner commits merge_parents[1:] names. The recorded boundary is kept when zone, the zone commit read under the
-    ZIT lock, is one of the request's own commits, or when the request has own commits and every one of them is
-    already on the zone (its work landed, perhaps under another request's). Otherwise, or with no boundary recorded,
+    zone's change lock, is one of the request's own commits, or when the request has own commits and every one
+    of them is already on the zone (its work landed, perhaps under another request's). Otherwise, or with no boundary
+    recorded,
     zone: the request has work not on the zone and is (re)based onto zone, so commits other requests landed beneath
     it are not counted as its own."""
     boundary = rec.get("zone_boundary") or rec.get("base")
