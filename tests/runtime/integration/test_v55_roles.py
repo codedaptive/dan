@@ -136,10 +136,21 @@ def test_zone_squash_findings(lab_roles, approval, review, lab):
     assert "send-back" not in text and "in his approval" not in text
 
 
-def test_common_values_without_mirror_remote(runtime_session, seat_role_team):
-    del seat_role_team.mirror_remote
+@pytest.mark.parametrize("remote,expected", [
+    pytest.param(None, "This team keeps its branches local.", id="without-mirror"),
+    pytest.param("https://user:tok3n@host.example/team/m.git",
+                 "Every branch ccdan moves is pushed to `https://host.example/team/m.git` as a backup; `main` is pushed by whoever ships it.",
+                 id="credentials-redacted"),
+])
+def test_common_values_without_mirror_remote(runtime_session, seat_role_team, branch_git, remote, expected):
+    if remote is None:
+        del seat_role_team.mirror_remote
+    else:
+        seat_role_team.mirror_remote = remote
+        branch_git("", "")
     values = runtime_session.common_values(seat_role_team)
-    assert values["backup_note"] == "This team keeps its branches local."
+    assert values["backup_note"] == expected
+    assert "tok3n" not in values["backup_note"]
 
 
 @pytest.mark.parametrize("name,role,landing,approval,review,session,interface,prefix", [
