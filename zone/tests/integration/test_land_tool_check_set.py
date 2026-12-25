@@ -185,6 +185,8 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
 def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
     kind = {"base-moved-member-path": "member-path", "base-moved-own-path": "own-path"}.get(scenario, "separate")
     case = set_case(kind)
+    if kind == "member-path":
+        case.team.save_wo({**case.team.wo("A"), "paths": ["a.txt"]})
     assert tool_check_set(case.ports, case.team, "NAME") == 0
     original = json.loads(case.records["A"].read_text().splitlines()[0])
     if kind == "separate":
