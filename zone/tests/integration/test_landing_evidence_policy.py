@@ -5,25 +5,26 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.testing.landing_folders import finished  # noqa: F401
 from dan.landing.queue import units
 from dan.landing.recheck import runner
 from dan.landing.review import orders
 from dan.landing.validation import stages
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 from dan.testing.landing_review import review_case
 from dan.testing.validation import validation_inputs
+from tests.unit.landing_cases import finished  # noqa: F401
 
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_keys_use_make_expansion_and_current_ownership(shared_files, monkeypatch, enabled):
     team, ports = review_case(shared_files)
-    team.m = {"lanes": [{"name": "A", "owns": ["one", "two"]}], "env": {"CODETEAM_KINDS_BY_NAME": int(enabled)}}
-    monkeypatch.setattr(units, "team_env", Mock(return_value={"CODETEAM_OWNS": "previous"}))
+    team.m = {"lanes": [{"name": "A", "owns": ["one", "two"]}], "env": {env_name("CODETEAM_KINDS_BY_NAME"): int(enabled)}}
+    monkeypatch.setattr(units, "team_env", Mock(return_value={env_name("CODETEAM_OWNS"): "previous"}))
     monkeypatch.setattr(units, "unit_folders", Mock(return_value=["a", "b"]))
 
     def expand(request):
-        assert request.env.get("CODETEAM_OWNS") == ("one:two" if enabled else "previous")
+        assert request.env.get(env_name("CODETEAM_OWNS")) == ("one:two" if enabled else "previous")
         assert request.argv[-1] == "codeteam-unit-key"
         return 0, Result(0, f"ignored\nCODETEAM-UNIT-KEY={request.argv[-2]}\n".encode())
 
@@ -33,7 +34,7 @@ def test_keys_use_make_expansion_and_current_ownership(shared_files, monkeypatch
 
 def test_loose_tests_compared_against_all_roots(shared_files, monkeypatch):
     team, ports = review_case(shared_files)
-    team.m = {"env": {"CODETEAM_KINDS_BY_NAME": "1"}}
+    team.m = {"env": {env_name("CODETEAM_KINDS_BY_NAME"): "1"}}
     team.zones = {"A": ["src", "elsewhere"]}
     monkeypatch.setattr(units, "test_folders", Mock(side_effect=[["src"], ["src", "other"]]))
     ports.loose_owned_tests = Mock(return_value=True)

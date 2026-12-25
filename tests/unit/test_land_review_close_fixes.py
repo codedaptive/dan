@@ -7,22 +7,77 @@ from unittest.mock import Mock
 
 import dan.landing.review.closure as subject
 import pytest
+from dan.adapters.files import LocalFiles
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
-def test_close_open_findings_and_remove_only_change(ports, pending):
-    pending.record = {"change": ["f#1", "f#2", "f#3"], "other": ["f#4"]}
-    ports.find_finding.side_effect = lambda team, fid: {
-        "f#1": {"state": "open"},
-        "f#2": {"state": "closed"},
-    }.get(fid)
-    assert subject.close_fixes(ports, pending.team, "change", "target") == ["f#1"]
-    ports.update_finding.assert_called_once_with(
-        pending.team, "f#1", state="closed", fixed_by="change", closed="the-time"
-    )
-    assert pending.record == {"other": ["f#4"]}
-    ports.save_record.assert_called_once()
+@pytest.mark.parametrize(
+    "extra_ids, findings_text, remaining, diagnostics",
+    [
+        pytest.param(
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"], "not JSON",
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"],
+            [("kwokuolwxszlynvrskopnztuqwkuqmul#1", "unreadable")],
+            id="unreadable-findings-file",
+        ),
+        pytest.param(
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"], {},
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"],
+            [("kwokuolwxszlynvrskopnztuqwkuqmul#1", "unreadable")],
+            id="findings-path-not-a-file",
+        ),
+        pytest.param(
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"],
+            '[{"id":"kwokuolwxszlynvrskopnztuqwkuqmul#1","state":"closed"},'
+            '{"id":"kwokuolwxszlynvrskopnztuqwkuqmul#2","state":"dropped"}]',
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"],
+            [("kwokuolwxszlynvrskopnztuqwkuqmul#1", "not open"),
+             ("kwokuolwxszlynvrskopnztuqwkuqmul#2", "not open")],
+            id="not-open",
+        ),
+        pytest.param(
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"], None,
+            ["kwokuolwxszlynvrskopnztuqwkuqmul#1"],
+            [("kwokuolwxszlynvrskopnztuqwkuqmul#1", "missing")],
+            id="missing",
+        ),
+        pytest.param([], None, [], [], id="open-closed-and-dropped"),
+    ],
+)
+def test_close_open_findings_and_remove_only_change(
+    ports, tmp_path, monkeypatch, capsys, extra_ids, findings_text, remaining, diagnostics
+):
+    ports.files = LocalFiles()
+    for name in ("FindingsLock", "find_finding", "update_finding", "save_record", "now"):
+        monkeypatch.setattr(ports, name, None)
+    team = SimpleNamespace(dir=tmp_path)
+    change = "swlpwmluusswuvozptnomwrlzymvuxnz"
+    fixes = tmp_path / "v55-fixes.json"
+    findings = tmp_path / "findings"
+    findings.mkdir()
+    (findings / "f.json").write_text('[{"id":"f#1","state":"open"}]')
+    if findings_text == {}:
+        (findings / "kwokuolwxszlynvrskopnztuqwkuqmul.json").mkdir()
+    elif findings_text is not None:
+        (findings / "kwokuolwxszlynvrskopnztuqwkuqmul.json").write_text(findings_text)
+    ids = ["f#1", *extra_ids]
+    fixes.write_text(json.dumps({change: ids, "commit/abc": ids, "commit/def": ids, "other": ["f#4"]}))
+
+    assert subject.close_fixes(ports, team, change, "target", squash="abc") == ["f#1"]
+    closed = json.loads((findings / "f.json").read_text())
+    assert closed[0]["state"] == "closed"
+    assert closed[0]["fixed_by"] == change
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == len(diagnostics)
+    for fid, reason in diagnostics:
+        matching = [line for line in lines if fid in line]
+        assert len(matching) == 1
+        assert reason in matching[0]
+    expected = {"other": ["f#4"]}
+    if remaining:
+        expected.update({change: remaining, "commit/abc": remaining, "commit/def": remaining})
+    assert json.loads(fixes.read_text()) == expected
 
 
 def test_legacy_id_closes_when_commit_is_not_ancestor(ports, pending, monkeypatch):

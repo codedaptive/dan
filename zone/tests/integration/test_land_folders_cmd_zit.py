@@ -20,8 +20,7 @@ from dan.testing.landing_jobs import isolate
 @pytest.mark.parametrize("reason", [pytest.param(
     "REFUSED: the type-check failed; fix it and run again", id="refused")])
 def test_zit_passes_prints_refusal(monkeypatch, tmp_path, capsys, reason):
-    ports = folder_case(no_check_judge=lambda team, zone, files, then: then,
-                        BUILD_OUTPUT_DIRS=("cargo-target", "target", ".build", "DerivedData", "node_modules"))
+    ports = folder_case(no_check_judge=lambda team, zone, files, then: then)
     isolate(monkeypatch, validation, "no_check_judge", "run_steps", "team_env", "zone_tests")
     repo = tmp_path / "repo"
     ports.files.ensure_folder(repo)

@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -150,13 +151,51 @@ def test_lone_zit_does_not_carry_set_pass(set_case):
 
 
 @pytest.mark.parametrize("jin", [0, 2])
-@pytest.mark.parametrize("case", ["fresh", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "lone-unmet", "behind-base", "missing-at-base", "missing-off-base", "behind-base-missing", "missing", "lone", "failed", "partners", "partner-moved", "partner-changed", "origin-moved", "rework-moved", "not-in-set", "unnamed-lone", "unnamed-merge", "unnamed-stale", "unnamed-missing"])
+@pytest.mark.parametrize("case", ["fresh", "recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member", "same-change-id-unjoined-refused", "tip-off-zone-not-member", "tip-on-base-not-member", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "lone-unmet", "behind-base", "missing-at-base", "missing-off-base", "behind-base-missing", "missing", "lone", "failed", "partners", "partner-moved", "partner-changed", "origin-moved", "rework-moved", "not-in-set", "unnamed-lone", "unnamed-merge", "unnamed-stale", "unnamed-missing"])
 def test_set_member_squash(set_case, capsys, jin, case):
     ports, team, git, repo = set_case
     team.m["land"]["jin"] = jin
     web = git(repo, "rev-parse", "zone/web")
     origin = git(repo, "rev-parse", "main")
     partners = {"web": web}
+    if case in ("recut-member-found", "joined-tip-preferred", "ref-gone-not-member", "prefix-name-not-member",
+                "same-change-id-unjoined-refused", "tip-off-zone-not-member", "tip-on-base-not-member"):
+        from dan.landing.land_files import SETS_FILE
+        from dan.landing.shared.records import save_record
+
+        tip = git(repo, "rev-parse", "zone/app")
+        git(repo, "update-ref", "-d", "refs/heads/req/app/rwt-APP")
+        if case == "prefix-name-not-member":
+            tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+            tip = git(repo, "commit-tree", tree, "-p", origin, "-m", "app work\n\nWuji-Request: rwt-APP-b")
+            git(repo, "update-ref", "refs/heads/zone/app", tip)
+        else:
+            sets = json.loads(ports.files.read_text(team.dir / SETS_FILE))
+            sets["pair"]["members"][0]["wo"] = "APP-b"
+            save_record(ports, team.dir / SETS_FILE, sets)
+        rec = {"wo": "APP-b", "zone": "app", "workspace": "rwt-APP-b", "joined": "2026-12-23T00:00:00"}
+        if case == "joined-tip-preferred":
+            rec["joined_tip"] = tip
+        if case == "tip-on-base-not-member":
+            rec["joined_tip"] = origin
+        if case == "same-change-id-unjoined-refused":
+            del rec["joined"]
+            tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+            change = "Wuji-Change-Id: unolzkpykzwyxxqluuomttzyymqlnxwk"
+            tip = git(repo, "commit-tree", tree, "-p", origin, "-m", f"app work\n\nWuji-Request: rwt-APP\n{change}")
+            git(repo, "update-ref", "refs/heads/zone/app", tip)
+            team.save_wo(rec)
+            git(repo, "update-ref", "refs/heads/req/app/rwt-APP-b", tip)
+        else:
+            team.save_wo(rec)
+            retire_request(ports, team, rec, "join", quiet=True)
+            git(repo, "update-ref", "-d", "refs/heads/req/app/rwt-APP-b")
+        if case in ("recut-member-found", "prefix-name-not-member"):
+            git(repo, "update-ref", "refs/heads/req/app/rwt-APP-b", tip)
+        if case in ("tip-off-zone-not-member", "joined-tip-preferred"):
+            tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
+            off = git(repo, "commit-tree", tree, "-p", tip, "-m", "app work\n\nWuji-Request: rwt-APP-b")
+            git(repo, "update-ref", "refs/heads/req/app/rwt-APP-b", off)
     if case.startswith("unnamed-"):
         tip = git(repo, "rev-parse", "zone/app")
         tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
@@ -228,7 +267,7 @@ def test_set_member_squash(set_case, capsys, jin, case):
         git(repo, "update-ref", "refs/heads/zone/edges", moved)
     ref = "refs/wuji/squash/app"
     before = ports.git_history.refs(str(repo), (ref,))
-    if case in ("fresh", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "unnamed-lone"):
+    if case in ("fresh", "recut-member-found", "joined-tip-preferred", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "unnamed-lone"):
         try:
             cmd_squash(ports, team, args)
         except SystemExit as stopped:

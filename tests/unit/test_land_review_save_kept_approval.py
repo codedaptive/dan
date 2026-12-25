@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import dan.landing.approval.retention as subject
 import pytest
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(

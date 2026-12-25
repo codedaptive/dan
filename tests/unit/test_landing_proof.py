@@ -24,6 +24,7 @@ from dan.testing.landing_folders import folder_case
 @pytest.fixture
 def case():
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    ports.files.ensure_folder("/tmp")
     team = RequestTeam(ports)
     ports.git_history.init(str(team.repo))
     ports.git_history.commit(str(team.repo), "base", allow_empty=True)
@@ -226,7 +227,6 @@ def test_join_proves_each_moved_tree_before_join(
     monkeypatch.setattr(join, "require_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "request_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
-    monkeypatch.setattr(join, "finish_joined_folder", lambda *_: True)
     joins = []
 
     def move(*args, **kwargs):
@@ -458,19 +458,48 @@ def test_historical_proof_removes_worktree(case, recorded):
     assert proof.prove_commit(ports, team, commit)["exit"] == (0 if recorded else 3)
     ((_, tree, level, base, _, _),) = ports.jin.calls
     assert (level, base) == ("rit", commit + "^")
-    assert str(tree) not in git.repositories and not ports.files.exists(tree.parent)
+    assert str(tree) not in [row.path for row in git.worktrees(repo)] and not ports.files.exists(tree.parent)
 
 
-@pytest.mark.parametrize("failure", ["forget-raises", "discard-raises", "add-partial"])
-def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
+def test_prove_at_tree_not_registered(case, monkeypatch):
     ports, team = case
+    ports.files.ensure_folder("/proofs")
+    ports.environment = lambda: {"TMPDIR": "/proofs"}
+    ports.pid = os.getpid()
+    git, repo = ports.git_history, str(team.repo)
+    monkeypatch.setattr(git, "prune_worktrees", Mock(wraps=git.prune_worktrees))
+    git.working(repo).files["src"] = b"ok"
+    git.stage(repo)
+    commit = git.commit(repo, "candidate")
+    original_prove = ports.jin.prove
+    trees = []
+
+    def prove(tree, **kwargs):
+        trees.append(tree)
+        assert tree.parent.parent == Path("/proofs")
+        assert not [tree.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
+        assert git.root(str(tree)) == str(tree)
+        assert git.resolve(str(tree), "HEAD") == commit
+        assert json.loads(ports.files.read_text(tree.parent / "owner.json"))["pid"] == ports.pid
+        return original_prove(tree, **kwargs)
+
+    monkeypatch.setattr(ports.jin, "prove", prove)
+    assert proof.prove_at(ports, team, commit, level="zut", base=None)["exit"] == 0
+    assert len(trees) == 1
+    git.prune_worktrees.assert_not_called()
+    assert not ports.files.exists(trees[0].parent)
+
+
+@pytest.mark.parametrize("failure", ["forget-raises", "discard-raises", "checkout-raises"])
+def test_prove_at_cleans_on_every_exit(case, monkeypatch, capsys, failure):
+    ports, team = case
+    ports.proc.programs["ccting"] = lambda call: (0, Result(0, b'{"projects": []}'))
     ports.pid = os.getpid()
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
     git.working(repo).files["src"] = b"ok"
     git.stage(repo)
     commit = git.commit(repo, "candidate")
-    original_add = git.add_worktree
     scratch = []
     original_temp = ports.files.temporary_folder
 
@@ -482,9 +511,8 @@ def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
     def fail(*args, **kwargs):
         raise RuntimeError("cleanup failed")
 
-    def partial_add(*args, **kwargs):
-        original_add(*args, **kwargs)
-        raise GitError("partial add")
+    def failed_checkout(*args, **kwargs):
+        raise GitError("checkout failed")
 
     monkeypatch.setattr(ports.files, "temporary_folder", temporary_folder)
     if failure == "forget-raises":
@@ -508,18 +536,17 @@ def test_prove_at_cleans_on_every_exit(case, monkeypatch, failure):
     elif failure == "discard-raises":
         monkeypatch.setattr(ports.files, "discard_folder", fail)
     else:
-        monkeypatch.setattr(git, "add_worktree", partial_add)
-    answer, error = None, None
-    try:
-        answer = proof.prove_at(ports, team, commit, level="zut", base=None)
-    except (RuntimeError, GitError) as exc:
-        error = exc
-    if failure == "add-partial":
-        assert isinstance(error, GitError) and str(error) == "partial add"
-    else:
-        assert error is None
-        assert answer["exit"] == 0
-    assert not [tree.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
+        monkeypatch.setattr(git, "checkout", failed_checkout)
+    if failure == "checkout-raises":
+        with pytest.raises(GitError, match="checkout failed"):
+            proof.prove_at(ports, team, commit, level="zut", base=None)
+        assert not ports.files.exists(scratch[0])
+        assert capsys.readouterr().err == ""
+        return
+    assert proof.prove_at(ports, team, commit, level="zut", base=None)["exit"] == 0
     if failure == "forget-raises":
         assert forget_attempted == [True]
         assert not ports.files.exists(scratch[0])
+        assert capsys.readouterr().err == "Proof index cleanup failed: cleanup failed\n"
+    else:
+        assert capsys.readouterr().err == "Proof folder cleanup failed: cleanup failed\n"

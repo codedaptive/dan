@@ -154,7 +154,7 @@ def test_run_land_check_overrides_suite_and_sets_log_only_when_given():
 
 
 def test_check_at_forwards_suite_log_and_positional_group():
-    team = SimpleNamespace(repo=Path('/fake/repo'))
+    team = SimpleNamespace(repo=Path('/fake/repo'), m={})
     tier = {'host': 'fake', 'path': '/fake/remote'}
     ports = validation_inputs(git=Mock(return_value=SimpleNamespace(returncode=0)), now=lambda: 'now')
     with patch.object(check, 'ensure_land_check', return_value=None), \

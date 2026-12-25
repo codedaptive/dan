@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import posixpath
 import sys
+from collections.abc import Callable, Collection
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 
+from dan.landing.folders.workspace_members import workspace_members
 from dan.landing.shared.commands import die, git
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
@@ -33,22 +35,28 @@ def zone_folder_paths(ports: LandingPorts, team: Team, zone: str, own: list[str]
     paths = [match for p in patterns for match in _pattern_paths(p, tree, zone, commit, requested)]
     if not paths:
         die(ports, f"zone {zone} has no paths for its folder: its owns, deps and root_files are not in commit {commit}")
-    paths.extend(_crate_paths(paths, tree))
+    paths.extend(_crate_paths(paths, tree, lambda name: ports.git_history.blob(str(team.repo), f"{commit}:{name}")))
     conftests = [str(d / "conftest.py") for p in paths for d in reversed(PurePosixPath(p).parents)
                  if str(d / "conftest.py") in tree.files]
     return list(dict.fromkeys([*paths, *conftests]))
 
 
 def _pattern_paths(pattern: str, tree: SparseTree, zone: str, commit: str, requested: set[str]) -> list[str]:
-    """A glob's matches; a literal as given when requested or in the tree, else nothing and one stderr line."""
-    if any(ch in pattern for ch in "*?["):
+    """A glob's matches (_is_glob); else the pattern when requested or in the tree, or nothing and one stderr line."""
+    if _is_glob(pattern, tree, requested):
         return _glob(pattern, tree)
     if pattern in (".", "./") and pattern not in requested and tree.files:
-        return ["."]        # the whole tree; known never holds the root, and callers test for "." itself
-    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:   # drops a trailing "/" and a leading "./"
+        return ["."]
+    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:
         return [pattern]
     print(f"zone {zone}: {pattern} is not in commit {commit}; left out of its folder", file=sys.stderr)
     return []
+
+
+def _is_glob(pattern: str, tree: SparseTree, requested: Collection[str] = ()) -> bool:
+    """Whether pattern is no path in the tree and holds * or ?, or, when not requested, [."""
+    return (any(ch in pattern for ch in ("*?" if pattern in requested else "*?["))
+            and str(PurePosixPath(pattern)) not in tree.known)
 
 
 def _owned_tests(team: Team, zone: str, own: list[str] | None) -> list[str]:
@@ -74,12 +82,7 @@ class SparseTree:
 
     def __init__(self, files: list[str]) -> None:
         self.files = set(files)
-        self.under: dict[str, list[str]] = {}
-        for file in files:
-            for parent in PurePosixPath(file).parents:
-                if parent.name:
-                    self.under.setdefault(str(parent), []).append(file)
-        self.known = self.files | self.under.keys()
+        self.known = self.files | {str(parent) for file in files for parent in PurePosixPath(file).parents if parent.name}
         self.by_depth: dict[int, list[str]] = {}
         for path in sorted(self.known):
             self.by_depth.setdefault(path.count("/"), []).append(path)
@@ -87,34 +90,35 @@ class SparseTree:
     def expand(self, patterns: list[str]) -> list[str]:
         """Only actual files and directories can be given to Wuji, even for literal inputs."""
         paths = [str(PurePosixPath(pattern)) for pattern in patterns]
-        return [match for p in paths for match in (_glob(p, self) if any(c in p for c in "*?[") else [p])
+        return [match for p in paths for match in (_glob(p, self) if _is_glob(p, self) else [p])
                 if match in self.known]
 
-    def input_files(self, patterns: list[str]):
-        """Use the same expansion at join. Check each selected directory down to its tracked leaves."""
-        for path in self.expand(patterns):
-            yield from self.under.get(path, [path])
 
-
-def _crate_paths(paths: list[str], tree: SparseTree) -> list[str]:
+def _crate_paths(paths: list[str], tree: SparseTree, read: Callable[[str], bytes]) -> list[str]:
+    """What cargo needs to load the workspaces the paths reach: each path's own crate, the workspace's manifest and
+    lock, and every workspace member's manifest and src. read gives a tracked file's content at the commit."""
     selected = list(map(PurePosixPath, paths))
-    covered = set(selected)
-    if PurePosixPath(".") in covered:
+    if PurePosixPath(".") in selected:
         return []
-    added = []
+    candidates, workspaces = [], []
     for path in selected:
         roots = [d for d in (path, *path.parents) if str(d / "Cargo.toml") in tree.files]
-        if not roots:
-            continue
-        crate, workspace = roots[0], roots[-1]
-        candidates = [crate / "src"] if str(crate / "src") in tree.known else []
-        candidates.extend((crate / "Cargo.toml", workspace / "Cargo.toml"))
-        if str(workspace / "Cargo.lock") in tree.files:
-            candidates.append(workspace / "Cargo.lock")
-        for candidate in candidates:
-            if covered.isdisjoint((candidate, *candidate.parents)):
-                added.append(str(candidate))
-                covered.add(candidate)
+        if roots:
+            crate, workspace = roots[0], roots[-1]
+            candidates.extend((crate / "src", crate / "Cargo.toml", workspace / "Cargo.toml", workspace / "Cargo.lock"))
+            workspaces.append(workspace)
+    for workspace in dict.fromkeys(workspaces):
+        members = workspace_members(read(str(workspace / "Cargo.toml")), workspace, tree.expand)
+        candidates.extend(member / name for member in members for name in ("Cargo.toml", "src"))
+    return _uncovered(candidates, set(selected), tree)
+
+
+def _uncovered(candidates: list[PurePosixPath], covered: set[PurePosixPath], tree: SparseTree) -> list[str]:
+    added = []
+    for candidate in candidates:
+        if str(candidate) in tree.known and covered.isdisjoint((candidate, *candidate.parents)):
+            added.append(str(candidate))
+            covered.add(candidate)
     return added
 
 

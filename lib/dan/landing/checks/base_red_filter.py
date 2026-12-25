@@ -4,6 +4,7 @@ from pathlib import Path
 import dan.landing.checks.off_path as off_path
 from dan.landing.checks.bare_test_id import bare_test_id
 from dan.landing.checks.base_failure_lines import base_failure_lines
+from dan.landing.checks.detached_tree import detached_tree
 from dan.landing.checks.failure_mentions import failure_mentions
 from dan.landing.checks.held_failure import held_failure
 from dan.landing.folders.ting_index import forget_folder, index_folder
@@ -18,11 +19,7 @@ from dan.ports.team import LandingTeam
 
 
 def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str]) -> list[dict[str, str]]:
-    scratch = Path(ports.files.temporary_folder(prefix="dan-base-reds-"))
-    tree = scratch / "tree"
-    try:
-        ports.git_history.prune_worktrees(str(team.repo))
-        ports.git_history.add_worktree(str(team.repo), str(tree), base, detached=True)
+    with detached_tree(ports, team, base, prefix="dan-base-reds-") as tree:
         try:
             index_folder(ports, tree)
             return ports.jin.tests_for(tree, paths, env=team_env(ports, team, None))
@@ -35,9 +32,6 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
             die(ports, message, 1)
         finally:
             forget_folder(ports, tree)
-            ports.git_history.remove_worktree(str(team.repo), str(tree), force=1)
-    finally:
-        ports.files.discard_folder(scratch)
 
 
 def _suspects(rows: list[dict[str, str]], failures: list[str]) -> set[str]:

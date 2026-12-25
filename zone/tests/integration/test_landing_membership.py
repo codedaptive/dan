@@ -2,13 +2,13 @@
 """Landing membership, missing symbols, covers and deferred moves."""
 
 import pytest
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.fakes.index_backup import MemoryBackup
 from dan.fakes.team import RequestTeam
 from dan.landing.landing.attribution import function_ranges, missing_name, squash_hunks
 from dan.landing.landing.membership import landing_members
 from dan.landing.moves.publish import folderless_failures
 from dan.testing.landing_folders import folder_case
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize(

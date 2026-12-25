@@ -8,7 +8,6 @@ from dan.landing.checks.proof import request_gate
 from dan.landing.folders.behind_zone import behind_zone
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, request_tool_check, require_tool_check
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.join_view import join_view
@@ -24,13 +23,11 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 SYNC_FAILED = 4
-KEPT = 6
 
 
 def cmd_join(ports: LandingPorts, team, a):
-    """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
-    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed,
-    6: joined, folder kept, 7: not pushed."""
+    """Join checked work under the zone locks (SPEC v5.5 §5 and §17); the request folder stays after the join.
+    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 7: not pushed."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -57,11 +54,7 @@ def cmd_join(ports: LandingPorts, team, a):
     team.save_wo(rec)
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
-        removed = finish_joined_folder(ports, team, rec)
-        warned = _sync_warning(a.wo, result)
-        if not removed:
-            sys.exit(KEPT)
-        if warned:
+        if _sync_warning(a.wo, result):
             sys.exit(SYNC_FAILED)
         return
     _sync_warning(a.wo, result)
@@ -74,9 +67,10 @@ def cmd_join(ports: LandingPorts, team, a):
             print(f"moved {a.wo}: rebased onto {bookmark}; "
                   + moved_advice(ports, team, rec, "run tool-check and join again"))
             sys.exit(GATE)
-        carry_tool_check(ports, team, rec, row)
+        advice = "run the request's tests again, then join again"
+        carried = carry_tool_check(ports, team, rec, row)
         print(f"moved {a.wo}: rebased onto {bookmark}; "
-              + moved_advice(ports, team, rec, "run the request's tests again, then join again"))
+              + (f"tool-check carried; {advice}" if carried else moved_advice(ports, team, rec, advice)))
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
@@ -131,11 +125,14 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                 rec["base"] = zone_before
             if cause := ports.not_joined(answer, tree, bookmark, zone_before, tip):
                 rec.pop("joined", None)
+                rec.pop("joined_tip", None)
                 team.save_wo(rec)
                 print(f"not-joined {wo}: {cause}; ccwuji status {answer.status}, conflicts {answer.conflicts}"
                       + (f", warning {answer.warning}" if answer.warning else "")
                       + f"; kept folder {tree}")
                 sys.exit(1)
+            if answer.status == "joined":
+                rec["joined_tip"] = git(ports, tree, "rev-parse", bookmark).stdout.strip()
             return answer
 
         try:

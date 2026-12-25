@@ -13,7 +13,7 @@ from dan.landing.folders.index import index_root, seed_folder
 from dan.landing.positions import guard
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 def test_guard_notification_once_and_recovery(ports, tmp_path, monkeypatch):
@@ -149,6 +149,5 @@ def test_command_text_preserves_newlines_exit_and_decoding_errors(ports, tmp_pat
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, probes, 'check_at', 'now', 'validation_rows')
     isolate(monkeypatch, search, 'validation_rows')
-    isolate(monkeypatch, queue, 'git')
     isolate(monkeypatch, squash, 'jj_failures', 'require_v55')
     isolate(monkeypatch, guard, 'git', 'now', 'save_record')

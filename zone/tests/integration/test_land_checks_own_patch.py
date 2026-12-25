@@ -45,7 +45,8 @@ def test_git_lfs_missing(tmp_path, monkeypatch, filtered, installed, large, expe
 
 
 @pytest.mark.parametrize("case,expected", [
-    pytest.param("zone-moved-same-file", True, id="zone-moved-same-file"),
+    pytest.param("zone-moved-same-file", False, id="zone-moved-same-file"),
+    pytest.param("zone-moved-other-file", True, id="zone-moved-other-file"),
     pytest.param("own-change-differs", False, id="own-change-differs"),
 ])
 def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expected):
@@ -55,10 +56,12 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
     assert tool_check(ports, team, app, wo, []) == 0
     record = team.dir / "checks/OTHER.jsonl"
     original = json.loads(record.read_text().splitlines()[0])
-    if expected:
+    if case.startswith("zone-moved-"):
         zone = tmp_path / "zwt/app"
-        (zone / "shared").write_text("inserted\n" + (zone / "shared").read_text())
-        git(zone, "add", "shared")
+        path = "shared" if case == "zone-moved-same-file" else "other"
+        content = "inserted\n" + (zone / "shared").read_text() if path == "shared" else "unrelated\n"
+        (zone / path).write_text(content)
+        git(zone, "add", path)
         git(zone, "commit", "-m", "zone move")
         git(app, "rebase", "zone/app")
     else:
@@ -67,7 +70,11 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
         git(app, "commit", "--amend", "--no-edit")
         assert own_patch_hash(ports, team, app, tool_check_base(ports, team, app)) != original["own_patch"]
     assert carry_tool_check(ports, team, team.wo(wo), original) is expected
-    if not expected:
+    if case == "zone-moved-same-file":
+        stderr = capsys.readouterr().err
+        assert "tool-check not carried:" in stderr
+        assert "shared" in stderr
+    elif not expected:
         assert "tool-check not carried" not in capsys.readouterr().err
     rows = [json.loads(line) for line in record.read_text().splitlines()]
     assert original.get("own_patch")

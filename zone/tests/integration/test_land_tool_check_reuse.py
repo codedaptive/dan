@@ -10,6 +10,7 @@ import pytest
 
 from dan.landing.checks.command import tool_check
 from dan.landing.folders import checks
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from dan.testing.landing_jobs import isolate
 
@@ -18,7 +19,7 @@ from dan.testing.landing_jobs import isolate
 def case(tmp_path, monkeypatch):
     isolate(monkeypatch, checks, "git")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",

@@ -59,19 +59,34 @@ def test_evidence_refusal(landing, code, capsys):
         assert exc.value is error
 
 
-@pytest.mark.parametrize("origin", ["other", "", "tip"])
-def test_finish_checks_origin(landing, origin, capsys):
+@pytest.mark.parametrize("target,answer,moved,unread", [
+    pytest.param("origin", "other", True, False, id="origin-moved"),
+    pytest.param("origin", "", False, True, id="origin-unread"),
+    pytest.param("origin", "tip", False, False, id="origin-same"),
+    pytest.param("mirror", "tip", False, False, id="mirror"),
+    pytest.param("mirror", "other", True, False, id="mirror-moved"),
+    pytest.param("", "tip", False, False, id="no-mirror"),
+])
+def test_finish_checks_heads(landing, monkeypatch, target, answer, moved, unread, capsys):
     ports, team = landing
-    ports.git = Mock(return_value=SimpleNamespace(stdout=origin, returncode=0))
+    heads = Mock(return_value=target)
+    monkeypatch.setattr(evidence, "mirror_target", heads)
+    ports.git = Mock(return_value=SimpleNamespace(stdout=answer, returncode=0))
     row = {"g7_tested": "tip", "result_ids": []}
-    if origin == "other":
+    if moved:
         with pytest.raises(SystemExit) as exc:
             evidence.wuji_published(ports, team, row, "verdict")
         assert exc.value.code == 3
+        assert target in capsys.readouterr().err
     else:
         assert evidence.wuji_published(ports, team, row, "verdict") == "tip"
-        assert ("not read" in capsys.readouterr().err) == (not origin)
-    assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
+        assert ("not read" in capsys.readouterr().err) == unread
+    heads.assert_called_once_with(ports, team)
+    if not target:
+        ports.git.assert_not_called()
+    else:
+        assert ports.git.call_args.args == (team.repo, "ls-remote", target, "refs/heads/main")
+        assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
 
 
 def test_ready_to_builder(landing):

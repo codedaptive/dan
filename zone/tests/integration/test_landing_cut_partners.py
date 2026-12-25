@@ -8,6 +8,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders.membership import request_partners, warn_missing_partners
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
 from dan.landing.folders import join as joining, sets
+from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.wo_trees import cut
 from dan.testing.landing_folders import folder_case
 from real_requests import real_join_case
@@ -19,6 +20,8 @@ def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
     tip = git(request, "rev-parse", "HEAD")
     monkeypatch.setattr(ports, "find_tool", lambda name: (None, []))
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert request.is_dir()
+    assert finish_joined_folder(ports, team, team.wo("R")) is True
     assert not request.exists()
     ref = sets.partner_side(ports, team, "app/R")
     assert ref.startswith("refs/wuji/dropped/app/rwt-R/")
@@ -36,6 +39,7 @@ def test_partner_side_ignores_unjoined_stale_kept_tip(named_set_case):
 @pytest.mark.parametrize("case,word,expected", [
     pytest.param("joined-zone-moved", "web", [], id="joined-zone-moved"),
     pytest.param("joined-retired-stale-request", "web", [], id="joined-retired-stale-request"),
+    pytest.param("joined-landed-zone-moved", "web", [], id="joined-landed-zone-moved"),
     pytest.param("joined-stale-kept", "web", [], id="joined-stale-kept"),
     pytest.param("recut-open", "web/WEB", ["web/WEB"], id="recut-open"),
     pytest.param("not-joined", "web/WEB", ["web/WEB"], id="not-joined"),
@@ -51,18 +55,22 @@ def test_missing_partner_sides_of_joined_member(named_set_case, case, word, expe
     git("checkout", "zone/web")
     git("commit", "--allow-empty", "-m", "joined side")
     joined = git("rev-parse", "HEAD")
+    if case == "joined-landed-zone-moved":
+        git("branch", "req/web/rwt-WEB", joined)
     if case in ("joined-zone-moved", "joined-stale-kept"):
         git("update-ref", "refs/wuji/dropped/web/rwt-WEB/1/branch",
             joined if case == "joined-zone-moved" else stale)
 
     app = team.root / "app-request"
     git("worktree", "add", "-b", "req/app/rwt-APP", str(app), joined)
-    if case in ("joined-zone-moved", "unjoined-zone-moved"):
+    if case in ("joined-zone-moved", "unjoined-zone-moved", "joined-landed-zone-moved"):
         git("commit", "--allow-empty", "-m", "later web work")
 
     joined_record = {"wo": "WEB", "zone": "web", "joined": "now"}
     if case in ("joined-retired-stale-request", "recut-open"):
         team.save_record(team.wo_file("WEB").with_suffix(".retired.json"), joined_record)
+    if case == "joined-landed-zone-moved":
+        team.save_record(team.wo_file("WEB").with_suffix(".landed.json"), joined_record)
     if case in ("joined-zone-moved", "joined-stale-kept"):
         team.save_wo(joined_record)
     if case in ("recut-open", "not-joined"):

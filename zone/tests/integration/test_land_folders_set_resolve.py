@@ -9,10 +9,13 @@ import pytest
 
 from dan.fakes.ccjin import Check, FakeJin
 from dan.landing.checks.composition_id import composition_id
+from dan.landing.checks.context import tool_check_base
+from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import append_tool_check
 from dan.landing.folders.join import cmd_join
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.records import save_record
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 
@@ -25,9 +28,14 @@ def _set_row(ports, team, request, side):
     head = _git(request, "rev-parse", "HEAD")
     pins = sorted([f"app:R@{head}", f"web:W@{side}"])
     composed = _git(request, "rev-parse", "HEAD^{tree}")
-    append_tool_check(ports, team, "R", {"set": "pair", "pins": pins, "composed_tree": composed,
-                                         "composition": composition_id(pins, composed), "pin": f"app:R@{head}",
-                                         "commit": head, "exit": 0, "mode": "set", "findings": []})
+    own_patch = own_patch_hash(ports, team, request, tool_check_base(ports, team, request))
+    web = request.parent.parent / "web/rwt-W"
+    web_patch = own_patch_hash(ports, team, web, _git(web, "merge-base", "HEAD", "main"))
+    patches = sorted([f"app:R@{own_patch}", f"web:W@{web_patch}"])
+    append_tool_check(ports, team, "R", {"set": "pair", "pins": pins, "patches": patches, "own_patch": own_patch,
+                                         "composed_tree": composed, "composition": composition_id(patches, composed),
+                                         "pin": f"app:R@{head}", "commit": head, "exit": 0,
+                                         "mode": "set", "findings": []})
 
 
 def _set_resolve_case(tmp_path, monkeypatch, jin):
@@ -35,7 +43,7 @@ def _set_resolve_case(tmp_path, monkeypatch, jin):
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",

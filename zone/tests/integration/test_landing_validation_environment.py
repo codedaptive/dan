@@ -8,18 +8,20 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from dan.landing.validation import check
+from dan.paths.env_name import env_name
 from dan.testing.validation import validation_inputs
 
 
 class RemoteLandingEnvironmentTests(unittest.TestCase):
     def remote_command(self, value):
-        team = SimpleNamespace(zones={}, cfg={}, m={"env": {"CODETEAM_KINDS_BY_NAME": value}}, root=Path("/checkout"))
+        team = SimpleNamespace(zones={}, cfg={}, m={"env": {env_name("CODETEAM_KINDS_BY_NAME"): value}}, root=Path("/checkout"))
         tier = {"host": "test-host", "path": "~/validation", "suite": "test-suite"}
         response = SimpleNamespace(stdout='{"hash":"abc123","result":"pass"}', stderr="", returncode=0)
         with patch.object(check, "toolchain_fp", return_value="fingerprint"), \
                 patch.object(check, "toolchain_cmd", return_value=""), \
                 patch.object(check, "ssh", return_value=response) as ssh:
-            ports = validation_inputs(hang_settings=lambda _: {"CODETEAM_HANG_WINDOW": "600", "CODETEAM_HANG_CPU_PCT": "1"})
+            ports = validation_inputs(hang_settings=lambda _: {
+                env_name("CODETEAM_HANG_WINDOW"): "600", env_name("CODETEAM_HANG_CPU_PCT"): "1"})
             check.run_land_check(ports, team, tier, "abc123", "validation")
         return ssh.call_args.args[2]
 
@@ -29,12 +31,14 @@ class RemoteLandingEnvironmentTests(unittest.TestCase):
                 command = self.remote_command(value)
                 if value == "1":
                     words = shlex.split(command)
-                    self.assertIn("CODETEAM_KINDS_BY_NAME=1", words[words.index("&&") + 1:words.index("~/bin/land-check")])
+                    self.assertIn(f'{env_name("CODETEAM_KINDS_BY_NAME")}=1',
+                                  words[words.index("&&") + 1:words.index("~/bin/land-check")])
                 else:
                     self.assertEqual(command,
-                        'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation CODETEAM_TEST_GROUP=validation '
+                        'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation '
+                        f'{env_name("CODETEAM_TEST_GROUP")}=validation '
                         "CARGO_INCREMENTAL=0 LAND_LOGS='/checkout/creator/land-check-logs' "
-                        'CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
+                        f'{env_name("CODETEAM_HANG_WINDOW")}=600 {env_name("CODETEAM_HANG_CPU_PCT")}=1 '
                         "~/bin/land-check abc123 test-suite '' fingerprint")
 
 

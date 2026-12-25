@@ -3,7 +3,8 @@ from pathlib import Path
 
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import git, now
-from dan.paths.env_name import env_name
+from dan.landing.shared.make_output import make_output
+from dan.landing.shared.run_make import run_make
 from dan.ports.landing import LandingPorts
 
 from .records import tree_record
@@ -36,9 +37,8 @@ def clean_idle(team, *, ports: LandingPorts):
     (6) gets `make zone-clean` once; it builds again through the caches when its lead or its zone's next build comes
     back. Each is judged by git_last_activity: a v5.5 request folder (a record with "workspace") and a zone folder are
     skipped quietly when git cannot say, and any other tree git cannot read is skipped and told to the orchestrator
-    once. A zone folder
-    has no record: it is cleaned under its zone's ZIT lock taken without waiting, so never while its ZITs run, and
-    skipped until the next pass while the lock is held."""
+    once. A zone folder has no record. The clean runs zone-clean's no-wait form, which takes the zone's ZIT lock
+    itself; a folder whose clean is refused because that lock is held is skipped until the next pass."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in ports.files.glob(team.dir / "wo", "*.json"):
         rec = _clean_idle_record(f, ports=ports)
@@ -83,7 +83,8 @@ def _clean_idle_if_idle(team, rec, tree, last, limit, *, ports: LandingPorts):
 
 
 def _clean_idle_zone_folders(team, limit, *, ports: LandingPorts):
-    """Clean each zone folder that is due, under its zone's ZIT lock taken without waiting."""
+    """Clean each zone folder that is due with zone-clean's no-wait form, which takes the zone's ZIT lock itself; one
+    refused because that lock is held is skipped until the next pass."""
     zones = team.root / "zwt"
     if not ports.files.is_dir(zones):
         return
@@ -91,22 +92,19 @@ def _clean_idle_zone_folders(team, limit, *, ports: LandingPorts):
         if not ports.files.is_dir(folder):
             continue
         last = git_last_activity(folder, ports=ports)[0]
-        if last is None:
-            continue
-        try:
-            with ports.zit_lock(team.repo, f"zone/{folder.name}", lock=ports.try_exclusive):
-                _clean_idle_make(folder, last, limit, ports=ports)
-        except BlockingIOError:      # the zone's ZITs hold the lock: its build output is in use
-            continue
+        if last is not None:
+            _clean_idle_make(folder, last, limit, ports=ports)
 
 
 def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
-    """`make zone-clean` once in a folder idle past `limit` since `last` that holds build output; whether it ran."""
+    """`make zone-clean`, without waiting, once in a folder idle past `limit` since `last` that holds build output;
+    whether it ran and was not refused for a held ZIT lock. Any other nonzero exit is printed on stdout,
+    `<tree>: make zone-clean exited N` with make's output on the next line, and still counts as run."""
     if ports.clock.now() - last <= limit or not any(ports.files.exists(tree / d) for d in clean_dirs(ports)):
         return False
-    env = ports.child_env(
-        MAKEFILES=str(ports.bin_dir.parent / "zone" / "zone.mk"),
-        **{env_name("CODETEAM_HOME"): str(ports.bin_dir.parent)},
-    )
-    ports.proc.run(["make", "--no-print-directory", "zone-clean"], cwd=str(tree), env=env, stdin=None)
+    result = run_make(ports, tree, "zone-clean", "ZONE_CLEAN_NO_WAIT=1")
+    if result.returncode == 2 and any(line.startswith("zone-clean: held by ") for line in result.text().splitlines()):
+        return False
+    if result.returncode:
+        ports.emit(f"{tree}: make zone-clean exited {result.returncode}\n{make_output(result)}".rstrip())
     return True

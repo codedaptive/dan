@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.testing.landing_folders import finished  # noqa: F401
 from dan.integration.zone_steps import zone_steps
 from dan.landing.queue import entries, merge, plan, steps
 from dan.landing.queue.submit import cmd_land
@@ -17,6 +16,7 @@ from dan.landing.recheck.commands import cmd_land_one, revert_args
 from dan.landing.review import orders
 from dan.testing.landing_queue import queue_ports
 from dan.testing.landing_folders import scope_team
+from tests.unit.landing_cases import finished  # noqa: F401
 
 
 @pytest.fixture

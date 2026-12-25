@@ -6,7 +6,7 @@ import pytest
 from dan.landing.positions import sync as cl
 from dan.model.errors import GitError
 from dan.model.git import Worktree
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 OLD = "1111111111111111111111111111111111111111"
 NEW = "2222222222222222222222222222222222222222"

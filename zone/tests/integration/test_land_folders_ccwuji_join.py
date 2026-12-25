@@ -2,6 +2,7 @@
 import json
 import os
 import pwd
+import shlex
 import shutil
 import subprocess
 from contextlib import contextmanager, nullcontext
@@ -21,6 +22,7 @@ from dan.landing.folders import join as joining
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import JoinResult
 from dan.model.process import Result
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
@@ -241,23 +243,14 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     base = ports.history.wuji.status(app)["base"]
     real_ccwuji = ports.history.codeteam_ccwuji
-    real_wuji_base = ports.wuji_base
-    reading_base = []
-    refused = []
+    status_calls = []
     sleeps = []
     monkeypatch.setattr(ports.clock, "sleep", sleeps.append)
 
-    def wuji_base(tree):
-        reading_base.append(tree)
-        try:
-            return real_wuji_base(tree)
-        finally:
-            reading_base.pop()
-
     def ccwuji(args, *a, **kw):
         if args == ["status"]:
-            if reading_base and not refused:
-                refused.append(1)
+            status_calls.append(1)
+            if len(status_calls) == 6:
                 raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
                                    "next": "repeat the same command",
                                    "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
@@ -265,7 +258,6 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
             return {**answer, "base": base}
         return real_ccwuji(args, *a, **kw)
 
-    monkeypatch.setattr(ports, "wuji_base", wuji_base)
     monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
     try:
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
@@ -274,20 +266,36 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     else:
         exit_code = 0
     assert exit_code == 0, capsys.readouterr().err
-    assert refused == [1]
     assert any(call[0] == "prove" and call[3] == base for call in ports.jin.calls)
     assert sleeps == [2]
 
 
-@pytest.mark.parametrize("scenario", ["joined", "dirty", "already-gone"])
-def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
+@pytest.mark.parametrize("scenario", [pytest.param("joined", id="joined-tip-recorded"), "indexed-ancestor", "dirty", "already-gone"])
+def test_join_keeps_folder_and_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
+    if scenario in ("joined", "indexed-ancestor"):
+        root = request if scenario == "joined" else request.parent
+        index = root / ".ccting" / "ccting.db"
+        index.parent.mkdir(exist_ok=True)
+        (index.parent / ".gitignore").write_text("*\n")
+        index.write_text("own index" if scenario == "joined" else "ancestor index")
+        log = tmp_path / "ccting.log"
+        standin = tmp_path / "ccting"
+        listing = json.dumps({"projects": [{"root": str(root)}]})
+        standin.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$*\" >> {shlex.quote(str(log))}\n"
+            'if [ "$*" = "project list --json" ]; then\n'
+            f"  printf '%s\\n' {shlex.quote(listing)}\n"
+            "fi\n"
+        )
+        standin.chmod(0o755)
+        monkeypatch.setattr(ports, "find_tool", lambda name: (str(standin), []) if name == "ccting" else (None, []))
+    else:
+        monkeypatch.setattr(ports, "find_tool", lambda name: ("/usr/bin/true", []) if name == "ccting" else (None, []))
     tip = git(request, "rev-parse", "HEAD")
     live = team.wo_file("R")
     retired = live.with_suffix(".retired.json")
-    monkeypatch.setattr(ports, "find_tool", lambda name: ("/usr/bin/true", []) if name == "ccting" else (None, []))
-    run = Mock(wraps=ports.proc.run)
-    monkeypatch.setattr(ports.proc, "run", run)
     if scenario == "dirty":
         (request / "app/own.txt").write_text("unsaved edit\n")
         with pytest.raises(SystemExit) as stopped:
@@ -305,19 +313,22 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
         rec["joined"] = "now"
         team.save_wo(rec)
         assert cleanup.finish_joined_folder(ports, team, rec) is True
-    else:
-        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert not request.exists()
-    assert not live.exists()
-    assert json.loads(retired.read_text())["removed_by"] == "join"
-    if scenario == "joined":
-        assert ["/usr/bin/true", "project", "remove", str(request)] in [call.args[0] for call in run.call_args_list]
-        assert git(repo, "rev-parse", "zone/app") == tip
-        refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/dropped/app/rwt-R/").splitlines()
-        assert len(refs) == 1
-        assert len(refs[0].removeprefix("refs/wuji/dropped/app/rwt-R/").split("/")) == 2
-        assert refs[0].endswith("/branch")
-        assert git(repo, "rev-parse", refs[0]) == tip
+        assert not request.exists()
+        assert not live.exists()
+        assert json.loads(retired.read_text())["removed_by"] == "join"
+        return
+    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert request.is_dir()
+    assert live.exists() and not retired.exists()
+    record = json.loads(live.read_text())
+    assert record["joined"]
+    assert record["joined_tip"] == git(repo, "rev-parse", "zone/app") == tip
+    assert "removed_by" not in record
+    calls = log.read_text().splitlines() if log.exists() else []
+    assert not any(call.startswith("project remove ") for call in calls)
+    assert index.read_text() == ("own index" if scenario == "joined" else "ancestor index")
+    assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
+    assert not git(repo, "for-each-ref", "refs/wuji/dropped/app/rwt-R/")
 
 
 @pytest.mark.parametrize("joined,boundary,own,past,expected", [
@@ -349,9 +360,10 @@ def test_carry_requires_same_own_diff(tmp_path, monkeypatch, diff):
     from dan.landing.folders import checks
 
     ports = folder_case(now=lambda: "moved")
+    ports.git_history = SimpleNamespace(merge_bases=Mock(return_value=["old-base"]), changed_paths=Mock(return_value=[]))
     team = RequestTeam(ports, tmp_path)
     rec = dict(wo="w", tree=str(tmp_path), paths=["app"])
-    row = dict(tree="old", own_diff="original", exit=0, mode="own-tree: base did not build")
+    row = dict(tree="old", commit="old-head", own_diff="original", exit=0, mode="own-tree: base did not build")
     digest = Mock(return_value=diff, side_effect=RuntimeError("unreadable") if diff is None else None)
     monkeypatch.setattr(checks, "tool_check_base", Mock(return_value="new-base"))
     monkeypatch.setattr(checks, "own_diff_hash", digest)
@@ -398,7 +410,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
@@ -523,10 +535,11 @@ def test_join_no_jin_rebases_before_tool_check(tmp_path, monkeypatch, capsys):
 ], ids=["broken-base-clean-request", "broken-base-adds-fault", "broken-base-adds-comment", "healthy-base-compare",
         "broken-head"])
 def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode):
-    if not shutil.which("cctao") or not shutil.which("cargo"):
-        pytest.skip("cctao and cargo must be on PATH")
+    binary = shutil.which("ccwuji")
+    if not binary or not shutil.which("cctao") or not shutil.which("cargo"):
+        pytest.skip("ccwuji, cctao and cargo must be on PATH")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
@@ -542,6 +555,8 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
         return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
 
     git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
     (repo / "src").mkdir()
     (repo / "tao.toml").write_text('version = 1\nowner = "t"\nbaseline = ["standard@2"]\n\n[[rule]]\n'
                                    'id = "t-dead-code"\nengine = "clippy"\nkind = "quality"\ncheck = "dead_code"\n'
@@ -549,23 +564,31 @@ def test_tool_check_own_tree(tmp_path, monkeypatch, base_g, head, expected, mode
                                    'fix = "Delete it."\n')
     (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\nedition = "2021"\n')
     (repo / ".gitignore").write_text('/target\n/Cargo.lock\n')
-    source = repo / "src/lib.rs"
-    source.write_text(f'pub fn f() -> u32 {{ 1 }}\npub fn g() -> u32 {{ {base_g} }}\n')
+    (repo / "src/lib.rs").write_text(f'pub fn f() -> u32 {{ 1 }}\npub fn g() -> u32 {{ {base_g} }}\n')
     git("add", ".")
     git("commit", "-m", "base")
-    git("branch", "zone/app")
-    source.write_text('pub fn f() -> u32 { 1 }\n' + head)
-    git("add", "src/lib.rs")
-    git("commit", "-m", "request")
+    remote = tmp_path / "origin.git"
+    git("init", "--bare", str(remote))
+    git("remote", "add", "origin", str(remote))
+    git("push", "origin", "main")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "src"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     team = ports.team(manifest)
-    team.save_wo({"wo": "R", "zone": "app", "tree": str(repo), "paths": ["src"]})
+    wuji = ports.history.wuji
+    wuji.initialize(repo, "main", "integration", {"app": ["src"]})
+    wuji.zone_folder(repo, "app", tmp_path / "zone-app")
+    request = tmp_path / "wo/app/rwt-R"
+    wuji.request_folder(repo, "app", "rwt-R", request, ("src",))
+    source = request / "src/lib.rs"
+    source.write_text('pub fn f() -> u32 { 1 }\n' + head)
+    wuji.save(request, ("src/lib.rs",), "request")
+    team.save_wo({"wo": "R", "zone": "app", "tree": str(request), "paths": ["src"]})
 
-    code = tool_check(ports, team, repo, "R", [str(source)])
+    code = tool_check(ports, team, request, "R", [str(source)])
     row = json.loads((team.dir / "checks/R.jsonl").read_text().splitlines()[-1])
     assert code == expected
     assert row["exit"] == expected

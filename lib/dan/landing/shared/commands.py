@@ -12,8 +12,6 @@ TRAILER = f"Landed-By: {NEW_STORED.author} land-one"
 MADE_BY = f"Made-By: {NEW_STORED.made_by}"
 LAND_TOOL_ENV = env_name("CODETEAM_LAND_TOOL")
 WARM_DIRS = ("cargo-target", ".build", "node_modules")
-# Build output the ZIT root walk skips (zit_passes): zone.mk's CLEAN_DIRS plus node_modules, whose tests are its dependencies', not the zone's.
-BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "DerivedData", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 SECURITY_HELD_DIR = "security-held"
 V55_LANDING = (

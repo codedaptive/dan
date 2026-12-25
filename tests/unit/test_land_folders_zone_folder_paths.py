@@ -75,6 +75,7 @@ def test_locked_build_keeps_dependencies_and_root_inputs(tmp_path, explicit):
                            zones={"app": ["app"], "lib": ["lib"]}, c={"root_files": roots}.get)
     ports.history.file_list = Mock(return_value=["app/Cargo.toml", "app/src/main.rs", "lib/src/lib.rs",
                                                   *roots[:3], "scripts/build.sh", "other/hidden"])
+    ports.git_history.blob = Mock(return_value=b"")
     assert sparse.zone_folder_paths(ports, team, "app", explicit, at="tip") == [*(explicit or ["app"]), "lib", *roots]
 
 
@@ -117,6 +118,7 @@ def test_zone_folder_paths_crates(tmp_path, tracked, zones, own, expected):
     team = SimpleNamespace(repo=tmp_path, m={"lanes": [{"name": "app", "path": "app"}]},
                            zones={"app": zones}, c=lambda key, default: default)
     ports.history.file_list = Mock(return_value=tracked)
+    ports.git_history.blob = Mock(return_value=b"")
     assert sparse.zone_folder_paths(ports, team, "app", own, at="tip") == expected
 
 
@@ -134,6 +136,18 @@ PYTHON_FILES = {name: "" for name in (
 
 
 @pytest.mark.parametrize("files,owns,own,expected", [
+    pytest.param({"[slug]/file": "", "s/file": "", "l/file": "", "u/file": "", "g/file": ""},
+                 ["other"], ["[slug]"], ["[slug]"], id="literal-bracket-request"),
+    pytest.param({"[slug]/file": "", "s/file": "", "l/file": "", "u/file": "", "g/file": ""},
+                 ["[slug]"], None, ["[slug]"], id="literal-bracket-owns"),
+    pytest.param({"a*b/file": "", "ab/file": "", "axb/file": ""},
+                 ["other"], ["a*b"], ["a*b"], id="literal-star-request"),
+    pytest.param({"a*b/file": "", "ab/file": "", "axb/file": ""},
+                 ["a*b"], None, ["a*b"], id="literal-star-owns"),
+    pytest.param({"req/file": ""}, ["other"], [":req"], [":req"], id="new-colon-request"),
+    pytest.param({"s/file": ""}, ["other"], ["[slug]"], ["[slug]"], id="new-bracket-request"),
+    pytest.param({"app/test_a.py": "", "app/other.py": ""}, ["app/test_*"], None,
+                 ["app/test_a.py"], id="wildcard-owns"),
     pytest.param(RUST_FILES, ["crates/a/docs", "crates/a/tests"], ["crates/a/docs/x.md"],
                  ["crates/a/docs/x.md", "crates/a/tests", "crates/a/src", "crates/a/Cargo.toml", "Cargo.toml",
                   "Cargo.lock"], id="rust-docs-cut"),
@@ -154,5 +168,6 @@ def test_cut_paths_from_real_commit(tmp_path, files, owns, own, expected):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
     team = SimpleNamespace(repo=tmp_path, m={"lanes": [{"name": "app", "path": "app"}]}, zones={"app": owns},
                            c=lambda key, default: default)
-    ports = SimpleNamespace(history=workflow())
+    history = workflow()
+    ports = SimpleNamespace(history=history, git_history=history.git)
     assert sparse.zone_folder_paths(ports, team, "app", own, at="HEAD") == expected

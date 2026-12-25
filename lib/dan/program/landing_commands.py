@@ -56,6 +56,7 @@ from dan.landing.review.findings import cmd_finding_drop, cmd_findings
 from dan.landing.review.layers import cmd_layers
 from dan.landing.review.orders import cmd_wo_hold, cmd_wo_tag
 from dan.landing.review.reports import cmd_first_time
+from dan.landing.review.retry_known_failure import retry_known_failure
 from dan.landing.review.reviewed import cmd_reviewed
 from dan.landing.review.validation import cmd_validate_suite
 from dan.landing.runners.service import cmd_service
@@ -89,7 +90,7 @@ def commands(ports):
         "findings": partial(cmd_findings, ports=ports),
         "findings-count": partial(cmd_findings_count, ports),
         "backfill-wos": partial(cmd_backfill_wos, ports),
-        "tool-check": partial(cmd_tool_check, ports),
+        "tool-check": partial(retry_known_failure, cmd_tool_check, ports),
         "g7-check": partial(cmd_g7_check, ports),
         "finding-drop": partial(cmd_finding_drop, ports=ports),
         "finding-rekind": partial(rekind_finding, ports),
@@ -105,7 +106,8 @@ def commands(ports):
         "zone-moves": partial(cmd_zone_moves, ports),
         DRAIN_CHECK: partial(cmd_drain_check, ports),
         "set": partial(cmd_set, ports),
-        "join": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_join), ports),
+        "join": partial(proof_command, partial(native_errors, (FileError, ProcessError),
+                                               partial(retry_known_failure, cmd_join)), ports),
         "zit": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zit), ports),
         "squash": partial(cmd_squash, ports),
         "squash-withdraw": partial(cmd_squash_withdraw, ports),

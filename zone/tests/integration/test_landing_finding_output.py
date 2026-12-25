@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 from dan.landing.findings import listing
 from dan.landing.review.findings import cmd_findings
-from dan.testing.landing_review import review_ports  # noqa: F401
+from tests.unit.landing_cases import review_ports  # noqa: F401
 
 
 @pytest.fixture

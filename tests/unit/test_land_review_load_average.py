@@ -7,7 +7,7 @@ from unittest.mock import patch
 import dan.landing.validation.reruns as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 def test_local_one_minute_average(ports):

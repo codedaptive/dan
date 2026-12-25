@@ -6,7 +6,9 @@ import shlex
 from pathlib import Path
 
 from dan.landing.shared.commands import die, spawn
+from dan.landing.shared.refuse_v54 import refuse_v54
 from dan.manifest import reader
+from dan.manifest.landing import uses_v55
 from dan.model.errors import FileError, TextError
 from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.files import Files
@@ -72,23 +74,22 @@ def team_type(ports: LandingPorts):
             try:
                 m = reader.loads(ports.files.read_text(self.manifest))
             except (FileError, TextError) as error:
-                # Restart notices include the original exception class and message.
                 if isinstance(error.__cause__, (OSError, UnicodeDecodeError)):
                     raise error.__cause__ from None
                 raise
+            refuse_v54(ports, self.manifest, m)
             self.m = m
             self.repo = Path(ports.files.realpath(ports.files.expanduser(m["repo"])))
-            # A lab team (mode = "lab": lanes push straight to base) lands on base itself: base is its integration.
             self.lab = m.get("mode") == "lab"
             self.integration = (m.get("land") or {}).get("integration") or (
                 m.get("base", "main") if self.lab else m.get("integration", "integration")
             )
             self.exchange = m.get("exchange") or (self.integration if self.lab else "exchange")
+            self.heads_remote = m.get("heads_remote")
+            self.local_only = m.get("local_only", False)
             self.root = Path(ports.files.realpath(ports.files.expanduser(reader.landing_root(m, self.manifest.stem))))
             self.cfg = m.get("land", {})
-            # Branch flow v5.5 is the default for a landing team: `[land] enabled = true` with no v55 key is v5.5. An
-            # explicit v55 must be a TOML boolean true (false, a string or a number is v5.4); no [land] table is land off.
-            self.v55 = self.cfg.get("v55", self.cfg.get("enabled") is True) is True
+            self.v55 = uses_v55(m)
             self.landing = self.integration if self.lab else self.c("landing", "landing")
             self.dir = self.root / "land"
             for d in ("queue", "reviews", "wo") if create else ():

@@ -22,8 +22,9 @@ def close_fixes(
     """At the publish of change_id, or a later publish's retry of its leftover entry: read its entry in FIXES_FILE
     (under FindingsLock, a squash may record fixes at the same time; released before update_finding and
     close_slow_followups take it), close the published squash's open findings and their
-    slow#N slow-tests follow-ups (_close_slow). Only once every close has returned does _drop_entry take the entry's
-    ids out of the file, so a raise propagates and leaves the entry stored.
+    slow#N slow-tests follow-ups (_close_slow). Each id not closed is one stderr line with its reason and stays in
+    the file for the next retry. Only once every close has returned does _drop_entry take the closed ids out of the
+    file, so a raise propagates and leaves the entry stored.
     Returns the finding IDs it closed, then the slow#N IDs this change closed, in entry order. No file or no entry: []
     and no write."""
     path = team.dir / FIXES_FILE
@@ -34,16 +35,43 @@ def close_fixes(
     fixes = _eligible(ports, team, record, change_id, target, squash)
     if not fixes:
         return []
-    closed = [
-        fid
-        for fid in fixes
-        if not re.fullmatch(r"slow#\d+", fid) and (find_finding(team, fid, ports=ports) or {}).get("state") == "open"
-    ]
+    closed, already, reasons = _sort_findings(ports, team, change_id, fixes)
     for fid in closed:
         update_finding(team, fid, state="closed", fixed_by=change_id, closed=now(ports), ports=ports)
-    closed += _close_slow(ports, team, change_id, fixes)
-    _drop_entry(ports, team, path, change_id, squash, fixes)
+    slow_closed, slow_reasons = _close_slow(ports, team, change_id, fixes)
+    closed += slow_closed
+    reasons.update(slow_reasons)
+    done = {*closed, *already}
+    for fid in dict.fromkeys(fixes):
+        if fid not in done:
+            ports.emit(f"finding {fid} fixed by {change_id} not closed: {reasons[fid]}", file=ports.stderr())
+    _drop_entry(ports, team, path, change_id, squash, fixes, done)
     return closed
+
+
+def _sort_findings(
+    ports: LandingPorts, team: Team, change_id: str, fixes: list[str]
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """The finding ids in fixes, slow#N ids left out: the open ones, those change_id closed before (a retry after a
+    partial close), and the reason each other one cannot be closed."""
+    to_close, already, reasons = [], [], {}
+    for fid in fixes:
+        if re.fullmatch(r"slow#\d+", fid):
+            continue
+        try:
+            finding = find_finding(team, fid, ports=ports)
+        except (OSError, ValueError) as error:
+            reasons[fid] = f"unreadable: {error}"
+            continue
+        if finding is None:
+            reasons[fid] = "missing"
+        elif finding.get("state") == "open":
+            to_close.append(fid)
+        elif finding.get("state") == "closed" and finding.get("fixed_by") == change_id:
+            already.append(fid)
+        else:
+            reasons[fid] = f"not open ({finding.get('state')})"
+    return to_close, already, reasons
 
 
 def _eligible(
@@ -75,28 +103,37 @@ def _eligible(
     return [fid for fid in fixes if fid not in named or fid in landed]
 
 
-def _close_slow(ports: LandingPorts, team: Team, change_id: str, fixes: list[str]) -> list[str]:
+def _close_slow(
+    ports: LandingPorts, team: Team, change_id: str, fixes: list[str]
+) -> tuple[list[str], dict[str, str]]:
     """Closes the slow#N ids in fixes through close_slow_followups, once, by change_id, and returns those whose
-    follow-up, read after the close, is closed by change_id, in entry order. No slow#N id: [] and no call."""
+    follow-up, read after the close, is closed by change_id, in entry order, and the reason each other one is not:
+    missing, or not open with its state. No slow#N id: nothing and no call."""
     slow = [fid for fid in fixes if re.fullmatch(r"slow#\d+", fid)]
     if not slow:
-        return []
+        return [], {}
     close_slow_followups(team, {"wo": change_id, "slow_fixes": slow}, now(ports), ports=ports)
-    mine = {
-        x.get("id")
-        for x in load_slow_tests(team, ports=ports)
-        if x.get("state") == "closed" and x.get("closed_by") == change_id
-    }
-    return [fid for fid in slow if fid in mine]
+    items = {x.get("id"): x for x in load_slow_tests(team, ports=ports)}
+    closed, reasons = [], {}
+    for fid in slow:
+        item = items.get(fid)
+        if item is None:
+            reasons[fid] = "missing"
+        elif item.get("state") == "closed" and item.get("closed_by") == change_id:
+            closed.append(fid)
+        else:
+            reasons[fid] = f"not open ({item.get('state')})"
+    return closed, reasons
 
 
 def _drop_entry(
-    ports: LandingPorts, team: Team, path: Path, change_id: str, squash: str | None, fixes: list[str]
+    ports: LandingPorts, team: Team, path: Path, change_id: str, squash: str | None, fixes: list[str], done: set[str]
 ) -> None:
-    """Remove only the processed IDs, preserving concurrent additions and unrelated commit-only squashes."""
+    """Remove only the done IDs, preserving unclosed ones, concurrent additions and unrelated commit-only squashes.
+    When the change keeps IDs, the landed squash keeps a snapshot of the unclosed fixes, empty when all closed, so
+    this publication's retries take those and not later rework."""
     with FindingsLock(team, ports=ports):
         record = read_fixes(ports.files, path)
-        done = set(fixes)
         changed = False
         for key, ids in list(record.items()):
             if key != change_id and not key.startswith("commit/"):
@@ -110,7 +147,6 @@ def _drop_entry(
             else:
                 del record[key]
         if changed:
-            # An empty landed snapshot keeps later rework out of this publication's retries.
             if squash and change_id in record:
-                record.setdefault(f"commit/{squash}", [])
+                record.setdefault(f"commit/{squash}", [fid for fid in record[change_id] if fid in fixes])
             save_record(ports, path, record)

@@ -3,8 +3,9 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
+from dan.landing.folders.live_cwd_pids import live_cwd_pids
 from dan.landing.shared.commands import git
-from dan.model.files import record_text
+from dan.landing.shared.literal_git import literal_git
 from dan.paths.sparse import in_sparse
 from dan.ports.git import HistoryGit
 from dan.ports.landing import LandingPorts
@@ -43,10 +44,11 @@ def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
     place, so the diff is whole or absent."""
     tree = rec["tree"]
     paths = tuple(rec.get("paths") or ["."])
-    history = ports.git_history
-    patch = history.patch(tree, "HEAD", paths=paths, binary=True)
-    untracked = history.files(tree, untracked=True, paths=paths)
-    patch += b"".join(history.untracked_patch(tree, name) for name in untracked)
+    patch = literal_git(ports, tree, "diff", "--no-ext-diff", "--no-color", "--no-relative", "-U3", "--binary",
+                        "--no-textconv", "HEAD", "--", *paths)
+    untracked = literal_git(ports, tree, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
+    patch += b"".join(ports.git_history.untracked_patch(tree, name)
+                      for name in untracked.decode(errors="surrogateescape").split("\0")[:-1])
     stamp = dt.datetime.fromtimestamp(ports.clock.now(), dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = team.dir / "discarded" / f"{rec['wo']}-{stamp}.diff"
     ports.files.ensure_folder(path.parent)
@@ -96,17 +98,5 @@ def own_work_tree(ports: LandingPorts, tree: Path) -> bool:
 
 
 def live_cwd_pid(ports: LandingPorts, tree: Path) -> int | None:
-    """The pid of the first process lsof lists, other than this one, whose working directory is tree or a folder
-    inside it; None when there is none. It sees only processes running at the moment it reads: a lead with
-    no command running in the folder then is not seen, since its session keeps its own working directory. An OSError (no lsof) or subprocess.TimeoutExpired is raised to the
-    caller."""
-    root = ports.files.resolve(tree).parts
-    listed = ports.proc.run(["lsof", "-a", "-d", "cwd", "-F", "pn"], stdin=None, timeout=120)
-    pid = None
-    for line in record_text(listed.stdout, "strict").splitlines():
-        if line.startswith("p"):
-            pid = int(line[1:])
-        elif line.startswith("n") and pid != ports.pid \
-                and Path(line[1:]).parts[:len(root)] == root:
-            return pid
-    return None
+    """The pid live_cwd_pids finds for one tree."""
+    return live_cwd_pids(ports, [tree])[tree]

@@ -98,7 +98,12 @@ def test_set_end_after_lead_hands_back(set_with_merges, capsys, active):
         finally:
             lead.kill()
             lead.wait()
+    run = Mock(wraps=ports.proc.run)
+    ports.proc.run = run
     cmd_set(ports, team, args)
+    assert [call.args[0] for call in run.call_args_list if call.args[0][0] == "lsof"] == [
+        ["lsof", "-a", "-d", "cwd", "-F", "pn"]
+    ]
     assert "pair" not in json.loads((team.dir / SETS_FILE).read_text())
     for wo in folders:
         assert not {"partners", "v55_set", "merge_parents"} & team.wo(wo).keys()
