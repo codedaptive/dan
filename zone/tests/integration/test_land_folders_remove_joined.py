@@ -30,16 +30,17 @@ class TestJoinRemoval:
             ("move-warning", "moved", WARNING, (), False, 3,
              ["move-warning: zone folder sync failed: sync failed; permission denied"], False),
             ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), False, None, [], True),
-            ("join-refused", "joined", None, (), True, 6,
-             [f"kept join-refused: {ERROR}; folder-remove join-refused removes it"], False),
+            ("join-refused", "joined", None, (), True, 6, [], False),
             ("join-refused-warning", "joined", WARNING, (), True, 6,
-             [f"kept join-refused-warning: {ERROR}; folder-remove join-refused-warning removes it",
-              "join-refused-warning: zone folder sync failed: sync failed; permission denied"], False),
+             ["join-refused-warning: zone folder sync failed: sync failed; permission denied"], False),
             ("clean-ran", "joined", None, (), False, None, [], True),
-            ("clean-failed-still-removed", "joined", None, (), False, None, [], True),
+            ("clean-failed-still-removed", "joined", None, (), False, 8, [], True),
+            ("clean-failed-sync-warning", "joined", WARNING, (), False, 8,
+             ["clean-failed-sync-warning: zone folder sync failed: sync failed; permission denied"], True),
+            ("still-there", "joined", None, (), False, 6, [], False),
         ],
         ids=["join-warning", "join-clean", "move-warning", "join-build", "join-refused", "join-refused-warning",
-             "clean-ran", "clean-failed-still-removed"],
+             "clean-ran", "clean-failed-still-removed", "clean-failed-sync-warning", "still-there"],
     )
     def test_join_removal(self, monkeypatch, capsys, name, status, warning, entries, refuse,
                           expected_exit, expected_err, retired):
@@ -54,8 +55,8 @@ class TestJoinRemoval:
 
         def make(call):
             make_calls.append((call.argv, call.cwd, ports.files.exists(call.cwd)))
-            if name == "clean-failed-still-removed" and "clean" in call.argv:
-                return 0, Result(7, b"", b"boom\n")
+            if name in ("clean-failed-still-removed", "clean-failed-sync-warning") and "clean" in call.argv:
+                return 0, Result(7, b"", b"boom\nkept cargo-target\n")
             return default_make(call)
 
         ports.proc.programs["make"] = make
@@ -81,6 +82,9 @@ class TestJoinRemoval:
             assert (repo, folder, drop) == (team.repo, tree, True)
             if refuse or ports.files.entries(tree):
                 raise JjError(ERROR)
+            if name == "still-there":
+                ports.files.write_text(tree / "keep.txt", "keep")
+                return
             ports.files.remove_tree(tree)
 
         ports.history.wuji.remove = remove_folder
@@ -91,15 +95,24 @@ class TestJoinRemoval:
             exit_code = exc.code
         output = capsys.readouterr()
         assert exit_code == expected_exit
-        if name == "clean-failed-still-removed":
+        if name in ("clean-failed-still-removed", "clean-failed-sync-warning"):
+            lines = output.out.splitlines()
+            assert f"{name}: removed; make clean exited 7" in lines
+            assert lines[lines.index(f"{name}: removed; make clean exited 7") + 1] == "boom; kept cargo-target"
             assert "boom" in output.err and f"make clean exited 7 in {tree}" in output.err
-        else:
+            for line in expected_err:
+                assert line in output.err.splitlines()
+        elif name != "still-there":
             assert sorted(output.err.splitlines()) == sorted(expected_err)
-        if name in ("join-build", "clean-ran", "clean-failed-still-removed"):
+        if refuse:
+            assert f"kept {name}: {ERROR}; folder-remove {name} removes it" in output.out.splitlines()
+        if name == "still-there":
+            assert f"kept still-there: {tree} is still there; folder-remove still-there removes it" in output.out.splitlines()
+        if name in ("join-build", "clean-ran", "clean-failed-still-removed", "clean-failed-sync-warning"):
             assert make_calls == [(("make", "--no-print-directory", "clean", f"ZONE_ROOT={tree}"), str(tree), True)]
         findings = list(all_findings(team, ports=ports))
-        assert len(findings) == int(refuse)
-        if refuse:
+        assert len(findings) == int(refuse or name == "still-there")
+        if refuse or name == "still-there":
             assert {key: findings[0][key] for key in ("state", "where", "zone", "by", "kind")} == {
                 "state": "open", "where": str(tree), "zone": "app", "by": "kept-folder", "kind": "other"}
             (request,) = [text for _, kind, text in team.notifications if kind == "REQUEST"]
@@ -120,8 +133,9 @@ class TestJoinRemoval:
         else:
             assert "joined" not in team.wo(name)
         if name == "clean-ran":
+            assert not any("removed; make clean exited" in line for line in output.out.splitlines())
             assert json.loads(ports.files.read_text(archived))["clean"] == {"exit": 0}
-        elif name == "clean-failed-still-removed":
+        elif name in ("clean-failed-still-removed", "clean-failed-sync-warning"):
             assert json.loads(ports.files.read_text(archived))["clean"] == {"exit": 7}
         if status == "joined":
             assert f"joined {name}: zone/app" in output.out.splitlines()
