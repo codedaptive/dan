@@ -28,7 +28,7 @@ from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 from real_requests import real_join_case
-from test_landing_sets_held import make_held_set_case
+from test_landing_sets_held import make_held_set_case, standin_ting
 
 
 @pytest.mark.parametrize(
@@ -469,6 +469,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
 
 def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
     git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch)
+    standin_ting(tmp_path, ports)
 
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
 
@@ -486,6 +487,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
 
 def test_join_refused_after_rebase_keeps_carried_row(tmp_path, monkeypatch):
     git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch, recorded=False)
+    standin_ting(tmp_path, ports)
 
     with pytest.raises(SystemExit) as refusal:
         joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
