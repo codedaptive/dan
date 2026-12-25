@@ -1,4 +1,4 @@
-"""A git remote without credentials: only a plain ssh or scp user is kept, and a URL loses its query and fragment."""
+"""A git remote without credentials: only a plain ssh or scp user is kept; a URL loses its query and fragment."""
 import re
 
 from dan.model.scheme_start import scheme_start
@@ -11,14 +11,18 @@ def _kept_user(credential: str) -> str:
     return user + "@" if _PLAIN_NAME.fullmatch(user) else ""
 
 
+def _without_query(location: str) -> str:
+    return location.partition("?")[0].partition("#")[0]
+
+
 def without_credentials(remote: str) -> str:
     scheme, separator, rest = remote.partition("://")
     if not separator or scheme_start(remote, len(scheme)) != 0:
-        credential, _, location = remote.rpartition("@")
-        return _kept_user(credential) + location
+        credential, at, location = remote.rpartition("@")
+        return _kept_user(credential) + (_without_query(location) if at and ":" not in location else location)
     userinfo, _, location = rest.rpartition("@")
     head = rest.partition("/")[0]
     if "/" not in location and ":" not in head and "@" not in head:
         userinfo, location = "", rest
     user = _kept_user(userinfo) if scheme.lower() == "ssh" else ""
-    return scheme + separator + user + location.partition("?")[0].partition("#")[0]
+    return scheme + separator + user + _without_query(location)
