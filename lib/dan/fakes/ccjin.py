@@ -43,12 +43,7 @@ class FakeJin:
         self.files = {}
         self.results = {}
         self.disputed = set()
-        self.proven_answer = {
-            "answered": 0, "check_deadline": None, "exit": 1, "fault": None, "feedback": [],
-            "findings": ["not proven: no receipt"], "inventory": 0, "left_out": [], "not_run": [],
-            "planned": [], "ran": 0, "receipts": [], "refusal": None, "remaining": 0,
-            "size": None, "skipped": [], "tests": [], "wide": None,
-        }
+        self.proven_answer = {"exit": 1, "findings": ["not proven: no receipt"]}
 
     def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None:
         self.calls.append(("declared_levels", root, env))
