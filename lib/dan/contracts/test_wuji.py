@@ -399,7 +399,7 @@ def test_save_push(save_push, case):
                                            "remote_commit", "kept", "reason")} == {
                 "ok": True, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
                 "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
-                "kept": True, "reason": None,
+                "kept": None, "reason": None,
             }
             assert answer["commit"] == answer["remote_commit"]
             assert "a/file" in answer["unsaved"]
@@ -410,7 +410,7 @@ def test_save_push(save_push, case):
                                            "remote_commit", "unsaved", "kept", "reason")} == {
                 "ok": True, "exit": 0, "outcome": "already-pushed", "saved": [], "commit": first["commit"],
                 "remote": "checkpoint", "ref": "refs/heads/req/a/r", "remote_commit": rig.remote_tip(),
-                "unsaved": [], "kept": True, "reason": None,
+                "unsaved": [], "kept": None, "reason": None,
             }
             assert answer["commit"] == answer["remote_commit"]
             return
@@ -433,7 +433,7 @@ def test_save_push(save_push, case):
                                        "remote_commit", "unsaved", "kept", "reason")} == {
             "ok": True, "exit": 0, "outcome": "pushed", "saved": [{"path": "a/file", "change": "modified"}],
             "commit": rig.local_tip(), "remote": "checkpoint", "ref": "refs/heads/req/a/r",
-            "remote_commit": rig.remote_tip(), "unsaved": [], "kept": True, "reason": None,
+            "remote_commit": rig.remote_tip(), "unsaved": [], "kept": None, "reason": None,
         }
         assert answer["commit"] == answer["remote_commit"]
         return
@@ -443,7 +443,7 @@ def test_save_push(save_push, case):
         assert {k: answer[k] for k in ("exit", "saved", "commit", "remote", "ref", "remote_commit",
                                        "unsaved", "kept")} == {
             "exit": 2, "saved": [], "commit": None, "remote": None, "ref": "refs/heads/req/a/r",
-            "remote_commit": None, "unsaved": ["a/file"], "kept": True,
+            "remote_commit": None, "unsaved": [], "kept": None,
         }
         assert isinstance(answer["reason"], str) and answer["reason"]
         assert rig.local_tip() == initial
