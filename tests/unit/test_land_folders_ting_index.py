@@ -105,3 +105,36 @@ def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, 
         assert stderr == ""
     if case and case["index"] == "ancestor":
         assert ports.files.read_text(tmp_path / ".ccting" / "ccting.db") == "ancestor index"
+
+
+@pytest.mark.parametrize("roots,remove,kept", [
+    pytest.param(("folder",), True, (), id="gone-exact-unshared"),
+    pytest.param(("folder", "parent"), False, ("folder", "parent"), id="gone-exact-shared"),
+    pytest.param(("other",), False, (), id="gone-non-exact"),
+    pytest.param(("parent",), False, ("parent",), id="gone-ancestor-only"),
+])
+def test_forget_gone_folder(tmp_path, capsys, roots, remove, kept):
+    ports = folder_case()
+    clone, parent = tmp_path / "clone", tmp_path / "work"
+    folder = parent / "gone"
+    ports.files.ensure_folder(clone)
+    ports.files.ensure_folder(parent)
+    assert not ports.files.exists(folder)
+    paths = {"folder": folder, "parent": parent, "other": parent / "other"}
+    ports.find_tool = lambda name: (name, [])
+    seen = []
+
+    def ccting(call):
+        assert "uninit" not in call.argv
+        seen.append((list(call.argv), call.cwd))
+        return 0, Result(0, json.dumps({"projects": [{"root": str(paths[root])} for root in roots]}).encode())
+
+    ports.proc.programs["ccting"] = ccting
+    ports.proc.programs["tingclean"] = lambda call: pytest.fail(f"unexpected tingclean: {call.argv}")
+    ting_index.forget_gone_folder(ports, clone, folder)
+    assert seen == [(argv, str(clone)) for argv in
+                    ([LIST, ["ccting", "project", "remove", str(folder)]] if remove else [LIST])]
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == len(kept)
+    for root in kept:
+        assert any(line.startswith(f"ccting {folder}: left {paths[root]} registered") for line in lines)
