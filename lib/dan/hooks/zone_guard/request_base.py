@@ -6,14 +6,16 @@ zone, so while the zone branch only moves forward its commits stay below the bas
 (wuji-folder.json in its git dir) carries a `base`, the base is the newer of that merge-base and the request's
 merge-base with `base`, and two that are not in line refuse (None); so a zone branch moved back below `base` does not
 make zone commits count. A `base` that is not a 40-hex string naming a commit, or a record that cannot be read as a
-JSON object, refuses (None). Named limit: for a record without `base` the base is the merge-base with the live zone
-ref alone, so a zone branch moved back, or a zone rewritten onto a new origin under an open folder, makes zone commits
-count.
+JSON object, refuses (None). A record that cannot be read is also a WujiFault (wuji_kind), which staff_refusal and
+shell_writes_record refuse before the write or the Bash call runs (SPEC v5.5 §8). Named limit: for a record without
+`base` the base is the merge-base with the live zone ref alone, so a zone branch moved back, or a zone rewritten onto a
+new origin under an open folder, makes zone commits count.
 """
 import json
 import re
 from pathlib import Path
 
+from dan.hooks.zone_guard.wuji_kind import RECORD_NAME
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -23,8 +25,8 @@ def _recorded_base(ctx, git_dir: Path) -> tuple[bool, str | None]:
     commit) for a 40-hex `base`, and (False, None) when the record is unreadable or not a JSON object, or its `base`
     is anything else (null included)."""
     try:
-        record = json.loads(ctx.ports.files.read_text(git_dir / 'wuji-folder.json'))
-    except (OSError, ValueError):   # ValueError: bad JSON or not UTF-8
+        record = json.loads(ctx.ports.files.read_text(git_dir / RECORD_NAME))
+    except (OSError, ValueError):
         return False, None
     if not isinstance(record, dict):
         return False, None

@@ -11,5 +11,5 @@ from dan.hooks.zone_guard.wuji_folder import wuji_folder
 
 def wuji_request(ctx, root: Path) -> bool:
     """True when root's .git is a file naming a git dir whose wuji-folder.json is a request record of this lane;
-    False on anything else, a missing, unreadable or malformed file included."""
+    False on anything else, a missing record and one that cannot be read (a WujiFault) included."""
     return wuji_folder(ctx, root) == "request"

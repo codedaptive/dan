@@ -10,7 +10,8 @@ tracked changes) plus its untracked files, as git_changes reads it, and reads no
 partner; a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or
 cherry-pick are non-merge commits in base..HEAD and count as the request's own.
 When the folder's Wuji record carries a `base`, the base is never below the request's merge-base with it; a `base`
-that names no commit refuses. Named limits of this read: the base follows the live ref refs/heads/zone/<lane>, so
+that names no commit refuses, and so does a record that cannot be read (wuji_request is False on a WujiFault).
+Named limits of this read: the base follows the live ref refs/heads/zone/<lane>, so
 (a) for a record without `base`, a zone rewritten onto a new origin (SPEC v5.5 §9 step 3) under an open folder leaves
 old same-zone commits under the merge-base and they count (with one, the base is never below `base`'s merge-base, so
 old commits under it stay out, or the two bases are not in line and it refuses); (b) for a record without `base`, a

@@ -16,7 +16,7 @@ def _refuse_actor(ctx, verb, args, cwd) -> bool:
         return True
     root = worktree_root(ctx, resolve(ctx, cwd, cwd))
     record = wuji_kind(ctx, root) if root is not None else None
-    return record is None or record[0] != "zone"
+    return not isinstance(record, tuple) or record[0] != "zone"
 
 
 def check_ccwuji(ctx, args, cwd, folders):
