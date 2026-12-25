@@ -8,18 +8,29 @@ from dan.seat.start_seat import start_seat
 from dan.transcripts.earlier_sids import earlier_sids
 
 from .constants import BUNDLE_MAX
+from .end_run import end_run
 from .orchestrator_display import orchestrator_display
 from .record_delivery import record_delivery
 from .recorded_address import recorded_address
-from .record_end import record_end
 from .record_start import record_start
 from .runtime_refuse_launch import refuse_launch
 from .timed_wake_sent import timed_wake_sent
 
+_END_FIELDS = ("ended_at", "exit_code", "delivered_count", "redelivered_count")
 
-def _last_run_over(rt, s, rec):
+
+def _take_end(rec, ended):
+    rec.pop("deliveries", None)
+    rec.update({field: ended[field] for field in _END_FIELDS})
+
+
+def _last_run_over(rt, s, rec, tick_rec):
     address = recorded_address(rec)
     if address is None:
+        return True
+    same_run = tick_rec.get("address") == address
+    if same_run and tick_rec.get("ended_at") is not None:
+        _take_end(rec, tick_rec)
         return True
     try:
         live = rt.terminals.get(address).state == "live"
@@ -31,15 +42,19 @@ def _last_run_over(rt, s, rec):
     if live:
         rt.log(f"start {s.display} not made: its run at {address} is live")
         return False
-    record_end(rec, rt.clock.now(), None)
+    end_run(rt, s, rec, rt.clock.now(), None)
+    if same_run:
+        _take_end(tick_rec, rec)
     return True
 
 
-def _can_start(rt, s, st, fresh, resume_sid):
+def _can_start(rt, s, st, fresh, resume_sid, run_ended):
     prev = fresh.get(s.key, {}).get("starting_at") or 0
     elapsed = rt.clock.now() - prev
     if elapsed < START_GRACE_S:
         rt.log(f"{s.display}: started {int(elapsed)}s ago; not started again")
+        if run_ended:
+            rt.team._write_state(fresh)
         return False
     if reason := rt.team.launch_refusal(s, resume_sid=resume_sid):
         refuse_launch(rt, s, st, fresh, reason)
@@ -89,11 +104,13 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         approve(warn=self.log)
     with self.team.state_lock():
         fresh = self.team._read_state()
-        if not _last_run_over(self, s, fresh.get(s.key, {})):
+        disk_rec = fresh.get(s.key, {})
+        had_run = recorded_address(disk_rec) is not None
+        if not _last_run_over(self, s, disk_rec, st.get(s.key, {})):
             return False
         seat = st.get(s.key, {}).get("seat_resume")
         resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
-        if not _can_start(self, s, st, fresh, resume_sid):
+        if not _can_start(self, s, st, fresh, resume_sid, had_run):
             return False
         starting_at, mail = _claim_start(self, s.key, fresh, seat)
         first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
