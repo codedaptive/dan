@@ -25,6 +25,7 @@ from landing_cases import review_ports  # noqa: F401
         pytest.param(3, None, "r", "app/f", False, [], "", 2, True, id="could-not-run"),
         pytest.param(0, None, "r", "app/f", False, ["app/f"], "", 0, False, id="paths-given"),
         pytest.param(0, None, "r", "app/f", False, [], " M app/f\n", 2, False, id="dirty"),
+        pytest.param(4, "security", "r", "app/f", False, [], " M app/f\n", 2, False, id="dirty-security-only"),
     ],
 )
 def test_tool_check(ports, tmp_path, monkeypatch, capsys, check_exit, kind, rule, path, extra_code, paths, dirty, expected, recorded):

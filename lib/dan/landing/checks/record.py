@@ -62,23 +62,16 @@ def record_tool_check(
             "own_patch": own_patch_hash(ports, team, top, base),
             "exit": code,
             "mode": mode,
-            **_optional_fields(did_not_build, key, root_files),
+            **({"did_not_build": did_not_build} if did_not_build else {}),
+            **({name: key[name] for name in ("rules_hash", "cctao_version", "added_lines")} if key else {}),
+            **({"root_files": root_files} if root_files is not None else {}),
             "commit": commit,
             "time": now(ports),
         }
         append_tool_check(ports, team, order, row)
-    except (OSError, RuntimeError) as e:
+    except Exception as e:
         return NotRecorded(str(e), refuse=True)
     return None
-
-
-def _optional_fields(did_not_build: list[str] | None, key: dict | None, root_files: list[str] | None) -> dict:
-    """The row's fields that only some runs have."""
-    return {
-        **({"did_not_build": did_not_build} if did_not_build else {}),
-        **({name: key[name] for name in ("rules_hash", "cctao_version", "added_lines")} if key else {}),
-        **({"root_files": root_files} if root_files is not None else {}),
-    }
 
 
 def _dirty(ports: LandingPorts, top: Path, rec: dict) -> bool:
