@@ -27,8 +27,8 @@ class TeamStub:
 def test_whole_repo_lane_has_no_test_step():
     ports = memory()
     REPO = ports.here.parent
-    # The repo root holds a tests folder, so only the whole-repo rule keeps "." from being a test root.
     ports.files.ensure_folder((REPO / "tests"))
+    ports.files.write_text(REPO / "tests/test_a.py", "")
     team = TeamStub(
         REPO,
         [{"name": "whole", "path": "."}, {"name": "aria-mcp-server", "path": "A"}],
@@ -42,6 +42,7 @@ def test_skipped_owned_folder_is_not_a_landing_step():
     ports = memory()
     REPO = ports.here.parent
     ports.files.ensure_folder((REPO / "A" / "tests" / "live"))
+    ports.files.write_text(REPO / "A/tests/live/test_a.py", "")
     team = TeamStub(
         REPO,
         [{"name": "A", "path": "A", "owns": ["A/tests/live"]}],
@@ -56,7 +57,9 @@ def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():
     ports = memory()
     tree = ports.here.parent
     ports.files.ensure_folder((tree / "apps" / "moot-mgr"))
+    ports.files.write_text(tree / "apps/moot-mgr/test_app.py", "")
     ports.files.ensure_folder((tree / "docs" / "specs" / "moot-mgr"))
+    ports.files.write_text(tree / "docs/specs/moot-mgr/test_doc.py", "")
     ports.files.ensure_folder((tree / "libs" / "SQLCipher"))
     ports.files.write_text((tree / "libs" / "SQLCipher" / "Package.swift"), "")
     team = TeamStub(
@@ -66,6 +69,13 @@ def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():
         {},
     )
     assert roots.test_folders(ports, team, tree, "moot-mgr", "unit") == ["apps/moot-mgr", "libs/SQLCipher"]
+
+
+def write_files(ports, *names):
+    for name in names:
+        path = Path("/tree") / name
+        ports.files.ensure_folder(path.parent)
+        ports.files.write_text(path, "")
 
 
 def reach_ports():
@@ -103,6 +113,7 @@ def test_test_owner_still_reaches_contract_consumer():
 
 def test_test_folders_narrows_both_groups_and_adds_rust():
     ports = reach_ports()
+    write_files(ports, "kit/Package.swift", "kit/rust/Cargo.toml", "unrelated/Package.swift")
     the_team = scope_team()
     the_team.zones["owner"] = ["kit", "unrelated"]
     scopes = {"kit": ["kit!rust"], "kit/rust": ["kit/rust"], "unrelated": ["unrelated"]}
@@ -123,6 +134,7 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
     """D509 (Orc-Moot #4458): kit/AGENTS.md is kit's, not app's, though app depends on kit; kit's code still is."""
     the_team = scope_team()
     the_team.zones["owner"] = ["app"]
+    write_files(ports, "app/Package.swift")
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"])
     packages = {"/tree/app/Package.swift", "/tree/kit/Package.swift"}
     with (
@@ -152,9 +164,8 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
 def test_test_folders_respects_root_kind(group, owned, expected):
     ports = memory()
     tree = Path("/tree")
-    for folder in ("tests/x/tests/unit", "tests/x/tests/integration", "apps/kit"):
-        ports.files.ensure_folder(tree / folder)
-    ports.files.write_text(tree / "apps/kit/pyproject.toml", "")
+    write_files(ports, "tests/x/tests/unit/test_a.py", "tests/x/tests/integration/test_b.py",
+                "apps/kit/pyproject.toml", "apps/kit/tests/test_c.py")
     team = TeamStub(tree, [{"name": "owner", "path": "."}], {"owner": owned}, {})
     assert roots.test_folders(ports, team, tree, "owner", group) == expected
 
@@ -163,12 +174,14 @@ def test_test_folders_empty_files_unchanged():
     ports = reach_ports()
     the_team = scope_team()
     the_team.zones["owner"] = ["kit", "unrelated"]
+    write_files(ports, "kit/tests/test_a.py", "unrelated/tests/test_b.py")
     with patch.object(roots, "test_folder", return_value=True):
         assert roots.test_folders(ports, the_team, "/tree", "owner", "unit", []) == ["kit", "unrelated"]
 
 
 def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
     ports = memory()
+    write_files(ports, "crates/z/Cargo.toml", "crates/a/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
     folders = Mock(side_effect=AssertionError("test_folders must not be consulted"))
     monkeypatch.setattr(checks, "test_folders", folders)
@@ -193,6 +206,7 @@ def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
 )
 def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
     ports = memory()
+    write_files(ports, "tests/x/tests/unit/test_a.py", "tests/x/tests/integration/test_b.py", "crates/a/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
     steps = checks.zone_tests(ports, team, Path("/tree"), "orc", "post", group=group, roots=test_roots)
     assert [name for name, _ in steps] == expected
@@ -218,6 +232,7 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
 ])
 def test_zone_tests_lane_command_wins_over_roots(lane, template, name, original):
     ports = memory()
+    write_files(ports, "crates/other/Cargo.toml")
     team = SimpleNamespace(m={"lanes": [lane]}, c=lambda key, default=None: template)
     ports.here = Path("/tools")
     (actual_name, command), = checks.zone_tests(
@@ -232,10 +247,9 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     tree = Path("/tree")
     team = TeamStub(tree, [{"name": "tooling", "path": "."}], {"tooling": ["tools", "scripts"]},
                     {"skip_tests": ["tools/guardian"]})
-    for file in ["tools/packager/Package.swift", "tools/packager/Plugins/gen/Package.swift",
-                 "tools/guardian/Cargo.toml", "scripts/helper/tests/test_x.py", "scripts/setup/pyproject.toml"]:
-        ports.files.ensure_folder((tree / file).parent)
-        ports.files.write_text(tree / file, "")
+    write_files(ports, "tools/packager/Package.swift", "tools/packager/Plugins/gen/Package.swift",
+                "tools/guardian/Cargo.toml", "scripts/helper/tests/test_x.py", "scripts/setup/pyproject.toml",
+                "scripts/setup/tests/test_a.py")
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder])
     files = ["tools/packager/Plugins/gen/x.swift", "tools/packager/foo", "tools/guardian/src/lib.rs",
              "scripts/helper/tests/test_x.py", "scripts/setup/run.py", "scripts/plain.sh"]

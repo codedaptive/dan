@@ -7,6 +7,7 @@ from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
+from dan.testsel.kinds import kinds_by_name
 
 TEST_TEMPLATE = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 
@@ -24,7 +25,9 @@ def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(
         return [(f"tests {zone} (its lane's test)", SlotRun.command(slot, cmd, cls))]
     tmpl = team.c("test", TEST_TEMPLATE)
     steps = []
-    for d in test_folders(ports, team, tree, zone, group, files) if roots is None else roots_of_group(roots, group):
+    folders = (test_folders(ports, team, tree, zone, group, files) if roots is None
+               else roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {}))))
+    for d in folders:
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
         steps.append((f"tests {zone} ({d})", SlotRun.command(slot, cmd, cls)))
     return steps

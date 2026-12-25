@@ -2,10 +2,10 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path
 
+from dan.landing.shared.group_of_path import group_of_path
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.paths.is_test_name import is_test_name
-from dan.paths.moves import folder_kind
 from dan.paths.nested_test_file import is_nested_test
 from dan.ports.landing import LandingPorts
 from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
@@ -51,7 +51,7 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     if not ports.files.is_dir(path):
         return []
     candidates, all_pytest = _repo_candidates(path, ports)
-    scripts = sorted(name for name in candidates if (folder_kind(str(Path(folder) / name)) or "unit") == group)
+    scripts = sorted(name for name in candidates if group_of_path(str(Path(folder) / name)) == group)
     if not scripts:
         return []
     selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)

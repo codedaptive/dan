@@ -131,6 +131,7 @@ def landing_ports(here, *, runtime=None):
     )
     ports._runtime = runtime
     ports.code_package_folder = code_package_folder
+    ports.zone_ports = zone_ports
     return ports
 
 
@@ -138,7 +139,6 @@ def open_landing(here):
     ports = landing_ports(here)
     os.environ["PATH"] = tool_path(ports, os.environ.get("PATH", "/usr/bin:/bin"))
     _configure_ssh(ports)
-    ports.zone_ports = zone_ports
     ports.generated_key = partial(_generated_key, files=ports.files)
     ports.runner_jobs = partial(_runner_jobs, files=ports.files)
     ports.buildq_dir = partial(queue_path, os.environ, os.path.expanduser, lambda: ports.here.parent)

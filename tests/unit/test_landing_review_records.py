@@ -56,23 +56,29 @@ def test_non_git_tree_is_reported_once(shared_files):
     assert all(call.args[1:3] == ("log", "-1") for call in ports.git.call_args_list)
 
 
-@pytest.mark.parametrize("tracked", [False, True], ids=["untracked", "tracked"])
-def test_clean_only_past_idle_limit(shared_files, tracked):
+@pytest.mark.parametrize("tracked,nested", [(False, False), (True, False), (False, True)],
+                         ids=["untracked", "tracked", "nested"])
+def test_clean_only_past_idle_limit(shared_files, capsys, tracked, nested):
     team, ports = review_case(shared_files)
     ports.here = team.root / "bin"
     ports.child_env = lambda **changes: {"MAKEFILES": "/other/zone/zone.mk", "CODETEAM_HOME": "/other",
                                          "KEEP": "1", **changes}
     shared_files.ensure_folder(team.repo / "target")
     shared_files.write_text(team.repo / "target/source", "source")
-    ports.proc.programs["git"] = lambda job: (0, Result(0, b"Target/source\0" if tracked and
-        "ls-files" in job.argv and "-z" in job.argv and job.argv[-1] == ":(icase)target" else b""))
+    ports.proc.programs["git"] = lambda job: (0, Result(0,
+        str(team.repo.parent if nested else team.repo).encode() if "--show-toplevel" in job.argv else
+        b"Target/source\0" if tracked and "ls-files" in job.argv and "-z" in job.argv
+        and job.argv[-1] == ":(icase)target" else b""))
     jobs = []
     ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(1))
     ports.clock.sleep(60)
     assert not idle._clean_idle_make(team.repo, 0, 60, ports=ports)
     ports.clock.sleep(1)
-    assert idle._clean_idle_make(team.repo, 0, 60, ports=ports) is not tracked
-    assert len(jobs) == (0 if tracked else 1)
+    cleaned = idle._clean_idle_make(team.repo, 0, 60, ports=ports)
+    assert len(jobs) == (0 if tracked or nested else 1)
+    assert cleaned is (not tracked and not nested)
+    if nested:
+        assert str(team.repo) in capsys.readouterr().out
     if jobs:
         assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(team.repo),
                                 "-f", str(team.root / "zone/zone.mk"), "zone-clean")

@@ -20,6 +20,7 @@ from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.reviews import carry_review_fails, review_fails
 from dan.landing.folders.unique_work import keep_unique_work
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
 from dan.manifest.landing import jin2
@@ -42,9 +43,10 @@ def cmd_fold(ports: LandingPorts, team, a):
     REQUEST to review the squash again (_void), with nothing re-recorded. Prints
     `fold <zone> <change_id> <commit_id>` last.
 
-    Exit 5 for a zone this team does not know. The rest runs under the zone's ZIT lock, and the fold under its landing
-    hold as well, taken in that order, so no folder opened before the lock is missed: exit 3 while a running landing
-    holds the zone; exit 5 when there is no fix folder (a worktree on refs/heads/req/<zone>/<fix>), or, naming the
+    Exit 5 for a zone this team does not know. The rest runs under the zone's ZIT lock and its change lock, and the fold
+    under its landing hold as well, taken in that order, so no folder opened before the lock is missed: exit 3 while
+    a running landing holds the zone; exit 5 when there is no fix folder (a worktree on refs/heads/req/<zone>/<fix>),
+    or, naming the
     folder, when it holds unsaved changes; exit 2 when the join conflicts, naming each conflicted commit's files;
     exit 3 when the zone moved again on the second join; exit 2 when ccwuji refuses the join or the fold because the
     zone stays paused (exit_on_paused; fold_fix settles a receipt-only pause, the join none), naming its folder (and
@@ -58,7 +60,7 @@ def cmd_fold(ports: LandingPorts, team, a):
         die(ports, f"fold {zone}: not a zone of this team")
     key = f"zone/{zone}"
     held = {"lock": lambda _path: nullcontext()}
-    with ports.history.zit_lock(team.repo, key):
+    with ports.history.zit_lock(team.repo, key), change_lock(ports, team, zone):
         with moves_locks.landing_hold_lock(ports, team, zone), jj_failures(ports, what):
             if zone in moves_records.held_zones(ports, team):
                 die(ports, f"{what}: a running landing holds the zone's squash; fold once the landing ends", GATE)
@@ -126,12 +128,12 @@ def _fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, what: str)
 
 def _dispose_fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, folder: Path, fails: list[dict]) -> None:
     """Preserve the folded fix on the remote before cleaning and removing its folder."""
+    rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
     try:
-        keep_unique_work(ports, team, zone, folder, joined=True)
+        keep_unique_work(ports, team, zone, rec.get("workspace", fix), folder, joined=True)
     except GitError as error:
         ports.emit(kept_line(fix, "; ".join(str(error).splitlines())), file=ports.stderr())
         return
-    rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
     if not completion_clean(ports, team, rec, folder):
         return
     with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
