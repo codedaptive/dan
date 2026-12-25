@@ -43,6 +43,8 @@ def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, ca
     assert [team.wo(rec["wo"]) for rec in requests] == requests[:2] + originals[2:]
     assert json.loads(ports.files.read_text(path)) == remaining
     assert capsys.readouterr().out.splitlines() == [
+        "set pair: w0 queried in 0.0s",
+        "set pair: w1 queried in 0.0s",
         *(f"set pair: w{i} taken out of the set" for i in range(2)),
         "set pair: already ended" if concurrent else "set pair: ended",
     ]
