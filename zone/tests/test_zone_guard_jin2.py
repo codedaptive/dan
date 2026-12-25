@@ -2,6 +2,7 @@
 """A single command segment on a team's hook session."""
 import shlex
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -62,6 +63,10 @@ def test_notice(session, moot):
 
 @pytest.mark.parametrize("record,command,subfolder,jin,expected", [
     pytest.param("none", "cargo test", False, True, "path", id="R1-no-record"),
+    pytest.param("stem-none", "cargo test", False, True, "path", id="stem-no-record"),
+    pytest.param("stem-live", "cargo test", False, True, "allowed", id="stem-live-record"),
+    pytest.param("empty-none", "cargo test", False, True, "placeholder", id="empty-no-record"),
+    pytest.param("empty-live", "cargo test", False, True, "placeholder", id="empty-cwd-record"),
     pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
     pytest.param("live", "cargo test", True, True, "allowed", id="R2-cargo-subfolder"),
     pytest.param("live", "python3 -m pytest", False, True, "allowed", id="R2-pytest-folder"),
@@ -112,8 +117,13 @@ def test_notice(session, moot):
 def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected):
     home = tmp_path / "home"
     folder = tmp_path / "work"
+    root = f'worktree_root = "{home}"\n'
+    if record.startswith("stem-"):
+        root, home, record = "", Path("/home/devlop/team-team"), record[5:]
+    elif record.startswith("empty-"):
+        root, home, record = 'worktree_root = ""\n', folder, record[6:]
     records = home / "team" / "hand-steps"
-    session.ports.files.write_text(session.manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    session.ports.files.write_text(session.manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
@@ -144,6 +154,9 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         assert refusal is not None
         if expected in ("path", "denied"):
             assert str(records) in refusal
+        if expected == "placeholder":
+            assert "<team home>/team/hand-steps" in refusal
+            assert str(records) not in refusal
         if expected == "refused":
             assert "ccjin prove --level" in refusal
         if expected == "coordinator":
@@ -154,6 +167,7 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
 
 @pytest.mark.parametrize("seat,tool", [
     pytest.param("cli", "Write", id="W1-lane-write"),
+    pytest.param("stem", "Write", id="stem-lane-write"),
     pytest.param("cli", "touch", id="W1-lane-touch"),
     pytest.param("cli", "redirect", id="W1-lane-redirect"),
     pytest.param("orc", "Write", id="W2-orc-write"),
@@ -161,13 +175,14 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
 def test_hand_step_record_write(tmp_path, seat, tool):
     home = tmp_path / "home"
     manifest = tmp_path / "team.toml"
-    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION=seat)
-    if seat == "cli":
+    env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="cli" if seat == "stem" else seat)
+    if seat in ("cli", "stem"):
         env.update(CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
     ctx.ports.files.ensure_folder(tmp_path)
-    ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n[land]\njin = 2\n')
-    record = home / "team" / "hand-steps" / "x.toml"
+    root = "" if seat == "stem" else f'worktree_root = "{home}"\n'
+    ctx.ports.files.write_text(manifest, root + '[land]\njin = 2\n')
+    record = (Path("/home/devlop/team-team") if seat == "stem" else home) / "team" / "hand-steps" / "x.toml"
     inp = {"file_path": str(record)} if tool == "Write" else {
         "command": f"touch {shlex.quote(str(record))}" if tool == "touch" else f"echo x > {shlex.quote(str(record))}"}
     refusal = decide(ctx, "Write" if tool == "Write" else "Bash", inp, str(tmp_path))
