@@ -1950,14 +1950,19 @@ edits are new work orders cut from the zone. Preserve unique unlanded work. No f
 implementation in your version now. No early folder removal at join. No per-request folder retained for evidence.
 Demonstrate ordering, failed land/push recovery and zero residue on disk. Report owner and result. Coordinate
 version-specific zone namespaces for shared GitHub dan.git. After replays use fresh immutable checkpoint refs for
-conflicting tips pending canonical naming decision, never overwrite history." It replaces the removal at join (§5
-step 4) and every earlier rule that kept a folder, a copy or a record on disk for later. ADR 2040 records it.
+conflicting tips pending canonical naming decision, never overwrite history." Bob then clarified it, through
+creator #7669: "The ZONE accumulates work for later integration. Unit pass -> immediately commit into zone -> zone
+tests pass -> push zone to GitHub and read back SHA -> immediately close and remove checkout and all local work-order
+data. NEVER wait for broader integration or grouping." And through creator #7676: "each zone stands alone, including
+in monorepos. Merge to zone is the completed work. … No other zone, grouping, squash or integration wait." This
+section uses that exact sequence. It replaces the removal at join (§5 step 4) and every earlier rule that kept a
+folder, a copy or a record on disk for later. ADR 2040 records it.
 
 1. **The order.** Each request goes through these steps in this order, and nothing of it is removed before the last:
    1. Its unit tests pass (G1) and it joins its zone (§5). Landing it in its zone is then the priority, and the
       orchestrator treats anything in its way as the first thing to clear.
-   2. The zone's tests run on a zone commit that holds it (§6, G4). The requests joined since the zone last landed
-      are tested together, in one run (rule 13).
+   2. The zone's tests start on the zone commit that holds it as soon as it joins (§6, G4). They never wait for
+      more joins, for another zone, for a squash or for integration: each zone stands alone, in a monorepo too.
    3. The passing zone commit is pushed to the team's remote (step 2), and the remote's SHA for that ref is read back.
       When it equals the commit, every request the commit holds has landed in its zone. Nothing waits for the
       squash, its review or integration (§7, §8).
@@ -1966,13 +1971,13 @@ step 4) and every earlier rule that kept a folder, a copy or a record on disk fo
    - **The remote** is the git remote the manifest names in `[land] zone_remote`, set by creator as team setup. It is
      the team's GitHub repository. Until creator sets it, no request lands in its zone: each joined folder stays, and
      the step reports the missing setting once to the orchestrator.
-   - **Names carry the version** (interim, until the canonical naming decision). Dan 1.x and Dan 2.x push to one
-     GitHub repository, so each zone ref is under the team's name: `<team>/zone/<zone>`, so `dan-2x/zone/<zone>` on
-     this team. Creator settles the names with Dan 1.x.
+   - **Names carry the version** (creator #7676). Dan 1.x and Dan 2.x push to one GitHub repository,
+     `codedaptive/dan`, and Dan 2.x's zone refs are `zone/2.x/<zone>` there. A local origin does not count as the
+     remote: a push to it lands nothing.
    - **No push is ever forced.** A push moves a zone ref only forward. When the remote's ref is not an ancestor of
      the commit, as after a publish moved the zone onto a new origin (§9 step 3), a fold or a replay, the commit is
-     pushed instead to a new ref, `<team>/checkpoint/<zone>/<UTC time as yyyymmddThhmmssZ>-<first 12 characters of
-     its SHA>`. Nothing ever moves or deletes a checkpoint ref. That push, read back, is the landing, and the zone ref
+     pushed instead to a new ref, `checkpoint/2.x/<zone>/<UTC time as yyyymmddThhmmssZ>-<first 12 characters of its
+     SHA>`, which holds until the canonical naming decision. Nothing ever moves or deletes a checkpoint ref. That push, read back, is the landing, and the zone ref
      stays where it was until the canonical naming decision says how it follows.
 3. **What is removed, and what is left.**
    - **Removed:** the request's folder and its `wo/<zone>/agent-*` copies, after `make clean` (§28 step 1); its build

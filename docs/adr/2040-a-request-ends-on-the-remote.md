@@ -2,8 +2,9 @@
 
 - **Status:** accepted. Orc orders the build; the lane that owns the landing tool builds and proves it.
 - **Date:** 2026-12-25
-- **Who decided:** Bob, through creator #7646, who asked each Dan version to correct its own design and implementation
-  now. The designer wrote it into the spec. The interim names are the designer's, and creator settles them with Dan 1.x.
+- **Who decided:** Bob, through creator #7646, clarified in #7669 and #7676, who asked each Dan version to correct
+  its own design and implementation now and to use the exact sequence. Creator set the zone ref names (#7676). The
+  designer wrote it into the spec.
 
 ## What changed in the spec
 
@@ -11,7 +12,8 @@
   commit is pushed to the team's remote (`[land] zone_remote`), and the remote's SHA is read back equal. Only then is
   all of its local data removed: the folder, its agent copies, build output, scratch, private caches and indexes, and
   its local branch. Nothing is set aside or backed up, and no evidence folder is kept. Its landing-record line is all
-  that is left. Zone refs are named `<team>/zone/<zone>`. A push is never forced, and a non-fast-forward goes to a
+  that is left. The zone's tests start as soon as the request joins and wait for nothing else. Zone refs are
+  `zone/2.x/<zone>` on `codedaptive/dan`. A push is never forced, and a non-fast-forward goes to a
   new, never-moved checkpoint ref. Unique work that never landed is pushed to a checkpoint ref before its folder goes.
   One end-to-end test proves the order, recovery from a failed push, and that no residue is left.
 - **§5 step 3.** The join pushes nothing. The push comes after the zone's tests.
@@ -37,8 +39,8 @@
 
 - **The remote's setting** is a manifest key, creator's to set as team setup. Until it is set, joined folders stay and
   the gap is reported, because the work must not be removed before it is on the remote.
-- **Names** are `<team>/zone/<zone>` and `<team>/checkpoint/<zone>/<UTC time>-<12-character SHA>`. The team name keeps
-  1.x and 2.x apart in the one repository. They hold until the canonical naming decision.
+- **The checkpoint ref's name,** `checkpoint/2.x/<zone>/<UTC time>-<12-character SHA>`, follows creator's `zone/2.x/`
+  pattern and holds until the canonical naming decision.
 - **The landing-record line stays.** It is the team's record of what landed, not work-order data on disk, and it names
   the remote ref and SHA that prove the landing.
 - **The Ting overlay goes with the folder,** removed by Dan's folder removal. No seat runs `ccting uninit` or `make
