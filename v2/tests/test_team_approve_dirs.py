@@ -44,7 +44,7 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
     files = team.ports.files
     if initial is not None:
         files.write_atomic(config, initial)
-    team.sessions = lambda: [SimpleNamespace(cwd=d) for d in dirs]
+    team.sessions = lambda: [SimpleNamespace(key=d.name, cwd=d) for d in dirs]
     lines = []
     if unreadable:
         monkeypatch.setattr(files, "read_text", _denied)
@@ -74,6 +74,26 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
             assert project["hasClaudeMdExternalIncludesWarningShown"] is True
 
 
+def test_approve_dirs_director(tmp_path, team_inputs):
+    config = tmp_path / "claude.json"
+    director, kong = tmp_path / "director", tmp_path / "kong"
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team.data.assistants.update({"Director-Test": {"agent": "director"}, "Kong": {"agent": "spec-guard"}})
+    team.sessions = lambda: [SimpleNamespace(key="Director-Test", cwd=director),
+                             SimpleNamespace(key="Kong", cwd=kong)]
+    files = team.ports.files
+    files.write_atomic(config, json.dumps({"projects": {str(director): {"hasTrustDialogAccepted": False}}}))
+
+    assert Team.approve_dirs(team) == 2
+    projects = json.loads(files.read_text(config))["projects"]
+    assert projects[str(director)]["hasTrustDialogAccepted"] is True
+    assert "hasClaudeMdExternalIncludesApproved" not in projects[str(director)]
+    assert "hasClaudeMdExternalIncludesWarningShown" not in projects[str(director)]
+    assert projects[str(kong)]["hasTrustDialogAccepted"] is True
+    assert projects[str(kong)]["hasClaudeMdExternalIncludesApproved"] is True
+    assert projects[str(kong)]["hasClaudeMdExternalIncludesWarningShown"] is True
+
+
 def _denied(path):
     raise PermissionError(13, "Permission denied", str(path))
 
@@ -83,7 +103,7 @@ def test_approve_dirs_config_is_directory(tmp_path, team_inputs):
     team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
     files = team.ports.files
     files.ensure_folder(config)
-    team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / "first")]
+    team.sessions = lambda: [SimpleNamespace(key="first", cwd=tmp_path / "first")]
     lines = []
     assert Team.approve_dirs(team, warn=lines.append) == 0
     assert files.info(config).is_dir
