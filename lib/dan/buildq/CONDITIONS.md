@@ -1,6 +1,6 @@
-- Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/test_main_queue.py::test_main_queue
-- Submitting to an existing folder preserves its mode — tests/buildq/runner/test_main_queue.py::test_existing_queue_keeps_its_mode
-- A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/test_main_queue.py::test_unbounded_writer_keeps_beating
+- Main’s slot record reads and rewrites byte for byte with private permissions, lock exclusion and state checks — tests/buildq/runner/integration/test_main_queue.py::test_main_queue
+- Submitting to an existing folder preserves its mode — tests/buildq/runner/integration/test_main_queue.py::test_existing_queue_keeps_its_mode
+- A writer with no deadline keeps the heartbeat moving until the lock is free — tests/buildq/runner/integration/test_main_queue.py::test_unbounded_writer_keeps_beating
 - The queue directory honors the explicit override and home expansion — tests/buildq/runner/test_slot_class.py::test_queue_dir
 - Settlement clears the environment in both the returned and published record — tests/buildq/runner/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
 - A failed, missing or malformed ps output reads as an empty process table — tests/buildq/scenarios/test_process_table.py::test_process_table

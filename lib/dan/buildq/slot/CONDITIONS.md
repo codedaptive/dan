@@ -1,16 +1,16 @@
 - Explicit class overrides landing and development defaults — tests/buildq/runner/test_slot_class.py::test_slot_class
-- A live inaccessible process still counts as a duplicate — tests/buildq/runner/test_slot_same_build.py::test_same_build_running_counts_a_pid_it_cannot_signal
+- A live inaccessible process still counts as a duplicate — tests/buildq/runner/integration/test_slot_same_build.py::test_same_build_running_counts_a_pid_it_cannot_signal
 - Kickstart selects the installed queue label and reports launch failures — tests/buildq/runner/test_slot_start_runner.py::test_start_runner
 - Failed kickstart returns immediately — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
 - A development submission ignores obsolete tree class files — tests/buildq/scenarios/test_build_identity.py::test_slot_job_dev_ignores_tree_class
 - Duplicate detection distinguishes commands, worktrees and pid reuse — tests/buildq/scenarios/test_build_identity.py::test_same_build
-- An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/test_slot_queue.py::test_fallback
-- A grant wins a concurrent fallback attempt — tests/buildq/scenarios/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
-- Local execution remains available when submission fails — tests/buildq/scenarios/test_slot_queue.py::test_unwritable_queue
-- The configured share controls tool parallelism — tests/buildq/scenarios/test_slot_queue.py::test_jobs_per_slot
-- Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
-- A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/test_slot_queue.py::test_grant
-- Informational and ungated calls bypass the queue — tests/buildq/scenarios/test_slot_queue.py::test_direct
+- An unavailable runner allows local execution with a fallback record — tests/buildq/scenarios/integration/test_slot_queue.py::test_fallback
+- A grant wins a concurrent fallback attempt — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant_wins_stale_heartbeat_race
+- Local execution remains available when submission fails — tests/buildq/scenarios/integration/test_slot_queue.py::test_unwritable_queue
+- The configured share controls tool parallelism — tests/buildq/scenarios/integration/test_slot_queue.py::test_jobs_per_slot
+- Tool discovery skips wrappers from other checkouts — tests/buildq/scenarios/integration/test_slot_queue.py::test_no_wrapper_recursion
+- A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant
+- Informational and ungated calls bypass the queue — tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
 - An exit is retained until the writer can acquire the queue lock — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
 - Request-folder Cargo builds disable incremental compilation — tests/buildq/slot/integration/test_slot_incremental.py::test_slot_cargo_incremental
 - Nested builds reuse the original turn — tests/buildq/slot/integration/test_slot_nesting.py::test_nested_builds_use_parent_slot
@@ -33,7 +33,7 @@
 - A named home in the runner override and plist selects the same queue — tests/buildq/runner/test_slot_start_runner.py::test_named_home_launch_and_plist
 - A ccjin exit 4 requeues the same job at the front, waits for Ting's index holding no slot, runs once more and settles with that run's exit — tests/buildq/slot/test_run_slot_job.py::test_run_slot_job
 - A queue failure during the exit-4 retry settles the job done with exit 4 through bounded writes — tests/buildq/slot/test_run_slot_job.py::test_run_slot_job_retry_failure
-- A submit that finds an identical live queued job (same worktree, working folder and command) writes none and takes that job's exit; a job in another folder, or with no absolute folder, never merges — tests/buildq/runner/test_slot_same_build.py::test_command_joins_queued_job, tests/buildq/slot/test_queued_twin.py::test_queued_twin
+- A submit that finds an identical live queued job (same worktree, working folder and command) writes none and takes that job's exit; a job in another folder, or with no absolute folder, never merges — tests/buildq/runner/integration/test_slot_same_build.py::test_command_joins_queued_job, tests/buildq/slot/test_queued_twin.py::test_queued_twin
 - A served exit that is not a number ends 1, and a signal exit ends the waiter by that signal — tests/buildq/slot/test_served.py::test_served_code, tests/buildq/slot/integration/test_served_exit.py::test_served_exit_like_tool
 - Ting's index reads ready only when its status says so — tests/buildq/slot/test_ting_index.py::test_ting_index_ready
 - A --always call takes one job and reports its wait as started minus submitted — tests/buildq/slot/integration/test_run_always.py::test_run_always[grant]
