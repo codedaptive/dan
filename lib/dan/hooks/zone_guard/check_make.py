@@ -14,6 +14,7 @@ from dan.hooks.zone_guard.protected import protected
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
@@ -81,21 +82,35 @@ def _relative_inside(ctx, root: str, rel: str) -> bool:
     return (lane_copy(ctx, real) and in_zone_rel(ctx, rel)) or guard_allowed(ctx, real, "run")
 
 
+def _check_make_folder(ctx, folder: str, what: str) -> None:
+    if protected(ctx, folder) and not lane_copy(ctx, folder) and not guard_allowed(ctx, folder, "run"):
+        deny(f"{what} (not one of this lane's worktrees)", ask=(folder, "run"))
+
+
+def _zone_makefile(ctx, path: str) -> bool:
+    """Whether the makefile path is in the lane's zone in one of its own copies; one the shell may rewrite is not."""
+    rel = repo_rel(ctx, path)
+    return not shell_rewrites(path) and lane_copy(ctx, path) and bool(rel) and in_zone_rel(ctx, rel)
+
+
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
     parsed = parse_make_args(ctx, args, cwd, envs)
     if parsed is None:
         return
-    mdir, vars_, targets = parsed
-    if not protected(ctx, mdir):
+    mdir, vars_, targets, makefiles = parsed
+    if not any(protected(ctx, p) for p in (mdir, *makefiles)):
         return
-    if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):   # a listed folder goes on through the checks below
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
+    _check_make_folder(ctx, mdir, f"make in `{mdir}`")
+    for path in makefiles:
+        folder = os.path.dirname(path)
+        _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
     _check_make_vars(ctx, args, vars_)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     _check_make_dir(ctx, vars_, mdir, root, rel_m)
-    if rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile'):
-        return   # the zone's own Makefile
+    if (rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile')
+            and all(_zone_makefile(ctx, path) for path in makefiles)):
+        return
     _check_make_targets(ctx, targets, vars_)
 
 
