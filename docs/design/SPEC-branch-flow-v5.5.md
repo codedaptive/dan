@@ -641,6 +641,16 @@ Wuji refused").
      - The MCP configuration is the MCP file the seat starts with.
      - Its environment is the manifest's `[env]` and what codeteam's launch script sets for the seat.
      - Each is compared by content, before the publish and after.
+     - **Who compares settings** (runtime's restart-settings-compare, 084eb0efe; ADR 0266 amendment 1).
+       - Runtime owns the one reader. It exports a settings snapshot of each seat, the content of each settings file
+         the seat resolves to, links followed. It also exports `seats_with_changed_settings`, which takes the before
+         and after snapshots and names each seat whose settings content changed.
+       - Land's `after_promote` takes the snapshot before the publish moves the live checkout and again after. It calls
+         `seats_with_changed_settings` through `dan.runtime`.
+       - Loop's `restart-when-safe` writes each named seat's mark.
+     - **Settings outside the repository.** The team-home copy a seat links to (copied from the team's Claude source
+       and then kept) is not changed by a publish, so a publish never marks a seat for it. A change there is creator's
+       setup, and creator marks the restart with `restart-when-safe`.
    - **The restart.** The mark never blocks work (creator #33603, Orc-Tao #33600): the seat goes on starting leads,
      and its running leads go on. Once every agent it started has handed back, the loop restarts it at the end of its turn,
      resuming its conversation (a session whose launch folder has moved starts fresh, from its handoff, §3). Queued
