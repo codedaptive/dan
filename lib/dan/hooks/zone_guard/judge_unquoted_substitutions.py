@@ -48,7 +48,7 @@ def _commands(toks):
 
 
 def _folder(ctx, word, cwd):
-    if "$" in word:
+    if "$" in word or "`" in word:
         return None
     if unread_tilde(ctx, word):
         unknown_folder(ctx, word)

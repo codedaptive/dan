@@ -96,7 +96,6 @@ def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None
         elif _line_runs(ctx, commands + inside, cwd, envs):
             raw = ESCAPE.sub("", word)
             _refeed_line(ctx, raw, cwd)
-            mark = unknown_config(raw)
-            if mark and not mark.keys() <= ctx.state.EXPORTED.keys():
+            if unknown_config(raw):
                 with reparsed_config(ctx, raw):
                     _refeed_line(ctx, outside_substitutions(raw), cwd)
