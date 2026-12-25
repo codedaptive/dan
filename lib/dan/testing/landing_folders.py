@@ -129,9 +129,10 @@ def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespac
     git(repo, "init", "-b", "develop-1.x")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
-    (repo / "app").mkdir()
-    (repo / "app/base").write_text("base\n")
-    git(repo, "add", "app/base")
+    for zone in ("app", "web"):
+        (repo / zone).mkdir()
+        (repo / zone / "base").write_text("base\n")
+    git(repo, "add", "app/base", "web/base")
     git(repo, "commit", "-m", "base")
     remote = tmp_path / "remote.git"
     git(tmp_path, "init", "--bare", remote)
@@ -140,7 +141,8 @@ def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespac
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "develop-1.x"\n'
                         'heads_remote = "backup"\n[land]\nenabled = true\nv55 = true\n'
-                        'jin = 0\n[[lanes]]\nname = "app"\npath = "app"\n')
+                        'jin = 0\n[[lanes]]\nname = "app"\npath = "app"\n'
+                        '[[lanes]]\nname = "web"\npath = "web"\n')
     ports = open_landing(bin_dir)
     ports.home = tmp_path / "home"
     team = ports.team(manifest)
