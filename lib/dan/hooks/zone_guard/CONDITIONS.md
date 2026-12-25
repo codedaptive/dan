@@ -1,4 +1,4 @@
-- Pretool, context, start, stop and subagent verdicts preserve the recorded status and both output streams — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+- Pretool, context, start, stop and subagent verdicts preserve the recorded status and both output streams — tests/runtime/integration/test_zone_guard_decisions.py::test_zone_decision
 - CLI and pretool agree on owners, whole-repository lanes, lockfiles and reference documents — tests/integration/test_guard_push_up_real_walls.py::test_guard_pretool_and_push_up_agree_with_real_lane_walls
 - The orchestrator cannot edit a code package even with a manifest grant — tests/integration/test_orc_package_refusal_real_walls.py::test_orc_package_refusal_joins_real_lane_walls
 - A compact handoff tolerates late transcript writes and starts at most once — tests/integration/test_zone_guard_stop_compact.py::test_stop_hook
@@ -7,7 +7,7 @@
 - Post-tool checking restores outside writes while preserving allowed generated and receipt changes — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
 - A lead heartbeat is written for active request calls — tests/runtime/integration/test_zone_guard_lead_heartbeat.py::test_pretool_lead_heartbeat
 - Only eligible Wuji request and attempt folders launch snapshots — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot_not_started
-- The guard evaluates the recorded decisions against isolated repository state — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+- The guard evaluates the recorded decisions against isolated repository state — tests/runtime/integration/test_zone_guard_decisions.py::test_zone_decision
 - The manifest checker and zone guard give hooks and shared distinct owners — zone/tests/validation/test_hook_owners.py::test_hook_owners
 - A missing HEAD or ancestor at exit 128 logs a skip and leaves the worktree untouched — tests/runtime/integration/test_zone_guard_shell_writes.py::test_missing_head_logs_skip
 

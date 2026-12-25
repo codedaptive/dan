@@ -22,7 +22,7 @@ def test_hook_owners():
              "share/claude-hooks/zone-guard.py", "tests/program/test_hook_entries.py",
              "tests/runtime/test_zone_restart_refuse.py",
              "tests/runtime/integration/test_zone_guard_shell_writes.py",
-             "zone/tests/test_zone_guard_decisions.py", "zone/tests/hook_cases/zone-guard.json",
+             "tests/runtime/integration/test_zone_guard_decisions.py", "zone/tests/hook_cases/zone-guard.json",
              "zone/tests/validation/test_hook_owners.py"]
     shared = ["lib/dan/ports/hooks.py", "lib/dan/adapters/git.py", "lib/dan/paths/walls.py"]
     assert owner_problems(manifest, hooks + shared) == []
