@@ -133,6 +133,9 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed ~/r?tok=SEC.", "failed ~/r.", id="home-word-query-period"),
     pytest.param("failed (/srv/r?tok=SEC) here", "failed (/srv/r) here", id="paren-path-word-query"),
     pytest.param("see C# and #12 now", "see C# and #12 now", id="c-sharp-and-issue-unchanged"),
+    pytest.param("failed bob:TOK@host:/srv/r here", "failed bob@host:/srv/r here", id="scp-password-absolute-path"),
+    pytest.param("failed ghp_TOKEN@host:/srv/r here", "failed host:/srv/r here", id="scp-token-user-absolute-path"),
+    pytest.param("failed user:pw=/x@host here", "failed user@host here", id="password-holding-path-word"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
