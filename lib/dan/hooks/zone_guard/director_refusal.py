@@ -1,4 +1,5 @@
 from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.director_report_location import director_report_location
 
 DIRECTOR_REFUSAL = (
     "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "
@@ -10,7 +11,7 @@ DIRECTOR_REFUSAL = (
 _TING_TOOLS = {"explore", "search", "callers", "impact", "affected"}
 
 _MOOT_TOOLS = {
-    "moot_file_memory", "moot_write_journal", "moot_file_fact", "moot_retire_fact",
+    "moot_write_journal", "moot_file_fact", "moot_retire_fact",
     "moot_memory_get", "moot_memory_list", "moot_memory_recall_transcript",
     "moot_read_journal", "moot_estate_ping", "moot_estate_status", "moot_estate_map",
     "moot_help", "moot_list_lenses", "moot_list_recipes", "moot_fact_timeline",
@@ -28,6 +29,13 @@ def _moot_allowed(name: str) -> bool:
     return False
 
 
+def _memory_allowed(ctx, name: str, inp: dict) -> bool:
+    match name.split("__"):
+        case ["mcp", server, "moot_file_memory"] if "moot" in server:
+            return director_report_location(ctx, inp.get("location"))
+    return False
+
+
 def _ting_allowed(name: str) -> bool:
     match name.split("__"):
         case ["mcp", server, tool] if "ccting" in server:
@@ -38,7 +46,8 @@ def _ting_allowed(name: str) -> bool:
 def director_refusal(ctx, name: str, inp: dict, cwd: str) -> str | None:
     if (name in ("Read", "Glob", "Grep", "ToolSearch",
                  "TaskCreate", "TaskUpdate", "TaskList", "TaskGet")
-            or _moot_allowed(name or "") or _ting_allowed(name or "")):
+            or _moot_allowed(name or "") or _ting_allowed(name or "")
+            or _memory_allowed(ctx, name or "", inp)):
         return None
     if name == "Bash":
         command = inp.get("command", "")
