@@ -161,9 +161,18 @@ def test_fold(disposal_case, state, monkeypatch, capsys):
     history.push_ref(str(team.repo), remote, "refs/heads/zone/2.x/app", tip if state == "contained" else base)
     if state != "unset":
         team.m["land"]["zone_remote"] = remote
-    if state == "refused":
-        from dan.model.errors import GitError
-        monkeypatch.setattr(history, "push_ref", Mock(side_effect=GitError("push refused")))
+    ports.files.ensure_folder(tree / "cargo-target")
+    ports.files.write_text(tree / "cargo-target/output", "build output")
+    push_ref = history.push_ref
+
+    def observe_push(*args, **kwargs):
+        events.append(("push",))
+        if state == "refused":
+            from dan.model.errors import GitError
+            raise GitError("push refused")
+        return push_ref(*args, **kwargs)
+
+    monkeypatch.setattr(history, "push_ref", observe_push)
     readbacks = []
     remote_refs = history.remote_refs
 
@@ -171,6 +180,7 @@ def test_fold(disposal_case, state, monkeypatch, capsys):
         refs = remote_refs(*args, **kwargs)
         if any(ref.startswith("refs/heads/checkpoint/2.x/app/") and sha == tip for ref, sha in refs.items()):
             readbacks.append(ports.files.is_dir(tree))
+            events.append(("readback",))
         return refs
 
     monkeypatch.setattr(history, "remote_refs", observe_remote)
@@ -181,10 +191,22 @@ def test_fold(disposal_case, state, monkeypatch, capsys):
     assert "fold app change new" in output.out
     kept = state in ("unset", "refused", "clean-fails")
     assert ports.files.is_dir(tree) == kept
-    if state == "unique":
+    if kept:
+        assert ports.files.read_text(tree / "cargo-target/output") == "build output"
+    make_events = [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
+                   (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))]
+    expected_events = {
+        "unique": [("push",), ("readback",)] + make_events + [("remove", str(tree))],
+        "contained": make_events + [("remove", str(tree))],
+        "unset": [],
+        "refused": [("push",)],
+        "clean-fails": [("push",), ("readback",)] + make_events,
+    }
+    assert events == expected_events[state]
+    if state in ("unique", "clean-fails"):
         assert readbacks and all(readbacks)
     checkpoints = history.remote_refs(str(team.repo), remote, ("refs/heads/checkpoint/2.x/app/*",))
-    if state == "unique":
+    if state in ("unique", "clean-fails"):
         assert len(checkpoints) == 1
         ref, sha = next(iter(checkpoints.items()))
         assert sha == tip and ref.endswith("-" + tip[:12])
@@ -194,7 +216,7 @@ def test_fold(disposal_case, state, monkeypatch, capsys):
         assert "push refused" in output.out + output.err
         assert len([line for line in (output.out + output.err).splitlines() if "push refused" in line]) == 1
     if state == "unset":
-        assert "zone_remote" in output.out + output.err
+        assert len([line for line in (output.out + output.err).splitlines() if "zone_remote" in line]) == 1
     if state == "clean-fails":
         assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
 

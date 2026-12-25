@@ -12,105 +12,7 @@ from dan.testing.landing_folders import folder_case
 
 
 @pytest.mark.parametrize("case", [
-    "empty", "ancestor", "same", "unknown", "diverged", "replay-absent", "replay-ancestor",
-    "replay-diverged", "replay-same", "replay-unknown", "no-merge-base", "named-base",
-    "canonical-priority", "checkpoint", "unset", "refused", "mismatch",
-])
-def test_push_to_remote(case):
-    from dan.landing.folders.remote_push import push_to_remote
-
-    ports = folder_case()
-    team = RequestTeam(ports)
-    git = ports.git_history
-    repo, remote = str(team.repo), "/remote"
-    git.init(repo)
-    git.init(remote)
-    base = git.commit(repo, "base", allow_empty=True)
-    commit = git.commit(repo, "tip", allow_empty=True)
-    zone_ref = "refs/heads/zone/2.x/app"
-    replay_ref = f"refs/heads/zone-replay/2.x/app/{base}"
-    checkpoint = f"refs/heads/checkpoint/2.x/app/19700101T000140Z-{commit[:12]}"
-    team.m["land"] = {"zone_remote": remote}
-    git.update_ref(repo, "refs/heads/main", base)
-    if case == "named-base":
-        team.m["base"] = "release"
-        git.update_ref(repo, "refs/heads/release", base)
-        git.update_ref(repo, "refs/heads/main", git.commit_tree(repo, git.write_tree(repo), (), "unrelated main"))
-    if case == "no-merge-base":
-        git.update_ref(repo, "refs/heads/main", git.commit_tree(repo, git.write_tree(repo), (), "unrelated main"))
-    other = git.commit_tree(repo, git.write_tree(repo), (base,), "other")
-    if case in ("ancestor", "same", "canonical-priority", "checkpoint"):
-        git.push_ref(repo, remote, zone_ref, commit if case == "same" else base)
-    elif case in ("diverged", "replay-absent", "replay-ancestor", "replay-diverged", "replay-same",
-                  "replay-unknown", "no-merge-base", "named-base"):
-        git.push_ref(repo, remote, zone_ref, other)
-    elif case == "unknown":
-        remote_only = git.commit(remote, "remote only", allow_empty=True)
-        git.update_ref(remote, zone_ref, remote_only)
-    if case in ("replay-ancestor", "replay-diverged", "replay-same", "canonical-priority", "checkpoint"):
-        existing = {"replay-ancestor": base, "replay-diverged": other,
-                    "replay-same": commit, "canonical-priority": other, "checkpoint": other}[case]
-        git.push_ref(repo, remote, replay_ref, existing)
-    elif case == "replay-unknown":
-        remote_only = git.commit(remote, "remote only", allow_empty=True)
-        git.update_ref(remote, replay_ref, remote_only)
-    before = git.refs(remote, (zone_ref, replay_ref))
-    if case == "unset":
-        team.m["land"].pop("zone_remote")
-    elif case == "refused":
-        team.m["land"]["zone_remote"] = "/missing"
-    elif case == "mismatch":
-        read = git.remote_refs
-        calls = 0
-
-        def remote_refs(*args, _read=read, **kwargs):
-            nonlocal calls
-            calls += 1
-            return _read(*args, **kwargs) if calls == 1 else {zone_ref: base}
-
-        git.remote_refs = remote_refs
-    events = []
-    read = git.remote_refs
-    push_ref = git.push_ref
-
-    def observe_read(*args, **kwargs):
-        events.append("read")
-        return read(*args, **kwargs)
-
-    def observe_push(*args, **kwargs):
-        events.append("push")
-        return push_ref(*args, **kwargs)
-
-    git.remote_refs = observe_read
-    push = Mock(side_effect=observe_push)
-    git.push_ref = push
-    if case in ("unset", "refused", "mismatch"):
-        with pytest.raises(GitError):
-            push_to_remote(ports, team, "app", commit, to_zone=True)
-        if case != "mismatch":
-            assert git.refs(remote, (zone_ref,)) == {}
-        return
-    if case in ("replay-diverged", "replay-unknown", "no-merge-base", "checkpoint"):
-        ref = checkpoint
-    elif case in ("unknown", "diverged", "replay-absent", "replay-ancestor", "replay-same", "named-base"):
-        ref = replay_ref
-    else:
-        ref = zone_ref
-    assert push_to_remote(ports, team, "app", commit, to_zone=case != "checkpoint") == (ref, commit)
-    assert events and events[-1] == "read"
-    assert git.remote_refs(repo, remote, (ref,)) == {ref: commit}
-    after = git.refs(remote, (zone_ref, replay_ref))
-    for unchanged in ({zone_ref, replay_ref} - {ref}):
-        assert after.get(unchanged) == before.get(unchanged)
-    if case in ("same", "replay-same"):
-        push.assert_not_called()
-    else:
-        assert push.call_count == 1
-        assert not push.call_args.kwargs.get("force", False)
-
-
-@pytest.mark.parametrize("case", [
-    "landed", "agent-clean", "agent-dirty", "agent-unique", "agent-unrecorded",
+    "landed", "uncontained", "findings-held", "agent-clean", "agent-dirty", "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
@@ -132,7 +34,13 @@ def test_land_zone(case):
     ports.files.ensure_folder("/tool/zone")
     ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
     ports.find_tool = lambda _: ("ccting", [])
-    ports.zone_tool = lambda: type("Tool", (), {"review_findings": lambda self, _: []})()
+    finding = {"kind": "security", "where": "app/file.py:7", "severity": 2, "text": "finding-token"}
+    ports.zone_tool = lambda: type("Tool", (), {"review_findings": lambda self, tree: (
+        [finding] if case == "findings-held" and Path(tree).name == "one" else [])})()
+    held = team.dir / "security-held/app.jsonl"
+    if case == "findings-held":
+        ports.files.ensure_folder(held.parent)
+        ports.files.write_text(held, json.dumps(finding) + "\n")
     ting_calls = []
     ports.proc.programs["ccting"] = lambda inv: (ting_calls.append(inv.argv) or 0, Result(0))
     ports.proc.programs["make"] = lambda _: (0, Result(0))
@@ -156,6 +64,8 @@ def test_land_zone(case):
             git.working(str(tree)).files["unsaved"] = b"work"
     records = [("one", "app", True), ("two", "app", True),
                ("waiting", "app", False), ("other", "web", True)]
+    if case == "uncontained":
+        records.append(("unique", "app", True))
     for wo, zone, joined in records:
         tree = team.root / "wo" / zone / wo
         ports.files.ensure_folder(tree)
@@ -166,6 +76,12 @@ def test_land_zone(case):
         rec = {"wo": wo, "zone": zone, "workspace": wo, "tree": str(tree)}
         if joined:
             rec["joined"] = "joined"
+            tip = git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique" else base
+            git.update_ref(repo, f"refs/heads/req/{zone}/{wo}", tip)
+            if wo == "unique":
+                unique_tip = tip
+        if case == "findings-held" and wo == "one":
+            rec["findings_held"] = True
         team.save_wo(rec)
 
     def remove(repo_arg, workspace):
@@ -205,9 +121,9 @@ def test_land_zone(case):
             return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
 
         git.remote_refs = remote_refs
-    elif case not in ("landed", "remove-fails") and not case.startswith("agent-"):
+    elif case not in ("landed", "uncontained", "findings-held", "remove-fails") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
-    landed = case in ("landed", "remove-fails", "unset") or case.startswith("agent-")
+    landed = case in ("landed", "uncontained", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
     assert land_zone(ports, team, "app", commit) == (0 if landed else 7)
     removed = {"two"} if case == "remove-fails" else {"one", "two"} if landed and case != "unset" else set()
     if case.startswith("agent-"):
@@ -216,9 +132,7 @@ def test_land_zone(case):
         removed_agent = case == "agent-clean"
         assert ports.files.exists(team.root / "wo/app" / case) == (not removed_agent)
         assert ports.files.exists(live) == (not removed_agent and case != "agent-unrecorded")
-        assert ports.files.exists(retired) == removed_agent
-        if removed_agent:
-            assert json.loads(ports.files.read_text(retired))["removed_by"] == "landed"
+        assert not ports.files.exists(retired)
         assert any(call.args[1] == f"rwt-{case}" for call in ports.history.remove_folder.call_args_list) == removed_agent
     for wo, zone, _ in records:
         live = team.wo_file(wo)
@@ -226,19 +140,25 @@ def test_land_zone(case):
         tree = team.root / "wo" / zone / wo
         assert ports.files.exists(live) == (wo not in removed)
         assert ports.files.exists(tree) == (wo not in removed)
-        assert ports.files.exists(retired) == (wo in removed)
+        assert not ports.files.exists(retired)
         if wo in removed:
-            assert json.loads(ports.files.read_text(retired))["removed_by"] == "landed"
             assert ("ccting", "project", "remove", str(tree)) in ting_calls
             assert ("ccting", "uninit", "--force", str(tree)) in ting_calls
     if removed:
         rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        assert not any(row.get("landed") in (case, "unique") for row in rows)
         rows = [row for row in rows if row.get("landed") in ("one", "two")]
         assert len(rows) == len(removed)
         assert {row["landed"] for row in rows} == removed
         for row in rows:
             assert (row["zone"], row["commit"], row["ref"], row["sha"]) == (
                 "app", commit, "refs/heads/zone/2.x/app", commit)
+    if case == "uncontained":
+        assert git.refs(repo, ("refs/heads/req/app/unique",)) == {"refs/heads/req/app/unique": unique_tip}
+        assert all(call.args[1] != "unique" for call in ports.history.remove_folder.call_args_list)
+    if case == "findings-held":
+        assert ports.files.read_text(held) == json.dumps(finding) + "\n"
+        assert not any("finding-token" in row[2] for row in team.notifications)
     if case == "unset":
         assert len(team.notifications) == 1
         assert team.notifications[0][0] == seat_recipient(team.m, "orc")

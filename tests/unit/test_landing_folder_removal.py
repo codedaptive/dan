@@ -189,19 +189,22 @@ def test_only_untracked_regular_harness_files_are_discarded(request_tree, kind, 
 
 
 @pytest.mark.parametrize("mode", ["plain", "force", "drop"])
-@pytest.mark.parametrize("remote_state", ["unique", "contained", "unset", "refused"])
+@pytest.mark.parametrize("remote_state", ["unique", "contained", "unset", "refused", "joined-unset", "no-unique-unset"])
 def test_folder_remove_remote_checkpoint(request_tree, monkeypatch, capsys, mode, remote_state):
     team, ports, tree = request_tree
     history = ports.git_history
     remote = "/remote"
     history.init(remote)
-    tip = _commit(history, tree, b"unique")
+    tip = history.resolve(str(tree)) if remote_state == "no-unique-unset" else _commit(history, tree, b"unique")
+    if remote_state == "joined-unset":
+        history.update_ref(str(team.repo), "refs/heads/zone/app", tip)
+        team.save_wo(dict(team.wo("work"), joined="now"))
     source = tip if remote_state == "contained" else "refs/heads/zone/app"
     history.push_ref(str(team.repo), remote, "refs/heads/zone/2.x/app", source)
-    if remote_state != "unset":
+    if remote_state not in ("unset", "joined-unset", "no-unique-unset"):
         team.m["land"]["zone_remote"] = remote
-    if remote_state == "refused":
-        monkeypatch.setattr(history, "push_ref", Mock(side_effect=GitError("push refused")))
+    push = Mock(side_effect=GitError("push refused")) if remote_state == "refused" else Mock(wraps=history.push_ref)
+    monkeypatch.setattr(history, "push_ref", push)
     readbacks = []
     remote_refs = history.remote_refs
 
@@ -220,7 +223,7 @@ def test_folder_remove_remote_checkpoint(request_tree, monkeypatch, capsys, mode
     ports.proc.programs["git"] = lambda inv: (0, Result(0, str(tree).encode() if "--show-toplevel" in inv.argv else b""))
     args = SimpleNamespace(wo="work", force=mode == "force", drop=mode == "drop",
                            reason="abandoned" if mode == "drop" else None)
-    failed = remote_state in ("unset", "refused")
+    failed = remote_state in ("unset", "refused", "joined-unset")
     if failed:
         with pytest.raises(SystemExit) as error:
             remove.cmd_folder_remove(ports, team, args)
@@ -243,5 +246,9 @@ def test_folder_remove_remote_checkpoint(request_tree, monkeypatch, capsys, mode
         assert not checkpoints
     if remote_state == "refused":
         assert "push refused" in output.out + output.err
-    if remote_state == "unset":
-        assert "zone_remote" in output.out + output.err
+    if remote_state in ("unset", "joined-unset"):
+        assert any("zone_remote" in line for line in (output.out + output.err).splitlines())
+    if remote_state == "joined-unset":
+        assert team.wo("work")["joined"] == "now"
+    if remote_state in ("contained", "unset", "joined-unset", "no-unique-unset"):
+        push.assert_not_called()

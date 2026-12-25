@@ -274,33 +274,36 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
         assert (rows[0]["zit"], rows[0]["commit"]) == ("zone/app", "merge-tip")
 
 
-@pytest.mark.parametrize("case,exit_code,notices", [
-    ("pass", None, 1), ("fail", 3, 0), ("refused", 5, 0),
-    ("moved", None, 0), ("carried", None, 1),
+@pytest.mark.parametrize("case,exit_code,landed", [
+    ("pass", None, True), ("fail", 3, False), ("refused", 5, True),
+    ("moved", None, False), ("carried", None, True), ("set", None, False),
 ])
-def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, notices):
+def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed):
     from dan.model.process import Result
 
-    ports = folder_case(now=lambda: "now", zone_set=lambda *_: {"members": [{"zone": "app"}, {"zone": "web"}]})
+    ports = folder_case(now=lambda: "now", zone_set=lambda *_: (
+        {"members": [{"zone": "app"}, {"zone": "web"}]} if case in ("refused", "set") else None))
     team = RequestTeam(ports)
-    team.m["land"] = {"enabled": True}
+    team.m["land"] = {"enabled": True, "zone_remote": "/remote"}
     team.zones = {"app": ["app"]}
     folder = team.root / "zwt/app"
     ports.files.ensure_folder(folder)
     ports.here = Path("/tool/bin")
     git = ports.git_history
     git.init(str(team.repo))
+    git.init("/remote")
     tip = git.commit(str(team.repo), "tip", allow_empty=True)
     moved = git.commit(str(team.repo), "later", allow_empty=True)
     git.update_ref(str(team.repo), "refs/heads/zone/app", tip)
     ports.history.zit_lock = lambda *_: nullcontext()
+    ports.history.widen_folder = lambda *_args, **_kwargs: None
     ports.history.file_list = lambda *_: ["app/file"]
     ports.history_report = lambda *_: SimpleNamespace(stdout=git.resolve(str(team.repo), "refs/heads/zone/app"))
 
     def refresh(_, partners, *, wait):
         if not partners and case == "refused":
             raise JjError("restore refused")
-        return None, ()
+        return (tip, (("web", "partner-tip"),)) if partners and case == "set" else (None, ())
 
     def tree_files(*_):
         if case == "moved":
@@ -319,8 +322,5 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, notices):
     except SystemExit as exc:
         actual = exc.code
     assert actual == exit_code
-    assert len(team.notifications) == notices
-    if notices:
-        from dan.landing.shared.seat_recipient import seat_recipient
-        assert team.notifications[0][0] == seat_recipient(team.m, "orc")
-        assert "app" in team.notifications[0][2]
+    ref = "refs/heads/zone/2.x/app"
+    assert git.remote_refs(str(team.repo), "/remote", (ref,)) == ({ref: tip} if landed else {})

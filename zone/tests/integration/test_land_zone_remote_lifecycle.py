@@ -38,6 +38,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
     (repo / "app/file").write_text("base\n")
+    (repo / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
     for args in (("init", "-b", "main"), ("config", "user.name", "Test"),
                  ("config", "user.email", "test@example.invalid"), ("add", "."), ("commit", "-m", "base"),
                  ("branch", "integration")):
@@ -91,6 +92,12 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         assert (tmp_path / "land/wo" / f"{copy.name}.json").is_file()
         assert git(copy, "rev-parse", "HEAD") == commit
         artifacts.append(copy)
+        for target in (folder, copy):
+            for suffix in ("app/__pycache__/x.pyc", ".pytest_cache/v"):
+                cache = target / suffix
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_text(name)
+                artifacts.append(cache)
     unrelated = tmp_path / "wo/app/agent-unrelated"
     unrelated.mkdir()
     (unrelated / "work").write_text("unlanded work\n")
@@ -143,12 +150,10 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         retired = live.with_suffix(".retired.json")
         copy_live = tmp_path / "land/wo" / f"agent-{name}-coder.json"
         copy_retired = copy_live.with_suffix(".retired.json")
-        assert not live.exists() and not copy_live.exists()
-        assert all(json.loads(path.read_text())["removed_by"] == "landed" for path in (retired, copy_retired))
+        assert not any(path.exists() for path in (live, retired, copy_live, copy_retired))
         assert not (tmp_path / "wo/app" / name).exists()
         assert not list((tmp_path / "wo").rglob(f"*{name}*"))
-        assert [path for path in (tmp_path / "land").rglob(f"*{name}*") if path not in (retired, copy_retired)] == []
-        assert not list((tmp_path / "scratch").rglob(f"*{name}*"))
+        assert not list((tmp_path / "land").rglob(f"*{name}*"))
     assert not any(path.exists() for path in artifacts)
     assert (unrelated / "work").read_text() == "unlanded work\n"
     assert git(repo, "branch", "--list", "req/app/*") == ""

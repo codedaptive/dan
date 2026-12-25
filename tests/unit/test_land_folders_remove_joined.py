@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,22 +19,26 @@ WARNING = "sync failed\npermission denied"
 
 class TestJoinRemoval:
     @pytest.mark.parametrize(
-        "name,status,warning,entries,expected_exit,expected_err",
+        "name,status,warning,entries,expected_exit,expected_err,has_finding",
         [
             ("join-warning", "joined", WARNING, (), 4,
-             ["join-warning: zone folder sync failed: sync failed; permission denied"]),
-            ("join-clean", "joined", None, (), None, []),
+             ["join-warning: zone folder sync failed: sync failed; permission denied"], False),
+            ("join-clean", "joined", None, (), None, [], False),
             ("move-warning", "moved", WARNING, (), 3,
-             ["move-warning: zone folder sync failed: sync failed; permission denied"]),
-            ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), None, []),
+             ["move-warning: zone folder sync failed: sync failed; permission denied"], False),
+            ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), None, [], False),
+            ("join-finding", "joined", None, (), None, [], True),
+            ("move-finding", "moved", None, (), 3, [], True),
         ],
-        ids=["join-warning", "join-clean", "move-warning", "join-build"],
+        ids=["join-warning", "join-clean", "move-warning", "join-build", "join-finding", "move-finding"],
     )
     def test_join_keeps_folder(self, monkeypatch, capsys, name, status, warning, entries,
-                               expected_exit, expected_err):
+                               expected_exit, expected_err, has_finding):
+        finding = {"kind": "security", "where": "app.py:12", "severity": "high", "owner": "app", "text": "unsafe input"}
+        findings = [finding] if has_finding else []
         ports = folder_case(now=lambda: "fixed-time", zone_set=lambda *args: None,
-                            security_findings=lambda tree: [], hold_security_findings=lambda *args: nullcontext(),
-                            raise_security_findings=Mock())
+                            security_findings=lambda tree: findings,
+                            zone_tool=lambda: SimpleNamespace(review_findings=lambda tree: findings))
         ports.proc.programs["make"] = Mock(return_value=(0, Result(0)))
         ports.here = Path("/repo/bin")
         ports.files.ensure_folder("/repo/zone")
@@ -78,6 +83,22 @@ class TestJoinRemoval:
             assert f"joined {name}: zone/app" in output.out.splitlines()
         else:
             assert "joined" not in team.wo(name)
+        if has_finding:
+            held = team.dir / "security-held" / "app.jsonl"
+            if status == "joined":
+                assert ports.files.exists(held)
+                records = [json.loads(line) for line in ports.files.read_text(held).splitlines()]
+                assert len(records) == 1
+                assert {key: records[0][key] for key in ("where", "severity", "owner", "text")} == {
+                    "where": "app.py:12", "severity": "high", "owner": "app", "text": "unsafe input"
+                }
+                assert "findings_held" in team.wo(name)
+                assert len(team.notifications) == 1
+                assert team.notifications[0][1] == "NOTE"
+                assert "app.py:12" in team.notifications[0][2]
+            else:
+                assert not ports.files.exists(held)
+                assert not team.notifications
 
 
 @pytest.fixture(autouse=True)
