@@ -47,7 +47,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
-        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa")
+        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda")
         root, ports = self.team.t.root, self.ports
         ports.git.init(str(root))
         for date, message in (("2033-05-18T02:00:00+00:00", "wo-a (alpha)\n\nWork-Order: wo-a\nZone: alpha"),
@@ -55,6 +55,11 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                               ("2033-05-18T03:10:00+00:00", "land kqzvxyop (zone/kappa)")):
             ports.clock.wall_ns = int(datetime.fromisoformat(date).timestamp() * 1e9)
             ports.git.commit(str(root), message, allow_empty=True)
+        ports.git.create_branch(str(root), "landing", "main")
+        ports.git.checkout(str(root), "landing")
+        ports.clock.wall_ns = int(datetime.fromisoformat("2033-05-18T03:20:00+00:00").timestamp() * 1e9)
+        ports.git.commit(str(root), "land lmnopqrs (zone/lambda)", allow_empty=True)
+        ports.git.checkout(str(root), "main")
         wo_dir = root / "land" / "wo"
         ports.files.ensure_folder(wo_dir)
         tree = root / "existing-tree"
@@ -83,7 +88,8 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
         self.assertTrue(any(w in original[0] for w in WAKES))
         for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
                                ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered {tail}"]),
-                               ("theta", []), ("iota", []), ("kappa", [])):
+                               ("theta", []), ("iota", []), ("kappa", []),
+                               ("lambda", [f"lambda: REQUEST #{ids['lambda']} NOT TAKEN UP, delivered {tail}"])):
             with self.subTest(lane=lane):
                 self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
