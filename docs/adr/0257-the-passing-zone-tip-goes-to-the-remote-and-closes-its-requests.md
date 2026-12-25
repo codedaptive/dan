@@ -69,7 +69,21 @@
 - **Still open with Bob:**
   - Q-dan-zone-replay-canonical: how `zone/<line>/<zone>` follows a replay without a force push. Until he answers,
     it stays at its last fast-forward tip.
-  - Q-dan-set-zit-wait: whether "no other zone wait" ends §17's partner wait. Until he answers, §17 stands.
-- **Why the base-named branch went:** creator named the canonical branch. The `zone-replay` prefix keeps
+  - Q-dan-set-zit-wait: whether "no other zone wait" ends §17's partner wait. Answered by amendment 2.
+- **Why the base-named branch went (amendment 1):** creator named the canonical branch. The `zone-replay` prefix keeps
   creator #52198's fresh immutable refs. A different prefix is needed because git cannot hold a branch and a branch
   below it of the same name.
+
+## Amendment 2 (2026-12-25): a set waits only on a compile dependency
+
+- **Who decided:** Bob, through creator. #52217: "each zone stands alone, including in monorepos ... No other zone,
+  grouping, squash or integration wait". #52266: "No administrative partner waits per Bob. Genuine compile
+  dependencies are priority one." These answer Q-dan-set-zit-wait.
+- **What changed in the spec:**
+  - **§17 step 1, new bullet "Only a compile dependency":** a set names a partner only when the member's change does
+    not compile or pass its tests without that partner's change. No set groups work or orders landings, and no zone
+    waits on another for any other reason. An open set's dependency is the team's first priority.
+  - **§5 step 6:** a set member's run waits for its partners only for that reason.
+- **Why sets stay:** §17 was already for "a change that compiles only together with another zone's change". Bob's
+  words end waits that are not that, and make clearing a real one the first priority. Running a member alone would
+  only fail its tests, as Moot's LocusKit did without PersistenceKit.
