@@ -17,7 +17,11 @@ def job(tmp_path, *, mirror_min, target, save_push=False):
     team.save_push = save_push
     team.mirror = SimpleNamespace(repo=tmp_path, m={})
     team.mirror_min, team.manifest = mirror_min, PRODUCTION_MANIFEST
-    if target is not None:
+    if isinstance(target, Exception):
+        def raise_target():
+            raise target
+        team.backup_remote = raise_target
+    elif target is not None:
         team.backup_remote = lambda: target
     logs, started = [], []
     rt = make_runtime(team, log=logs.append, herdr=object(), store=object(), transport=object())
@@ -28,28 +32,37 @@ def job(tmp_path, *, mirror_min, target, save_push=False):
     return rt, started, logs
 
 
-@pytest.mark.parametrize("mirror_min, target, times, remote, refs, count, warning", [
-    pytest.param(60, None, (10 ** 6,), "", [], 1, None, id="no-target-wired"),
+@pytest.mark.parametrize("mirror_min, target, times, remote, refs, count, warning, said", [
+    pytest.param(60, None, (10 ** 6,), "", [], 1, None, None, id="no-target-wired"),
     pytest.param(60, ("mirror", ""), (10 ** 6,), "mirror",
-                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, id="named-remote"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, None, id="named-remote"),
     pytest.param(60, ("git@host:team/x.git", ""), (10 ** 6,), "git@host:team/x.git",
-                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, id="url"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, None, id="url"),
     pytest.param(60, ("/backups/x-backup.git", ""), (10 ** 6,), "/backups/x-backup.git",
-                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, id="path"),
-    pytest.param(60, ("", "Backup refused: mirror_remote names origin."), (10 ** 6,), "", [], 1, None,
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None, None, id="path"),
+    pytest.param(60, ("", "Backup refused: mirror_remote names origin."), (10 ** 6,), "", [], 1, None, None,
                  id="refused-sweep"),
-    pytest.param(60, ("", ""), (10 ** 6,), "", [], 1, None, id="empty-sweep"),
-    pytest.param(60, None, (10 ** 6, 10 ** 6 + HOUR, 10 ** 6 + 2 * HOUR), "", [], 3, "",
+    pytest.param(60, ("", ""), (10 ** 6,), "", [], 1, None, None, id="empty-sweep"),
+    pytest.param(60, None, (10 ** 6, 10 ** 6 + HOUR, 10 ** 6 + 2 * HOUR), "", [], 3, "", None,
                  id="no-target-says-once"),
     pytest.param(60, ("", "Backup refused: mirror_remote names origin."),
-                 (10 ** 6, 10 ** 6 + HOUR, 10 ** 6 + 2 * HOUR), "", [], 3, "Backup refused",
+                 (10 ** 6, 10 ** 6 + HOUR, 10 ** 6 + 2 * HOUR), "", [], 3, "Backup refused", None,
                  id="refused-says-once"),
-    pytest.param(0, ("mirror", ""), (10 ** 6, 10 ** 6 + HOUR - 1, 10 ** 6 + HOUR), "", [], 2, None,
+    pytest.param(0, ("mirror", ""), (10 ** 6, 10 ** 6 + HOUR - 1, 10 ** 6 + HOUR), "", [], 2, None, None,
                  id="mirror-off-hourly-sweep"),
     pytest.param(30, ("mirror", ""), (10 ** 6, 10 ** 6 + 1799, 10 ** 6 + 1800), "mirror",
-                 ["refs/heads/lane/a:refs/backup/lane/a"], 2, None, id="mirror-interval"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 2, None, None, id="mirror-interval"),
+    pytest.param(60, ("https://u:tok@host/x.git", ""), (10 ** 6,), "https://u:tok@host/x.git",
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None,
+                 "mirror: pushing 1 branch(es) to https://host/x.git, then sweep-branches, in the background "
+                 "(team/v2/backup.log)", id="url-credentials"),
+    pytest.param(60, ("", "Cannot create backup mirror https://u:tok@host/x.git: denied"), (10 ** 6,), "", [], 1, None,
+                 "mirror: no backup target (Cannot create backup mirror https://host/x.git: denied); nothing pushed",
+                 id="reason-credentials"),
+    pytest.param(60, RuntimeError("git: https://u:tok@host/x.git unreachable"), (10 ** 6,), "", [], 0, None,
+                 "backup skipped: RuntimeError: git: https://host/x.git unreachable", id="error-credentials"),
 ])
-def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, warning):
+def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, warning, said):
     rt, started, logs = job(tmp_path, mirror_min=mirror_min, target=target)
     st = {}
     for now in times:
@@ -62,6 +75,8 @@ def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, 
         warnings = [line for line in logs if "nothing pushed" in line]
         assert len(warnings) == 1
         assert warning in warnings[0]
+    if said is not None:
+        assert said in logs
 
 
 @pytest.mark.parametrize("case, child_min, child_s", [
