@@ -89,3 +89,20 @@
     unescaped.
 - **Options not taken.** 1a, keeping the scp query, leaves a token printable. 2b, reading a slash-led path as scp,
   contradicts git. 3a, keeping the path `@`, prints an unescaped password.
+
+## Amendment 3 (2026-12-25): git's own local-path rule, and the query drop covers local paths
+
+- **Who decided:** the designer, on Orc-Dan's decision needed remote-text-local-edges (668f5e96, #54615), from Kong
+  via Coord-shared #54613 on shared 7298d13cc. It takes 1a and 2a.
+- **What changed (SPEC v5.5 §25 step 3).**
+  - A remote with no scheme is a local path when it holds no `:`, or when a `/` comes before its first `:`. Otherwise
+    it is the scp form and is scrubbed as one. This replaces amendment 2's "starts with `/` or `.`".
+  - The drop from the first `?` or `#` covers local paths too.
+- **Why.**
+  - *Amendment 2 misread git* (sev 1). It said a remote starting with `.` is local "as git reads it", but git reads
+    `.TOK@host:o` as scp: a `:` comes before any `/`. So the spec printed a token that git treats as a user. Taking
+    git's own rule means the scrubber reads every remote the way the remote is used.
+  - *Every remote means every remote.* A token after `?` in a local path is as printable as one in a URL, and a
+    local path holding a `?` is rare enough that dropping its tail costs nothing.
+- **Options not taken.** 1b, keeping the `.` rule and scrubbing any `@` before a `:`, is a second rule beside git's
+  for the same question. 2b, showing local paths whole, prints a token in `/srv/r?tok=…`.
