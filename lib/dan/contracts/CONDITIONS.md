@@ -41,6 +41,7 @@
 - Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/test_team.py::test_session_machine
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
+- `launch_config` exports exactly one `CODETEAM_TEAM` row: the product when set, else the manifest stem — lib/dan/contracts/test_team.py::test_launch_order
 
 ## Team memory
 

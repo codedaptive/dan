@@ -37,6 +37,7 @@
 ## Team memory
 
 - The `memory_check` contract (`lib/dan/contracts/test_memory_check.py`, fixture `program/test_memory_check.py`) runs the handoff rows (own, team and none reading self and another seat, an unknown target, agent narrower and agent wider, each with a refused and an allowed case) against every implementation of the port. Today that is the real `verb_access` only.
+- `seat_memory_access` answers the caller's grant for any target name (`own=False`) and never refuses a non-seat; `verb_access` does, after the grant and team checks — tests/unit/test_dan_memory_access.py
 
 ## patrol
 
