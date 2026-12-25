@@ -102,5 +102,4 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
         return False
     result = run_make(ports, tree, "zone-clean", "ZONE_CLEAN_NO_WAIT=1")
     return result.returncode != 2 or not any(
-        line.startswith("zone-clean: REFUSED: the ZIT lock of zone ") and line.endswith(" is held; nothing removed")
-        for line in result.error_text().splitlines())
+        line.startswith("zone-clean: held by ") for line in result.text().splitlines())
