@@ -74,6 +74,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'rm -f "~/docs/design/x.md"', ["~/docs/design/x.md"], 2, id="kong-rm-quoted-tilde-workshop"),
     pytest.param("Kong", "echo x > '~/docs/design/x.md'", ["~/docs/design/x.md"], 2,
                  id="kong-redirect-quoted-tilde-workshop"),
+    pytest.param("Kong", 'git rm "~/docs/design/x.md"', ["~/docs/design/x.md"], 2, id="kong-git-rm-quoted-tilde-workshop"),
     pytest.param("Kong", "ln -s /tmp/a docs/design/x.md", True, 2, id="kong-ln-destination"),
     pytest.param("Kong", "truncate -s0 docs/design/x.md", True, 2, id="kong-truncate-design"),
     pytest.param("Kong", "sed -i s/a/b/ docs/design/x.md", True, 2, id="kong-sed-inplace"),
