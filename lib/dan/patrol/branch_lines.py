@@ -12,6 +12,8 @@ def branch_lines(t: PatrolTeam, leftovers: BranchLeftovers) -> list[str]:
     """One line each for the branches outside the rule on the heads remote, those on the backup mirror, the legacy
     lane mirrors and the integration branch; a group with no entries gives no line. Each line names at most six
     entries. An unmirrored integration branch stays in the not-mirrored count."""
+    if not (leftovers.local or leftovers.remote or leftovers.unmirrored):
+        return []
     mirrors = f"refs/backup/{t.m.get('lane_branch_prefix', 'lane/')}"
     integ = t.m.get("integration", "integration")
     integ_names = (integ, f"refs/backup/{integ}")
