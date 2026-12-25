@@ -54,3 +54,17 @@
   is out of Bob's order.
 - **Leave the removal unsaid until the close is built.** Folders would pile up through integration, which is the
   retention creator #53107 forbids.
+
+## Amendment 1 (2026-12-25): no hand removal; the keep ships with the close; failures are priority one
+
+- **Who decided:** Bob, reconfirmed through creator #53641: "Do not ship f75501ed1 as a standalone change leaving
+  joined folders on disk. Both Dan versions must close and remove automatically on passing zone tests and verified
+  zone push. No wait for integration or manual folder-remove. Preserve unique unlanded work and treat failed zone
+  landing as priority one." Creator #53670 adds: "Failed push or mismatch is priority one."
+- **What changed in the spec:**
+  - **§5 step 4.** The hand `folder-remove` step this ADR named is withdrawn. The removal is automatic, at the
+    close. The join's keep ships only together with step 6's close, never alone.
+  - **§5 step 6.** A failing `zit`, a failed push and a mismatched read-back are each the team's first priority.
+  - **zone/docs/SPEC.md.** The `join` and `zit` lines say the same.
+- **Why.** The hand step was my bridge until land built the close. Bob ruled it out by name, and he forbids shipping
+  the keep alone. Land now folds the keep into zone-push-lifecycle (Orc-Dan #53652), so no bridge is needed.
