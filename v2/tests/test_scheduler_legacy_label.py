@@ -55,3 +55,4 @@ def test_legacy_label_is_not_adopted(legacy_observation, operation):
         assert all(pane != "p-a" for pane, _ in agent_calls)
     else:
         assert fixture.rt.observe("w1")[seat.key] == ("absent", None, None)
+        assert all(pane != "p-a" for pane, _ in agent_calls)
