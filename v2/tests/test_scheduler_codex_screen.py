@@ -58,6 +58,7 @@ def test_codex_screen(pane, expected):
         seat_harness=seat_harness_stand_in({"a": "codex"}),
         team=SimpleNamespace(data=SimpleNamespace(manifest={})),
         ports=SimpleNamespace(screen=object()),
+        codex_screen=CodexScreen(object()),
     )
     screen = screen_for_seat(rt, SimpleNamespace(key="a"))
     text = (FIXTURES / pane).read_text()
@@ -83,15 +84,18 @@ def test_codex_screen_compaction(pane, expected):
     assert CodexScreen(object()).compaction((FIXTURES / pane).read_text()) == expected
 
 
-@pytest.mark.parametrize("set_harness", [
-    pytest.param(True, id="explicit-claude"),
-    pytest.param(False, id="default-claude"),
+@pytest.mark.parametrize("harness,expected_codex", [
+    pytest.param("codex", True, id="codex-wired"),
+    pytest.param("claude_code", False, id="explicit-claude"),
+    pytest.param(None, False, id="default-claude"),
 ])
-def test_screen_for_seat_claude(set_harness):
+def test_screen_for_seat(harness, expected_codex):
     rt = SimpleNamespace(
         team=SimpleNamespace(data=SimpleNamespace(manifest={})),
         ports=SimpleNamespace(screen=object()),
+        codex_screen=object(),
     )
-    if set_harness:
-        rt.seat_harness = seat_harness_stand_in({"a": "claude_code"})
-    assert screen_for_seat(rt, SimpleNamespace(key="a")) is rt.ports.screen
+    if harness is not None:
+        rt.seat_harness = seat_harness_stand_in({"a": harness})
+    expected = rt.codex_screen if expected_codex else rt.ports.screen
+    assert screen_for_seat(rt, SimpleNamespace(key="a")) is expected
