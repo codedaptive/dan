@@ -7,3 +7,5 @@
 - Unnamed tests outside the unit collection can run in another group — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
 - A collection probe preserves user arguments and removes its own options — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_probe_preserves_user_options_only
 - A zone-test summary line with result NO TESTS gives its record path like the other results — tests/unit/test_codeteam_record_paths.py::test_record_paths
+- selector_at_word_start(text, selector) is true when selector occurs literally in text and the character before it is not an ASCII letter, digit or underscore (start of text counts); the one home of the RIT-file match (inherit_ never counts as rit_) — tests/unit/test_dan_testsel_selector_at_word_start.py::test_selector_at_word_start
+- asked_kinds(zones, changed, selector) maps each zone in zones once, first-seen order, to None (whole integration group) when there is no selector or the zone is in changed, else to the selector (RITs only); zones in changed but not in zones do not appear; reached_zone_steps builds its steps from it — tests/unit/test_dan_testsel_asked_kinds.py::test_asked_kinds

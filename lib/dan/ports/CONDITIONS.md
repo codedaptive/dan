@@ -243,3 +243,4 @@
 
 - The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
 - Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for
+- WorktreePorts.git: GitWorktrees | None = None, an optional git port for code that writes through dan.paths.write_excluded
