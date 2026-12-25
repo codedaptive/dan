@@ -10,6 +10,7 @@ import pytest
 from dan.landing.folders import validation, zit
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -24,6 +25,25 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     team.log = Mock()
     folder = Path("zone-folder")
     events = []
+    ports.git_history.init(str(folder))
+    ports.git_history.working(str(folder)).branch = "refs/heads/zone/z"
+    ports.git_history.init(str(team.repo))
+    ports.proc.programs["git"] = lambda inv: (0, Result(0))
+    acquire, release = ports.files.lock, ports.files.unlock
+
+    def lock_change(path, **kwargs):
+        assert path == team.dir / "v55-change-z.lock"
+        token = acquire(path, **kwargs)
+        events.append("change-enter")
+        return token
+
+    def unlock_change(token):
+        events.append("change-exit")
+        release(token)
+
+    ports.files.lock = lock_change
+    ports.files.unlock = unlock_change
+    ports.history.refresh_with = lambda *args, **kwargs: events.append("restore") or (None, ())
     error = JjError("list failed" if failure == "widen-other" else "ccwuji folder busy")
     if failure != "widen-other":
         error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
@@ -64,7 +84,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     put = Mock()
     monkeypatch.setattr(validation, "standing_zit_pass", Mock(return_value=None))
 
-    sleep = Mock(side_effect=lambda *_: events.append("sleep"))
+    sleep = Mock(side_effect=lambda seconds: events.append("sleep") if seconds else None)
     ccjin = failure in ("widen_for_run-busy", "narrow-busy")
     run = Mock(side_effect=lambda *args: events.append("run") or (0 if ccjin else True))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
@@ -94,28 +114,31 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
         assert exit_code is None
         assert out == "zit z: PASS\n"
         assert events == ["enter", "widen", "widen_for_run", "run", "narrow", "exit", "sleep", "enter", "narrow", "exit"]
-        sleep.assert_called_once()
+        assert sum(call.args[0] > 0 for call in sleep.call_args_list) == 1
         return
     if failure == "widen_for_run-busy":
         assert exit_code is None
         assert out == "zit z: PASS\n"
         assert events == ["enter", "widen", "widen_for_run", "exit", "sleep", "enter", "widen",
                           "widen_for_run", "run", "narrow", "exit"]
-        sleep.assert_called_once()
+        assert sum(call.args[0] > 0 for call in sleep.call_args_list) == 1
         return
     if failure == "widen-other":
         assert exit_code == 1
         assert (out, err) == ("", "zit z: list failed\n")
-        assert events == ["enter", "widen", "exit"]
-        sleep.assert_not_called()
+        assert events == ["enter", "change-enter", "widen", "change-exit", "exit",
+                          "enter", "change-enter", "restore", "change-exit", "exit"]
+        assert not any(call.args[0] > 0 for call in sleep.call_args_list)
         run.assert_not_called()
         return
     assert exit_code is None
     assert out == "zit z: PASS\n"
     assert len(err.splitlines()) == 1
     assert "folders.lock" in err and "zit z" in err
-    sleep.assert_called_once()
-    assert events == ["enter", "widen", "exit", "sleep", "enter", "widen", "run", "exit"]
+    assert sum(call.args[0] > 0 for call in sleep.call_args_list) == 1
+    assert events == ["enter", "change-enter", "widen", "change-exit", "exit", "sleep",
+                      "enter", "change-enter", "widen", "change-exit", "run", "change-enter",
+                      "restore", "change-exit", "exit"]
 
 
 @pytest.fixture(autouse=True)
@@ -148,6 +171,28 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     fault_log = fault_log_path(ports.files.expanduser("~", strict=True))
     events = []
     restore_count = 0
+    ports.git_history.init(str(folder))
+    ports.git_history.working(str(folder)).branch = "refs/heads/zone/app"
+    ports.git_history.init(str(team.repo))
+    ports.proc.programs["git"] = lambda inv: (0, Result(0))
+    acquire, release = ports.files.lock, ports.files.unlock
+    change_tokens = set()
+
+    def lock_change(path, **kwargs):
+        token = acquire(path, **kwargs)
+        if path == team.dir / "v55-change-app.lock":
+            events.append("change-lock")
+            change_tokens.add(token)
+        return token
+
+    def unlock_change(token):
+        if token in change_tokens:
+            events.append("change-unlock")
+            change_tokens.remove(token)
+        release(token)
+
+    ports.files.lock = lock_change
+    ports.files.unlock = unlock_change
 
     @contextmanager
     def lock(repo, bookmark):
@@ -246,10 +291,11 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
             out, err = capsys.readouterr()
             assert out == "zit app: FAIL\n"
             assert "zit app: zone folder not brought back to its zone: cannot restore" in err
-    expected_events = ["lock", "merge", "test", "restore", "unlock"]
+    expected_events = ["lock", "change-lock", "merge", "change-unlock", "test",
+                       "change-lock", "restore", "change-unlock", "unlock"]
     if result in ("restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline",
                   "restore-refused-past-deadline"):
-        expected_events += ["lock", "restore", "unlock"] * (restore_count - 1)
+        expected_events += ["lock", "change-lock", "restore", "change-unlock", "unlock"] * (restore_count - 1)
     assert events == expected_events
     if result in ("restore-refused", "restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline",
                   "restore-refused-past-deadline"):
@@ -276,11 +322,9 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
 
 @pytest.mark.parametrize("case,exit_code,landed", [
     ("pass", None, True), ("fail", 3, False), ("refused", 5, True),
-    ("moved", None, False), ("carried", None, True), ("set", None, False),
+    ("moved", None, True), ("jin-moved", None, True), ("carried", None, True), ("set", None, False),
 ])
-def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed):
-    from dan.model.process import Result
-
+def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, capsys, tmp_path):
     ports = folder_case(now=lambda: "now", zone_set=lambda *_: (
         {"members": [{"zone": "app"}, {"zone": "web"}]} if case in ("refused", "set") else None))
     team = RequestTeam(ports)
@@ -291,6 +335,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed):
     ports.here = Path("/tool/bin")
     git = ports.git_history
     git.init(str(team.repo))
+    git.init(str(folder))
+    git.working(str(folder)).branch = "refs/heads/zone/app"
     git.init("/remote")
     tip = git.commit(str(team.repo), "tip", allow_empty=True)
     moved = git.commit(str(team.repo), "later", allow_empty=True)
@@ -313,7 +359,21 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed):
     ports.history.refresh_with = refresh
     ports.tree_files = tree_files
     ports.zone_integration_tests = lambda *_: ["tests/integration/test_app.py"] if case == "fail" else []
-    ports.proc.programs["git"] = lambda inv: (0, Result(0, tip.encode() if "rev-parse" in inv.argv else b""))
+
+    def git_command(inv):
+        if case in ("moved", "jin-moved") and "diff" in inv.argv:
+            return 0, Result(0, b"app/file\n")
+        if "rev-parse" in inv.argv and inv.argv[1:3] != ("-C", str(folder)):
+            return 0, Result(0, tip.encode())
+        if "rev-parse" in inv.argv:
+            head = git.resolve(str(team.repo), "refs/heads/zone/app")
+            if case in ("moved", "jin-moved") and head == tip:
+                git.update_ref(str(team.repo), "refs/heads/zone/app", moved)
+            value = head if inv.argv[-1] == "HEAD" else git.resolve(str(team.repo), "refs/heads/zone/app")
+            return 0, Result(0, value.encode())
+        return 0, Result(0)
+
+    ports.proc.programs["git"] = git_command
     if case == "carried":
         team.log({"zit": "zone/app", "commit": tip, "passed": True})
     actual = None
@@ -323,4 +383,14 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed):
         actual = exc.code
     assert actual == exit_code
     ref = "refs/heads/zone/2.x/app"
-    assert git.remote_refs(str(team.repo), "/remote", (ref,)) == ({ref: tip} if landed else {})
+    assert git.remote_refs(str(team.repo), "/remote", (ref,)) == (
+        {ref: moved if case in ("moved", "jin-moved") else tip} if landed else {})
+    if case in ("moved", "jin-moved"):
+        rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        rows = [row for row in rows if row.get("zit") == "zone/app"]
+        assert [row["commit"] for row in rows] == [tip, moved]
+        if case == "moved":
+            assert [row["passed"] for row in rows] == [True, True]
+        else:
+            assert [row["result_ids"] for row in rows] == [[], []]
+        assert f"zit app: the zone moved to {moved} during the run; the next run starts on it" in capsys.readouterr().out

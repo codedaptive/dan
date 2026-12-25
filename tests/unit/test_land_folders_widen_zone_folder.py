@@ -20,13 +20,13 @@ def test_widen_zone_folder_wait(tmp_path, monkeypatch, capsys, case, calls, slee
                     "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242" if case == "busy"
                               else "ref moved"]}
     widen = Mock(side_effect=[error, error, None] if case == "busy" else [error])
-    ports = folder_case(try_exclusive=nullcontext)
+    ports = folder_case(tmp_path, try_exclusive=nullcontext)
     ports.history.zit_lock = lambda *args, **kwargs: nullcontext()
     ports.history.widen_folder = widen
     sleep = Mock(wraps=ports.clock.sleep)
     monkeypatch.setattr(ports.clock, "sleep", sleep)
 
-    zones.widen_zone_folder(ports, SimpleNamespace(repo=tmp_path), "web", tmp_path / "web",
+    zones.widen_zone_folder(ports, SimpleNamespace(repo=tmp_path, dir=tmp_path), "web", tmp_path / "web",
                          paths=["a"], wait=True)
 
     assert widen.call_count == calls and sleep.call_count == sleeps
