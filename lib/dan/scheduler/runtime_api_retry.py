@@ -24,8 +24,8 @@ def api_retry(self, s: Session, st: dict, status: str) -> None:
     machine-wide record), the interrupt goes (_esc), then again each API_RETRY_S while the line stands. The
     orchestrator gets one NOTE per episode at API_RETRY_S, none when the session is the orchestrator. Before an
     interrupt, a read with the line gone ends the episode, with nothing typed (§1.3). After one, only the session's
-    idle status confirms it (§2.3): that types the resume line and ends the episode, and any other status keeps the
-    episode open with nothing typed. The session absent, or its run ended, ends it too, with nothing typed.
+    idle or error status confirms it (§2.3): that types the resume line and ends the episode, and any other status
+    keeps the episode open with nothing typed. The session absent, or its run ended, ends it too, with nothing typed.
     Every sighting, interrupt, line and NOTE is logged (§5)."""
     rec = st.setdefault(s.key, {})
     ep = rec.get("api_retry")
@@ -37,7 +37,7 @@ def api_retry(self, s: Session, st: dict, status: str) -> None:
         _end(self, s, rec, ep, "the run has ended")
         return
     interrupted = ep is not None and ep["esc_at"] is not None
-    if interrupted and status == "idle":
+    if interrupted and status in ("idle", "error"):
         self.store.add("general", "codeteam", "NOTE", s.display, s.key,
                        RESUME.format(since=stamp(ep["since"], Stamp.MINUTE), line=ep["line"]))
         self.log(f"{s.display}: API retry wait interrupted; resume line typed")

@@ -7,6 +7,7 @@ import datetime as dt
 from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import READY, START_GRACE_S
+from dan.policy.at_input import AT_INPUT
 from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
@@ -157,7 +158,7 @@ def tick(self):
         rec = st.get(k, {})
         if status.get(k) == "working" and k not in held and self.between_turns(k, rec, now):
             between.add(k)
-        elif status.get(k) in READY and rec.get("awaiting_turn"):
+        elif status.get(k) in AT_INPUT and rec.get("awaiting_turn"):
             self.prompt_ran(rec)
         if rec.get("refresh_mids") and not refresh_in_progress(self, rec):
             rec.pop("refresh_mids")

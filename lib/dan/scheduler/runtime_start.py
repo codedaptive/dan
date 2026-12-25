@@ -110,6 +110,8 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
                "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
                "startup_mids": [m["id"] for m in mail]}
         record = fresh[s.key]
+        if record.get("timed_wake_mid") in rec["startup_mids"]:
+            rec["timed_wake_at"] = starting_at
         record.update(rec)
         self.team._write_state(fresh)
         address = _run(self, s, script)
