@@ -21,6 +21,7 @@ from dan.landing.checks.off_merge import off_merge
 from dan.landing.checks.own_check_paths import own_check_paths
 from dan.landing.checks.rebased_paths import rebased_paths
 from dan.landing.checks.record import record_tool_check
+from dan.landing.checks.recorded_exit import recorded_exit
 from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.tools import (
     cctao_check_run,
@@ -107,6 +108,12 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     a check that could not run.
     Otherwise record_tool_check records every exit and the mode that judged the request
     (compare, own-tree: base did not build, own diff: no file to check, or check_command) for the request folder's join (G1).
+    A pass line prints only after that: once the row is written, or when the folder has no work order record and so no
+    row is due. When a due row was not written (uncommitted changes, HEAD unreadable or moved during the check, git
+    or the write failing), no pass line prints, the last line is "tool-check: REFUSED: the check could not run: result
+    not recorded: <why>", and a pass exits 2; a check that could not run keeps its exit. A path-limited run that
+    leaves out part of the request's own diff keeps its exit, and its last line says it was not recorded
+    (recorded_exit).
 
     Under cctao the run first reads check_key once (the rule file's hash and `cctao --version`) and records it, with
     added_lines, on each compare or own-tree row. In the request's own folder with no explicit paths, a recorded pass
@@ -132,13 +139,14 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
             roots = None if commit is None else committed_root_files(ports, team, commit)
         except (GitError, OSError, RuntimeError) as e:
             raise CouldNotRun(str(e)) from e
-        code, mode = _check(ports, team, top, wo, paths, commit)
+        mode, last = _check(ports, team, top, wo, paths, commit)
+        code = PASS
     except CouldNotRun as e:
-        code, mode, crates = e.refuse(ports, "tool-check"), e.mode, e.crates
+        code, mode, crates, last = e.refuse(ports, "tool-check"), e.mode, e.crates, None
     row_key = key | {"added_lines": mode == OWN_TREE} if key is not None and mode in ("compare", OWN_TREE) else None
-    record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head,
-                      key=row_key, root_files=roots)
-    return code
+    result = record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head,
+                               key=row_key, root_files=roots)
+    return recorded_exit(ports, code, last, result)
 
 
 def _reused(ports: LandingPorts, team: Team, top: Path, rec: object, paths: list[str], key: dict) -> bool:
@@ -156,8 +164,9 @@ def _reused(ports: LandingPorts, team: Team, top: Path, rec: object, paths: list
 
 def _check(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], commit: str | None
-) -> tuple[int, str]:
-    """The check itself, in the full tree at commit when it is given; raises CouldNotRun when it could not run."""
+) -> tuple[str, str]:
+    """The check itself, in the full tree at commit when it is given: the mode that judged a pass and its pass line,
+    not yet printed. Raises CouldNotRun when it could not run."""
     rules = check_rules(ports, team)
     command = team.c("check_command", None)
     lacks = missing_root_files(ports, team, top)
@@ -188,8 +197,8 @@ def _check(
                 if not paths:
                     own = own_check_paths(ports, team, top, wo, base)
                     if own == []:
-                        ports.output("tool-check: clean: the request's own diff adds or changes no file")
-                        return PASS, "own diff: no file to check"
+                        return ("own diff: no file to check",
+                                "tool-check: clean: the request's own diff adds or changes no file")
                     paths = own or []
                 paths = rebased_paths(ports, paths, top, at)
                 r = cctao_check_run(ports, at, paths, rules, base)
@@ -202,7 +211,7 @@ def _check(
             failure.mode = mode
             raise failure from e
     try:
-        return _report(ports, team, top, wo, r, rules, command is None), mode
+        return mode, _report(ports, team, top, wo, r, rules, command is None)
     except CouldNotRun as e:
         e.mode = mode
         raise
@@ -210,20 +219,19 @@ def _check(
 
 def _report(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, r: TextResult, rules: str, cctao: bool
-) -> int:
-    """Validate and report the result of the run that judged the request."""
+) -> str:
+    """Validate the result of the run that judged the request, report its findings and return its pass line."""
     report = validated_report(r)
     if r.returncode == CLEAN:
-        ports.output("tool-check: clean")
-        return PASS
+        return "tool-check: clean"
     report, stdout = report_at_top(report, r.stdout, rules) if cctao else (report, r.stdout)
     return _record(ports, team, top, wo, r, report, stdout, rules)
 
 
 def _record(
     ports: LandingPorts, team: Team, top: Path, wo: str | None, r: TextResult, report: dict, stdout: str, rules: str
-) -> int:
-    """Return PASS after recording and printing findings for cctao exits 1, 4 and 6."""
+) -> str:
+    """Return the pass line after recording and printing findings for cctao exits 1, 4 and 6."""
     try:
         ids = record_tool_findings(ports, team, stdout, tool_check_key(ports, team, top, wo), rules=rules)
     except Exception as e:
@@ -231,9 +239,7 @@ def _record(
     print_tool_findings(ports, report, rules)
     recorded = ", ".join(ids) or "none new"
     if r.returncode == SECURITY_ONLY:
-        ports.output(f"tool-check: passes with security findings only (recorded: {recorded})")
-    elif r.returncode == COVERS_NOTHING:
-        ports.output(f"tool-check: passes with rules that cover nothing (recorded: {recorded})")
-    else:
-        ports.output(f"tool-check: passes; rule findings warn (recorded: {recorded})")
-    return PASS
+        return f"tool-check: passes with security findings only (recorded: {recorded})"
+    if r.returncode == COVERS_NOTHING:
+        return f"tool-check: passes with rules that cover nothing (recorded: {recorded})"
+    return f"tool-check: passes; rule findings warn (recorded: {recorded})"
