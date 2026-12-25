@@ -83,7 +83,8 @@ def test_docs_land_approves_only_the_current_squash(
         assert refusal in capsys.readouterr().err
 
 
-def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
+@pytest.mark.parametrize("by", ["change", "commit"])
+def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch, by):
     ports, team, repo, folder, record_file, _ = _batch(tmp_path, monkeypatch, 0)
     record_file.unlink()
     _git(repo, "worktree", "remove", str(folder))
@@ -101,7 +102,8 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
     assert _git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/squash/") == ""
     save_approval(ports, team, "docs:docs-follow-107", commit, "review", None)
 
-    cmd_land_change(ports, team, SimpleNamespace(change="kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"))
+    named = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" if by == "change" else commit
+    cmd_land_change(ports, team, SimpleNamespace(change=named))
 
     record = json.loads(ports.files.read_text(team.dir / LANDING_FILE))
     assert record["zone"] == "docs:docs-follow-107"
