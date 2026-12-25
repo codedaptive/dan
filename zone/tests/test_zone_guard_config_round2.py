@@ -116,6 +116,14 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         )
     ],
     *[
+        pytest.param(seat, command, True, id=f"{seat}-runner-list-rewritten-{name}")
+        for seat in ("kong", "docs", "zoned")
+        for name, command in (
+            ("container", "echo x | docker exec $X echo sh -s"),
+            ("option-value", "docker exec -e $E ctr echo sh -s"),
+        )
+    ],
+    *[
         pytest.param(seat, "echo x | docker exec ctr frob git config --global x.y z", True,
                      id=f"{seat}-runner-list-docker-frob-config")
         for seat in ("kong", "docs", "zoned")
@@ -133,8 +141,10 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         for name, form in (
             ("docker-i", 'docker exec -i ctr "$SHELL"'),
             ("podman-i", 'podman exec -i ctr "$SHELL"'),
-            ("podman-latest", 'podman exec --latest ctr "$SHELL"'),
+            ("podman-latest", 'podman exec --latest "$SHELL"'),
             ("docker-run-publish-all", 'docker run -P img "$SHELL"'),
+            ("docker-run-publish-all-long", 'docker run --publish-all img "$SHELL"'),
+            ("docker-run-quiet", 'docker run -q img "$SHELL"'),
             ("docker-run-read-only", 'docker run --read-only img "$SHELL"'),
             ("kubectl-i", 'kubectl exec -i pod -- "$SHELL"'),
             ("kubectl-it", 'kubectl exec -it pod -- "$SHELL"'),
@@ -144,14 +154,16 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     ],
     *[
         pytest.param(seat, f'echo x | parallel {flag} "$SHELL"',
-                     "cannot tell what `parallel` runs" if flag == "--link"
-                     else "is rewritten by the shell" if seat == "zoned" else True,
+                     "is rewritten by the shell" if seat == "zoned" else True,
                      id=f"{seat}-runner-list-lone-parallel-flag-{flag.lstrip('-')}")
         for seat in ("kong", "docs", "zoned")
         for flag in (
             "-k", "-u", "-t", "-r", "-m", "-X", "-0", "-q", "-v", "-g",
             "--tag", "--dry-run", "--pipepart", "--null", "--line-buffer", "--keep-order",
             "--ungroup", "--group", "--link", "--tty", "--bar",
+            "--citation", "--skip-first-line", "--remove-rec-sep", "--joblog-append", "--number-of-cpus",
+            "--number-of-cores", "--number-of-threads", "--number-of-sockets", "-h", "-V", "--xapply",
+            "--cat", "--fifo", "--tmux", "--plain", "--exit",
         )
     ],
     *[
@@ -161,6 +173,7 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("docker-ls", "docker exec ctr ls"),
             ("kubectl-ls", "kubectl exec pod -- ls"),
             ("docker-i-echo", 'docker exec -i ctr echo "$SHELL" -s'),
+            ("podman-latest", 'podman exec --latest ctr "$SHELL"'),
             ("parallel-pipe-sh-item", "parallel --pipe sh ::: x"),
             ("sed", "sed 's/.*//'"),
             ("tee", 'tee "$LOG"'),
