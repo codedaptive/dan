@@ -24,8 +24,7 @@ def _rerun(ports: LandingPorts, team: Team, folder: Path, rec: dict, entries: li
 def base_run(ports: LandingPorts, team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
     entries = rec["g7_failures"]
     publication_reset.reset_landing(ports, team, rec, folder)
-    comparable = [entry for entry in entries if not entry.get("selected_nothing")]
-    again = _rerun(ports, team, folder, rec, comparable) if comparable else []
+    again = _rerun(ports, team, folder, rec, entries)
     return [entry for entry in entries if entry not in again], True
 
 
