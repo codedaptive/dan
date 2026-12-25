@@ -15,5 +15,6 @@ def _state(s, now):
     if f.get("between_turns"):
         return "◐", "between", "sky", age
     glyph, word, colour = {"working": ("●", "working", "green"), "idle": ("○", "idle", "dim"),
-                           "done": ("✓", "done", "green"), "absent": ("·", "ended", "faint")}.get(status, ("?", "?", "amber"))
+                           "done": ("✓", "done", "green"), "error": ("✗", "error", "salmon"),
+                           "absent": ("·", "ended", "faint")}.get(status, ("?", "?", "amber"))
     return glyph, word, colour, age
