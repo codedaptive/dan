@@ -65,7 +65,7 @@ def fake_ports(folder, env, rules, bundle, *, shared=None, child=None):
         nonce=lambda size: "ab" * size, fallback=str(folder / "bin/zone-fallback"),
     )
     if child is not None:
-        proc.programs.setdefault(sys.executable, partial(child, ports))
+        proc.programs[sys.executable] = partial(child, ports)
     return ports
 
 
