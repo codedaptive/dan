@@ -1997,8 +1997,10 @@ cutover." ADR 2040 records it.
      output, scratch, private caches and indexes, its folder's Ting overlay included; and its local request branch.
      The overlay goes with the folder, by Dan's removal: no seat runs `ccting uninit` or `make tingclean` for it by
      hand (creator #6581).
-   - **Not kept:** nothing is set aside, and no local backup or per-request evidence folder is made. Proof records
-     live only in the zone's database (ccjin's, on a team that tests through Jin).
+   - **Not kept:** nothing is set aside, and no local backup or per-request evidence folder is made. On a team that
+     tests through Jin, proof records live only in Jin's existing store: one machine-local database per repository,
+     which every zone of it shares (creator #8468). Bob's "zone database" is that store. Dan makes no store of its
+     own, and writes no evidence into a work order or its folder.
    - **Left:** the request's line in the team's landing records, naming the zone commit, the remote ref and its SHA.
    - **No residue:** a scan of the team's folders after the removal finds nothing else of the request.
 4. **No folder is used again.** A landed request's folder is never reopened, reused or kept. Every later edit,
