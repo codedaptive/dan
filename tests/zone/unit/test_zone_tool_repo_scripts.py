@@ -56,8 +56,17 @@ BODIES = {
     ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),
     ("zone/sub", True, "integration", [("script", "zone/sub/tests/integration/land-deep.py")], []),
     ("pkgbuild", False, "unit", [], []),
+    pytest.param("pkg/tests/integration", True, "unit", [], [
+        ("pkg/tests/integration/test_a.py", "integration"),
+        ("pkg/tests/integration/sub/test_b.py", "integration"),
+    ], id="pin_owned_other_kind"),
 ])
 def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
+    if rel == "pkg/tests/integration":
+        from dan.testing.zone import fake_tree
+        fake_tree(zone_ports.files, plan_tree / rel, dict.fromkeys((
+            "test_a.py", "sub/test_b.py", ".hidden/test_h.py", "__pycache__/test_c.py", "notes.txt",
+        ), ""))
     if rel in BODIES:
         zone_ports.files.ensure_folder((plan_tree / rel).parent)
         zone_ports.files.write_atomic(plan_tree / rel, BODIES[rel])
