@@ -70,8 +70,9 @@ def _settle_fault(q, ticket, rc, fault, *, ports):
 
 def _spawn(q, ticket, test_args, *, ports):
     argv = run_slot_argv([sys.executable, ports.fallback, str(q), ticket, *test_args], ports=ports)
-    child = ports.proc.start_job(argv, env={k: v for k, v in ports.env.items() if k != TICKET}, new_session=True,
-                                 log=str(q / f"{ticket}.log"))
+    env = {k: v for k, v in ports.env.items() if k != TICKET}
+    env[env_name("CODETEAM_BUILD_JOBS")] = str(ports.build_jobs(read_job(q, ticket, ports=ports)))
+    child = ports.proc.start_job(argv, env=env, new_session=True, log=str(q / f"{ticket}.log"))
     record_running_pid(q, ticket, child, ports=ports)
     return child
 

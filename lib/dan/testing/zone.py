@@ -63,6 +63,7 @@ def fake_ports(folder, env, rules, bundle, *, shared=None, child=None):
         which=lambda name, path=None: slot if name == "codeteam-slot" else None,
         matches=lambda root, pattern: files.glob(pattern, root_dir=root),
         nonce=lambda size: "ab" * size, fallback=str(folder / "bin/zone-fallback"),
+        build_jobs=lambda job: 2,
     )
     if child is not None:
         proc.programs[sys.executable] = partial(child, ports)

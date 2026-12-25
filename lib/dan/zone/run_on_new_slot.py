@@ -1,6 +1,7 @@
 import sys
 
 from dan.model.errors import ProcessError
+from dan.paths.env_name import env_name
 from dan.zone.constants import COULD_NOT_RUN
 from dan.zone.run_not_started import run_not_started
 from dan.zone.run_slot_argv import run_slot_argv
@@ -14,7 +15,8 @@ def run_on_new_slot(test_args, *, ports):
     try:
         child = ports.proc.start_job(
             run_slot_argv([sys.executable, str(ports.root / "bin/zone-tool"), "test", *test_args], ports=ports),
-            cwd=str(ports.cwd), env=ports.env, watch=True)
+            cwd=str(ports.cwd), env={**ports.env, env_name("CODETEAM_BUILD_JOBS"): str(ports.build_jobs(None))},
+            watch=True)
     except (RunSlotMissing, ProcessError) as e:
         run_not_started(e)
         return 2
