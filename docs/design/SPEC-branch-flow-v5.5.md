@@ -641,7 +641,9 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     guardrails approach; ADR 2033). The zone guard's refusals cover ordinary accidental actions: a write outside the
     walls, a verb that is the landing script's, a role's own protections, and the review and publication checks.
     They do not try to stop every way a determined agent could get around them. A hook session uses `CODETEAM_BIN`
-    when set; otherwise its codeteam command falls back to `CT_HOME/v2/bin/codeteam2`.
+    when set; otherwise its codeteam command falls back to `CT_HOME/v2/bin/codeteam2`. Shared's
+    `dan.paths.codeteam2.CODETEAM2` is the one home of the installed codeteam2 path: the install root joined with
+    `v2/bin/codeteam2`.
     - **Inline arguments.** A command's `VAR=value` prefixes are read only for what the walls need: where the
       command writes. A prefix is refused only when it makes a write land outside the walls, never for being there,
       and never for naming a program or tool folder outside them (`PATH=$PATH:/opt/homebrew/bin`).
