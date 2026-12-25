@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.landing.folders import join, zones
+from dan.landing.folders import join, setup, zones
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
@@ -50,7 +50,7 @@ def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead):
                         '[[lanes]]\nname = "web"\npath = "web"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
-    ports.history.wuji.initialize(repo, "main", "integration", {"app": ["app"], "web": ["web"]})
+    setup.ensure_ccwuji_repo(ports, team)
     web = zones.existing_zone_folder(ports, team, "zit", "web")
     if ahead:
         (web / "web/file").write_text("partner\n")
