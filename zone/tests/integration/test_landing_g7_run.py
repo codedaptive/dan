@@ -38,14 +38,16 @@ def case():
 
 
 @pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
-                                      "no-tests-line", "no-tests-summary"],
-                         ids=["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
-                              "no-tests-line", "no-tests-summary"])
+                                      "no-tests-line", "no-tests-summary", "no-tests-line-zone-tests",
+                                      "no-tests-summary-zone-tests"])
 def test_g7_run_plans_missing_steps(case, capsys, scenario):
     ports, team = case
     ports.pid = g7_marker(ports, "live")["g7_pid"]
-    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json"})
-    team.zones = {"app": []}
+    team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json",
+                           "test_globs": ["**/test_*.py"]})
+    has_zone_tests = scenario.endswith("-zone-tests")
+    team.zones = {"app": ["app"] if has_zone_tests else []}
+    ports.tree_files = lambda team, folder: ["app/tests/integration/test_app.py"] if has_zone_tests else []
     team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
     ports.rit_roots = Mock()
     path = team.dir / LANDING_FILE
@@ -58,28 +60,28 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         "batch": [{"changed": changed}],
     }
     team.save_record(path, record)
-    planned = [{"step": "app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
+    planned = [{"step": "tests app (.)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
     runs = []
 
     def shell(invocation):
         runs.append(invocation)
         if scenario == "runs-and-fails":
             return 0, Result(1)
-        if scenario == "no-tests-line":
+        if scenario.startswith("no-tests-line"):
             return 0, Result(0, b"test-one: zone/tests/hook_cases: no tests\n")
-        if scenario == "no-tests-summary":
+        if scenario.startswith("no-tests-summary"):
             return 0, Result(0, b"zone-test: NO TESTS (exit 0); record .test-record-0271a3d94d89.json\n")
         return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
 
     ports.proc.programs["/bin/sh"] = shell
-    if scenario in ("plans-and-runs", "runs-and-fails", "no-tests-line", "no-tests-summary"):
-        ports.zone_steps = lambda *args, **kwargs: [("app", "run tests")]
+    if scenario in ("plans-and-runs", "runs-and-fails") or scenario.startswith("no-tests-"):
+        ports.zone_steps = lambda *args, **kwargs: [("tests app (.)", "run tests")]
     elif scenario == "changed-between":
         def zone_steps(*args, **kwargs):
             changed_record = json.loads(ports.files.read_text(path))
             changed_record["time"] = "later"
             team.save_record(path, changed_record)
-            return [("app", "run tests")]
+            return [("tests app (.)", "run tests")]
 
         ports.zone_steps = zone_steps
 
@@ -94,21 +96,32 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         assert runs[0].argv == ("/bin/sh", "-c", planned[0]["command"])
         assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
         assert row["g7_result"] == {
-            "steps": [{"step": "app", "outcome": "PASS", "records_missing": [".test-record-0271a3d94d89.json"]}],
+            "steps": [{"step": "tests app (.)", "outcome": "PASS", "records_missing": [".test-record-0271a3d94d89.json"]}],
             "passed": 1, "failed": 0,
         }
     elif scenario == "runs-and-fails":
         assert stop.value.code == 3
-        assert row.get("g7_failed") == ["app"]
+        assert row.get("g7_failed") == ["tests app (.)"]
         assert row["g7_result"] == {
-            "steps": [{"step": "app", "outcome": "FAIL"}], "passed": 0, "failed": 1,
+            "steps": [{"step": "tests app (.)", "outcome": "FAIL"}], "passed": 0, "failed": 1,
         }
-    elif scenario in ("no-tests-line", "no-tests-summary"):
-        assert stop.value.code == 3
-        assert row["g7_failed"] == ["app"]
-        assert row["g7_result"]["steps"][0]["outcome"] == "FAIL"
-        assert row["g7_result"]["passed"] == 0
-        assert capsys.readouterr().out.splitlines()[-1] == "g7-run: 0 of 1 steps passed"
+    elif scenario.startswith("no-tests-"):
+        output = capsys.readouterr().out
+        if has_zone_tests:
+            assert stop.value.code == 3
+            assert row["g7_failed"] == ["tests app (.)"]
+            assert row["g7_result"]["steps"][0]["step"] == "tests app (.)"
+            assert row["g7_result"]["steps"][0]["outcome"] == "FAIL"
+            assert row["g7_result"]["passed"] == 0
+            assert "tests app (.): selected no tests (NO TESTS)" in output
+            assert output.splitlines()[-1] == "g7-run: 0 of 1 steps passed"
+        else:
+            assert stop.value.code == 0
+            assert row["g7_failed"] == []
+            assert row["g7_result"]["steps"][0]["step"] == "tests app (.)"
+            assert row["g7_result"]["steps"][0]["outcome"] == "PASS"
+            assert row["g7_result"]["passed"] == 1
+            assert output.splitlines()[-1] == "g7-run: 1 of 1 steps passed"
     elif scenario == "empty-plan":
         assert stop.value.code == 0
         assert row.get("g7") == [] and "g7_started" not in row
