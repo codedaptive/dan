@@ -1,6 +1,7 @@
 # codechi:test zit
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,7 +86,8 @@ def _refs(c):
 
 
 @pytest.mark.parametrize("case", ["push", "refused-retry", "unreachable", "local-only", "none", "local-path",
-                                   "file-url", "no-pass", "dirty", "extra-commit", "uncontained-request"])
+                                   "file-url", "no-pass", "dirty", "extra-commit", "uncontained-request",
+                                   "missing-contained", "missing-uncontained"])
 def test_cmd_zone_push(zone_push_case, capsys, case):
     c = zone_push_case
     request_tip = c.git(c.tree, "rev-parse", "HEAD")
@@ -110,7 +112,7 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
         c.git(c.repo, "remote", "set-url", "backup", url)
     if case == "unreachable":
         c.remote.rename(c.remote.with_name("away.git"))
-    if case == "uncontained-request":
+    if case in ("uncontained-request", "missing-uncontained"):
         other_tree = c.tree.parent / "OTHER"
         c.ports.history.wuji.request_folder(c.repo, "app", "rwt-OTHER", other_tree, ("app",))
         (other_tree / "app/other").write_text("other work")
@@ -119,6 +121,10 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
         c.team.save_wo({"wo": "OTHER", "zone": "app", "workspace": "rwt-OTHER",
                         "bookmark": "zone/app", "tree": str(other_tree),
                         "joined": "now", "joined_tip": other})
+    if case in ("missing-contained", "missing-uncontained"):
+        missing_tree = c.tree if case == "missing-contained" else other_tree
+        shutil.rmtree(missing_tree)
+        assert str(missing_tree) in c.git(c.repo, "worktree", "list", "--porcelain")
     if case == "push":
         (c.repo / ".git/info/exclude").write_text("target/\n.ccting/\nscratch/\n")
         for name in ("target", ".ccting", "scratch"):
@@ -168,9 +174,15 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
     assert record["closed"]["joined"] == tip
     assert record["closed"]["zit"] == tip
     assert "closed APP:" in output
-    if case == "uncontained-request":
-        assert other_tree.exists() and c.team.wo_file("OTHER").exists()
+    if case in ("uncontained-request", "missing-uncontained"):
+        assert other_tree.exists() == (case == "uncontained-request")
+        assert c.team.wo_file("OTHER").exists()
         assert not c.team.wo_file("OTHER").with_suffix(".retired.json").exists()
+    if case == "missing-uncontained":
+        faults = _faults(c)
+        assert len(faults) == 1
+        assert faults[0].reason.startswith("zone-push-") and "OTHER" in faults[0].reason
+        assert faults[0].tool == "coord-app"
     if case not in ("local-only", "none"):
         assert _refs(c)["refs/heads/zone/1.x/app"] == tip
         assert record["closed"] == {"joined": tip, "zit": tip, "remote": "backup", "branch": "zone/1.x/app",
