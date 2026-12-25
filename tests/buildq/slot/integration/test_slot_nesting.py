@@ -66,6 +66,7 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "same", "run", False, id="runner-ticket-same-process"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor", "run", False, id="runner-ticket-grandchild"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "unwritten", "run", False, id="runner-ticket-child-start"),
+    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "early", "run", False, id="null-pid-within-start-wait"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "late", "run", True, id="null-pid-past-start-wait"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-unstamped", "run", True, id="no-start-time-not-verified"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-stamped", "run", False, id="fallback-stamped-held"),
@@ -105,9 +106,10 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
     else:
         assert ports.proc.pid_alive(pid, started=submitted)
     ticket = "ticket-1"
-    job = dict(state="running", kind=kind, pid=None if owner in ("unwritten", "late") else pid, submitted=submitted, started=submitted)
-    if owner in ("unwritten", "late"):
-        ports.clock.call_later(.5 if owner == "late" else .05, lambda: world.write(world.q / f"{ticket}.json", job | {"pid": ancestor}))
+    job = dict(state="running", kind=kind, pid=None if owner in ("unwritten", "early", "late") else pid, submitted=submitted, started=submitted)
+    if owner in ("unwritten", "early", "late"):
+        ports.clock.call_later(.5 if owner == "late" else .2 if owner == "early" else .05,
+                               lambda: world.write(world.q / f"{ticket}.json", job | {"pid": ancestor}))
     if owner in ("fallback-unstamped", "fallback-stamped"):
         job["fallback"] = True
     if owner == "fallback-stamped":
@@ -122,7 +124,7 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
         ports.files.write_atomic(Path(tool), name, mode=0o755)
     ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "PATH": str(tmp_path / "tools"),
                       env_name("CODETEAM_QUEUE_DIR"): str(world.q), marker: "1" if owner == "flag" else ticket})
-    if owner == "late":
+    if owner in ("early", "late"):
         ports.env[env_name("CODETEAM_BUILDQ_START_WAIT")] = "0.3"
     ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 {ancestor}\n{ancestor} 1\n{unrelated} 1\n1 0\n".encode()))
     world.files.lock(world.q / ".runner.lock")
@@ -142,7 +144,7 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
     expected_args = (["build", "-j", "4"] if name == "swift" else
                      [*args, "-jobs", "4"] if name == "xcodebuild" else args)
     argv = command(ports, name, args)
-    if owner == "late":
+    if owner in ("early", "late"):
         assert world.read(ticket)["state"] == "running"
     new_jobs = [path for path in world.files.glob(world.q, "*.json") if path.stem != ticket]
     assert len(new_jobs) == int(waits)

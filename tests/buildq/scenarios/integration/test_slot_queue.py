@@ -15,7 +15,7 @@ from dan.buildq.slot.run_tool import run_tool
 from dan.model.errors import ToolNotFound
 from dan.model.process import Result
 from dan.paths.env_name import env_name
-from dan.testing.buildq import locked
+from dan.testing.buildq import child, locked
 
 
 @pytest.fixture
@@ -148,19 +148,36 @@ def test_direct(ports, cargo, name, args, env):
     assert ports.files.glob(queue, "*.json") == ([queue / f"{ticket}.json"] if env else [])
 
 
-@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error"])
-@pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
-def test_fallback(ports, cargo, case, code, capsys, monkeypatch):
-    q = ports.root / "run/queue"
-    failed_reads = []
-    if case == "joined-read-error":
+@pytest.fixture
+def fail_job_reads(ports, monkeypatch):
+    def install(count, target, *, skip=0):
         read_text = ports.files.read_text
-        def read_once(path, **kwargs):
-            if Path(path).parent == q and Path(path).suffix == ".json" and not failed_reads:
-                failed_reads.append(Path(path))
-                raise OSError("job read failed")
+        failed = []
+        seen = 0
+
+        def read(path, **kwargs):
+            nonlocal seen
+            path = Path(path)
+            if path == target or (path.parent == target and path.suffix == ".json"):
+                seen += 1
+                if skip < seen <= skip + count:
+                    failed.append(path)
+                    raise OSError("job read failed")
             return read_text(path, **kwargs)
-        monkeypatch.setattr(ports.files, "read_text", read_once)
+
+        monkeypatch.setattr(ports.files, "read_text", read)
+        return failed
+
+    return install
+
+
+@pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error", "joined-read-error-twice"])
+@pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
+def test_fallback(ports, cargo, case, code, capsys, fail_job_reads):
+    q = ports.root / "run/queue"
+    if case in ("joined-read-error", "joined-read-error-twice"):
+        count = 2 if case == "joined-read-error-twice" else 1
+        failed_reads = fail_job_reads(count, q)
     if case == "stale":
         ports.files.ensure_folder(q, private=True)
         ports.files.lock(q / ".runner.lock")
@@ -173,8 +190,8 @@ def test_fallback(ports, cargo, case, code, capsys, monkeypatch):
     assert argv[3:] == [cargo, *args] and ports.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     assert "ccdan slot: build queue unavailable" in capsys.readouterr().err
     path = Path(argv[2])
-    if case == "joined-read-error":
-        assert failed_reads == [path]
+    if case in ("joined-read-error", "joined-read-error-twice"):
+        assert failed_reads == [path] * count
     row = json.loads(ports.files.read_text(path))
     assert row["fallback"] and row["env"] == {} and row["state"] == "running"
     record_exit(ports, path, execute(ports, cargo, args, code))
@@ -185,19 +202,13 @@ def test_fallback(ports, cargo, case, code, capsys, monkeypatch):
     assert not any(p.invocation.argv[0] == "tmutil" for p in ports.proc.processes.values())
 
 
-@pytest.mark.parametrize("case", ["never-alive", "stale", "unwritable", "joined-read-error"])
-def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, monkeypatch):
+@pytest.mark.parametrize("case", ["never-alive", "stale", "unwritable", "joined-read-error", "joined-read-error-twice"])
+def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, fail_job_reads):
     q = ports.root / "run/queue"
     ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
-    failed_reads = []
-    if case == "joined-read-error":
-        read_text = ports.files.read_text
-        def read_once(path, **kwargs):
-            if Path(path).parent == q and Path(path).suffix == ".json" and not failed_reads:
-                failed_reads.append(Path(path))
-                raise OSError("job read failed")
-            return read_text(path, **kwargs)
-        monkeypatch.setattr(ports.files, "read_text", read_once)
+    if case in ("joined-read-error", "joined-read-error-twice"):
+        count = 2 if case == "joined-read-error-twice" else 1
+        failed_reads = fail_job_reads(count, q)
     if case == "stale":
         ports.files.ensure_folder(q, private=True)
         ports.files.lock(q / ".runner.lock")
@@ -221,11 +232,32 @@ def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, monkeypatch):
         assert not ports.files.exists(q)
     else:
         path, = ports.files.glob(q, "*.json")
-        if case == "joined-read-error":
-            assert failed_reads == [path]
+        if case in ("joined-read-error", "joined-read-error-twice"):
+            assert failed_reads == [path] * count
             assert refused.value.job_file == path
         row = json.loads(ports.files.read_text(path))
         assert row["state"] == "broken" and not row.get("fallback")
+
+
+@pytest.mark.parametrize("no_fallback", [False, True], ids=["fallback", "no-fallback"])
+def test_joined_twin_read_error_preserves_job(ports, world, cargo, fail_job_reads, no_fallback):
+    twin = world.q / "twin.json"
+    pid = child(ports.proc, 0, 60)
+    world.put("twin", kind="slot", state="queued", tool="cargo", command=["cargo", "build"],
+              worktree="/work/team-x/proj", cwd="/work/team-x/proj", pid=pid)
+    original = ports.files.read_bytes(twin)
+    failed_reads = fail_job_reads(1, twin, skip=2)
+    if no_fallback:
+        ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
+        with pytest.raises(AlwaysRefused) as refused:
+            command(ports, "cargo", ["build"])
+        assert refused.value.code == 7
+        assert refused.value.job_file is None
+    else:
+        assert command(ports, "cargo", ["build"]) == [cargo, "build"]
+    assert failed_reads == [twin]
+    assert ports.files.glob(world.q, "*.json") == [twin]
+    assert ports.files.read_bytes(twin) == original
 
 
 def test_grant_wins_stale_heartbeat_race(ports, world, cargo):
