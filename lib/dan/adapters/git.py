@@ -338,7 +338,7 @@ class GitAdapter:
         self._run(repo, "checkout", "-q", *flags, revision)
 
     def stage(self, repo, paths=(), *, tracked_only=False):
-        self._run(repo, "add", "-u" if tracked_only else "-A", "--", *paths)
+        self._run(repo, "add", "-u" if tracked_only else "-A", "--", *paths, literal=True)
 
     def restore(self, repo, paths, *, source="HEAD", index_only=False):
         flags = [] if index_only else ["--worktree"]
