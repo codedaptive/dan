@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from dan.landing.folders.partner_advisory import partner_advisories
+from dan.landing.folders.partner_advisories import partner_advisories
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
