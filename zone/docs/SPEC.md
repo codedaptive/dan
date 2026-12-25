@@ -336,6 +336,19 @@ Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 - The loop uses `loop_seat_name` to treat blank names as missing. Its separate `docs_review_seat_name`
   lookup defaults to `docs-review`.
 
+### Manifest answers written in place by `dan.manifest.with_keys` (shared's manifest-blank-key-in-place, a868ee73e)
+
+Runtime's `init` writes a team's answers into its manifest text through this one function.
+
+- `with_keys(text: str, top: dict[str, str], branches: dict[str, str]) -> str` returns the manifest text with the
+  `top` keys added before the first table and the `branches` keys set under `[branches]`. It adds that table at the
+  end when it is missing.
+- A `[branches]` key whose value is blank or whitespace only, such as `main = ""`, is replaced on its own line where
+  it stands. A key that already holds a non-blank value is not overwritten: the result would change another value,
+  so the call raises `ValueError`.
+- It checks its own result: the new text, parsed, must equal the old values plus the new keys. Any other difference
+  raises `ValueError` and nothing is returned.
+
 ### Crossing receipt paths in `dan.jin.crossing`
 
 `passing(tree, files, *, status, exists, read_text, matches, head_blobs)` returns the subset of paths
