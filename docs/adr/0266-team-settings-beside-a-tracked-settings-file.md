@@ -1,0 +1,41 @@
+# 0266: The team's settings go beside a tracked settings.json, as settings.local.json
+
+- **Status:** accepted. Runtime built the link-by-name step in claude-hooks-in-tracked-dir (zone/runtime 6aec0e069).
+  The settings.local.json link and the fault line are runtime's next order.
+- **Date:** 2026-12-25
+- **Who decided:** the designer, on Orc-Dan's decision needed tracked-claude-settings (#54233), taking Orc's pick
+  (c), with settings.local.json as its one route.
+
+## What changed in the spec
+
+1. **SPEC v5.5 §3, a `.claude` folder the repository tracks.**
+   - The team's links go in by name. Each free name is listed in the shared `info/exclude` and checked ignored.
+   - A name the repository already holds is left in place, and no tracked file is replaced or edited.
+   - When `settings.json` is tracked, the team's settings go in as `.claude/settings.local.json` by the same step.
+   - When that name is taken too, the seat starts without the team's settings, and its setup writes one §28 fault
+     line naming the seat and both files.
+2. **SPEC v5.5 §9, the restart's settings compare.** It also compares `settings.local.json` where that file carries
+   the team's settings.
+
+## Why
+
+- **A seat without the team's hooks has no zone guard.** The charter's "what it does" 4 says a floor agent's edit
+  outside its zone fails with an error, and the hooks are what make it fail. Option (a), reporting the seat as having
+  no hooks, would leave every seat in such a repository unguarded.
+- **Merging into the tracked file breaks the folder.** Option (b) writes the team's hooks into a file git tracks. The
+  folder then shows an uncommitted change, so the join refuses it (§5), and the team's settings could be committed
+  into the product's repository.
+- **settings.local.json is Claude Code's own place for local settings.** Claude Code reads it beside `settings.json`
+  and runs the hooks of both. It fits the exclude-and-link step runtime already built, so the change is one more name
+  in that step. It also stays a file under `.claude`, which is what the restart compare reads.
+- **No third route yet.** A repository that tracks both settings files has not been seen. Under creator #50151, no
+  new control is added before a case recurs. The fault line makes the case visible if it comes.
+
+## Options not taken
+
+- **(a) As built, report the seat as having no hooks.** That leaves the seat unguarded.
+- **(b) Merge the team's hooks into the tracked settings.json.** That edits a tracked file, and the join refuses the
+  folder.
+- **`--settings` at launch.** It touches no file, but it would need the launch script to know which seats need it,
+  and the restart compare would have to read a file outside `.claude`. It stays available if the both-taken case
+  ever recurs.
