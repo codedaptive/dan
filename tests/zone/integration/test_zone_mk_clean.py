@@ -1,7 +1,6 @@
 # codechi:test zit
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -116,8 +115,8 @@ def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path):
                                  f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"],
                                 cwd=worktree, env=env, capture_output=True, text=True)
         assert result.returncode == 2
-        assert "REFUSED:" in result.stderr
-        assert re.search(r"\bz\b", result.stderr)
+        assert "zone-clean: held by an unrecorded holder" in result.stdout.splitlines()
+        assert "REFUSED:" not in result.stderr
         assert output.exists()
     finally:
         files.unlock(holder)
