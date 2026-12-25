@@ -8,6 +8,7 @@ from dan.program.interpreter import require_python
 require_python(sys.argv[0], f"{Path(sys.argv[0]).name} needs Python 3.11+, and none was found")
 
 from dan.adapters.ccjin import Ccjin
+from dan.buildq.runner.constants import DEFAULT_CORES
 from dan.buildq.runner.job_jin import JobJin
 from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules
@@ -24,7 +25,7 @@ class LocalQueue(LocalSlot):
 
     @cached_property
     def cores(self):
-        return os.cpu_count() or 8
+        return os.cpu_count() or DEFAULT_CORES
 
     @cached_property
     def priority(self):

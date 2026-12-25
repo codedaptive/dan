@@ -5,6 +5,7 @@ CLASSES = ("land", "full", "post", "pre", "dev")
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}
 DEV_CCJIN_SHARE = 2
 DEFAULT_BUDGET = 6
+DEFAULT_CORES = 8
 LONG_MAX = 1
 QUICK_MAX = 4
 QUICK_WALL_S = 60
