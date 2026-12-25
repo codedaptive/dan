@@ -116,35 +116,46 @@ class SessionRowTurnsTests(unittest.TestCase):
                 self.assertEqual({key: got[key] for key in want}, want)
 
 
-@pytest.mark.parametrize("scenario,expected,since,errors", [
-    ("idle", "idle", None, 0),
-    ("working", "working", NOW - 600, 0),
-    ("done", "done", None, 0),
-    ("blocked", "blocked", None, 0),
-    ("error", "error", None, 0),
-    ("unreported", "unknown", None, 0),
-    ("finished", "absent", None, 0),
-    ("finished-listed", "absent", None, 0),
-    ("removed", "absent", None, 0),
-    ("missing-address", "absent", None, 0),
-    ("other-address-same-labels", "absent", None, 0),
-    ("ended-live", "absent", None, 0),
-    ("unavailable", "?", None, 1),
-    ("list-error", "?", None, 1),
-    ("absent-no-sid", None, None, 0),
-    ("absent-old", None, None, 0),
-], ids=["idle", "working", "done", "blocked", "error", "unreported", "finished", "finished-listed", "removed", "missing-address",
-        "other-address-same-labels", "ended-live", "unavailable", "list-error", "absent-no-sid", "absent-old"])
-def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected, since, errors):
+@pytest.mark.parametrize("scenario,expected,since,errors,idle_exit", [
+    ("idle", "idle", None, 0, None),
+    ("working", "working", NOW - 600, 0, None),
+    ("done", "done", None, 0, None),
+    ("blocked", "blocked", None, 0, None),
+    ("error", "error", NOW - 600, 0, 3000.0),
+    ("error-keep-awake", "error", NOW - 600, 0, None),
+    ("error-mail-waiting", "error", NOW - 600, 0, None),
+    ("error-expired", "error", NOW - 4000, 0, 0.0),
+    ("unreported", "unknown", None, 0, None),
+    ("finished", "absent", None, 0, None),
+    ("finished-listed", "absent", None, 0, None),
+    ("removed", "absent", None, 0, None),
+    ("missing-address", "absent", None, 0, None),
+    ("other-address-same-labels", "absent", None, 0, None),
+    ("ended-live", "absent", None, 0, None),
+    ("unavailable", "?", None, 1, None),
+    ("list-error", "?", None, 1, None),
+    ("absent-no-sid", None, None, 0, None),
+    ("absent-old", None, None, 0, None),
+], ids=["idle", "working", "done", "blocked", "error", "error-keep-awake", "error-mail-waiting", "error-expired",
+        "unreported", "finished", "finished-listed", "removed", "missing-address", "other-address-same-labels",
+        "ended-live", "unavailable", "list-error", "absent-no-sid", "absent-old"])
+def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected, since, errors, idle_exit):
     from dan.deck.collect.snapshot import collect
 
     monkeypatch.setattr("loop_support.volume_reading", lambda path: 100.0)
     folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
+    with (folders["teams_dir"] / "tessa.toml").open("a") as manifest:
+        manifest.write('\n[v2]\nidle_exit_h = 1\n')
+        if scenario == "error-keep-awake":
+            manifest.write('keep_awake = ["a"]\n')
     terminals = FakeTerminals()
     terminal = terminals.run("tessa-a", str(tmp_path), ["agent"], {"dan.team": "tessa", "dan.seat": "a"})
     record = {"sid": "sid-a", "status": "working", "state_since": NOW - 600, "address": terminal.address}
-    if scenario in {"idle", "working", "done", "blocked", "error"}:
-        terminals.report(terminal.address, scenario, "permission" if scenario == "blocked" else None)
+    if scenario.startswith("error"):
+        record.update(status="error", state_since=since)
+    if scenario in {"idle", "working", "done", "blocked"} or scenario.startswith("error"):
+        terminals.report(terminal.address, "error" if scenario.startswith("error") else scenario,
+                         "permission" if scenario == "blocked" else None)
     if scenario in {"finished", "finished-listed", "removed"}:
         terminals.exit(terminal.address, 0)
     if scenario == "removed":
@@ -165,6 +176,12 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
     if scenario == "finished-listed":
         terminals.list.return_value = [terminals.get(terminal.address)]
     ports = deck_inputs()
+    if scenario == "error-mail-waiting":
+        from contextlib import closing
+        from dan.adapters.mailstore import SqliteMailStore
+
+        with closing(SqliteMailStore(state.parent / "messages.db", files=ports.files, clock=ports.clock)) as store:
+            store.add("general", "Orc", "REQUEST", "Coord-a", "a", "work")
     ports = replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
                     open_terminals=lambda environ: None if scenario == "unavailable" else terminals)
     snap = collect(ports, now=NOW, ps_text="", **folders)
@@ -172,5 +189,8 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
     assert len(rows) == (0 if expected is None else 1)
     if rows:
         assert rows[0]["herdr"] == {"status": expected, "since": since}
+        if scenario == "error-mail-waiting":
+            assert rows[0]["mail"]["waiting"] == 1
+        assert rows[0]["idle_exit_in_s"] == idle_exit
     assert len(snap["errors"]) == errors
     assert terminals.list.call_count == (0 if scenario == "unavailable" else 1)

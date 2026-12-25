@@ -1,4 +1,5 @@
 """_session_row: one session's row: herdr status, transcript state, metrics, mail, turns and agents."""
+from dan.policy.at_input import AT_INPUT
 from dan.timefmt.epoch import epoch as _epoch
 
 from ._session_sources import _session_sources
@@ -40,9 +41,7 @@ def _recent_messages(messages, index, s):
 
 
 def _idle_exit(team_ctx, key, status, since, mail, now):
-    """Seconds until the loop ends an idle session: only for one herdr shows idle or done, that is not kept awake,
-    with no mail waiting for it (ride-along mail is not counted)."""
-    if status not in ("idle", "done") or key in team_ctx.keep_awake or not team_ctx.t2.idle_exit_min or since is None \
+    if status not in AT_INPUT or key in team_ctx.keep_awake or not team_ctx.t2.idle_exit_min or since is None \
             or (mail and mail["waiting"]):
         return None
     return max(0.0, team_ctx.t2.idle_exit_min * 60 - (now - since))
