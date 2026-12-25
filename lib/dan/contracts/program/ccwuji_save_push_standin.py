@@ -103,7 +103,7 @@ def _save_push(args):
     answer = {"verb": "save-push", "saved": [], "commit": None, "kept": None, "remote": None,
               "ref": f"refs/heads/{branch}", "remote_commit": None, "unsaved": []}
     if not remote or _git("remote", "get-url", remote, check=False).returncode:
-        _finish(answer, "no-remote", "No checkpoint remote configured")
+        _finish(answer, "no-remote")
     if args and args[0] not in ("--json", "--path"):
         if "--json" not in args:
             args.append("--json")
