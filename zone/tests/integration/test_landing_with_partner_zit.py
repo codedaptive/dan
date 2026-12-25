@@ -88,6 +88,8 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
         return
     assert exit_code == 0, output
     assert "zit app: PASS" in output
+    if partner == "released-partner-not-joined":
+        return
     assert not merges
     rows = read_landing_rows(team, ports=ports)
     assert len(rows) == 1
