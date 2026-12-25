@@ -9,7 +9,7 @@ import pytest
 @pytest.mark.parametrize("target", ["zone-clean", "clean"])
 @pytest.mark.parametrize("case", [
     "tracked", "untracked", "outside-git", "nested", "case-insensitive", "empty-root",
-    "upper-tracked", "upper-untracked", "listing-fails", "literal-env",
+    "upper-tracked", "upper-untracked", "listing-fails", "literal-env", "other-names",
 ])
 def test_clean_tracked_target(tingclean, target, case):
     if case == "outside-git":
@@ -23,12 +23,17 @@ def test_clean_tracked_target(tingclean, target, case):
     else:
         (checkout,) = tingclean.checkouts("checkout")
 
-    folder = checkout / ("Target" if case in ("case-insensitive", "upper-tracked", "upper-untracked") else "target")
+    folder = checkout / ("node_modules" if case == "other-names" else
+                         "Target" if case in ("case-insensitive", "upper-tracked", "upper-untracked") else "target")
     folder.mkdir()
     if case in ("case-insensitive", "upper-tracked", "upper-untracked") and not (checkout / "target").exists():
         pytest.skip("requires a case-insensitive filesystem")
-    untracked = folder / "untracked.txt"
-    untracked.write_text("build output", encoding="utf-8")
+    untracked = folder / ("a" if case == "other-names" else "untracked.txt")
+    untracked.write_bytes(b"abc" if case == "other-names" else b"build output")
+    if case == "other-names":
+        other = checkout / "pkg/__pycache__"
+        other.mkdir(parents=True)
+        (other / "b").write_bytes(b"defg")
     if case in ("tracked", "case-insensitive", "upper-tracked", "literal-env"):
         tracked = folder / "keep.txt"
         tracked.write_text("source", encoding="utf-8")
@@ -91,6 +96,12 @@ def test_clean_tracked_target(tingclean, target, case):
     else:
         assert result.returncode == 0, result.stderr
         assert not folder.exists()
+        if case == "other-names":
+            assert not other.exists()
+            assert "clean-build: 7 bytes freed" in result.stdout.splitlines()
+            again = tingclean.make(checkout, target)
+            assert again.returncode == 0, again.stderr
+            assert again.stdout.splitlines() == ["clean-build: 0 bytes freed"]
         if case == "nested":
             assert not nested.exists()
             assert "clean-build: 19 bytes freed" in result.stdout.splitlines()
