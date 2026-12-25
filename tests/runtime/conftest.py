@@ -29,6 +29,14 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 @pytest.fixture
+def run_record():
+    def record(address, ended_at=None):
+        return {"address": address, "started_at": 10, "previous_address": None,
+                "reason": "mail", "parent": "", "ended_at": ended_at, "exit_code": None}
+    return record
+
+
+@pytest.fixture
 def runtime_session(shared_files):
     """One isolated session. All state, time and process observations are in memory."""
     from dan.runtime.session import Session
