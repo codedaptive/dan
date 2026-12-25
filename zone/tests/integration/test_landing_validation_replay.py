@@ -284,7 +284,6 @@ def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case):
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setenv("PATH", os.environ["PATH"])
     repo = tmp_path / "repo"
     repo.mkdir()
     clone = tmp_path / "clone"
@@ -310,7 +309,7 @@ def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case):
 
     monkeypatch.setattr(check, "ensure_land_check", lambda *args: None)
     monkeypatch.setattr(check, "run_land_check", run_check)
-    check.check_at(ports, team, tier, tip, "validation")
+    check.check_at(ports, team, tier, first, "validation")
     assert git(clone, "rev-parse", "refs/heads/main") == (tip if case == "detached" else first)
 
 
