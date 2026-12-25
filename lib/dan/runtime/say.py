@@ -34,9 +34,12 @@ class Say(Resources):
 
     def cmd_say(self, t: Team, args):
 
+        kind = args.type.upper()
+        if kind == self.REPORT_TYPE:
+            self._say_report(t, args)
+            return
         if self.ports.route_away(str(t.manifest), str(self.TOOL_DIR / "bin" / "codeteam"), self.ports.arguments()):
             return
-        kind = args.type.upper()
         if kind not in self.MESSAGE_TYPES:
             sys.exit(f"type must be one of {', '.join(self.MESSAGE_TYPES)}")
         team = self.load_team(t)
@@ -64,6 +67,27 @@ class Say(Resources):
             end="",
             file=self.ports.stdout(),
         )
+
+    def _say_report(self, t: Team, args):
+        if args.channel != self.REPORT_CHANNEL:
+            sys.exit(f"{self.REPORT_TYPE} is accepted only on the {self.REPORT_CHANNEL} channel")
+        r = self.ports.run(
+            [
+                str(self.TOOL_DIR / "v2" / "bin" / "codeteam2"),
+                "say",
+                str(t.manifest),
+                self.REPORT_CHANNEL,
+                args.sender,
+                self.REPORT_TYPE,
+                args.to,
+                " ".join(args.text),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if r.returncode != 0:
+            sys.exit((r.stderr or r.stdout).strip())
+        print(r.stdout, end="", file=self.ports.stdout())
 
     def deliver(self, t, team, chan, sender, kind, to, text):
         """Copy a message into the inbox of each session it concerns.
