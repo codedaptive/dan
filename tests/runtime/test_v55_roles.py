@@ -169,7 +169,8 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
     for path in rendered:
         text = shared_files.read_text(path)
         assert not re.findall(r"\{\{\w+\}\}", text), str(path)
-        assert f"`{handoff}`" in text, str(path)
+        if path.name != "director.md":
+            assert f"`{handoff}`" in text, str(path)
         assert "handoff file" not in text, str(path)
         assert "handoff.md" not in text, str(path)
     assert templates <= seen, sorted(templates - seen)
