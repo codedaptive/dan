@@ -1007,8 +1007,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 ### 13.4 Delivery and the holds
 
 - **A person's draft.** `send` waits for a person's unfinished draft, for at most 60 seconds after their last key
-  (hc's schema). That is accepted for 2.x, as §3 already says. The draft reader (`draft`, `typed_text`, `_input_line`,
-  `_is_rule`, `_by_intensity`), the typing hold and the draft alert retire. Loop's question 1.
+  (hc's schema). That is accepted for 2.x, as §3 already says. The draft reader (`draft`, `typed_text`, `_is_rule`,
+  `_by_intensity`), the typing hold and the draft alert retire for a seat in hc. `_input_line` stays while
+  `agent_view` does, since that reader finds the agent list from the input box. Loop's question 1.
+  - **A seat still in a herdr pane keeps the draft hold until step 5** (Coord-runtime #8972). No hc `send` waits for
+    its person's draft, so the herdr path it keeps (§13.3) includes the draft read and the typing hold, in the loop's
+    delivery and in `codeteam-type-all` and `codeteam-continue`. They retire with that path at step 5.
 - **The Enter.** hc presses Enter itself. A `send` that answers `started: true` delivered the message; the turn's end
   comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
   delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
