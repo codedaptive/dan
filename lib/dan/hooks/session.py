@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from dan.hooks.team_place import TeamPlace
+from dan.paths.codeteam2 import CODETEAM2
 from dan.paths.context_state import context_state_path
 
 if TYPE_CHECKING:
@@ -30,7 +31,7 @@ class Session:
         self.MANIFEST, self.manifest = place.explicit_manifest, place.manifest
         self.ZONE = env.get("CODETEAM_ZONE", "").strip().strip("/")
         self.LANE = env.get("CODETEAM_SESSION", "")
-        self.CT_BIN = self.expand(env.get("CODETEAM_BIN") or str(self.CT_HOME / "v2/bin/codeteam2"))
+        self.CT_BIN = self.expand(env.get("CODETEAM_BIN") or str(CODETEAM2))
         self.LOG = self.HOME / ".claude/audit/hook-events.log"
         self.CCWUJI = self.expand(env.get("CODETEAM_CCWUJI") or "ccwuji")
         self.PENDING_MOOT = self.LANE_DIR / "ledger/memory/pending-moot.md" if self.LANE_DIR else None
