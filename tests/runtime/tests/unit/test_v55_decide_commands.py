@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from moot_replies import timeline
+from moot_replies import search, timeline
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.model.moot_failure import MootFailure
@@ -36,10 +36,10 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         "missing": [(OK, 61), (active, 0)],
         "unknown": [(filed, 0), (None, 0)],
         "failure-text": [(active, 0)],
-        "retire-failed": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", old), 0),
-                          (OK, 61), (timeline("complete", old), 0)],
-        "retire-settled": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", {**old, "state": "withdrawn"}), 0)],
-        "retire-unknown": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", new), 0)],
+        "retire-failed": [(filed, 0), (both, 0), (OK, 61), (timeline(old, completeness="complete"), 0),
+                          (OK, 61), (timeline(old, completeness="complete"), 0)],
+        "retire-settled": [(filed, 0), (both, 0), (OK, 61), (timeline({**old, "state": "withdrawn"}, completeness="complete"), 0)],
+        "retire-unknown": [(filed, 0), (both, 0), (OK, 61), (timeline(new, completeness="complete"), 0)],
     }[outcome]
     home = Path("/memory")
     clock = FakeClock()
@@ -50,7 +50,8 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
     net, call = moot_script(answers, clock)
     def call_with_failure(net, tool, arguments, *, timeout, caller=None):
         if tool == "moot_file_fact":
-            return MootFailure("fact store is read-only", caller=caller)
+            return MootFailure("fact store is read-only", caller=caller, reply_keys=("id", "jsonrpc", "result"),
+                               has_result=True, has_is_error=True)
         return call(net, tool, arguments, timeout=timeout, caller=caller)
 
     session = SimpleNamespace(ports=SimpleNamespace(files=files, clock=clock, stdout=lambda: output,
@@ -112,7 +113,10 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         for i in range(100)
     ]}}}}).encode(), "", "ccdan milestone: the milestone status was not read: search: full page; facts were not read in full"),
     (OK, "", "ccdan milestone: the milestone status was not read: search: no facts in reply"),
-], ids=["found", "none", "fault", "no-facts"])
+    (search({"fact_id": "1", "subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
+             "object": "M1 done", "state": "active", "event_time": "2026-12-17T00:00:00Z"}),
+     "2026-12-17 milestone status codeteam-jj: M1 done\n", None),
+], ids=["found", "none", "fault", "no-facts", "live"])
 def test_milestone_read(response, expected_output, expected_error, moot_script):
     home = Path("/memory")
     clock = FakeClock()
