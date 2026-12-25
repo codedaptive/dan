@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
@@ -14,6 +16,7 @@ from dan.landing.folders.leftover import leftover
 from dan.landing.folders.lock_only import check_dirty_removal
 from dan.landing.folders.missing_folder import missing_folder
 from dan.landing.folders.plain_remove import plain_remove
+from dan.landing.folders.refuse_uncontained import refuse_uncontained
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -60,6 +63,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     if a.drop:
         rec["drop_reason"] = a.reason
     try:
+        refuse_uncontained(ports, rec, tree, registered, force=a.force, drop=a.drop)
         drop = a.drop if present else missing_folder(ports, team, rec, tree, force=a.force, drop=a.drop)
         remove_request_tree(ports, team, rec, drop=drop, force=a.force)
     except WrongBranch as e:
@@ -117,10 +121,27 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
     return saved
 
 
+def _print_failed_clean(ports: LandingPorts, rec: dict, cleaned: list[Result], outcome: str) -> None:
+    for result in cleaned:
+        if result.returncode:
+            ports.emit(f"{rec['wo']}: {outcome}; make clean exited {result.returncode}\n{make_output(result)}".rstrip())
+
+
+@contextmanager
+def _kept_on_failure(ports: LandingPorts, rec: dict, cleaned: list[Result]) -> Iterator[None]:
+    """Print a failed clean as `<wo>: kept; make clean exited N` when the block raises or dies, then re-raise."""
+    try:
+        yield
+    except (Exception, SystemExit):
+        _print_failed_clean(ports, rec, cleaned, "kept")
+        raise
+
+
 def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, force: bool,
                    drop: bool) -> tuple[str, list[Result]]:
     """Remove the folder by the route that fits it, running `make clean` at most once, in a real directory, just
-    before the first call that removes it. Returns the removal outcome and the clean's result, empty when none ran."""
+    before the first call that removes it. Returns the removal outcome and the clean's result, empty when none ran.
+    A removal that raises or dies after a failed clean prints that clean first (_kept_on_failure)."""
     cleaned: list[Result] = []
 
     def clean() -> None:
@@ -130,16 +151,17 @@ def _remove_folder(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, fo
     forget_folder(ports, tree)
     checked = force and ports.files.is_dir(tree) and own_work_tree(ports, tree)
     saved = _save_and_discard(ports, team, tree, rec) if checked else None
-    if not drop:
-        if (not force or checked) and remove_detached(ports, team, rec, tree, clean):
-            return "git worktree remove ran", cleaned
-        tip = uncontained_tip(ports.git_history, str(tree), rec["zone"]) if checked else None
+    with _kept_on_failure(ports, rec, cleaned):
+        if not drop:
+            if (not force or checked) and remove_detached(ports, team, rec, tree, clean):
+                return "git worktree remove ran", cleaned
+            tip = uncontained_tip(ports.git_history, str(tree), rec["zone"]) if checked else None
+            clean()
+            if outcome := plain_remove(ports, team, rec, tree, force=force, checked=checked, tip=tip):
+                return outcome, cleaned
+            _back_up(ports, tree, rec, tip, saved)
         clean()
-        if outcome := plain_remove(ports, team, rec, tree, force=force, checked=checked, tip=tip):
-            return outcome, cleaned
-        _back_up(ports, tree, rec, tip, saved)
-    clean()
-    ports.history.wuji.remove(team.repo, tree, drop=True)
+        ports.history.wuji.remove(team.repo, tree, drop=True)
     return "ccwuji folder remove --drop answered ok", cleaned
 
 
@@ -175,7 +197,9 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
     to the zone (a record the request's history tracks rides in the ccwuji join). A real directory then gets one
     `make clean` (clean_folder), after force has saved unsaved work and after the refusals of a folder with no
-    branch, just before the call that removes it; a failed clean does not stop the removal. A folder still
+    branch, just before the call that removes it; a failed clean does not stop the removal. When the
+    removal then raises or dies, the failed clean is printed on stdout, `<wo>: kept; make clean exited N` with make's
+    output on the next line, and rec["clean"] stays unset. A folder still
     there after the removal (or made again since, as a test run's cache) that is a real directory inside the
     team's wo/ folder holding only generated entries (cache_shell) is deleted here; any other is kept. If the folder is still there
     afterwards, this exits 5 naming what remains, its git state and the removal outcome. The caller records removal only on
@@ -196,16 +220,16 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
                 if is_file(record, ports=ports) and not ports.files.is_link(record):
                     ports.files.remove(record)
         reason, cleaned = _remove_folder(ports, team, rec, tree, force=force, drop=drop)
-        if cache_shell(ports, tree):
-            wo = ports.files.resolve(team.root / "wo")
-            if wo in ports.files.resolve(tree).parents:
-                ports.files.remove_tree(tree)
-            else:
-                reason += f"; outside {wo}"
-        if ports.files.is_link(tree) or ports.files.exists(tree):
-            die(ports, f"{rec['wo']}: {tree} is still there; nothing recorded. {leftover(ports, team, tree, reason)}")
+        with _kept_on_failure(ports, rec, cleaned):
+            if cache_shell(ports, tree):
+                wo = ports.files.resolve(team.root / "wo")
+                if wo in ports.files.resolve(tree).parents:
+                    ports.files.remove_tree(tree)
+                else:
+                    reason += f"; outside {wo}"
+            if ports.files.is_link(tree) or ports.files.exists(tree):
+                die(ports, f"{rec['wo']}: {tree} is still there; nothing recorded. {leftover(ports, team, tree, reason)}")
     for result in cleaned:
         rec["clean"] = {"exit": result.returncode}
-        if result.returncode:
-            ports.emit(f"{rec['wo']}: removed; make clean exited {result.returncode}\n{make_output(result)}".rstrip())
+    _print_failed_clean(ports, rec, cleaned, "removed")
     raise_security_findings(team, rec, findings, states)
