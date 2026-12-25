@@ -4,6 +4,7 @@ import re
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 
+from dan.fakes.at_or_under import at_or_under
 from dan.fakes.clock import FakeClock
 from dan.model.errors import GitError
 from dan.model.git import Change, Commit, Worktree
@@ -14,10 +15,6 @@ from .git_patch import file_patch
 
 def _delta(before, after):
     return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
-
-
-def _at_or_under(path, names):
-    return any(name == "." or path == name or path.startswith(name.rstrip("/") + "/") for name in names)
 
 
 def _merge_lines(base, current, incoming):
@@ -341,7 +338,7 @@ class FakeGit:
 
     def files(self, repo, *, untracked=False, paths=(), literal=False):
         if literal:
-            return [p for p in self.files(repo, untracked=untracked) if not paths or _at_or_under(p, paths)]
+            return [p for p in self.files(repo, untracked=untracked) if not paths or at_or_under(p, paths)]
         if untracked:
             return sorted(p for p in self._untracked(repo) if selected(p, paths))
         return sorted(p for p in self.working(repo).index if selected(p, paths))
@@ -455,7 +452,7 @@ class FakeGit:
     def restore(self, repo, paths, *, source="HEAD", index_only=False):
         w = self.working(repo)
         tree = self._contents(repo, source)
-        matched = [p for p in w.index.keys() | tree.keys() if _at_or_under(p, paths)]
+        matched = [p for p in w.index.keys() | tree.keys() if at_or_under(p, paths)]
         if not matched:
             raise GitError("missing path")
         for path in matched:
@@ -479,7 +476,7 @@ class FakeGit:
         if paths:
             w = self.working(repo)
             for path in self._untracked(repo, include_ignored=include_ignored):
-                if _at_or_under(path, paths):
+                if at_or_under(path, paths):
                     del w.files[path]
 
     def snapshot_tree(self, repo, *, tracked_only=False, keep_head=()):
