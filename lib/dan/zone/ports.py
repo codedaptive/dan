@@ -64,11 +64,11 @@ class Ports(ZoneContext):
     wuji: Wuji
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]
+    build_jobs: Callable[[dict | None], int]
     request_changes: Callable[[Path], list[str] | None] | None = None
     request_base: Callable[[Path], str | None] | None = None
     job_pid_alive: Callable[[dict], bool] | None = None
     held_ticket: Callable[[dict[str, str]], bool] | None = None
-    build_jobs: Callable[[dict | None], int] | None = None
     zit_lock: Callable[[Path], tuple[str, Path] | None] | None = None
 
 
