@@ -22,8 +22,8 @@ from dan.testing import scheduler as loop
     ("read-team-other", "orc", "kong"),
     ("read-display-other", "orc", "Kong"),
     ("refused-own-other", "kong", "orc"),
-    ("cutover-other", "orc", "kong"),
-    ("cutover-own", "kong", ""),
+    ("refused-unknown", "kong", "Nobody"),
+    ("old-file-untouched", "kong", ""),
     ("refused-runner", "runner", None),
     ("refused-checker", "checker", None),
     ("missing-caller", None, None),
@@ -36,32 +36,22 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
     roles = {"orc": "repo-orchestrator", "kong": "spec-guard", "runner": "test-runner",
              "checker": "spec-guard-check"}
     s = memory_verbs(session, down=case.startswith("down"), roles=roles)
+    loop.clock.wall_ns = 1_767_268_245_000_000_000
     if case in ("read-display-own", "read-own", "read-team-other", "read-display-other"):
-        s.team.memory.write_handoff(Handoff("kong", "2025-12-31", "Kong's handoff"))
-    check_kwargs = {"target": "kong" if case in ("read-team-other", "read-display-other", "cutover-other") else None}
-    if case in ("cutover-own", "cutover-other", "refused-own-other"):
-        key = "orc" if case == "refused-own-other" else "kong"
-        old_file = s.team.ports.seats.launch_target(None, key).session_dir / "ledger" / "reports" / "handoff.md"
-        loop.write(old_file, "Old file handoff", mtime=1_764_547_200)
-    args = SimpleNamespace(read=read, text="body\nsecond line")
-    if case in ("cutover-own", "cutover-other"):
+        s.team.memory.write_handoff(Handoff("kong", "2025-12-31T00:00:00Z", "Kong's handoff"))
+    check_kwargs = {"target": "kong" if case in ("read-team-other", "read-display-other") else None}
+    if case == "old-file-untouched":
+        old_file = s.team.ports.seats.launch_target(None, "kong").session_dir / "ledger" / "reports" / "handoff.md"
+        loop.write(old_file, b"Old file handoff\r\n")
+        before = loop.files.read_bytes(old_file)
         assert s.team.memory.handoff("kong") is None
-        s.team.memory.write_handoff = Mock(wraps=s.team.memory.write_handoff)
-        cmd_handoff(s.ports, s.team, None, args)
-        s.ports.memory_check.assert_called_once_with("repo", "handoff", "read", **check_kwargs)
-        assert s.output == ["Old file handoff"]
-        assert s.team.memory.handoff("kong") == Handoff("kong", "2026-01-01", "Old file handoff")
-        assert loop.files.read_text(old_file) == "Old file handoff"
-        loop.write(old_file, "Changed file handoff")
-        cmd_handoff(s.ports, s.team, None, args)
-        assert s.output == ["Old file handoff", "Old file handoff"]
-        s.team.memory.write_handoff.assert_called_once()
-        assert loop.files.read_text(old_file) == "Changed file handoff"
+    args = SimpleNamespace(read=read, text="body\nsecond line")
+    if case == "refused-unknown":
+        memory_refusal(s, cmd_handoff, args, "handoff", ("repo", "handoff", "read"), {"target": "Nobody"})
         return
     if case == "refused-own-other":
         memory_refusal(s, cmd_handoff, args, "handoff", ("repo", "handoff", "read"), {"target": "orc"})
         assert s.team.memory.handoff("orc") is None
-        assert loop.files.read_text(old_file) == "Old file handoff"
         return
     if case == "missing-caller-read":
         memory_refusal(s, cmd_handoff, args, "handoff", ("repo", "handoff", "read"))
@@ -69,23 +59,33 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
     if case.startswith("refused") or case == "missing-caller":
         memory_refusal(s, cmd_handoff, args, "handoff", ("repo", "handoff", "read-write"))
         return
+    if case == "unknown-caller":
+        methods = ("handoff", "write_handoff", "decisions", "decide", "milestone_status", "set_milestone_status")
+        spies = {name: Mock(wraps=getattr(s.team.memory, name)) for name in methods}
+        for name, spy in spies.items():
+            setattr(s.team.memory, name, spy)
     if case.startswith("down") or case == "unknown-caller":
         with pytest.raises(SystemExit) as exc:
             cmd_handoff(s.ports, s.team, None, args)
         assert isinstance(exc.value.code, str)
         assert ("store down" if case.startswith("down") else "CODETEAM_SESSION=outsider names no session of team") in exc.value.code
         if case == "unknown-caller":
-            assert "nothing was written" in exc.value.code
+            assert exc.value.code.endswith("; nothing was read or written.")
+            assert all(not spy.called for spy in spies.values())
+            s.ports.memory_check.assert_not_called()
             assert s.team.memory.handoff("orc") is None
         assert not s.output and not loop.files.list_folder(loop.root)
         return
     cmd_handoff(s.ports, s.team, None, args)
     if read is None:
         s.ports.memory_check.assert_called_once_with("repo", "handoff", "read-write", target=None)
-        assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01", "body\nsecond line")
+        assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01T11:50:45Z", "body\nsecond line")
     else:
         s.ports.memory_check.assert_called_once_with("repo", "handoff", "read", **check_kwargs)
-        assert s.output == (["No handoff for Kong."] if case == "read-missing" else ["Kong's handoff"])
+        assert s.output == (["No handoff for Kong."] if case in ("read-missing", "old-file-untouched") else ["Kong's handoff"])
+        if case == "old-file-untouched":
+            assert s.team.memory.handoff("kong") is None
+            assert loop.files.read_bytes(old_file) == before
 
 
 @pytest.mark.parametrize("case,session,by,who", [
@@ -94,6 +94,7 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
     ("override", "orc", "Alice", "Alice"),
     ("replace", "orc", None, "orc"),
     ("refused-policy", "kong", None, None),
+    ("refused-repo-read", "orc", None, None),
     ("refused-missing-role", "missing", None, None),
     ("refused-runner", "runner", None, None),
     ("refused-checker", "checker", None, None),
@@ -113,6 +114,8 @@ def test_cmd_decide(memory_verbs, memory_refusal, case, session, by, who):
                  "spec-guard": {"repo": "none", "central": "none", "handoff": "own"},
                  "spec-guard-check": {"repo": "none", "central": "none", "handoff": "none"},
                  "test-runner": {"repo": "none", "central": "none", "handoff": "none"}}
+    if case == "refused-repo-read":
+        table = {"repo-orchestrator": {"repo": "read", "central": "none", "handoff": "own"}}
     s = memory_verbs(session, down=case == "down", roles=roles, table=table,
                      central=("missing" if case == "central-missing" else "fake" if case.startswith("central-") else None))
     if case == "replace":
@@ -135,7 +138,15 @@ def test_cmd_decide(memory_verbs, memory_refusal, case, session, by, who):
             assert s.team.memory.decisions(replaced=True) == []
         s.ports.memory_check.assert_called_once_with("central", "decision", "read-write", target=None)
         return
-    if case.startswith("refused") or case in ("missing-caller", "unknown-caller-override"):
+    if case == "unknown-caller-override":
+        with pytest.raises(SystemExit) as exc:
+            cmd_decide(s.ports, s.team, None, args)
+        assert str(exc.value).startswith("codeteam2 decide: CODETEAM_SESSION=outsider names no session of team ")
+        assert str(exc.value).endswith("; nothing was read or written.")
+        s.ports.memory_check.assert_not_called()
+        assert s.team.memory.decisions(replaced=True) == [] and not s.output
+        return
+    if case.startswith("refused") or case == "missing-caller":
         memory_refusal(s, cmd_decide, args, "decide", ("repo", "decision", "read-write"))
         return
     if case == "down":
@@ -214,6 +225,7 @@ def test_cmd_decisions(memory_verbs, memory_refusal, case, session, words, repla
     ("read-no-who", "orc", []),
     ("read-spec-guard", "kong", []),
     ("read-missing", "orc", []),
+    ("refused-repo-read-write", "orc", ["on", "track"]),
     ("refused-runner-write", "runner", ["on", "track"]),
     ("refused-runner-read", "runner", []),
     ("refused-checker-write", "checker", ["on", "track"]),
@@ -228,7 +240,8 @@ def test_cmd_decisions(memory_verbs, memory_refusal, case, session, words, repla
 ])
 def test_cmd_milestone_status(memory_verbs, memory_refusal, case, session, text):
     roles = {"orc": "repo-orchestrator", "kong": "spec-guard", "runner": "test-runner", "checker": "spec-guard-check", "coord": "zone-coordinator"}
-    s = memory_verbs(session, down=case.startswith("down"), roles=roles,
+    table = {"repo-orchestrator": {"repo": "read", "central": "none", "handoff": "own"}} if case == "refused-repo-read-write" else None
+    s = memory_verbs(session, down=case.startswith("down"), roles=roles, table=table,
                      central=("missing" if case == "central-missing" else "fake" if case.startswith("central-") else None))
     if case in ("read-who", "read-no-who", "read-spec-guard"):
         s.team.memory.set_milestone_status(MilestoneStatus("2025-12-31", "" if case == "read-no-who" else "Bob", "previous status"))

@@ -9,17 +9,17 @@ def cmd_launch(ports, team, rt, a):
     for it (--now starts it regardless, in the same one-at-a-time way)."""
     if team.halted():
         raise SystemExit(f"{team.product} is HALTED ({team.home / 'HALTED'}): remove that file to start sessions")
-    ports.files.remove(team.dir / "down", missing_ok=True)     # launching means the team is in use again
+    ports.files.remove(team.dir / "down", missing_ok=True)
     st = team.load_state()
     ws = rt.workspace()
     obs = rt.observe(ws)
     names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
     if a.targets == ["lanes"]:
         names = [s.key for s in team.sessions() if s.kind == "lane"]
-    if a.targets == ["staff"]:          # v1's `launch staff` (the orchestrator's role file uses it)
+    if a.targets == ["staff"]:
         names = [s.key for s in team.sessions() if s.kind == "staff" and s.key != "orc" and not team.held(s.key)]
     for name in names:
-        s = team.session(name)
+        s = team.managed(name)
         if not s:
             raise SystemExit(f"unknown session {name}")
         if obs.get(s.key, ("absent",))[0] != "absent":

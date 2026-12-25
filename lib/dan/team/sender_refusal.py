@@ -4,10 +4,10 @@ A session that names another session as FROM sends under that name: the message 
 when that name is also the recipient (Kong's READY sent as Nagatha to Nagatha) it reaches no one. FROM is judged in the
 session's own team (CODETEAM_MANIFEST), so a say on another team's manifest is checked too. `codeteam` is not
 checked: tools post as codeteam from inside sessions (zone-guard.py, codeteam-land notify, `codeteam2 nudge`).
-A CODETEAM_SESSION naming no session of its team is refused too; only an unset one, or FROM codeteam, is not checked."""
+A CODETEAM_SESSION naming no managed session of its team is refused too; only an unset one, or FROM codeteam, is not checked."""
 import shlex
 
-from dan.ports.team_session_key import team_session_key
+from dan.model.session_key import session_key
 
 
 def _own_team(files, open_team, team, environ):
@@ -21,16 +21,16 @@ def _own_team(files, open_team, team, environ):
 def sender_refusal(files, open_team, team, a, kind: str, text: str, environ) -> str | None:
     """None when the say may go ahead; else why it is refused, with the command to send it as this session when the
     session is known."""
-    key = environ.get("CODETEAM_SESSION")
+    key = session_key(environ)
     if not key or a.sender.lower() == "codeteam":
         return None
     own = _own_team(files, open_team, team, environ)
-    me = team_session_key(own, environ)
+    me = own.managed(key)
     if me is None:
         manifest = environ.get("CODETEAM_MANIFEST")
         manifest = files.expanduser(manifest, strict=True) if manifest else team.manifest
         return f"codeteam2 say: CODETEAM_SESSION={key} names no session of team {manifest}; nothing was sent."
-    named = own.session(a.sender)
+    named = own.managed(a.sender)
     if named is not None and named.key == me.key:
         return None
     return (f"codeteam2 say: this session is {me.display} (CODETEAM_SESSION={key}), "

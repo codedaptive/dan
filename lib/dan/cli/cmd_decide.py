@@ -13,9 +13,9 @@ from .scoped_memory import scoped_memory
 
 
 def cmd_decide(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> None:
+    caller = memory_caller(ports, team, "decide")
     memory_access_check(ports, "decide", "decision", "read-write", scope=a.scope)
     memory = scoped_memory(team, a.scope)
-    caller = memory_caller(ports, team, "decide")
     who = a.by or caller
     decision = Decision(a.subject, stamp(ports.clock.now(), Stamp.DATE), who, " ".join(a.text))
     try:

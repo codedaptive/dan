@@ -21,7 +21,7 @@ def _pass(self, status: dict, st: dict, now: float, meta: dict) -> str | None:
     queue = self.ports.docs_queue()
     root = self.team.data.root
     name = seat_name(self.team.data.manifest or {}, "docs")
-    s = self.team.session(name)
+    s = self.team.managed(name)
     job = meta.get("job")
     if job:
         if s is None:

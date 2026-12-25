@@ -110,8 +110,7 @@ class SayTeam:
     def session(self, name):
         return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG, "Bilby": BILBY}.get(name)
 
-    def seat(self, name: str) -> SimpleNamespace | None:
-        return self.session(name)
+    managed = session
 
     def resolve_recipient(self, to, channel):
         return self.session(to) or ORC

@@ -386,8 +386,10 @@ def memory_verbs():
         team = SayTeam()
         original_session = team.session
         extra_seats = {key: SimpleNamespace(key=key, display=key.title(), home=None)
-                       for key in ("runner", "checker", "missing")}
+                       for key in ("runner", "checker", "missing", "coord")}
         team.session = lambda name: extra_seats.get(name) or original_session(name)
+        team.managed = team.session
+        team.answering = lambda name: [seat for seat in (team.session(name),) if seat is not None]
         team.team_json = lambda: team.t.m
         team.ports.seats.launch_target = lambda team, key, resume_sid=None: SimpleNamespace(
             session_dir=loop.root / "launch-target" / f"{key}-session"

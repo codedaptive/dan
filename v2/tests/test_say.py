@@ -166,7 +166,7 @@ def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, 
     loop.files.home = Path("/h")
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
     orc = SimpleNamespace(key="orc", display="Orc-Other")
-    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got
+    own, loaded = SimpleNamespace(managed={"orc": orc, "Orc-Other": orc}.get), []
     env = {"CODETEAM_SESSION": session} if session else {}
     if manifest:
         env["CODETEAM_MANIFEST"] = manifest

@@ -6,7 +6,7 @@ def keep_awake(self):
     talks to; v1 never typed into them), plus `[v2] keep_awake`."""
     out = {"orc"} | {n for n, a in self.data.assistants.items() if str(a.get("role", "")).lower() == "designer"}
     for name in self.cfg.get("keep_awake", []):
-        s = self.session(name)
+        s = self.managed(name)
         if s:
             out.add(s.key)
     return out

@@ -17,6 +17,7 @@ from codeteam2.cli import main
     ],
 )
 def test_team_memory_first_pick(memory_program, memory_net, monkeypatch, capsys, installed_first, expected):
+    monkeypatch.setenv("CODETEAM_TEAM", "e2eteam")
     manifest, backend = memory_program.manifest, memory_program.backend
     plugin = memory_program.home / ".claude/plugins/installed_plugins.json"
     assert not backend.exists()

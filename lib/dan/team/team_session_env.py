@@ -5,7 +5,7 @@ def session_env(self, key):
     """`[v2.session_env.<session>]`: environment for one session only, added after the team's [env]
     (2026-10-29: CLAUDE_AUTO_BACKGROUND_TASKS tried on one lane before the team). The session is named
     by its key or its display name; a value of "" removes a team variable (or the task list id) for that session."""
-    return session_overrides(self.cfg, key, self.session(key))
+    return session_overrides(self.cfg, key, self.managed(key))
 
 
 def session_overrides(cfg, key, s):

@@ -1,4 +1,5 @@
-from dan.team.team_check_launch import check_launch
+from dan.model.check_launch import check_launch
+from dan.model.model_refused import ModelRefused
 
 
 def launch_line(team, s, resume_sid, new_sid):
@@ -11,6 +12,10 @@ def launch_line(team, s, resume_sid, new_sid):
     else:
         flags += ["--session-id", new_sid()]
     env = {key: value for key, value in seat["exports"] if value is not None}
-    refusal = check_launch(target.display, flags, env, seat["settings"],
-                           routing=team.data.manifest.get("routing"), role=target.agent)
+    refusal = None
+    try:
+        check_launch(target.display, flags, env, seat["settings"] or {},
+                     routing=team.data.manifest.get("routing"), role=target.agent)
+    except ModelRefused as error:
+        refusal = error
     return target, seat["exports"], flags, refusal

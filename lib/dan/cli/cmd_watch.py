@@ -9,7 +9,7 @@ def cmd_watch(ports, team, rt, a):
     (row `ride` set, e.g. PATROL) is delivered only with a real message, so it never counts as
     waiting; it is named as riding with the next one. With --now it says what real mail is
     waiting; without it, it waits until some is (or the timeout), then says so."""
-    s = team.session(a.name)
+    s = team.managed(a.name)
     if not s:
         raise SystemExit(f"unknown session {a.name}")
     deadline = ports.clock.now() + (float(a.timeout) if a.timeout else 3600)

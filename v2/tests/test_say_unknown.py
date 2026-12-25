@@ -18,6 +18,8 @@ class FakeTeam:
     def session(self, name):
         return {"Orc-Codeteam": ORC, "Kong": KONG, "v2": LANE}.get(name)
 
+    managed = session
+
     def resolve_recipient(self, to, channel):
         return self.session(to) or self.session(channel) or ORC
 

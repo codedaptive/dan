@@ -16,6 +16,6 @@ def unknown_names(team, names, sender, channel, is_other_team):
     for n in names:
         if n.strip().lower() in ("codeteam", "creator") or team.is_user(n) or is_other_team(n):
             continue
-        if team.session(n) is None and team.resolve_recipient(n, channel).key == sender.key:
+        if team.managed(n) is None and team.resolve_recipient(n, channel).key == sender.key:
             out.append(n)
     return out

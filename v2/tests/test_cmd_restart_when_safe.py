@@ -13,7 +13,7 @@ from dan.testing.team import team_inputs
 
 @pytest.mark.parametrize("names, marked, unknown", [
     pytest.param(["core"], {"core"}, None, id="key"),
-    pytest.param(["Coord-core"], {"core"}, None, id="display"),
+    pytest.param(["Coordinator-core"], {"core"}, None, id="display"),
     pytest.param(["demo-core"], {"core"}, None, id="agent"),
     pytest.param(["Designer-Demo"], {"Designer-Demo"}, None, id="explicit-designer"),
     pytest.param(["all"], {"orc", "core"}, None, id="all-skips-designer"),

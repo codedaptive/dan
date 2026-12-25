@@ -8,12 +8,12 @@ from .logger import logger
 
 def cmd_up(ports, team, rt, a):
     log = logger(ports, team)
-    marker = team.dir / "up"          # the team is meant to be up until `down` (the plugin's autostart reads it)
+    marker = team.dir / "up"
     if a.if_was_up and not ports.files.exists(marker):
         ports.out(f"{team.product}: was not up; left down")
         return
     ports.files.write_text(marker, stamp(ports.clock.now(), Stamp.NAIVE) + "\n")
-    ports.files.remove(team.dir / "down", missing_ok=True)     # the loop may start and deliver again
+    ports.files.remove(team.dir / "down", missing_ok=True)
     started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
@@ -23,25 +23,23 @@ def cmd_up(ports, team, rt, a):
     st = team.load_state()
     obs = rt.observe(ws)
     if team.halted():
-        targets = []          # the user's stop: nothing starts until team/HALTED is removed
+        targets = []
         log(f"{team.product} is HALTED ({team.home / 'HALTED'}): no session starts and the loop types "
             f"nothing until that file is removed")
     elif a.loop_only:
-        targets = []          # nothing starts now; sessions start when mail comes for them
+        targets = []
     elif a.targets:
-        targets = a.targets   # named: started even if held (the user asked for them)
+        targets = a.targets
     else:
         targets = [s.key for s in team.sessions() if s.kind == "staff" and not team.held(s.key)]
         for s in team.sessions():
             if s.kind == "staff" and team.held(s.key):
                 log(f"{s.display}: held (team/held/{s.key}); not started")
     for name in targets:
-        s = team.session(name)
+        s = team.managed(name)
         if not s:
             raise SystemExit(f"unknown session {name}")
         if obs.get(s.key, ("absent",))[0] == "absent":
-            # One at a time, like the loop's starts: each waits for the one before to show its first turn, or
-            # START_STAGGER_S at most. up's --resume stands in for the manifest's resume in start_resumes' rule.
             up_start(ports.clock, rt, ws, s, st, resume=start_resumes(st.get(s.key, {}), {"resume": a.resume}))
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")

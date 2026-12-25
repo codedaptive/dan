@@ -67,7 +67,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         f"export TMPDIR=<TMP>/team/{location}/scratchpad/\n"
         f"export CLAUDE_CODE_TMPDIR=<TMP>/team/{location}/scratchpad\n"
         f"export GIT_AUTHOR_NAME={display}\nexport GIT_COMMITTER_NAME={display}\nexport CODETEAM_SESSION={key}\n"
-        "export CODETEAM_HOME=<CT_HOME>\nexport CODETEAM_MANIFEST=<TMP>/team.toml\n"
+        "export CODETEAM_HOME=<CT_HOME>\nexport CODETEAM_MANIFEST=<TMP>/team.toml\nexport CODETEAM_TEAM=fixture\n"
         "export CODETEAM_CTX_WINDOW=1000000\nexport CODETEAM_MODEL=claude-opus-5-5\nexport CODETEAM_EFFORT=''\n"
         "export CODETEAM_RUNTIME=herdr\nexport CODETEAM_BIN=<V2_DIR>/bin/codeteam2\nexport HERDR_AGENT=claude\n"
         f"{extra_env}export MAKEFILES=<CT_HOME>/zone/zone.mk\n"

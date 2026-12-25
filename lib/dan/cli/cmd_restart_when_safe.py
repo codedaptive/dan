@@ -31,7 +31,7 @@ def _resolve(team, names):
     out, skipped = {}, []
     for name in names:
         if name != "all":
-            s = team.session(name)
+            s = team.managed(name)
             if not s:
                 raise SystemExit(f"unknown session {name}")
             out[s.key] = s
@@ -41,5 +41,4 @@ def _resolve(team, names):
                 skipped.append(s)
             else:
                 out.setdefault(s.key, s)
-    # A designer named explicitly as well as through `all` is marked, so it is not reported as skipped.
     return list(out.values()), [s for s in skipped if s.key not in out]

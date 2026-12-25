@@ -70,7 +70,7 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
         loop.files.remove(team.session("a").cwd / ".claude" / "commands" / f"{guard.removeprefix('missing-')}.md")
     net = rt.ports.net
     if guard in ("one-before", "stale"):
-        team.memory.write_handoff(Handoff("a", "2026-01-01", "before"))
+        team.memory.write_handoff(Handoff("a", "2026-01-01T00:00:00Z", "before"))
     if guard == "begin-error":
         team.memory = UnavailableMemory()
     hook = guard == "hook"

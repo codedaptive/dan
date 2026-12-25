@@ -4,7 +4,7 @@ from dan.scheduler.refresh_in_progress import refresh_in_progress
 
 def cmd_compact_now(ports, team, rt, a):
     """Queue the same turn-end compaction as the context hook, unless a refresh is already under way."""
-    s = team.session(a.name)
+    s = team.managed(a.name)
     if not s:
         raise SystemExit(f"unknown session {a.name}")
     if refresh_in_progress(rt, team.load_state().get(s.key, {})):

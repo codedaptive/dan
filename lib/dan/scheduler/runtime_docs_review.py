@@ -25,7 +25,7 @@ def _next(queue, root, meta) -> dict | None:
 def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
     root = self.team.data.root
     name = seat_name(manifest, "docs_review")
-    s = self.team.session(name)
+    s = self.team.managed(name)
     job = meta.get("job") or _next(queue, root, meta)
     if job is None:
         return None
