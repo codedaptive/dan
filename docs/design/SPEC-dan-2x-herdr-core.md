@@ -568,9 +568,13 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   touches a store. `handoff`, `decide`, `decisions` and `milestone-status` use `CommandPorts.memory_check` with the
   scope, kind and action; the program binds it to `verb_access` with `~/.codeteam/machine.toml` and the manifest path.
   Reads need `read` and writes need `read-write`; a read of another seat's handoff passes that seat as `target`.
-  A refusal exits non-zero, names the rule, and reads and writes nothing. For `handoff --read`, the access check
-  precedes the answer that a target is unknown: it uses the resolved seat key when there is one, otherwise the supplied
-  name. An access refusal therefore takes precedence over `no session named`.
+  A refusal exits non-zero, names the rule, and reads and writes nothing. For `handoff --read`, the target is
+  resolved first, and the checks then run in this order (loop #8200):
+  1. A display name two seats share is refused, naming their seat keys, before any access check (the "named target
+     is one seat" bullet below).
+  2. The access check runs on the resolved seat key. A name that names no seat is checked as given.
+  3. A name that names no seat is then refused as `no session named`. An access refusal therefore takes precedence
+     over `no session named`.
   - **A caller with no seat is refused** (§10.8.2: a caller whose key cannot be found has none). That covers a
     shell with no `CODETEAM_SESSION`. Otherwise any agent could clear the variable and pass.
   - **A caller of another team is refused** (Coord-shared #6021). A seat key alone does not name a team, since two
