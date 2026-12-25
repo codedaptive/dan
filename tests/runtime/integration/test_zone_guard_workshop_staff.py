@@ -23,6 +23,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "cp -t docs/design /tmp/a", True, 2, id="rework-cp-target-short"),
     pytest.param("Kong", "cp --target-directory=docs/design /tmp/a", True, 2, id="rework-cp-target-long"),
     pytest.param("Kong", "rsync -t /tmp/a /tmp/b", True, 0, id="rework-rsync-times"),
+    pytest.param("Kong", "rsync --log-file=docs/design/x.md a /tmp/b", True, 2, id="kong-rsync-log-file"),
     pytest.param("Kong", "sed -i --expression=s/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-long"),
     pytest.param("Kong", "sed -i -es/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-short"),
     pytest.param("Kong", "sed --in-place=.bak -e s/a/b/ docs/design/x.md", True, 2, id="rework-sed-inplace-long"),
@@ -151,6 +152,8 @@ def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, 
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     if expected == 2:
+        if command.startswith("rsync --log-file="):
+            assert "docs/design/x.md" in result.stderr
         assert "designer" in result.stderr.lower()
         assert len(result.stderr.splitlines()) == 1
     else:

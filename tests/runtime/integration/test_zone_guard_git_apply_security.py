@@ -32,6 +32,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
     pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
+    pytest.param("frob git apply {diff}", "file-apply", "BKit", id="lane-runner-file-apply"),
+    pytest.param("git am {diff}", "am-file", "packages/kits/BKit/app/x", id="lane-am-worktree-top"),
     pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
     pytest.param("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.q GIT_CONFIG_VALUE_0='$HOME' git zap {diff}", "file-apply", "the guard cannot read the alias", id="lane-unknown-env-config-file-apply"),
     pytest.param("git -c alias.zap=status -c alias.a='-c include.path={config} zap' a {diff}", "file-include-apply", "BKit", id="lane-expansion-include-apply"),
@@ -44,7 +46,16 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     monkeypatch.delenv("V", raising=False)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     (guard.a / "README.md").write_text("not a diff\n")
-    if name and name.startswith("config-"):
+    if name == "am-file":
+        (guard.a.parents[3] / ".git").mkdir()
+        diff = guard.home / "change.mbox"
+        diff.write_text("From 0123456789012345678901234567890123456789 Mon Sep 17 00:00:00 2001\n"
+                        "From: Test <test@example.invalid>\nSubject: [PATCH] change\n\n---\n"
+                        "diff --git a/packages/kits/BKit/app/x b/packages/kits/BKit/app/x\n"
+                        "--- a/packages/kits/BKit/app/x\n+++ b/packages/kits/BKit/app/x\n"
+                        "@@ -1 +1 @@\n-old\n+new\n")
+        command = command.format(diff=shlex.quote(str(diff)))
+    elif name and name.startswith("config-"):
         alias, target = ("zap", "apply") if name == "config-apply" else ("lg", "log")
         (guard.home / ".gitconfig").write_text(f"[alias]\n{alias} = {target}\n")
     elif name and name.startswith("file-"):
