@@ -40,7 +40,7 @@ def check_teams(ports):
             session = cfg["v2"].get("herdr_session", OLD_STORED.session) if isinstance(cfg.get("v2"), dict) else OLD_STORED.session
             ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
                            timeout=120, env=dict(ports.env, HERDR_SESSION=session))
-        if (cfg.get("land") or {}).get("enabled"):
+        if isinstance(cfg.get("land"), dict) and cfg["land"].get("enabled"):
             problems.extend(runner_problems(ports, m.stem))
         for p in problems:
             key = f"{m.stem}: {p.split(' ')[0]} {p.split(' ')[1]}"
