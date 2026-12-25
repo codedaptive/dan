@@ -204,7 +204,7 @@ def test_fold(disposal_case, rc, clean, capsys):
 @pytest.mark.parametrize("mode", ["abandon", "join"])
 def test_ended_sweep(disposal_case, mode, capsys):
     ports, team, tree, events = disposal_case
-    team.m["land"] = {"idle_hours": 0, "check_command": ["check"]}
+    team.m["land"] = {"enabled": True, "idle_hours": 0, "check_command": ["check"]}
     team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work", "bookmark": "zone/app"})
     ports.request_partners = lambda *args: []
     ports.timeout_error = TimeoutError
