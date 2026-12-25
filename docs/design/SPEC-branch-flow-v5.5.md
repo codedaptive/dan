@@ -121,9 +121,9 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
      - **The count of rebases** (land #33670, loop's patrol-rebase-age). Each join that answers moved adds one to the request record's `rebases` count, an integer in `<team>/land/wo/<request>.json` (§4 step 1), which starts at 0. The patrol reads it and flags a request rebased 3 or more times. Under this rule that should be rare: it means the two sides keep touching, and the request needs a look.
    - A conflict is recorded in the commit and listed, and the join goes back to the request's lead. The lead resolves it, then runs G1 again. A resolution made on top leaves the older commits that hold the conflict marked conflicted, and the join refuses them. So when the folder's last commit is clean, the lead folds them with `codeteam-land <manifest> fold <zone> --wo <request>` (§9 step 3, "Conflicts a later commit already resolves"), then joins again. The fold leaves the folder's tree as it is, so G1's records stand.
    - Tests fail: back to the coders.
-3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
+3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). The join pushes nothing: the zone's push comes after its zone tests pass (§30 step 1).
    - **Nothing to join** (shared's join-no-commits-not-joined, Kong #33405, Orc-Dan #33407). A request with no commits of its own has nothing to move. The join answers `not-joined`, the zone stays where it is, and step 4 does not run: the folder and its branch are kept. The folder may hold edits the lead never saved, and removing it would lose them. The lead saves and joins again, or gives the folder up with `folder-remove --drop` (step 4).
-4. The join removes the RWT and its build output as soon as step 3 succeeds (`jj workspace remove <RWT>`): its commits are in the zone by then, so nothing is lost. It first runs `make zone-clean` there (§28 step 2). The removal is part of the join, in the same step, never a later sweep (Bob, 2026-12-15, creator #35013: "Disk is workflow, not a sweeper: when a request joins, its folder and its build output are removed in the same step"; Dan 1.x ADR 0158, ported by creator #2738). When the removal fails, the join still stands: it prints `kept <wo>: <reason>; folder-remove <wo> removes it` and exits 6 (joined, folder kept). The folder stays until `codeteam-land <manifest> folder-remove <wo>` removes it. No zone integration test run removes joined folders. A request that is closed or withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
+4. **The join removes nothing** (Bob, 2026-12-25, via creator #7646: "No early folder removal at join"; §30). The folder stays until its zone landing is read back from the remote (§30 step 1), and is then removed in full, build output, caches and scratch included (§30 step 3). This replaces the removal at join (Bob, 2026-12-15, creator #35013; Dan 1.x ADR 0158, ported by creator #2738). A request that is closed or withdrawn is retired as §30 step 5 says: work that never landed goes to the remote first. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274), after §30 step 5 has pushed its unique commits. That runs `ccwuji folder remove <path> --drop`, which also keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071). The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told.
 5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925).
 
 ## 6. Stage 3: Zone integration tests
@@ -133,8 +133,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 1. Put the ZWT on the zone's newest commit (`jj new <zone>`).
 2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits). A G4 that selects nothing to run passes only when the zone holds no integration test file; a zone that holds one and selects nothing fails G4 (Bob, 2026-12-07, through creator #25410 (2): "Only a zone with no tests at all may pass with none"; narrowed by Bob, 2026-12-08, through creator #26260: only integration-group test files count). A zone that holds only unit or validation tests passes: G4 runs ZITs, and its unit tests still run at G1, so no test is skipped. The integration test file, the zone's own files and the failure line are as SPEC-tatertot-stage5 §2 (G4) gives them, on a team that runs ccjin or not. On a team without ccjin, G4 has selected nothing in two cases: it builds no zone-test step (no test root of the zone applies), or every step it ran has a test record that says `NO TESTS` (the run started and found no test, as ccjin's exit 4 does, SPEC-tatertot-stage5 §2). In either case G4 prints `no zone integration tests` and passes only when the zone holds no integration test file, and fails when it holds one. This is G4's rule; it does not change which steps a landing's reach builds after G4.
    - **A failed receipt answers no verdict here either** (creator #29792, REQUIRED, from moot #29753, #29755, #29775 and #29783 and Orc-Jin #8183; Orc-Codeteam-jj #29801; creator #26919 item B). On a team that tests through ccjin, a check whose last receipt records `failed` or `broken` (ccjin's record of a fault of the machine), or `flaky` where flaky does not count, is not answered from it: G4 runs that check again with `ccjin run --fresh <check>`, as G7 does (§8 step 3, rule 2). A `proven` receipt still answers. `codeteam-land <manifest> zit <zone> --fresh` runs fresh each check G4 selects whose last receipt is anything but `proven`, a counted `flaky` included, for a fault of the machine rather than the code (a full disk, memory run out). A `proven` receipt answers even under `--fresh`: the charter's always-true 7 runs a check again only when the files it covers have changed or its last run failed (Bob, 2026-12-10, via creator #30157, decision 3 of the Dan gap list; Orc-Codeteam-jj #30163). At moot on 12-10, a check that failed on a machine fault was answered from its failed receipt at each zit ("nothing it covers has changed; not run again"), with no way to run it again, and moot's develop Rust fix waited behind it.
-3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
-4. Pass: the zone may send its work to Kong (Stage 4).
+3. Fail: the fix is a new work order cut from the zone's newest commit (Stage 1 step 1), which holds the joined commits, and its lead is briefed with the records (Bob, 2026-12-25, via creator #7646: "No reopening or reusing landed folders. All further edits are new work orders cut from the zone."). Nothing is pushed. The folders of the requests that joined stay until a zone commit holding their work passes and lands on the remote (§30 step 5).
+4. Pass: the passing zone commit is pushed to the remote and read back, which is the zone landing of every request it holds (§30 step 1), and the zone may send its work to Kong (Stage 4). Neither waits for the other.
    - **A pass stands when the restore after it fails** (creator #2821, porting Dan 1.x's SPEC v5.5 §28 step 3 and
      its ADR 0199).
      - A zone integration test run's pass is recorded as soon as its tests pass, for the commit they ran on.
@@ -159,7 +159,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - `jj squash --from '<origin>..<zone>' --into <squash>`
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
-   A squash takes only the work that has joined, and a zone may be squashed while request folders are open (Bob, 2026-11-23, creator #14219; replaces R-40 item 2's wait for the squash). With a folder open, the squash is built from copies of the joined commits, and the originals under every open request folder stay untouched until that folder joins; its join then drops the originals that squash, or any later one of the zone's, already carries, moves only the request's own commits onto the squash (Stage 2 step 2), and removes the folder (Stage 2 step 4). Making the squash rebases no open folder: jj would move it under its agent (§9 step 4), which split mortar's WO-join-1c into a divergent change (S-26). The builder's real-jj test proves it: open a folder, squash, edit in the folder, then join it, with no divergent change.
+   A squash takes only the work that has joined, and a zone may be squashed while request folders are open (Bob, 2026-11-23, creator #14219; replaces R-40 item 2's wait for the squash). With a folder open, the squash is built from copies of the joined commits, and the originals under every open request folder stay untouched until that folder joins; its join then drops the originals that squash, or any later one of the zone's, already carries, moves only the request's own commits onto the squash (Stage 2 step 2), and leaves the folder to wait for its zone landing (§30). Making the squash rebases no open folder: jj would move it under its agent (§9 step 4), which split mortar's WO-join-1c into a divergent change (S-26). The builder's real-jj test proves it: open a folder, squash, edit in the folder, then join it, with no divergent change.
    A rework (`codeteam-land squash` while the zone's squash is out: the work joined since is folded into it, keeping its change ID) also takes only the zone's joined commits, and leaves every open request folder of the zone where it is. That holds whether or not a lead runs in the folder, and whether the folder was cut from the squash, from work above it, or before it. Nothing is moved under a working lead, and no request folder holds the rework (Bob, 2026-11-30, creator #22110 (1), from Tessera #18332, where a found-work folder held a milestone's re-squash; this replaces the rework's move of the zone's folders and its exit 3 for a running lead, creator #21358). Each such folder is rebased at its next join, as Stage 2 step 2 rebases any folder the zone has moved past: its own commits go onto the zone's newest commit, and the originals the reworked squash already carries are dropped.
    Any other folder open on the squash, one that is not a request folder of this zone, still holds the rework until it has joined or been removed.
    **A squash on integration is not changed until it publishes or is backed out** (ported from Dan 1.x ADR 0232,
@@ -447,7 +447,7 @@ Wuji refused").
      #24738).
    - **Approvals.** §7 step 4's approval rule applies unchanged to a squash that moves once a landing has let it go.
 
-   A request folder is removed by its join (Stage 2 step 4), so a joined one never holds its zone's move (Bob, 2026-11-23, creator #14925; it replaces Orc-Codeteam-jj's #14365, fact 21992ca0, and S-96). A move is refused only when a commit it would move is already one jj marks as conflicted (`conflicts()` over those commits), or when the zone's tree already holds a `.jjconflict-*` path (Bob, 2026-12-01, creator #22242, from aimodel #21704; the squash refuses the same, §7 step 1). Such a zone stays where it was, and its coordinator is told the files to resolve. Those conflicts are in the zone's own commits, so it resolves them as the bullet below says, and the tool moves the zone at its next pass once none is left. A commit that is clean before the move and would be conflicted on the new origin does not refuse it (creator #23908: aimodel's training and data stayed on the old base after a 12-02 publish, where no folder could reach the conflict to resolve it). The move goes ahead, jj records each conflict in the commit that holds it, and the coordinator is told that the zone moved onto the new origin, with each conflicted commit and its files. The message says which happened: moved with conflicts, or not moved and why. After a hotfix, a zone moves with its request folders open (§22 step 5).
+   A joined request folder never holds its zone's move (Bob, 2026-11-23, creator #14925; it replaces Orc-Codeteam-jj's #14365, fact 21992ca0, and S-96). Its work is in the zone and no lead works in it, so it counts as joined, not open, while it waits for its zone landing (§30). The move leaves it where it is, and §30 removes it once a zone commit that holds its work lands. A move is refused only when a commit it would move is already one jj marks as conflicted (`conflicts()` over those commits), or when the zone's tree already holds a `.jjconflict-*` path (Bob, 2026-12-01, creator #22242, from aimodel #21704; the squash refuses the same, §7 step 1). Such a zone stays where it was, and its coordinator is told the files to resolve. Those conflicts are in the zone's own commits, so it resolves them as the bullet below says, and the tool moves the zone at its next pass once none is left. A commit that is clean before the move and would be conflicted on the new origin does not refuse it (creator #23908: aimodel's training and data stayed on the old base after a 12-02 publish, where no folder could reach the conflict to resolve it). The move goes ahead, jj records each conflict in the commit that holds it, and the coordinator is told that the zone moved onto the new origin, with each conflicted commit and its files. The message says which happened: moved with conflicts, or not moved and why. After a hotfix, a zone moves with its request folders open (§22 step 5).
    - **Resolving a zone's conflicts.** The coordinator starts a lead with the files, in a request folder cut from the zone (Stage 1 step 1). It cuts the zone's other requests after the fold: a folder cut before it would hold the conflict, and the fold would rewrite the commits that folder is built on (step 4). The lead resolves the files in its folder, on the zone's tip, commits the resolution, runs G1 for the files it resolved, as after a conflicted join (Stage 2 step 2), and joins. The zone's tip is then clean, and the older commits that hold the conflicts are folded into it with `codeteam-land <manifest> fold <zone>` (the next bullet), since no seat may run the `jj squash` that would resolve each in the commit that holds it (creator #26232). The zone's squash stays refused until no commit it takes holds a conflict (§7 step 1), and G4 runs again on the moved zone before it (Stage 3 step 5).
    - **Conflicts a later commit already resolves** (Orc-Codeteam-jj #24807, from creator #24804 (3) and aimodel
      #24610). Sometimes a later commit of the zone resolves the files in its own tree, so the zone's tip is clean and
@@ -1880,8 +1880,9 @@ where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned
      (house design rule 1), so the gate never waits on a folder that the clean keeps.
    - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
    - It prints the bytes it freed.
-2. **On join, landing and retirement.** When a request joins, its change lands, or its work order is retired, Dan
-   runs `make clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the folder (§5 step 4). A
+2. **On zone landing and retirement** (§30). When a request's zone landing is read back from the remote, or its work
+   order is retired, Dan runs `make clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the
+   folder and everything else of the request on disk (§30 step 3). A join removes nothing (§5 step 4). A
    clean that fails keeps the folder and is reported, and the step records that clean ran, with its exit.
    - **A lead's agent copy** (`wo/<zone>/agent-<id>`) is cleaned and removed only when three things hold: no process
      has its working folder there, it has no unsaved files, and every commit in it is carried. Otherwise it is kept,
@@ -1892,8 +1893,8 @@ where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned
    - `wo-cut` and the landing (`land-change`);
    - a request lead's start, which the hooks refuse.
 
-   The check lists each of the team's landed, joined or retired requests whose folder is still on disk or holds
-   build output. A folder with a kept-on-purpose line (step 4) is left out. While the list is not empty, the step
+   The check lists each of the team's requests that have landed on the remote (§30) or been retired, whose folder is
+   still on disk or holds build output. A request that has joined and waits for its zone landing is not listed. A folder with a kept-on-purpose line (step 4) is left out. While the list is not empty, the step
    refuses, naming each folder and the command that cleans it.
    - **Presence is the test.** Step 2 removes such a folder, so one still on disk is listed for being there, whatever
      it holds. The check looks for build output only directly under the folder and under its named package roots, so
@@ -1912,6 +1913,7 @@ where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned
 7. **What stays.** A publication cleans nothing (ADR 0039; SPEC-build-output-clean §2). The idle clean of open
    folders stays as SPEC-build-output-clean §4 gives it.
 8. **One build for both Dans.** Dan 1.x builds this first, and Dan 2.x ports its code rather than building its own.
+   §30 is the exception: Bob asked each version to correct its own design and implementation now (creator #7646).
 
 ## 29. Lock waits and tool faults
 
@@ -1936,3 +1938,67 @@ port needs: the lock-wait row of its step 3 and its step 5. The rest of that sec
      `dan.failures.tool_owner` maps known tool names to their owners. Appends use a lock and mode `0600`.
    - A tool that writes its own line is not logged again by its caller.
    - A tool fault is never a test result. It neither passes nor fails a run, and it sends nothing back to a zone.
+
+## 30. A request ends on the remote
+
+Bob, 2026-12-25, via creator #7646: "Bob's explicit lifecycle supersedes all prior retention instructions. Unit pass
+makes immediate zone landing the priority. Any obstacle to landing is priority one. Run zone tests, push the passing
+zone commit to GitHub, verify remote SHA, then immediately close and remove ALL local work-order data including
+checkout, private caches, indexes, build output and scratch. No set-aside, no local backup, no waiting for
+integration. ccjin evidence belongs in the zone database only. No reopening or reusing landed folders. All further
+edits are new work orders cut from the zone. Preserve unique unlanded work. No force pushes. Correct the design AND
+implementation in your version now. No early folder removal at join. No per-request folder retained for evidence.
+Demonstrate ordering, failed land/push recovery and zero residue on disk. Report owner and result. Coordinate
+version-specific zone namespaces for shared GitHub dan.git. After replays use fresh immutable checkpoint refs for
+conflicting tips pending canonical naming decision, never overwrite history." It replaces the removal at join (§5
+step 4) and every earlier rule that kept a folder, a copy or a record on disk for later. ADR 2040 records it.
+
+1. **The order.** Each request goes through these steps in this order, and nothing of it is removed before the last:
+   1. Its unit tests pass (G1) and it joins its zone (§5). Landing it in its zone is then the priority, and the
+      orchestrator treats anything in its way as the first thing to clear.
+   2. The zone's tests run on a zone commit that holds it (§6, G4). The requests joined since the zone last landed
+      are tested together, in one run (rule 13).
+   3. The passing zone commit is pushed to the team's remote (step 2), and the remote's SHA for that ref is read back.
+      When it equals the commit, every request the commit holds has landed in its zone. Nothing waits for the
+      squash, its review or integration (§7, §8).
+   4. Then all of the request's local data is removed at once (step 3).
+2. **The remote and its names.**
+   - **The remote** is the git remote the manifest names in `[land] zone_remote`, set by creator as team setup. It is
+     the team's GitHub repository. Until creator sets it, no request lands in its zone: each joined folder stays, and
+     the step reports the missing setting once to the orchestrator.
+   - **Names carry the version** (interim, until the canonical naming decision). Dan 1.x and Dan 2.x push to one
+     GitHub repository, so each zone ref is under the team's name: `<team>/zone/<zone>`, so `dan-2x/zone/<zone>` on
+     this team. Creator settles the names with Dan 1.x.
+   - **No push is ever forced.** A push moves a zone ref only forward. When the remote's ref is not an ancestor of
+     the commit, as after a publish moved the zone onto a new origin (§9 step 3), a fold or a replay, the commit is
+     pushed instead to a new ref, `<team>/checkpoint/<zone>/<UTC time as yyyymmddThhmmssZ>-<first 12 characters of
+     its SHA>`. Nothing ever moves or deletes a checkpoint ref. That push, read back, is the landing, and the zone ref
+     stays where it was until the canonical naming decision says how it follows.
+3. **What is removed, and what is left.**
+   - **Removed:** the request's folder and its `wo/<zone>/agent-*` copies, after `make clean` (§28 step 1); its build
+     output, scratch, private caches and indexes, its folder's Ting overlay included; and its local request branch.
+     The overlay goes with the folder, by Dan's removal: no seat runs `ccting uninit` or `make tingclean` for it by
+     hand (creator #6581).
+   - **Not kept:** nothing is set aside, and no local backup or per-request evidence folder is made. Proof records
+     live only in the zone's database (ccjin's, on a team that tests through Jin).
+   - **Left:** the request's line in the team's landing records, naming the zone commit, the remote ref and its SHA.
+   - **No residue:** a scan of the team's folders after the removal finds nothing else of the request.
+4. **No folder is used again.** A landed request's folder is never reopened, reused or kept. Every later edit,
+   including the fix for a failed zone test (§6 step 3), is a new work order cut from the zone.
+5. **When a step fails.**
+   - **The zone's tests fail.** Nothing is pushed. The joined requests' folders stay, and they are removed once a
+     later zone commit that holds their work passes and lands (step 1).
+   - **The push or its read-back fails** (the network, authentication, a refusal other than a non-fast-forward, or a
+     SHA that differs). Nothing is removed. The step reports git's line to the orchestrator, and to creator when the
+     cause is setup, and the zone's next pass pushes again. A non-fast-forward goes to a checkpoint ref (step 2).
+   - **Unique work that never landed is kept on the remote.** A folder retired without landing (closed, withdrawn,
+     or given up with `--drop`, §5 step 4) whose commits the remote does not hold has them pushed to a checkpoint ref
+     and read back before the folder is removed. When the remote cannot be reached, the folder stays and is reported.
+6. **The proof.** One end-to-end test at the program, on a scratch repository with a scratch bare remote, shows:
+   - nothing is removed before the read-back (the order of step 1);
+   - a failed push leaves the folder, and a later push lands it;
+   - a non-fast-forward goes to a new checkpoint ref and moves no existing ref;
+   - after the landing, no residue of the request is left.
+
+   The lane that owns the landing tool reports the test's owner and result, which the orchestrator sends on to creator
+   (Bob: "Report owner and result").
