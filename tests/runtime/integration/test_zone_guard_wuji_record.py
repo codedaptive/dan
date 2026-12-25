@@ -11,24 +11,26 @@ from test_zone_guard_run_hook import run_hook
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.mark.parametrize("record,session,action,expected", [
-    pytest.param("directory", "zone", "edit", 2, id="directory-lane-edit"),
-    pytest.param(b"\xff", "zone", "edit", 2, id="non-utf8-lane-edit"),
-    pytest.param(b"{broken", "zone", "edit", 2, id="invalid-json-lane-edit"),
-    pytest.param(b"[]", "zone", "edit", 2, id="non-object-lane-edit"),
-    pytest.param(b'{"zone":"zone"}', "zone", "edit", 2, id="missing-kind-lane-edit"),
-    pytest.param(b'{"kind":"other","zone":"zone"}', "zone", "edit", 2, id="invalid-kind-lane-edit"),
-    pytest.param(b'{"kind":"request"}', "zone", "edit", 2, id="missing-zone-lane-edit"),
-    pytest.param(b"{broken", "zone", "write", 2, id="invalid-json-lane-write"),
-    pytest.param(b"{broken", "zone", "read", 2, id="invalid-json-lane-read"),
-    pytest.param(b"{broken", "orc", "edit", 2, id="invalid-json-staff-edit"),
-    pytest.param(b"{broken", "orc", "write", 2, id="invalid-json-staff-write"),
-    pytest.param("missing", "zone", "edit", 0, id="missing-lane-edit"),
-    pytest.param("missing", "zone", "write", 0, id="missing-lane-write"),
-    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "edit", 0, id="good-lane-edit"),
-    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "write", 0, id="good-lane-write"),
+@pytest.mark.parametrize("record,session,action,expected,existing", [
+    pytest.param("directory", "zone", "edit", 2, False, id="directory-lane-edit"),
+    pytest.param(b"\xff", "zone", "edit", 2, False, id="non-utf8-lane-edit"),
+    pytest.param(b"{broken", "zone", "edit", 2, False, id="invalid-json-lane-edit"),
+    pytest.param(b"{broken", "zone", "edit", 2, True, id="invalid-json-lane-edit-existing"),
+    pytest.param(b"[]", "zone", "edit", 2, False, id="non-object-lane-edit"),
+    pytest.param(b'{"zone":"zone"}', "zone", "edit", 2, False, id="missing-kind-lane-edit"),
+    pytest.param(b'{"kind":"other","zone":"zone"}', "zone", "edit", 2, False, id="invalid-kind-lane-edit"),
+    pytest.param(b'{"kind":"request"}', "zone", "edit", 2, False, id="missing-zone-lane-edit"),
+    pytest.param(b'{"kind":"request","zone":null}', "zone", "edit", 2, False, id="null-zone-lane-edit"),
+    pytest.param(b"{broken", "zone", "write", 2, False, id="invalid-json-lane-write"),
+    pytest.param(b"{broken", "zone", "read", 2, False, id="invalid-json-lane-read"),
+    pytest.param(b"{broken", "orc", "edit", 2, False, id="invalid-json-staff-edit"),
+    pytest.param(b"{broken", "orc", "write", 2, False, id="invalid-json-staff-write"),
+    pytest.param("missing", "zone", "edit", 0, False, id="missing-lane-edit"),
+    pytest.param("missing", "zone", "write", 0, False, id="missing-lane-write"),
+    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "edit", 0, False, id="good-lane-edit"),
+    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "write", 0, False, id="good-lane-write"),
 ])
-def test_pretool_wuji_record(tmp_path, record, session, action, expected):
+def test_pretool_wuji_record(tmp_path, record, session, action, expected, existing):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     folder = team / "wo/zone/request-one"
@@ -56,6 +58,8 @@ def test_pretool_wuji_record(tmp_path, record, session, action, expected):
         env.update({"CODETEAM_SWT": str(team / "workcrews/zone/swt"),
                     "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone"})
     target = folder / "a.py"
+    if existing:
+        target.write_text("existing\n")
     if action == "edit":
         tool, tool_input = "Edit", {"file_path": str(target)}
     else:
