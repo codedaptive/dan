@@ -24,7 +24,7 @@ class RefreshHarness:
             loop.files.ensure_folder(path.parent)
             loop.write(path, "")
         self.rt = make_runtime(SimpleNamespace())
-        self.rt.team = SimpleNamespace(cfg={})
+        self.rt.team = SimpleNamespace(cfg={}, data=SimpleNamespace(manifest={}))
         self.logs = []
         self.rt.log = self.logs.append
         self.paths = {}
