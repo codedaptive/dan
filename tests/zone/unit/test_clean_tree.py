@@ -1,10 +1,12 @@
 # codechi:test zut
 import errno
+import re
 
 import pytest
 
 from dan.model.errors import FileError
 from dan.zone.clean_tree import clean_tree
+from dan.zone.cmd_clean import cmd_clean
 
 
 @pytest.mark.parametrize(
@@ -121,3 +123,77 @@ def test_clean_tree_refuses(zone_ports, tmp_path, capsys, root_kind):
         output = capsys.readouterr()
         assert "REFUSED:" in output.out + output.err
         assert files.read_text(folder / "__pycache__" / "x") == "keep"
+
+
+@pytest.mark.parametrize("case", [
+    pytest.param("free", id="lock-free"),
+    pytest.param("held", id="held-waits-bound"),
+    pytest.param("no-wait", id="held-no-wait"),
+    pytest.param("no-zone", id="no-zone-no-lock"),
+])
+def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
+    files = zone_ports.files
+    root = tmp_path / "root"
+    output = root / "pkg/__pycache__"
+    lock_path = tmp_path / "state/codeteam-zit-zone%2Fz.lock"
+    files.ensure_folder(output)
+    files.write_text(output / "x", "abc")
+    files.ensure_folder(lock_path.parent)
+    zone_ports.git.init(str(root))
+    zone_ports.cwd = root
+    zone_ports.zit_lock = lambda resolved: None if case == "no-zone" else ("z", lock_path)
+    holder = None
+    if case != "free":
+        holder = files.lock(lock_path, timeout=0)
+        assert holder is not None
+        files.write_locked(holder, '{"pid": 4321, "command": "codeteam-land zit z", "since": "2026-01-01T00:00:00Z"}')
+    observed_lock = []
+    walk, remove_tree = files.walk, files.remove_tree
+
+    def probe_lock(operation):
+        if case == "free":
+            probe = files.lock(lock_path, timeout=0)
+            observed_lock.append((operation, probe is None))
+            if probe is not None:
+                files.unlock(probe)
+
+    def walk_with_probe(path):
+        probe_lock("walk")
+        yield from walk(path)
+
+    def remove_with_probe(path):
+        probe_lock("remove")
+        remove_tree(path)
+
+    monkeypatch.setattr(files, "walk", walk_with_probe)
+    monkeypatch.setattr(files, "remove_tree", remove_with_probe)
+    start = zone_ports.clock.monotonic()
+    try:
+        if case == "no-wait":
+            result = cmd_clean(["--no-wait", str(root)], ports=zone_ports)
+        else:
+            result = clean_tree(str(root), lambda f, folders: {str(folder): 3 for folder in folders}, ports=zone_ports)
+        captured = capsys.readouterr()
+        assert zone_ports.clock.monotonic() - start == (1800.0 if case == "held" else 0)
+        if case in ("held", "no-wait"):
+            assert result == 2
+            assert "REFUSED:" in captured.err
+            assert re.search(r"\bz\b", captured.err)
+            if case == "held":
+                assert "4321" in captured.err
+            assert files.exists(output / "x")
+            assert "removed" not in captured.out
+        else:
+            assert result == 0
+            assert "zone-clean: removed pkg/__pycache__ (3 bytes)" in captured.out.splitlines()
+            assert "zone-clean: freed 3 bytes" in captured.out.splitlines()
+            assert not files.exists(output)
+            if case == "free":
+                assert {operation for operation, _ in observed_lock} == {"walk", "remove"}
+                assert all(locked for _, locked in observed_lock)
+                probe = files.lock(lock_path, timeout=0)
+                assert probe is not None
+                files.unlock(probe)
+    finally:
+        if holder is not None:
+            files.unlock(holder)

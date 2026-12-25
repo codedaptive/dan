@@ -1,8 +1,12 @@
 # codechi:test zit
+import json
 import os
+import re
 import subprocess
+from pathlib import Path
 
 import pytest
+from dan.adapters.files import LocalFiles
 from dan.paths.env_name import env_name
 
 
@@ -80,3 +84,40 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
     else:
         assert zone_log.exists()
         assert zone_log.read_text() == f"clean {repo}\n"
+
+
+def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path):
+    main = (tmp_path / "main").resolve()
+    worktree = (tmp_path / "worktree").resolve()
+    main.mkdir()
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith((env_name("CODETEAM_ZONE").removesuffix("ZONE"), "ZONE_", "MAKE", "GIT_"))
+           and name != "MFLAGS"}
+    env.update(HOME=str(tmp_path), MAKEFILES=str(root / "zone/zone.mk"),
+               ZONE_ENV_TOOL=str(root / "bin/zone-tool"))
+    subprocess.run(["git", "init", str(main)], env=env, check=True, capture_output=True, text=True)
+    (main / "tracked").write_text("tracked")
+    subprocess.run(["git", "add", "tracked"], cwd=main, env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-m", "initial"],
+                   cwd=main, env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "worktree", "add", "--detach", str(worktree)],
+                   cwd=main, env=env, check=True, capture_output=True, text=True)
+    gitdir = Path((worktree / ".git").read_text().strip().removeprefix("gitdir: "))
+    (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": "zone", "zone": "z"}))
+    output = worktree / "pkg/__pycache__/x"
+    output.parent.mkdir(parents=True)
+    output.write_text("keep")
+    files = LocalFiles()
+    holder = files.lock(main / ".git/codeteam-zit-zone%2Fz.lock", timeout=0)
+    assert holder is not None
+    try:
+        result = subprocess.run(["/usr/bin/make", "zone-clean", "ZONE_CLEAN_NO_WAIT=1",
+                                 f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"],
+                                cwd=worktree, env=env, capture_output=True, text=True)
+        assert result.returncode == 2
+        assert "REFUSED:" in result.stderr
+        assert re.search(r"\bz\b", result.stderr)
+        assert output.exists()
+    finally:
+        files.unlock(holder)
