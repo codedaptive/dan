@@ -48,3 +48,13 @@
 - **Why:** the rule stops a link inside the team's tree from sending the report somewhere else. The folders above the
   root are the machine's own setup, which no seat writes, and a linked `~/devlop` is an ordinary choice there. Hotfix
   `ae9be9f66` opens the root and each folder below it with no-follow and nothing above it, so 2.x matches 1.x.
+
+## Amendment 3 (2026-12-25): the task list, and who checks codeteam-question
+
+- **Who decided:** the designer, on hooks' port-director-reports as Orc #9362 brought it.
+- **What changed in the spec:** herdr-core §14 "The guard" names the session's own task list (`TaskCreate`,
+  `TaskUpdate`) as let through, and says the `codeteam-question` command's own access check decides its writes, not
+  the guard.
+- **Why:** every seat keeps its task list by the team's rules, and it writes nothing outside the session, so it is
+  not a write the read-only rule meant to stop. The access check for questions already lives in the command
+  (§10.8.3's row), and the guard checking it again would be a second copy of one rule.

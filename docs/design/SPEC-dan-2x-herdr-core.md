@@ -1148,10 +1148,12 @@ and it may save a report it was asked for.
   root are the machine's own setup, which no seat writes, and they are followed as they are (Orc #9326; as hotfix
   `ae9be9f66` does). It is synced and read back. If the read-back differs, the file is removed and the command fails.
 - **The guard.** The Director's read-only guard lets through `moot_file_memory` and the `REPORT` command for its
-  reports, as this section grants. It also lets through what the memory verb table (§10.8.3) grants the Director, by
-  the same memory check as any seat: `moot_write_journal`, `moot_file_fact`, `moot_retire_fact` and the
-  `codeteam-question` writes. It lets through the Director's own mail (`codeteam2 say`), since a reply is how its
-  answers reach anyone (hooks' port-director-reports, Kong, Orc #9295). Nothing else that writes gets through: no
+  reports, as this section grants. It also lets through what the memory verb table (§10.8.3) grants the Director:
+  `moot_write_journal`, `moot_file_fact` and `moot_retire_fact`, by the same memory check as any seat, and the
+  `codeteam-question` command, whose access the command's own check decides (§10.8.3's row for it), not the guard. It
+  lets through the Director's own mail (`codeteam2 say`), since a reply is how its answers reach anyone (hooks'
+  port-director-reports, Kong, Orc #9295), and the session's own task list (`TaskCreate`, `TaskUpdate`), which every
+  seat keeps and which writes nothing outside the session (Orc #9362). Nothing else that writes gets through: no
   file edit, no other write tool and no other command.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks
   the generic memory and handoff guidance. A role regenerated, a new Director seat and an upgrade all keep it. Where
