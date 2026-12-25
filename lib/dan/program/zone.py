@@ -65,6 +65,17 @@ class LocalZone(LocalGit, ZoneContext):
         return held_ticket(SimpleNamespace(env=env, expand=self.expand, root=self.root, files=self.files,
                                            proc=self.proc, pid=self.pid))
 
+    def zit_lock(self, root: Path) -> tuple[str, Path] | None:
+        from dan.hooks.zone_guard.wuji_kind import wuji_kind
+        from dan.model.history import ZIT_LOCK_PREFIX
+        from dan.program.wujiflow import workflow
+        record = wuji_kind(SimpleNamespace(ports=SimpleNamespace(files=self.files)), root)
+        if record is None or not isinstance(record[1], str) or not record[1]:
+            return None
+        zone = record[1]
+        flow = workflow(files=self.files, proc=self.proc, clock=self.clock)
+        return zone, flow.zone_file(str(root), ZIT_LOCK_PREFIX, f"zone/{zone}", ".lock")
+
 
 def _request_context(zone, root):
     from dan.hooks.zone_guard.wuji_kind import wuji_kind
