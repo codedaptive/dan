@@ -33,6 +33,16 @@ from dan.runtime.planning import Planning
                  0, [], [], id="deleted-inside-glob"),
     pytest.param("added-inside-cut-paths", ["cli/new.py"], None, [("cli/new.py", None)],
                  1, ["cli/new.py"], [], id="added-inside-cut-paths"),
+    pytest.param("deleted-whole-zone-cut", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 0, [], [], id="deleted-whole-zone-cut"),
+    pytest.param("deleted-whole-zone-cut-outside-owns", ["other/old.py"], "other/old.py", [("other/old.py", "DELETE")],
+                 1, ["other/old.py"], ["other/old.py"], id="deleted-whole-zone-cut-outside-owns"),
+    pytest.param("deleted-cut-paths-absent", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 1, ["cli/old.py"], [], id="deleted-cut-paths-absent"),
+    pytest.param("deleted-cut-paths-empty", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 1, ["cli/old.py"], [], id="deleted-cut-paths-empty"),
+    pytest.param("deleted-cut-paths-not-a-list", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 1, ["cli/old.py"], [], id="deleted-cut-paths-not-a-list"),
 ])
 def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, base_file, moves, exit_code, unplanned, outside):
     _, git, make = init_git_team
@@ -83,7 +93,15 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
     real_plan = case.startswith("deleted-") or case == "added-inside-cut-paths"
     if real_plan:
         record_data["paths"] = ["cli/", "dep/"]
-        record_data["cut_paths"] = ["cli/*.py"] if case == "deleted-inside-glob" else ["cli/"]
+        cut_paths = {
+            "deleted-inside-glob": ["cli/*.py"],
+            "deleted-whole-zone-cut": None,
+            "deleted-whole-zone-cut-outside-owns": None,
+            "deleted-cut-paths-empty": [],
+            "deleted-cut-paths-not-a-list": "cli/",
+        }
+        if case != "deleted-cut-paths-absent":
+            record_data["cut_paths"] = cut_paths.get(case, ["cli/"])
     record.write_text(json.dumps(record_data))
     out = io.StringIO()
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
@@ -99,20 +117,20 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
     else:
         module.runs_ccjin = Approvals.runs_ccjin
         module.plan_walls = Mock(wraps=module.plan_walls)
-        land = SimpleNamespace(Team=Mock(), append_findings=Mock(),
+        land = SimpleNamespace(Team=Mock(return_value=SimpleNamespace(zones={"cli": ["cli/"]})), append_findings=Mock(),
                                g1_outside_walls=lambda team, record, checked: [p for p in checked if not p.startswith("cli/")])
         ports.land_module = Mock(return_value=land)
     team = SimpleNamespace(root=tmp_path, product="demo", manifest=tmp_path / "m.toml", m={"land": {"v55": True}})
     result = module.plan_check(team, "job")
     assert module.plan_findings.call_args.args[0] == expected
-    if case == "deleted-inside-paths":
-        assert "cli/old.py" in module.plan_findings.call_args.args[1]
     assert module.plan_walls.call_args.args[2] == expected
     assert result == exit_code
     if real_plan:
         assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("unplanned-file ")] == [
             ("unplanned-file", path + ":") for path in unplanned
         ]
+    if case in {"deleted-inside-paths", "deleted-whole-zone-cut"}:
+        assert "cli/old.py" in module.plan_findings.call_args.args[1]
     if moves is not None:
         assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("outside-walls ")] == [
             ("outside-walls", path + ":") for path in outside
