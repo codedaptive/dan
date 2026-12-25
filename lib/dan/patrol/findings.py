@@ -14,6 +14,7 @@ from dan.policy.lane_session import lane_session
 from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
+from .branch_lines import branch_lines
 from .lane_lines import lane_lines
 from .open_prompts import open_prompts
 from .parked_lines import parked_lines
@@ -119,12 +120,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     try:
-        branches = ports.ledger.branch_leftovers(t, tj)
-        names = branches.local + branches.remote + branches.unmirrored
-        if names:
-            flags.append(f"BRANCHES: {len(branches.local)} here and {len(branches.remote)} on GitHub outside the rule, "
-                         f"{len(branches.unmirrored)} not mirrored (codeteam branch-audit lists them): "
-                         + ", ".join(names[:6]))
+        flags += branch_lines(t, ports.ledger.branch_leftovers(t, tj))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
     try:

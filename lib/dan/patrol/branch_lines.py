@@ -1,0 +1,36 @@
+"""branch_lines: the patrol's BRANCHES lines."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dan.model.patrol import BranchLeftovers
+    from dan.ports.patrol import PatrolTeam
+
+
+def branch_lines(t: PatrolTeam, leftovers: BranchLeftovers) -> list[str]:
+    """One line each for the branches outside the rule, the legacy lane mirrors on GitHub and the integration branch;
+    a group with no entries gives no line. Each line names at most six entries."""
+    names = leftovers.local + leftovers.remote + leftovers.unmirrored
+    if not names:
+        return []
+    mirrors = f"refs/backup/{t.m.get('lane_branch_prefix', 'lane/')}"
+    integ = t.m.get("integration", "integration")
+    integ_names = (integ, f"refs/backup/{integ}")
+    integration = [b for b in names if b in integ_names]
+    local, remote, unmirrored = ([b for b in group if b not in integ_names]
+                                 for group in (leftovers.local, leftovers.remote, leftovers.unmirrored))
+    legacy = [b for b in remote if b.startswith(mirrors)]
+    remote = [b for b in remote if not b.startswith(mirrors)]
+    rest = local + remote + unmirrored
+    lines = []
+    if rest:
+        lines.append(f"BRANCHES: {len(local)} here and {len(remote)} on GitHub outside the rule, "
+                     f"{len(unmirrored)} not mirrored (codeteam branch-audit lists them): " + ", ".join(rest[:6]))
+    if legacy:
+        lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {mirrors}* copies from before v5.5, "
+                     "kept apart from outside the rule: " + ", ".join(legacy[:6]))
+    if integration:
+        lines.append(f"BRANCHES (integration): {len(integration)} kept apart from outside the rule: "
+                     + ", ".join(integration[:6]))
+    return lines
