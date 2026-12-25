@@ -16,11 +16,11 @@ _GITDIR = "gitdir: "
 _KINDS = ("request", "zone", "attempt")
 
 
-def wuji_kind(ctx, root: Path) -> tuple[str, object] | WujiFault | None:
+def wuji_kind(ctx, root: Path) -> tuple[str, str] | WujiFault | None:
     """(kind, zone) from root's Wuji record, kind being "request", "zone" or "attempt". None when root is not a Wuji
     folder: no .git, a .git folder, a .git file that names no git dir, or a git dir with no wuji-folder.json. A
     WujiFault when the .git file or the record is there but cannot be read or decoded, or the record is not a JSON
-    object with one of those kinds and a zone."""
+    object with one of those kinds and a zone that is a string."""
     files, source = ctx.ports.files, root / '.git'
     if not files.exists(source) or files.is_dir(source):
         return None
@@ -38,6 +38,6 @@ def wuji_kind(ctx, root: Path) -> tuple[str, object] | WujiFault | None:
         return WujiFault(source, "not a JSON object")
     if record.get("kind") not in _KINDS:
         return WujiFault(source, f"its kind is not one of {', '.join(_KINDS)}")
-    if "zone" not in record:
-        return WujiFault(source, "it names no zone")
+    if not isinstance(record.get("zone"), str):
+        return WujiFault(source, "its zone is missing or not a string")
     return record["kind"], record["zone"]

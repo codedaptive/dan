@@ -1,5 +1,6 @@
+from dan.hooks.zone_guard.ccwuji_help import ccwuji_help
 from dan.hooks.zone_guard.ccwuji_verb import ccwuji_verb
-from dan.hooks.zone_guard.ccwuji_verbs import AGENT_VERBS, HELP_FLAGS, READ_VERBS, WRITE_VERBS
+from dan.hooks.zone_guard.ccwuji_verbs import AGENT_VERBS, READ_VERBS, WRITE_VERBS
 from dan.hooks.words.config import CCWUJI_ROUTE
 from dan.model.errors import Denied
 from dan.hooks.zone_guard.foreign_folder import foreign_folder
@@ -22,7 +23,7 @@ def _refuse_actor(ctx, verb, args, cwd) -> bool:
 def check_ccwuji(ctx, args, cwd, folders):
     if not lane_session(ctx):
         return
-    if any(a in HELP_FLAGS for a in args):
+    if ccwuji_help(args):
         return
     verb = ccwuji_verb(args)
     if not verb or verb in READ_VERBS:

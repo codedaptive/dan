@@ -3,14 +3,14 @@
 A request that changes a generated file's input regenerates that file in the same request, wherever it lies, so the
 guard lets the write through. Which files cross is dan.paths.walls.generated_crossing's answer, which land's G1 is to give too;
 this module only gathers its inputs: the paths the request changed itself plus the path being written.
-The request folder is a Wuji request folder of this lane (wuji_request), read with git by git_changes: the request's
+The request folder is a Wuji request folder of this lane (wuji_folder), read with git by git_changes: the request's
 changes since its merge-base with the zone branch. Wuji's join rebases the request onto the zone, so the zone's commits
 normally stay below the base. The read is the request's working tree against its base (committed and uncommitted
 tracked changes) plus its untracked files, as git_changes reads it, and reads no landing set (SPEC v5.5 §17) or
 partner; a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or
 cherry-pick are non-merge commits in base..HEAD and count as the request's own.
 When the folder's Wuji record carries a `base`, the base is never below the request's merge-base with it; a `base`
-that names no commit refuses, and so does a record that cannot be read (wuji_request is False on a WujiFault).
+that names no commit refuses, and so does a record that cannot be read (a WujiFault from wuji_folder).
 Named limits of this read: the base follows the live ref refs/heads/zone/<lane>, so
 (a) for a record without `base`, a zone rewritten onto a new origin (SPEC v5.5 §9 step 3) under an open folder leaves
 old same-zone commits under the merge-base and they count (with one, the base is never below `base`'s merge-base, so
@@ -27,7 +27,8 @@ from dan.hooks.zone_guard.git_changes import git_changes
 from dan.hooks.zone_guard.lane_rule import lane_rule
 from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.manifest_table import cached_manifest
-from dan.hooks.zone_guard.wuji_request import wuji_request
+from dan.hooks.zone_guard.wuji_fault import WujiFault
+from dan.hooks.zone_guard.wuji_folder import wuji_folder
 
 
 def _crosses(ctx, p: str) -> bool:
@@ -36,15 +37,13 @@ def _crosses(ctx, p: str) -> bool:
     root = request_root(ctx, p, str(ctx.TEAM_ROOT), ctx.LANE)
     if root is None:
         return False
-    # A manifest that cannot be read is {}, which has no generated key, so this refuses.
     key = ctx.ports.generated_key(cached_manifest(ctx))
-    if not key:   # nothing in this team crosses, or the manifest is unreadable: no need to run git
+    if not key:
         return False
-    if not wuji_request(ctx, root):
+    kind = wuji_folder(ctx, root)
+    if isinstance(kind, WujiFault) or kind != "request":
         return False
     rel = repo_rel(ctx, p)
-    # git_changes names paths relative to the request root; a nested .git below it would make repo_rel answer for
-    # another root.
     changed = git_changes(ctx, root) if rel and Path(p) == root / rel else None
     if changed is None:
         return False

@@ -7,7 +7,6 @@ from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.worktree_root import worktree_root
-from dan.hooks.zone_guard.wuji_fault import WujiFault
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
 
 
@@ -24,8 +23,8 @@ def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
 
 
 def docs_files_refusal(ctx, p: str, destructive: bool = False) -> str | None:
-    """Refuse a protected request file or a destructive operation on a folder containing one. A folder whose
-    Wuji record cannot be read refuses both, to every seat (SPEC v5.5 §8)."""
+    """Refuse a protected request file or a destructive operation on a folder containing one. None for a
+    folder whose Wuji record cannot be read: wuji_record_refusal, which staff_refusal asks first, refuses that."""
     path = Path(p)
     folder = destructive and ctx.isdir(path)
     prefixes = ("INTERFACE",) if docs_seat(ctx) else _PREFIXES
@@ -33,9 +32,7 @@ def docs_files_refusal(ctx, p: str, destructive: bool = False) -> str | None:
         return None
     root = worktree_root(ctx, p)
     record = wuji_kind(ctx, root) if root is not None else None
-    if isinstance(record, WujiFault):
-        return f"`{p}`: {record.refusal}"
-    if record is None or record[0] != "request" or designer_seat(ctx):
+    if not (isinstance(record, tuple) and record[0] == "request") or designer_seat(ctx):
         return None
     if not folder:
         return f"`{p}` is a protected request file: {_WRITERS}"
