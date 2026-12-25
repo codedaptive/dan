@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from itertools import pairwise
 from pathlib import PurePosixPath
 
-_MANIFESTS = ("Cargo.toml", "Package.swift")
+_MANIFESTS = ("Cargo.toml", "Package.swift", "pyproject.toml")
 
 
 def _excluded(below: tuple[str, ...]) -> bool:
