@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from .git import GitHistory, GitRefs, GitRemotes, GitWorktrees
+from .git import GitCheckout, GitRefs, GitRemotes
 from .mailstore import MailStore
 from .net import Net
 from .panes import Panes
 from .patrol import PatrolPorts
 
 
-class SessionGit(GitHistory, GitRefs, GitWorktrees, GitRemotes, Protocol):
+class SessionGit(GitCheckout, GitRefs, GitRemotes, Protocol):
     """Read the local session repository with the session's search path."""
 
 

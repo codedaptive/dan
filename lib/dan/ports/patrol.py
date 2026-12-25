@@ -7,7 +7,7 @@ from dan.model.patrol import BranchLeftovers, LaneStates
 
 from .clock import Clock
 from .files import Files
-from .git import GitHistory
+from .git import GitCheckout
 from .proc import Proc
 
 
@@ -38,7 +38,7 @@ class Ledger(Protocol):
 class PatrolPorts:
     files: Files
     clock: Clock
-    git: GitHistory
-    session_git: GitHistory  # The branch log uses the session library’s Git search path.
+    git: GitCheckout
+    session_git: GitCheckout
     proc: Proc
     ledger: Ledger
