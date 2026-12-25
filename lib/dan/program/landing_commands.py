@@ -22,6 +22,7 @@ from dan.landing.documents.squash import cmd_docs_land
 from dan.landing.findings.counts import cmd_findings_count
 from dan.landing.findings.store import rekind_finding
 from dan.landing.folders.command import cmd_folder_widen
+from dan.landing.folders.docs_close_command import cmd_docs_close
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.set_command import cmd_set
@@ -111,6 +112,7 @@ def commands(ports):
                                                partial(retry_known_failure, cmd_join)), ports),
         "zit": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zit), ports),
         "zone-push": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zone_push), ports),
+        "docs-close": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_docs_close), ports),
         "squash": partial(cmd_squash, ports),
         "squash-withdraw": partial(cmd_squash_withdraw, ports),
         "show": partial(cmd_show, ports),

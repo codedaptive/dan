@@ -72,6 +72,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              manifest has local_only or heads_remote "none" (exit 3: no zit pass
                                              stands on the tip; 6: closed, but a folder was kept (folder-remove
                                              removes it); 7: not pushed or not read back, nothing closed)
+  codeteam-land MANIFEST docs-close             [land] v55: read base back from the checkpoint remote, then close
+                                             every docs-* request whose approved docs commit base holds and
+                                             remove its folder; a publish does the same; does not push base
+                                             (exit 0: all closed, or none open; 6: a folder was kept, named with
+                                             its reason; 7: base not read back, nothing closed)
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
                                              refused it; 2: conflicted, naming its files, or its zone paused,
