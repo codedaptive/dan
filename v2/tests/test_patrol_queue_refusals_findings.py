@@ -96,16 +96,20 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
 
-@pytest.mark.parametrize("unpicked, expected", [
-    pytest.param(False, True, id="covered-rowless-tree"),
-    pytest.param(True, False, id="unpicked-tree"),
+@pytest.mark.parametrize("case, not_taken_up, team_idle, covered_kept", [
+    pytest.param("covered", True, False, True, id="covered-rowless"),
+    pytest.param("unpicked", False, True, False, id="unpicked"),
+    pytest.param("unstarted", False, True, False, id="unstarted"),
+    pytest.param("queued", False, False, False, id="covered-queued"),
+    pytest.param("held", False, False, False, id="covered-held"),
 ])
-def test_findings_unanswered_request_with_covered_tree(unpicked, expected):
+def test_findings_unanswered_request_with_covered_tree(case, not_taken_up, team_idle, covered_kept):
     root = Path("/team")
     tree = root / "wo/alpha/repair"
     ports = patrol_inputs(root / "land/wo", now=NOW)
     team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": True}}),
-                           dir=root, manifest="demo.toml", team_json=lambda: {"lanes": {"alpha": {}}},
+                           dir=root, data=SimpleNamespace(assistants={}), manifest="demo.toml",
+                           team_json=lambda: {"lanes": {"alpha": {}}}, halted=lambda: False,
                            held=lambda key: False,
                            session=lambda key: SimpleNamespace(display=f"Coord-{key}", agent=f"agent-{key}"))
     repo = str(tree)
@@ -116,18 +120,26 @@ def test_findings_unanswered_request_with_covered_tree(unpicked, expected):
     ports.git.stage(repo)
     ports.git.commit(repo, "zone change")
     ports.git.checkout(repo, base, detached=True)
-    ports.git.working(repo).files["change"] = b"other patch" if unpicked else b"same patch"
-    ports.git.stage(repo)
-    ports.git.commit(repo, "work change")
-    ports.files.write_text(root / "land/wo/repair.json", json.dumps(
-        {"wo": "repair", "zone": "alpha", "tree": str(tree), "v55": True}))
+    if case != "unstarted":
+        ports.git.working(repo).files["change"] = b"other patch" if case == "unpicked" else b"same patch"
+        ports.git.stage(repo)
+        ports.git.commit(repo, "work change")
+    rec = {"wo": "repair", "zone": "alpha", "tree": str(tree), "v55": True}
+    if case == "queued":
+        rec["queued"] = "2033-05-18T00:00:00+00:00"
+    if case == "held":
+        rec["held"] = {"at": "2033-05-18T00:00:00+00:00", "because": "waiting"}
+    ports.files.write_text(root / "land/wo/repair.json", json.dumps(rec))
     store = FakeMailStore(ports.clock, zone=UTC)
     ports.clock.wall_ns = int((NOW - 7200) * 1e9)
     mid = store.add("team", "orc", "REQUEST", "Coord-alpha", "alpha", "Take this up")
     store.mark(mid, "delivered")
     ports.clock.wall_ns = int(NOW * 1e9)
-    lines = patrol.findings(ports, team, {}, {}, store, NOW)
-    assert any(line.startswith(f"alpha: REQUEST #{mid} NOT TAKEN UP") for line in lines) is expected
+    lines = patrol.findings(ports, team, {"alpha": "idle"},
+                            {"alpha": {"state_since": NOW - 7200, "worked_at": NOW - 7200}}, store, NOW)
+    assert any(line.startswith(f"alpha: REQUEST #{mid} NOT TAKEN UP") for line in lines) is not_taken_up
+    assert any(line.startswith("TEAM IDLE WITH WORK") for line in lines) is team_idle
+    assert any("covered, kept" in line for line in lines) is covered_kept
 
 
 @pytest.mark.parametrize("token", ["ASLEEP WITH WORK", "STALLED WORK ORDER"])

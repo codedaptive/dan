@@ -13,6 +13,16 @@ from dan.patrol.stalled_work_orders import stalled_work_orders
 from dan.testing.patrol_records import work_tree
 
 
+@pytest.mark.parametrize("rec", [
+    pytest.param({}, id="empty"),
+    pytest.param({"zone": "alpha"}, id="missing-tree"),
+    pytest.param({"tree": 5, "zone": "alpha"}, id="non-string-tree"),
+    pytest.param({"tree": "/x", "zone": ""}, id="empty-zone"),
+])
+def test_covered_tree_missing_fields(patrol_inputs, tmp_path, rec):
+    assert covered_tree(patrol_inputs(tmp_path), rec, frozenset()) is False
+
+
 @pytest.mark.parametrize("case,expect_stalled", [
     pytest.param("covered", False, id="clean-rowless-covered"),
     pytest.param("unpicked", True, id="unpicked-commit"),
