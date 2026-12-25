@@ -117,7 +117,7 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     ],
     *[
         pytest.param(seat, f"{feed}{command}",
-                     "runs an alias from git config" if seat != "zoned" and name == "container" else True,
+                     "runs an alias from git config" if seat != "zoned" and name.endswith("container") else True,
                      id=f"{seat}-runner-list-rewritten-{name}")
         for seat in ("kong", "docs", "zoned")
         for name, command, feed in (
