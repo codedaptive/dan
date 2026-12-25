@@ -224,8 +224,10 @@ def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, ex
         assert len(forwarded) == 2
         assert forwarded[0][0] == 1 and b"child stdout line\n" in forwarded[0][1]
         assert forwarded[1][0] == 2 and b"child stderr line\n" in forwarded[1][1]
+        everything = snapshot.out + snapshot.err + captured.out + captured.err
+        for line in ("child stdout line\n", "child stderr line\n"):
+            assert everything.count(line) == 1, line
         assert snapshot.out.count("child stdout line\n") == 1
-        assert "child stderr line" not in snapshot.err
         assert "child stdout line" not in captured.out
         assert captured.err.count("child stderr line\n") == 1
     if not ticket and mode == "fault":
