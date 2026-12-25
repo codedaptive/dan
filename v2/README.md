@@ -26,6 +26,10 @@ as a library) and replaces the runtime with herdr:
 | Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute for an up team: it starts herdr's server and the loop if they are down; the plugin's startup hook tries to bring back configured autostart teams that were up |
 | Compaction | `codeteam compact-now` typing /compact | the context warning and `compact-now` both put `/compact` ahead of mail at the next turn end, even with background work. The loop sends the resume line after compaction and releases mail after the resume turn |
 
+`codeteam-type-all` reads seat status from the team's recorded state and terminal listing. Until its recorded-address send is built, it does not type a line or Esc into a live seat found at a recorded address, and does not retry that seat during the run. It lists the seat as not reached; a real run exits 1, while a dry run says it would not type into the seat. The recorded-address behavior required by the spec remains outstanding.
+
+When `codeteam-continue` discovers teams and checks a managed session's owner, it uses the manifest's product as the team name; a missing, empty or non-string product falls back to the manifest filename stem. For discovery, a missing or empty `worktree_root` defaults to `~/devlop/team-<name>`, with the team folder under it.
+
 ## Running a team on v2 (runbook)
 
 ```bash
