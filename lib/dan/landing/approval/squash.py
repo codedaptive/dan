@@ -11,6 +11,7 @@ from dan.landing.checks.refuse_squash_layout import refuse_squash_layout
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.queue.followups import load_slow_tests, slow_tests_path
 from dan.landing.review.findings import find_finding
 from dan.landing.review.fixes import record_fixes
@@ -29,6 +30,8 @@ def cmd_squash(ports: LandingPorts, team, a):
     reads them); exit 1 for a layout violation or any other ccwuji refusal.
     Exit 5 before rework while the squash is on integration and unpublished, naming the zone, change ID and landing
     (SPEC v5.5 §7 step 1).
+    It runs under the zone's ZIT lock and, inside it, the zone's change lock, waiting for each; "the lock" below is
+    both.
     A zone a landing set holds squashes its own changes as any zone does (SPEC v5.5 §17 step 5). The message a first
     squash writes carries the Doc-Level lines of
     the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
@@ -37,11 +40,11 @@ def cmd_squash(ports: LandingPorts, team, a):
     member line or -m names a document) is left out. A rework with -m carries them the same way; without -m it passes
     no message and adds no member level (ccwuji remakes the squash from its caller text, or writes its own subject
     when that text is empty). Each --fixes ID must be an
-    open finding, or for a slow#N ID an open slow-tests follow-up, checked before the ZIT lock is taken (exit 1); the
+    open finding, or for a slow#N ID an open slow-tests follow-up, checked before either lock is taken (exit 1); the
     squash or rework records them under its change ID (record_fixes), after the IDs its zone holds from a withdrawn
     squash, and its publish closes them. A squash or rework that returns widens the zone folder to its zone's paths at
-    zone/<zone>'s tip once the ZIT lock is released (widen_zone_folder, wait=True): each try only tries the ZIT lock
-    and releases it before waiting out a held ccwuji lock. After the lock, the landing tool approves a docs-seat
+    zone/<zone>'s tip once both locks are released (widen_zone_folder, wait=True): each try only tries the two locks
+    and releases them before waiting out a held ccwuji lock. After the lock, the landing tool approves a docs-seat
     squash itself (docs_seat_squash, from the member subjects read under the lock); otherwise a rework carries the
     approval read under the lock before it (carry_squash_approval)."""
     require_landing(ports, "squash", team)
@@ -49,7 +52,11 @@ def cmd_squash(ports: LandingPorts, team, a):
     folder = existing_zone_folder(ports, team, "squash", a.zone)
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
-    with jj_failures(ports, f"squash {a.zone}"), ports.history.zit_lock(team.repo, key):
+    with (
+        jj_failures(ports, f"squash {a.zone}"),
+        ports.history.zit_lock(team.repo, key),
+        change_lock(ports, team, a.zone),
+    ):
         refuse_squash_layout(ports, team, a.zone, origin, key)
         members = member_descriptions(ports, team, origin, key)
         subjects = landing_membership.squash_member_subjects(ports, team, origin, key)

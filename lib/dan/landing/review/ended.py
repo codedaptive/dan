@@ -8,6 +8,7 @@ from dan.landing.folders.changes import live_cwd_pid, uncommitted
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.shared.commands import GATE, git, now
 from dan.model.errors import JjError, ProcessError
 from dan.ports.landing import LandingPorts
@@ -23,7 +24,8 @@ def finish_ended_folders(team, *, ports: LandingPorts) -> None:
     than ended, until idle_hours past its cut. A folder git cannot read (or that lists more than 5000 changed paths)
     is left. A folder with a live process whose working directory is inside it is kept, named on one line. A folder
     with a commit of its own past its zone and no uncommitted change but the zone tool's test records is joined,
-    unless its zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. A joined folder and
+    unless its zone's change lock is held (a join or another zone step is running): then it waits for the next pass. A
+    joined folder and
     its live record stay until the zone commit holding them lands on the remote (SPEC v5.5 §30). Before the join
     tool-check runs in the folder (tool_check); a non-zero exit leaves the folder, named on one line, with no join and
     no "finish_moved" mark. A join that exits (3 rebased onto a moved zone; 2 conflicted) leaves the folder, named on
@@ -105,11 +107,12 @@ def _finish_ended_folders_own(rec, *, ports: LandingPorts):
 
 
 def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
-    """Join the folder onto its zone when the zone's ZIT lock is free and tool-check passes in it (tool_check, which
-    records the pass the join's gate reads); a failing tool-check or a join that exits is named on one line. The
-    joined folder stays. A join that rebased (GATE) marks the live record "finish_moved"."""
+    """Join the folder onto its zone when the zone's change lock is free (a running ZIT does not hold it) and tool-check
+    passes in it (tool_check, which records the pass the join's gate reads); a failing tool-check or a join that
+    exits is named on one line. The joined folder stays. A join that rebased (GATE) marks the live record
+    "finish_moved"."""
     try:
-        with ports.zit_lock(team.repo, rec["bookmark"], lock=ports.try_exclusive):
+        with change_lock(ports, team, rec["zone"], wait=False):
             pass
     except BlockingIOError:
         return
