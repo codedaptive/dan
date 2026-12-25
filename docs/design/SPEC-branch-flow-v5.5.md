@@ -2000,8 +2000,9 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
      relative path means a different folder on every machine and from every working folder, so the team names an
      absolute path or a URL.
    - **How a remote is shown** (decision needed dan remote-display; ADR 0263). Every remote URL that Dan prints (patrol mail, the patrol's BRANCHES lines, fault lines, `branch-audit`) goes through one function, `dan.model.without_credentials` (house rule 1). No password or token reaches any of them.
-     - `http://` and `https://`: all userinfo is dropped, the user as well as the password, because a token can sit in either slot (`https://TOKEN:x-oauth-basic@host`, `https://x-access-token:TOKEN@host`). The query and the fragment are dropped too, since a token can sit there as well.
-     - `ssh://` and the scp form (`user@host:path`): a lone user is kept, since an ssh login names an account and carries no secret. Any password is dropped, so `ssh://user@host/path` and `user@host:path` print the same remote.
+     - Every URL with a scheme (`<scheme>://`) drops its query and its fragment, since a token can sit there (`git://host/repo?token=…`; ADR 0263 amendment 1). The scp form has neither: what follows its colon is a path.
+     - `http://` and `https://`: all userinfo is dropped, the user as well as the password, because a token can sit in either slot (`https://TOKEN:x-oauth-basic@host`, `https://x-access-token:TOKEN@host`).
+     - `ssh://` and the scp form (`user@host:path`): a lone user is kept only when it is a plain name, since an ssh login names an account and carries no secret. A plain name is 1 to 32 characters: a lowercase letter or `_` first, then lowercase letters, digits, `_`, `-` or `.` (`git`, `deploy`, `bob`). Any other user is dropped, so a token in the user slot (`ssh://ghp_…@host/repo`) never prints (ADR 0263 amendment 1). Any password is dropped, so `ssh://user@host/path` and `user@host:path` print the same remote.
      - Any other scheme with userinfo: all userinfo is dropped. A local path is shown as it is.
    - **Published heads are another remote.** Reading and deleting the team's published `refs/heads` (the request
      resume, the branch sweep and the accepted-branch cleanup, through `mirror_target`) is not a backup: it reads the
