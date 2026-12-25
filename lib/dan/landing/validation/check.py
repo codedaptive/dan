@@ -15,7 +15,7 @@ from dan.ports.team import LandingTeam as Team
 from dan.testsel.kinds import kinds_by_name
 
 from .commands import text_run
-from .install import ensure_land_check, validate_lock
+from .install import ensure_land_check
 from .tier import (
     clone_shell_path,
     probed_toolchain_fp,
@@ -116,14 +116,3 @@ def _drop_origin_refs(ports: LandingPorts, path: str) -> None:
     if refs:
         ports.proc.run(["git", "-C", path, "update-ref", "--no-deref", "--stdin"], stdin=refs.encode(),
                        env=dict(ports.env, **{ports.land_tool_env: "1"}))
-
-
-def alpha_check(ports: LandingPorts, team: Team, a: dict, h: str) -> dict:
-    """Migrate's check uses the validation tier but appends only its own results.jsonl row.
-
-    The check moves the clone, so it waits for a running validation's validate_lock: the clone stays on that run's
-    commit until the run ends."""
-    with validate_lock(ports, team):
-        res = check_at(ports, team, a, h, "validation")
-    ports.files.append(team.dir / "results.jsonl", json.dumps(res) + "\n")
-    return res

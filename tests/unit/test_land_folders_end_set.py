@@ -13,6 +13,7 @@ from dan.landing.land_files import SETS_FILE
 @pytest.mark.parametrize("concurrent", [False, True])
 def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, capsys):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     path = team.dir / SETS_FILE
     members = [{"zone": "app", "wo": "w0"}, {"zone": "web", "wo": "w1"}]
     remaining = {"other": {"members": []}}
@@ -45,6 +46,7 @@ def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, ca
 
 def test_end_without_set_file_does_not_create_one(landing_case, capsys):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     args = SimpleNamespace(end=True, name="pair", members=[])
     cmd_set(ports, team, args)
     assert capsys.readouterr().out == "set pair: already ended\n"

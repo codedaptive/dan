@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.completion_clean import completion_clean
-from dan.landing.folders.guards import require_v55
+from dan.landing.folders.guards import require_landing
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -15,9 +15,8 @@ from dan.landing.folders.retirement import (
     retired_folder_record,
 )
 from dan.landing.folders.reviews import hold_reviews, read_reviews
-from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
-from dan.landing.shared.commands import die
+from dan.landing.shared.commands import REFUSED, die
 from dan.landing.shared.findings import raise_security_findings
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -26,17 +25,15 @@ from dan.zone.storage import is_file
 
 
 def cmd_folder_remove(ports: LandingPorts, team, a):
-    """Retire a request only after its removal succeeds. Queued requests stay live.
+    """Retire a request only after its removal succeeds.
 
     Force saves unsaved work before plain removal. Only an unjoined refusal for this request can
     trigger a backed-up drop. An explicit drop still needs a reason and an existing directory.
     """
     if a.drop and a.reason is None:
         die(ports, "folder-remove --drop needs a --reason")
-    require_v55(ports, "folder-remove", team)
+    require_landing(ports, "folder-remove", team)
     rec, retired = retired_folder_record(ports, team, a.wo)
-    if entry_path(team, a.wo, ports=ports):
-        die(ports, f"{a.wo} is queued: land-cancel it first")
     tree = Path(rec["tree"])
     if gone_workspace(ports, tree):
         retire_gone_workspace(ports, team, rec, retired)
@@ -65,7 +62,7 @@ def _refuse_changes(ports: LandingPorts, wo, tree, rec):
     """Die when git does not read the folder as its own work tree (its changes cannot be checked), or when it has
     uncommitted changes."""
     if not own_work_tree(ports, tree):
-        die(ports, f"{wo}: cannot check for changes in {tree}; --force removes it")
+        die(ports, f"{wo}: cannot check for changes in {tree}")
     dirty = uncommitted(ports, rec)
     if dirty:
         die(ports, f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ "
@@ -144,7 +141,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     folder's code lands with the zone's next squash; the failed reviews, joined or not, are carried to
     <team.dir>/reviews/<zone>.jsonl (carry_review_fails) for findings-count's G2 count. A removal that raises or dies
     takes both back out. Unless clean is False, completion_clean runs first in an existing folder, and its failure
-    dies with the folder kept. The zone tool's test records (each regular, non-symlink
+    exits REFUSED with the folder kept and no line beyond completion_clean's own. The zone tool's test records (each regular, non-symlink
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
     to the zone (a record the request's history tracks rides in the ccwuji join). A folder still there after the
     removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/ folder holding
@@ -156,7 +153,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):
             if clean and not completion_clean(ports, team, rec, tree):
-                die(ports, f"kept {rec['wo']}: {tree} not removed")
+                raise SystemExit(REFUSED)
             _remove_test_records(ports, tree)
         _remove_folder(ports, team, rec, tree, force=force, drop=drop)
         if cache_shell(ports, tree) and ports.files.resolve(team.root / "wo") in ports.files.resolve(tree).parents:

@@ -85,9 +85,6 @@ def team_type(ports: LandingPorts):
             self.exchange = m.get("exchange") or (self.integration if self.lab else "exchange")
             self.root = Path(ports.files.realpath(ports.files.expanduser(reader.landing_root(m, self.manifest.stem))))
             self.cfg = m.get("land", {})
-            # Branch flow v5.5 is the default for a landing team: `[land] enabled = true` with no v55 key is v5.5. An
-            # explicit v55 must be a TOML boolean true (false, a string or a number is v5.4); no [land] table is land off.
-            self.v55 = self.cfg.get("v55", self.cfg.get("enabled") is True) is True
             self.landing = self.integration if self.lab else self.c("landing", "landing")
             self.dir = self.root / "land"
             for d in ("queue", "reviews", "wo") if create else ():

@@ -7,8 +7,9 @@ from dan.landing.land_files import (
     POSITIONS_FILE,
     STOPPED_FILE,
 )
+from dan.landing.folders.guards import require_landing
 from dan.landing.positions.accept import accepted_publications
-from dan.landing.shared.commands import die, git, now
+from dan.landing.shared.commands import git, now
 from dan.landing.shared.records import save_record
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
@@ -43,8 +44,6 @@ def record_positions(ports: LandingPorts, team: Team, moved: dict[str, str], by:
     position, then takes the moved ones. An unreadable or wrongly shaped record is left as it is, so the next landing
     check stops the queue rather than this move absorbing the other ref's position. That case and a failed write
     (OSError) are reported on stderr, not raised."""
-    if not team.v55:
-        return
     guarded = v55_refs(team)
     moved = {ref: sha for ref, sha in moved.items() if ref in guarded}
     if not moved:
@@ -69,8 +68,6 @@ def positions_hold(ports: LandingPorts, team: Team) -> bool:
     """True when integration or base is not where this tool last put it: the queue stops and lands nothing. The
     orchestrator is told once per stop; putting the refs back or accept-positions (which also writes the publication
     rows of landings base reached) clears it."""
-    if not team.v55:
-        return False
     path, stopped = team.dir / POSITIONS_FILE, team.dir / STOPPED_FILE
     current = current_positions(ports, team)
     if not ports.files.exists(path):
@@ -103,8 +100,7 @@ def cmd_accept_positions(ports: LandingPorts, team, a):
     findings closed (accepted_publications); then the stop record is removed and each ref is printed with its sha."""
     from dan.landing.landing.workspace import Lock
 
-    if not team.v55:
-        die(ports, "[land] v55 is off: there are no guarded positions to accept")
+    require_landing(ports, "accept-positions", team)
     with Lock(ports, team):
         current = current_positions(ports, team)
         accepted_publications(ports, team, recorded_positions(ports, team.dir / POSITIONS_FILE), current)

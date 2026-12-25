@@ -1,14 +1,13 @@
 # codechi:test zit
-"""Landing step outcomes, environment and overlap contracts."""
+"""Landing step outcomes, environment and zone matching contracts."""
 
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from dan.landing.comment_only.entries import landing_message, overlapping, recheck_row
 from dan.landing.landing import outcomes
 from dan.landing.landing.workspace import team_env
-from dan.landing.reach.paths import docs_only, touches_zone
+from dan.landing.reach.paths import touches_zone
 from landing_cases import memory
 
 
@@ -57,35 +56,3 @@ def test_stage_decisions(subtests):
     case("touches rejects prefix sibling", lambda: touches_zone(zones, ["src/ab/f.py"], "a"), False)
     case("touches dot covers everything", lambda: touches_zone(zones, ["outside/f.py"], "all"), True)
     case("touches unknown zone", lambda: touches_zone(zones, ["src/a/f.py"], "missing"), False)
-    case("docs only nonempty", lambda: docs_only(["a.md", "guide.txt"], [".md", ".txt"]), True)
-    case("docs only mixed files", lambda: docs_only(["a.md", "src/a.py"], [".md", ".txt"]), False)
-    case("docs only empty files", lambda: docs_only([], [".md"]), False)
-    case(
-        "landing message",
-        lambda: landing_message("wo-2", "a", "one\ntwo"),
-        "wo-2 (a)\n\none\ntwo\n\nWork-Order: wo-2\nZone: a\nLanded-By: codeteam land-one\n",
-    )
-
-    landings = [
-        ("first", ["src/a/readme.md"]),
-        ("second", ["src/b/x.py"]),
-        ("third", ["src/a/x.py"]),
-        ("second", ["src/b/y.py"]),
-        ("fourth", ["src/a/z.py"]),
-    ]
-    case(
-        "overlap ignores docs preserves order and deduplicates",
-        lambda: overlapping(zones, landings, ["a", "b"], [".md"]),
-        ["second", "third", "fourth"],
-    )
-    case("overlap ignores untested zone", lambda: overlapping(zones, [("b-only", ["src/b/x.py"])], ["a"], [".md"]), [])
-    case(
-        "overlap dot covers all non-doc files",
-        lambda: overlapping(zones, [("doc", ["else/a.md"]), ("code", ["else/a.py"])], ["all"], [".md"]),
-        ["code"],
-    )
-    case(
-        "recheck row",
-        lambda: recheck_row("merge123", "wo-2", ("wo-1", "wo-0"), ["z", "a"], "now"),
-        {"time": "now", "M": "merge123", "wo": "wo-2", "overlapping": ["wo-1", "wo-0"], "zones": ["a", "z"]},
-    )

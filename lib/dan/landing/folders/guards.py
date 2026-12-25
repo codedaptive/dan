@@ -13,15 +13,15 @@ from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
 
 
-def refuse_request_folder(ports: LandingPorts, rec: dict, what: str) -> None:
-    """Refuse a git step on a v5.5 request folder: it has no branch of its own."""
-    if "workspace" in rec:
-        die(ports, f"{rec['wo']} is a v5.5 request folder: {what}")
+def landing_on(team: Team) -> bool:
+    """The team's landing is on: `[land] enabled = true`, the TOML boolean."""
+    return team.cfg.get("enabled") is True
 
 
-def require_v55(ports: LandingPorts, command: str, team: Team) -> None:
-    if not team.v55:
-        die(ports, f"{command} needs [land] v55")
+def require_landing(ports: LandingPorts, command: str, team: Team) -> None:
+    """Refuse command (exit 5) unless the team's landing is on (landing_on)."""
+    if not landing_on(team):
+        die(ports, f"{command} needs [land] enabled = true")
 
 
 def integration_builder(team: Team) -> str | None:

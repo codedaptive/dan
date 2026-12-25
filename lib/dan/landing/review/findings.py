@@ -11,10 +11,6 @@ from dan.paths.lane import safe
 from dan.ports.landing import LandingPorts
 from dan.review.findings import drop_slow
 
-# ---------------------------------------------------------------- review
-# Stage 3 (the guard alone) reviews work-order commits before landing; Nagatha writes tests in feature rounds after
-# landing. Perkins is not a feature owner: he reviews landed work when his orchestrator asks (D561).
-
 FINDING_KINDS = ("spec", "architecture", "boundary", "layer", "security", "test", "comment", "convention", "other")
 
 
@@ -87,9 +83,9 @@ def agree_finding(team, feature: str, fid: str, me: str, *, ports: LandingPorts)
 
 
 def cmd_findings(team, a, *, ports: LandingPorts):
-    """The findings of one feature or published change, or all of them, with --open and --zone filters; under
-    [land] v55 the listing of all of them also holds the findings Kong sent back, has not approved since
-    and has not dropped (sent-back-drop)."""
+    """The findings of one feature or published change, or all of them, with --open and --zone filters; the
+    listing of all of them also holds the findings Kong sent back, has not approved since and has not dropped
+    (sent-back-drop)."""
     from dan.landing.findings.listing import (
         filtered_findings,
         findings_key,
@@ -97,10 +93,9 @@ def cmd_findings(team, a, *, ports: LandingPorts):
     )
     key = findings_key(ports, team, a.feature)
     items = filtered_findings(load_findings(team, key, ports=ports) if key else list(all_findings(team, ports=ports)), a)
-    # A named feature or change has no sent-back findings of its own.
-    held = ([] if key else ports.sent_back_open(team, a.zone)) if team.v55 else None
+    held = [] if key else ports.sent_back_open(team, a.zone)
     if a.json:
-        print(json.dumps(items if held is None else {"findings": items, "sent_back": held}, indent=1))
+        print(json.dumps({"findings": items, "sent_back": held}, indent=1))
         return
     print_findings(ports, items, held)
 
@@ -144,8 +139,3 @@ def _withdraw_fix_forward(team, fid, *, ports: LandingPorts):
     tmpl = team.c("withdraw", f"{ports.bin_dir.parent / 'v2' / 'bin' / 'codeteam2'} drop {{manifest}} {{ids}} --note {{note}}")
     spawn(ports, tmpl.format(manifest=shlex.quote(str(team.manifest)), ids=" ".join(shlex.quote(i) for i in ids),
                       note=shlex.quote(f"finding {fid} dropped")))
-
-
-def close_named_fixes(team, rec, *, ports: LandingPorts):
-    for fid in rec.get("fixes") or []:
-        update_finding(team, fid, state="closed", fixed_by=rec["wo"], closed=now(ports), ports=ports)

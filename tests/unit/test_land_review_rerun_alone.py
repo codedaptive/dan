@@ -10,9 +10,8 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_steps_rerun_alone_uses_dedicated_log(ports, v55):
-    team = SimpleNamespace(v55=v55)
+def test_steps_rerun_alone_uses_dedicated_log(ports):
+    team = SimpleNamespace()
     tier = {"steps": True, "suite": "validate-suite"}
     with patch.object(ports, "check_at", return_value={"result": "pass"}) as check:
         assert subject.rerun_alone(ports, team, tier, "abcdef", "a test") == "pass"
@@ -21,19 +20,17 @@ def test_steps_rerun_alone_uses_dedicated_log(ports, v55):
     )
 
 
-@pytest.mark.parametrize("v55", [False, True])
 @pytest.mark.parametrize("result", ["fail", "hung"])
-def test_failed_or_hung_rerun_is_returned(ports, v55, result):
-    team = SimpleNamespace(v55=v55)
+def test_failed_or_hung_rerun_is_returned(ports, result):
+    team = SimpleNamespace()
     with patch.object(ports, "check_at", return_value={"result": result}):
         assert (
             subject.rerun_alone(ports, team, {"steps": True, "suite": "validate-suite"}, "abcdef", "a test") == result
         )
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_template_and_unrunnable_tiers(ports, v55):
-    team = SimpleNamespace(v55=v55)
+def test_template_and_unrunnable_tiers(ports):
+    team = SimpleNamespace()
     tier = {"rerun": "make one TEST={test}"}
     with patch.object(ports, "check_at", return_value={"result": "toolchain"}) as check:
         assert subject.rerun_alone(ports, team, tier, "abcdef", "a test") is None

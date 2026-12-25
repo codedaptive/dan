@@ -1,14 +1,11 @@
-import json
 import os
 import re
 from collections.abc import Callable
 
-from dan.landing.review.history import own_base
-from dan.landing.shared.commands import command_text, git, out
+from dan.landing.shared.commands import git, out
 from dan.paths.testfile_rules import TEST_MARKS
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.testsel.scope import json_paths as _paths
 
 DECL = {
     ".swift": re.compile(
@@ -51,8 +48,7 @@ def api_classify(
 ) -> dict:
     """{"removed": [...], "changed": [...], "added": [...]} of the public declarations a `git diff -U0` changes in the
     zone's own non-test files. exists_in_zone(kind, name) says whether the zone still declares it after the change,
-    base_has(kind, name) whether it did before; api_delta answers them from a work order's tree, api_range_delta
-    from two commits."""
+    base_has(kind, name) whether it did before; api_range_delta answers them from two commits."""
     minus, plus = _diff_lines(diff)
     zone_dirs = team.zones.get(zone, ["."])
     removed, added, changed = [], [], []
@@ -83,58 +79,14 @@ def api_classify(
     }
 
 
-# A work order's public API change, from its diff and CodeGraph, never from raw text alone: declarations on removed
-# lines that no longer exist in the zone are removed (one found elsewhere in the zone moved); a changed declaration
-# line of a symbol that still exists is a changed signature; a declaration on an added line that the base lacks is
-# added. Nothing here refuses: the delta sets the version bump (docs pass), drives the interface notice, and goes to
-# Kong with the review request.
-
-
 def _decl_pattern(kind, name):
     """POSIX ERE for `<kind> <name>` as whole words (git grep -E has no \\b or \\s)."""
     w = "[^A-Za-z0-9_]"
     return f"(^|{w}){kind}[[:space:]]+{re.escape(name)}({w}|$)"
 
 
-def api_delta(ports: LandingPorts, team, rec):
-    """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone. With
-    the codegraph setting on and the CLI not installed, one line says so and grep alone matches declarations."""
-    tree = rec["tree"]
-    base = own_base(team, tree, ports=ports)
-    zone_dirs = team.zones.get(rec["zone"], ["."])
-    in_zone = lambda f: any(d in (".", "") or f.startswith(d + "/") for d in zone_dirs)
-    use_cg = team.c("codegraph", True)
-    if use_cg and not ports.which(ports.graph):
-        ports.emit("API delta: codegraph not installed, declarations matched by grep")
-        use_cg = False
-
-    def exists_in_zone(kind, name):
-        """CodeGraph first (the tree's index, with the lead's edits); grep as the fallback when it cannot answer."""
-        if use_cg:
-            try:
-                r = command_text(ports, [ports.graph, "query", name, "-p", tree, "-j", "-l", "50"])
-                hits = [h for h in _paths(json.loads(r.stdout)) if in_zone(h)]
-                if r.returncode == 0:
-                    return bool(hits)
-            except ValueError:
-                pass
-        r = git(ports, tree, "grep", "-l", "-E", _decl_pattern(kind, name), "--", *zone_dirs, check=False)
-        return bool(r.stdout.strip())
-
-    return api_classify(
-        team,
-        rec["zone"],
-        out(ports, tree, "diff", "-U0", base, "HEAD"),
-        exists_in_zone,
-        lambda k, n: (
-            git(ports, tree, "grep", "-q", "-E", _decl_pattern(k, n), base, "--", *zone_dirs, check=False).returncode
-            == 0
-        ),
-    )
-
-
 def api_range_delta(ports: LandingPorts, team: Team, zone: str, prev: str, landed: str) -> dict:
-    """api_delta's {"removed", "changed", "added"} for the zone over the commits prev..landed in team.repo, for a
+    """api_classify's {"removed", "changed", "added"} for the zone over the commits prev..landed in team.repo, for a
     landing with no work-order tree (a v5.5 squash at G8). With no tree there is no index to ask, so a declaration
     exists when `git grep` finds it in the zone's folders at landed, and the base has it when it is found at prev."""
     zone_dirs = team.zones.get(zone, ["."])

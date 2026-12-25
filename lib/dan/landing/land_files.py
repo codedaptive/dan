@@ -1,7 +1,6 @@
-"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, the drain-check verb,
+"""The names of the v5.5 files in the team's land/ folder and of the integration folder, the drain-check verb,
 and the results of a validation run that did not finish."""
 
-# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
 # The landing that waits for its verdict and the zones whose move after a publish was
@@ -36,8 +35,6 @@ SETS_FILE = "v55-sets.json"
 # change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a
 # move of the squash.
 HOLDS_FILE = "v55-holds.json"
-# In the team's land/ folder under v5.4 and v5.5: one line per load failure, real failure, fix request, run counted as
-# passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
 # The verb that names what still holds a team from its quiet point (SPEC v5.5 §11 step 2).

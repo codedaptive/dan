@@ -1,5 +1,5 @@
 # codechi:test zit
-"""Evidence, promotion and runner boundaries use one in-memory checkout and clock."""
+"""Admission, reservation and runner boundaries use one in-memory checkout and clock."""
 import json
 import time
 from pathlib import Path
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.validation import promotion, reservations, runner, stages
+from dan.landing.validation import reservations, runner, stages
 from dan.testing.validation import validation_inputs
 
 
@@ -21,44 +21,6 @@ def team(ports):
     return SimpleNamespace(dir=ports.root, repo=ports.root, manifest=ports.root / "demo.toml",
                            integration="integration", landing="landing", m={}, lab=False,
                            c=lambda key, default: default, notify=Mock())
-
-
-@pytest.mark.parametrize("gate,reason", [
-    ("inner", "inside a --with set"), ("missing", "no passing Stage 6"), ("open", "one, two"),
-    ("ancestry", "not on landing"), ("held", "checked out in /other"), ("checkout", "not on main"),
-])
-def test_promotion_refuses_before_writing_intent(ports, team, monkeypatch, gate, reason):
-    replies = dict(move_tip=None, set_inner_commits=["C"] if gate == "inner" else [],
-                   validation_rows=[] if gate == "missing" else [dict(commit="C", result="pass", tests=[])],
-                   all_findings=[], landed_hashes={}, ancestry=lambda *_: gate != "ancestry",
-                   unfixed_failures=["one", "two"] if gate == "open" else [],
-                   integration_holders=["/other"] if gate == "held" else [], out="topic")
-    for name, value in replies.items():
-        monkeypatch.setattr(promotion, name, Mock(return_value=value))
-    with pytest.raises(promotion.PromotionRefused, match=reason):
-        promotion.stage7(ports, team, "C")
-    assert not ports.files.exists(team.dir / "promote.json")
-
-
-@pytest.mark.parametrize("base", ["C", "newer"])
-def test_already_promoted_has_no_side_effects(ports, team, monkeypatch, base):
-    monkeypatch.setattr(promotion, "check_promotion", Mock())
-    monkeypatch.setattr(promotion, "out", Mock(return_value=base))
-    monkeypatch.setattr(promotion, "ancestry", Mock(return_value=lambda a, b: (a, b) == ("C", "newer")))
-    monkeypatch.setattr(promotion, "finish_promotion", Mock(side_effect=AssertionError))
-    assert promotion.stage7(ports, team, "C") == base
-    assert not ports.files.exists(team.dir / "promote.json")
-
-
-@pytest.mark.parametrize("error", [SystemExit(5), promotion.StampFailed("stamp refused")])
-def test_stamp_failure_leaves_documents_owed(ports, team, monkeypatch, error):
-    team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
-    ports.diagnostic = Mock()
-    monkeypatch.setattr(promotion, "stamp_docs", Mock(side_effect=error))
-    promotion.promotion_stamp(ports, team, "C", "previous")
-    assert "Promoted without a stamp" in ports.diagnostic.call_args.args[0]
-    assert team.notify.call_args.args[:2] == ("Orc-Dan2x", "NOTE")
-    assert "documents stay owed" in team.notify.call_args.args[-1]
 
 
 @pytest.mark.parametrize("restart", [True, False])
@@ -84,7 +46,7 @@ def test_cmd_validate_run_reports_result(ports, team, stdout, stderr, rc, expect
 
     ports.here, ports.env, ports.stdout = Path('/checkout/bin'), {}, Mock()
     ports.buildq_dir = lambda: ports.root / 'run/queue'
-    team.root, team.v55, team.zones = ports.root, True, {}
+    team.root, team.zones = ports.root, {}
     team.m = {'env': {'TMPDIR': '/checkout/tmp'}}
     team.c = lambda key, default: 'true' if key == 'bob_notify' else default
     clone = ports.root / 'clone'
@@ -105,10 +67,9 @@ def test_pending_restart_does_not_block_admission(ports, monkeypatch):
     folder = ports.root / "restart"
     ports.files.ensure_folder(folder)
     ports.files.write_text(folder / "buildq.json", "{}")
-    with stages.stage_admit(ports, "Stage 6", "validate", ports.root / "queue", team="ours"):
+    with stages.stage_admit(ports, "Stage 6", "validate", ports.root / "queue"):
         marker, = ports.files.glob(folder / "stages", "*.json")
-        row = json.loads(ports.files.read_text(marker))
-        assert row["team"] == "ours" and "wos" not in row
+        assert json.loads(ports.files.read_text(marker)) == dict(stage="Stage 6", name="validate", pid=42, started="now")
     assert not ports.files.exists(marker) and ports.files.exists(folder / "buildq.json")
 
 

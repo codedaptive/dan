@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.landing import roots
-from dan.landing.queue.units import unit_folders
 from dan.program.landing import landing_ports
 
 
@@ -79,10 +78,6 @@ def test_kit_package_roots(tmp_path, root, manifests, untracked, group, skip, ex
     assert roots.test_folders(landing_ports(tmp_path), kit_team(root, skip), tmp_path, "kit", group) == expected
 
 
-@pytest.mark.parametrize("select", [
-    pytest.param(lambda ports, team, tree: roots.test_folders(ports, team, tree, "kit", "integration"), id="zone-zit"),
-    pytest.param(lambda ports, team, tree: unit_folders(team, tree, "kit", (), ports=ports), id="unit-group"),
-])
-def test_lattice_roots_per_landing_path(tmp_path, select):
+def test_lattice_roots(tmp_path):
     kit_tree(tmp_path, LATTICE_MANIFESTS)
-    assert select(landing_ports(tmp_path), kit_team(LATTICE), tmp_path) == LATTICE_ROOTS
+    assert roots.test_folders(landing_ports(tmp_path), kit_team(LATTICE), tmp_path, "kit", "integration") == LATTICE_ROOTS

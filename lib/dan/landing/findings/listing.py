@@ -6,9 +6,9 @@ from dan.ports.team import LandingTeam as Team
 
 
 def findings_key(ports: LandingPorts, team: Team, key: str | None) -> str | None:
-    """The findings file a named key reads: under [land] v55 a published change's full ID when key is that ID or a
-    unique prefix of it; otherwise (a feature, validation, no key) the key as given."""
-    if not key or not team.v55:
+    """The findings file a named key reads: a published change's full ID when key is that ID or a unique prefix of
+    it; otherwise (a feature, validation, no key) the key as given."""
+    if not key:
         return key
     row = published_change(ports, team, key)
     return row["change_id"] if row else key
@@ -19,11 +19,11 @@ def filtered_findings(items: list[dict], a) -> list[dict]:
     return [x for x in items if (not a.open or x["state"] == "open") and (not a.zone or x["zone"] == a.zone)]
 
 
-def print_findings(ports: LandingPorts, items: list[dict], held: list[dict] | None) -> None:
+def print_findings(ports: LandingPorts, items: list[dict], held: list[dict]) -> None:
     """One line per finding, then one per sent-back finding; "no findings" when there are neither."""
     for x in items:
         ports.output(finding_line(x))
-    for h in held or []:
+    for h in held:
         ports.output(
             f"sent-back {h['change_id']} at {h['commit_id'][:12]}  sev {h['severity']}  zone {h['zone']}  "
             f"{h['where']}: {h['what'][:100]}"

@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from dan.landing.landing.placement import PLACE
-from dan.landing.queue.plan import has_zone_check, make_has_check, zone_check_steps
+from dan.landing.queue.plan import has_zone_check, make_has_check
 from dan.landing.shared.commands import run
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -27,17 +27,6 @@ def check_slot_command(ports: LandingPorts, team: Team, tree: str | Path) -> str
     if not has_zone_check(check_cmd, make_has_check(dry.returncode, dry.stderr)):
         return None
     return check_cmd
-
-
-def check_slot_steps(
-    ports: LandingPorts, team: Team, tree: str | Path, zones: Iterable[str]
-) -> list[tuple[str, str]] | None:
-    """One `zone-tool check` step per distinct folder of each zone in zones (zone_check_steps), pinned to the slot's
-    command (check_slot_command); None when the team has no check slot."""
-    check_cmd = check_slot_command(ports, team, tree)
-    if check_cmd is None:
-        return None
-    return zone_check_steps(team.zones, zones, str(ports.here / "zone-tool"), check_cmd)
 
 
 def g7_check_step(

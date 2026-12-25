@@ -5,13 +5,9 @@ from dan.landing.shared.commands import out
 from dan.paths.patterns import path_matches
 from dan.ports.landing import LandingPorts
 
-# Commits own_base built by merging incomparable bases. Such a commit is not an ancestor of HEAD, so a three-dot diff
-# from it would take one merge base again and re-enter the criss-cross; changed_files diffs it two-dot.
-
 
 def changed_files(ports: LandingPorts, tree, base, head="HEAD"):
-    span = [base, head] if base in ports.merged_bases else [f"{base}...{head}"]
-    return [f for f in out(ports, tree, "diff", "--name-only", *span).splitlines() if f]
+    return [f for f in out(ports, tree, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
 
 
 def touches_zone(zone_dirs: dict[str, list[str]], files: Iterable[str], zone: str) -> bool:
@@ -23,10 +19,6 @@ def touches_zone(zone_dirs: dict[str, list[str]], files: Iterable[str], zone: st
 def in_zone(team, f, zone):
     """Test ownership, including overlapping whole-repo zones, rather than the first matching zone."""
     return touches_zone(team.zones, [f], zone)
-
-
-def docs_only(files: list[str], suffixes: Iterable[str]) -> bool:
-    return bool(files) and all(f.endswith(tuple(suffixes)) for f in files)
 
 
 def zone_of_file(team, f):

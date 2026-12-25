@@ -6,12 +6,10 @@ comments. Pure functions, no git."""
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-import pytest
 from dan.landing.comment_only import changes as cl
 from dan.landing.comment_only.lexers import code_text
-from dan.testing.landing_jobs import isolate
 from landing_cases import memory
 
 
@@ -197,74 +195,25 @@ class CodeText(Rust, Swift, Python, Toml):
                 print(f"PASS no_rule:{path}")
 
 
-class Kind(unittest.TestCase):
-    """no_build_kind: documents alone are docs-only; otherwise comment_only decides, measured from the tree's own base,
-    and a test move with no code left skips the build."""
+class CodeFiles(unittest.TestCase):
+    """diff_code_files reads git's raw diff from base to HEAD: an added, deleted or mode-changed code file is code."""
 
-    def test_no_build_kind(self):
-        def move(group, source):
-            return {
-                "path": f"tests/{group}/test_x.py",
-                "from": f"tests/{source}/test_x.py",
-                "to": f"tests/{group}/test_x.py",
-                "group": group,
-            }
-
-        integration, unit, validation = (
-            move("integration", "unit"),
-            move("unit", "integration"),
-            move("validation", "unit"),
-        )
-        rows = [
-            ("documents", ["a.md"], None, None, "docs-only"),
-            ("no_files", [], None, None, "docs-only"),
-            ("comments", ["a.rs", "a.md"], True, None, "comment-only"),
-            ("code", ["a.rs"], False, None, None),
-            ("integration_move", [integration["path"]], False, ([integration], []), "test-move"),
-            ("unit_move_code_left", [unit["path"]], False, ([unit], [unit["path"]]), None),
-            ("validation_move", [validation["path"]], False, ([validation], []), "test-move"),
-            ("git_failure", ["a.rs"], OSError(), None, None),
-        ]
-        team = Mock()
-        team.c.side_effect = lambda key, default: default
-        for row_id, files, comment, moves, expected in rows:
-            rec = {"tree": "/t"}
-            failure = comment if isinstance(comment, Exception) else None
-            with (
-                self.subTest(row=row_id),
-                patch.object(cl, "diff_test_moves", return_value=moves, create=True),
-                patch.object(cl, "diff_code_files", return_value=(["a.rs"], ["a.rs"])),
-                patch.object(cl, "comment_only", return_value=comment, side_effect=failure) as asked,
-            ):
-                ports = SimpleNamespace(own_base=Mock(return_value="B"))
-                self.assertEqual(cl.no_build_kind(ports, team, rec, files), expected)
-                if comment is None:
-                    asked.assert_not_called()
-                else:
-                    asked.assert_called_once_with(ports, "/t", "B", (".md",))
-                if expected == "test-move":
-                    self.assertEqual(rec["moved_tests"], moves[0])
-
-
-class CommentOnlyDiff(unittest.TestCase):
-    """comment_only reads git's raw diff from base to HEAD: an added, deleted or mode-changed code file is code."""
-
-    def test_comment_only(self):
+    def test_diff_code_files(self):
         ports = memory()
         same = {"aa": "fn f() {}\n", "bb": "fn f() {}\n"}
         rows = [
             (
                 "comment_changed",
-                True,
+                [],
                 [(":100644 100644 aa bb M", "src/a.rs"), (":100644 100644 cc dd M", "README.md")],
                 {"aa": "fn f() {} // a\n", "bb": "fn f() {} // b\n"},
             ),
-            ("added", False, [(":000000 100644 00 bb A", "src/new.rs")], same),
-            ("deleted", False, [(":100644 000000 aa 00 D", "src/old.rs")], same),
-            ("mode_changed", False, [(":100644 100755 aa bb M", "src/a.rs")], same),
-            ("no_rule", False, [(":100644 100644 aa bb M", "run.sh")], {"aa": "# a\n", "bb": "# b\n"}),
-            ("no_text", False, [(":100644 100644 aa bb M", "a.rs")], {"aa": None, "bb": "x"}),
-            ("nothing_changed", False, [], {}),
+            ("added", ["src/new.rs"], [(":000000 100644 00 bb A", "src/new.rs")], same),
+            ("deleted", ["src/old.rs"], [(":100644 000000 aa 00 D", "src/old.rs")], same),
+            ("mode_changed", ["src/a.rs"], [(":100644 100755 aa bb M", "src/a.rs")], same),
+            ("no_rule", ["run.sh"], [(":100644 100644 aa bb M", "run.sh")], {"aa": "# a\n", "bb": "# b\n"}),
+            ("no_text", ["a.rs"], [(":100644 100644 aa bb M", "a.rs")], {"aa": None, "bb": "x"}),
+            ("nothing_changed", [], [], {}),
         ]
         for row_id, expected, diff, blobs in rows:
             raw = SimpleNamespace(returncode=0, stdout="".join(f"{meta}\0{path}\0" for meta, path in diff), stderr="")
@@ -273,12 +222,7 @@ class CommentOnlyDiff(unittest.TestCase):
                 patch.object(cl, "git", return_value=raw) as git,
                 patch.object(cl, "_blob", side_effect=lambda ports, tree, sha: blobs.get(sha)),
             ):
-                self.assertIs(cl.comment_only(ports, "/t", "B", (".md",)), expected)
+                self.assertEqual(cl.diff_code_files(ports, "/t", "B", "HEAD", (".md",)), ([path for _, path in diff], expected))
                 git.assert_called_once_with(
                     ports, "/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "B", "HEAD", check=False
                 )
-
-
-@pytest.fixture(autouse=True)
-def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, cl, 'own_base')

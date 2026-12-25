@@ -11,9 +11,8 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
-def test_changed_files_are_read_from_git_diff(ports, v55):
-    team = SimpleNamespace(repo=Path("/fake/repo"), v55=v55)
+def test_changed_files_are_read_from_git_diff(ports):
+    team = SimpleNamespace(repo=Path("/fake/repo"))
     with patch.object(ports, "git", return_value=SimpleNamespace(returncode=0, stdout="a.py\ndocs/b.md\n")) as git:
         assert subject.changed_since(ports, team, "old", "new") == ["a.py", "docs/b.md"]
         # --no-renames: a rename lists its old path too, so a product file renamed to a doc or test path, or a

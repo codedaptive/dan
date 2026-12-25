@@ -62,7 +62,7 @@ def test_g7_run_prints_failure_timing_before_full_output(tmp_path):
     lines = []
     ports.emit = lambda line, **kwargs: lines.append(line)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path / "land", manifest=tmp_path / "team.toml",
-                           m={"env": {"TMPDIR": str(tmp_path)}}, v55=True)
+                           m={"env": {"TMPDIR": str(tmp_path)}}, cfg={"enabled": True})
     team.dir.mkdir()
     (team.root / INTEGRATION_FOLDER).mkdir()
     command = ("printf '%s\\n' 'zone-tool: queued 3 s, ran 5 s (job a)' "

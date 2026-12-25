@@ -19,37 +19,17 @@ from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
 from dan.adapters.index_backup import SQLiteBackup
-from dan.adapters.term_handlers import term_handlers
 from dan.adapters.tool_command import run_tool
 from dan.buildq.settlement import runner_jobs as _runner_jobs
 from dan.hooks.zone_guard.code_package_folder import code_package_folder
-from dan.integration.carried_check import carried_check
-from dan.integration.diff_plus_lines import diff_plus_lines
-from dan.integration.failing_test_callees import failing_test_callees as _batch_callees
 from dan.integration.host_reservation import HostReservation
-from dan.integration.interface_blast import interface_blast
-from dan.integration.itest_lock import itest_lock
-from dan.integration.keep_stage2_records import keep_stage2_records
-from dan.integration.lane_branch_head import lane_branch_head
-from dan.integration.lane_cleanup_landing import lane_cleanup_landing
-from dan.integration.lane_entry_moved import lane_entry_moved
-from dan.integration.lane_entry_refused import lane_entry_refused
-from dan.integration.lane_hold_moved import lane_hold_moved
-from dan.integration.lane_hold_moved_owed import lane_hold_moved_owed
 from dan.integration.loose_owned import loose_owned_tests
-from dan.integration.merged_base import merged_base
-from dan.integration.merged_landing import merged_landing
 from dan.integration.program_modules import program_modules
 from dan.integration.reach import reaching_tests
-from dan.integration.recheck_at import recheck_at
-from dan.integration.refresh_lanes import refresh_lanes
 from dan.integration.rit_roots import rit_roots
-from dan.integration.seed_zones import seed_zones
 from dan.integration.serial_results import serial_results
 from dan.integration.source_mtimes import source_mtimes
-from dan.integration.unlanded_commits import unlanded_commits
 from dan.integration.unscoped_reach import unscoped_reach
-from dan.integration.warm_itest import warm_itest
 from dan.integration.zone_steps import zone_steps
 from dan.landing.approval.returns import sent_back_open, sent_back_records
 from dan.landing.approval.squash import exit_on_paused
@@ -59,13 +39,8 @@ from dan.landing.checks.selection import (
     tree_files,
     zone_integration_tests,
 )
-from dan.landing.checks.slots import check_slot_steps
 from dan.landing.checks.timing import record_row
-from dan.landing.folders.coordinators import (
-    v54_orc_refusal,
-    v55_zones,
-    zone_coordinator,
-)
+from dan.landing.folders.coordinators import v55_zones, zone_coordinator
 from dan.landing.folders.membership import request_partners, zone_set
 from dan.landing.folders.partners import (
     join_base,
@@ -75,17 +50,7 @@ from dan.landing.folders.partners import (
     wuji_partner,
 )
 from dan.landing.folders.sets import cut_partners, ensure_zone_branch
-from dan.landing.landing.documentation import (
-    code_read_docs,
-    doc_fix_crew_docs,
-    doc_fix_crew_refusal,
-)
-from dan.landing.landing.holds import (
-    held_squash_rows,
-    hold_squash,
-    hold_stamp,
-    release_squash,
-)
+from dan.landing.landing.holds import held_squash_rows, hold_squash, release_squash
 from dan.landing.landing.membership import docs_seat_squash, landing_members
 from dan.landing.moves.locks import file_lock
 from dan.landing.moves.publish import moves_after_lock
@@ -100,11 +65,11 @@ from dan.landing.shared.records import team_type
 from dan.paths.queue import queue_path
 from dan.ports.landing import LandingPorts
 from dan.ports.session import Backup, BackupPorts
-from dan.program import land_queue, landing_review, validation
+from dan.program import landing_review, validation
 from dan.program.landing_commands import commands
 from dan.program.landing_publication import line_buffered_stdout
 from dan.program.local_git import LocalServices
-from dan.program.tools import checked_git_dir, find_tool, text_command
+from dan.program.tools import find_tool
 from dan.program.walls import load_walls
 from dan.program.wujiflow import workflow
 from dan.program.zone import land_zone as zone_tool
@@ -138,7 +103,6 @@ class LocalLanding(LocalServices, LandingPorts):
     git_history = cached_property(lambda self: GitAdapter(self.proc, self.files, env=self.environment(), landing=True))
     git_index = cached_property(attrgetter("history.checkout"))
     commit_files = cached_property(attrgetter("history.commit_files"))
-    commit_of = cached_property(attrgetter("history.commit_of"))
     zit_lock = cached_property(attrgetter("history.zit_lock"))
     history_report = cached_property(attrgetter("history._git"))
     history_git = cached_property(attrgetter("history_report"))
@@ -151,25 +115,6 @@ class LocalLanding(LocalServices, LandingPorts):
 
     build_dirs = cached_property(lambda self: partial(build_dirs, self._exclusions))
     exclude = cached_property(lambda self: partial(exclude, self._exclusions))
-    unlanded_commits = cached_property(lambda self: partial(unlanded_commits, proc=self.proc))
-    carried_check = cached_property(lambda self: partial(carried_check, commits=self.unlanded_commits))
-    lane_branch_head = cached_property(lambda self: partial(lane_branch_head, proc=self.proc))
-    interface_blast = cached_property(lambda self: partial(interface_blast, run=partial(text_command, proc=self.proc)))
-
-    @cached_property
-    def warm_itest(self):
-        return partial(warm_itest, files=self.files, git_dir=partial(checked_git_dir, proc=self.proc), copy=shutil.copy)
-
-    @cached_property
-    def _batch(self):
-        query = partial(text_command, proc=self.proc, timeout=60)
-        callees = partial(_batch_callees, run=query, find_tool=find_tool, ports=self)
-        return land_queue.batch_services(self, callees)
-
-    land_one = cached_property(attrgetter("_batch.land_one"))
-    queue_batch = cached_property(attrgetter("_batch.queue_batch"))
-    moved_line = cached_property(attrgetter("_batch.moved_line"))
-    recheck_slow_report = cached_property(attrgetter("_batch.recheck_slow_report"))
 
 
 def landing_ports(here, *, runtime=None):
@@ -216,26 +161,18 @@ def open_landing(here):
     ports.team = team_type(ports)
     ports.reservations = partial(HostReservation, ports=ports)
     ports.program_modules = partial(program_modules, ports=ports)
-    ports.refresh_lanes = partial(refresh_lanes, ports=ports)
     ports.bin_dir = ports.here
     ports.cwd = Path.cwd
     ports.child_env = landing_review.child_env
     ports.parallelism = os.cpu_count() or 1
     ports.runner = landing_review.RUN_ALL
     ports.timeout_error = subprocess.TimeoutExpired
-    ports.keep_stage2_records = partial(keep_stage2_records, ports=ports)
     ports.reaching_tests = partial(reaching_tests, ports=ports)
     ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
-    ports.lane_cleanup_landing = partial(lane_cleanup_landing, ports=ports)
-    ports.lane_entry_refused = partial(lane_entry_refused, ports=ports)
-    ports.lane_hold_moved = partial(lane_hold_moved, ports=ports)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     ports.zone_steps = partial(zone_steps, find_tool=find_tool)
-    ports.merged_base = partial(merged_base, environment=ports.environment)
     ports.source_mtimes = partial(source_mtimes, files=ports.files)
-    ports.itest_lock = partial(itest_lock, files=ports.files)
     ports.unscoped_reach = partial(unscoped_reach, ports=ports)
-    ports.seed_zones = partial(seed_zones, run=lambda argv: text_command(argv, proc=ports.proc, timeout=60).stdout)
     ports.ensure_zone_branch = partial(ensure_zone_branch, ports)
     ports.exit_on_paused = partial(exit_on_paused, ports)
     ports.join_base = partial(join_base, ports)
@@ -261,27 +198,15 @@ def open_landing(here):
     ports.save_approval = partial(save_approval, ports)
     ports.sent_back_records = partial(sent_back_records, ports)
     ports.line_buffered_stdout = line_buffered_stdout
-    ports.check_slot_steps = partial(check_slot_steps, ports)
-    ports.code_read_docs = code_read_docs
     ports.cut_partners = partial(cut_partners, ports)
-    ports.doc_fix_crew_docs = doc_fix_crew_docs
-    ports.doc_fix_crew_refusal = doc_fix_crew_refusal
     ports.held_squash_rows = partial(held_squash_rows, ports)
     ports.hold_squash = partial(hold_squash, ports)
-    ports.hold_stamp = hold_stamp
     ports.moves_after_lock = partial(moves_after_lock, ports)
     ports.release_squash = partial(release_squash, ports)
     ports.retry_gates_open = partial(retry_gates_open, ports)
     ports.retry_zone_moves = partial(retry_zone_moves, ports)
     ports.sent_back_open = partial(sent_back_open, ports)
-    ports.v54_orc_refusal = partial(v54_orc_refusal, ports)
-    ports.diff_plus_lines = diff_plus_lines
-    ports.lane_entry_moved = lane_entry_moved
-    ports.lane_hold_moved_owed = lane_hold_moved_owed
-    ports.merged_landing = merged_landing
-    ports.recheck_at = recheck_at
     ports.serial_results = serial_results
-    ports.term_handlers = term_handlers
     ports.dispatch = lambda: (ports.team, commands(ports))
     return ports
 

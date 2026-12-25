@@ -1,13 +1,12 @@
-import fnmatch
 import shlex
 from collections.abc import Iterable
 from pathlib import Path
 
-from dan.landing.landing.workspace import default_check
-from dan.landing.shared.commands import run
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
+from dan.paths.is_test_name import is_test_name
 from dan.paths.moves import folder_kind
+from dan.paths.nested_test_file import is_nested_test
 from dan.ports.landing import LandingPorts
 from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
@@ -21,46 +20,10 @@ def has_zone_check(check_cmd: str, make_check: bool) -> bool:
     return bool(check_cmd) or make_check
 
 
-def zone_check_steps(zone_dirs: dict[str, list[str]], zones: Iterable[str], zone_tool: str,
-                     check_cmd: str) -> list[tuple[str, str]]:
-    steps, emitted = [], set()
-    for zone in zones:
-        for folder in zone_dirs.get(zone, []):
-            if folder in emitted:
-                continue
-            emitted.add(folder)
-            # Enable checks despite team_env's test default and pin the command so inherited values cannot select it.
-            steps.append((f"compile {zone} ({folder})",
-                          f"ZONE_CHECK=1 ZONE_CHECK_CMD={shlex.quote(check_cmd)} "
-                          f"{shlex.quote(zone_tool)} check {shlex.quote(folder)}"))
-    return steps
-
-
-def compile_steps(team, tree: str | Path, zones: Iterable[str], *, ports: LandingPorts) -> list[tuple[str, str]]:
-    steps = []
-    check = team.c("check", None)
-    if check != "":
-        slot = ports.check_slot_steps(team, tree, zones)
-        if slot is not None:
-            steps.extend(slot)
-        else:
-            check = default_check(ports, team, tree) if check is None else check
-            if check:
-                steps.append(("type check", check))
-    gates = team.c("gates", None)
-    if gates is None and run(ports, tree, "make", "-n", "check-gates", check=False).returncode == 0:
-        gates = "make --no-print-directory check-gates BASE={integration}"
-    if gates:
-        steps.append(("repo gates", gates.replace("{integration}", team.integration).replace("{target}", team.integration)))
-    return steps
-
-
 def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:
     for p in ports.files.walk_files(path):
-        if not (fnmatch.fnmatch(p.name, "test_*.py") or fnmatch.fnmatch(p.name, "*_test.py")):
-            continue
         rel = p.relative_to(path)
-        if not any(part.startswith(".") or part in TEST_ONE_SKIP_DIRS for part in rel.parent.parts):
+        if is_test_name(p.name) and (not rel.parent.parts or is_nested_test(rel.as_posix(), TEST_ONE_SKIP_DIRS)):
             yield rel.as_posix()
 
 
@@ -92,10 +55,9 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     if not scripts:
         return []
     selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
-    top = [name for name in scripts if "/" not in name]
-    reached_top = top if selected is None else [name for name in top if str(Path(folder) / name) in selected]
-    narrowed = selected is not None and (not top or reached_top != top)
-    chosen = reached_top if narrowed else scripts
+    reached = scripts if selected is None else [name for name in scripts if str(Path(folder) / name) in selected]
+    narrowed = reached != scripts
+    chosen = reached if narrowed else scripts
     if not chosen:
         return []
     commands = _repo_commands(folder, chosen, all_pytest)

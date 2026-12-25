@@ -4,31 +4,32 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
+from dan.landing.approval.inspect import cmd_show
 from dan.landing.findings import listing
 from dan.landing.review.findings import cmd_findings
+from dan.landing.shared.records import team_type
+from dan.paths.landing import PUBLISHED_FILE
 from land_review_cases import review_ports  # noqa: F401
+from landing_cases import memory
 
 
 @pytest.fixture
 def team(ports, tmp_path):
     ports.sent_back_open = Mock(side_effect=AssertionError("filtered queries must not ask for held changes"))
-    return SimpleNamespace(v55=True, dir=tmp_path, ports=ports)
+    return SimpleNamespace(dir=tmp_path, ports=ports)
 
 
-def test_v54_findings_text_and_json(ports, tmp_path, monkeypatch, capsys):
+def test_findings_text_names_agreement_and_fix(ports, tmp_path, monkeypatch, capsys):
     items = [
         {"id": "feat#1", "state": "open", "severity": 2, "kind": "spec", "zone": "app", "wos": ["W1", "W2"], "by": "A", "also": ["B"], "where": "a.py:3", "what": "broken", "fixed_by": None},
         {"id": "feat#2", "state": "closed", "severity": 1, "kind": "test", "zone": "app", "wos": ["W3"], "by": "C", "also": [], "where": "b.py:4", "what": "missing", "fixed_by": "fix"},
     ]
     monkeypatch.setattr("dan.landing.review.findings.load_findings", lambda team, key, *, ports: items)
-    team = SimpleNamespace(v55=False, dir=tmp_path)
+    team = SimpleNamespace(dir=tmp_path)
     args = SimpleNamespace(feature="feat", open=False, zone=None, json=False)
     cmd_findings(team, args, ports=ports)
     assert capsys.readouterr().out == ("feat#1  open  sev 2 spec  zone app  wos W1,W2  by A+B  a.py:3: broken\n"
                                        "feat#2  closed  sev 1 test  zone app  wos W3  by C  b.py:4: missing  fixed by fix\n")
-    args.json = True
-    cmd_findings(team, args, ports=ports)
-    assert json.loads(capsys.readouterr().out) == items
 
 
 def args(feature=None, open=False, zone=None, json=False):
@@ -53,34 +54,11 @@ def held(team, change="alpha", zone="app", what="new problem"):
           "time": "2026-11-14T10:00:00-06:00", "previous_approval": None})
 
 
-@pytest.mark.parametrize("v55, feature", [
-    pytest.param(False, None, id="v55-off"),
-    pytest.param(True, "feature", id="feature-filter"),
-])
-def test_text_excludes_sent_back(team, capsys, v55, feature):
-    team.v55 = v55
+def test_feature_text_excludes_sent_back(team, capsys):
     finding(team)
     held(team)
-    cmd_findings(team, args(feature=feature), ports=team.ports)
+    cmd_findings(team, args(feature="feature"), ports=team.ports)
     assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
-
-
-def test_v55_off_json_is_unchanged_with_sent_back(team, capsys):
-    team.v55 = False
-    finding(team)
-    held(team)
-    cmd_findings(team, args(json=True), ports=team.ports)
-    assert capsys.readouterr().out == ('[\n {\n  "id": "feature#1",\n  "state": "open",\n  "severity": 2,\n'
-        '  "kind": "bug",\n  "zone": "app",\n  "wos": [\n   "wo1"\n  ],\n'
-        '  "by": "reviewer",\n  "also": [\n   "peer"\n  ],\n  "where": "old.py:1",\n'
-        '  "what": "old problem"\n }\n]\n')
-
-
-def test_v55_off_empty_text_ignores_sent_back(team, capsys):
-    team.v55 = False
-    held(team)
-    cmd_findings(team, args(), ports=team.ports)
-    assert capsys.readouterr().out == "no findings\n"
 
 
 def test_v55_feature_json_excludes_sent_back(team, capsys):
@@ -95,7 +73,7 @@ def test_v55_feature_json_excludes_sent_back(team, capsys):
     pytest.param(None, "validation", "validation", id="unknown"),
 ])
 def test_findings_feature_key(ports, monkeypatch, published, feature, expected):
-    team = SimpleNamespace(v55=True)
+    team = SimpleNamespace()
     monkeypatch.setattr(listing, "published_change", Mock(return_value=published), raising=False)
     load = Mock(return_value=[])
     monkeypatch.setattr("dan.landing.review.findings.load_findings", load)
@@ -104,7 +82,7 @@ def test_findings_feature_key(ports, monkeypatch, published, feature, expected):
 
 
 def test_findings_text_names_change(ports, monkeypatch, capsys):
-    team = SimpleNamespace(v55=True)
+    team = SimpleNamespace()
     monkeypatch.setattr(listing, "published_change", Mock(return_value={"change_id": "fullchangeid123"}), raising=False)
     monkeypatch.setattr("dan.landing.review.findings.load_findings", lambda team, key, *, ports: [{"id": "fullchangeid123#1", "change_id": "fullchangeid123", "state": "open", "severity": 2, "kind": "spec", "zone": "z", "wos": [], "by": "A", "also": [], "where": "a.py:1", "what": "broken"}])
     cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=False), ports=ports)
@@ -129,3 +107,41 @@ def test_v55_output_includes_sent_back_rows_and_limits_text(team, capsys, ordina
             line = "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
             held_line = "sent-back alpha at 1234567890ab  sev 1  zone app  new.py:2: " + "x" * 100 + "\n"
             assert text == (line * ordinary + held_line * held_count or "no findings\n")
+
+
+@pytest.mark.parametrize("command", ["show", "findings"])
+def test_enabled_landing_ignores_v55_false(command, capsys):
+    ports = memory()
+    home = ports.files.home
+    ports.files.ensure_folder(home)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\nenabled = true\nv55 = false\n')
+    team = team_type(ports)("~/m.toml")
+    if command == "show":
+        ports.history = SimpleNamespace(resolve_revision=Mock(return_value=("fullchangeid123", "commit")),
+                                        show=Mock(return_value="diff\n"))
+        code = None
+        try:
+            cmd_show(ports, team, SimpleNamespace(change="full", since_approval=False))
+        except SystemExit as exc:
+            code = exc.code
+        assert code is None
+        assert capsys.readouterr().out == "diff\n"
+    else:
+        ports.files.ensure_folder(team.dir / "findings")
+        ports.files.write_text(team.dir / PUBLISHED_FILE, '{"change_id": "fullchangeid123"}\n')
+        ports.files.write_text(team.dir / "findings/full.json", "[]")
+        ports.files.write_text(team.dir / "findings/fullchangeid123.json", '[{"id": "fullchangeid123#1"}]')
+        cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=True), ports=ports)
+        assert json.loads(capsys.readouterr().out) == {
+            "findings": [{"id": "fullchangeid123#1"}], "sent_back": []}
+
+
+def test_show_refuses_a_manifest_without_enabled(capsys):
+    ports = memory()
+    home = ports.files.home
+    ports.files.ensure_folder(home)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\nv55 = true\n')
+    with pytest.raises(SystemExit) as refused:
+        cmd_show(ports, team_type(ports)("~/m.toml"), SimpleNamespace(change="full", since_approval=False))
+    assert refused.value.code == 5
+    assert capsys.readouterr() == ("", "show needs [land] enabled = true\n")

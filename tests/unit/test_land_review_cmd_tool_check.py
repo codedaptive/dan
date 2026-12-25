@@ -529,4 +529,4 @@ def test_tool_check_prints_findings(setup, capsys, code, report, exit_code, line
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, subject, 'missing_root_files')
     isolate(monkeypatch, checks_record, 'git', 'now')
-    isolate(monkeypatch, findings_store, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'require_v55', 'save_findings')
+    isolate(monkeypatch, findings_store, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'save_findings')

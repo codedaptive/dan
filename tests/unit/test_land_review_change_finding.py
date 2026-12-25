@@ -31,7 +31,6 @@ def unit(ports, tmp_path, monkeypatch):
     )
     monkeypatch.setattr(ports, "agree_finding", Mock())
     team = SimpleNamespace(
-        v55=True,
         dir=tmp_path,
         zones={"app": []},
         manifest="team.toml",
@@ -141,4 +140,4 @@ def test_security_change_routes_through_fix_forward(ports, unit, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, subject, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'require_v55', 'save_findings')
+    isolate(monkeypatch, subject, 'FindingsLock', 'agree_finding', 'finding_receipt', 'load_findings', 'now', 'save_findings')

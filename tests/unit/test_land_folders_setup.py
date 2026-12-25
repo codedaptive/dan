@@ -75,7 +75,7 @@ def test_ensure_ccwuji_repo(tmp_path, monkeypatch, already_setup, root_files, di
     if already_setup in ("ccwuji", "ccwuji-worktree"):
         ports.files.write(land / "ccwuji-setup.json", '{}')
     team = SimpleNamespace(repo=repo, dir=land, integration="integration-team", zones=zones,
-                           m={"base": "trunk", "lanes": lanes},
+                           m={"base": "trunk", "lanes": lanes, "land": {"root_files": root_files}},
                            c=lambda key, default: root_files if key == "root_files" else default)
     ports.build_dirs = lambda tree: [repo / "app" / "target", repo / "target"] if tree == team.repo else []
     ports.v55_zones = lambda team: [*team.zones, "orc"]

@@ -1,19 +1,15 @@
 # codechi:test zit
 """The packaged parser and manifest reader own argument and default handling."""
-from types import SimpleNamespace
 from contextlib import nullcontext
 from unittest.mock import Mock
 import pytest
 from dan.landing.main.cli import main, parser
 from dan.landing.shared.records import team_type
-from dan.landing.positions.guard import record_positions, positions_hold
 from dan.paths.queue import queue_path
 from landing_cases import memory
 
 
 @pytest.mark.parametrize("argv, cmd, attr, expected", [
-    (["m", "land", "a", "--with", "b", "c"], "land", "with_", ["b", "c"]),
-    (["m", "land", "a", "--with", "b", "--with", "c"], "land", "with_", ["b", "c"]),
     (["m", "fix-folder", "X"], "fix-folder", "change", "X"),
     (["m", "fold", "app", "--fix", "fix-123456789abc"], "fold", "fix", "fix-123456789abc"),
     (["m", "send-back", "X", "C", "--finding", "a.py:3", "2", "boom", "--finding", "b.py:4-6", "1", "x y"],
@@ -21,16 +17,10 @@ from landing_cases import memory
     (["m", "layers", "--change", "X"], "layers", "change", "X"),
     (["m", "finding", "X", "--zone", "z", "--kind", "convention"], "finding", "kind", "convention"),
     (["m", "squash", "z", "--fixes", "a", "--fixes", "b", "-m", "m"], "squash", "fixes", ["a", "b"]),
-    (["m", "recheck-run"], "recheck-run", "once", False),
-    (["m", "recheck-run", "--once"], "recheck-run", "once", True),
     pytest.param(["m", "docs-land", "WO", "--job", "7"], "docs-land", "job", 7, id="docs-land-job"),
     pytest.param(["m", "docs-land", "WO"], "docs-land", "job", None, id="docs-land-no-job"),
     (["<manifest>", "wo-cut", "tooling", "X", "--paths", "tools", "--paths", "tools/AGENTS.md",
       "--paths", "scripts/repo_sync"], "wo-cut", "paths", ["tools", "tools/AGENTS.md", "scripts/repo_sync"]),
-    (["<manifest>", "migrate", "adopt", "--only", "lane", "--only", "exchange"],
-     "migrate", "only", ["lane", "exchange"]),
-    (["<manifest>", "migrate", "adopt", "--known-failing", "app", "--known-failing", "lib"],
-     "migrate", "known_failing", ["app", "lib"]),
 ])
 def test_main_repeated_flags(argv, cmd, attr, expected):
     ports = memory()
@@ -70,26 +60,13 @@ def test_removed_options_fail_before_team_lookup(argv):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("land,expected", [
-    ("", False), ("enabled = true", True), ("enabled = true\nv55 = false", False),
-    ("v55 = 1", False), ('v55 = "yes"', False), ("v55 = true", True),
-])
-def test_team_home_and_switch(land, expected):
+def test_team_home():
     ports = memory()
     home = ports.files.home
     ports.files.ensure_folder(home)
-    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n' + land)
+    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n')
     team = team_type(ports)("~/m.toml", create=False)
     assert (team.repo, team.root, team.manifest) == (home / "repo", home / "worktrees", home / "m.toml")
-    assert team.v55 is expected and team.landing == "landing"
-
-
-def test_disabled_guard_has_no_effects():
-    ports = memory()
-    team = SimpleNamespace(v55=False)
-    record_positions(ports, team, {"refs/heads/main": "new"}, "test")
-    assert not positions_hold(ports, team)
-    assert not ports.proc.processes
 
 
 def test_build_queue_expands_home():

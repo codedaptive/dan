@@ -4,7 +4,7 @@ from contextlib import nullcontext
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.review import ended, idle, records, retire
+from dan.landing.review import ended, idle, records
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
 
@@ -61,31 +61,10 @@ def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys):
     assert capsys.readouterr().out == f"kept work: join exit {ports.GATE}\n"
 
 
-@pytest.mark.parametrize("reason", ["dirty", "unreadable"])
-def test_retirement_preserves_unverified_tree(shared_files, capsys, reason):
-    team, ports = review_case(shared_files)
-    path = team.dir / "wo/work.landed.json"
-    tree = team.root / "wo/work"
-    shared_files.ensure_folder(tree)
-    rec = {"wo": "work", "tree": str(tree)}
-    ports.save_record(path, rec)
-    before = shared_files.read_text(path)
-    ports.git = Mock()
-    ports.own_work_tree = Mock(return_value=True)
-    ports.uncommitted = Mock(return_value=reason == 'dirty')
-    ports.security_findings = Mock(side_effect=ValueError('invalid'))
-    retire._remove_finished_v54_trees_remove(team, path, rec, ports=ports)
-    ports.git.assert_not_called()
-    assert shared_files.is_dir(tree) and shared_files.read_text(path) == before
-    expected = f"uncommitted changes in {tree}" if reason == "dirty" else "its review findings cannot be read: invalid"
-    assert capsys.readouterr().out == f"kept work: {expected}\n"
-
-
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, ended, 'cmd_join', 'git', 'now', 'tool_check', 'uncommitted')
     isolate(monkeypatch, idle, 'git', 'now')
-    isolate(monkeypatch, retire, 'git', 'now', 'own_work_tree', 'save_record', 'security_findings', 'uncommitted')
 
 
 @pytest.mark.parametrize("suffix", ["landed", "retired"])
@@ -101,43 +80,6 @@ def test_idle_ignores_finished_records(shared_files, monkeypatch, suffix):
     activity.assert_not_called()
     team.notify.assert_not_called()
     assert not shared_files.exists(team.wo_file("work")) and shared_files.read_text(path) == before
-
-
-@pytest.mark.parametrize("suffix", ["landed", "retired"])
-def test_finished_clean_tree_removed_and_record_retained(shared_files, suffix):
-    import json
-
-    team, ports = review_case(shared_files)
-    path = team.dir / f"wo/work.{suffix}.json"
-    tree = team.root / "wo/work"
-    shared_files.ensure_folder(tree)
-    rec = {"wo": "work", "tree": str(tree), "zone": "app"}
-    ports.save_record(path, rec)
-    ports.git = Mock()
-    ports.own_work_tree = Mock(return_value=True)
-    ports.uncommitted = Mock(return_value=False)
-    ports.security_findings = Mock(return_value=[])
-    retire.remove_finished_v54_trees(team, ports=ports)
-    assert not shared_files.exists(tree)
-    assert json.loads(shared_files.read_text(path)) == dict(rec, tree_removed=ports.now())
-    assert [call.args[1:3] for call in ports.git.call_args_list] == [("worktree", "remove"), ("worktree", "prune")]
-
-
-def test_idle_carried_order_retired_without_force(shared_files, monkeypatch):
-    from types import SimpleNamespace
-
-    team, ports = review_case(shared_files)
-    tree = team.root / "wo/work"
-    shared_files.ensure_folder(tree)
-    team.save_wo(dict(wo="work", tree=str(tree), cut="1970-01-01T00:00:00+00:00"))
-    ports.clock.sleep(7 * 3600)
-    ports.git = Mock(return_value=SimpleNamespace(stdout="1"))
-    ports.unlanded_commits = Mock(return_value=[])
-    monkeypatch.setattr(retire, "git_last_activity", Mock(return_value=(1, None)))
-    retire_order = Mock()
-    monkeypatch.setattr(retire, "cmd_wo_retire", retire_order)
-    retire.remove_finished_v54_trees(team, ports=ports)
-    retire_order.assert_called_once_with(team, SimpleNamespace(wo="work", force=False, reason="carried"), ports=ports)
 
 
 def test_idle_checks_only_paths_reported_by_git(shared_files, monkeypatch):

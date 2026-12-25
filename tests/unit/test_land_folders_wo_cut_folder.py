@@ -124,7 +124,7 @@ def test_cut_records_workspace_and_expanded_paths_before_add(setup):
         assert not wait and path == setup.path
         assert setup.team.wo("w") == dict(wo="w", zone="app", tree=str(path), workspace=workspace,
                                           zone_folder=str(source), bookmark=bookmark, paths=paths, cut_paths=None,
-                                          cut="now", base="base", zone_boundary="base", v55=True, goal=goal, done=done)
+                                          cut="now", base="base", zone_boundary="base", goal=goal, done=done)
         assert (workspace, bookmark, paths) == ("rwt-w", "zone/app", ["app"])
         setup.ports.files.ensure_folder(path)
         raise OSError("add interrupted after creation")

@@ -10,7 +10,7 @@ from land_review_cases import review_ports  # noqa: F401
 
 @pytest.fixture
 def team(tmp_path):
-    return SimpleNamespace(v55=True, dir=tmp_path)
+    return SimpleNamespace(dir=tmp_path)
 
 
 def args(zone=None, until=None, json=False):

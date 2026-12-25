@@ -43,7 +43,7 @@ def test_work_order_check_base(ports, team, stored, expected):
 
     tree = team.root / "checkout"
     ports.files.write_text(team.dir / "wo/0.json", json.dumps({"tree": str(tree), **stored}))
-    team.v55, team.integration, team.m = True, "integration", {"base": "main"}
+    team.integration, team.m = "integration", {"base": "main"}
     ports.run_tool = Mock(side_effect=lambda argv, cwd: SimpleNamespace(
         returncode=0, stdout="fork\n" if argv[-1] == "zone/app" else "wrong\n", stderr=""))
     assert tool_check_base(ports, team, tree) == expected
@@ -112,12 +112,11 @@ def test_landing_path_precedes_inherited_tools_once(ports, team):
     assert not ports.proc.processes
 
 
-@pytest.mark.parametrize("v55,base", [(False, "integration"), (True, "develop")])
-def test_zone_check_uses_its_version_base(ports, team, v55, base):
+def test_zone_check_uses_the_configured_base(ports, team):
     from unittest.mock import Mock
 
-    team.v55, team.integration, team.m = v55, "integration", {"base": "develop"}
+    team.integration, team.m = "integration", {"base": "develop"}
     zone = team.root / "zwt/app"
     ports.run_tool = Mock(return_value=SimpleNamespace(returncode=0, stdout="fork\n"))
     assert tool_check_base(ports, team, zone) == "fork"
-    ports.run_tool.assert_called_once_with(["git", "merge-base", "HEAD", base], cwd=zone)
+    ports.run_tool.assert_called_once_with(["git", "merge-base", "HEAD", "develop"], cwd=zone)

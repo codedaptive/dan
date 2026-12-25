@@ -13,7 +13,7 @@ from dan.ports.team import LandingTeam as Team
 def bisect_published(
     ports: LandingPorts, team: Team, a: dict, P: str, commits: list[str], target: set[str]
 ) -> tuple[str | None, str | None]:
-    """Search commits (the published squashes after P, the failed one C last) the way bisect_landing does, then run
+    """Search commits (the published squashes after P, the failed one C last) by halves, then run
     the one it names again unless that is C. Returns the breaking commit, or None and why the search is undecided;
     (None, None) at once when a step's probe did not finish (bisect_step), so nothing is blamed."""
     C = commits[-1]
@@ -38,7 +38,7 @@ def bisect_published(
 
 
 def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | None:
-    """§10.4 under [land] v55: C (row's commit) fails or hangs with tests no open validation finding holds (the
+    """§10.4: C (row's commit) fails or hangs with tests no open validation finding holds (the
     target), and squashes published since the last pass P went untested. The target names that fail at P too
     (bisect_base) are blamed on no squash: the answer carries them under "at_base", with a note and a bisect record
     naming P, and open_validation_finding sends them to the zone that owns the failing code. The rest are bisected.
@@ -50,12 +50,12 @@ def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | 
     several rows (members the bisect can't split) are all named and the order goes to the zone that owns the failing
     code. When fewer than two candidates follow P and C publishes several rows, the answer is undecided: they share C.
     No bisect answer is given when nothing is left to bisect, or a probe did not finish (bisect_probe). None leaves the
-    findings to open_validation_finding's own routing: v55 off, the row did not fail or hang, no new failing test, C
+    findings to open_validation_finding's own routing: the row did not fail or hang, no new failing test, C
     is not a publish, the run at P did not finish, or neither an answer nor a test failing at P (nothing was skipped:
     C's one row is the only candidate since P)."""
     C = row["commit"]
     target = failing_names(row["tests"]) - set(open_validation_tests(ports, team))
-    if not team.v55 or row["result"] not in ("fail", "hung") or not target:
+    if row["result"] not in ("fail", "hung") or not target:
         return None
     log = _through_c(published_rows(ports, team), C)
     at_c = [entry for entry in log if entry["commit"] == C]

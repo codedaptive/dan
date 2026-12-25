@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 from dan.landing.folders.changes import uncommitted
-from dan.landing.shared.commands import git, out
+from dan.landing.shared.commands import git
 from dan.landing.validation.changes import changed_since
 from dan.model.errors import ProcessError
 from dan.ports.landing import LandingPorts
@@ -14,7 +14,7 @@ from dan.zone.storage import is_file
 from .loops import restart_repo_loops
 from .queue import request_buildq_restart
 from .restarts import buildq_restart_files, own_checkout, restart_targets
-from .services import promote_note, refresh_team_lanes, request_runner_restarts
+from .services import promote_note, request_runner_restarts
 
 
 def lfs_pointer_kept(ports: LandingPorts, repo: Path, base: str, line: str) -> str | None:
@@ -177,23 +177,3 @@ def _owed_wording(loops: bool, buildq: list[str] | None, runners: set[Path] | No
         return ""
     listed = owed[0] if len(owed) == 1 else f"{', '.join(owed[:-1])} and {owed[-1]}"
     return f" and restart {listed}, since their code may have changed"
-
-
-def after_promote(ports: LandingPorts, team: Team, old: str, new: str) -> None:
-    """Restart what runs the programs a promote changed. Only a checkout of codeteam's tools has any: this one, or a
-    fork whose runners and loops other teams run (codeteam-jj's: D413, Orc-Codeteam-jj #4589, D544), so a product's
-    promote does nothing here. The runners and loops are found by the program they run, wherever their manifests
-    live. Lanes and the build queue are this checkout's own: a fork's promote leaves them to the fork."""
-    if not is_file(team.repo / "bin" / "codeteam-land", ports=ports):
-        return
-    files = out(ports, team.repo, "diff", "--name-only", old, new).splitlines()
-    if own_checkout(ports, team):
-        refresh_team_lanes(ports, team, files, new)
-    targets = restart_targets(ports, files, team.repo)
-    if targets["runners"]:
-        request_runner_restarts(ports, team, new)
-    if targets["loops"]:
-        restart_repo_loops(ports, team, new)
-    if targets["buildq"] and own_checkout(ports, team):
-        runs = ports.program_modules(team.repo, "bin/codeteam-buildq")
-        request_buildq_restart(ports, ports.buildq_dir(), new, buildq_restart_files(files, runs))

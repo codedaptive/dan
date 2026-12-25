@@ -42,7 +42,7 @@ def tool_check_base(ports: LandingPorts, team: Team, top: Path) -> str:
         rec = read_json(ports.files, team.dir / LANDING_FILE)
         if isinstance(rec, dict) and isinstance(rec.get("base"), str):
             return rec["base"]
-    return _merge_base(ports, top, team.m.get("base", "main") if team.v55 is True else team.integration)
+    return _merge_base(ports, top, team.m.get("base", "main"))
 
 
 def _work_order_base(ports: LandingPorts, team: Team, top: Path, here: Path) -> str | None:

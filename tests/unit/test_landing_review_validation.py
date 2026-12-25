@@ -1,5 +1,7 @@
 # codechi:test zit
 """Validation chooses the requested jobs and uses the team's validation environment."""
+import json
+import shlex
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -7,6 +9,30 @@ import pytest
 from dan.landing.review import validation
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
+
+
+def test_folder_at_once_builds_commands_for_test_and_script_names(shared_files):
+    team, ports = review_case(shared_files)
+    ports.bin_dir = team.dir / "bin"
+    ports.runner = "runner"
+    ports.parallelism = 2
+    folder = "tests/example"
+    shared_files.ensure_folder(team.dir / folder)
+    for name in ("test_a.py", "b_test.py", "b.py", "run.sh", "conftest.py", "__init__.py"):
+        shared_files.write_text(team.dir / folder / name, "")
+
+    steps = validation.folder_at_once(team.dir, folder, "integration", ports=ports)
+
+    assert len(steps) == 1
+    name, command = steps[0]
+    assert name == "integration tests (tests/example)"
+    runs = json.loads(shlex.split(shlex.split(command)[-1])[-1])
+    assert runs == [
+        ["tests/example/b.py", ["python3", "tests/example/b.py"]],
+        ["tests/example/b_test.py", ["python3", "-m", "pytest", "-q", "tests/example/b_test.py"]],
+        ["tests/example/run.sh", ["sh", "tests/example/run.sh"]],
+        ["tests/example/test_a.py", ["python3", "-m", "pytest", "-q", "tests/example/test_a.py"]],
+    ]
 
 
 @pytest.mark.parametrize('only,expected,code', [

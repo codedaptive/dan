@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.landing.folders.guards import jj_failures
+from dan.landing.folders.guards import jj_failures, landing_on
 from dan.landing.folders.widen import request_folder_target, widen_request_folder
 from dan.landing.shared.commands import die
 from dan.model.errors import JjError
@@ -16,15 +16,15 @@ def cmd_folder_widen(ports: LandingPorts, team, a):
     printing the paths added, or, when it adds none, how many paths it checked.
     zone-tool runs it before each check and test submit in a request folder, except under the landing gate or inside a build
     job (lib/dan/zone/widen_request.py), so a request folder cut earlier gains them before
-    ZONE_CHECK_CMD or its tests run. That runs it for zone and other folders too, so it returns quietly for a team
-    that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
+    ZONE_CHECK_CMD or its tests run. That runs it for zone and other folders too, so it returns quietly for a
+    team whose landing is off or a work order with no file; it exits 2 when the record has no request folder or --tree is not
     it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders or op-log
     lock is waited for with one line naming it, outside any codeteam lock (widen_request_folder).
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
     of request_folder_target that a widen would still hand widen_folder (uncovered_paths), and exits 0 when none is
     missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
     (a library failure, a ValueError or an OSError)."""
-    if not team.v55 or not ports.files.exists(team.wo_file(a.wo)):
+    if not landing_on(team) or not ports.files.exists(team.wo_file(a.wo)):
         return
     rec = team.wo(a.wo)
     # Exit 2, codeteam-land's argument error: the caller named a folder this work order does not own.

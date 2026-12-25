@@ -140,7 +140,7 @@ def case():
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
     team = RequestTeam(ports)
     team.lab = False
-    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
+    team.m = {"land": {"enabled": True, "jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
     ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
     ports.jin.files["src"] = "ok"
     return ports, team
@@ -160,7 +160,7 @@ def layout_case(landing_case):
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
     ports.output = print
-    team.m = {"base": "base", "land": {"v55": True}}
+    team.m = {"base": "base", "land": {"enabled": True}}
     team.save_wo({"wo": "w", "tree": repo, "paths": ["."]})
 
     def make(kind, path):

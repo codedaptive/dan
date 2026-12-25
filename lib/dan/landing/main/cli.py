@@ -1,4 +1,3 @@
-from dan.landing.docs_pass.versions import LEVELS
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
 
@@ -17,7 +16,7 @@ def parser():
         "--paths",
         action="extend",
         nargs="+",
-        help="[land] v55: the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them",
+        help="the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them",
     )
     p.add_argument(
         "--with",
@@ -25,63 +24,31 @@ def parser():
         action="extend",
         nargs="+",
         metavar="ZONE|ZONE/REQUEST",
-        help="[land] v55: cut the request on a merge of its zone's tip with each partner's side "
+        help="cut the request on a merge of its zone's tip with each partner's side "
         "(ccwuji folder request --with)",
     )
     p.add_argument(
         "--goal",
-        help="[land] v55: the request's goal, kept as given in its record (required unless "
+        help="the request's goal, kept as given in its record (required unless "
         "--staff-as-orc or its live record, or with none its retired one, holds both "
         "goal and done)",
     )
     p.add_argument(
         "--done",
-        help="[land] v55: how to tell the request is done, kept as given in its record "
+        help="how to tell the request is done, kept as given in its record "
         "(required unless --staff-as-orc or its live record, or with none its retired "
         "one, holds both goal and done)",
     )
-    p = sp.add_parser("wo-pull")
-    p.add_argument("wo")
-    p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
-    p = sp.add_parser("land")
-    p.add_argument("wo")
-    p.add_argument("--with", dest="with_", action="extend", nargs="+")
-    p.add_argument("--feature")
-    p.add_argument(
-        "--fixes",
-        action="append",
-        metavar="ID",
-        help="an open finding or slow-tests follow-up the landing closes; repeated, the whole list, "
-        "replacing an earlier land's (omitted: the list is kept)",
-    )
-    p.add_argument(
-        "--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes"
-    )
-    p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
-    p.add_argument("--untested", action="store_true")
-    p = sp.add_parser("queue")
-    p.add_argument("--waiting-on", dest="waiting_on", metavar="NAME")
+    sp.add_parser("queue")
     p = sp.add_parser("queue-run")
-    p.add_argument("--once", action="store_true")
-    p = sp.add_parser("recheck-run")
     p.add_argument("--once", action="store_true")
     p = sp.add_parser("validate-run")
     p.add_argument("--once", action="store_true")
-    p = sp.add_parser("land-one")
-    p.add_argument("wo")
     p = sp.add_parser("land-hold")
     p.add_argument("wo")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--because")
     g.add_argument("--release", action="store_true")
-    p = sp.add_parser("land-next")
-    p.add_argument("wo")
-    p = sp.add_parser("wo-tag")
-    p.add_argument("wo")
-    p.add_argument("--feature")
-    p.add_argument("--fixes", action="append")
-    p = sp.add_parser("feature-done")
-    p.add_argument("feature")
     p = sp.add_parser("finding")
     p.add_argument("feature", metavar="feature|change")
     p.add_argument("--wo", action="append")
@@ -102,9 +69,6 @@ def parser():
     p.add_argument("--zone")
     p.add_argument("--until")
     p.add_argument("--json", action="store_true")
-    p = sp.add_parser("backfill-wos")
-    p.add_argument("--since", required=True)
-    p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("tool-check")
     p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
@@ -121,9 +85,6 @@ def parser():
     p.add_argument("--zone")
     p = sp.add_parser("reviewed")
     p.add_argument("feature")
-    p = sp.add_parser("doc-fix")
-    p.add_argument("wo")
-    p.add_argument("-m", "--message", required=True)
     p = sp.add_parser("first-time")
     p.add_argument("--days", type=float)
     p.add_argument("--json", action="store_true")
@@ -131,15 +92,7 @@ def parser():
     p = sp.add_parser("layers")
     p.add_argument("--ref")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--feature", help="only the violations the feature's latest round introduced")
-    p.add_argument("--change", help="[land] v55: only the violations the published change introduced")
-    p = sp.add_parser("land-cancel")
-    p.add_argument("wo")
-    p.add_argument("--reason", default=None)
-    p = sp.add_parser("wo-retire")
-    p.add_argument("wo")
-    p.add_argument("--force", action="store_true")
-    p.add_argument("--reason", default=None)
+    p.add_argument("--change", help="only the violations the published change introduced")
     p = sp.add_parser("folder-remove")
     p.add_argument("wo")
     p.add_argument("--force", action="store_true")
@@ -247,8 +200,6 @@ def parser():
     p.add_argument("wo", nargs="?")
     p.add_argument("--because")
     p.add_argument("--release", action="store_true")
-    p = sp.add_parser("revert")
-    p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("ensure-ccwuji")
     sp.add_parser("accept-positions")
@@ -267,25 +218,9 @@ def parser():
     p.add_argument("--reason", required=True)
     p = sp.add_parser("host-release")
     p.add_argument("host")
-    p = sp.add_parser("alpha-bisect")
-    p.add_argument("hash")
-    p = sp.add_parser("promote")
-    p.add_argument("hash", nargs="?")
     p = sp.add_parser("service")
     p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("validate-suite").add_argument("--only", action="append", dest="only")
-    sp.add_parser("migrate-v54")
-    p = sp.add_parser("migrate")
-    p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts", "retire"))
-    p.add_argument("--only", action="extend", nargs="+", choices=("lane", "exchange", "integration", "done"))
-    p.add_argument("--force-unchecked", action="store_true")
-    p.add_argument(
-        "--known-failing",
-        action="extend",
-        nargs="+",
-        help="adopt: zones Bob accepts as red at the move (each gets a work order)",
-    )
-    p.add_argument("--reason", default=None)
     return ap
 
 
@@ -296,9 +231,6 @@ def main(open_ports, argv):
         make_team, commands = ports.dispatch()
         team = make_team(
             a.manifest,
-            create=not (
-                (a.cmd == "migrate" and a.step == "plan")
-                or a.cmd in ("findings-count", "docs-review-count", "folder-widen", "layout", DRAIN_CHECK)
-            ),
+            create=a.cmd not in ("findings-count", "docs-review-count", "folder-widen", "layout", DRAIN_CHECK),
         )
         commands[a.cmd](team, a)

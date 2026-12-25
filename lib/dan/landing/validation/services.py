@@ -49,18 +49,6 @@ def request_runner_restarts(ports: LandingPorts, team: Team, tip: str, manifests
         write_request(ports.files, path, request)
 
 
-def refresh_team_lanes(ports: LandingPorts, team: Team, files: list[str], tip: str) -> None:
-    """A changed manifest in this checkout's teams/ refreshes its team's team.json lanes, which the zone guard reads
-    (Q-live-walls, D492). The base has moved, so each failure, an import one too, is a NOTE."""
-    try:
-        messages = ports.refresh_lanes(team.repo, files, sorted(ports.files.glob(ports.root / "teams", "*.toml")),
-                                                        ports.root / "bin" / "codeteam")
-    except Exception as ex:
-        messages = [f"team.json lanes not refreshed at {tip[:10]}: {type(ex).__name__}: {ex}"]
-    for msg in messages:
-        promote_note(ports, team, msg)
-
-
 def runner_restart(ports: LandingPorts, team: Team, command: str, job: tuple[float, Callable[[], str]] | None = None) -> bool:
     """At a whole-stage boundary, consume a request and let launchd's KeepAlive load the new program. The line goes to
     the runner's own log (<land>/<command>.log), not to the orchestrator: a routine restart asks nothing of it, and
@@ -71,7 +59,7 @@ def runner_restart(ports: LandingPorts, team: Team, command: str, job: tuple[flo
         return False
     request = json.loads(ports.files.read_text(path))
     waited = job[1]() if job is not None and job[0] < request["requested_ts"] else "it had no job running"
-    runner = {"queue-run": "land", "recheck-run": "recheck", "validate-run": "validate"}[command]
+    runner = {"queue-run": "land", "validate-run": "validate"}[command]
     ports.stdout(f"{now(ports)} restarting {runner_labels.PREFIX}.codeteam-{runner}.{team.manifest.stem}: "
           f"codeteam's landing tool changed (codeteam {request['tip'][:10]}); waited for: {waited}", flush=True)
     ports.files.remove(path)

@@ -25,7 +25,7 @@ def review_case(files):
 
     team = SimpleNamespace(
         dir=root, root=root, repo=root / "repo", manifest=root / "team.toml", cfg=cfg, c=cfg.get,
-        m={"assistants": [{"name": "Perkins"}, {"name": "Nagatha"}]}, lab=False, v55=False,
+        m={"assistants": [{"name": "Perkins"}, {"name": "Nagatha"}]}, lab=False,
         landing="landing", integration="integration", notify=Mock(), log=Mock(), wo_file=wo_file,
         wo=lambda name: json.loads(files.read_text(wo_file(name))),
         save_wo=lambda rec: save_record(wo_file(rec["wo"]), rec),
@@ -35,12 +35,3 @@ def review_case(files):
                             now=lambda: stamp(clock.now()), save_record=save_record, die=die, GATE=3,
                             MADE_BY="Made-By: codeteam-land")
     return team, ports
-
-
-def landing_set_log(members, *, named=True):
-    """A three-member landing between two lone landings and a promotion, before or after D368."""
-    orders = ["before", *members, "tooling"]
-    rows = [{"wos": [wo], "hash": commit, **({"set": members} if named and wo in members else {})}
-            for wo, commit in zip(orders, ("f47", "d5e", "e20", "db0", "d15"), strict=True)]
-    rows.append({"promote": "f47", "to": "develop"})
-    return "".join(json.dumps(row) + "\n" for row in rows)

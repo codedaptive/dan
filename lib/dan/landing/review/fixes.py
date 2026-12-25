@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 from dan.landing.land_files import (
     FIXES_FILE,
 )
-from dan.landing.queue.followups import load_slow_tests, slow_tests_path
-from dan.landing.review.findings import FindingsLock, find_finding
-from dan.landing.shared.commands import die
+from dan.landing.review.findings import FindingsLock
 from dan.landing.shared.records import save_record
 from dan.model.errors import JjError
 from dan.ports.files import Files
@@ -100,17 +97,3 @@ def drop_fixes(ports: LandingPorts, team: Team, change_id: str, zone: str) -> No
         held = record.setdefault(f"zone/{zone}", [])
         held += [fid for fid in dict.fromkeys(record.pop(change_id)) if fid not in held]
         save_record(ports, path, record)
-
-
-def check_fix_ids(ports: LandingPorts, team: Team, fixes: list[str] | None) -> None:
-    """Die (exit 5, REFUSED) at the first id in fixes, in order, that is not open: a slow#N id must be an open entry of
-    the slow-tests follow-ups (closed at Stage 4, never a finding), any other id an open finding. No ids: nothing is
-    read."""
-    for fid in fixes or []:
-        if re.fullmatch(r"slow#\d+", fid):
-            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team, ports=ports)):
-                die(ports, f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
-            continue
-        finding = find_finding(team, fid, ports=ports)
-        if not finding or finding.get("state") != "open":
-            die(ports, f"--fixes {fid}: no open finding {fid} (codeteam-land {team.manifest} findings --open)")
