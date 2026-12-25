@@ -10,6 +10,7 @@ from loop_support import FakeTeam, make_runtime
 
 PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
 HOUR = 3600
+R = "https://user:token@host/x?access_token=y"
 
 
 def job(tmp_path, *, mirror_min, target, save_push=False):
@@ -61,6 +62,14 @@ def job(tmp_path, *, mirror_min, target, save_push=False):
                  id="reason-credentials"),
     pytest.param(60, RuntimeError("git: https://u:tok@host/x.git unreachable"), (10 ** 6,), "", [], 0, None,
                  "backup skipped: RuntimeError: git: https://host/x.git unreachable", id="error-credentials"),
+    pytest.param(60, (R, ""), (10 ** 6,), R, ["refs/heads/lane/a:refs/backup/lane/a"], 1, None,
+                 "mirror: pushing 1 branch(es) to https://host/x, then sweep-branches, in the background "
+                 "(team/v2/backup.log)", id="url-query-credentials"),
+    pytest.param(60, ("", "Cannot create backup mirror " + R + ": denied"), (10 ** 6,), "", [], 1, None,
+                 "mirror: no backup target (Cannot create backup mirror https://host/x: denied); nothing pushed",
+                 id="reason-query-credentials"),
+    pytest.param(60, RuntimeError("git: " + R + " unreachable"), (10 ** 6,), "", [], 0, None,
+                 "backup skipped: RuntimeError: git: https://host/x unreachable", id="error-query-credentials"),
 ])
 def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, warning, said):
     rt, started, logs = job(tmp_path, mirror_min=mirror_min, target=target)
@@ -71,6 +80,7 @@ def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, 
     assert [(list(job.argv[3:]), job.env["CT_MANIFEST"], job.env["CT_REMOTE"]) for job in started] == [
         (refs, PRODUCTION_MANIFEST, remote)
     ] * count
+    assert all(secret not in line for line in logs for secret in ("user:", "token", "access_token"))
     if warning is not None:
         warnings = [line for line in logs if "nothing pushed" in line]
         assert len(warnings) == 1
