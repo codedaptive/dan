@@ -1,5 +1,6 @@
 import re
 
+from ._is_rule import _is_rule
 from .constants import PROMPT
 from .plain import bare
 from .typed_text import typed_text
@@ -22,13 +23,16 @@ def _command(raw, lines, asked):
 
 def _choices(lines):
     rows = []
-    for line in lines:
+    for before, line in zip([""] + lines, lines):
         match = CHOICE.fullmatch(line)
+        if line.startswith(PROMPT) and (match is None or _is_rule(before)):
+            return []
         if match:
             rows.append(match.groups())
-        elif line.startswith(PROMPT):
-            return []
-    return rows
+    numbered = [row for row in rows if row[1]]
+    if numbered:
+        return numbered
+    return rows if sum(bool(cursor) for cursor, _, _ in rows) == 1 else []
 
 
 def permission_prompt(screen: str) -> dict | None:

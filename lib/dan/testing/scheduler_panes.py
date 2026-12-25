@@ -101,6 +101,8 @@ class FakeHerdr(FakePanes):
         return self._next_read()
 
     def agent_read(self, target, lines=60):
+        if self.status.get(target.removeprefix("p-")) == "blocked":
+            raise HerdrError("agent_blocked")
         return self._next_read() or ""
 
     def pane_run(self, pane, command):

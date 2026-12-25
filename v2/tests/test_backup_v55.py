@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from dan.manifest.landing import land_v55
 from dan.model.git import Worktree
 from dan.testing import scheduler as loop
 
@@ -29,12 +28,6 @@ def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n
           patch.object(git, "worktrees", return_value=trees)):
         branches = rt.backup_branches()
         return branches, [call.args for call in queries.call_args_list]
-
-
-@pytest.mark.parametrize("manifest,expected", [({"land": {"v55": True}}, True),
-                                              *[(m, False) for m in LEGACY_MANIFESTS]])
-def test_backup_v55_manifest_boolean_predicate(manifest, expected):
-    assert land_v55(SimpleNamespace(m=manifest)) is expected
 
 
 @pytest.mark.parametrize("manifest, options, expected, calls_mode", [

@@ -7,6 +7,7 @@ from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
 
 from .constants import PROBE_S, START_GIVE_UP
+from .fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from .wakes import wakes
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ def _report(rt: Runtime, key: str, episode: dict) -> None:
     reason = f"{key.encode()[:180].decode(errors='ignore')}: {action}; {detail}"
     try:
         append_fault(rt.files, rt.clock, fault_log_path(home),
-                     tool="codeteam2", version="v2", reason=reason,
+                     tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION, reason=reason,
                      folder=str(rt.team.dir), minutes_lost=0.0)
     except OSError as exc:
         rt.log(f"{key}: could not record unstaffed fault: {exc}")
@@ -71,8 +72,6 @@ def _episode(rt: Runtime, session: Session, rec: dict, now: float) -> dict | Non
 def _probe_due(rt: Runtime, key: str, rec: dict, episode: dict, now: float) -> bool:
     if episode["cwd_missing"]:
         return False
-    if (rec.get("starting_at") or 0) >= episode["probe_at"]:
-        episode["probe_at"] = rec["starting_at"] + PROBE_S
     if episode["probe_at"] > now or getattr(rt.team, "held", lambda _k: False)(key):
         return False
     return bool(rec.get("wake_requested")) or any(wakes(m, rec) for m in rt.store.pending(key))
@@ -91,6 +90,8 @@ def unstaffed_lanes(rt: Runtime, sessions: dict[str, Session], status: dict, st:
         if not episode:
             continue
         held.add(key)
+        if not episode["cwd_missing"] and (rec.get("starting_at") or 0) >= episode["probe_at"]:
+            episode["probe_at"] = rec["starting_at"] + PROBE_S
         if _probe_due(rt, key, rec, episode, now):
             due.append((episode["probe_at"], key))
     if due:

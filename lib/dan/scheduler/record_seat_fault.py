@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.failures.append_fault import append_fault
 from dan.ports.clock import Clock
 from dan.ports.files import Files
+from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 
 
 def record_seat_fault(files: Files, clock: Clock, path: Path | None, *, reason: str, folder: str,
@@ -15,7 +16,7 @@ def record_seat_fault(files: Files, clock: Clock, path: Path | None, *, reason: 
         log(f"{who}: could not record {reason} fault: HOME is unset")
         return
     try:
-        append_fault(files, clock, path, tool="codeteam2", version="v2", reason=reason, folder=folder,
-                     minutes_lost=0.0)
+        append_fault(files, clock, path, tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION,
+                     reason=reason, folder=folder, minutes_lost=0.0)
     except OSError as exc:
         log(f"{who}: could not record {reason} fault: {exc}")

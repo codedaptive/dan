@@ -1,5 +1,6 @@
 # codechi:test rit
 """codeteam v2 unit tests of screen and patrol, which have no test file of their own."""
+import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,6 +97,14 @@ class PatrolTests(unittest.TestCase):
         self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1"], 1), ["x: DEAD LEAD on r1"])
         self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
         self.assertEqual(latest(ports.files, p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
+        for value in ('[1, 2]', '"text"'):
+            with self.subTest(value=value):
+                ports.files.write_text(p, value)
+                self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1"], 3),
+                                 ["x: DEAD LEAD on r1"])
+                self.assertIsInstance(json.loads(ports.files.read_text(p)), dict)
+                self.assertEqual(latest(ports.files, p), (3, ["x: DEAD LEAD on r1"]))
+                self.assertEqual(record(ports.files, ports.clock, p, ["x: DEAD LEAD on r1"], 4), [])
 
     def test_a_parked_flag_names_the_same_wait_form_for_every_team(self):
         from dan.fakes.mailstore import FakeMailStore

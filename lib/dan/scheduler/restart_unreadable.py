@@ -7,6 +7,8 @@ from dan.manifest.seats import loop_seat_name as seat_name
 from dan.paths.fault_log import fault_log_path
 from dan.paths.new_stored_names import NEW_STORED
 
+from .fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
+
 if TYPE_CHECKING:
     from .runtime import Runtime
 
@@ -26,7 +28,7 @@ def restart_unreadable(rt: Runtime, key: str, rec: dict, reason: str) -> None:
         rt.log(f"{key}: could not record restart fault: HOME is unset")
         return
     try:
-        append_fault(rt.files, rt.clock, fault_log_path(home), tool="codeteam2", version="v2",
+        append_fault(rt.files, rt.clock, fault_log_path(home), tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION,
                      reason=text, folder=str(rt.team.dir), minutes_lost=0.0)
     except OSError as exc:
         rt.log(f"{key}: could not record restart fault: {exc}")

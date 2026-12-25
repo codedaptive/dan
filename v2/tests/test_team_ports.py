@@ -4,6 +4,7 @@ import datetime as dt
 
 import pytest
 
+from dan.model.errors import ManifestError
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.team import Team
 
@@ -34,6 +35,24 @@ def test_live_settings(tmp_path, team_inputs):
 def test_save_push_switch(tmp_path, team_inputs, manifest, expected):
     team = Team(*team_inputs(tmp_path, cfg={"save_push": True}, manifest=manifest))
     assert team.save_push is expected
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param({"disk": {"budget_gb": 50}}, 50.0, id="good-value"),
+    pytest.param({}, None, id="absent"),
+    pytest.param({"disk": {"budget_gb": "lots"}}, ManifestError, id="bad-value"),
+])
+def test_disk_budget_at_open(tmp_path, team_inputs, manifest, expected):
+    if expected is ManifestError:
+        with pytest.raises(ManifestError):
+            Team(*team_inputs(tmp_path, manifest=manifest))
+        return
+    team = Team(*team_inputs(tmp_path, manifest=manifest))
+    if expected is None:
+        assert team.disk_budget_gb is None
+    else:
+        assert isinstance(team.disk_budget_gb, float)
+        assert team.disk_budget_gb == expected
 
 
 def test_state_lock_and_update(tmp_path, team_inputs):

@@ -265,12 +265,14 @@ class RideAndExitPlanTests(unittest.TestCase):
 
     def test_idle_exit(self):
         st = {"a": {"state_since": NOW - 7 * 3600}, "orc": {"state_since": NOW - 7 * 3600},
-              "b": {"state_since": NOW - 3600}}
-        acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
+              "dir": {"state_since": NOW - 7 * 3600}, "b": {"state_since": NOW - 3600}}
+        acts = P(sessions=S + [("dir", "staff")], status={"a": "idle", "orc": "idle", "dir": "idle", "b": "idle"},
+                 st=st, idle_exit_min=360, keep_awake={"orc", "dir"})
         self.assertIn(("stop", "a", "idle"), acts)
-        self.assertFalse(stops(acts, "orc"))                  # the user talks to it
-        self.assertFalse(stops(acts, "b"))                    # idle only an hour
+        self.assertFalse(stops(acts, "orc"))
+        self.assertFalse(stops(acts, "dir"))
+        self.assertFalse(stops(acts, "b"))
         acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
-        self.assertFalse(stops(acts, "a"))                    # mail waiting
+        self.assertFalse(stops(acts, "a"))
         self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=0), "a"))
         self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}), "a"))

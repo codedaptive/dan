@@ -62,6 +62,7 @@ class SayTeam:
         self.ports = SimpleNamespace(seats=SimpleNamespace(session=self.t))
         self.data = SimpleNamespace(assistants=self.t.assistants, manifest=self.t.m)
         self.logged = []
+        self.cfg = {}
 
     def sessions(self):
         return [ORC, KONG, BILBY]

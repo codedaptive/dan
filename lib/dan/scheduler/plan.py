@@ -23,7 +23,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
     shows, draft_since: since when its input box has held unsent text, all set by Runtime.screen_hold;
     prompt_since: when the loop first saw its permission question, restarted at each No not confirmed by the
-    question going away, cleared by a read that shows no question, set by Runtime.screen_hold and
+    question going away, cleared by a read that shows no question, by an unreadable read and by a read that
+    shows the exit dialog or a Codex trust prompt, set by Runtime.screen_hold and
     Runtime.permission_no; prompt_first_seen: when the loop first saw it, never restarted by a No, the duration
     codeteam2 status shows);
     held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with

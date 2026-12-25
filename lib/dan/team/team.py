@@ -5,6 +5,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from dan.manifest.checkpoint_remote import checkpoint_remote
+from dan.manifest.disk_budget import disk_budget_gb
 from dan.manifest.launch import expand_value
 from dan.manifest.runtime import runtime_settings
 from dan.model.team import TeamSettings
@@ -25,6 +26,7 @@ class Team:
         m = self.data.manifest
         self.cfg = dict(m.get("v2", {}))
         self.product = m["product"]
+        self.disk_budget_gb = disk_budget_gb(m)
         self.home = self.data.home
         self.dir = self.home / "v2"
         ports.files.ensure_folder(self.dir / "launch")

@@ -9,7 +9,7 @@ _ALIVE = {"retry wait", "blocked", "quiet", "not found"}
 
 
 def parse_rows(text: str) -> list[list[str]]:
-    parts = ([x.strip() for x in line.split("·")] for line in text.splitlines())
+    parts = ([x.strip() for x in line.split("·")] for line in text.splitlines() if not line.startswith("kept:"))
     return [row for row in parts if len(row) == 3]
 
 

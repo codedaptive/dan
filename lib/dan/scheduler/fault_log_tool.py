@@ -1,0 +1,2 @@
+FAULT_LOG_TOOL = "codeteam2"
+FAULT_LOG_VERSION = "v2"

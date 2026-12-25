@@ -47,7 +47,7 @@ def permission_no(self, s: Session, st, prompt: dict | None) -> None:
 
 
 def _confirm_no(self, s: Session, rec: dict, no: str) -> str | None:
-    prompt = screen_for_seat(self, s).permission_prompt(self.herdr.agent_read(s.agent, lines=20))
+    prompt = screen_for_seat(self, s).permission_prompt(self.herdr.agent_screen(s.agent, lines=20))
     if prompt is None:
         return "gone"
     if prompt["selected"] != no or prompt["no"] != no:

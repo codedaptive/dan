@@ -98,14 +98,17 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste=
     text = self.screen(s)
     rec = st.setdefault(s.key, {})
     if text is None:
+        rec["prompt_since"] = None
         rec["tasklist_noted"] = False
         rec.pop("trust_noted", None)
         _input_hold(self, s, st, rec, text, None, False, leave_view, own_paste)
         return None if rec.get("status") in READY else "unreadable"
     if trust_prompt_held(self, s, rec, lambda: text):
+        self.permission_no(s, st, None)
         return "trust prompt"
     screen = screen_for_seat(self, s)
     if text and screen.exit_dialog(text):
+        self.permission_no(s, st, None)
         _exit_dialog(self, s, st, rec)
         return "exit dialog"
     prompt = screen.permission_prompt(text)

@@ -37,7 +37,8 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         '"\'<CT_HOME>/bin/codeteam-statusline\' \'<TMP>/team/team/questions.md\'"}, "promptCacheTtl": "1h", '
         '"autoMode": {"environment": <AUTO_MODE>}}'
     )
-    assert settings == expected_settings
+    settings_match = settings == expected_settings
+    assert settings_match
     script = script.replace(shlex.quote(settings.replace("<AUTO_MODE>", auto)), "<SETTINGS>")
     if key == "alpha":
         display, cwd, extra_env, agent, add_dir = (
@@ -81,8 +82,10 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
         f"--append-system-prompt-file <TMP>/team/team/roles/{key}.md --session-id 00000000-0000-4000-8000-000000000001 'First prompt'\n"
     )
     assert sid == "00000000-0000-4000-8000-000000000001"
-    assert script == expected
+    script_match = script == expected
+    assert script_match
 
     team.cfg["status_lists"] = False
     path, _ = team.write_launch_script(team.session(key), first_prompt="First prompt")
-    assert "unset CLAUDE_CODE_TASK_LIST_ID" in files.read_text(path).splitlines()
+    unset_present = "unset CLAUDE_CODE_TASK_LIST_ID" in files.read_text(path).splitlines()
+    assert unset_present

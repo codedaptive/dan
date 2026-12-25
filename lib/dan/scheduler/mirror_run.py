@@ -8,6 +8,7 @@ from dan.model.process import Capture
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.proc import Proc
+from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from dan.scheduler.mirror_job import MirrorJob
 
 
@@ -76,7 +77,7 @@ def mirror_run(proc: Proc, files: Files, clock: Clock, job: MirrorJob, say: Call
         run.spent = True
     if run.killed or run.spent:
         with suppress(OSError):
-            append_fault(files, clock, job.fault_log, tool="codeteam2", version="v2",
+            append_fault(files, clock, job.fault_log, tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION,
                          reason="mirror-overrun", folder=job.folder, minutes_lost=(finished - run.start) / 60)
     if complete:
         files.write_atomic(job.record, json.dumps({"started": started, "succeeded": clock.now()}))

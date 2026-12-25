@@ -17,6 +17,16 @@ from loop_support import (SCREEN_EMPTY, SCREEN_PERMISSION, SCREEN_PERMISSION_FIT
     pytest.param(SCREEN_SUGGESTION, None, id="suggestion"),
     pytest.param(SCREEN_PERMISSION_QUOTED, None, id="quoted-above-input"),
     pytest.param(
+        "Bash command\nDo you want to proceed?\n"
+        "Yes, go ahead and delete it.\nNo, keep the folder.",
+        None, id="quoted-yes-no-lines",
+    ),
+    pytest.param(
+        "Do you want to proceed?\nNo, not yet.\n────────────\n"
+        "❯\xa0Yes, run it\n────────────",
+        None, id="draft-yes-in-input-box",
+    ),
+    pytest.param(
         "Edit file\nDo you want to make this edit to app.py?\n❯ 1. Yes\n"
         "2. Yes, allow all edits during this session (shift+tab)\n"
         "3. No, and tell Claude what to do differently (esc)",

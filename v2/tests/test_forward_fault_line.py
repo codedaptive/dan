@@ -33,6 +33,8 @@ def forwarding(tmp_path, no_live_teams):
 @pytest.mark.parametrize("channel,to,response,note,reason", [
     pytest.param("link:other", "Kong", Result(1, stderr=b"boom"), "forward to other failed: boom", "forward-failed", id="link-failed"),
     pytest.param("general", "Orc-Other", Result(1, stderr=b"boom"), "forward to other failed: boom", "forward-failed", id="general-failed"),
+    pytest.param("link:other", "Kong", ProcessError("could not start"), "forward to other failed", "forward-failed", id="link-start-failed"),
+    pytest.param("general", "Orc-Other", ProcessError("could not start"), "forward to other failed", "forward-failed", id="general-start-failed"),
     pytest.param("link:other", "Kong", ProcessError("timed out", timeout=30), "forward to other timed out", "forward-timeout", id="link-timeout"),
     pytest.param("general", "Orc-Other", ProcessError("timed out", timeout=30), "forward to other timed out", "forward-timeout", id="general-timeout"),
 ])
@@ -65,6 +67,7 @@ def test_cmd_say_forward_fault(forwarding, tmp_path, channel, to, response, note
 @pytest.mark.parametrize("channel,to,second,state,note", [
     pytest.param("link:other", "Kong", "fail", "queued", None, id="link-fails-again"),
     pytest.param("general", "Orc-Other", "fail", "queued", None, id="general-fails-again"),
+    pytest.param("link:other", "Kong", "start-fail", "queued", None, id="link-start-fails-again"),
     pytest.param("link:other", "Kong", "success", "delivered", "forwarded to other", id="link-succeeds"),
     pytest.param("link:other", "Kong", "link-removed", "delivered", "forwarded to other", id="link-removed"),
     pytest.param("general", "Orc-Other", "success", "delivered", "forwarded to other", id="general-succeeds"),
@@ -80,9 +83,10 @@ def test_retry_forwards(forwarding, tmp_path, channel, to, second, state, note, 
 
     team, store, rt, ports = forwarding
     args = SimpleNamespace(type="NOTE", text=["hello"], channel=channel, sender="Orc-Codeteam", to=to)
-    response = Result(1, stderr=b"boom") if second == "fail" else Result(
-        0, stdout=b"2026-12-20 14:33 | queued for alpha | general Orc-Codeteam NOTE orc\n"
-        if second == "remote-queued" else b"")
+    response = ProcessError("could not start") if second == "start-fail" else (
+        Result(1, stderr=b"boom") if second == "fail" else Result(
+            0, stdout=b"2026-12-20 14:33 | queued for alpha | general Orc-Codeteam NOTE orc\n"
+            if second == "remote-queued" else b""))
     with patch.object(loop.machine.proc, "run", side_effect=[Result(1, stderr=b"boom"), response]) as run:
         cmd_say(ports, team, rt, args)
         first_argv = run.call_args.args[0]
@@ -95,7 +99,7 @@ def test_retry_forwards(forwarding, tmp_path, channel, to, second, state, note, 
     row = store.get(1)
     assert len(store.rows) == 1
     assert row["state"] == state
-    if second == "fail":
+    if second in ("fail", "start-fail"):
         assert row["note"].startswith("forward to other failed")
     else:
         assert row["note"] == note
@@ -113,13 +117,17 @@ def test_retry_forwards(forwarding, tmp_path, channel, to, second, state, note, 
 
 
 @pytest.mark.parametrize("targets", [("codeteam", "ccdan"), ("ccdan", "codeteam")])
-def test_retry_forwards_stops_at_timeout(forwarding, tmp_path, targets):
+@pytest.mark.parametrize("failure,calls,states,note", [
+    pytest.param(ProcessError("timed out", timeout=30), 1, ["queued", "queued"], "forward to other timed out", id="timeout"),
+    pytest.param(ProcessError("could not start"), 2, ["queued", "delivered"], "forward to other failed", id="start-failure"),
+])
+def test_retry_forwards_stops_at_timeout(forwarding, tmp_path, targets, failure, calls, states, note):
     from dan.cli.retry_forwards import retry_forwards
 
     team, store, rt, ports = forwarding
     args = SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender="Orc-Codeteam", to="Orc-Other")
     with patch.object(loop.machine.proc, "run", side_effect=[Result(1, stderr=b"boom"), Result(1, stderr=b"boom"),
-                                                            ProcessError("timed out", timeout=30), Result(0)]) as run:
+                                                            failure, Result(0)]) as run:
         cmd_say(ports, team, rt, args)
         cmd_say(ports, team, rt, args)
         store.rows[1]["target"], store.rows[2]["target"] = targets
@@ -127,10 +135,10 @@ def test_retry_forwards_stops_at_timeout(forwarding, tmp_path, targets):
         assert len(lines) == 2
         run.reset_mock()
         retry_forwards(ports, team, rt)
-    assert run.call_count == 1
+    assert run.call_count == calls
     assert len(store.rows) == 2
-    assert [store.get(i)["state"] for i in (1, 2)] == ["queued", "queued"]
-    assert store.get(1)["note"].startswith("forward to other timed out")
+    assert [store.get(i)["state"] for i in (1, 2)] == states
+    assert store.get(1)["note"].startswith(note)
     assert ports.files.read_text(fault_log_path(tmp_path)).splitlines() == lines
 
 

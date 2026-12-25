@@ -1,6 +1,6 @@
 # codechi:test zut
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -35,7 +35,7 @@ def test_cmd_say_link_host(tmp_path, no_live_teams, capsys, stem, channel, to, d
     rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *args: None))
     args = SimpleNamespace(type="NOTE", text=["hello"], channel=channel,
                            sender="Orc-Codeteam", to=to, no_wake=False)
-    ports = commands(destination=Mock(return_value=destination))
+    ports = commands(destination=lambda path: destination if path == str(target) else None)
     stdout = b"2026-12-20 14:33 | queued for alpha | general Orc-Codeteam NOTE orc\n"
     with patch.object(loop.machine.proc, "run", return_value=Result(0, stdout=stdout, stderr=b"")) as run:
         if refusal:

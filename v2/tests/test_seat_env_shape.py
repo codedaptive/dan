@@ -6,6 +6,7 @@ import tomllib
 import pytest
 
 from dan.manifest.launch import auto_mode_environment
+from dan.model.env_prefix import env_prefix
 from dan.model.team import Session
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
@@ -56,7 +57,10 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
     zone_matches_kind = (["CODETEAM_ZONE", "pkg/alpha"] in exports) == (kind == "lane")
     assert zone_matches_kind
     if kind == "staff":
-        assert not any(name == "CODETEAM_ZONE" for name, _ in exports)
+        staff_omits_zone = not any(name == "CODETEAM_ZONE" for name, _ in exports)
+        assert staff_omits_zone
+        staff_omits_legacy_zone = not any(name == env_prefix() + "ZONE" for name, _ in exports)
+        assert staff_omits_legacy_zone
 
 
 @pytest.mark.parametrize(

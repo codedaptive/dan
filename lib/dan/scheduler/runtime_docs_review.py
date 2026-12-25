@@ -1,5 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
 
 from dan.paths.new_stored_names import NEW_STORED
 
@@ -39,14 +38,15 @@ def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
     commit = job["commit"]
     report = Path(root) / "land" / "docs-review" / f"{commit}.md"
     if "job" in meta:
-        def done(root, job_id):
+        def done(root: Path, job_id: int) -> bool:
             meta["high_water"] = job_id
             try:
                 queue.record_docs_review(root, commit, report)
             except Exception as e:
                 self.log(f"docs review {commit}: {type(e).__name__}: {e}")
+            return True
 
-        return in_flight(self, status, st, now, meta, s, SimpleNamespace(docs_done=done), root)[1]
+        return in_flight(self, status, st, now, meta, s, done, root)[1]
     if status.get(s.key, "absent") == "absent":
         return start(self, s, st, now, job["id"])
     if ready(status, st, s.key, now):

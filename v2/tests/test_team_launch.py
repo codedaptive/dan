@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from dan.model.env_prefix import env_prefix
 from dan.model.team import Session
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
@@ -97,8 +98,12 @@ def test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls(tmp_path, tea
     assert orc_uses_zone_mk
     orc_omits_swt = "CODETEAM_SWT" not in orc
     assert orc_omits_swt
+    orc_omits_legacy_swt = env_prefix() + "SWT" not in orc
+    assert orc_omits_legacy_swt
     orc_omits_zone = "CODETEAM_ZONE" not in orc
     assert orc_omits_zone
+    orc_omits_legacy_zone = env_prefix() + "ZONE" not in orc
+    assert orc_omits_legacy_zone
     lane_uses_zone_mk = lane.get("MAKEFILES") == zone_mk
     assert lane_uses_zone_mk
     lane_swt = "CODETEAM_SWT" in lane
@@ -113,6 +118,8 @@ def test_a_lane_names_the_ledger_folder_the_patrol_reads(tmp_path, team_inputs):
     lands = launch_exports(team_inputs, tmp_path, "alpha", land=True)
     orc_omits_ledger = "CODETEAM_LEDGER_ROOT" not in orc
     assert orc_omits_ledger
+    orc_omits_legacy_ledger = env_prefix() + "LEDGER_ROOT" not in orc
+    assert orc_omits_legacy_ledger
     ledger_matches_swt = standing.get("CODETEAM_LEDGER_ROOT") == standing.get("CODETEAM_SWT")
     assert ledger_matches_swt
     ledger_matches_workcrew = lands.get("CODETEAM_LEDGER_ROOT") == str(tmp_path / "workcrews/alpha")

@@ -87,6 +87,49 @@ def docs_dispatch(tmp_path: Path):
 
 
 @pytest.fixture
+def docs_dispatch_scenario(docs_dispatch):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    def build(case, mode, missing_seat):
+        dispatch = docs_dispatch(mode, missing_seat=missing_seat)
+        first_row = {"id": 1, "squash": "abc123", "requests": ["alpha", "beta"], "files": ["a.py", "b.py"]}
+        second_row = {"id": 2, "squash": "def456", "requests": ["gamma"], "files": ["c.py"]}
+        first = {**first_row, "squash": ["abc123"], "jobs": [first_row]}
+        second = {**second_row, "squash": ["def456"], "jobs": [second_row]}
+        if case == "coalesced":
+            first_row = {"id": 1, "squash": "abc123", "requests": ["alpha"], "files": ["a.py"]}
+            second_row = {"id": 3, "squash": "def456", "requests": ["beta"], "files": ["a.py"]}
+            first = {"id": 3, "squash": ["abc123", "def456"], "requests": ["alpha", "beta"],
+                     "files": ["a.py"], "jobs": [first_row, second_row]}
+        reader = Mock(return_value=None if case == "empty" else first)
+        done = Mock()
+        load = Mock(return_value=SimpleNamespace(docs_next=reader, docs_done=done))
+        if case == "error":
+            reader.side_effect = RuntimeError("reader broken")
+        if case == "missing-reader":
+            load.side_effect = FileNotFoundError("reader missing")
+        st = {"writer": {"first_turn_seen": True, "awaiting_turn": case == "awaiting-other"}}
+        status = {"writer": "absent" if case in ("absent", "cold-start") else "done" if case == "done" else "idle"}
+        dispatch.rt.ports = replace(dispatch.rt.ports, docs_queue=load)
+        dispatch.rt.docs(status, st, 1000.0)
+        def check_first_delivery():
+            assert dispatch.starts == [] and len(dispatch.store.rows) == 1
+            row = dispatch.store.rows[1]
+            assert row["target"] == "writer"
+            tokens = ("job 3", "abc123", "def456", "alpha", "beta", "a.py") if case == "coalesced" else (
+                "job 1", "abc123", "alpha", "beta", "a.py", "b.py")
+            assert all(token in row["body"] for token in tokens)
+            assert dispatch.deliveries == [("writer", [1])]
+            done.assert_not_called()
+
+        return SimpleNamespace(dispatch=dispatch, reader=reader, done=done, load=load, st=st,
+                               status=status, second=second, check_first_delivery=check_first_delivery)
+
+    return build
+
+
+@pytest.fixture
 def rollout_stand_in():
     def copy(codex_home: Path, name: str, lines=None) -> Path:
         source = Path(__file__).parent / "fixtures/codex/sessions/2026/12/23" / name
