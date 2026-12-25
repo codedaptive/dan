@@ -17,6 +17,14 @@ from dan.paths.walls import Walls
         id="orchestrator-winner",
     ),
     pytest.param(
+        Walls(lane="me", zone="hooks", owns=(), lanes={"me": {"path": "hooks"}},
+              zone_docs={}, orchestrator_owns=("hooks/x.py",)),
+        "hooks/x.py", "orchestrator",
+        ": its entry `hooks/x.py` wins over the me lane's zone folder `hooks`, "
+        "since orchestrator_owns comes before a lane's zone folder",
+        id="orchestrator-over-zone-folder",
+    ),
+    pytest.param(
         Walls(lane="me", zone=".", owns=("tests",),
               lanes={"me": {"path": ".", "owns": ["tests"]},
                      "cli": {"path": ".", "owns": ["tests/test_x.py"]}}, zone_docs={}),
