@@ -28,48 +28,6 @@ def real_case(tmp_path, monkeypatch):
     return repo, ports, team, request, git
 
 
-@pytest.fixture(params=["folder-gone", "git-file-gone"])
-def stale_tree(real_case, tmp_path, request):
-    repo, _, _, _, git = real_case
-    scratch = tmp_path / "dan-proof-stale"
-    scratch.mkdir()
-    tree = scratch / "tree"
-    git(repo, "worktree", "add", "--detach", str(tree), "HEAD")
-    if request.param == "folder-gone":
-        shutil.rmtree(tree)
-    else:
-        (tree / ".git").unlink()
-    listing = git(repo, "worktree", "list", "--porcelain")
-    assert str(tree) in listing and "prunable " in listing
-    return tree
-
-
-def test_prove_at_prunes_stale_worktree(real_case, stale_tree, capsys):
-    repo, ports, team, _, git = real_case
-    answer = None
-    error = None
-    try:
-        answer = prove_at(ports, team, git(repo, "rev-parse", "HEAD"), level="zut", base="HEAD^")
-    except (Exception, SystemExit) as exc:
-        error = repr(exc)
-    assert error is None, (error, capsys.readouterr().err)
-    assert answer["exit"] == 0
-    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
-
-
-def test_join_prunes_stale_worktree(real_case, stale_tree, capsys):
-    repo, ports, team, request, git = real_case
-    tip = git(request, "rev-parse", "HEAD")
-    error = None
-    try:
-        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    except (Exception, SystemExit) as exc:
-        error = repr(exc)
-    assert error is None, (error, capsys.readouterr().err)
-    assert git(repo, "rev-parse", "zone/app") == tip
-    assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
-
-
 def test_join_proof_sigterm_cleans_worktree(real_case):
     repo, ports, team, request, git = real_case
     observed = []
@@ -139,8 +97,11 @@ def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
 
 
 @pytest.mark.parametrize("state", ["killed", "running"])
-def test_prove_at_sweeps_dead_proof(real_case, tmp_path, state):
+def test_prove_at_sweeps_dead_proof(real_case, tmp_path, monkeypatch, state):
     repo, ports, team, _, git = real_case
+    parent = tmp_path / "proofs"
+    parent.mkdir()
+    monkeypatch.setattr(ports, "environment", lambda: {"TMPDIR": str(parent)})
     commit = git(repo, "rev-parse", "HEAD")
     marker = tmp_path / "ready"
     child = os.fork()
@@ -164,30 +125,41 @@ def test_prove_at_sweeps_dead_proof(real_case, tmp_path, state):
         while not marker.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
         assert marker.exists(), "child did not start its proof"
-        listing = git(repo, "worktree", "list", "--porcelain")
-        trees = [Path(line.removeprefix("worktree ")) for line in listing.splitlines()
-                 if line.startswith("worktree ") and "dan-proof-" in line]
-        assert len(trees) == 1
-        tree = trees[0]
+        folders = list(parent.glob("dan-proof-*"))
+        assert len(folders) == 1
+        tree = folders[0] / "tree"
+        assert tree.is_dir()
+        assert (tree.parent / "owner.json").is_file()
+        assert str(tree) not in git(repo, "worktree", "list", "--porcelain")
         if state == "killed":
             os.kill(child, signal.SIGKILL)
             os.waitpid(child, 0)
             reaped = True
         ports.pid = os.getpid()
         assert prove_at(ports, team, commit, level="zut", base=None)["exit"] == 0
-        listing = git(repo, "worktree", "list", "--porcelain")
-        if state == "killed":
-            assert "dan-proof-" not in listing
-            assert not tree.parent.exists()
-        else:
-            assert str(tree) in listing
+        assert tree.parent.exists() == (state == "running")
     finally:
         if not reaped:
             os.kill(child, signal.SIGKILL)
             os.waitpid(child, 0)
-        if tree is not None and tree.exists():
-            git(repo, "worktree", "remove", "--force", str(tree))
-            shutil.rmtree(tree.parent, ignore_errors=True)
+        if tree is not None and tree.parent.exists():
+            shutil.rmtree(tree.parent)
+
+
+@pytest.mark.parametrize("prefix", ["dan-proof-", "dan-tool-check-", "dan-base-reds-", "dan-zit-"])
+@pytest.mark.parametrize("age,kept", [(0, True), (48 * 60 * 60, False)], ids=["ownerless-young", "ownerless-old"])
+def test_prove_at_sweeps_ownerless_folders(real_case, tmp_path, monkeypatch, prefix, age, kept):
+    repo, ports, team, _, git = real_case
+    parent = tmp_path / "proofs"
+    parent.mkdir()
+    monkeypatch.setattr(ports, "environment", lambda: {"TMPDIR": str(parent)})
+    folder = parent / (prefix + "orphan")
+    (folder / "tree").mkdir(parents=True)
+    mtime = ports.clock.now() - age
+    os.utime(folder, (mtime, mtime))
+    commit = git(repo, "rev-parse", "HEAD")
+    assert prove_at(ports, team, commit, level="zut", base=None)["exit"] == 0
+    assert folder.exists() is kept
 
 
 @pytest.mark.parametrize("name", ["validate-run", "promote", "alpha-bisect", "migrate", "g7-run", "land-verdict"])

@@ -115,7 +115,9 @@ def test_g7_fail_verdict_after_stop(base_red_case, monkeypatch, capsys, tests, f
 def test_fail_landing_base_reds(base_red_case, monkeypatch, capsys, failures, fresh_outcome, own_red, base_red,
                                 prove_count):
     ports, team, rec, folder = base_red_case
+    ports.files.ensure_folder("/tmp")
     monkeypatch.setattr(ports.git_history, "add_worktree", Mock(wraps=ports.git_history.add_worktree))
+    monkeypatch.setattr(ports.git_history, "checkout", Mock(wraps=ports.git_history.checkout))
     monkeypatch.setattr(ports.jin, "prove", Mock(return_value={
         "exit": 3 if fresh_outcome == "refused" else int(fresh_outcome == "fail"),
         "inventory": 0 if fresh_outcome == "refused" else 1, "answered": 0,
@@ -127,9 +129,16 @@ def test_fail_landing_base_reds(base_red_case, monkeypatch, capsys, failures, fr
         "refusal": "proof selector refused" if fresh_outcome == "refused" else None,
         "findings": [], "feedback": [],
     }))
-    if fresh_outcome == "queue-unavailable":
-        monkeypatch.setattr(ports.jin, "tests_for", Mock(side_effect=JinError(
-            "ccjin tests-for exited 1: build queue unavailable")))
+    tests_for = ports.jin.tests_for
+    tested_bases = []
+
+    def observe_base(tree, *args, **kwargs):
+        tested_bases.append(ports.git_history.resolve(str(tree), "HEAD"))
+        if fresh_outcome == "queue-unavailable":
+            raise JinError("ccjin tests-for exited 1: build queue unavailable")
+        return tests_for(tree, *args, **kwargs)
+
+    monkeypatch.setattr(ports.jin, "tests_for", observe_base)
     exited = None
     try:
         failure.fail_landing(ports, team, rec, folder, failures)
@@ -139,8 +148,12 @@ def test_fail_landing_base_reds(base_red_case, monkeypatch, capsys, failures, fr
         assert str(exc) == "publish reached"
     assert exited == (1 if fresh_outcome == "refused" else None)
     assert ports.jin.prove.call_count == prove_count
+    assert tested_bases == [rec["base"]]
+    ports.git_history.add_worktree.assert_not_called()
+    base_checkouts = [call for call in ports.git_history.checkout.call_args_list if "dan-base-reds-" in call.args[0]]
+    assert len(base_checkouts) == 1
+    assert base_checkouts[0].args[1] == rec["base"] and base_checkouts[0].kwargs["detached"] is True
     if prove_count:
-        assert all(call.args[2] == rec["base"] for call in ports.git_history.add_worktree.call_args_list)
         assert ports.jin.prove.call_args.kwargs["level"] == "rit"
         assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
     if fresh_outcome == "refused":
@@ -192,7 +205,17 @@ def test_fail_batch_base_reds(base_red_case, monkeypatch, fresh_outcome, failure
            "base": member["base"], "position": member["position"],
            "result_ids": member["result_ids"], "changed": []}
     team.save_record(team.dir / LANDING_FILE, rec)
+    ports.files.ensure_folder("/tmp")
     monkeypatch.setattr(ports.git_history, "add_worktree", Mock(wraps=ports.git_history.add_worktree))
+    monkeypatch.setattr(ports.git_history, "checkout", Mock(wraps=ports.git_history.checkout))
+    tests_for = ports.jin.tests_for
+    tested_bases = []
+
+    def observe_base(tree, *args, **kwargs):
+        tested_bases.append(ports.git_history.resolve(str(tree), "HEAD"))
+        return tests_for(tree, *args, **kwargs)
+
+    monkeypatch.setattr(ports.jin, "tests_for", observe_base)
     ports.history.resolve_revision = Mock(return_value=("A", "squash"))
     ports.history.squash_out = Mock(side_effect=lambda *args: "A" if args[-1] == "zone/app" else None)
     monkeypatch.setattr(ports.jin, "prove", Mock(return_value={
@@ -207,7 +230,11 @@ def test_fail_batch_base_reds(base_red_case, monkeypatch, fresh_outcome, failure
         assert str(exc) == "publish reached"
 
     assert ports.jin.prove.call_count == 1
-    assert all(call.args[2] == rec["base"] for call in ports.git_history.add_worktree.call_args_list)
+    assert tested_bases == [rec["base"]]
+    ports.git_history.add_worktree.assert_not_called()
+    base_checkouts = [call for call in ports.git_history.checkout.call_args_list if "dan-base-reds-" in call.args[0]]
+    assert len(base_checkouts) == 1
+    assert base_checkouts[0].args[1] == rec["base"] and base_checkouts[0].kwargs["detached"] is True
     assert ports.jin.prove.call_args.kwargs["level"] == "rit"
     assert ports.jin.prove.call_args.kwargs["base"] == rec["position"]
     requests = [text for to, kind, text in team.notifications
