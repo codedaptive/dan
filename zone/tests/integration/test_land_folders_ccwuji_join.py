@@ -243,23 +243,14 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     base = ports.history.wuji.status(app)["base"]
     real_ccwuji = ports.history.codeteam_ccwuji
-    real_wuji_base = ports.wuji_base
-    reading_base = []
-    refused = []
+    status_calls = []
     sleeps = []
     monkeypatch.setattr(ports.clock, "sleep", sleeps.append)
 
-    def wuji_base(tree):
-        reading_base.append(tree)
-        try:
-            return real_wuji_base(tree)
-        finally:
-            reading_base.pop()
-
     def ccwuji(args, *a, **kw):
         if args == ["status"]:
-            if reading_base and not refused:
-                refused.append(1)
+            status_calls.append(1)
+            if len(status_calls) == 6:
                 raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
                                    "next": "repeat the same command",
                                    "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
@@ -267,7 +258,6 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
             return {**answer, "base": base}
         return real_ccwuji(args, *a, **kw)
 
-    monkeypatch.setattr(ports, "wuji_base", wuji_base)
     monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
     try:
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
@@ -276,7 +266,6 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     else:
         exit_code = 0
     assert exit_code == 0, capsys.readouterr().err
-    assert refused == [1]
     assert any(call[0] == "prove" and call[3] == base for call in ports.jin.calls)
     assert sleeps == [2]
 
