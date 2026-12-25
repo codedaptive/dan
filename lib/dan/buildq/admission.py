@@ -6,11 +6,18 @@ from dan.paths.worktree import job_team
 
 def class_pick(heads: dict[str, dict | None], running: list[dict], cfg) -> dict | None:
     """The shared pool's next job, or None: heads maps each class, in start order, to its next startable job (None
-    when it has none), running is the running jobs, cfg has `shares` and `budget`."""
-    used = sum(j.get("cost") or 0 for j in running)
-    count = Counter(j.get("class") for j in running)
+    when it has none), running is the queue's jobs (pool_totals keeps the shared pool's), cfg has `shares` and
+    `budget`."""
+    count, used = pool_totals(running)
     return next((head for cls, head in heads.items()
                  if head is not None and pool_admits(cls, heads, count, used, cfg)), None)
+
+
+def pool_totals(jobs: Iterable[dict]) -> tuple[Counter, float]:
+    """(count, used) of the shared pool: its running jobs outside the quick and long lanes per class, and the sum of
+    their costs."""
+    pool = [j for j in jobs if j.get("state") == "running" and j.get("guarantee") not in ("quick", "long")]
+    return Counter(j.get("class") for j in pool), sum(j.get("cost") or 0 for j in pool)
 
 
 def pool_admits(cls: str, heads: dict[str, dict | None], count: Counter, used: float, cfg) -> bool:
@@ -39,11 +46,16 @@ def team_counts(jobs: Iterable[dict]) -> dict:
     return counts
 
 
+def busy_teams(jobs: Iterable[dict]) -> set[str | None]:
+    """Every team with a running job, in any lane, plus None."""
+    return {job_team(j) for j in jobs if j.get("state") == "running"} | {None}
+
+
 def team_slot(jobs: Iterable[dict], classes: Iterable[str],
               startable: Callable[[dict], bool]) -> dict | None:
     """The job the team guarantee starts next, or None when no team qualifies."""
     jobs = list(jobs)
-    no_start = {job_team(j) for j in jobs if j.get("state") == "running"} | {None}
+    no_start = busy_teams(jobs)
     rank = {cls: n for n, cls in enumerate(classes)}
     waiting = [j for j in jobs if j.get("state") == "queued" and j.get("class") in rank
                and job_team(j) not in no_start and startable(j)]
