@@ -138,7 +138,11 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
             ("python-container", 'python3 container "$SHELL" -s'),
         )
-        if seat != "zoned" or name != "docker-rewritten-container-ls"
+    ],
+    *[
+        pytest.param(seat, 'echo x | docker $SUB "$CTR" -s', REMOTE,
+                     id=f"{seat}-runner-list-docker-quoted-after-rewrite")
+        for seat in ("kong", "docs", "zoned")
     ],
     *[
         pytest.param(seat, f"{feed}{command}",
