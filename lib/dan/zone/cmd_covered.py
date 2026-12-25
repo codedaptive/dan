@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from dan.model.errors import JinError
+from dan.model.errors import JinError, ProcessError
 from dan.zone.ccjin_zone import ccjin_zone
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import PASSING
@@ -47,7 +47,8 @@ def _proven(root, ports):
     try:
         answer = ports.jin.proven(root, level="zut", zone=ccjin_zone(ports=ports), env=ports.env)
     except JinError as error:
-        print(error, file=sys.stderr)
+        cause = error.__cause__
+        print(f"ccjin could not start: {cause}" if isinstance(cause, ProcessError) else error, file=sys.stderr)
         return 2
     if answer["exit"] == 0:
         print("covered: a unit check is proven on this exact code")
