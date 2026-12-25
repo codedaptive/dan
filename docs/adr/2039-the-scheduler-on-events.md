@@ -117,3 +117,6 @@
   herdr panes. A sending herdr path would need the identity checks §13.3 retires, which reopens Kong's severity 1 on
   that work. Amendment 3 made a slash command delivered when `send` returns. With `started: false` no turn end comes,
   so without the grace the next mail would be typed into a compacting session.
+- **The agents check's moment** (loop's ff-plan-one-timed-row, Orc #9508). SPEC-agent-check §1.1 said "once the
+  session is ready", herdr's word. Under hc it reads "at its input": state `idle`, `done` or `error`, the states
+  §13.4 delivers at, as loop's check now does.
