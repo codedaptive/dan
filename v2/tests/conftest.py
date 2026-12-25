@@ -18,7 +18,7 @@ from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr, owned, seed_owned as seed_owned
 from dan.testing.scheduler_team import FakeTeam
 
-from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime
+from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime, put_seat
 from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 
@@ -49,6 +49,7 @@ def docs_dispatch(tmp_path: Path):
             team.state = {"writer": {"first_turn_seen": True}}
             owned(herdr, team.state, "writer")
             rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+            rt.terminals.report(put_seat(rt, team.session("writer"), "writer"), "idle")
             return SimpleNamespace(team=team, store=store, rt=rt, logs=logs, herdr=herdr)
 
         clock, starts, deliveries = Clock(), [], []
