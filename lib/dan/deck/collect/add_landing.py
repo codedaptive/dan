@@ -2,6 +2,7 @@
 from functools import partial
 from pathlib import Path
 
+from dan.manifest.reader import landing_root
 from dan.model.errors import ManifestError
 
 from .read_landing import read_landing
@@ -13,10 +14,10 @@ def _landing(ports, manifest, running, now):
     expanded, else ~/devlop/team-<manifest stem>, then land; None when the manifest cannot be read."""
     path = Path(manifest)
     try:
-        worktree_root = ports.files.read_manifest(path).get("worktree_root")
+        worktree_root = landing_root(ports.files.read_manifest(path), path.stem)
     except (OSError, ManifestError):
         return None
-    root = Path(ports.files.expanduser(worktree_root or f"~/devlop/team-{path.stem}"))
+    root = Path(ports.files.expanduser(worktree_root))
     return read_landing(ports, root / "land", running, now)
 
 
