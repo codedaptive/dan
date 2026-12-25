@@ -47,18 +47,19 @@ def _record(ctx, words, folder):
 
 
 def _readable(name, unknown):
-    """Refuses (deny) the name `name` about to be looked up as an alias when the shell rewrites it (shell_rewrites:
-    `$`, a backtick, a glob, a brace pair or a leading `=`), or when `unknown` lists --config-env options whose value
-    the guard cannot read (option_aliases)."""
-    if shell_rewrites(name):
-        deny(GIT_ROUTE + f"git `{name}`: a subcommand the shell rewrites (`$`, a backtick, a glob, a brace pair or a "
-             "leading `=`) cannot be judged; a lane may not run one that could move its zone ref (the guard's "
-             "generated-write check reads the request's base from it); write the command with literal words")
+    """Refuses (deny) the name `name` about to be looked up as an alias when `unknown` lists --config-env options whose
+    value the guard cannot read (option_aliases), or when the shell rewrites it (shell_rewrites: `$`, a backtick, a
+    glob, a brace pair or a leading `=`)."""
     if unknown:
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{unread.option}`' for unread in unknown)}: the variable "
              "is not set on the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a "
              "lane may not move its zone ref (the guard's generated-write check reads the request's base from it); set the "
              "config variable to a literal value on the command")
+    if shell_rewrites(name):
+        deny(GIT_ROUTE + f"git `{name}`: a subcommand the shell rewrites (`$`, a backtick, a glob, a brace pair or a "
+             "leading `=`) cannot be judged; a lane may not run one that could move its zone ref (the guard's "
+             "generated-write check reads the request's base from it); "
+             "run the git subcommand by its own name (for example git status)")
 
 
 def _config_words(given):

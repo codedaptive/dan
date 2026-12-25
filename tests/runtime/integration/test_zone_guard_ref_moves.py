@@ -69,7 +69,7 @@ from zone_guard_ref_fixtures import PRIOR, ZONE
     pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, ("refs/heads/zone/x", "ccdan land join"), id="config-alias-shell"),
     pytest.param("lane", 'git config alias.zz \'!git update-ref refs/heads/"zone"/x HEAD\'', True, "refs/heads/zone/x", id="b1-shell-quoted-ref"),
     pytest.param("lane", r"git config alias.zz '!git update-ref refs/heads/zo\ne/x HEAD'", True, "refs/heads/zone/x", id="b1-shell-escaped-ref"),
-    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, ("$Z", "literal words"), id="b2-shell-variable-ref"),
+    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, ("$Z", "by name"), id="b2-shell-variable-ref"),
     pytest.param("lane", 'git -c \'alias.zz=!git update-ref "$1" "$2"\' zz refs/heads/zone/x HEAD', True, "refs/heads/zone/x", id="b2-shell-call-args"),
     pytest.param("lane", "git config alias.zz '!echo $HOME'", False, None, id="b2-allow-shell-echo-variable"),
     pytest.param("lane", "rm ../../../f", True, "team-example/f", id="b2-outside-control"),

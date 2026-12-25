@@ -116,4 +116,4 @@ def test_patch_security(guard, run_hook, seat, command, refused):
         elif refused == "ed script":
             assert "write the change with Edit" in result
         elif refused == "holding `$` or a backtick":
-            assert "name the path with literal words" in result
+            assert "write the path out with no $ or backtick" in result

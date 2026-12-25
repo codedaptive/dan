@@ -75,7 +75,8 @@ def _paths(folder, words, cwd, strict, guarded):
         if not strict:
             if "$" in path or "`" in path:
                 if guarded:
-                    deny(f"patch: cannot judge `{path}` holding `$` or a backtick; name the path with literal words")
+                    deny(f"patch: cannot judge `{path}` holding `$` or a backtick; "
+                         "write the path out with no $ or backtick (for example src/a.py)")
                 continue
             if "\0" in path or (cwd is None and not os.path.isabs(path)):
                 continue
@@ -124,7 +125,8 @@ def _check_reading(ctx, args, cwd, stdin, process, judge, strict, guarded):
     if guarded and process:
         deny("patch with a process substitution: the guard cannot see what it reads or writes; use patch -i FILE")
     if strict and (unknown is not None or (cwd is None and not os.path.isabs(folder))):
-        deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else "") + "; name one folder")
+        deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else "")
+             + "; run it from a literal folder (cd <folder> && ...)")
     names, unreadable = _diff_names(ctx, files, vals, folder, cwd, stdin, strict, guarded)
     if guarded and unreadable:
         deny("patch: " + _UNREAD)
@@ -138,7 +140,7 @@ def _judge_paths(judge, folder, files, names, vals, cwd, strict, unreadable, gua
         hidden = next((p for p in writes if "$" in p or "`" in p), None)
         if hidden is not None:
             deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written; "
-                 "name the path with literal words")
+                 "write the path out with no $ or backtick (for example src/a.py)")
     for path in _paths(folder, writes, cwd, strict, guarded):
         judge(path, cwd, "patch", literal=True)
     for path in _paths(folder, map(as_file, vals.get("i", [])), cwd, strict, guarded):

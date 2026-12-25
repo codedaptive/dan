@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 
+from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
@@ -36,7 +37,8 @@ def _check_make_vars(ctx, args: list[str], vars_: dict[str, str]) -> None:
     named = make_set_names(args, vars_)
     for k in sorted(_LOCKED_VARS):
         if k in named:
-            deny(f"make with {k}= (it would let a zone target run other code)")
+            harm = "delete folders the zone did not name" if k == "CLEAN_DIRS" else "run other code"
+            deny(f"{PKG_ROUTE}make with {k}= (it would let a zone target {harm}); run make without setting {k}")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
         deny(f"make ZONE={vars_['ZONE']}")
 

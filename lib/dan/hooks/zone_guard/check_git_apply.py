@@ -19,8 +19,8 @@ from dan.hooks.zone_guard.stdin_file import PIPED
 from dan.hooks.zone_guard.unplaced_word import unplaced_word
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 
-UNREAD_DIFF = ("git apply: the guard cannot read the diff; use git apply FILE; only the designer is exempt from "
-               "diff inspection")
+UNREAD_DIFF = ("git apply or git am: the guard cannot read the diff; use git apply FILE or git am FILE; only the "
+               "designer is exempt from diff inspection")
 
 
 def _place(ctx, path, folder):
@@ -72,7 +72,7 @@ def _strip(p, strict):
         return 1
     if "$" in p or "`" in p:
         if strict:
-            deny(f"git apply -p `{p}`: a strip count the guard cannot know; use a literal strip count")
+            deny(f"git apply or git am -p `{p}`: a strip count the guard cannot know; use a literal strip count")
         return None
     m = re.match(r"\s*([+-]?\d+)", p)
     return max(int(m.group(1)), 0) if m else 0
@@ -86,7 +86,7 @@ def _sources(ctx, paths, folder, stdin, read_stdin, strict, guarded):
     sources = [resolve(ctx, f, folder) for f in paths if strict or guarded or _known(f, folder)]
     if read_stdin:
         if guarded and stdin is PIPED:
-            deny("git apply reading a pipe the guard cannot read: use git apply FILE")
+            deny("git apply or git am reading a pipe the guard cannot read: use git apply FILE or git am FILE")
         sources.append(stdin)
     return sources
 
@@ -110,8 +110,9 @@ def _targets(writes, folder, strict, guarded):
     if strict or guarded:
         hidden = next((w for w in writes if "$" in w or "`" in w), None)
         if hidden is not None:
-            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written; "
-                 "name the path with literal words")
+            deny(f"git apply or git am writing `{hidden}`: a name holding `$` or a backtick, which git takes as "
+                 "written; "
+                 "write the path out with no $ or backtick (for example src/a.py)")
     return writes if strict else [w for w in writes if _known(w, folder)]
 
 
@@ -138,10 +139,12 @@ def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs, files_only):
         deny(UNREAD_DIFF)
     strict = strict or (guarded and diff_folder_strict(ctx, targets))
     if guarded and process:
-        deny("git apply with a process substitution: the guard cannot see what it reads or writes; use git apply FILE")
+        deny("git apply or git am with a process substitution: the guard cannot see what it reads or writes; use "
+             "git apply FILE or git am FILE")
     if strict and None in targets:
         hidden = hidden_c or (root if unplaced_word(root) else "")
-        deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else "") + "; name one folder")
+        deny("git apply or git am in an unknown folder" + (f" `{hidden}`" if hidden else "")
+             + "; run it from a literal folder (cd <folder> && ..., or git -C <folder>)")
     strip = _strip(p, strict or guarded)
     if strip is None:
         return

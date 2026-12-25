@@ -40,7 +40,7 @@ def _unread_alias(sub):
         deny(GIT_ROUTE + f"git `{sub}` with a -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, "
              "GIT_OBJECT_DIRECTORY or GIT_INDEX_FILE the shell rewrites (a brace pair, a glob, `$` or a backtick), on "
              "a repository in the lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit "
-             "or push from there); write the command with literal words")
+             "or push from there); run the git commands the alias stands for by name")
 
 
 def _follow(ctx, args, i, sub, folder, aliases, envs, readable):

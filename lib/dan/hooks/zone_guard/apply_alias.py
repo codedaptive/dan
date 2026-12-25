@@ -16,7 +16,7 @@ _PATCH_READERS = {"apply": git_apply_args, "am": git_am_args}
 
 def _unread_config_env(name: str, unknown: list[str]) -> None:
     deny(f"git `{name}` reading stdin with {', '.join(f'`{u}`' for u in unknown)}, "
-         "an alias the guard cannot read: use git apply FILE")
+         "an alias the guard cannot read: use git apply FILE or git am FILE")
 
 
 def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str | None,
@@ -51,7 +51,8 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
     result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if quiet else {})
     if missing is not None:
-        deny(f"git `{missing}` runs an alias from git config the guard cannot read: use git apply FILE")
+        deny(f"git `{missing}` runs an alias from git config the guard cannot read: "
+             "use git apply FILE or git am FILE")
     return result
 
 
@@ -71,7 +72,8 @@ def _check_unknown(name, unknown, reading, staff_envs):
         if entry.from_environment and entry.variable == "GIT_CONFIG_COUNT":
             continue
         if entry.variable in staff_envs:
-            deny(f"git `{name}` with `{entry.option}`: the guard cannot read the alias: use git apply FILE")
+            deny(f"git `{name}` with `{entry.option}`: the guard cannot read the alias: "
+                 "use git apply FILE or git am FILE")
 
 
 def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_envs):
@@ -84,5 +86,6 @@ def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_
             return (words[0], *parsed) if parsed else None
         _check_unknown(words[0], unknown, reading, staff_envs)
         if refuse_shell and words[0].startswith("!"):
-            deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")
+            deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: "
+                 "use git apply FILE or git am FILE")
     return None

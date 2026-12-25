@@ -81,7 +81,8 @@ def zone_ref_shell(ctx, name, text, folder):
     if word:
         deny(GIT_ROUTE + f"git alias `{name}` runs git in a shell command with `{word}`, which the shell rewrites: "
              "the guard cannot read the ref it names, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it); write the command with literal words")
+             "generated-write check reads the request's base from it); "
+             "run the git commands the alias stands for by name")
     if name.lower() in _JUDGING:
         return
     check_command = ctx.check_command

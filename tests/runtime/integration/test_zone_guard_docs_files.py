@@ -155,7 +155,7 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
             assert "cannot read the diff" not in result.stderr
         if any(word in original_command for word in ("{folder_glob}", " ~- ", " ~+ ", " ~1 ", "--work-tree=$UNSET_X")):
             assert "unknown folder" in result.stderr
-            assert "name one folder" in result.stderr
+            assert "run it from a literal folder" in result.stderr
         elif "git apply -p $UNSET_X" in command:
             assert "a strip count the guard cannot know" in result.stderr
             assert "use a literal strip count" in result.stderr

@@ -15,6 +15,7 @@ def config_alias(ctx, name, folder, args, envs, extra):
     if unknown:
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)} set from `$`, a backtick or "
              "`~`: the guard cannot read the alias, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it); write the command with literal words")
+             "generated-write check reads the request's base from it); "
+             "run the git commands the alias stands for by name")
     found = read_config(ctx, folder, args, envs, extra, ["--get", f"alias.{name}"])
     return found.text().strip() if found.returncode == 0 else None
