@@ -48,7 +48,8 @@ def kit_team(root, skip=()):
             ["kit", "kit/swift-providers"], id="kit-swift-child",
         ),
         pytest.param(
-            "kit", ["kit/pyproject.toml", "kit/python/pyproject.toml"], [], "integration", [],
+            "kit", ["kit/pyproject.toml", "kit/python/pyproject.toml",
+                    "kit/python/tests/integration/test_a.py"], [], "integration", [],
             ["kit", "kit/python"], id="pyproject-child",
         ),
         pytest.param(
