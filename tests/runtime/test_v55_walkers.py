@@ -1,4 +1,5 @@
 # codechi:test zut
+from argparse import Namespace
 from pathlib import Path
 from io import StringIO
 from types import SimpleNamespace
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from branch_cases import branch_team as team
 from branch_cases import git_program
+from dan.runtime.api_resume.backup_sweep import cmd_backup_sweep
 
 LANES = {"lanes": {"cli": {}, "v2": {}, "pinned": {"ref": "abc"}}}
 OFF_MANIFESTS = [
@@ -337,3 +339,26 @@ def test_sweep_keeps_checked_out_backup(runtime_session, backup_sweep):
     runtime_session.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
     assert not any(call[3:4] == ["push"] for call in calls)
     assert [line.strip() for line in messages.getvalue().splitlines()] == []
+
+
+@pytest.mark.parametrize("mirror,expected", [
+    pytest.param("/mirror", ["would copy refs/backup/ordinary to /mirror, then delete it from origin",
+                             "would copy refs/backup/zone/1.x/cli to /mirror; kept on origin"], id="mirror"),
+    pytest.param(None, ["the private mirror does not exist yet",
+                        "would copy refs/backup/ordinary to the private mirror, then delete it from origin",
+                        "would copy refs/backup/zone/1.x/cli to the private mirror; kept on origin"], id="no-mirror"),
+])
+def test_backup_sweep_preview(runtime_session, mirror, expected):
+    messages = StringIO()
+    outputs = {
+        ("remote", "get-url", "origin"): "url\n",
+        ("ls-remote", "origin", "refs/backup/*"): "aaa\trefs/backup/zone/1.x/cli\nbbb\trefs/backup/ordinary\n",
+        ("ls-remote", "/mirror", "refs/backup/*"): "",
+    }
+    runtime_session.ports.proc.programs["git"] = git_program(
+        lambda argv, **kwargs: SimpleNamespace(returncode=0, stdout=outputs[tuple(argv[3:])]))
+    runtime_session.ports.stdout = lambda: messages
+    t = team({}, Path("/absent"))
+    t.mirror_remote = mirror
+    cmd_backup_sweep(runtime_session, t, Namespace(dry_run=True))
+    assert [line.strip() for line in messages.getvalue().splitlines()] == expected
