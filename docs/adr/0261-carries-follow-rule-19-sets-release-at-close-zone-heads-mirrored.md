@@ -80,3 +80,23 @@
   - *Why:* a landing in flight exists only on `integration` until G8, so its copy is recovery data. Lane and
     exchange heads are v5.4's and carry no live work under v5.5. Deleting the old copies is not authorized:
     creator's no-backward-compatibility wording preserves data.
+
+## Amendment 2 (2026-12-25): when the audit lists the integration branch
+
+- **Who decided:** the designer, on Orc-Dan's decision needed 82d7b999 (patrol-integration-line, from runtime
+  #53437). Runtime's `branch_leftovers` filters `integration` out, so loop's integration line in patrol's BRANCHES
+  section never prints.
+- **What changed (§25 step 3, the audit).** `integration` is listed by the zone-head rule and no other:
+  - never as a leftover, as stray or as `sweep due`;
+  - a rewritten `refs/backup/integration` copy is not listed;
+  - it is listed as unmirrored only when the mirror holds no copy after a mirror run that recorded success.
+- **Why.** The audit "lists only real gaps in the mirror", and amendment 1 made `integration` a mirrored branch. Like
+  a zone head, it is rewritten by design: every landing moves it, and every failed step sends it back to origin
+  (§8). So the only real gap is a missing copy.
+- **Options not taken.**
+  - *Also list it when it is ahead of the base with no landing in progress* (Orc's option a, second half). That
+    describes the state of a landing, not a gap in the mirror. It belongs to the landing's own report, and it would
+    mix two owners in one line.
+  - *Always print one status line* (option b). That goes against "only real gaps": the line would ask nothing of
+    anyone on every patrol.
+  - *Drop the line* (option c). That would hide the one real gap, a missing recovery copy of a landing in flight.
