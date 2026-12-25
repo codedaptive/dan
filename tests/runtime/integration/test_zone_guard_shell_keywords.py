@@ -186,7 +186,7 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'bash -c \'cat /dev/null "|" && patch -p0\' < {d}', "f", id="d-literal-pipe-and"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", 'bash -c \'cat /dev/null "|" ; patch -p0\' < {d}', "f", id="d-literal-pipe-semicolon"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo $(true; patch -p0)", "f", id="d-pipe-dollar-substitution"),
-    pytest.param("--- f\n+++ f\n", "cat {d} | echo $(patch -p0) $(true) < {d}", "message:cannot read the diff", id="d-pipe-two-dollar-holder-redirect"),
+    pytest.param("--- f\n+++ f\n", "cat {d} | echo $(patch -p0) x $(true) < {d}", "message:cannot read the diff", id="d-pipe-two-dollar-holder-redirect"),
     pytest.param("--- f\n+++ f\n", "cat {d} | echo $(patch -p0) < {d}", "message:cannot read the diff", id="d-pipe-dollar-holder-redirect"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo `true; patch -p0`", "message:strip count", id="d-pipe-backtick-substitution"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "cat {d} | echo <(true; patch -p0)", "f", id="d-pipe-process-substitution"),
