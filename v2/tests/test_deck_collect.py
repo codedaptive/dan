@@ -239,7 +239,7 @@ class IntegrationTests(CollectEndToEndCase):
         kinds = {a["kind"] for a in self.snap["alerts"]}
         rows = [
             ("the codeteam2 team is up", tessa["state"], "up"),
-            ("with its sessions", sorted(s["name"] for s in tessa["sessions"]), ["Coord-a", "Orc-Tessa"]),
+            ("with its sessions", sorted(s["name"] for s in tessa["sessions"]), ["Coord-a", "Orchestrator"]),
             ("the lane is blocked, for 300 s, and held",
              (lane["flags"]["blocked"], lane["flags"]["blocked_for_s"], lane["flags"]["held"]), (True, 300, True)),
             ("the alerts carry blocked and held", {"blocked", "held"} <= kinds, True),

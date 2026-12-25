@@ -315,7 +315,7 @@ class CollectEndToEndCase(unittest.TestCase):
         (v2 / "up").touch()
         (v2 / "heartbeat").write_text(str(int(NOW - 5)))
         store, inputs = mailbox(v2 / "messages.db", deck_inputs())
-        mid = store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
+        mid = store.add("general", "Orchestrator", "REQUEST", "Coord-a", "a", "check the dialog")
         store.mark(mid, "held", "agent_blocked")
         write_jsonl(dirs["projects_dir"] / "-tessa" / "sid-orc.jsonl", [
             {"type": "user", "timestamp": iso(NOW - 700), "message": {"content": "[codeteam] hi"}},

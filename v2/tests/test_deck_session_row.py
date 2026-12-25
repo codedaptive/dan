@@ -17,8 +17,6 @@ from dan.deck.collect._read_new import TAIL
 NEW_ROW_KEYS = {"turns", "turns_left"}
 NEW_RECENT_KEYS = {"trace"}
 
-# Expected nonvolatile Orc-Tessa fields from IntegrationTests' fixture; cwd, transcript_mtime and the mail's time
-# depend on the temporary folder and clock, so they are checked separately.
 BEFORE_ORC = {
     "agent": "tessa-orc", "agents": [], "api_error": None,
     "cache": {"expires_in_s": 1200.0, "hit_ratio": 0.9, "warm": True},
@@ -31,7 +29,7 @@ BEFORE_ORC = {
     "herdr": {"since": NOW - 600, "status": "working"}, "idle_exit_in_s": None, "key": "orc",
     "mail": {"broadcasts": 0, "delivered_today": 0, "held": 0, "oldest_mail_s": None, "oldest_waiting_s": None,
              "waiting": 0},
-    "model": "claude-opus", "name": "Orc-Tessa", "role": "orc", "sid": "sid-orc", "team": "tessa",
+    "model": "claude-opus", "name": "Orchestrator", "role": "orc", "sid": "sid-orc", "team": "tessa",
     "transcript_state": "ended", "worktree": None}
 BEFORE_ORC_RECENT = {"tools": [],
                      "messages": [{"dir": "out", "kind": "REQUEST", "peer": "Coord-a", "text": "check the dialog"}]}
@@ -39,13 +37,13 @@ VOLATILE = {"cwd", "transcript_mtime", "recent"}
 
 
 class SessionRowExistingKeysTests(unittest.TestCase):
-    """Check Orc-Tessa's expected fields and the trace, turns and turns-left fields in CollectEndToEndCase's fixture."""
+    """Check the orchestrator's expected fields and the trace, turns and turns-left fields in CollectEndToEndCase's fixture."""
 
     def setUp(self):
         fixture = deck_support.CollectEndToEndCase()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
-        self.orc = fixture._session(fixture._team("tessa"), "Orc-Tessa")
+        self.orc = fixture._session(fixture._team("tessa"), "Orchestrator")
 
     def test_every_existing_key_keeps_its_value_and_the_row_gains_trace_turns_and_turns_left(self):
         self.assertEqual(set(self.orc) - NEW_ROW_KEYS, set(BEFORE_ORC) | VOLATILE)
