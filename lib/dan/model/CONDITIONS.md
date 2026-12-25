@@ -13,6 +13,7 @@
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
 - Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
 - A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
+- SESSION_PREFIX (CODETEAM_) is the data-layer home of the session env prefix, built from env_name — tests/unit/test_dan_model_session_prefix.py::test_session_prefix
 
 ## clock
 
@@ -86,3 +87,10 @@
 
 - The mirror settings preserve the branch selection of each manifest — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - Label prefixes enumerate current and legacy runner families — tests/unit/test_codeteam_runner_jobs.py::test_launchd_label_constants
+
+## harness
+
+- A model's family is openai, anthropic, neon, helium or unknown, ignoring case and an effort suffix — tests/unit/test_dan_model_harness_resolve.py::test_family_of
+- The final selection follows the last setting that names each field, and the rules are checked only on that final selection. With no manifest list, a model outside openai, neon and helium runs only in Claude Code. A manifest narrows but never widens, and a missing harness is refused with no substitute — tests/unit/test_dan_model_harness_resolve.py::test_resolve
+- A fallback switches harness and keeps the model. It uses Claude Code only unless the manifest names others, and stops when none are left — tests/unit/test_dan_model_harness_resolve.py::test_fallback
+- Neon and Helium delegate only to Neon or Helium in agy. A helper on another vendor's or an unknown vendor's model, or on another harness, runs as a peer seat — tests/unit/test_dan_model_harness_resolve.py::test_delegate
