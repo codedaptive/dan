@@ -23,7 +23,7 @@ def _default_answers(session: Session, missing: list[str], record: dict) -> tupl
 
 def _fill_answers(session: Session, t, record: dict) -> None:
     missing = [key for key in ("candidate", "main")
-               if key not in t.m.get("branches", {})]
+               if not str(t.m.get("branches", {}).get(key, "")).strip()]
     if "mirror_remote" not in t.m:
         missing.append("mirror_remote")
     if not missing:
