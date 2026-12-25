@@ -116,11 +116,13 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         )
     ],
     *[
-        pytest.param(seat, command, True, id=f"{seat}-runner-list-rewritten-{name}")
+        pytest.param(seat, f"{feed}{command}",
+                     "runs an alias from git config" if seat != "zoned" and name == "container" else True,
+                     id=f"{seat}-runner-list-rewritten-{name}")
         for seat in ("kong", "docs", "zoned")
-        for name, command in (
-            ("container", "echo x | docker exec $X echo sh -s"),
-            ("option-value", "docker exec -e $E ctr echo sh -s"),
+        for name, command, feed in (
+            ("container", "docker exec $X echo sh -s", "echo x | "),
+            ("option-value", "docker exec -e $E ctr echo sh -s", "echo x | " if seat == "zoned" else ""),
         )
     ],
     *[

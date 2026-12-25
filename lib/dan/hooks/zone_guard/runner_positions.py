@@ -14,17 +14,33 @@ _GROUPS = {"docker": ("container", "compose"), "podman": ("container", "compose"
 _SHELLS = frozenset((*SHELL_LINES, "ssh", "busybox"))
 
 
+def _advance(cmd: str, word: str, leading: int, is_value: bool, runs: bool) -> tuple[int, bool, bool]:
+    """After `word`: how many words still come before the program, whether the next word is an option's value, and
+    whether the subcommand may start a program. Podman exec or run's --latest stands in for the container word."""
+    if word.startswith("-"):
+        latest = cmd == "podman" and word == "--latest" and leading == 1 and runs and not is_value
+        return 0 if latest else leading, not takes_no_value(cmd, word), runs
+    if is_value:
+        return leading, False, runs
+    if leading == TARGET_FIRST_RUNNERS[cmd]:
+        if word in _GROUPS.get(cmd, ()):
+            return leading, False, runs
+        runs = runs and (word in ("exec", "run") or shell_rewrites(word))
+    return leading - 1, False, runs
+
+
 def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]]
                      ) -> Iterator[tuple[str, list[str], bool, bool]]:
     """For each of `arguments`: the word, the words after it, whether it may be a program, and whether it is a shell
     reading stdin when the shell rewrites it and no word follows (ssh's words, and the program slot of parallel and
     of docker, podman and kubectl exec and run). Nothing after a NOT_RUNNERS program that docker, podman or kubectl
-    exec or run starts: its words are data."""
+    exec or run starts: its words are data, unless the shell rewrites a word before that program, which may move the
+    program slot. Podman exec or run with --latest takes no container word, so the next word is the program."""
     if cmd not in TARGET_FIRST_RUNNERS:
         yield from ((word, after, True, cmd == "ssh") for word, after in arguments)
         return
-    first = leading = TARGET_FIRST_RUNNERS[cmd]
-    is_value, runs = False, True
+    leading = TARGET_FIRST_RUNNERS[cmd]
+    is_value, runs, rewritten = False, True, False
     rest = iter(arguments)
     for word, after in rest:
         if word in RUNNER_INPUT_MARKERS:
@@ -32,7 +48,7 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]]
         slot = cmd in PROGRAM_SLOT_RUNNERS and leading == 0 and not is_value and not word.startswith("-")
         yield word, after, leading >= 0, slot and runs
         program = os.path.basename(word)
-        if slot and runs and cmd != "parallel" and program in NOT_RUNNERS:
+        if slot and runs and not rewritten and cmd != "parallel" and program in NOT_RUNNERS:
             return
         if (leading >= 0 and FILLED.search(word)) or (slot and program in _SHELLS):
             yield from ((later, others, True, False) for later, others in rest)
@@ -40,10 +56,5 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]]
         if slot and program in PROGRAM_SLOT_RUNNERS:
             yield from runner_positions(program, rest)
             return
-        if word.startswith("-"):
-            is_value = not takes_no_value(cmd, word)
-        elif is_value:
-            is_value = False
-        elif leading != first or word not in _GROUPS.get(cmd, ()):
-            runs = runs and (leading != first or word in ("exec", "run") or shell_rewrites(word))
-            leading -= 1
+        rewritten = rewritten or shell_rewrites(word)
+        leading, is_value, runs = _advance(cmd, word, leading, is_value, runs)
