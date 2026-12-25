@@ -1,8 +1,7 @@
 """A git remote without credentials: ssh and scp keep the user, http and https also lose the query and fragment."""
 import re
 
-_HOST_AND_PORT = r"(?:\[[^\]/?#]*\]|[^:/?#]*)(?::[0-9]*)?(?:[/?#]|$)"
-_USERINFO = re.compile(rf"^(?:[^/?#]*@|(?!{_HOST_AND_PORT})[^?#]*@)")
+_USERINFO = re.compile(r"^(?:[^:/]*:(?s:.*)@(?=[^@/]*/[^@]*$)|[^/]*@)")
 
 
 def without_credentials(remote: str) -> str:
