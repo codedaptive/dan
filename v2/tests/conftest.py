@@ -245,11 +245,16 @@ def halt_teams(tmp_path, monkeypatch):
     from dan.testing.commands import commands
     from dan.model.process import Result
 
-    files = None
+    files, case, runs = None, None, []
 
     def clean(request):
         assert request.argv == ("make", "--no-print-directory", "zone-clean")
         assert request.env["MAKEFILES"].endswith("/zone/zone.mk")
+        runs.append(request)
+        if case == "held":
+            return 0, Result(2, b"zone-clean: held by pid 4242 (zone-tool test loop)\n")
+        if case == "exit-2":
+            return 0, Result(2, b"make: *** [zone-clean] Error 1\n")
         for name in ("cargo-target", "target", ".build"):
             artifact = Path(request.cwd) / name / "artifact"
             assert artifact.is_relative_to(tmp_path)
@@ -257,8 +262,9 @@ def halt_teams(tmp_path, monkeypatch):
         return 0, Result(0)
 
     loop.machine.proc.programs["make"] = clean
-    def build(case, v55):
-        nonlocal files
+    def build(name, v55):
+        nonlocal files, case
+        case = name
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
         for root in roots:
             team, team_zones = _halt_team(root, v55)
@@ -270,7 +276,7 @@ def halt_teams(tmp_path, monkeypatch):
         ports = commands(files=files, zone_folders=lambda team, lanes: zones[teams.index(team)],
                          someone_inside=lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
         rt = make_runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=FakeStore())
-        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt, commands=ports)
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt, commands=ports, runs=runs)
 
     return build
 
