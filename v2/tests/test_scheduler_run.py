@@ -79,7 +79,7 @@ class RunPacingTests(unittest.TestCase):
 
 class RealTickRunTests(unittest.TestCase):
     """The real tick, alone and through run, with every dependency a fake: the store, herdr, the team's
-    files, the clock and sleep. Each acting herdr call stamps last_action from the same counting clock that
+    files, the clock and sleep. Each terminal input stamps last_action from the same counting clock that
     stamps observations, so an action always follows the observation it was planned from."""
 
     def setUp(self):
@@ -93,8 +93,9 @@ class RealTickRunTests(unittest.TestCase):
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        for s in self.team.sessions():
-            self.rt.terminals.report(put_seat(self.rt, s, s.key), "idle")
+        self.key_at = {put_seat(self.rt, s, s.key): s.key for s in self.team.sessions()}
+        for address in self.key_at:
+            self.rt.terminals.report(address, "idle")
         self.rt.manifest_mtime = lambda: None
         self.rt.transcript = lambda rec: None
         clock = count(2_000_000_000)
@@ -104,11 +105,14 @@ class RealTickRunTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.herdr.last_action = 0.0
-        prompt = self.herdr.agent_prompt
-        def action(*args, **kwargs):
-            prompt(*args, **kwargs)
+        self.sent = []
+
+        def on_input(address, text):
+            self.sent.append(self.key_at[address])
+            self.rt.terminals.report(address, "working")
             self.herdr.last_action = self.now()
-        self.herdr.agent_prompt = action
+
+        self.rt.terminals._input = on_input
         self.ids = [self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}") for k in "abc"]
 
     def test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses(self):
@@ -131,7 +135,7 @@ class RealTickRunTests(unittest.TestCase):
               patch.object(loop.clock, "sleep", side_effect=sleep),
               self.assertRaises(StopRun)):
             self.rt.run()
-        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b", "c"])
+        self.assertEqual(self.sent, ["a", "b", "c"])
         self.assertEqual([self.store.get(m)["state"] for m in self.ids], ["delivered"] * 3)
         self.assertEqual(pauses, [1.0, 1.0, 30.0])
         self.assertEqual([line for line in self.logs if "tick error" in line], [])
@@ -142,10 +146,10 @@ class RealTickRunTests(unittest.TestCase):
         with patch.object(runtime_tick, "plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
                                                           [("deliver", "b", (b,))]]):
             self.rt.tick()
-            self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
+            self.assertEqual(self.sent, ["a"])
             self.assertEqual(self.rt.waited, 1)
             self.rt.tick()
-        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+        self.assertEqual(self.sent, ["a", "b"])
         self.assertEqual(self.rt.waited, 0)
 
 

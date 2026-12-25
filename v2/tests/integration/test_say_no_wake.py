@@ -5,7 +5,7 @@ import pytest
 from dan.model.mail import FLAG_NO_WAKE
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_put_seat import put_seat
-from loop_support import FakeHerdr, FakeTeam, make_runtime
+from loop_support import FakeHerdr, FakeTeam, make_runtime, starts_turns
 
 
 @pytest.mark.parametrize("case", ["running", "absent-rewrites", "later-running", "plain-wakes"])
@@ -22,6 +22,7 @@ def test_tick_no_wake(tmp_path, case):
     flags = 0 if case == "plain-wakes" else FLAG_NO_WAKE
     mid = store.add("general", "codeteam", "NOTE", "designer", session.key, "held message", flags=flags)
     rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+    sent = starts_turns(rt.terminals)
     if case == "running":
         rt.terminals.report(put_seat(rt, session, session.key), "idle")
     acts, _ = rt.tick()
@@ -30,10 +31,10 @@ def test_tick_no_wake(tmp_path, case):
         assert [term.name for term in rt.terminals.list()] == [session.agent]
     elif case == "running":
         assert store.get(mid)["state"] == "delivered"
-        assert any("held message" in text for _, text in herdr.prompts)
+        assert any("held message" in text for _, text in sent)
     else:
         assert store.get(mid)["state"] == "queued"
-        assert not rt.terminals.list() and not herdr.prompts
+        assert not rt.terminals.list() and not sent
         if case == "absent-rewrites":
             store.mark(mid, "held", "refused")
             address = put_seat(rt, session, session.key)
@@ -42,14 +43,14 @@ def test_tick_no_wake(tmp_path, case):
             rt.terminals.exit(address, 0)
             rt.tick()
             assert store.get(mid)["state"] == "queued"
-            assert not rt.terminals.list() and not herdr.prompts
+            assert not rt.terminals.list() and not sent
             store.mark(mid, "delivered")
             rt.redeliver(session, [mid], team.load_state())
             rt.tick()
             assert store.get(mid)["state"] == "queued"
-            assert not rt.terminals.list() and not herdr.prompts
+            assert not rt.terminals.list() and not sent
         else:
             rt.terminals.report(put_seat(rt, session, session.key), "idle")
             rt.tick()
             assert store.get(mid)["state"] == "delivered"
-            assert any("held message" in text for _, text in herdr.prompts)
+            assert any("held message" in text for _, text in sent)

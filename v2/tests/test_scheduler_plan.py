@@ -19,9 +19,10 @@ def stops(acts, key):
 class PlanTests(unittest.TestCase):
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
-        for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):
+        for s, want in (("idle", True), ("done", True), ("error", True), ("working", False), ("blocked", False), ("unknown", False)):
             with self.subTest(status=s):
-                acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
+                acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend,
+                         st={"a": {"first_turn_seen": True, "awaiting_turn": False}})
                 self.assertEqual(("deliver", "a", (1,)) in acts, want, s)
 
     def test_plan_table_deliver_prompt(self):
@@ -132,24 +133,21 @@ class PlanTests(unittest.TestCase):
     def test_swap_passes_over_a_lane_held_by_its_screen(self):
         sessions = S + [("c", "lane")]
         cases = (
-            ("view", {"view": "request-lead", "view_since": NOW - 40 * 60}),
-            ("draft", {"draft_since": NOW - 40 * 60}),
+            ("view", {"view": "request-lead", "view_since": NOW - 40 * 60}, [("stop", "b", "swap")], []),
+            ("draft", {"draft_since": NOW - 40 * 60}, [("stop", "a", "swap")], [("stop", "a", "idle")]),
         )
-        for name, hold in cases:
+        for name, record, swap, idle in cases:
             with self.subTest(name=name):
-                st = {"a": {"state_since": NOW - 40 * 60, **hold}, "b": {"state_since": NOW - 25 * 60}}
+                st = {"a": {"state_since": NOW - 40 * 60, **record}, "b": {"state_since": NOW - 25 * 60}}
                 acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
                          pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
-                self.assertIn(("stop", "b", "swap"), acts)
-                self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+                self.assertEqual([x for x in acts if x[0] == "stop"], swap)
                 acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-                self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
-                long_idle = {"a": {"state_since": NOW - 7 * 3600, **hold}}
-                acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-                self.assertFalse(stops(acts, "a"))
-                if name == "view":
-                    acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
-                    self.assertIn(("stop", "a", "idle"), acts)
+                self.assertEqual([x for x in acts if x[0] == "stop"], swap)
+                acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600, **record}}, idle_exit_min=360)
+                self.assertEqual(stops(acts, "a"), idle)
+        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
+        self.assertIn(("stop", "a", "idle"), acts)
 
     def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
         """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,
@@ -200,6 +198,8 @@ class PlanTests(unittest.TestCase):
 @pytest.mark.parametrize("status, record, expected", [
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
      [("redeliver", "a", (7, 8))]),
+    pytest.param("error", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
+                 [("redeliver", "a", (7, 8))], id="error-redeliver"),
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]}, []),
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7},
      [("redeliver", "a", (7,))]),
@@ -211,6 +211,10 @@ class PlanTests(unittest.TestCase):
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 51, "last_mids": [4]}, []),
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4]}, []),
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4], "compacting": True}, []),
+    pytest.param("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7], "slash_sent": True},
+                 [("deliver", "a", (9,))], id="slash-past-grace"),
+    pytest.param("idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7], "slash_sent": True},
+                 [], id="slash-within-grace"),
 ])
 def test_plan_table_redeliver(status, record, expected):
     acts = P(status={"a": status}, st={"a": record}, pending={"a": [(9, NOW - 5)]}, between_turns={"a"})

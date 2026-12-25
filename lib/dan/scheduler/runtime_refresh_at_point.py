@@ -1,6 +1,6 @@
 """Compaction at the seat's first turn end after a context warning."""
 from dan.model.mail import RUNTIME
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 
 from .prepare_point import context_warning, launch_context, prepare_point
 from .queue_refresh import queue_compaction
@@ -17,9 +17,9 @@ def refresh_at_point(self, status, st, now, held, sessions, between=()):
     queued = []
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if k in held or (status.get(k) not in READY and k not in between):
+        if k in held or (status.get(k) not in AT_INPUT and k not in between):
             continue
-        if any(rec.get(f) for f in ("view", "draft_since", "awaiting_turn", "no_turn", "stopping_at")):
+        if any(rec.get(f) for f in ("view", "awaiting_turn", "no_turn", "stopping_at")):
             continue
         if rec.get("refresh_mids"):
             continue

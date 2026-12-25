@@ -261,20 +261,50 @@ def seat_run(address):
             "ended_at": None, "exit_code": None}
 
 
+def starts_turns(terminals):
+    """The (address, text) pairs that reach the terminals from now on; each one puts its seat to work."""
+    sent = []
+
+    def on_input(address, text):
+        sent.append((address, text))
+        terminals.report(address, "working")
+
+    terminals._input = on_input
+    return sent
+
+
+def docs_review_steps(tmp_path, monkeypatch, case, land):
+    """The docs review scenario's steps and its first context, with its runtime (rt) and terminal input (sent)."""
+    from dan.testing.docs_review import docs_review_scenario
+    runtimes = []
+
+    def build(*args, **kwargs):
+        runtimes.append(make_runtime(*args, **kwargs))
+        return runtimes[-1]
+
+    steps = docs_review_scenario(tmp_path, monkeypatch, build, SCREEN_EMPTY)(case, land)
+    ctx = next(steps)
+    ctx.rt, = runtimes
+    ctx.sent = starts_turns(ctx.rt.terminals)
+    return steps, ctx
+
+
 def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None):
     from dataclasses import replace
     from dan.fakes.panes import FakePanes
     from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
     from dan.program.mirror import PUSH_THEN_SWEEP
-    from codeteam2.transport import PromptTransport
+    from dan.scheduler.team_seat_record import TeamSeatRecord
+    from dan.seat.terminals_transport import TerminalsTransport
     from dan.fakes.net import FakeNet
 
     panes = herdr or FakePanes(clock or loop.clock)
     terminals = terminals or FakeTerminals()
     ports = loop.scheduler_ports(
         open_terminals=lambda _env: terminals,
-        panes=panes, store=store or FakeStore(), transport=transport or PromptTransport(panes),
+        panes=panes, store=store or FakeStore(),
+        transport=transport or TerminalsTransport(terminals, TeamSeatRecord(team)),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
         open_team=lambda _: team, model_turns=lambda: loop.model_turns,

@@ -1,10 +1,12 @@
 import copy
 import datetime as dt
 
-from dan.model.errors import HerdrError
+from dan.model.errors import TerminalError
 from dan.paths.zone_clean_argv import zone_clean_argv
+from dan.scheduler.end_turn import end_turn
 from dan.scheduler.identity_refused import identity_refused
-from dan.scheduler.listed_seats import listed_seats
+from dan.scheduler.recorded_address import recorded_address
+from dan.scheduler.seat_status import seat_status
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -14,9 +16,9 @@ from .cmd_down import cmd_down
 def cmd_halt(ports, team, rt, a):
     """Shut the team down and keep it down (Bob, 2026-11-04: one command for it): write team/HALTED, send every
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
-    --grace seconds interrupt a session still mid-turn (Esc, then /exit). Every one of those keys goes only to a
-    session whose process is the one its start recorded (identity_refused); to any other, none, and its record
-    names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    --grace seconds interrupt a session still mid-turn, then /exit, at its recorded address. The dialog's answer goes
+    only to a session whose process is the one its start recorded (identity_refused); to any other, none, and its
+    record names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
     cmd_down saves its forced stops, so the loop may answer the same question too, by its stop_reason "asked":
     both answer "Exit and stop tasks".
     `codeteam2 unhalt` undoes the halt."""
@@ -28,18 +30,17 @@ def cmd_halt(ports, team, rt, a):
     cmd_down(ports, team, rt, SimpleNamespace(close=False))
     start, nudged = ports.clock.now(), set()
     while True:
-        obs = listed_seats(rt.terminals, team, team.load_state())
-        left = [s for s in team.sessions() if obs.get(s.key, ("absent",))[0] != "absent"]
+        left = _running(team, rt.terminals)
         if not left:
             ports.out(f"{team.product}: every session has exited")
             _clean_build_output(ports, team)
             return
         if ports.clock.now() - start > a.wait:
             ports.out(f"{team.product}: still running after {a.wait} s: "
-                  + ", ".join(f"{s.display} ({obs[s.key][0]})" for s in left))
+                  + ", ".join(f"{s.display} ({status})" for s, _, status in left))
             _clean_build_output(ports, team)
             raise SystemExit(1)
-        for s in left:
+        for s, address, status in left:
             try:
                 screen = rt.herdr.agent_read(s.agent, lines=15)
             except Exception:
@@ -48,10 +49,9 @@ def cmd_halt(ports, team, rt, a):
                 if _owned(ports, team, rt, s, "not answered"):
                     rt.herdr.agent_send_keys(s.agent, "enter")
                     ports.out(f"{s.display}: background work stopped, exiting")
-            elif obs[s.key][0] == "working" and ports.clock.now() - start > a.grace and s.key not in nudged:
+            elif status == "working" and ports.clock.now() - start > a.grace and s.key not in nudged:
                 nudged.add(s.key)
-                if _owned(ports, team, rt, s, "not interrupted"):
-                    _interrupt(ports, rt, s)
+                end_turn(ports.out, rt.terminals, s, address)
         ports.clock.sleep(5)
 
 
@@ -69,19 +69,24 @@ def _owned(ports, team, rt, s, refused):
     return False
 
 
-def _interrupt(ports, rt, s):
-    """Esc, then /exit, to a session still mid-turn."""
-    try:
-        rt.herdr.agent_send_keys(s.agent, "esc")
-    except HerdrError as error:
-        ports.out(f"{s.display}: not interrupted; could not send Esc: {error}")
-    else:
-        ports.out(f"{s.display}: interrupted mid-turn, exiting")
-    ports.clock.sleep(1)
-    try:
-        rt.herdr.agent_prompt(s.agent, "/exit")
-    except Exception:
-        pass
+def _running(team, terminals):
+    """(session, address, status) for each session whose recorded address is live."""
+    if terminals is None:
+        return []
+    st, running = team.load_state(), []
+    for s in team.sessions():
+        address = recorded_address(st.get(s.key, {}))
+        if address is None:
+            continue
+        try:
+            terminal = terminals.get(address)
+        except TerminalError as error:
+            if error.kind != "not_found":
+                raise
+            continue
+        if terminal.state == "live":
+            running.append((s, address, seat_status(terminal.status)))
+    return running
 
 
 def _clean_build_output(ports, team):

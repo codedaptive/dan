@@ -7,7 +7,7 @@ from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
+from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned, starts_turns  # noqa: E402
 
 
 class ObservationFreshnessFixture:
@@ -49,15 +49,16 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         wall = [1_000_000.0]
         monotonic = [100.0]
         self.herdr.last_action = 0.0
-        prompt = self.herdr.agent_prompt
+        sent = []
 
-        def acting_prompt(target, text, **kwargs):
+        def on_input(address, text):
             wall[0] = 996_400.0
             monotonic[0] += 1.0
             self.herdr.last_action = monotonic[0]
-            prompt(target, text, **kwargs)
+            sent.append(address)
+            self.terminals.report(address, "working")
 
-        self.herdr.agent_prompt = acting_prompt
+        self.terminals._input = on_input
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
         with (patch.object(loop.clock, "now", lambda: wall[0]),
@@ -66,10 +67,10 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
                   [("deliver", "a", (a,)), ("deliver", "b", (b,))],
                   [("deliver", "b", (b,))]])):
             self.rt.tick()
-            self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
+            self.assertEqual(sent, [self.address["a"]])
             monotonic[0] = 102.0
             self.rt.tick()
-        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+        self.assertEqual(sent, [self.address["a"], self.address["b"]])
 
     def test_tick_records_when_a_session_last_worked(self):
         """D516: patrol's TEAM IDLE WITH WORK reads worked_at, set on each tick a session works and when it completes a
@@ -135,9 +136,10 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         from unittest.mock import patch
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
+        sent = starts_turns(self.terminals)
         with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
             self.rt.tick()
-        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+        self.assertEqual([address for address, _ in sent], [self.address["a"], self.address["b"]])
 
     def test_tick_noop_delivery_does_not_hold_next_action(self):
         from unittest.mock import patch

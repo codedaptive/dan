@@ -1,15 +1,16 @@
 """Runtime.leave_view: one key of the walk from a subagent's view back to the session's main conversation."""
 from dan.manifest.seats import seat_name
-from dan.model.errors import HerdrError
+from dan.model.errors import TerminalError
 from dan.model.team import Session
 
 from .constants import WALK_KEY_CAP
+from .recorded_address import recorded_address
 
 
 def leave_view(self, s: Session, text: str, st) -> None:
     """Sends the next key of the walk back to `main` through the agent list (screen.view_key), or nothing when
     the list has no `main` row. One key a tick: the next screen read says where the keyboard went. Keys sent are
-    counted per view episode (walk_keys; a send that raises HerdrError is not counted); once WALK_KEY_CAP have
+    counted per view episode (walk_keys; a send that raises TerminalError is not counted); once WALK_KEY_CAP have
     gone, no more are sent and the stuck walk is raised once: a NOTE to the orchestrator, or a herdr
     notification to Bob when the session is the orchestrator. The walk and the raise are each said once in the
     log per view episode (screen_hold clears view_left, walk_keys and walk_capped when a read shows no view; the
@@ -24,8 +25,8 @@ def leave_view(self, s: Session, text: str, st) -> None:
     if key is None:
         return
     try:
-        self.herdr.agent_send_keys(s.agent, key)
-    except HerdrError as e:
+        self.terminals.keys(recorded_address(rec), [key])
+    except TerminalError as e:
         self.log(f"{s.display}: {key!r} toward its main conversation: {e}")
         return
     rec["walk_keys"] = rec.get("walk_keys", 0) + 1

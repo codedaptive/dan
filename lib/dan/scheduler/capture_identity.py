@@ -15,7 +15,7 @@ def capture_identity(rt, sessions: dict[str, Session], status: dict, st: dict, n
     A record written before identities were recorded (a starting_at, no identity, no identity_owed) of a session
     herdr shows running goes to _adopt instead: its process is recorded only when born within START_GRACE_S after
     its starting_at; otherwise it is left alone, logged, and marked unrecorded_before_change: a stop refuses it,
-    and its mail is typed with a log line (typing_refused) until its next start, or recover_unknown_owner's later
+    until its next start, or recover_unknown_owner's later
     adoption of its process, clears the mark."""
     for k, s in sessions.items():
         rec = st.get(k, {})
@@ -58,8 +58,7 @@ def _adopt(rt, s, rec):
     START_GRACE_S of the loop's own start record: the start record and the process's birth token together tie
     the process to that start, which a pid alone never does (it may have been reused). Outside the window,
     nothing is recorded and the record is marked unrecorded_before_change (SPEC-gortex-additions-2026-11-28,
-    section 3, point 7): a stop refuses it as an unknown owner, and its mail still goes through with a log line
-    (typing_refused) until Runtime.start or recover_unknown_owner clears the mark. identity_owed False marks the record as looked at, so
+    section 3, point 7): a stop refuses it as an unknown owner until Runtime.start or recover_unknown_owner clears the mark. identity_owed False marks the record as looked at, so
     later ticks neither read herdr for it again nor log it again."""
     ident = _read(rt, s)
     if ident is None:

@@ -10,7 +10,7 @@ from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned
+from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime
 
 
 @pytest.mark.parametrize("setting, expected", [("", 60.0), ("idle_exit_h = 3\n", 180.0)], ids=["default", "override"])
@@ -34,10 +34,6 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     session = team.sessions()[0]
     session.kind = kind
     herdr = FakeHerdr({"a": "idle"})
-    herdr.screen = "❯ "
-    herdr.births["a"] = 1000.0
-    team.save_state({"a": {}})
-    owned(herdr, team.state, "a")
     logs, cleans, inputs = [], [], []
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=FakeStore())
     address = put_seat(rt, session, "a")
@@ -53,6 +49,8 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     if cancel:
         herdr.pane = ExitDialogPane(1, "close")
         herdr.screen = herdr.pane.screen()
+        rt.terminals.write(address, herdr.screen)
+        rt.terminals.report(address, "blocked", "question")
         rt.tick()
         assert herdr.keys == [("a", "3")]
         assert cleans == []

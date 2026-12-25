@@ -1,10 +1,8 @@
-"""run_restart_test: the typing guard, then steps 1 to 3 of v2/smoke/restart_test.py's docstring, for its parsed
-arguments."""
+"""run_restart_test: steps 1 to 3 of v2/smoke/restart_test.py's docstring, for its parsed arguments."""
 import json
 import os
 import sqlite3
 import sys
-import time
 from pathlib import Path
 
 from dan.manifest import reader
@@ -40,25 +38,6 @@ def run_restart_test(a):
     checks = []
 
     panes = json.loads(run(HERDR, "pane", "list", env=env).stdout.strip().splitlines()[-1])["result"]["panes"]
-    orc_pane = [p["pane_id"] for p in panes if p.get("label") == f"{team.product}-orc"][0]
-    last_id = lambda: int(sqlite3.connect(str(db)).execute("SELECT COALESCE(MAX(id),0) FROM messages").fetchone()[0])
-
-    say("step 0: typing guard")
-    draft = "half a thought for the orchestrator"
-    run(HERDR, "pane", "send-text", orc_pane, draft, env=env)
-    time.sleep(2)
-    mid_mark = last_id()
-    run(C2, "say", mpath, "general", "Bob", "NOTE", orc,
-        "Typing-guard check: when this reaches you, reply to Bob with one line saying you got it. Nothing else.")
-    time.sleep(team.gather_s + 15)
-    state = sqlite3.connect(str(db)).execute("SELECT state FROM messages WHERE id > ? AND target='orc'",
-                                             (mid_mark,)).fetchone()
-    held_ok = state is not None and state[0] == "queued" and "TYPING" in status()
-    run(HERDR, "pane", "send-keys", orc_pane, *(["backspace"] * len(draft)), env=env)
-    got, secs = wait("delivered once the box is empty", lambda: sqlite3.connect(str(db)).execute(
-        "SELECT 1 FROM messages WHERE id > ? AND target='user' AND sender = ?", (mid_mark, orc)).fetchone(), a.timeout)
-    checks.append(("typing guard: held while text sits in the input box, delivered once it is cleared",
-                   held_ok and bool(got), f"held={held_ok}, answered after {secs}s"))
 
     say("step 1: the loop dies")
     # 1. The loop dies.

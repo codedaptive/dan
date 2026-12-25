@@ -2,8 +2,8 @@
 from pathlib import Path
 
 from dan.model.patrol import PATROL_IDLE_MIN
-from dan.model.scheduler import READY
 from dan.patrol.own_work_time import own_work_time
+from dan.policy.at_input import AT_INPUT
 from dan.policy.own_since import own_since
 from dan.team.entries import directory
 
@@ -31,7 +31,7 @@ def stalled_work_orders(ports, land_dir, status, st, pending, now, idle_min=PATR
             continue
         s = status.get(zone, "absent")
         quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
-        if pending.get(zone) or not (s == "absent" or (s in READY and quiet >= idle_min)):
+        if pending.get(zone) or not (s == "absent" or (s in AT_INPUT and quiet >= idle_min)):
             continue
         last = own_work_time(ports.git, tree, own_since(rec, zone))
         if last is None:

@@ -58,7 +58,7 @@ class RefreshHarness:
     pytest.param(52, 300_000, "idle", {}, (), {}, {"Coord-A": [{"id": 2}]}, {}, [], id="held-mail"),
     pytest.param(52, 300_000, "idle", {}, {"Coord-A"}, {}, {}, {}, [], id="held-session"),
     pytest.param(52, 300_000, "idle", {}, (), {"view": "subagent"}, {}, {}, [], id="view"),
-    pytest.param(52, 300_000, "idle", {}, (), {"view": None, "draft_since": NOW - 5}, {}, {}, [], id="draft"),
+    pytest.param(52, 300_000, "idle", {}, (), {"view": None, "draft_since": NOW - 5}, {}, {}, ["Coord-A"], id="draft"),
     pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_skip": ["Coord-A"]}, [], id="skip-setting"),
     pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_idle_min": 0}, [], id="disabled"),
     pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_min_tokens": 400_000}, [], id="minimum-setting"),
