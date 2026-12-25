@@ -54,6 +54,7 @@ def timed_wake_case(tmp_path, monkeypatch):
     pytest.param("unset", id="no-period"),
     pytest.param("external", id="external-not-woken"),
     pytest.param("start", id="start-carries-wake"),
+    pytest.param("deliver", id="deliver-sends-due-wake"),
 ])
 def test_runtime_tick_timed_wake(timed_wake_case, case):
     assistants = {"Director": {"name": "Director", "timed_wake_min": 30}}
@@ -64,6 +65,9 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
     scenario = timed_wake_case(assistants, external=case == "external", absent=case == "start")
     clock, team, store, rt = scenario.clock, scenario.team, scenario.store, scenario.rt
 
+    if case == "deliver":
+        team.gather_s = 0
+        team.load_state()["Director"]["first_turn_seen"] = True
     if case == "halted":
         team.halted = lambda: True
     if case == "down":
@@ -97,6 +101,17 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         clock[0] = T0 + 60 * 60
         fresh.tick()
         assert len(timed_rows(store)) == 2
+        return
+    if case == "deliver":
+        assert len(timed_rows(store)) == 1
+        first_id = timed_rows(store)[0]["id"]
+        assert store.get(first_id)["state"] == "queued"
+        clock[0] = T0 + 3600
+        rt.tick()
+        assert store.get(first_id)["state"] == "delivered"
+        assert any(f"#{first_id} REQUEST" in text for _, text in scenario.herdr.prompts)
+        assert len(timed_rows(store)) == 1
+        assert team.load_state()["Director"]["timed_wake_at"] == T0 + 3600
         return
     if case == "start":
         assert len(timed_rows(store)) == 1
