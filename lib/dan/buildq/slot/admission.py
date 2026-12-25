@@ -212,7 +212,7 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
                     stamp_fingerprint(ports, q, jf, name)
                     return jf
         if name == "ccjin":
-            raise QueueUnavailable(why) from e
+            raise QueueUnavailable(f"build queue unavailable ({why})") from e
         ports.report(f"{SLOT}: build queue unavailable ({why}); running the build now")
     stamp_fingerprint(ports, q, jf, name)
     return jf
