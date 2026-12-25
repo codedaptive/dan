@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 import pytest
+from dan.adapters.hc.socket_path import hc_socket_path
 from dan.adapters.terminals import SocketTerminals
 from dan.contracts.program.start_hc_core import start_hc_core
 from dan.fakes.terminals import FakeTerminals
@@ -30,7 +31,7 @@ def hc_live():
         folder = root / key.lower()
         folder.mkdir()
         env["XDG_RUNTIME_DIR" if key == "RUNTIME" else f"XDG_{key}_HOME"] = str(folder)
-    path = root / "runtime" / "herdr-core" / (env["HC_SESSION"] + ".sock")
+    path = hc_socket_path(env, Path.home(), os.getuid(), Path.is_dir)
     try:
         start_hc_core(binary, env, path)
         yield path, binary, env
