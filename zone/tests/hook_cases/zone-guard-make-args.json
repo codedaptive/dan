@@ -12,6 +12,7 @@
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/.git"
       ],
       "files": {
+        "/home/devlop/fixture/non-lane/Makefile": "all:\n",
         "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\", \"owns\": [\"tests/test_a.py\"]}, \"BKit\": {\"path\": \"packages/kits/BKit\", \"owns\": [\"tests/test_b.py\"]}}}\n",
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tests/test_b.py": "",
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/tests/test_a.py": "",
@@ -808,6 +809,51 @@
         "exit": 2,
         "stdout": "",
         "stderr": "Zone guard: make DIR=tests.nothing is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -f ../BKit/Makefile build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make target `build`"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -C packages/kits/AKit -f ../BKit/Makefile build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make target `build`"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make --file=../BKit/Makefile build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make target `build`"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -f../BKit/Makefile build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make target `build`"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -f /home/devlop/fixture/non-lane/Makefile clean"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "/home/devlop/fixture/non-lane/Makefile"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -f Makefile build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "cd - && touch x"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "a relative path in a folder the guard cannot know"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "rsync --log-file=../BKit/out a /tmp/b"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "../BKit/out"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "rsync --temp-dir ../BKit a /tmp/b"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "../BKit"
       }
     ]
   },
