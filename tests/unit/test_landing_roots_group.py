@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.landing.checks import zone_tests
+from dan.program.zone_rules import ZoneRules
 from landing_cases import memory
 
 
@@ -46,9 +47,13 @@ def _team(tree, root, env):
                  id="run-sh-only"),
     pytest.param("zone/tests/hook_cases", {"zone/tests/hook_cases/case.sh": ""}, {}, "unit", [],
                  id="shell-loose-in-hook-cases"),
+    pytest.param("kit", {"kit/pyproject.toml": "", "kit/tests/integration/land_x.py": "def test_a():\n    assert True\n"},
+                 {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", ["tests z (kit)"],
+                 id="script-in-kind-folder"),
 ])
 def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, expected):
     ports = memory()
+    ports.zone_ports = lambda: SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files))
     tree = Path("/tree")
     for file, content in files.items():
         path = tree / file
