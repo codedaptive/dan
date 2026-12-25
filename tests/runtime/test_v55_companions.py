@@ -126,14 +126,16 @@ def test_type_all_exit_dialog(runtime_session, case):
         rt.herdr.agent_send_keys.assert_not_called()
 
 
-@pytest.mark.parametrize("product", [pytest.param('product=""', id="empty"),
-                                     pytest.param("product=5", id="integer"),
-                                     pytest.param("", id="absent")])
-def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_files, product):
+@pytest.mark.parametrize("toml_line", [pytest.param('product=""', id="empty"),
+                                       pytest.param("product=5", id="integer"),
+                                       pytest.param("", id="absent"),
+                                       pytest.param('product=["x"]', id="array"),
+                                       pytest.param('product={name="x"}', id="table")])
+def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_files, toml_line):
     ports = runtime_session.ports
     ports.home = tmp_path
     shared_files.ensure_folder(tmp_path / "teams")
-    shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{product}')
+    shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{toml_line}')
     assert teams(ports) == {"b": tmp_path / "team"}
 
 
