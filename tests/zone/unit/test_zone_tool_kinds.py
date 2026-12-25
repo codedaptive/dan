@@ -132,14 +132,25 @@ def test_cmd_test_records_only_enabled_kind(zone_ports, tmp_path, patch_zt, swit
         "skipped 1 test file(s) in pkg/tests/validation: the validation group's",
     ], None, id="owned-folder-kinds-unset"),
     pytest.param("unit", "test_root.py", ".", ["test_root.py"], [], [], {"test_root.py": "def test_x(): pass\n"}, id="root-test-only"),
+    pytest.param("unit", None, "bin/dan", ["bin/dan"], [
+        "bin/dan/contracts/integration", "bin/dan/contracts/validation", "bin/dan/integration", "bin/dan/landing/validation",
+    ], [
+        "skipped 1 test file(s) in bin/dan/contracts/integration: the integration group's",
+        "skipped 1 test file(s) in bin/dan/contracts/integration/program: the integration group's",
+        "skipped 1 test file(s) in bin/dan/contracts/validation: the validation group's",
+        "skipped 1 test file(s) in bin/dan/integration/tests: the integration group's",
+    ], "bin-dan", id="bin-dan-unit"),
+    pytest.param("integration", None, "bin/dan", ["bin/dan", "bin/dan/contracts/integration", "bin/dan/integration"], [
+        "bin/dan/contracts/integration", "bin/dan/contracts/validation", "bin/dan/integration", "bin/dan/landing/validation",
+    ], ["skipped 1 test file(s) in bin/dan/contracts/validation: the validation group's"], "bin-dan", id="bin-dan-integration"),
 ])
-def test_folder_run_leaves_out_other_kinds(zone_ports, group, owns, target, targets, ignored, skipped, sources):
+def test_folder_run_leaves_out_other_kinds(zone_ports, bin_dan_sources, group, owns, target, targets, ignored, skipped, sources):
     from dan.model.process import Result
     from dan.testing.zone import Checkout, sample_checkout
     from dan.zone.cmd_test_one import cmd_test_one
 
     if sources is not None:
-        checkout = Checkout(zone_ports, sources)
+        checkout = Checkout(zone_ports, bin_dan_sources if sources == "bin-dan" else sources)
     else:
         checkout = sample_checkout(zone_ports)
         for kind, name in (("unit", "u"), ("integration", "i"), ("validation", "v")):
