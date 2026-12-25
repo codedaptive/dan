@@ -9,12 +9,12 @@ from pathlib import Path
 from dan.landing.checks.base_reds import base_reds
 from dan.landing.checks.proof import failures, gate, result_ids
 from dan.landing.checks.proof_cause import proof_cause
+from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.checks.zit_reds_at import zit_reds_at
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.refused_cause import refused_cause
-from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.set_member import set_member
 from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
@@ -106,7 +106,10 @@ def _origin(ports: LandingPorts, team: Team) -> str | None:
 
 def _jin_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, commit: str, answer: dict) -> str | None:
     if answer["exit"] == 0 and not answer["tests"]:
-        return selected_nothing_cause(ports, team, folder, zone)
+        cause = selected_nothing_cause(ports, team, folder, zone)
+        if cause is None:
+            print(f"zit {zone}: no zone integration tests")
+        return cause
     failed = failures(answer) if answer["exit"] not in (0, 3) else set()
     if answer["exit"] and (not failed or base_reds(ports, team, failed, key=f"zone-{zone}", commit=commit)):
         return proof_cause(answer)
