@@ -10,35 +10,8 @@ from dan.manifest.reader import team_history
 from dan.model.errors import GitError, ProcessError
 from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
+from dan.zone.commit_own_base import commit_own_base
 from dan.zone.storage import write_in_place
-
-
-def _own_base(folder, info, boundary, git):
-    """After a rebase, exclude the new zone commits. Joined and partner work keeps its cut."""
-    if "joined" in info:
-        return boundary
-    zone = info.get("zone")
-    if not isinstance(zone, str) or not zone:
-        zone = folder.parent.name
-    ref = f"refs/heads/zone/{zone}"
-    repo = str(folder)
-    try:
-        bases = git.merge_bases(repo, "HEAD", ref, first=True)
-    except GitError:
-        return boundary
-    if not bases or bases[0] == boundary:
-        return boundary
-    merge = bases[0]
-
-    def ancestor(older, newer):
-        try:
-            return git.is_ancestor(repo, older, newer)
-        except GitError:
-            return None  # An unreadable history proves neither ancestry nor its absence.
-
-    if ancestor("HEAD", ref) or (ancestor(boundary, "HEAD") and ancestor(boundary, merge) is False):
-        return boundary
-    return merge
 
 
 def widen_state(folder, *, ports):
@@ -66,7 +39,7 @@ def widen_state(folder, *, ports):
         parents = info.get("merge_parents")
         partners = parents[1:] if isinstance(parents, list) and all(isinstance(p, str) for p in parents) else []
         repo = str(folder)
-        base = _own_base(folder, info, boundary, ports.wuji_git)
+        base = commit_own_base(folder, info, boundary, ports.wuji_git)
         own = set(ports.wuji_git.touched_paths(repo, exclude=(base, *partners)))
         own.update(ports.wuji_git.changed_paths(repo))
         own.update(ports.wuji_git.files(repo, untracked=True))
@@ -104,12 +77,16 @@ def _paths_missing(root, command, environ, *, ports):
         return True
 
 
+def _not_widened(error):
+    print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
+
+
 def _widen(root, command, environ, *, ports):
     state = widen_state(root, ports=ports)
     try:
         result = ports.proc.run(command, capture="stdout", stdin=None, env=dict(environ))
     except ProcessError as error:
-        print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
+        _not_widened(error)
         return
     if result.stdout:
         print(result.text(), end="")
@@ -146,6 +123,6 @@ def widen_request(root, environ, *, ports):
         try:
             held.enter_context(bounded_lock(ports.files, ports.clock, lock, log=fault_log_path(ports.home)))
         except OSError as error:
-            print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
+            _not_widened(error)
         if _paths_missing(root, command, environ, ports=ports):
             _widen(root, command, environ, ports=ports)
