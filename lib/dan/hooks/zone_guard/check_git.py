@@ -17,6 +17,7 @@ from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.orc_only import orc_only
 from dan.hooks.zone_guard.r1_others import r1_others
 from dan.hooks.zone_guard.refuse_config_write import refuse_config_write
+from dan.hooks.zone_guard.refuse_program_keys import refuse_program_keys
 from dan.hooks.zone_guard.refuse_scratch_commit import refuse_scratch_commit
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
@@ -61,6 +62,11 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
               config_only: bool = False, stdin: object = None, process: bool = False) -> None:
     envs = envs or {}
+    _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process)
+    refuse_program_keys(ctx, args, envs)
+
+
+def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
     if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
         return
     gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
