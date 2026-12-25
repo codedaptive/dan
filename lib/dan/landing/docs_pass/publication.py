@@ -69,6 +69,7 @@ def published_doc_rows(ports: LandingPorts, team: Team, rows: list[dict], target
             api = {"removed": [], "changed": [], "added": [], "error": f"{type(e).__name__}: {e}"}
         docs, together = judged_docs(ports, team, prev, landed, files, pairs[row["zone"]], per, general, api)
         if docs:
+            squash = out(ports, team.repo, "log", "-1", "--format=%P", landed).split()[1:2] or [landed]
             owed.append(
                 {
                     "time": row["time"],
@@ -77,7 +78,7 @@ def published_doc_rows(ports: LandingPorts, team: Team, rows: list[dict], target
                     "hash": landed,
                     "docs": docs,
                     "together": together,
-                    "entry": out(ports, team.repo, "log", "-1", "--format=%s", landed),
+                    "entry": out(ports, team.repo, "log", "-1", "--format=%s", squash[0]),
                 }
             )
     return owed
