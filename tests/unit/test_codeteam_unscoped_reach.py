@@ -180,6 +180,7 @@ def test_crate_folders(case, expected, tmp_path, worktree_history):
         path = "Cargo.toml"
         base = worktree_history.commit(repo, path, root.format("1.0.1"))
         worktree_history.commit(repo, path, root.format("1.0.2"))
+        files.write(tmp_path / path, root.format("1.0.2"))
     else:
         entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
 
