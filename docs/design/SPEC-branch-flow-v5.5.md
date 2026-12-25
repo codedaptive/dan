@@ -2076,6 +2076,10 @@ at promote or publish (step 5).
      - Exit 1: a ccwuji, git or value error.
      - On exit 5 or 1 the seat sends the orchestrator a BLOCKED request with the output and stops (runtime's
        `Chose:` line).
+     - The loop ends an in-flight docs job when the seat's own `docs-done` moves the done watermark to or past it;
+       the end of the seat's turn alone does not close it. While the job remains open, the loop logs one deduplicated
+       waiting line: `docs: <seat> is away; job N waits` while the seat is away, or `docs: job N waits for <seat>'s
+       docs-done` after its turn ends without `docs-done`. A refused job stays open and holds the queue.
      - This replaces the interim flow, used until Wuji's `squash --only` shipped (land #31841; Kong #31940). Under
        it, the seat joined its folder into the orc zone, and its docs commits went up in the orchestrator's next orc
        squash under Kong's approval.
@@ -2345,9 +2349,9 @@ section governs. ADR 0169 records the calls made here.
 
    - **Any other run,** such as G9's validation or a long build, gets its wall time from its team. Until it has one,
      the two silence rows cover it.
-   - **The mail forward's key** (FIX-FORWARD yvvvxmuq#19; ADR 0237). A team sets it as `[v2] forward_timeout_s`.
-     Until loop's code reads that key, the 15 s default is fixed (`lib/dan/cli/forward.py:11`), so the key is a loop
-     order.
+   - **The mail forward's key** (FIX-FORWARD yvvvxmuq#19; ADR 0237). A team sets the deadline in seconds as
+     `[v2] forward_timeout_s`, default 15. The forwarder reads it each time it forwards; a value that is not a number
+     refuses the forward with an error and stores nothing.
    - **A pass stands when the restore after it fails** (Orc-Dan #45525, creator #45481; ADR 0199).
      - A zone test run's pass is recorded as soon as its tests pass, for the commit they ran on.
      - The folder restore that follows waits on a held lock as any wait does, and any other refusal it meets is a named
@@ -2404,6 +2408,9 @@ section governs. ADR 0169 records the calls made here.
    - **Once per crossing.** It fires once as free space falls through 100 GB. It re-arms only after free space has
      stayed at or over 100 GB for 2 hours, which outlasts a Time Machine snapshot's swing.
    - **An unreadable reading** keeps the last crossing state.
+   - **Team disk budget as built.** At team open, `[disk] budget_gb` is read as a positive number; if absent the
+     budget is `None`. A non-table `[disk]` or a budget that is not a positive number refuses the open with a
+     manifest error. This setting is separate from the free-space alarm.
 10. **Done when:**
    - the join runs wide when ccting cannot answer, and labels and logs the fault;
    - a request branch has its zone as its upstream, and the join rebases the request before it proves with `--base`;
