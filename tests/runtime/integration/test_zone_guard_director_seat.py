@@ -1,44 +1,14 @@
 # codechi:test rit
 import json
-import os
 import shlex
 from pathlib import Path
 
 import pytest
 
-from test_zone_guard_run_hook import run_hook
+from test_zone_guard_run_hook import director_team, run_hook, user_ports
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-
-
-def _configure(ctx):
-    from dan.program.hooks import LocalPorts
-    ctx.ports.is_user = LocalPorts({}).is_user
-
-
-def _session(tmp_path, session):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    repo = team / "workcrews/Widget/repo-Widget"
-    repo.mkdir(parents=True)
-    manifest = team / "team.toml"
-    manifest.write_text(
-        'product = "codeteam"\n'
-        '[seats]\norchestrator = "Orc-Dan"\ndesigner = "Designer-Dan"\n'
-        '[[lanes]]\nname = "Widget"\npath = "."\n'
-        '[[assistants]]\nname = "Director-Dan"\nagent = "director"\n'
-        '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
-        '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n'
-        '[[assistants]]\nname = "Peer"\nagent = "repo-designer"\nexternal = true\n'
-    )
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
-    if session == "Widget":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
-    return repo, manifest, env
 
 
 @pytest.mark.parametrize("tool,tool_input,expected", [
@@ -84,11 +54,11 @@ def _session(tmp_path, session):
     pytest.param("Bash", {"command": "codeteam2 say {manifest} general Director-Dan REPORT today.md 'My report'"}, 2, id="report-other-channel"),
 ])
 def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
-    repo, manifest, env = _session(tmp_path, "Director-Dan")
+    repo, manifest, env = director_team(tmp_path, "Director-Dan")
     tool_input = {key: value.format(manifest=shlex.quote(str(manifest)), file=str(repo / "x"))
                   for key, value in tool_input.items()}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=_configure)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=user_ports)
     assert result.returncode == expected
     if expected == 2:
         assert "a Director seat is read-only" in result.stderr
@@ -101,9 +71,9 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
     pytest.param("Widget", "Agent", {"prompt": "x", "description": "x"}, 0, None, id="lane-agent"),
 ])
 def test_pretool_other_seats(tmp_path, session, tool, tool_input, expected, text):
-    repo, _, env = _session(tmp_path, session)
+    repo, _, env = director_team(tmp_path, session)
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=_configure)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=user_ports)
     assert result.returncode == expected
     assert "a Director seat is read-only" not in result.stderr
     if text is None:

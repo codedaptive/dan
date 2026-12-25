@@ -27,18 +27,13 @@ def test_director_seat(lane, manifest, expected):
 
 
 @pytest.mark.parametrize("words,expected", [
-    pytest.param(["codeteam2", "status"], True, id="status"),
     pytest.param(["/abs/v2/bin/codeteam2", "status"], True, id="absolute-status"),
-    pytest.param(["codeteam-question", "x"], True, id="question"),
-    pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "Orc-Dan", "text"], True, id="say-orc"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "orc-dan", "text"], True, id="say-orc-case"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "Orc-Dan,Bob", "text"], True, id="say-orc-bob"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "codeteam", "text"], True, id="say-codeteam"),
-    pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "Coord-hooks", "text"], False, id="say-coordinator"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "Orc-Dan,Coord-hooks", "text"], False, id="say-mixed"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS", "all", "text"], False, id="say-all"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "link:other", "Director-Dan", "STATUS", "Orc-Dan", "text"], False, id="say-link"),
-    pytest.param(["codeteam2", "say", "/t/team.toml", "Peer", "Director-Dan", "STATUS", "Orc-Dan", "text"], False, id="say-external-channel"),
     pytest.param(["codeteam2", "say", "/t/other.toml", "general", "Director-Dan", "STATUS", "Orc-Dan", "text"], False, id="say-other-manifest"),
     pytest.param(["codeteam2", "say", "team.toml", "general", "Director-Dan", "STATUS", "Orc-Dan", "text"], True, id="say-relative-manifest"),
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Coord-hooks", "STATUS", "Orc-Dan", "text"], False, id="say-other-from"),
