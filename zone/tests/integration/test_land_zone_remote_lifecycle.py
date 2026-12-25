@@ -48,7 +48,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     check = ["/usr/bin/printf", '{"exit":0,"findings":[]}']
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path))}\n'
                         f'base = "main"\n[land]\nenabled = true\nzone_remote = {json.dumps(str(remote))}\n'
-                        f'check_command = {json.dumps(check)}\n[[lanes]]\nname = "app"\npath = "app"\n')
+                        f'check_command = {json.dumps(check)}\n[[lanes]]\nname = "app"\npath = "."\nowns = ["app"]\n')
     ports = open_landing(root / "bin")
     def land(*args, cwd=repo):
         return subprocess.run([str(root / "bin/codeteam-land"), str(manifest), *args], cwd=cwd,
