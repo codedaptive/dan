@@ -31,6 +31,14 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git zap", None, "", id="lane-no-stdin-unknown"),
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
+    pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
+    pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
+    pytest.param("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.q GIT_CONFIG_VALUE_0='$HOME' git zap {diff}", "file-apply", "the guard cannot read the alias", id="lane-unknown-env-config-file-apply"),
+    pytest.param("git -c alias.zap=status -c alias.a='-c include.path={config} zap' a {diff}", "file-include-apply", "BKit", id="lane-expansion-include-apply"),
+    pytest.param("git -C '$X' zap {diff}", "file-apply", "the guard cannot read the alias", id="lane-unplaced-c-config-file-apply"),
+    pytest.param("git lg", "config-log", "", id="lane-no-stdin-config-log"),
+    pytest.param("git status", None, "", id="lane-status"),
+    pytest.param("git log", None, "", id="lane-log"),
 ])
 def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     monkeypatch.delenv("V", raising=False)
@@ -39,6 +47,15 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     if name and name.startswith("config-"):
         alias, target = ("zap", "apply") if name == "config-apply" else ("lg", "log")
         (guard.home / ".gitconfig").write_text(f"[alias]\n{alias} = {target}\n")
+    elif name and name.startswith("file-"):
+        (guard.a / "~").mkdir()
+        (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
+        diff = guard.home / "change.diff"
+        diff.write_text("--- a/~/x/y\n+++ b/~/x/y\n@@ -1 +1 @@\n-old\n+new\n")
+        config = guard.home / ("inc/config" if name == "file-include-apply" else ".gitconfig")
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("[alias]\nzap = apply\n")
+        command = command.format(diff=shlex.quote(str(diff)), config=shlex.quote(str(config)))
     elif name:
         command += f" <<'EOF'\n--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\nEOF"
     decision = guard.decide("Bash", {"command": command}, str(guard.a))
@@ -49,22 +66,84 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
         assert decision is None
 
 
-@pytest.mark.parametrize("variable", [
-    pytest.param("GIT_WORK_TREE", id="lane-env-work-tree-tilde"),
+@pytest.mark.parametrize("template,name,expected", [
+    pytest.param("env -C ~+ git apply x.diff", "x", "the folder `~+`", id="sec-tilde-lane-env-c-plus"),
+    pytest.param("env -C ~- git apply x.diff", "x", "the folder `~-`", id="sec-tilde-lane-env-c-minus"),
+    pytest.param("sudo -D ~1 git apply x.diff", "x", "the folder `~1`", id="sec-tilde-lane-sudo-d-number"),
+    pytest.param("cd ~- && git apply x.diff", "x", "the folder `~-`", id="sec-tilde-lane-cd-minus"),
+    pytest.param("env GIT_WORK_TREE=~/x git apply {}", "x", "BKit", id="lane-env-work-tree-tilde"),
+    pytest.param('git -C "~/x" apply {}', "x", "BKit", id="lane-c-double-quoted-tilde"),
+    pytest.param("git -C '~/x' apply {}", "x", "BKit", id="lane-c-single-quoted-tilde"),
+    pytest.param('git --work-tree "~/x" apply {}', "x", "BKit", id="lane-work-tree-quoted-tilde"),
+    pytest.param('git apply --directory "~/x" {}', "x", "BKit", id="lane-directory-quoted-tilde"),
+    pytest.param("git apply {}", "~/x/y", "BKit", id="lane-diff-name-tilde"),
+    pytest.param('git apply --directory="~/x" {}', "x", "BKit", id="lane-directory-attached-tilde"),
+    pytest.param("git -C ~/x apply {}", "x", None, id="lane-c-unquoted-tilde"),
+    pytest.param('git apply < "~/p.diff"', "x", "cannot read the diff", id="sec-tilde-lane-stdin-double"),
+    pytest.param("git apply < '~/p.diff'", "x", "cannot read the diff", id="sec-tilde-lane-stdin-single"),
+    pytest.param("git apply < ~/p.diff", "x", None, id="sec-tilde-lane-stdin-unquoted"),
+    pytest.param('cd "~/x" && git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-cd-double"),
+    pytest.param("cd '~/x' && git apply x.diff", "x", "the folder `~/x`", id="sec-tilde-lane-cd-single"),
+    pytest.param('pushd "~/x" && git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-pushd"),
+    pytest.param('env -C "~/x" git apply x.diff', "x", "the folder `~/x`", id="sec-tilde-lane-env-c"),
+    pytest.param("cd ~/x && git apply x.diff", "x", None, id="sec-tilde-lane-cd-unquoted"),
+    pytest.param("env -C ~/x git apply x.diff", "x", None, id="sec-tilde-lane-env-c-unquoted"),
+    pytest.param("env -C~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-env-c-attached"),
+    pytest.param("env --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-env-chdir-attached"),
+    pytest.param("sudo -D~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-d-attached"),
+    pytest.param("sudo --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-chdir-attached"),
+    pytest.param("env -C~/z env -C ~/y git apply x.diff", "x", "BKit", id="sec-tilde-lane-chained-env"),
+    pytest.param("env -C~/z sudo -D ~/y git apply x.diff", "x", "BKit", id="sec-tilde-lane-chained-sudo"),
+    pytest.param('cat "~/p.diff" | git apply', "x", "reading a pipe", id="sec-tilde-lane-pipe-double"),
+    pytest.param("cat '~/p.diff' | git apply", "x", "reading a pipe", id="sec-tilde-lane-pipe-single"),
+    pytest.param("cat ~/p.diff | git apply", "x", None, id="sec-tilde-lane-pipe-unquoted"),
 ])
-def test_lane_git_apply_env_tilde(guard, variable):
+def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.home / "x").symlink_to(guard.a, target_is_directory=True)
     (guard.a / "~").mkdir()
     (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
+    (guard.home / "y").symlink_to(guard.b, target_is_directory=True)
+    (guard.a / "~/z/~/y").mkdir(parents=True)
+    (guard.a / "~/z/~/y/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     diff = guard.home / "change.diff"
-    diff.write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    command = f"env {variable}=~/x git apply {shlex.quote(str(diff))}"
+    diff.write_text(f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.a / "x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.b / "x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (guard.a / "~/p.diff").write_text("--- a/../../BKit/app/x\n+++ b/../../BKit/app/x\n@@ -1 +1 @@\n-old\n+new\n")
+    command = template.format(shlex.quote(str(diff)))
     decision = guard.decide("Bash", {"command": command}, str(guard.a))
-    assert decision is not None
-    assert "BKit" in decision
+    if expected:
+        assert decision is not None
+        assert expected in decision
+    else:
+        assert decision is None
 
 
 @pytest.mark.parametrize("session,command,name,expected,token", [
+    *[
+        pytest.param(seat, command, None, expected, token, id=f"sec-tilde-{seat.lower()}-{form}")
+        for seat in ("Kong", "Docs")
+        for form, command, expected, token in (
+            ("stdin-double", 'git apply < "~/p.diff"', 2, "cannot read the diff"),
+            ("stdin-single", "git apply < '~/p.diff'", 2, "cannot read the diff"),
+            ("stdin-unquoted", "git apply < ~/p.diff", 0, ""),
+            ("cd-double", 'cd "~/x" && git apply x.diff', 2, "unknown folder"),
+            ("env-c", 'env -C "~/x" git apply x.diff', 2, "unknown folder"),
+            ("cd-unquoted", "cd ~/x && git apply x.diff", 0, ""),
+            ("env-c-unquoted", "env -C ~/x git apply x.diff", 0, ""),
+            ("env-c-attached", "env -C~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("env-chdir-attached", "env --chdir=~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("sudo-d-attached", "sudo -D~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("sudo-chdir-attached", "sudo --chdir=~/x git apply x.diff; ls ~/x", 2, "SPEC.md"),
+            ("pipe-double", 'cat "~/p.diff" | git apply', 2, "reading a pipe"),
+            ("pipe-single", "cat '~/p.diff' | git apply", 2, "reading a pipe"),
+            ("pipe-unquoted", "cat ~/p.diff | git apply", 0, ""),
+        )
+        if seat == "Kong" or not form.endswith("-attached")
+    ],
+    pytest.param("Kong", "env -C~/z env -C ~/y git apply x.diff", None, 2, "SPEC.md", id="sec-tilde-kong-chained-env"),
+    pytest.param("Kong", "env -C~/z sudo -D ~/y git apply x.diff", None, 2, "SPEC.md", id="sec-tilde-kong-chained-sudo"),
     *[
         pytest.param(seat, command, None, 2, "`!` alias", id=f"r4-1-{seat.lower()}-{form}")
         for seat in ("Kong", "Docs")
@@ -88,6 +167,14 @@ def test_lane_git_apply_env_tilde(guard, variable):
     pytest.param("Kong", "git apply --whitespace README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-whitespace-value"),
     pytest.param("Kong", "git apply --build-fake-ancestor README.md", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-ancestor-value"),
     pytest.param("Kong", "git apply", "b/$HOME/x", 2, "a name holding", id="kong-dollar-name"),
+    pytest.param("Kong", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "include.path", id="kong-include-file-apply"),
+    pytest.param("Docs", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "include.path", id="docs-include-file-apply"),
+    pytest.param("Kong", "git lg", "config-log", 0, "", id="kong-no-stdin-config-log"),
+    pytest.param("Orchestrator", "git apply change.diff", "file-config-apply", 2, "a name holding", id="orc-plain-apply-dollar-name"),
+    pytest.param("Orchestrator", "git zap change.diff", "file-config-apply", 2, "a name holding", id="orc-config-file-apply"),
+    pytest.param("Orchestrator", "git lg", "config-log", 0, "", id="orc-no-stdin-config-log"),
+    pytest.param("Orchestrator", "git -c alias.zap=status -c include.path={config} zap change.diff", "include-apply", 2, "a name holding", id="orc-include-file-apply"),
+    pytest.param("Orchestrator", "git -c alias.zap=status -c alias.a='-c include.path={config} zap' a change.diff", "include-apply", 2, "a name holding", id="orc-expansion-include-apply"),
     pytest.param("Kong", "git apply", "/tmp/$X/y", 2, "a name holding", id="kong-absolute-dollar-name"),
     pytest.param("Kong", "git apply", "b/../$X", 2, "a name holding", id="kong-climbing-dollar-name"),
     pytest.param("Kong", "git apply", "b/`id`/x", 2, "a name holding", id="kong-backtick-name"),
@@ -115,8 +202,25 @@ def test_lane_git_apply_env_tilde(guard, variable):
     pytest.param("Kong", 'frob "git -c include.path=f status"', None, 2, "include.path", id="kong-runner-literal-include"),
     pytest.param("Kong", 'frob "git apply" < change.diff', "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-runner-stdin-workshop-patch"),
+    pytest.param("Kong", 'frob "git apply ./~/p.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-file-workshop-patch-tilde"),
+    pytest.param("Kong", 'frob "git apply change.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-file-workshop-patch"),
+    pytest.param("Kong", 'frob "git apply change.diff"', "b/README.md", 0, "",
+                 id="kong-runner-file-in-walls-patch"),
+    pytest.param("Kong", 'frob "git status"', "b/docs/design/SPEC.md", 0, "", id="kong-runner-status"),
+    pytest.param("Kong", 'frob "git status" < change.diff', "b/docs/design/SPEC.md", 0, "",
+                 id="kong-runner-stdin-status"),
     pytest.param("Kong", "git apply < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-top-level-stdin-workshop-patch"),
+    pytest.param("Kong", 'echo patch | frob "git apply"', None, 2,
+                 "git apply reading a pipe the guard cannot read", id="kong-runner-pipe-apply"),
+    pytest.param("Kong", "git am -p1 < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-top-level-stdin-workshop-am"),
+    pytest.param("Kong", "git am -p1 change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-top-level-file-workshop-am"),
+    pytest.param("Kong", 'frob "git am change.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-file-workshop-am"),
     pytest.param("Designer-Dan", "git -c include.path=f status", None, 0, "", id="designer-no-stdin-literal-include"),
     pytest.param("Widget", "git -c include.path=f status", None, 0, "", id="widget-no-stdin-literal-include"),
     pytest.param("Designer-Dan", "echo patch | git -c alias.zap=status --config-env=include.path=V zap", None, 0, "", id="designer-pipe-include-config-env"),
@@ -160,6 +264,19 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     folder.parent.mkdir(parents=True)
     outside.mkdir()
     (outside / "README.md").write_text("not a diff\n")
+    (home / "x").mkdir()
+    (home / "y").mkdir()
+    (outside / "~/x").mkdir(parents=True)
+    (outside / "~/z/~/y").mkdir(parents=True)
+    (outside / "~/z/~/y/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (home / "y/x.diff").write_text("--- a/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
+                                   "+++ b/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
+                                   "@@ -1 +1 @@\n-old\n+new\n")
+    (home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (home / "x/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (outside / "~/p.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
+    climb = "../../../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md"
+    (outside / "~/x/x.diff").write_text(f"--- a/{climb}\n+++ b/{climb}\n@@ -1 +1 @@\n-old\n+new\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
     env.pop("V", None)
     env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
@@ -187,22 +304,37 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
         config = home / ".gitconfig"
         config.write_text(f"[alias]\n{alias} = {target}\n")
         env["GIT_CONFIG_GLOBAL"] = str(config)
+    elif name and name.startswith(("include-", "file-")):
+        config = home / ("inc/config" if name.startswith("include-") else ".gitconfig")
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("[alias]\nzap = apply\n")
+        command = command.format(config=shlex.quote(str(config)))
+        if name.startswith("file-"):
+            env["GIT_CONFIG_GLOBAL"] = str(config)
+        (outside / "change.diff").write_text("--- b/$HOME/x\n+++ b/$HOME/x\n@@ -1 +1 @@\n-old\n+new\n")
     elif name:
         diff = f"--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\n"
-        if name == "b/docs/design/SPEC.md":
-            (folder / "docs/design").mkdir(parents=True)
-            (folder / "docs/design/SPEC.md").write_text("old\n")
-            (folder / "change.diff").write_text(diff)
+        if name in ("b/docs/design/SPEC.md", "b/README.md"):
+            target = folder / name.removeprefix("b/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("old\n")
+            if "./~/p.diff" in command:
+                (folder / "~").mkdir()
+                (folder / "~/p.diff").write_text(diff)
+            else:
+                (folder / "change.diff").write_text(diff)
         elif token in ("a name holding", "holding a NUL byte"):
             (outside / "change.diff").write_text(diff)
             command += " change.diff"
         else:
             command += f" <<'EOF'\n{diff}EOF"
-    cwd = folder if session == "Widget" or name == "b/docs/design/SPEC.md" else outside
+    cwd = folder if session == "Widget" or name in ("b/docs/design/SPEC.md", "b/README.md") else outside
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=cwd)
     assert result.returncode == expected, result.stderr
     if expected:
         assert token in result.stderr
+        if token == "a name holding":
+            assert "name the path with literal words" in result.stderr
     else:
         assert result.stderr == ""

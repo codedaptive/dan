@@ -3,8 +3,8 @@ import shlex
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.zone_guard.config_set import config_set
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.prior_ref import prior_ref
 from dan.hooks.zone_guard.remote_config_move import remote_config_move
-from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.zone_ref import zone_ref
 from dan.hooks.zone_guard.zone_ref_branch import zone_ref_branch
 from dan.hooks.zone_guard.zone_ref_force_create import zone_ref_force_create
@@ -17,6 +17,7 @@ from dan.hooks.zone_guard.zone_ref_runs import zone_ref_runs
 from dan.hooks.zone_guard.zone_ref_subcommand import zone_ref_subcommand
 from dan.hooks.zone_guard.zone_ref_words import zone_ref_words
 from dan.model.errors import Denied
+from dan.paths.program_name import program_name
 
 
 def _named(rest, longs, first_only):
@@ -43,7 +44,8 @@ def _config_set(ctx, rest, folder, aliases, envs):
         words = shlex.split(value)
     except ValueError:
         deny(GIT_ROUTE + f"git config `{key}`: the guard cannot read the alias (its value does not split into words), "
-             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from it)")
+             "and a lane may not move its zone ref (the guard's generated-write check reads the request's base from "
+             "it); write the alias as literal words")
     zone_ref_move(ctx, words, folder, aliases, envs)
     return None
 
@@ -80,13 +82,12 @@ def _check_refs(ctx, args, folder, aliases, envs, words, extra):
         word = _CHECKS[sub](words[1:]) if sub in _CHECKS else None
     if word is not None:
         route = GIT_ROUTE + f"git {words[0]} on "
-        name = word.removeprefix("+").rpartition(":")[2].lower()
-        if (name.removeprefix("refs/heads/").removeprefix("heads/").startswith("prior-")
-                and not shell_rewrites(word) and "[" not in name):
+        if prior_ref(word):
             deny(route + f"`{word}`: The prior line is frozen. Only creator or the orchestrator may run a hotfix "
-                 "on it with Bob's approval.")
+                 "on it with Bob's approval; ask creator or the orchestrator for one.")
         deny(route + f"`{key or word}`: a lane may not move its zone ref "
-             "(the guard's generated-write check reads the request's base from it)")
+             "(the guard's generated-write check reads the request's base from it); move your work with "
+             f"{program_name('codeteam-land')} join")
 
 
 def zone_ref_move(ctx, args, folder, aliases, envs):
@@ -101,4 +102,4 @@ def zone_ref_move(ctx, args, folder, aliases, envs):
     if origin:
         deny(GIT_ROUTE + f"{origin}: a lane may not point git at a config file of its own "
              "(a config pointer or an include on the line): that config can move its zone ref "
-             "(the guard's generated-write check reads the request's base from it)")
+             "(the guard's generated-write check reads the request's base from it); run git without redirected config")

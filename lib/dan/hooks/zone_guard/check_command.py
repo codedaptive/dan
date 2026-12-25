@@ -2,6 +2,7 @@ from functools import partial
 from itertools import repeat
 import os
 import re
+import shlex
 
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.zone_guard.config_exports import config_exports
@@ -20,6 +21,7 @@ from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
@@ -30,8 +32,6 @@ from dan.hooks.zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
 def _shell_vars(envs):
-    """envs without strip_prefix's keys, which start with a space (" cwd", " split", " shell": env -C and -S, sudo -D,
-    -s and -i; " unknown option"): the VAR=value pairs a command it runs inherits."""
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
@@ -62,11 +62,13 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
 def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
     if stdin is not None and empty_su_split(envs[" split"], prefix):
         deny(STDIN_SHELL_REFUSAL)
+    if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
+        stdin = None
     here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
     for line in (envs[" split"], envs.get(" shell")):
         if line is not None:
             check_command(ctx, joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
-                          process, passed)
+                          process, passed, literal=" env_split" in envs)
 
 
 def _folder(ctx, d, cwd, prefix):
@@ -78,7 +80,8 @@ def _folder(ctx, d, cwd, prefix):
     return cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
 
 
-def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):
+def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None,
+                  literal=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only, judge writes against workshop and request docs protections instead of lane rules.
     envs is the VAR=value environment `cmd` inherits from the segment that runs
@@ -109,14 +112,14 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     ctx.state.EXPORTED = {k: v for k, v in exported.items() if k not in (handed or {})}
     ctx.state._depth += 1
     try:
-        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed)
+        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal)
     finally:
         ctx.state._depth -= 1
         exported.update(ctx.state.EXPORTED)
         ctx.state.EXPORTED = exported
 
 
-def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
+def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal):
     try:
         toks = tokens(cmd)
     except ValueError:
@@ -142,7 +145,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
         return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed)
 
     previous = ctx.state.TILDE_QUOTES
-    ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks)
+    ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks, literal=literal)
     try:
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:

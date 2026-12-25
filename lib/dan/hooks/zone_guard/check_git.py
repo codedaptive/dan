@@ -49,7 +49,7 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
     expanded = [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
     i = git_options(["git", *expanded])[1] - 1
     refuse_staff_include(ctx, expanded, i, envs)
-    if workshop_only or stdin is not None:
+    if workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"]):
         check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
     else:
         apply_alias(ctx, expanded, i, envs, _options(ctx, expanded, cwd, envs)[0], reads_stdin=False)

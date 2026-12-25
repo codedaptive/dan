@@ -17,6 +17,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "go test ./...", 2, None, id="lane-go"),
     pytest.param("lane", "swift test", 2, None, id="lane-swift"),
     pytest.param("lane", "npx vitest run", 2, None, id="lane-vitest"),
+    pytest.param("lane", "npx -C X vitest", 2, None, id="lane-npx-prefix"),
     pytest.param("lane", "npm test", 2, None, id="lane-npm"),
     pytest.param("lane", "true && pytest -q", 2, None, id="lane-segment"),
     pytest.param("lane", "ccjin prove --level zut", 0, None, id="lane-ccjin"),

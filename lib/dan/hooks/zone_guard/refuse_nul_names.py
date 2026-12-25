@@ -7,4 +7,4 @@ def refuse_nul_names(tool, sources, found):
     refuses it here, before any check_write. `tool` begins the refusal ("patch", "git apply")."""
     nul = next((s for s, names in zip(sources, found) if names and any("\0" in n for n in names)), None)
     if nul is not None:
-        deny(f"{tool} reading `{nul}`: a diff header name holding a NUL byte")
+        deny(f"{tool} reading `{nul}`: a diff header name holding a NUL byte; remove NUL bytes from diff header names")

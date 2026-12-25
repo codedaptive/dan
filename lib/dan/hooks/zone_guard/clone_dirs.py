@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from dan.hooks.harness_guard.discovered_git_dir import discovered_git_dir
-from dan.hooks.harness_guard.git_head import valid_head
+from dan.hooks.harness_guard.valid_head import valid_head
 from dan.hooks.session import Session
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch

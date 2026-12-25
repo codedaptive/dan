@@ -33,6 +33,6 @@ def zone_ref_for_each_repo(ctx, rest, aliases, envs):
     if sub is not None and (sub not in GIT_BUILTINS or sub in _READS_CONFIG):
         deny(GIT_ROUTE + f"git for-each-repo running `git {sub}`: the config of the repositories it runs in, which "
              "the guard cannot see, decides what it moves, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it)")
+             "generated-write check reads the request's base from it); run git in each repository with literal words")
     zone_ref_move = ctx.zone_ref_move
     zone_ref_move(ctx, command, None, aliases, envs)

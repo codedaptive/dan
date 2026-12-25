@@ -1,0 +1,1 @@
+PARALLEL_NO_VALUE_LETTERS = "0kquvtrxXmpghV"

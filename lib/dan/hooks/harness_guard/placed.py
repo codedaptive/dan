@@ -27,5 +27,5 @@ def placed(ctx, word, roots, where):
     paths = glob_matches(ctx, pattern, where)
     if isinstance(paths, str):
         return f"{word} (a recursive pattern that {paths})", False
-    paths = [f"./{p}" if p.startswith("~") and p != pattern else p for p in paths] or [word]
+    paths = paths or [word]
     return next(((p, True) for p in paths if in_harness(resolve(ctx, p, where), roots)), None)

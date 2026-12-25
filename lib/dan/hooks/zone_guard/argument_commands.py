@@ -18,7 +18,8 @@ def _commands(text):
 
 def argument_commands(word: str, *, after: list[str] | None = None) -> tuple[list, list]:
     """Read each quoted span and command substitution as one word. Return the outer commands
-    and those inside substitutions, with each command's text, prefix environment and words."""
+    and those inside substitutions, each with its words as written, its prefix environment and the words after its
+    prefix, `after` added to the last outer command's."""
     text, inners = substitution_spans(word)
     found, inside = [], []
     exported = {}
@@ -29,10 +30,8 @@ def argument_commands(word: str, *, after: list[str] | None = None) -> tuple[lis
             words.pop(0)
         if not words:
             continue
-        segment = " ".join(words)
-        if after and index == len(commands) - 1:
-            words.extend(after)
-        found.append((segment, *segment_prefix(words, exported)))
+        added = after if after and index == len(commands) - 1 else []
+        found.append((words, *segment_prefix(words + added, exported)))
     for inner in inners:
         outer, nested = argument_commands(inner)
         inside += outer + nested

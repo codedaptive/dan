@@ -8,6 +8,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
 from dan.hooks.zone_guard.lane_copy import lane_copy
+from dan.hooks.zone_guard.make_set_names import make_set_names
 from dan.hooks.zone_guard.parse_make_args import parse_make_args
 from dan.hooks.zone_guard.protected import protected
 from dan.hooks.zone_guard.refuses_run import refuses_run
@@ -15,17 +16,12 @@ from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
-# Unconditionally listed lane targets at the repo root; scoped targets and the
-# zone's configured targets are checked separately before other targets are refused.
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
-                "test-shape", "test-times", "pg-up", "pg-down"}
-# These targets require the named variable; DIR is also checked against the zone.
-# zone-tool check defaults DIR to "." and passes it through the environment;
-# a check command may ignore DIR, so naming a path does not guarantee its scope.
+                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
-_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
+_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL", "CLEAN_DIRS"}
 
 
 def _zone_targets(ctx):
@@ -35,9 +31,10 @@ def _zone_targets(ctx):
         return set()
 
 
-def _check_make_vars(ctx, vars_: dict[str, str]) -> None:
-    for k in _LOCKED_VARS:
-        if k in vars_:
+def _check_make_vars(ctx, args: list[str], vars_: dict[str, str]) -> None:
+    named = make_set_names(args, vars_)
+    for k in sorted(_LOCKED_VARS):
+        if k in named:
             deny(f"make with {k}= (it would let a zone target run other code)")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
         deny(f"make ZONE={vars_['ZONE']}")
@@ -93,7 +90,7 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
         return
     if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):   # a listed folder goes on through the checks below
         deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
-    _check_make_vars(ctx, vars_)
+    _check_make_vars(ctx, args, vars_)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     _check_make_dir(ctx, vars_, mdir, root, rel_m)

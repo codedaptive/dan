@@ -34,15 +34,21 @@ def judge(ctx, command, staff=False):
 @pytest.mark.parametrize("staff", [False, True])
 @pytest.mark.parametrize("command", [
     "ccjin run old", "/bin/ccjin --verbose run --level unit", "ccjin run -- echo ok", "ccjin run",
-    "python3 -m pytest", "cargo test", "go test ./...", "swift test", "npm test", "gmake test-one",
+    pytest.param("python3 -m pytest", id="direct-pytest-hand-steps-control"),
+    "cargo test", "go test ./...", "swift test", "npm test", "gmake test-one",
     "parallel pytest ::: x", "uv run pytest", "cargo bench", "swift-test-xcode", "python3 moot-test-xcode.py",
-    "moot-test", "make zone-test", "cargo --manifest-path pkg/Cargo.toml bench",
+    "moot-test", pytest.param("make zone-test", id="whole-zone-no-hand-steps"),
+    "cargo --manifest-path pkg/Cargo.toml bench",
 ])
 def test_prove_only(session, command, staff):
     session.state.AGENT_ID = "subagent"
     with pytest.raises(Denied) as denied:
         judge(session, command, staff)
     assert str(denied.value) .startswith("PKG:Run tests only through ccjin prove --level")
+    if command == "make zone-test":
+        assert "hand-steps" not in str(denied.value)
+    elif command == "python3 -m pytest":
+        assert "hand-steps" in str(denied.value)
 
 
 @pytest.mark.parametrize("command", [
@@ -142,6 +148,11 @@ def test_notice(session, moot):
     pytest.param("live", "make zone-test", False, True, "allowed", "", id="live-coordinator-zone-test"),
     pytest.param("live", "make zone-test-one DIR=sub", False, True, "allowed", "subagent", id="live-subagent-zone-test-one"),
     pytest.param("none", "make zone-test-one DIR=sub", False, True, "allowed", "subagent", id="no-record-subagent-zone-test-one"),
+    pytest.param("live", "make test-one DIR=x", False, True, "runner-only", "port-coder-1", id="live-port-test-one"),
+    pytest.param("live", "make test-one-no-features DIR=x", False, True, "runner-only", "port-coder-1", id="live-port-test-one-no-features"),
+    pytest.param("live", "make test-repeat DIR=x", False, True, "runner-only", "port-coder-1", id="live-port-test-repeat"),
+    pytest.param("live", "make test-one DIR=x", False, True, "runner-only", "test-writer", id="live-writer-test-one"),
+    pytest.param("live", "make test-one DIR=x", False, True, "runner-exempt", "test-runner", id="live-runner-test-one"),
 ])
 def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected, agent):
     home = tmp_path / "home"
@@ -153,7 +164,9 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
     session.ports.files.ensure_folder(folder / "sub")
     session.cwd = str(folder / "sub" if subfolder else folder)
     if agent is not None:
-        session.state.AGENT_ID = agent
+        session.state.AGENT_ID = agent if agent in ("", "subagent") else "subagent"
+        if agent not in ("", "subagent"):
+            session.state.AGENT_TYPE = agent
     if record != "none":
         written = "2026-12-18T09:00:00Z" if record == "long" else "2026-12-18T11:00:00Z"
         expires = "2026-12-18T12:00:00Z" if record == "expired" else (
@@ -168,8 +181,13 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         refusal = str(error)
     if expected == "allowed":
         assert refusal is None
+    elif expected == "runner-exempt":
+        assert refusal is None or "test-runner's" not in refusal
     else:
         assert refusal is not None
+        if expected == "runner-only":
+            assert "test-runner" in refusal
+            assert f"`{' '.join(command.split()[:2])}`" in refusal
         if expected in ("path", "denied"):
             assert str(records) in refusal
         if expected == "coordinator":
@@ -241,6 +259,7 @@ def test_hand_step_staff_record_write(tmp_path, jin, variant, denied):
                  "--scope x --cached --single -- sh -c 'zone-tool test-one x'", True, id="port-one-job-submit"),
     pytest.param("subagent", "port-coder-1", "sh -c 'make zone-test-one DIR=x'", True, id="port-one-wrapped-make"),
     pytest.param("subagent", "test-runner", "make zone-test-one DIR=x", False, id="runner-make-one"),
+    pytest.param("subagent", "test-runner", "make zone-test", False, id="runner-make-zone"),
     pytest.param("subagent", "request-lead", "make zone-test-one DIR=x", False, id="lead-make-one"),
     pytest.param("subagent", "", "make zone-test-one DIR=x", False, id="unknown-type-make-one"),
     pytest.param("", "", "make zone-test-one DIR=x", False, id="session-make-one"),
@@ -257,4 +276,9 @@ def test_runner_only_routes(session, agent_id, agent_type, command, refused):
             judge(session, command)
         assert "test-runner" in str(denied.value)
     else:
-        judge(session, command)
+        try:
+            judge(session, command)
+            refusal = None
+        except Denied as error:
+            refusal = str(error)
+        assert refusal is None

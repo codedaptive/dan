@@ -196,7 +196,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -209,7 +209,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -222,7 +222,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -235,7 +235,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -248,7 +248,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -261,7 +261,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -274,7 +274,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -287,7 +287,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -300,7 +300,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -313,7 +313,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git p from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git p from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -326,7 +326,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git ci from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n",
+        "stderr": "Zone guard: git ci from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n",
         "git_config": {
           "alias.ci": "commit"
         }
@@ -342,7 +342,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git config from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git config from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -355,7 +355,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -368,7 +368,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -381,7 +381,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -394,7 +394,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",
@@ -407,7 +407,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git push from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       },
       {
         "mode": "pretool",

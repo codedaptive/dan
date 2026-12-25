@@ -98,7 +98,8 @@ def _at(name, after):
     """Refuses the `@` before the token `name` (`after` the text of the token after it) when it is @load or
     @include, which load code, or an indirect call `@f(`, which may reach system()."""
     if name[0] == "name" and (name[1] in ("load", "include") or after == "("):
-        deny(f"awk `@{name[1]}`: code awk loads or calls by name, which the guard cannot judge")
+        deny(f"awk `@{name[1]}`: code awk loads or calls by name, which the guard cannot judge; "
+             "write the awk program inline")
 
 
 def awk_program(ctx, words: list[str], cwd: str | None, *, config_judge=None) -> None:

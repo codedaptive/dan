@@ -1,9 +1,11 @@
 import os
+from collections.abc import Mapping
 from itertools import pairwise
 
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.cargo_alias import cargo_alias
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 
 _NO_VALUE = {
@@ -12,9 +14,10 @@ _NO_VALUE = {
 }
 
 
-def cargo_publish_refusal(words: list[str]) -> None:
+def cargo_publish_refusal(ctx, words: list[str], cwd: str | None, envs: Mapping[str, str]) -> None:
     if os.path.basename(words[0]) != "cargo":
         return
+    words = cargo_alias(ctx, words, cwd, envs)
     sub = cargo_subcommand(words[1:])
     if sub != "publish" and not shell_rewrites(sub):
         return

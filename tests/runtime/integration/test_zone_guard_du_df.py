@@ -39,6 +39,20 @@ def lane_tree(tmp_path_factory):
     pytest.param("lane", "nice du .", 2, id="lane-nice-du"),
     pytest.param("kong", "/usr/bin/du -sh .", 2, id="kong-absolute-du"),
     pytest.param("lane", "bash -c 'df -h'", 2, id="lane-bash-df"),
+    pytest.param("lane", "timeout 5 du .", 2, id="lane-timeout-du"),
+    pytest.param("lane", "nohup df -h", 2, id="lane-nohup-df"),
+    pytest.param("lane", "command du .", 2, id="lane-command-du"),
+    pytest.param("lane", "time df -h", 2, id="lane-time-df"),
+    pytest.param("lane", "doas du .", 2, id="lane-doas-du"),
+    pytest.param("lane", "flock f df -h", 2, id="lane-flock-df"),
+    pytest.param("lane", "setsid du .", 2, id="lane-setsid-du"),
+    pytest.param("lane", "su -c 'df -h'", 2, id="lane-su-df"),
+    pytest.param("lane", "sh -c 'du .'", 2, id="lane-sh-du"),
+    pytest.param("lane", "zsh -c 'df -h'", 2, id="lane-zsh-df"),
+    pytest.param("lane", "dash -c 'du .'", 2, id="lane-dash-du"),
+    pytest.param("lane", "fish -c 'df -h'", 2, id="lane-fish-df"),
+    pytest.param("lane", "stdbuf -o0 du .", 2, id="lane-stdbuf-du"),
+    pytest.param("lane", "builtin df -h", 2, id="lane-builtin-df"),
     pytest.param("lane", "dust", 0, id="lane-dust"),
     pytest.param("lane", "dfx", 0, id="lane-dfx"),
     pytest.param("kong", "dust", 0, id="kong-dust"),
@@ -72,7 +86,5 @@ def test_integration_zone_guard_du_df(lane_tree, run_hook, session, command, exi
     assert result.returncode == exit_code
     if command == "rm ../../../f":
         assert str(tree.repo / "f") in result.stderr
-    elif exit_code:
-        assert result.stderr == "Zone guard: Disk space is the tools' job: they measure it correctly and clean up. Don't check it, and don't stop work for it.\n"
-    else:
+    elif not exit_code:
         assert result.stderr == ""

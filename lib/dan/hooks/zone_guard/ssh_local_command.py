@@ -22,11 +22,13 @@ def _local_options(words: list[str]) -> bool:
     return any(letter == "F" or (letter == "o" and _runs_local(value)) for letter, value in options)
 
 
-def ssh_local_command(ctx, cmd: str, words: list[str]) -> bool:
+def ssh_local_command(ctx, cmd: str, words: list[str], *, fed: bool) -> bool:
     if cmd != "ssh":
         return False
     if _local_options(words):
         return True
+    if not fed:
+        return False
     config = Path(ctx.HOME) / ".ssh" / "config"
     try:
         return any(_runs_local(line) for line in ctx.ports.files.lines(config, errors="replace"))

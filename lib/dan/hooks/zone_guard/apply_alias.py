@@ -1,13 +1,17 @@
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.config_alias import config_alias
-from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.config_includes import config_includes
+from dan.hooks.zone_guard.git_am_args import git_am_args
 from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.lane_session import lane_session
-from dan.hooks.zone_guard.option_aliases import config_includes, option_aliases, sets_alias
-from dan.hooks.zone_guard.spec_guard_seat import spec_guard_seat
+from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.read_only_seat import read_only_seat
+from dan.hooks.zone_guard.sets_alias import sets_alias
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
+
+_PATCH_READERS = {"apply": git_apply_args, "am": git_am_args}
 
 
 def _unread_config_env(name: str, unknown: list[str]) -> None:
@@ -22,32 +26,43 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     aliases, unknown = option_aliases(args[:i], envs)
     includes = config_includes(args[:i], envs)
     guarded = unread_diff_refused(ctx)
+    if guarded and (includes or _expansion_includes(args[i:], aliases, envs)):
+        aliases = {}
     reading = guarded and reads_stdin
-    staff_lookup = not reads_stdin and (docs_seat(ctx) or spec_guard_seat(ctx))
+    staff_lookup = not reads_stdin and read_only_seat(ctx)
+    quiet = guarded and not reads_stdin
     missing = None
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if staff_lookup and unknown:
+        if quiet and any(sets_alias(key, name) for key, _ in unknown):
             return None
-        if unknown:
-            _unread_config_env(name, unknown)
-        if staff_lookup or lane_session(ctx):
+        if reading and unknown:
+            _unread_config_env(name, [option for _, option in unknown])
+        if staff_lookup or lane_session(ctx) or (quiet and folder is not None):
             return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
         missing = name
         return None
 
-    resolve = lookup if reading or staff_lookup else None
+    resolve = lookup if reading or quiet else None
     chain = alias_chain(args[i:], aliases, envs, resolve, unknown, includes)
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
-    result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if staff_lookup else {})
+    result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if quiet else {})
     if missing is not None:
-        deny(f"git `{missing}` reading stdin runs an alias from git config the guard cannot read: use git apply FILE")
+        deny(f"git `{missing}` runs an alias from git config the guard cannot read: use git apply FILE")
     return result
 
 
+def _expansion_includes(words, aliases, envs):
+    found: list[str] = []
+    for _ in alias_chain(words, aliases, envs, includes=found):
+        if found:
+            return True
+    return False
+
+
 def _check_unknown(name, unknown, reading, staff_envs):
-    unread = [source for source in unknown if sets_alias(source, name)]
+    unread = [option for key, option in unknown if sets_alias(key, name)]
     if reading and unread:
         _unread_config_env(name, unread)
     for source in unread:
@@ -62,7 +77,8 @@ def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_
         if reading and includes:
             _unread_config_env(words[0], includes)
         if words[0] in GIT_BUILTINS:
-            return git_apply_args(words[1:]) if words[0] == "apply" else None
+            reader = _PATCH_READERS.get(words[0])
+            return reader(words[1:]) if reader else None
         _check_unknown(words[0], unknown, reading, staff_envs)
         if refuse_shell and words[0].startswith("!"):
             deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")

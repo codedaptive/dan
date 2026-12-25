@@ -13,6 +13,8 @@ import pytest
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+PRIOR = "The prior line is frozen"
+ZONE = "may not move its zone ref"
 
 
 @pytest.fixture(scope="module")
@@ -71,7 +73,7 @@ def scratch(built):
     pytest.param("git fetch --refmap='+refs/heads/*:refs/heads/*' origin main", None, True, "--refmap", id="fetch-refmap"),
     pytest.param("git config remote.origin.fetch '+refs/heads/*:refs/heads/*'", None, True, "remote.origin.fetch", id="config-fetch"),
     pytest.param("git config set remote.origin.fetch '+refs/heads/*:refs/heads/*'", None, True, "remote.origin.fetch", id="config-set-fetch"),
-    pytest.param("git config remote.origin.push 'HEAD:refs/heads/prior-1.x'", None, True, "refs/heads/prior-1.x", id="prior-config-push"),
+    pytest.param("git config remote.origin.push 'HEAD:refs/heads/prior-1.x'", None, True, ("refs/heads/prior-1.x", PRIOR), id="prior-config-push"),
     pytest.param("git config remote.origin.push 'HEAD:refs/heads/zone/x'", None, True, "remote.origin.push", id="config-push"),
     pytest.param("git -c 'remote.origin.push=HEAD:refs/heads/zone/x' push origin", None, True, "remote.origin.push", id="push-config-option"),
     pytest.param("git push --all origin", None, True, "--all", id="push-all"),
@@ -136,6 +138,11 @@ def test_git_remote_ref_moves(run_hook, scratch, command, fetch_map, refused, to
     assert result.returncode == (2 if refused else 0), result.stderr
     if refused:
         assert result.stderr.startswith("Zone guard:")
-        assert token in result.stderr
+        parts = token if isinstance(token, tuple) else (token,)
+        for part in parts:
+            assert part in result.stderr
+        for shown, hidden in ((PRIOR, ZONE), (ZONE, PRIOR)):
+            if shown in parts:
+                assert hidden not in result.stderr
     else:
         assert result.stderr == ""

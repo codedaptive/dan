@@ -8,6 +8,8 @@ from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
+from dan.hooks.zone_guard.unknown_folder import unknown_folder
+from dan.hooks.zone_guard.unread_tilde import unread_tilde
 
 
 def _closing(toks, i):
@@ -45,12 +47,16 @@ def _commands(toks):
     return found
 
 
+def _folder(ctx, word, cwd):
+    if "$" in word:
+        return None
+    if unread_tilde(ctx, word):
+        unknown_folder(ctx, word)
+        return None
+    return resolve(ctx, word, cwd or ctx.SWT)
+
+
 def judge_unquoted_substitutions(ctx, toks: list[str], starts: list[str | None], stdins: list[list[object]]) -> None:
-    """Judges through inner_git each command of the line `toks` whose words hold an unquoted `$( )` span (`parallel
-    $(which git) branch -D zone/x ::: a`), with the words after the span's `)` that segments() puts in a segment of
-    their own: run from the folder its segment starts in (`starts`, by segment index), its keywords, redirects, VAR=
-    and wrappers read as check_command reads them (env -C and sudo -D's folder; a command env -S or sudo -s runs is a
-    line check_command judges on its own)."""
     for n, words in _commands(toks).items():
         words = split_redirects(strip_keywords(words))[0]
         own, words = strip_prefix(words)
@@ -58,7 +64,7 @@ def judge_unquoted_substitutions(ctx, toks: list[str], starts: list[str | None],
             continue
         cwd = starts[n]
         if " cwd" in own:
-            cwd = None if "$" in own[" cwd"] else resolve(ctx, own[" cwd"], cwd or ctx.SWT)
+            cwd = _folder(ctx, own[" cwd"], cwd)
         envs = {k: v for k, v in own.items() if not k.startswith(" ")}
         for sin in stdins[n] or [None]:
             inner_git(ctx, os.path.basename(words[0]), words, cwd, envs, stdin=sin)

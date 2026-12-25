@@ -39,5 +39,5 @@ def unreadable_config(args, envs, extra):
     unknown = sorted(k for k, v in envs.items()
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     given = args[:start - 1] + extra
-    unknown += _blind_words(given) + option_aliases(given, envs)[1]
+    unknown += _blind_words(given) + [option for _, option in option_aliases(given, envs)[1]]
     return unknown + [v for v in folders + trees if v.startswith("~")]

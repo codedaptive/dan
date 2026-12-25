@@ -9,8 +9,9 @@ from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.git_options import git_options
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.git_diff_names import git_diff_names
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
+from dan.hooks.zone_guard.patch_readings import patch_readings
 from dan.hooks.zone_guard.refuse_nul_names import refuse_nul_names
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.stdin_file import PIPED
@@ -70,7 +71,7 @@ def _strip(p, strict):
         return 1
     if "$" in p or "`" in p:
         if strict:
-            deny(f"git apply -p `{p}`: a strip count the guard cannot know")
+            deny(f"git apply -p `{p}`: a strip count the guard cannot know; use a literal strip count")
         return None
     m = re.match(r"\s*([+-]?\d+)", p)
     return max(int(m.group(1)), 0) if m else 0
@@ -96,7 +97,7 @@ def _writes(ctx, files, folder, stdin, root, strip, strict, guarded):
     if strict or guarded:
         refuse_nul_names("git apply", sources, found)
     unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
-    writes = [as_file(os.path.join(root, n)) for names in found if names for n in names]
+    writes = [as_file(os.path.join(root, glued_tilde(n))) for names in found if names for n in names]
     if unread:
         if guarded:
             deny(UNREAD_DIFF)
@@ -108,13 +109,18 @@ def _targets(writes, folder, strict, guarded):
     if strict or guarded:
         hidden = next((w for w in writes if "$" in w or "`" in w), None)
         if hidden is not None:
-            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
+            deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written; "
+                 "name the path with literal words")
     return writes if strict else [w for w in writes if _known(w, folder)]
 
 
 def check_git_apply(ctx, args, cwd, stdin=None, process=False, *, judge=None, strict: bool = True,
                     envs=None) -> None:
-    envs = envs or {}
+    for reading in patch_readings(ctx, args):
+        _judge_git(ctx, reading, cwd, stdin, process, judge, strict, envs or {})
+
+
+def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs):
     folder, i, hidden_c, trees, work = _git_folder(ctx, args, cwd, envs)
     parsed = apply_alias(ctx, args, i, envs, folder, reads_stdin=stdin is not None)
     if parsed is None:
@@ -126,10 +132,10 @@ def check_git_apply(ctx, args, cwd, stdin=None, process=False, *, judge=None, st
         deny(UNREAD_DIFF)
     strict = strict or (guarded and diff_folder_strict(ctx, targets))
     if guarded and process:
-        deny("git apply with a process substitution: the guard cannot see what it reads or writes")
+        deny("git apply with a process substitution: the guard cannot see what it reads or writes; use git apply FILE")
     if strict and None in targets:
         hidden = hidden_c or (root if unplaced_word(root) else "")
-        deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else ""))
+        deny("git apply in an unknown folder" + (f" `{hidden}`" if hidden else "") + "; name one folder")
     strip = _strip(p, strict or guarded)
     if strip is None:
         return

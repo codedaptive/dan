@@ -5,7 +5,7 @@ from dan.hooks.words.substitutions import substitutions
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
-from dan.hooks.zone_guard.filled_template import FILLED
+from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
@@ -15,18 +15,12 @@ _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 
 
 def _judge(ctx, program, rest, cwd, envs):
-    """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, each
-    `{...}` in them made INPUT and INPUT appended: a word the shell rewrites (shell_rewrites: `$G`, a glob, `=git`, a
-    substitution), which may be git (check_git, with `envs`); else git's words by check_git, by its basename;
-    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and
-    passes; so does a rewritten word followed by options only, which name
-    no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
     if not rest:
         return
     filled = [*(FILLED.sub(INPUT, w) for w in rest), INPUT]
     name = os.path.basename(program)
     if shell_rewrites(program):
-        if rewritten_program(program, rest):
+        if rewritten_program(program, rest) or any(w.startswith(("-c", "--config-env")) for w in rest):
             check_git(ctx, filled, cwd, envs)
     elif name == "git":
         check_git(ctx, filled, cwd, envs)
@@ -65,7 +59,7 @@ def _refeed(ctx, line, raw, cwd):
 def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
     for word, after in arguments:
         commands, inside = argument_commands(word)
-        if len(commands) == 1 and len(commands[0][0].split()) == 1:
+        if len(commands) == 1 and len(" ".join(commands[0][0]).split()) == 1:
             _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):
