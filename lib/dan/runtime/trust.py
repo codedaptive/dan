@@ -21,6 +21,13 @@ class Trust(Resources):
             self.say_line(line)
         return approved, withheld
 
+    def trust_director_homes(self, t: Team) -> None:
+        if not t.m.get("trust", True):
+            return
+        approved, withheld = self.director_trust(t)
+        if approved or withheld:
+            self.trust_folders(approved + withheld, includes=approved, withheld=withheld)
+
     def launch_dirs(self, t, team):
         dirs = [t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()]
         dirs += [self.lane_cwd(t, n, r) for n, r in team["lanes"].items()]

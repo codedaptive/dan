@@ -13,10 +13,8 @@ from .trust import Trust
 class Launch(Resources):
     def cmd_launch(self, t: Team, args):
         team = self.load_team(t)
-        if not args.dry_run and t.m.get("trust", True):
-            approved, withheld = Trust.director_trust(self, t)
-            if approved or withheld:
-                Trust.trust_folders(self, approved + withheld, includes=approved, withheld=withheld)
+        if not args.dry_run:
+            Trust.trust_director_homes(self, t)
         refused = []
         self.render_roles(t, team)
         sessions = self.load_json(t.sessions_file, {})
