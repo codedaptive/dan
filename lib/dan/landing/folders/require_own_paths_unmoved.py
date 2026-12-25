@@ -12,10 +12,10 @@ from dan.ports.team import LandingTeam as Team
 
 def require_own_paths_unmoved(
     ports: LandingPorts, team: Team, tree: Path, commit: str, new: str, owners: list[dict]
-) -> int:
+) -> list[str]:
     moved = _zone_move(ports, tree, commit, new)
     if not moved:
-        return 0
+        return ["no zone move since the checked commit; no ccting affected call"]
     own: set[str] = set()
     for owner in owners:
         top = Path(owner["tree"])
