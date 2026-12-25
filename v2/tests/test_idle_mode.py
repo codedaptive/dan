@@ -127,6 +127,8 @@ def test_tick_compact_uses_refresh(scenario, monkeypatch):
     pytest.param("staff", 140_000, "hook", "staff", id="hook-staff"),
     pytest.param("lane", 140_000, "hook", "lane", id="hook-lane"),
     pytest.param("staff", 139_999, "hook", "none", id="hook-under"),
+    pytest.param("staff", 280_000, "hook-400k", "staff", id="hook-window-400000-staff"),
+    pytest.param("staff", 279_999, "hook-400k", "none", id="hook-window-400000-under"),
 ])
 def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     team, rt, herdr, store, logs, path = scenario
@@ -137,12 +139,12 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     if guard != "down":
         state = "unmounted" if guard == "unmounted" else "mounted"
         reply(net, {"state": state})
-    hook = guard == "hook"
+    hook = guard in ("hook", "hook-400k")
     if guard == "background" or hook:
         team.state["a"]["starting_at"] = NOW - 3600
     if hook:
         loop.context["CT_CTX_PREPARE"] = "0.70"
-        loop.context["CODETEAM_CTX_WINDOW"] = "200000"
+        loop.context["CODETEAM_CTX_WINDOW"] = "400000" if guard == "hook-400k" else "200000"
     write_transcript(path, ctx, connected=guard != "disconnected", background=guard == "background",
                      idle_min=1 if hook else 51)
     herdr.births["a"] = NOW - 3600

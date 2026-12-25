@@ -27,6 +27,22 @@ def test_request_rebases(patrol_inputs, tmp_path, rows, rebases, expected):
     assert request_rebases(ports.files, tmp_path, records) == expected
 
 
+@pytest.mark.parametrize("joined,expected", [
+    pytest.param("2026-12-12T08:00:00Z", [], id="joined"),
+    pytest.param(None, ["loop: REBASED example 3+ times"], id="unjoined"),
+])
+def test_request_rebases_work_order_records(patrol_inputs, tmp_path, joined, expected):
+    ports = patrol_inputs(tmp_path)
+    land = tmp_path / "land"
+    ports.files.ensure_folder(land / "wo")
+    record = {"tree": str(tmp_path / "tree"), "zone": "loop", "wo": "example", "rebases": 3}
+    if joined is not None:
+        record["joined"] = joined
+    ports.files.write_text(land / "wo" / "example.json", json.dumps(record))
+    records = work_order_records(ports.files, land)
+    assert request_rebases(ports.files, land, records) == expected
+
+
 OLD = ["loop: OLD LEAD on example, started over 4 h ago"]
 
 
