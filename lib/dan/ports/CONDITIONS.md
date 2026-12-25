@@ -245,6 +245,10 @@
 
 - Transport.deliver returns True exactly when the send started a turn — tests/unit/test_dan_seat_transport.py::test_deliver_sends_to_recorded_address
 
+## Session ports
+
+- ContinuePorts requires `open_terminals` (an opener from the environment to a Terminals port, `None` with no hc) and `open_seat_record` (the team object to its SeatRecord), both with no default, and refuses `draft` — lib/dan/contracts/test_continue_ports.py::test_continue_ports
+
 ## terminals
 
 - The deck opens the terminals port from its environment: a working Terminals when HC_SESSION is set, none otherwise — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
