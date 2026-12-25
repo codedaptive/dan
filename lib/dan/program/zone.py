@@ -65,6 +65,10 @@ class LocalZone(LocalGit, ZoneContext):
         return held_ticket(SimpleNamespace(env=env, expand=self.expand, root=self.root, files=self.files,
                                            proc=self.proc, pid=self.pid))
 
+    def build_jobs(self, job: dict | None) -> int:
+        from dan.buildq.runner.build_jobs import build_jobs
+        return build_jobs(self, self.queue, job, self.cpu_count or 8)
+
     def zit_lock(self, root: Path) -> tuple[str, Path] | None:
         from dan.hooks.zone_guard.wuji_kind import wuji_kind
         from dan.model.errors import JjError

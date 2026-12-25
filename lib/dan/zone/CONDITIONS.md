@@ -90,6 +90,7 @@
 - A waiting client can consume a cached answer — tests/zone/integration/test_queue_fallback.py::test_cached_wait
 - A killed fallback child leaves its signal on the completed ticket — tests/zone/integration/test_queue_fallback.py::test_fallback_child_killed_records_signal
 - Fallback runs keep the active environment and clear it when settled — tests/zone/integration/test_queue_fallback.py::test_fallback_ownership
+- Fallback runs set the build job limit the build queue gives the job, over the caller's — tests/zone/integration/test_zone_tool_slotted.py::test_fallback_slotted
 - Fallback settlement distinguishes fresh records from earlier results — tests/zone/integration/test_queue_fallback.py::test_fallback_previous_mtime
 - The runner retains ownership of jobs it claimed — tests/zone/integration/test_queue_fallback.py::test_only_runner_executes
 - Failed pytest checks run their failures first and repeat the whole check on recovery — tests/zone/unit/test_receipt_team.py::test_ccjin_team_failed_pytest_first
