@@ -1210,6 +1210,10 @@ Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bi
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job. `codeteam-buildq install` generates the runner's launchd plist from the machine's home (SPEC-launchd-labels 1.3).
 Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
 
+The program entry functions `buildq.entries.buildq.buildq`, `buildq.entries.slot.slot`, and
+`buildq.entries.watchdog.watchdog` each take `(root, argv)` and return an exit code. The corresponding
+`bin/codeteam-buildq`, `bin/codeteam-slot`, and `bin/codeteam-watchdog` programs call those entries.
+
 **sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the sccache binary (`CODETEAM_SCCACHE_BIN`, under Environment knobs below, which also names the fixed `TMPDIR` it sets); that applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set the knob to stand in for sccache.
 
 **Paths.** Q is `$CODETEAM_QUEUE_DIR` (land and zone-tool read a leading `~` as HOME; `codeteam-slot` and the runner read it raw until buildq expands it), else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
@@ -1222,7 +1226,7 @@ claims). A reader of Q (the deck, `zone-tool job status`, a waiter)
 reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
 Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
 finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
-`"suite " + " ".join(command)` when the key is empty), `buildq-holds.log` (the hold log). The runner appends one JSON line to it each time a queued job's `hold` or `behind` changes (and when a job is first seen held): `{event: "hold", time, ticket, hkey, worktree, hold, behind, value}`. `hold` is `swap`, `unpriced`, `warm`, `tree`, `ceiling` or `budget`, the first that applies; `behind` is the ticket of the running job holding the worktree and port (`tree`) or of the class head when that is another job, else `null`; `value` is what the hold was judged on (for `tree`, the port) and does not count as a change. It keeps a line while its ticket still has a job file or while within `retention_hours`, whichever is longer; `buildq.log` is launchd output for the runner and holds no hold lines. Which job starts and when is unchanged.
+`"suite " + " ".join(command)` when the key is empty), `buildq-holds.log` (the hold log). The runner appends one JSON line to it each time a queued job's `hold` or `behind` changes (and when a job is first seen held): `{event: "hold", time, ticket, hkey, worktree, hold, behind, value}`. `hold` is `swap`, `unpriced`, `warm`, `tree`, `lane`, `share`, `ceiling` or `budget`, the first that applies; `behind` is the ticket of the running job holding the worktree and port (`tree`) or of the class head when that is another job, else `null`; `value` is what the hold was judged on (for `tree`, the port) and does not count as a change. It keeps a line while its ticket still has a job file or while within `retention_hours`, whichever is longer; `buildq.log` is launchd output for the runner and holds no hold lines. Which job starts and when is unchanged.
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait, a build or a scan of Q.
