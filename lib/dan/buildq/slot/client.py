@@ -96,7 +96,7 @@ def with_jobs(ports, name, args):
 
 def _admitted_proof(ports, q):
     job = held_ticket(ports.env, q, ports.files, ports.proc, ports.pid, lambda: process_table(ports.proc))
-    if job and job.get(SlotAlways.JOB_FLAG) is True:
+    if job and (job.get(SlotAlways.JOB_FLAG) is True or job.get("fallback") is True):
         return True
     runner = ports.env.get(TicketEnv.RUNNER_TICKET)
     if not runner:
