@@ -114,7 +114,6 @@ def test_covered(team, state, code, capsys, monkeypatch):
     elif state == "cannot-start":
         lines = output.err.splitlines()
         assert len(lines) == 1 and lines[0].startswith("ccjin could not start: ")
-        assert "cjin could not start" not in lines[0]
     else:
         assert team.jin.calls == [("proven", team.cwd, "zut", "pkg", team.env)]
         if state == "proven":
