@@ -226,7 +226,8 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch,
             joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
         assert moved.value.code == 3
         output = capsys.readouterr().out
-        assert output.startswith("moved APP")
+        assert output.startswith("join APP: tool-check carried; ccting affected calls: ")
+        assert "\nmoved APP: rebased onto zone/app; tool-check carried" in output
         assert "tool-check not carried" not in output
     reverse = False
     try:

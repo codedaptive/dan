@@ -67,14 +67,14 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
         tmp_path, monkeypatch, "lone_shared", Path(__file__).resolve().parents[3] / "bin")
     git(app, "rm", "app/file")
     if case in ("unresolved-in-repo", "unresolved-repo-path", "unresolved-repo-basename"):
-        (app / "pkg").mkdir()
-        (app / "pkg/mod.py").write_text("value = 1\n")
-        git(app, "add", "pkg/mod.py")
+        (app / "app/pkg").mkdir()
+        (app / "app/pkg/mod.py").write_text("value = 1\n")
+        git(app, "add", "app/pkg/mod.py")
     git(app, "commit", "--amend", "--no-edit")
     reason = {
         "not-indexed": {"kind": "not-indexed", "detail": "1 files not in the index: shared"},
         "unresolved-in-repo": {"kind": "unresolved", "detail": "1 unresolved references named pkg.mod"},
-        "unresolved-repo-path": {"kind": "unresolved", "detail": "1 unresolved references named pkg/mod.py"},
+        "unresolved-repo-path": {"kind": "unresolved", "detail": "1 unresolved references named app/pkg/mod.py"},
         "unresolved-repo-basename": {"kind": "unresolved", "detail": "1 unresolved references named mod.py"},
         "unresolved-external-only": {"kind": "unresolved", "detail": "3 unresolved references named pathlib, os.path, JjError"},
     }.get(case)
@@ -82,7 +82,7 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
               "completeness": {"complete": reason is None, "reasons": [reason] if reason else []}}
     if case == "affected-not-list":
         answer["affectedTests"] = "shared"
-    answers = {"shared": json.dumps(answer), "other": json.dumps(answer), "pkg/mod.py": json.dumps(answer)}
+    answers = {"shared": json.dumps(answer), "other": json.dumps(answer), "app/pkg/mod.py": json.dumps(answer)}
     if case in ("reach-from-move", "reach-into-move"):
         target = "shared" if case == "reach-from-move" else "other"
         answers[target] = json.dumps({**answer, "affectedTests": [target]})
