@@ -102,7 +102,7 @@ def test_wait_for_verdict_jin_skips_step_planning(case):
 def test_rerun_g7_steps(case, step, recorded, output, expected):
     ports, team = case
     team.m["land"].update({"jin": 0, "check": "", "test_globs": ["**/test_*.py"]})
-    team.m["env"] = {"CODETEAM_KINDS_BY_NAME": "1"}
+    team.m["env"]["CODETEAM_KINDS_BY_NAME"] = "1"
     team.zones = {"app": ["app"]}
     team.m["lanes"] = [{"name": "app", "path": "app"}]
     folder = team.root / INTEGRATION_FOLDER
