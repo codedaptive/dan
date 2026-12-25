@@ -12,10 +12,9 @@ from dan.paths.env_name import env_name
 
 from .resources import Resources
 from .seat_settings_files import seat_settings_files
+from .settings_digests import settings_digests
 from dan.ports.files import is_file
 
-# Each <cwd>/.claude entry (self.CLAUDE_ENTRIES) by what a change to it needs, in the order the listing's keys take;
-# a "none" entry needs nothing and is not listed.
 _KINDS = {
     "rules": ("reread", "rules"),
     "skills": ("reread", "skills"),
@@ -190,6 +189,13 @@ class Scripts(Resources):
             groups["restart"]["env"] = self._env(t, v2team, name, display, agent, mode, model)
             out[name] = groups
         return {"team": t.product, "seats": out}
+
+    def seat_settings_digests(self, t, team) -> dict[str, dict[str, str]]:
+        """Each seat's settings files, as seat_files lists them, with their digests."""
+        seats = self.seat_files(t, team)["seats"]
+        return {
+            seat: settings_digests(self.ports.files, groups["restart"]["settings"]) for seat, groups in seats.items()
+        }
 
     def _env(self, t, v2team, name, display, agent, mode, model) -> dict:
         """The seat's env: the loop's seat_env when v2team (the loop's Team, or None) runs the seat, else v1's."""
