@@ -2,7 +2,6 @@
 import json
 
 import pytest
-from dan.model.process import Result
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.package_of import package_of
 from dan.zone.plan import plan_tests
