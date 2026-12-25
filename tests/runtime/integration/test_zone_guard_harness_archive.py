@@ -5,7 +5,7 @@ import shlex
 
 import pytest
 
-from test_zone_guard_harness_words import built  # noqa: F401
+from zone_guard_harness_fixtures import built  # noqa: F401
 
 
 @pytest.fixture

@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from test_zone_guard_scratch import HOOK, guard, scratch
+from zone_guard_scratch_fixtures import HOOK, guard, scratch
 
 
 @pytest.mark.parametrize("command,refused,token", [
