@@ -1,12 +1,15 @@
-"""Free text with every URL and scp remote in it rewritten by without_credentials; all other text is unchanged."""
+"""Free text with every URL and every remote holding an "@" shown without credentials; all other text is unchanged."""
+from dan.model.is_local_slice import is_local_slice
 from dan.model.next_start import next_start
+from dan.model.opens_password import opens_password
+from dan.model.remote_start import remote_start
+from dan.model.scp_without_credentials import scp_without_credentials
 from dan.model.url_starts import url_starts
 from dan.model.without_credentials import without_credentials
+from dan.model.without_query import without_query
 
 _DELIMITERS = "\"'`<>"
 _TRAILING = ".,);"
-_BREAKS = ":([{="
-_LOCAL = ("/", ".")
 
 
 def _until(text: str, position: int, limit: int, stops: str) -> int:
@@ -34,40 +37,9 @@ def _password_url_end(text: str, starts: list[int], index: int, head: str, head_
     return end if at < 0 else _until(text, at + 1, len(text), "")
 
 
-def _after_break(piece: str, end: int) -> int:
-    return max(piece.rfind(mark, 0, end) for mark in _BREAKS) + 1
-
-
-def _user_colon(piece: str, end: int) -> int:
-    colon = piece.find(":", 0, end)
-    while colon >= 0 and (colon == 0 or piece[colon - 1] in _BREAKS):
-        colon = piece.find(":", colon + 1, end)
-    return colon
-
-
-def _opens_password(word: str, end: int) -> bool:
-    colon = _user_colon(word, end)
-    return 0 <= colon < len(word) - 1 and not word.startswith(_LOCAL, _after_break(word, colon))
-
-
-def _remote_start(piece: str) -> int:
-    at = piece.rfind("@")
-    if at < 0:
-        return -1
-    start = _after_break(piece, piece.find("@"))
-    if ":" in piece[:at]:
-        colon = _user_colon(piece, at)
-        return min(start, piece.index(":") if colon < 0 else _after_break(piece, colon))
-    user, host = piece[start:at], piece[at + 1:]
-    if ":" in host[:-1]:
-        return start
-    dropped = user and host[:1].isalnum() and not without_credentials(piece[start:]).startswith(user + "@")
-    return start if dropped else -1
-
-
 def _joins(piece: str) -> bool:
     body = piece.rstrip(_TRAILING)
-    start = _remote_start(body)
+    start = remote_start(body)
     user, _, host = body.rpartition("@")
     if start < 0 or ":" in user:
         return start >= 0
@@ -81,8 +53,12 @@ def _scrubbed_url(url: str) -> str:
 
 def _scrubbed_piece(piece: str) -> str:
     body = piece.rstrip(_TRAILING)
-    start = _remote_start(body)
-    return piece if start < 0 else body[:start] + without_credentials(body[start:]) + piece[len(body):]
+    start = remote_start(body)
+    if start < 0:
+        return piece
+    remote = body[start:]
+    shown = without_query(remote) if is_local_slice(remote) else scp_without_credentials(remote)
+    return body[:start] + shown + piece[len(body):]
 
 
 def _piece_start(text: str, position: int, at: int) -> int:
@@ -90,7 +66,7 @@ def _piece_start(text: str, position: int, at: int) -> int:
     while (end := _until(text, position, at, "")) < at:
         if text[end].isspace():
             password = -1
-        elif password < 0 and _opens_password(text[position:end], end - position):
+        elif password < 0 and opens_password(text[position:end], end - position):
             password = position
         position = end + 1
     return position if password < 0 else password
@@ -108,7 +84,7 @@ def _scrubbed_words(text: str) -> str:
 
 
 def _joined_url(text: str, start: int, joiner: int, query: int, end: int, limit: int) -> tuple[str, int]:
-    if "@" not in text[joiner:end] and _opens_password(text[joiner + 1:end], query - joiner - 1):
+    if "@" not in text[joiner:end] and opens_password(text[joiner + 1:end], query - joiner - 1):
         at = _at_before_space(text, end, limit)
         if at >= 0:
             end = _until(text, at + 1, len(text), "")

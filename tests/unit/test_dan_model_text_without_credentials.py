@@ -127,6 +127,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("did you mail bob@x?", "did you mail bob@x?", id="trailing-question-mark"),
     pytest.param("failed .TOK@host:o here", "failed host:o here", id="dot-led-scp-token"),
     pytest.param("failed /srv/a@b/r?tok=SEC here", "failed /srv/a@b/r here", id="local-path-at-query"),
+    pytest.param("failed /srv/r?TOK@x here", "failed /srv/r here", id="local-path-query-before-at"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected

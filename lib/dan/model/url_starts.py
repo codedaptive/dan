@@ -1,7 +1,5 @@
 """Where each URL in a text begins: the first letter of the 32 scheme characters before each "://"."""
-from string import ascii_letters, digits
-
-SCHEME_CHARACTERS = frozenset(ascii_letters + digits + "+.-")
+from dan.model.scheme_characters import SCHEME_CHARACTERS
 
 
 def _scheme_start(text: str, separator: int) -> int:
