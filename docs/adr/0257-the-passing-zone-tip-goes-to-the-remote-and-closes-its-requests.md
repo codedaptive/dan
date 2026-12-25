@@ -87,3 +87,17 @@
 - **Why sets stay:** §17 was already for "a change that compiles only together with another zone's change". Bob's
   words end waits that are not that, and make clearing a real one the first priority. Running a member alone would
   only fail its tests, as Moot's LocusKit did without PersistenceKit.
+
+## Amendment 3 (2026-12-25): the reader and the record (Coord-land #52348)
+
+- **Who decided:** the designer, on Coord-land #52348.
+- **What changed in §5 step 6:**
+  - The push reads the checkpoint remote through §32 step 2's one `heads_remote` reader. `save_push` gates request
+    checkpoints only.
+  - A local path or `file://` remote writes `zone-push-no-remote` (owner creator) and closes nothing. A test injects its
+    bare remote through the reader's interface.
+  - The close retires the request record (`<request>.retired.json`), carrying the closed fields.
+- **Why:**
+  - A closed record left at `<request>.json` would read as a live request to every reader that lists open ones.
+  - A separate closed state would duplicate retire (house rule 1).
+  - The earlier "keeps `<request>.json`" was loose wording, not a choice.
