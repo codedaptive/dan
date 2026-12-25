@@ -12,7 +12,7 @@ from ._bounded import _bounded
 from ._builds import _builds
 from ._free_gb import _free_gb
 from ._load_team import _load_team
-from ._start_herdr import _start_herdr
+from ._start_terminals import _start_terminals
 from ._team_row import _team_row
 from .add_landing import add_landing
 from .cache import Cache
@@ -25,7 +25,6 @@ from .savings_teams import savings_teams
 from .team_manifests import team_manifests
 from .tool import TOOL
 
-DEFAULT_HERDR_SESSION = "codeteam"
 PS_TIMEOUT_S = 10
 PS_WAIT_S = 15
 VOLUME_WAIT_S = 15
@@ -57,13 +56,13 @@ def _read_ps(ports, text, lsof_text=None):
     return ps, None
 
 
-def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None,
+def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, ps_text=None, lsof_text=None, queue_dir=None,
             queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None,
             tasks_dir=None, state_dir=None):
     """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
     alerts. Every directory defaults to the live one; tests over a fixture pass their own. "volume"
-    holds the free GiB of the volume holding the home folder, read once per pass. ps (when its 5 s interval is due), and the pane and agent lists of the default herdr session
-    (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
+    holds the free GiB of the volume holding the home folder, read once per pass. ps (when its 5 s interval is due) and the one list
+    of live terminals every team's seat statuses come from run in threads while the teams load.
     queue_dir is the build queue folder, or a list of them (else $CODETEAM_QUEUE_DIR, one folder or several joined by
     os.pathsep, else run/queue under CT_HOME and then under each manifest's repo: queue_dirs); queue_conf configures
     the first folder (else $CODETEAM_QUEUE_CONF), and every other folder reads queue.toml in its own parent. Each
@@ -84,7 +83,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None,
     pool = ThreadPoolExecutor(max_workers=6)
     try:
         ctx = SimpleNamespace(
-            now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
+            now=now, cache=cache, views={}, errors=errors, pool=pool, alive=None,
             projects=ports.expand(Path(projects_dir or ports.home / ".claude" / "projects")), project_dirs=None,
             tasks=ports.expand(Path(tasks_dir or ports.home / ".claude" / "tasks")),
             metrics=ports.expand(Path(metrics_dir or ports.environ.get("CLAUDE_METRICS_DIR") or ports.home / "devlop"
@@ -94,7 +93,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None,
         ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, ports, None))
         volume_job = cache.job("volume", lambda: pool.submit(_free_gb, ports, ports.home))
-        _start_herdr(ports, ctx, DEFAULT_HERDR_SESSION)
+        ctx.terminals_job = _start_terminals(ports, ctx)
         teams = [_team_row(ports, ctx, p) for p in manifests if not names or p.stem in names]
         state = ports.expand(Path(state_dir)) if state_dir else None
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(ports, state), savings_teams(

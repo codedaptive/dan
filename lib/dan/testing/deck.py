@@ -31,14 +31,6 @@ def mailbox(path, ports=None):
     return store, replace(ports, read_mail=lambda name: nullcontext(store))
 
 
-def ReadOnlyHerdr(agents, panes):
-    """Seed independent listings, including agents whose panes are gone."""
-    client = FakePanes(loop.clock)
-    client._agents = dict(enumerate(agents))
-    client._panes = dict(enumerate(panes))
-    return client
-
-
 # 15:00 local on 2026-11-02. "Today" in the messages fixture starts at local midnight.
 NOW = dt.datetime(2026, 11, 2, 15, 0).astimezone().timestamp()
 MIN = 60

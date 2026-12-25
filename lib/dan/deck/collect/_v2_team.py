@@ -4,44 +4,45 @@ from types import SimpleNamespace
 from ._messages import _messages
 from ._session_row import _session_row
 from ._sig import _sig
-from ._start_herdr import _start_herdr
 from .cache import RECENT_END_S
 from .read_state import read_state
 from .team_flags import team_flags
 from .team_milestones import team_milestones
 from .team_task_lists import team_task_lists
 
-HERDR_WAIT_S = 15
+TERMINALS_WAIT_S = 15
 
 
-def _herdr_view(ports, ctx, session):
-    """The panes (label -> pane id) and agents of one herdr session, or None when herdr does not answer."""
-    key = _start_herdr(ports, ctx, session)
-    if isinstance(ctx.views[key], list):
-        panes, agents = ctx.views[key]
-        try:
-            panes = panes.result(timeout=HERDR_WAIT_S)
-            agents = agents.result(timeout=HERDR_WAIT_S)
-            ctx.views[key] = {"panes": {p["label"]: p["pane_id"] for p in panes if p.get("label")},
-                              "by_pane": {a["pane_id"]: a for a in agents if a.get("pane_id")},
-                              "by_name": {a["name"]: a for a in agents if a.get("name")}}
-        except TimeoutError:
-            ctx.errors.append(f"herdr {session}: no answer in {HERDR_WAIT_S} s")
-            ctx.views[key] = None
-        except Exception as e:
-            ctx.errors.append(f"herdr {session}: {e}")
-            ctx.views[key] = None
-    return ctx.views[key]
+def _read_terminals(job, errors):
+    """The live terminals by address, or None (and one line in errors) when there is no list."""
+    if job is None:
+        errors.append("terminals: HC_SESSION is not set")
+        return None
+    try:
+        return {t.address: t for t in job.result(timeout=TERMINALS_WAIT_S)}
+    except TimeoutError:
+        errors.append(f"terminals: no answer in {TERMINALS_WAIT_S} s")
+    except Exception as e:
+        errors.append(f"terminals: {e}")
+    return None
 
 
-def _herdr_status(view, agent_name):
-    """The scheduler's match: the pane labelled with the agent name, then that pane's agent; the agent's own name
-    only when no pane carries the label."""
+def _terminals_view(ctx):
+    """_read_terminals of this refresh's list, read once and shared by every team."""
+    if "terminals" not in ctx.views:
+        ctx.views["terminals"] = _read_terminals(ctx.terminals_job, ctx.errors)
+    return ctx.views["terminals"]
+
+
+def _seat_status(view, rec):
+    """The status of the terminal whose address the seat's state record holds: "?" without a list, "absent" when the
+    seat ended or its terminal is not live, "unknown" when the terminal has reported nothing."""
     if view is None:
         return "?"
-    pane = view["panes"].get(agent_name)
-    agent = view["by_pane"].get(pane) if pane else view["by_name"].get(agent_name)
-    return (agent.get("agent_status") or "unknown") if agent else "absent"
+    terminal = None if rec.get("ended_at") else view.get(rec.get("address"))
+    if terminal is None:
+        return "absent"
+    return terminal.status.state if terminal.status else "unknown"
 
 
 def _recent_index(messages):
@@ -54,7 +55,7 @@ def _recent_index(messages):
 
 
 def _listed(rec, status, now):
-    """A session herdr shows, or one that ended within the hour and has a session id."""
+    """A session that is not absent, or one that ended within the hour and has a session id."""
     return status != "absent" or bool(rec.get("sid") and now - (rec.get("state_since") or 0) < RECENT_END_S)
 
 
@@ -84,11 +85,11 @@ def _v2_team(ports, ctx, path, v1t, t2):
     messages = ctx.cache.every(("messages", str(t2.dir)), ctx.now, 5, lambda: _messages(ports, ctx, t2.dir / "messages.db"))
     sessions, keep_awake = _team_sessions(ports, ctx.cache, path, t2)
     team_ctx = SimpleNamespace(t2=t2, messages=messages, recent=_recent_index(messages), keep_awake=keep_awake)
-    view = _herdr_view(ports, ctx, t2.herdr_session)
+    view = _terminals_view(ctx)
     rows = []
     for s in sessions:
         rec = state.get(s.key) or {}
-        status = _herdr_status(view, s.agent)
+        status = _seat_status(view, rec)
         if _listed(rec, status, ctx.now):
             since = rec.get("state_since") if rec.get("status") == status else None
             rows.append(_session_row(ports, ctx, team_ctx, s, rec, status, since))
