@@ -1,4 +1,6 @@
 # codechi:test zit
+import re
+
 import pytest
 
 
@@ -35,3 +37,29 @@ def test_clean_restore_literal_paths(repository, literal_env, operation, target,
             g.env["GIT_LITERAL_PATHSPECS"] = literal_env
     getattr(g, operation)(r, (target,))
     assert g.status(r) == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "target, paths, expected",
+    [
+        pytest.param(":req", (":req/file", ":reqx/file", "req/file", "other/file"), {":req/file"}, id="colon"),
+        pytest.param("[slug]", ("[slug]/file", "[slug]x/file", "s/file", "l/file", "u/file", "g/file"),
+                     {"[slug]/file"}, id="brackets"),
+    ],
+)
+def test_patch_literal_paths(repository, literal_env, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    for path in paths:
+        repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    patch = g.patch(r, "HEAD", paths=(target,), literal=True)
+    assert {path.decode() for path in re.findall(rb"^diff --git a/(.+) b/", patch, re.MULTILINE)} == expected
