@@ -8,6 +8,7 @@ rows and rarely cite `#id`, so finished work shows only in a landing, a publish 
 import re
 from datetime import datetime
 
+from dan.landing.shared.land_subject import land_subject
 from dan.policy.at_input import AT_INPUT
 
 DAY_S = 24 * 3600
@@ -74,5 +75,5 @@ def _named(mid, answers) -> bool:
 
 def _lands(message, lane) -> bool:
     lines = message.splitlines()
-    return f"Zone: {lane}" in lines \
-        or bool(lines and re.fullmatch(rf"land \S+ \({re.escape(lane)}(?:/rwt-\S+)?\)", lines[0]))
+    landed = land_subject(lines[0]) if lines else None
+    return f"Zone: {lane}" in lines or (landed is not None and landed[1] == lane)
