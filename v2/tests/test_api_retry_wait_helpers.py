@@ -6,9 +6,11 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.seat.seat_labels import seat_labels
 from dan.testing import scheduler as loop
 
-from loop_support import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime, seat_run
 
 START = 1_000_000.0
 
@@ -25,15 +27,21 @@ def setup(tmp_path, monkeypatch):
     herdr = FakeHerdr({"orc": "idle", "a": "working"})
     logs = []
     paths = {key: tmp_path / f"sid-{key}.jsonl" for key in ("orc", "a")}
+    terminals = FakeTerminals()
     state = {}
     for key, path in paths.items():
         loop.write(path, '{}\n')
         herdr.births[key] = START - 10000
+        address = terminals.run(key, str(tmp_path), ["claude"],
+                                labels=seat_labels(team.product, team.session(key).display)).address
+        terminals.report(address, herdr.status[key])
+        terminals.write(address, "Claude Code\nworking")
         state[key] = {"sid": f"sid-{key}", "transcript": str(path), "starting_at": START - 10000,
-                      "status": herdr.status[key], "identity": herdr.agent_identity(key)}
+                      "status": herdr.status[key], "identity": herdr.agent_identity(key), **seat_run(address),
+                      "turn": 0}
     team.save_state(state)
     herdr.screen = "Claude Code\nworking"
-    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=store, terminals=terminals)
     yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs, paths=paths, now=now)
 
 

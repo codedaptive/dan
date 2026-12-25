@@ -25,19 +25,15 @@ from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
 from .transcript_scan import _transcript_scan
 
-PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
-
 
 def tick(self):
     self.waited = 0
     ws = self.workspace()
     obs = self.observe(ws)
     st = self.team.load_state()
-    # A CLI write after this load survives save_state unless the tick changed the same field; then the tick's change
-    # wins, except a later start, wake or stop. A stop record moves whole: disk's is taken if later than both the stop
-    # this tick loaded and its own, or if changed (a start clears it) while the tick left its own as loaded.
     base = copy.deepcopy(st)
     now = self.clock.now()
+    self.watch_events(st, self.seat_events())
     status = {k: v[0] for k, v in obs.items()}
     ended = set()
     for k, s in status.items():
@@ -123,28 +119,14 @@ def tick(self):
             if s != "blocked":
                 rec["alerted"] = False
             if s == "absent":
-                # It exited because codeteam stopped it: its pane, now a bare shell, goes a few seconds
-                # later (Bob, 2026-10-29: they are clutter, and Claude's drawing leaves no scrollback).
-                # A session that exits on its own keeps its pane, so whatever it printed can be read.
-                if rec.get("stopping_at"):
-                    rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
         if turned or was == "working" and s in READY:
             self.record_turn(k, rec)
             ended.add(k)
-        if was == "working" and s in READY:
-            self.check_api_error(k, rec)
         if s == "absent":
-            # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped), draft
-            # and permission prompt (prompt_since, prompt_first_seen, prompt_pending) records clear on every tick it
-            # is absent, not only on the change, so a state file saved already absent (an earlier loop) is cleared
-            # too, and a later view starts a fresh walk count. show_in_herdr runs later in this tick, so the
-            # sidebar's hold token goes too.
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
                         "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False,
                         "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
-        if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
-            self._close_exited_pane(k, rec, s, obs[k][1], now)
         # Recover delivered first-prompt mail only when no newer start owns it; dropped mail stays dropped.
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
@@ -208,18 +190,15 @@ def tick(self):
             self.refresh_at_point(status, st, now, held, sessions, between)
         except Exception as e:
             self.log(f"refresh_at_point: {type(e).__name__}: {e}")
-    # Take one queue snapshot after the hook check so its first command can go this tick.
     pending = {}
-    for m in self.store.pending(held=True):
-        if m["state"] != "queued":
-            continue            # held: it waits for a change in its session (released above), not for a tick
+    for m in self.store.pending():
         rec = st.get(m["target"], {})
         if rec.get("no_turn"):
-            continue            # nothing is prompted until the episode ends
+            continue
         if rec.get("refresh_mids") and m["id"] not in rec["refresh_mids"]:
-            continue            # even older mail waits until the resume turn ends
+            continue
         if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
-            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
+            continue
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):

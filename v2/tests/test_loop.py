@@ -4,9 +4,11 @@ import unittest
 from types import SimpleNamespace
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.model.mail import RUNTIME  # noqa: E402
 from dan.scheduler.constants import COMPACT_GRACE_S, TURN_GRACE_S
-from dan.scheduler.runtime_tick import PANE_CLOSE_DELAY_S
+from dan.seat.seat_labels import seat_labels
 from dan.testing import scheduler as loop
 
 from loop_support import (  # noqa: E402
@@ -25,8 +27,64 @@ from loop_support import (  # noqa: E402
     _record,
     make_runtime,
     owned,
+    seat_run,
     seed_owned,
 )
+
+
+@pytest.mark.parametrize("source, stopped, ended_at", [
+    ("missed", True, None), ("missed", False, None), ("event", True, None), ("event", False, None),
+    ("missed", True, 2.0), ("event", True, 2.0),
+], ids=["missed-loop-stopped", "missed-exited-on-own", "event-loop-stopped", "event-exited-on-own",
+        "missed-loop-stopped-run-ended", "event-loop-stopped-run-ended"])
+def test_finished_terminal_removed_after_loop_stop(tmp_path, source, stopped, ended_at):
+    team = FakeTeam(tmp_path, ["a"])
+    herdr = FakeHerdr({"a": "absent"})
+    seed_owned(herdr, team)
+    terminals = FakeTerminals()
+    session = team.session("a")
+    address = terminals.run("a", str(tmp_path), ["claude"],
+                            labels=seat_labels(team.product, session.display)).address
+    team.state["a"].update(seat_run(address), status="idle", stopping_at=1 if stopped else None,
+                           turn=0, ended_at=ended_at)
+    stream = terminals.events(labels=seat_labels(team.product, session.display))
+    terminals.exit(address, 0)
+    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, terminals=terminals)
+    rt.workspace = lambda create=True: "w1"
+    if source == "event":
+        rt.watch_events(team.state, list(stream))
+    else:
+        rt.tick()
+    if stopped:
+        with pytest.raises(TerminalError) as exc:
+            terminals.get(address)
+        assert exc.value.kind == "not_found"
+    else:
+        assert terminals.get(address).state == "finished"
+    assert herdr.closed == []
+
+
+@pytest.mark.parametrize("kind", ["permission", "question"])
+def test_alert_blocked_kind(tmp_path, kind):
+    team = FakeTeam(tmp_path, ["a"])
+    session = team.session("a")
+    herdr = FakeHerdr({"a": "blocked"})
+    terminals = FakeTerminals()
+    address = terminals.run("a", str(tmp_path), ["claude"],
+                            labels=seat_labels(team.product, session.display)).address
+    terminals.report(address, "blocked", kind=kind)
+    state = {"a": seat_run(address)}
+    store = loop.FakeStore()
+    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store, terminals=terminals)
+    rt.alert(session, 3, state)
+    assert len(herdr.notified) == 1
+    assert kind in " ".join(herdr.notified[0])
+    assert ("question" if kind == "permission" else "permission") not in " ".join(herdr.notified[0])
+    notes = store.pending("orc")
+    assert len(notes) == 1
+    assert notes[0]["kind"] == "NOTE"
+    assert kind in notes[0]["body"]
+    assert ("question" if kind == "permission" else "permission") not in notes[0]["body"]
 
 
 class LoopTests(unittest.TestCase):
@@ -37,23 +95,6 @@ class LoopTests(unittest.TestCase):
         self.store = loop.FakeMailStore(loop.clock)
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
-
-    def test_pane_closed_after_stopped_exit(self):
-        """A session codeteam stopped loses its bare-shell pane a few seconds after it exits; one that
-        exited on its own keeps it (Bob, 2026-10-29)."""
-        from unittest import mock
-        clock = [1_000_000.0]
-        with mock.patch.object(loop.clock, "now", lambda: clock[0]):
-            self.rt.tick()
-            self.team.state["a"]["stopping_at"] = clock[0]
-            self.herdr.status["a"] = "absent"
-            self.herdr.status["b"] = "absent"            # b exits by itself
-            clock[0] += 1
-            self.rt.tick()
-            self.assertFalse(self.herdr.closed)          # not at once
-            clock[0] += PANE_CLOSE_DELAY_S
-            self.rt.tick()
-        self.assertEqual(self.herdr.closed, ["p-a"])
 
     def test_burst_is_one_prompt(self):
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first thing")

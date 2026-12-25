@@ -23,15 +23,6 @@ class ScreenTests:
         assert screen.draft(two) == "first line second line"
 
     @pytest.mark.parametrize("text, expected", [
-        ("⏺ done\n  ⎿  API Error: 529 Overloaded\n", "⎿  API Error: 529 Overloaded"),
-        ("⏺ We talked about a 429 earlier.\n", None),
-        ("API error · retrying in 2h · attempt 1/300", None),
-    ])
-    def test_api_error(self, text, expected):
-        from dan.screen.api_error import api_error
-        assert api_error(text) == expected
-
-    @pytest.mark.parametrize("text, expected", [
         (" API error · retrying in 2h · attempt 1/300 \n────\n❯ \n────\nstatus", "API error · retrying in 2h · attempt 1/300"),
         ("RETRYING IN 2H · ATTEMPT 1/300\n────\n❯ \n────", "RETRYING IN 2H · ATTEMPT 1/300"),
         ("retrying in 1h 59m · attempt 2/300\n────\n❯ \n────", "retrying in 1h 59m · attempt 2/300"),
@@ -46,15 +37,6 @@ class ScreenTests:
     def test_retry_line(self, text, expected):
         from dan.screen.retry_line import retry_line
         assert retry_line(text) == expected
-
-    @pytest.mark.parametrize("text, expected", [
-        ("prompt\n\x1b[32m-- INSERT --\x1b[0m", True),
-        ("prompt", False),
-        ("-- INSERT --\n" + "other\n" * 15, False),
-    ])
-    def test_insert_mode(self, text, expected):
-        from dan.screen.insert_mode import insert_mode
-        assert insert_mode(text) is expected
 
     def test_agent_view(self):
         from dan.screen import reader as screen

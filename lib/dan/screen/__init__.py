@@ -1,8 +1,7 @@
 """Reading a Claude Code session's screen (herdr `agent read --format ansi`): is someone typing in
 its input box, does the pane show a subagent's view instead of the session's main conversation, does
 it show Claude's "Background work is running" question after an /exit or its "Do you want to proceed?"
-permission question, does it show an API error line, is it waiting out an API retry (the status line above its input box), and does its
-input box show vim's `-- INSERT --`.
+permission question, and is it waiting out an API retry (the status line above its input box).
 
 The input box is the line that starts with ❯ between two horizontal rules. The permission question draws no
 input box: its ❯ marks the selected choice row, so permission_prompt is read before draft. Claude Code shows a

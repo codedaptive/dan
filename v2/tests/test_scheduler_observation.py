@@ -169,17 +169,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.rt.tick()
         self.assertIsNotNone(self.team.load_state()["b"].get("worked_at"))
 
-    def test_tick_close_waits_behind_earlier_close(self):
-        self.track_actions()
-        self.herdr.status.update(a="absent", b="absent")
-        self.team.save_state({"a": {"status": "absent", "close_pane_at": 1},
-                              "b": {"status": "absent", "close_pane_at": 1}})
-        self.rt.tick()
-        self.assertEqual(self.herdr.closed, ["p-a"])
-        self.assertEqual(self.team.load_state()["b"]["close_pane_at"], 1)
-        self.rt.tick()
-        self.assertEqual(self.herdr.closed, ["p-a", "p-b"])
-
     def test_tick_alert_runs_after_action_but_later_delivery_waits(self):
         from unittest.mock import patch
         self.track_actions()

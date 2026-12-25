@@ -8,7 +8,6 @@ from . import (
     runtime_backup_branches,
     runtime_between_turns,
     runtime_check_api_error,
-    runtime_close_exited_pane,
     runtime_confirm_exit,
     runtime_deliver,
     runtime_disk_watch,
@@ -40,6 +39,7 @@ from . import (
     runtime_run,
     runtime_screen,
     runtime_screen_hold,
+    runtime_seat_events,
     runtime_start,
     runtime_starve,
     runtime_stop,
@@ -48,6 +48,7 @@ from . import (
     runtime_transcript,
     runtime_timed_wake,
     runtime_waits,
+    runtime_watch_events,
     runtime_workspace,
 )
 
@@ -89,10 +90,11 @@ class Runtime:
     alert = runtime_alert.alert
     ingest_v1_inboxes = runtime_ingest_v1_inboxes.ingest_v1_inboxes
 
-    _close_exited_pane = runtime_close_exited_pane._close_exited_pane
     _put_back_startup_mail = runtime_put_back_startup_mail._put_back_startup_mail
     tick = runtime_tick.tick
     timed_wake = runtime_timed_wake.timed_wake
+    seat_events = runtime_seat_events.seat_events
+    watch_events = runtime_watch_events.watch_events
     check_api_error = runtime_check_api_error.check_api_error
     record_turn = runtime_record_turn.record_turn
     model_switch = runtime_model_switch.model_switch

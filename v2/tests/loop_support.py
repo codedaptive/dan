@@ -256,9 +256,15 @@ def loop_screen():
     return SimpleNamespace(screen=screen, question=QUESTION)
 
 
-def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None):
+def seat_run(address):
+    return {"address": address, "started_at": 1.0, "previous_address": None, "reason": "mail", "parent": "",
+            "ended_at": None, "exit_code": None}
+
+
+def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None):
     from dataclasses import replace
     from dan.fakes.panes import FakePanes
+    from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
     from dan.program.mirror import PUSH_THEN_SWEEP
     from codeteam2.transport import PromptTransport
@@ -275,7 +281,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, log, terminals=terminals or FakeTerminals())
 
 def deck_inputs():
     """Fixture trees use the program readers with process, volume and clock inputs under test control."""

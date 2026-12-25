@@ -165,25 +165,6 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)
 
-    def test_killed_start_gap_stale_tick_does_not_close_new_start_pane(self):
-        now = loop.clock.now()
-        self.team.save_state({"a": {"status": "absent", "starting_at": now - 1000,
-                                    "close_pane_at": now - 1, "sid": "old"}})
-        load = self.team.load_state
-        first = [True]
-
-        def load_then_start():
-            st = load()
-            if first[0]:
-                first[0] = False
-                self.team.save_state({"a": {"starting_at": now, "sid": "new"}})
-            return st
-
-        self.team.load_state = load_then_start
-        self.rt.tick()
-        self.assertFalse(self.herdr.closed)
-        self.assertEqual(load()["a"]["sid"], "new")
-
     def test_killed_start_dropped_mail_not_in_prompt_or_record(self):
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped task")
         pending = self.store.pending
