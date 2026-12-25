@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.manifest.launch import expand_value
 from dan.manifest.runtime import runtime_settings
 from dan.model.team import TeamSettings
+from dan.model.team_name import team_name
 
 if TYPE_CHECKING:
     from dan.ports.team import TeamPorts
@@ -23,7 +25,7 @@ class Team:
                               expanduser=partial(ports.files.expanduser, strict=True))
         m = self.data.manifest
         self.cfg = dict(m.get("v2", {}))
-        self.product = m["product"]
+        self.product = team_name(m.get("product"), Path(manifest).stem)
         self.home = self.data.home
         self.dir = self.home / "v2"
         ports.files.ensure_folder(self.dir / "launch")
