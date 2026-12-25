@@ -38,6 +38,8 @@ import pytest
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
     pytest.param(None, "run", "r", "cargo-alias-build", False, id="unlisted-run-cargo-alias-build"),
+    pytest.param(None, "run", "r", "cargo-check-short", False, id="unlisted-run-cargo-check-short"),
+    pytest.param(None, "run", "r", "cargo-run-short", False, id="unlisted-run-cargo-run-short"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
     pytest.param(None, "run", "r", "npm", False, id="unlisted-run-npm-root"),
     pytest.param("AKit", "run", "r", "write", False, id="run-not-write"),
@@ -124,6 +126,8 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         "make-other-worktree": ("Bash", {"command": "make zone-test-one DIR=../AKit"}, folder),
         "cargo": ("Bash", {"command": f"cargo build --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
         "cargo-alias-build": ("Bash", {"command": f"cargo n --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
+        "cargo-check-short": ("Bash", {"command": f"cargo c --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
+        "cargo-run-short": ("Bash", {"command": f"cargo r --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
         "npm": ("Bash", {"command": "npm install"}, folder),
     }
     tool, tool_input, call_cwd = calls[operation]
@@ -132,7 +136,7 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         assert result is None
     else:
         assert isinstance(result, str)
-        if operation == "cargo-alias-build":
+        if operation in ("cargo-alias-build", "cargo-check-short", "cargo-run-short"):
             assert str(folder) in result
 
 

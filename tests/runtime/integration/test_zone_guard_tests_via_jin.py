@@ -15,6 +15,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  None, id="lane-python-pytest"),
     pytest.param("lane", "cargo test", 2, None, id="lane-cargo"),
     pytest.param("lane", "cargo t", 2, None, id="lane-cargo-alias-test"),
+    pytest.param("lane", "cargo t --quiet", 2, None, id="lane-cargo-builtin-alias-test"),
     pytest.param("lane", "go test ./...", 2, None, id="lane-go"),
     pytest.param("lane", "swift test", 2, None, id="lane-swift"),
     pytest.param("lane", "npx vitest run", 2, None, id="lane-vitest"),
