@@ -9,6 +9,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.runtime import continue_tool
 from dan.scheduler.team_seat_record import TeamSeatRecord
+from dan.screen import reader
 from dan.screen.plain import plain
 from dan.screen.reader import PROMPT
 
@@ -26,9 +27,11 @@ from dan.screen.reader import PROMPT
     ("recorded-herdr-pane", True, False, 1, 1),
     ("refused", True, False, None, 0),
     ("no-terminal-socket", False, True, None, 0),
+    ("herdr-draft", False, False, None, 0),
+    ("recorded-draft", True, False, 1, 1),
 ], ids=["live-started", "recorded-identity-ignored", "live-no-turn", "decoy", "ended", "working",
         "already-nudged", "unrecorded-herdr", "herdr-identity-refused", "recorded-herdr-pane",
-        "refused", "no-terminal-socket"])
+        "refused", "no-terminal-socket", "herdr-draft", "recorded-draft"])
 def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_record, case,
                                    terminal_input, herdr_input, nudged, times):
     ports = runtime_session.ports
@@ -50,7 +53,8 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     address = terminals.run("a-cli", "/tmp", ["agent"], labels={"dan.team": "a", "seat": "a-cli"}).address
     terminals.report(address, "working")
     terminals.report(address, "idle")
-    terminals.write(address, f"{continue_tool.ERROR}\n────\n❯ \n────\n")
+    draft_screen = f"{continue_tool.ERROR}\n────────────────\n❯ unsent message\n────────────────\n"
+    terminals.write(address, draft_screen if case == "recorded-draft" else f"{continue_tool.ERROR}\n────\n❯ \n────\n")
     if case == "decoy":
         decoy = terminals.run("a-cli", "/tmp", ["agent"], labels={"dan.team": "a", "seat": "a-cli"},
                               machine="other").address
@@ -62,7 +66,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     seat = SimpleNamespace(key="cli", agent="a-cli", display="cli")
     herdr_seat = SimpleNamespace(key="herdr", agent="a-herdr", display="herdr")
     seats = [seat, herdr_seat] if case == "no-terminal-socket" else [seat]
-    record = {} if case in ("unrecorded-herdr", "herdr-identity-refused") else run_record(address, ended_at)
+    record = {} if case in ("unrecorded-herdr", "herdr-identity-refused", "herdr-draft") else run_record(address, ended_at)
     team = SimpleNamespace(product="a", sessions=lambda: seats, load_state=lambda: {"cli": record, "herdr": {}},
                            managed=lambda name: next((s for s in seats if s.agent == name), None), ports=ports)
     ports.open_team = Mock(return_value=team)
@@ -72,8 +76,9 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     agents = [{"name": herdr_name, "agent_status": "idle", "completion_seq": 1}]
     panes = SimpleNamespace(agents=Mock(return_value=agents if case in
                             ("ended", "unrecorded-herdr", "herdr-identity-refused", "recorded-herdr-pane",
-                             "no-terminal-socket") else []),
-                            agent_screen=Mock(return_value=f"{continue_tool.ERROR}\n────\n❯ \n────\n"),
+                             "no-terminal-socket", "herdr-draft") else []),
+                            agent_screen=Mock(return_value=draft_screen if case == "herdr-draft" else
+                                              f"{continue_tool.ERROR}\n────\n❯ \n────\n"),
                             agent_prompt=Mock(), notify=Mock())
     ports.open_panes = Mock(return_value=panes)
     ports.open_terminals = lambda environ: None if case == "no-terminal-socket" else terminals
@@ -82,7 +87,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
         shared_files.ensure_folder(ports.state.parent)
         shared_files.write_text(ports.state, json.dumps({"a-cli": {"nudged_at_completion": 1, "times": []}}))
 
-    continue_tool.main(ports, {})
+    continue_tool.main(ports, {}, reader)
 
     assert sent == ([(address, "continue\r")] if terminal_input else [])
     if herdr_input:
@@ -95,7 +100,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     assert len(entry.get("times", [])) == times
     if case in ("unrecorded-herdr", "herdr-identity-refused", "no-terminal-socket"):
         ports.identity_refused.assert_called_once()
-    else:
+    elif case != "herdr-draft":
         ports.identity_refused.assert_not_called()
     if case == "herdr-identity-refused":
         assert entry.get("unknown_owner") == "unknown owner: 42"
