@@ -62,8 +62,10 @@
     requests the same way. Both prefixes are protected from Wuji's tidy-up, the cron sweep and branch audits. A
     folder holding work the pushed tip lacks is kept and named.
   - **§9 step 4:** a joined folder still never holds its zone's move.
-  - **§5 step 6, the close:** on a ccjin team, the test evidence is in Jin's own store for the zone, never only in
-    the folder (creator #52208: "ccjin evidence in zone DB only"; added on Director-Dan #52233).
+  - **§5 step 6, the close:** on a ccjin team, the test evidence is in the zone's database only (creator #52209:
+    "ccjin evidence in zone DB only"; added on Director-Dan #52233 and #52256). That is ccjin's database for the
+    zone's repository, read with `ccjin proven <commit>`. The request's record names the commits and copies no Jin
+    result, so there is never a second copy in `land/wo` or in the folder.
 - **Still open with Bob:**
   - Q-dan-zone-replay-canonical: how `zone/<line>/<zone>` follows a replay without a force push. Until he answers,
     it stays at its last fast-forward tip.
