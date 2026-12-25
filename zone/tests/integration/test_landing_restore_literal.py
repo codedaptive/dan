@@ -72,6 +72,20 @@ def test_put_back_restores_literal_paths_only(literal_repo, monkeypatch, literal
     assert ports.git_index.status(str(repo)) == {"req/f": "MM", "s/f": "MM"}
 
 
+def test_put_back_removes_only_requested_new_file(literal_repo):
+    repo, ports, _ = literal_repo
+    (repo / "n").mkdir()
+    (repo / "n/new.md").write_text("new\n")
+    (repo / "n/keep.md").write_text("keep\n")
+    git(repo, "add", ".")
+
+    _put_back(ports, repo, {"n/new.md"})
+
+    assert not (repo / "n/new.md").exists()
+    assert (repo / "n/keep.md").read_text() == "keep\n"
+    assert ports.git_index.status(str(repo)) == {"n/keep.md": "A "}
+
+
 @pytest.mark.parametrize(
     "target,sibling,expected",
     [

@@ -252,6 +252,7 @@ def _put_back(ports: LandingPorts, folder: Path, paths: set[str]) -> None:
             ports.git_index.restore(str(folder), tuple(sorted(tracked)))
     new = sorted(paths - tracked)
     if new:
-        git(ports, folder, "rm", "--cached", "-q", "--ignore-unmatch", "--", *new, check=False)
+        with suppress(GitError):
+            ports.git_index.remove_files(str(folder), tuple(new), index_only=True)
     for path in new:
         ports.files.remove(folder / path, missing_ok=True)
