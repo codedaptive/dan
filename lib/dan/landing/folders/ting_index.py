@@ -49,8 +49,7 @@ def forget_folder(ports: LandingPorts, folder: Path) -> None:
     if not (ccting and getattr(ports, "files", None) and ports.files.is_dir(folder)):
         return
     real = Path(ports.files.realpath(folder))
-    covering = [(root, resolved) for root in _registered_roots(ports, ccting, folder)
-                if real.is_relative_to(resolved := Path(ports.files.realpath(root)))]
+    covering = _covering_roots(ports, ccting, folder, real)
     if _has_own_index(ports, folder, real) and any(resolved == real for _, resolved in covering):
         _ting(ports, [ccting, "project", "remove", str(folder)], folder)
         return
@@ -59,14 +58,27 @@ def forget_folder(ports: LandingPorts, folder: Path) -> None:
 
 
 def forget_gone_folder(ports: LandingPorts, clone: Path, folder: Path) -> None:
-    """Unregister a folder that no longer exists, running ccting in the clone."""
+    """Unregister a folder that no longer exists, running ccting in the clone.
+
+    When a registered ancestor also covers the folder, report every covering registration and leave them all:
+    removing a gone path makes ccting adopt the ancestor's index.
+    """
     ccting = _ccting(ports)
     if not ccting:
         return
-    real = ports.files.realpath(folder)
-    for root in _registered_roots(ports, ccting, clone):
-        if ports.files.realpath(root) == real:
+    real = Path(ports.files.realpath(folder))
+    covering = _covering_roots(ports, ccting, clone, real)
+    shared = any(resolved != real for _, resolved in covering)
+    for root, _ in covering:
+        if shared:
+            print(f"ccting {folder}: left {root} registered", file=sys.stderr)
+        else:
             _ting(ports, [ccting, "project", "remove", root], clone)
+
+
+def _covering_roots(ports: LandingPorts, ccting: str, cwd: Path, real: Path) -> list[tuple[str, Path]]:
+    return [(root, resolved) for root in _registered_roots(ports, ccting, cwd)
+            if real.is_relative_to(resolved := Path(ports.files.realpath(root)))]
 
 
 def _registered_roots(ports: LandingPorts, ccting: str, folder: Path) -> list[str]:

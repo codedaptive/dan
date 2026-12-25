@@ -169,6 +169,9 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     output = capsys.readouterr().out
     no_remote = [line for line in output.splitlines() if line.startswith("zone-push app: no remote")]
     assert len(no_remote) == (1 if case in ("local-only", "none") else 0)
+    if no_remote:
+        assert {"local-only": "local_only", "none": "heads_remote none"}[case] in no_remote[0]
+        assert "local close" in no_remote[0]
     if case in ("refused-retry", "read-back-mismatch", "unreachable", "local-path", "file-url", "missing-named",
                 "missing-origin", "no-pass", "failed-zit"):
         assert result == (3 if case in ("no-pass", "failed-zit") else 7)
