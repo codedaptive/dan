@@ -81,7 +81,7 @@ class TerminalPanes:
                 raise HerdrError("timeout", f"herdr {group} {action} timed out after {timeout}s") from exc
             raise HerdrError("exit", str(exc)) from exc
         finally:
-            if group != "status" and action not in ("list", "read", "get", "process-info", "show", "report-metadata"):
+            if group != "status" and action not in ("list", "read", "get", "process-info", "show"):
                 self.last_action = self.clock.monotonic()
         if group == "status":
             return "status: running" in stdout
@@ -182,14 +182,6 @@ class TerminalPanes:
 
     def pane_run(self, pane, command):
         self._call("pane", "run", pane, command)
-
-    def pane_metadata(self, pane, source, display=None, tokens=None):
-        args = [pane, "--source", source]
-        if display:
-            args.extend(("--display-agent", display))
-        for key, value in (tokens or {}).items():
-            args.extend(("--clear-token", key) if value in (None, "") else ("--token", f"{key}={value}"))
-        self._call("pane", "report-metadata", *args)
 
     def pane_close(self, pane):
         self._call("pane", "close", pane)
