@@ -1,34 +1,46 @@
 # codechi:test zut
-import sys
-from types import SimpleNamespace
-from unittest.mock import Mock
-
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.landing.shared.records import team_type
-from landing_cases import memory
+from dan.paths.fault_log import fault_log_path
+from dan.testing.landing_folders import memory
 
 
-@pytest.mark.parametrize("land,line,expected_land", [
-    ("enabled = true\nv55 = false", "v5.4 landing no longer exists; remove v55 = false",
-     {"enabled": True, "v55": False}),
-    ("enabled = true", None, {"enabled": True}),
-], ids=["refused", "accepted"])
-def test_team_manifest_v54_refusal(land, line, expected_land, monkeypatch, capsys):
-    refusal = Mock(return_value=line)
-    monkeypatch.setitem(sys.modules, "dan.manifest.v54_refusal", SimpleNamespace(v54_refusal=refusal))
+@pytest.mark.parametrize("land,refused", [
+    ("enabled = true\nv55 = false", True),
+    ("enabled = true\nv55 = 1", True),
+    ('enabled = true\nv55 = "true"', True),
+    ("enabled = true", False),
+], ids=["refused", "integer-refused", "string-refused", "accepted"])
+def test_team_manifest_v54_refusal(land, refused, capsys):
     ports = memory()
-    home = ports.files.home
+    ports.home = ports.files.home
+    home = ports.home
     ports.files.ensure_folder(home)
     ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n' + land)
-    if line is not None:
-        with pytest.raises(SystemExit) as exc:
-            team_type(ports)("~/m.toml", create=True)
+    ports.files.symlink(home / "link.toml", "m.toml")
+    fault_log = fault_log_path(ports.home)
+    if refused:
+        from dan.landing.shared.v54_refused import V54Refused
+
+        line = "v5.4 landing no longer exists; remove v55 = false"
+        with pytest.raises(V54Refused) as exc:
+            team_type(ports)("~/link.toml", create=True)
+        assert isinstance(exc.value, SystemExit)
         assert exc.value.code == 5
+        assert exc.value.line == line
         assert capsys.readouterr().err == line + "\n"
         assert all(not ports.files.exists(home / "worktrees" / "land" / name)
                    for name in ("queue", "reviews", "wo"))
+        assert ports.files.exists(fault_log)
+        lines = ports.files.read_text(fault_log).splitlines()
+        assert len(lines) == 1
+        record = parse_fault_line(lines[0])
+        assert record is not None
+        assert (record.tool, record.version, record.reason, record.folder, record.minutes_lost) == (
+            "ccdan", "5.5", "v54-refused", str(home / "m.toml"), 0)
     else:
-        team = team_type(ports)("~/m.toml", create=True)
+        team = team_type(ports)("~/link.toml", create=True)
         assert team.v55 is True
         assert capsys.readouterr().err == ""
-    refusal.assert_called_once_with({"repo": "~/repo", "worktree_root": "~/worktrees", "land": expected_land})
+        assert not ports.files.exists(fault_log)
