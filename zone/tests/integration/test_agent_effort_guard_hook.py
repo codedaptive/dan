@@ -33,18 +33,20 @@ def assert_updated(result, expected):
 LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
 
 
-def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
+def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False, env=None):
     from types import SimpleNamespace
     from dan.hooks.agent_effort_guard.main import main
     from dan.hooks.session import Session
     from dan.testing.hooks import hook_inputs
 
-    env = {"HOME": str(tmp_path / "home")}
+    hook_env = {"HOME": str(tmp_path / "home")}
     if codeteam_home:
-        env[env_name('CODETEAM_HOME')] = str(tmp_path / "ct")
-    ctx = Session(**hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2]))
+        hook_env[env_name('CODETEAM_HOME')] = str(tmp_path / "ct")
+    hook_env.update(env or {})
+    ctx = Session(**hook_inputs(hook_env, payload if raw else json.dumps(payload), root=hook.parents[2]))
     status = main(ctx.stdin, lambda: ctx)
-    return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(), files=ctx.ports.files)
+    return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(), stderr=ctx.stderr.getvalue(),
+                           files=ctx.ports.files)
 
 
 def read_rows(result, path):
@@ -78,6 +80,49 @@ def dropped_row(result, tmp_path):
     return read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
 
 
+@pytest.mark.parametrize("tool, agent, model, env, rule_text, fault_reason", [
+    pytest.param("Agent", "port-coder-1", "fable", {}, None, None, id="claude-fable-allowed"),
+    pytest.param("spawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, id="codex-gpt-allowed"),
+    pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
+                 "route: agent port-coder-1, model neon-1, harness claude_code", id="claude-neon-route"),
+    pytest.param("spawn_agent", "port-coder-1", "fable", {}, "Manifest excludes codex for fable",
+                 "manifest-narrow: agent port-coder-1, model fable, harness codex", id="codex-fable-narrow"),
+    pytest.param("Agent", "port-coder-1", None, {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
+                 "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
+                 id="claude-env-neon-route"),
+    pytest.param("Agent", "bakeoff-worker", "neon-1", {}, "neon-1 cannot run on claude_code",
+                 "route: agent bakeoff-worker, model neon-1, harness claude_code", id="bakeoff-neon-route"),
+])
+def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reason):
+    from dan.failures.parse_fault_line import parse_fault_line
+
+    base = ({"subagent_type": agent, "description": "A task description", "prompt": "Do the task"}
+            if tool == "Agent" else
+            {"agent_type": agent, "task_name": "A task description", "message": "Do the task"})
+    fields = {"effort" if tool == "Agent" else "reasoning_effort": "high"}
+    if model is not None:
+        fields["model"] = model
+    data = {"session_id": "session-123", "tool_name": tool, "tool_input": {**base, **fields}}
+    result = run_hook(tmp_path, data, env=env)
+    fault_path = tmp_path / "home" / ".local/state/code-chi/tool-faults.log"
+    if rule_text is None:
+        assert_updated(result, base)
+        assert not result.files.exists(fault_path)
+        return
+    assert result.returncode == 2
+    assert rule_text in result.stderr
+    assert result.stdout == ""
+    assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
+    assert not read_rows(result, legacy_log(tmp_path))
+    lines = result.files.read_text(fault_path).splitlines()
+    assert len(lines) == 1
+    fault = parse_fault_line(lines[0])
+    assert fault is not None
+    assert fault.tool == "hooks"
+    assert fault.reason == fault_reason
+    assert not result.files.exists(tmp_path / "home" / ".claude/audit/hook-events.log")
+
+
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [
     ("Agent", {"model": "fable", "effort": "medium"}, None, "fable", "medium", "kept"),
     ("Agent", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
@@ -93,10 +138,10 @@ def dropped_row(result, tmp_path):
     ("Agent", {"effort": "high"}, None, "no model given", "high", "kept"),
     ("Agent", {"model": ""}, None, "no model given", "no effort given", "none"),
     ("Task", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
-    ("collaborationspawn_agent", {"model": "fable", "effort": "medium"}, None, "fable", "medium", "kept"),
-    ("collaborationspawn_agent", {"model": "fable", "effort": "high"}, None, "fable", "high", "kept"),
-    ("spawn_agent", {"model": "fable", "effort": "xhigh"}, None, "fable", "xhigh", "kept"),
-    ("collaborationspawn_agent", {"model": "fable", "effort": "low"}, {"model": "fable"}, "fable", "low", "dropped"),
+    ("collaborationspawn_agent", {"model": "gpt-5.5", "effort": "medium"}, None, "gpt-5.5", "medium", "kept"),
+    ("collaborationspawn_agent", {"model": "gpt-5.5", "effort": "high"}, None, "gpt-5.5", "high", "kept"),
+    ("spawn_agent", {"model": "gpt-5.5", "effort": "xhigh"}, None, "gpt-5.5", "xhigh", "kept"),
+    ("collaborationspawn_agent", {"model": "gpt-5.5", "effort": "low"}, {"model": "gpt-5.5"}, "gpt-5.5", "low", "dropped"),
     ("spawn_agent", {"effort": "max"}, {}, "no model given", "max", "dropped"),
     ("spawn_agent", {}, None, "no model given", "no effort given", "none"),
 ])
@@ -115,7 +160,7 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
     else:
         assert_updated(result, {**base, **updated})
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-        started = "model 'fable'" if logged_model == "fable" else "no model given"
+        started = f"model '{logged_model}'" if logged_model != "no model given" else "no model given"
         assert f"bakeoff-worker started with {started};" in reason
         assert f"the effort '{logged_effort}' was dropped" in reason
         assert "may set only medium, high or xhigh" in reason
@@ -129,9 +174,9 @@ def test_bakeoff_start(tmp_path, tool, fields, updated, logged_model, logged_eff
     ("Agent", "x:bakeoff-worker", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
     ("Agent", "bakeoff-worker-2", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
     ("Agent", "Bakeoff-Worker", {"model": "fable", "effort": "high"}, {"model": "fable", "effort": "high"}),
-    ("collaborationspawn_agent", "toy_helper", {"model": "fable", "reasoning_effort": "high"},
-     {"model": "fable", "effort": "high"}),
-    ("spawn_agent", "toy_helper", {"model": "fable"}, {"model": "fable"}),
+    ("collaborationspawn_agent", "toy_helper", {"model": "gpt-5.5", "reasoning_effort": "high"},
+     {"model": "gpt-5.5", "effort": "high"}),
+    ("spawn_agent", "toy_helper", {"model": "gpt-5.5"}, {"model": "gpt-5.5"}),
     ("spawn_agent", "toy_helper", {"reasoning_effort": "medium"}, {"effort": "medium"}),
 ])
 def test_other_agent_drops_model_and_effort(tmp_path, tool, agent, fields, logged):
