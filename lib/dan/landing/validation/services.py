@@ -5,7 +5,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.runners.jobs import plist_path
-from dan.landing.shared.commands import REFUSED, now
+from dan.landing.shared.commands import now
+from dan.landing.shared.v54_refused import V54Refused
 from dan.model import jobs as runner_labels
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -20,14 +21,13 @@ def promote_note(ports: LandingPorts, team: Team, msg: str) -> None:
 
 
 def manifest_team(ports: LandingPorts, team: Team, manifest: Path, tip: str) -> Team | None:
-    """Load the team a runner job or loop names. Skip a refused v5.4 manifest without a NOTE;
-    report an unreadable manifest with promote_note since the base has already moved."""
+    """Load the team a runner job or loop names. A refused v5.4 manifest is skipped with one
+    diagnostic line naming it; an unreadable one gets a promote_note, since the base has already moved."""
     try:
         return ports.team(manifest, create=False)
-    except SystemExit as ex:
-        if ex.code == REFUSED:
-            return None
-        raise
+    except V54Refused as ex:
+        ports.diagnostic(f"{manifest} not restarted at {tip[:10]}: {ex.line}")
+        return None
     except (OSError, ValueError, KeyError) as ex:
         promote_note(ports, team, f"{manifest} not restarted at {tip[:10]}: its manifest cannot be read: "
                            f"{type(ex).__name__}: {ex}")
