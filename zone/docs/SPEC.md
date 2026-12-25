@@ -2208,6 +2208,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
   RITs (`share/codeteam_rit_steps.py`).
+  - **A reached by-name lane with loose tests runs its root run** (ADR 0264). G4 and G7 plan a zone's integration
+    steps with the same `zone_integration_steps`. With the kinds switch on, a lane with no `test` command whose owned
+    tests lie in none of its integration roots has no root for a changed file to reach, so when its zone is reached
+    it gets the one root run G4 gives it (`root_run_step`, class post), never a step over a fixture folder alone.
+    Narrowing is still by zone: a lane that is not reached runs nothing.
+  - **A G7 step that selects nothing** follows G4's rule (SPEC v5.5 §6 step 2). A step that exits 0 with no test
+    run, where `NO TESTS` is its only verdict (`g7_no_tests`), fails G7 when its zone holds an integration test
+    file, and passes when the zone holds none.
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
