@@ -27,6 +27,16 @@ from dan.model.without_credentials import without_credentials
     pytest.param("ssh://user:p/ss@h/r", "ssh://user@h/r", id="ssh-slash-in-password"),
     pytest.param("https://h:8080/r@x", "https://h:8080/r@x", id="port-then-at-in-path"),
     pytest.param("ssh://h:22/r@x", "ssh://h:22/r@x", id="ssh-port-then-at-in-path"),
+    pytest.param("https://user:12/ss@h/x", "https://h/x", id="digits-password-then-slash"),
+    pytest.param("https://user:p@s/s@h/x", "https://h/x", id="at-and-slash-in-password"),
+    pytest.param("https://user:pa?ss@host/x", "https://host/x", id="query-mark-in-password"),
+    pytest.param("https://user:p@ss@host", "https://host", id="at-in-password-no-path"),
+    pytest.param("https://user:pa?ss@host", "https://host", id="query-mark-in-password-no-path"),
+    pytest.param("https://user:pa#ss@host", "https://host", id="hash-in-password-no-path"),
+    pytest.param("ssh://user:p@ss@host", "ssh://user@host", id="ssh-at-in-password-no-path"),
+    pytest.param("ssh://user:pa?ss@host", "ssh://user@host", id="ssh-query-mark-in-password-no-path"),
+    pytest.param("https://h:8080/r@x/y", "https://x/y", id="port-then-at-then-path-over-scrubbed"),
+    pytest.param("https://host:8080?x=a@b/c", "https://b/c", id="port-then-query-at-over-scrubbed"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
