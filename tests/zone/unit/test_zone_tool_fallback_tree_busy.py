@@ -3,12 +3,14 @@
 import json
 import re
 import shlex
+import sys
 from dataclasses import replace
 
 import pytest
 from dan.model.process import Result
 from dan.timefmt.ran import JOB_RAN
 from dan.zone.cmd_job_submit import cmd_job_submit
+from dan.zone.run_here import fallback_child
 
 
 @pytest.mark.parametrize("fresh,pid,ends,wait,exit_code,nested,fake_clock,beat_at,start_wait,tick,joined", [
@@ -49,12 +51,12 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
     if not nested and beat_at is None and not joined:
         files.write_atomic(busy_file, json.dumps(busy))
     marker = tmp_path / "ran"
-    tool = str(p.root / "bin/zone-tool")
     command = ["/usr/bin/touch", str(marker)]
     if joined:
         busy.update(state="queued", key="", command=command)
         files.write_atomic(busy_file, json.dumps(busy))
     if nested:
+        tool = str(p.root / "bin/zone-tool")
         command = ["sh", "-c", shlex.join([tool, "job", "submit", "--class", "dev", "--wait", "3", "--", *command])]
     args = ["--class", "dev"]
     if wait is not None:
@@ -81,12 +83,27 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
         files.write_atomic(call.argv[1], "")
         return 0, Result(0)
 
-    def submit(call):
-        assert call.env["CODETEAM_BUILDQ_TICKET"]
-        code = cmd_job_submit(shlex.split(call.argv[-1])[3:], ports=replace(p, env=call.env))
-        return 0, Result(code)
+    if nested:
+        def child(call):
+            ticket = call.argv[3]
 
-    p.proc.programs.update({"/usr/bin/touch": touch, "sh": submit})
+            def run():
+                holder = json.loads(files.read_text(queue / f"{ticket}.json"))["pid"]
+                fallback_child(queue, ticket, list(call.argv[4:]), ports=replace(p, env=call.env, pid=holder))
+
+            p.clock.call_later(0, run)
+            return 10, Result(0)
+
+        def submit(call):
+            ticket = call.env["CODETEAM_BUILDQ_TICKET"]
+            holder = json.loads(files.read_text(queue / f"{ticket}.json"))["pid"]
+            p.read_table = lambda: {42: (holder, 0.0), holder: (1, 0.0)}
+            code = cmd_job_submit(shlex.split(call.argv[-1])[3:], ports=replace(p, env=call.env, pid=42))
+            return 0, Result(code)
+
+        p.proc.programs[sys.executable] = child
+        p.proc.programs["sh"] = submit
+    p.proc.programs["/usr/bin/touch"] = touch
     process = checkout.run(cmd_job_submit, *args, "--", *command)
     stdout, stderr = process.stdout, process.stderr
     submitted = [json.loads(files.read_text(queue / name)) for name in files.list_folder(queue)
@@ -94,6 +111,7 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
     assert process.returncode == exit_code, stdout + stderr
     if nested:
         assert files.exists(marker)
+        assert len(submitted) == 1 and submitted[0]["fallback"] is True and submitted[0]["state"] != "queued"
     elif pid is not None:
         assert waiting not in stdout
         assert files.exists(marker)
@@ -120,9 +138,6 @@ def test_submit_fallback_waits_for_tree(checkout, tmp_path, fresh, pid, ends, wa
             assert len(submitted) == 1
             assert submitted[0]["state"] == "queued"
             assert f"WAITING: zone-tool job wait {submitted[0]['ticket']}" in stdout.splitlines()
-    # The fake clock's elapsed time is the tree wait only on a row that waits for the busy tree; a row whose busy job
-    # has a pid that is not live, a nested run and a run without --wait wait only for the runner's start, so their
-    # elapsed time proves nothing here.
     if fake_clock and pid is None and not nested and wait is not None:
         if wait == 0:
             assert p.clock.monotonic() > 100

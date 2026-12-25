@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from dan.zone._pytest_name import _is_py_test
+from dan.paths.is_test_name import is_test_name
 from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_dir, is_file, walk
 
@@ -22,7 +22,7 @@ def _owners(root: Path, rel: str, *, ports) -> tuple[dict[str, str | None], dict
         if folder != rel and _kind(folder, ports=ports) != _kind(os.path.dirname(folder), ports=ports):
             roots[folder] = _kind(folder, ports=ports)
         owner = next((r for r in reversed(roots) if folder == r or _under(folder, r)), None)
-        files.setdefault(owner, []).extend(os.path.join(folder, n) for n in names if _is_py_test(n))
+        files.setdefault(owner, []).extend(os.path.join(folder, n) for n in names if is_test_name(n))
     return roots, files
 
 

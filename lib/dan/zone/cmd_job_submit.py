@@ -13,6 +13,7 @@ from dan.zone.ensure_runner import ensure_runner
 from dan.zone.guard_file import GUARD_FILE
 from dan.zone.guard_run import guard_run
 from dan.zone.jin_team import jin_team
+from dan.zone.job_held import job_held
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
 from dan.zone.read_job import read_job
@@ -49,7 +50,7 @@ def cmd_job_submit(args, *, ports):
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]
     root = Path(ports.git.root(str(ports.cwd)))
-    if ports.env.get("CODETEAM_BUILDQ_TICKET"):
+    if job_held(ports.env, ports=ports):
         return cmd_test(test_args, ports=ports)
     if whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED

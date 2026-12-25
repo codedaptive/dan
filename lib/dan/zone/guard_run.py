@@ -8,6 +8,7 @@ from dan.zone._zone_dir import _zone_dir
 from dan.zone.check_could_not_run import CHECK_COULD_NOT_RUN
 from dan.zone.guards_write_back import guards_write_back
 from dan.zone.jin_team import jin_team
+from dan.zone.job_held import job_held
 from dan.zone.key_short import key_short
 from dan.zone.read_record import read_record
 from dan.zone.run_check import run_check
@@ -17,13 +18,13 @@ from dan.zone.whole_rerun_clears import whole_rerun_clears
 
 def guard_run(root, key, tree_hash, joined, *, ports):
     """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free).
-    A joined job, a job the queue is running (CODETEAM_BUILDQ_TICKET), a landing and a ccjin team (jin_team) return
-    None at once: on a ccjin team no type check, whole-rerun lock or whole-run budget guards a run, and the guard
-    file is neither read nor written. Unless one of those returns first, a damaged guard file raises
-    (_guards_load_strict) before any check runs. Then the type check (_check_refusal); then, for a whole run (a
-    folder DIR with no filter words), the lock after a whole FAIL (whole_rerun_clears), and in a request worktree
-    (/requests/ or /wo/ in its path) the budget of whole runs (_budget_refusal)."""
-    if (joined or ports.env.get("CODETEAM_BUILDQ_TICKET") or ports.env.get("CODETEAM_LANDING") == "1"
+    A joined job, a landing, a job the queue is running whose ticket this process holds (job_held), and a ccjin
+    team (jin_team) return None at once: on a ccjin team no type check, whole-rerun lock or whole-run budget
+    guards a run, and the guard file is neither read nor written. Unless one of those returns first, a damaged
+    guard file raises (_guards_load_strict) before any check runs. Then the type check (_check_refusal); then,
+    for a whole run (a folder DIR with no filter words), the lock after a whole FAIL (whole_rerun_clears), and
+    in a request worktree (/requests/ or /wo/ in its path) the budget of whole runs (_budget_refusal)."""
+    if (joined or ports.env.get("CODETEAM_LANDING") == "1" or job_held(ports.env, ports=ports)
             or jin_team(ports.env, ports=ports)):
         return None
     g = _guards_load_strict(root, ports=ports)

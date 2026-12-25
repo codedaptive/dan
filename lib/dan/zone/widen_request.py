@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest.reader import team_history
 from dan.model.errors import GitError, ProcessError
+from dan.zone.job_held import job_held
 from dan.zone.storage import write_in_place
 
 
@@ -93,7 +94,8 @@ def widen_needed(state, *, ports):
 
 def widen_request(root, environ, *, ports):
     """A check failure still attempts the widen. Only a successful widen saves its pre-run inputs."""
-    if not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1" or "CODETEAM_BUILDQ_TICKET" in environ:
+    if (not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1"
+            or job_held(environ, ports=ports)):
         return
     manifest = ports.expand(environ["CODETEAM_MANIFEST"])
     try:

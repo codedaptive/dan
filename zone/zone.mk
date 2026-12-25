@@ -14,7 +14,8 @@ ZONE_MK_LOADED := 1
 ZONE        ?= $(CODETEAM_ZONE)
 # Every target runs from the worktree root, so it works from any folder in it.
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
-ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
+ZONE_MK_HOME := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+ZONE_TOOL   ?= $(or $(CODETEAM_HOME),$(ZONE_MK_HOME))/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
 EXCHANGE    ?= $(CODETEAM_EXCHANGE)
 # With neither (an orchestrator's or a staff session's work order tree), the tree itself: zone-tool warm keeps a
@@ -209,13 +210,33 @@ endif
 WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
-# zone-clean: remove this worktree's build output (cargo-target, target, .build, DerivedData; node_modules' build
-# caches are left). Everything removed is rebuilt on the next build; `make warm` clones back only WARM_DIRS
-# (cargo-target). A product Makefile that
-# has its own `clean` keeps it; this one is codeteam's, for every team (Bob, 2026-11-05: tessera had none).
 CLEAN_DIRS ?= cargo-target target .build DerivedData
+zone_remove_build = cd "$(ZONE_ROOT)" || exit 1; \
+	for d in $(CLEAN_DIRS); do \
+	  [ -d "$$d" ] || continue; \
+	  tracked=$$(git -C "$(ZONE_ROOT)" ls-files -- "$$d") || { \
+	    echo "$@: refused, nothing removed: git cannot list the tracked files of $$d in $(ZONE_ROOT)" >&2; exit 1; }; \
+	  if [ -n "$$tracked" ]; then \
+	    echo "kept $$d: $$(($$(printf '%s\n' "$$tracked" | wc -l))) tracked files"; \
+	  else set -- "$$@" "$$d"; fi; \
+	done; \
+	for d in "$$@"; do \
+	  du -sh "$$d" | sed 's/^/removing /'; \
+	  rm -rf "$$d" || exit 1; \
+	done
 zone-clean:
-	@cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done; echo "zone-clean: done"
+	@$(zone_remove_build); echo "zone-clean: done"
+
+ifeq ($(ZONE_ROOT_MAKEFILE),)
+.PHONY: clean
+clean:
+	@$(zone_remove_build); echo "clean: done"
+endif
+
+.PHONY: tingclean
+tingclean:
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) tingclean
+
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
 	@if [ "$(WARM_BUILD)" = 1 ] && [ -n "$(ZONE)" ] && [ "$(ZONE)" != "." ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi

@@ -55,6 +55,7 @@ class Ports(ZoneContext):
     wuji: Wuji
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]
+    read_table: Callable[[], dict[int, tuple[int, float]]]
 
 
 def local_time(clock: Clock) -> datetime:
