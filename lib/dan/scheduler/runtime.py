@@ -34,6 +34,7 @@ from . import (
     runtime_refresh_at_point,
     runtime_refresh_idle,
     runtime_reload,
+    runtime_report_strays,
     runtime_run,
     runtime_screen,
     runtime_screen_hold,
@@ -60,10 +61,9 @@ class Runtime:
     panes_by_label = runtime_panes_by_label.panes_by_label
     ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
-    seat_stream = None
-    seat_runs = None
     seat_events = runtime_seat_events.seat_events
     seat_states = runtime_seat_states.seat_states
+    report_strays = runtime_report_strays.report_strays
     _waits = runtime_waits._waits
 
     ensure_lane_rendered = runtime_ensure_lane_rendered.ensure_lane_rendered

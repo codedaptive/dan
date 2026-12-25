@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import pytest
 from dan.manifest.seats import seat_name
 from dan.testing import scheduler as loop
+from dan.testing.put_seat import put_seat
 
-from loop_support import DiskTeam, FakeHerdr, SCREEN_EMPTY, make_runtime, put_seat
+from loop_support import DiskTeam, FakeHerdr, SCREEN_EMPTY, make_runtime
 
 
 @pytest.fixture

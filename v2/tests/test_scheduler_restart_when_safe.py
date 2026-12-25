@@ -4,13 +4,13 @@ import pytest
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
+from dan.testing.put_seat import put_seat
 
 from loop_support import (
     SCREEN_DRAFTED_SUBAGENT_VIEW,
     SCREEN_SUBAGENT_VIEW,
     FakeHerdr,
     make_runtime,
-    put_seat,
 )
 
 NOW = 1_800_000_000.0

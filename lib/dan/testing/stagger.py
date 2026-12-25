@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from dan.testing import scheduler as loop
 from dan.fakes.clock import FakeClock
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_start
 from dan.testing.scheduler_team import SessionList
 
 
@@ -101,8 +100,9 @@ class FakeRuntime:
 
     def start(self, s, st, resume=False, reason="mail"):
         self.starts.append((s.key, resume, self.clock.t, self.observes))
-        rec = {"starting_at": self.clock.t, "first_turn_seen": False}
-        record_start(rec, self.terminals.get(s.key).address, self.clock.t, reason, None)
+        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "address": self.terminals.get(s.key).address,
+               "started_at": self.clock.t, "reason": reason, "parent": "", "previous_address": None,
+               "ended_at": None, "exit_code": None}
         st.setdefault(s.key, {}).update(rec)
         self.team.disk.setdefault(s.key, {}).update(rec)
         return self.result

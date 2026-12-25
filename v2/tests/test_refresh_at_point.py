@@ -11,8 +11,9 @@ from dan.scheduler.queue_refresh import queue_compaction
 from dan.testing.scheduler import COMPACT, utc_stamp
 from dan.testing.scheduler_panes import FakeHerdr, owned
 from dan.testing.scheduler_team import FakeTeam
+from dan.testing.put_seat import put_seat
 
-from loop_support import DiskTeam, make_runtime, put_seat
+from loop_support import DiskTeam, make_runtime
 
 RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
           "back if needed, check the repo), then carry on with the work in progress.")

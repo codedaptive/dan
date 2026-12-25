@@ -3,6 +3,7 @@
 
 import pytest
 from dan.testing import scheduler as loop
+from dan.testing.put_seat import put_seat
 
 from loop_support import (
     NOW,
@@ -17,7 +18,6 @@ from loop_support import (
     PermissionPromptPane,
     make_runtime,
     owned,
-    put_seat,
 )
 
 

@@ -17,8 +17,9 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr, owned, seed_owned as seed_owned
 from dan.testing.scheduler_team import FakeTeam
+from dan.testing.put_seat import put_seat
 
-from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime, put_seat
+from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime
 from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 

@@ -271,7 +271,9 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dan.fakes.net import FakeNet
 
     panes = herdr or FakePanes(clock or loop.clock)
+    terminals = terminals or FakeTerminals()
     ports = loop.scheduler_ports(
+        open_terminals=lambda _env: terminals,
         panes=panes, store=store or FakeStore(), transport=transport or PromptTransport(panes),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
@@ -281,7 +283,8 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
-    return Runtime(team, ports, log, terminals=terminals or FakeTerminals())
+    return Runtime(team, ports, log)
+
 
 def deck_inputs():
     """Fixture trees use the program readers with process, volume and clock inputs under test control."""
@@ -294,43 +297,3 @@ def deck_inputs():
 
 def volume_reading(path):
     return 100.0
-
-
-def put_seat(rt, seat, tab: str, *, reason: str = "mail", previous_address: str | None = None) -> str:
-    from dan.scheduler.run_record import record_start
-
-    terminals = rt.terminals
-    labels = {"dan.team": rt.team.product, "dan.seat": seat.agent, "dan.zone": seat.kind,
-              "herdr.space": rt.team.product, "herdr.tab": tab}
-    terminal = terminals.run(seat.agent, str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels=labels)
-    state = rt.team.load_state()
-    record_start(state.setdefault(seat.key, {}), terminal.address, rt.clock.now(), reason, previous_address)
-    rt.team.save_state(state)
-    return terminal.address
-
-
-class MissedEventStream:
-    def __init__(self, stream):
-        self.stream = stream
-        self.pending = []
-
-    @property
-    def ended(self):
-        return self.stream.ended
-
-    def miss(self):
-        from dan.model.terminal_event import TerminalEvent
-        self.pending.append(TerminalEvent(0, "missed"))
-
-    def take(self, timeout: float = 0.0):
-        events, self.pending = self.pending, []
-        return events + self.stream.take(timeout)
-
-    def close(self):
-        self.stream.close()
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        return self.pending.pop(0) if self.pending else next(self.stream)

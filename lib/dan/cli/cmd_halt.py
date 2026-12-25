@@ -1,6 +1,7 @@
 import copy
 import datetime as dt
 
+from dan.model.errors import HerdrError
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.identity_refused import identity_refused
 from dan.scheduler.listed_seats import listed_seats
@@ -70,7 +71,11 @@ def _owned(ports, team, rt, s, refused):
 
 def _interrupt(ports, rt, s):
     """Esc, then /exit, to a session still mid-turn."""
-    rt.herdr.agent_send_keys(s.agent, "esc")
+    try:
+        rt.herdr.agent_send_keys(s.agent, "esc")
+    except HerdrError as error:
+        ports.out(f"{s.display}: could not send Esc: {error}")
+        return
     ports.clock.sleep(1)
     try:
         rt.herdr.agent_prompt(s.agent, "/exit")

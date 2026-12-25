@@ -1,10 +1,16 @@
 # codechi:test rit
 """Mail and keys reach a herdr seat only when its process is the one its start recorded."""
 
+from dataclasses import replace
+
 import pytest
 from dan.scheduler.capture_identity import capture_identity
 from dan.scheduler.run_record import record_end
+from dan.scheduler.runtime import Runtime
+from dan.scheduler.team_seat_record import TeamSeatRecord
+from dan.seat.terminals_transport import TerminalsTransport
 from dan.testing import scheduler as loop
+from dan.testing.put_seat import put_seat
 
 from loop_support import (
     NOW,
@@ -12,7 +18,6 @@ from loop_support import (
     SCREEN_MAIN_VIEW,
     SCREEN_PERMISSION,
     PermissionPromptPane,
-    put_seat,
 )
 
 
@@ -67,24 +72,33 @@ def test_deliver_identity(exit_dialog_setup, monkeypatch, case, pid, birth, owne
         assert any(owner in line for line in setup.logs)
 
 
-@pytest.mark.parametrize("ended, state, owner", [
-    pytest.param(False, "delivered", None, id="live-address"),
-    pytest.param(True, "held", "unknown owner: 4100", id="ended-run"),
+@pytest.mark.parametrize("ended, state", [
+    pytest.param(False, "delivered", id="live-address"),
+    pytest.param(True, "held", id="ended-run"),
 ])
-def test_deliver_to_recorded_address(exit_dialog_setup, ended, state, owner):
+def test_deliver_to_recorded_address(exit_dialog_setup, ended, state):
     setup = exit_dialog_setup
-    put_seat(setup.rt, setup.session, "extract")
+    address = put_seat(setup.rt, setup.session, "extract")
+    terminals, inputs = setup.rt.terminals, []
+    terminals._input = lambda *sent: inputs.append(sent)
+    transport = TerminalsTransport(terminals, TeamSeatRecord(setup.team))
+    rt = Runtime(setup.team, replace(setup.rt.ports, transport=transport), log=setup.logs.append)
     st = setup.team.load_state()
     st["extract"].update(starting_at=1000.0, identity=None, identity_owed=True)
     if ended:
+        terminals.exit(address, 0)
         record_end(st["extract"], 1001.0, 0)
+    setup.team.save_state(st)
     setup.herdr.screen = SCREEN_EMPTY
     mid = setup.store.add("general", "Orc", "REQUEST", "Coord-extract", "extract", "check this message")
-    setup.rt.deliver(setup.session, [mid], st)
+    rt.deliver(setup.session, [mid], st)
     assert setup.store.get(mid)["state"] == state
-    assert len(setup.herdr.prompts) == (0 if ended else 1)
-    assert st["extract"].get("unknown_owner") == owner
-    assert any("unknown owner" in line for line in setup.logs) is ended
+    assert [(to, "check this message" in text) for to, text in inputs] == ([] if ended else [(address, True)])
+    assert setup.herdr.prompts == []
+    assert st["extract"].get("unknown_owner") is None
+    if ended:
+        assert setup.store.get(mid)["note"] == "not_found"
+        assert rt.tick()[1] == {"extract": "absent"}
 
 
 @pytest.mark.parametrize("case, birth, keys", [

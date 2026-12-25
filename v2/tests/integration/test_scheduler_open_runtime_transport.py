@@ -8,7 +8,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr
-from loop_support import put_seat
+from dan.testing.put_seat import put_seat
 
 
 @pytest.mark.parametrize("case", ["herdr default", "terminals", "environment"])

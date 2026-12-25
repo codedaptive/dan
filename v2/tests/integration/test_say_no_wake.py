@@ -4,7 +4,8 @@ import pytest
 
 from dan.model.mail import FLAG_NO_WAKE
 from dan.testing.scheduler import FakeStore
-from loop_support import FakeHerdr, FakeTeam, make_runtime, put_seat
+from dan.testing.put_seat import put_seat
+from loop_support import FakeHerdr, FakeTeam, make_runtime
 
 
 @pytest.mark.parametrize("case", ["running", "absent-rewrites", "later-running", "plain-wakes"])

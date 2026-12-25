@@ -1,3 +1,4 @@
+# codechi:test rit
 from types import SimpleNamespace
 
 import pytest
@@ -5,7 +6,9 @@ import pytest
 from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.run_record import record_end
 from dan.testing.scheduler_team import FakeTeam
-from loop_support import DiskTeam, FakeHerdr, MissedEventStream, make_runtime, put_seat
+from dan.testing.missed_event_stream import MissedEventStream
+from dan.testing.put_seat import put_seat
+from loop_support import DiskTeam, FakeHerdr, make_runtime
 
 
 @pytest.mark.parametrize("case", [
@@ -17,10 +20,11 @@ from loop_support import DiskTeam, FakeHerdr, MissedEventStream, make_runtime, p
     pytest.param("first-gone", id="row-5-first-gone"),
     pytest.param("first-live", id="row-5-first-live-turn"),
     pytest.param("other-address", id="row-6-other-address"),
+    pytest.param("later-other-address", id="row-6-other-address-later"),
     pytest.param("restarted", id="row-7-restarted"),
 ])
 def test_tick_seat_state(tmp_path, monkeypatch, case):
-    streams, subscriptions = [], []
+    streams, subscriptions, logs = [], [], []
     events = FakeTerminals.events
 
     def event_stream(terminals, labels=None, machine=None, idle=None):
@@ -33,7 +37,7 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
     team = FakeTeam(tmp_path, ["a", "b"] if case == "missed" else ["a"])
     team.data = SimpleNamespace(root=tmp_path, manifest=team.t.m, assistants={})
     herdr = FakeHerdr({"a": "working"} if case == "other-address" else {})
-    rt = make_runtime(team, log=lambda _: None, herdr=herdr)
+    rt = make_runtime(team, log=logs.append, herdr=herdr)
     terminals = rt.ports.open_terminals(rt.ports.child_env())
     seat = team.sessions()[0]
     address = put_seat(rt, seat, "a")
@@ -49,15 +53,20 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
     if case == "first-live":
         terminals.report(address, "working")
         terminals.report(address, "idle")
+    stray_labels = {"dan.team": "fake", "dan.seat": "a", "dan.zone": "lane", "herdr.space": "fake", "herdr.tab": "a"}
     if case == "other-address":
-        terminals.run("a", str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels={
-            "dan.team": "fake", "dan.seat": "a", "dan.zone": "lane", "herdr.space": "fake", "herdr.tab": "a"})
+        stray = terminals.run("a", str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels=stray_labels)
     if case == "restarted":
         record_end(team.state["a"], 1_799_999_999.0, 0)
         address = put_seat(rt, seat, "a", reason="restart", previous_address=address)
         terminals.report(address, "working")
 
     rt.tick()
+    if case == "later-other-address":
+        assert rt.store.pending("orc") == []
+        terminals.exit(address, 0)
+        stray = terminals.run("a", str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels=stray_labels)
+        rt.tick()
     if case == "working-turn":
         terminals.report(address, "working")
         rt.tick()
@@ -99,8 +108,15 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         assert rec["status"] == "idle"
         assert rec["first_turn_seen"] is True
         assert rec["awaiting_turn"] is False
-    elif case == "other-address":
+    elif case in ("other-address", "later-other-address"):
         assert team.load_state()["a"]["status"] == "absent"
+        rt.tick()
+        assert team.load_state()["a"]["status"] == "absent"
+        assert team.load_state()["a"]["address"] == address
+        note, = rt.store.pending("orc")
+        assert (note["kind"], note["recipient"]) == ("NOTE", "Orc-Fake")
+        assert stray.address in note["body"] and "Coord-a" in note["body"]
+        assert len([line for line in logs if line.startswith("stray terminal: ") and stray.address in line]) == 1
     else:
         rec = team.load_state()["a"]
         assert rec["status"] == "working"

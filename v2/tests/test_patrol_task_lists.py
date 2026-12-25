@@ -44,7 +44,8 @@ def test_integration_patrol_task_list_exceptions(list_patrol, enabled, subject, 
     rt.patrol({"core": "working"}, {}, now)
 
     assert not [line for line in logs if line.startswith("patrol skipped:")]
-    assert herdr.prompts == [] and herdr.runs == [] and herdr.keys == [] and herdr.notifications == []
+    assert rt.terminals.list() == []
+    assert herdr.prompts == [] and herdr.keys == [] and herdr.notifications == []
     rows = store.pending(target="orc")
     lines = [row for row in rows if "LISTS: " in row["body"]]
     assert not [row for row in lines if not row["ride"]]
@@ -100,7 +101,8 @@ def test_integration_patrol_task_list_designer_summary_changes_only(list_patrol)
     third = store.pending(target="Designer-Demo")
 
     assert not [line for line in logs if line.startswith("patrol skipped:")]
-    assert herdr.prompts == [] and herdr.runs == [] and herdr.keys == [] and herdr.notifications == []
+    assert rt.terminals.list() == []
+    assert herdr.prompts == [] and herdr.keys == [] and herdr.notifications == []
     assert len(first) == 1 and first[0]["ride"]
     assert "M3: 0 open, 1 in progress, 1 done, 0 stalled" in first[0]["body"]
     assert [row["id"] for row in second] == [row["id"] for row in first]

@@ -7,7 +7,7 @@ import datetime as dt
 from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import READY, START_GRACE_S
-from dan.policy.turn_since_start import TURN_STATUSES
+from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
 from dan.transcripts.prompts import prompt_names

@@ -18,8 +18,9 @@ from types import SimpleNamespace
 
 import pytest
 from dan.testing import scheduler as loop
+from dan.testing.put_seat import put_seat
 
-from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime, put_seat
+from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime
 from dan.testing.scheduler_panes import FakeHerdr
 
 
@@ -251,6 +252,10 @@ def test_cmd_down_terminal_listing(tmp_path):
     cmd_down(commands(), team, rt, SimpleNamespace(close=False))
     assert sent == [(address, "/exit\r") for address in addresses]
     assert all(terminals.get(address).state == "live" for address in addresses)
+    saved = team.load_state()
+    for seat in team.sessions():
+        assert saved[seat.key]["stopping_at"]
+        assert saved[seat.key]["stop_reason"] == "asked"
 
 
 def test_cmd_halt_terminal_listing(exit_dialog_setup, capsys):

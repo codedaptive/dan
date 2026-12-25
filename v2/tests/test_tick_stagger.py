@@ -9,8 +9,9 @@ from unittest.mock import patch
 import pytest
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
+from dan.testing.put_seat import put_seat
 
-from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime, put_seat  # noqa: E402
+from loop_support import FakeHerdr, FakeStore, FakeTeam, make_runtime  # noqa: E402
 
 T0 = 2_000_000_000.0
 

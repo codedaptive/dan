@@ -7,10 +7,12 @@ import pytest
 from dan.cli.cmd_down import cmd_down
 from dan.cli.cmd_halt import cmd_halt
 from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import HerdrError
 from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
+from dan.testing.put_seat import put_seat
 
-from loop_support import SCREEN_EMPTY, Clock, FakeHerdr, put_seat
+from loop_support import SCREEN_EMPTY, Clock, FakeHerdr
 
 
 @pytest.mark.parametrize("case, key", [("nudge", "esc"), ("dialog", "enter")])
@@ -29,6 +31,26 @@ def test_cmd_halt_nudge_identity(halt_teams, case, key):
     assert rt.herdr.keys[0] == (session.agent, key)
     assert rt.herdr.prompts == ([(session.agent, "/exit")] if case == "nudge" else [])
     assert not team.load_state()[session.key].get("unknown_owner")
+
+
+def test_cmd_halt_continues_after_esc_refused(halt_teams, capsys):
+    setup = halt_teams("halted-build-output", False)
+    team, rt = setup.teams[0], setup.rt
+    seat = team.sessions()[0]
+    address = put_seat(rt, seat, "staff")
+    rt.terminals.report(address, "working")
+
+    def refuse_esc(agent, key):
+        assert (agent, key) == (seat.agent, "esc")
+        rt.terminals.exit(address, 0)
+        raise HerdrError("agent_not_found")
+
+    rt.herdr.agent_send_keys = refuse_esc
+    cmd_halt(replace(setup.commands, clock=Clock()), team, rt, SimpleNamespace(reason="test", wait=15, grace=0))
+    output = capsys.readouterr().out
+    assert "agent_not_found" in output
+    assert "every session has exited" in output
+    assert not setup.commands.files.exists(setup.zones[0][0] / "target")
 
 
 @pytest.mark.parametrize("workspace, closed", [(False, []), (True, ["w1"])])

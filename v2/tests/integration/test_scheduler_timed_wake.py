@@ -105,4 +105,5 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
     rt.tick()
     assert len(timed_rows(store)) == 0
     if case == "external":
-        assert not any("fixture-backporter" in str(event) for event in scenario.herdr.runs + scenario.herdr.prompts)
+        assert "fixture-backporter" not in [term.name for term in rt.terminals.list()]
+        assert not any("fixture-backporter" in str(event) for event in scenario.herdr.prompts)
