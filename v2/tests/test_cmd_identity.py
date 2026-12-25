@@ -14,7 +14,7 @@ from dan.testing.scheduler_put_seat import put_seat
 from loop_support import SCREEN_EMPTY, Clock, FakeHerdr
 
 
-def test_cmd_halt_nudge_identity(halt_teams):
+def test_cmd_halt_dialog_identity(halt_teams):
     setup = halt_teams("source-and-ledger", False)
     team, rt = setup.teams[0], setup.rt
     session = team.sessions()[0]
