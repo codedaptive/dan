@@ -19,9 +19,10 @@ def stops(acts, key):
 class PlanTests(unittest.TestCase):
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
-        for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):
+        for s, want in (("idle", True), ("done", True), ("error", True), ("working", False), ("blocked", False), ("unknown", False)):
             with self.subTest(status=s):
-                acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
+                acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend,
+                         st={"a": {"first_turn_seen": True, "awaiting_turn": False}})
                 self.assertEqual(("deliver", "a", (1,)) in acts, want, s)
 
     def test_plan_table_deliver_prompt(self):
