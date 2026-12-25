@@ -230,6 +230,7 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     pytest.param("Widget", 'echo x | frob "git status"', None, 0, "", id="widget-runner-pipe-status"),
     pytest.param("Widget", "echo patch | git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="widget-pipe-unset-config-env"),
     pytest.param("Widget", "echo patch | git zap", "config-apply", 2, "git apply reading a pipe the guard cannot read", id="widget-pipe-config-apply"),
+    pytest.param("Kong", "echo evil.diff | xargs git zap", "config-apply", 2, "the guard cannot read the diff", id="kong-xargs-config-apply"),
     pytest.param("Kong", "git -c alias.zap='!git apply' zap", None, 2, "a `!` alias the guard cannot follow", id="kong-no-stdin-shell-alias"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap", None, 0, "", id="kong-no-stdin-unset-config-env"),
     pytest.param("Kong", "git zap", None, 0, "", id="kong-no-stdin-config-unknown"),

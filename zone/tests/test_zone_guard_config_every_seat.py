@@ -276,4 +276,4 @@ def test_kong_alias_apply_workshop_file(tmp_path):
     patch.write_text("diff --git a/workshop.md b/workshop.md\n"
                      "--- a/workshop.md\n+++ b/workshop.md\n"
                      "@@ -1 +1 @@\n-old\n+new\n")
-    check_config_write(setup, f"git -c alias.zap=apply zap {shlex.quote(str(patch))}", "workshop_files")
+    check_config_write(setup, f'frob "git -c alias.zap=apply zap {shlex.quote(str(patch))}"', "workshop_files")
