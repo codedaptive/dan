@@ -27,13 +27,13 @@ def forward(ports, team, rt, a, kind, name, manifest, text, to="orc", *, retry_i
     if mid is None:
         mid = rt.store.add(a.channel, a.sender, kind, name, NEW_STORED.sender, text, flags=FLAG_NO_WAKE if no_wake else 0)
     marked = rt.store.mark(mid, "queued" if reason else "delivered", note, only_from="queued")
+    if reason:
+        append_fault(ports.files, ports.clock, fault_log_path(ports.env["HOME"]), tool=FAULT_LOG_TOOL,
+                     version=FAULT_LOG_VERSION, reason=reason, folder=str(Path(team.manifest).parent), minutes_lost=0.0)
     if retry_id is not None:
         if reason == "forward-timeout":
             return None
         return marked and not reason
-    if reason:
-        append_fault(ports.files, ports.clock, fault_log_path(ports.env["HOME"]), tool=FAULT_LOG_TOOL,
-                     version=FAULT_LOG_VERSION, reason=reason, folder=str(Path(team.manifest).parent), minutes_lost=0.0)
     if not a.channel.startswith("link:"):
         team.mirror_to_channel_log(a.channel, a.sender, kind, name, text)
     ports.out(f"{stamp(ports.clock.now(), Stamp.MESSAGE)} | #{mid} | {a.sender} | {kind} {name} -> team "
