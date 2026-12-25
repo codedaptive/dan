@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.manifest import reader
+from dan.manifest.integration_branch import integration_branch
 from dan.manifest.v54_refusal import v54_refusal
 from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
@@ -116,7 +117,7 @@ def check(ports: CheckPorts, team: str, seats: Callable[[Path], list[tuple[str, 
             say(ports, *row)
         tier = "alphallm" if land.get("alphallm") else "validate" if land.get("validate") else "default local clone"
         say(ports, True, f"v5: validation tier: {tier}")
-        integ = land.get("integration") or (m.get("base") if m.get("mode") == "lab" else m.get("integration", "integration"))
+        integ = integration_branch(m)
         say(ports, integration_holder_ok(ports.files, repo, m, ports.files.resolve(mpath).stem, integ, worktree_records(git(ports, repo, "worktree", "list", "--porcelain"))), f"v5: {integ} is checked out nowhere but the base checkout or the team's integration folder")
         standing = [l for l in git(ports, repo, "worktree", "list", "--porcelain").splitlines()
                     if l.startswith("branch refs/heads/" + m.get("lane_branch_prefix", "lane/"))]
