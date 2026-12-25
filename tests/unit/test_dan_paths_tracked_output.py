@@ -12,6 +12,11 @@ from dan.paths.tracked_output import tracked_output
     pytest.param("target", None, True, id="git-cannot-say"),
     pytest.param("target", ["targets/x.txt"], False, id="sibling-prefix"),
     pytest.param("app/.build", ["app/.build/a"], True, id="nested-folder"),
+    pytest.param("target", ["Target/x.txt"], True, id="mixed-case-tracked-file"),
+    pytest.param("Target", ["target/x.txt"], True, id="mixed-case-folder-arg"),
+    pytest.param("target", ["TARGET"], True, id="mixed-case-tracked-folder"),
+    pytest.param("target", ["Targets/x.txt"], False, id="mixed-case-sibling-prefix"),
+    pytest.param("app/.build", ["App/.Build/a"], True, id="mixed-case-nested"),
 ])
 def test_tracked_output(folder, paths, expected):
     calls = []
