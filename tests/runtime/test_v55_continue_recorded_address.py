@@ -29,9 +29,10 @@ from dan.screen.reader import PROMPT
     ("no-terminal-socket", False, True, None, 0),
     ("herdr-draft", False, False, None, 0),
     ("recorded-draft", True, False, 1, 1),
+    ("error-status", True, False, 1, 1),
 ], ids=["live-started", "recorded-identity-ignored", "live-no-turn", "decoy", "ended", "working",
         "already-nudged", "unrecorded-herdr", "herdr-identity-refused", "recorded-herdr-pane",
-        "refused", "no-terminal-socket", "herdr-draft", "recorded-draft"])
+        "refused", "no-terminal-socket", "herdr-draft", "recorded-draft", "error-status"])
 def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_record, case,
                                    terminal_input, herdr_input, nudged, times):
     ports = runtime_session.ports
@@ -52,7 +53,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     terminals = FakeTerminals(on_input=on_input, machines={"other"})
     address = terminals.run("a-cli", "/tmp", ["agent"], labels={"dan.team": "a", "seat": "a-cli"}).address
     terminals.report(address, "working")
-    terminals.report(address, "idle")
+    terminals.report(address, "error" if case == "error-status" else "idle")
     draft_screen = f"{continue_tool.ERROR}\n────────────────\n❯ unsent message\n────────────────\n"
     terminals.write(address, draft_screen if case == "recorded-draft" else f"{continue_tool.ERROR}\n────────────────\n❯ \n────────────────\n")
     if case == "decoy":
