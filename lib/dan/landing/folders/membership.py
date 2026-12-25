@@ -12,11 +12,11 @@ from dan.landing.land_files import (
 )
 from dan.landing.folders.bound_member import bound_member
 from dan.landing.folders.head_partners import head_partners
+from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.folders.wuji_partners import wuji_partners
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.zone.storage import is_file
 
 
 def zone_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
@@ -48,19 +48,16 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
 
 
 def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
-    """The landing set (SPEC v5.5 §17) named in SETS_FILE that holds zone, as {"name", "zones": its member zones in
-    the set's landing order}; None when the file is absent, no set holds the zone, or the zone's squash out is not
-    bound: it names no member's request, and no member of the zone is joined with its tip on zone/<zone> and not on
-    base (a squash, work orders or history that cannot be read keep the set). It refuses nothing, so the
-    queue, G6 and would-merge each decide what a set means for them."""
-    path = team.dir / SETS_FILE
-    if not is_file(path, ports=ports):
+    """The bound live set, or when no live set holds the zone, the retired set its squash names (SPEC v5.5 §17).
+    Return the name and member zones in landing order, or None for an independent squash."""
+    record = zone_set(ports, team, zone)
+    if record is None:
+        record = retired_zone_set(ports, team, zone)
+        if record is None:
+            return None
+    elif not _bound(ports, team, zone, record["members"]):
         return None
-    for name, record in json.loads(ports.files.read_text(path)).items():
-        zones = [member["zone"] for member in record["members"]]
-        if zone in zones:
-            return {"name": name, "zones": zones} if _bound(ports, team, zone, record["members"]) else None
-    return None
+    return {"name": record["name"], "zones": [member["zone"] for member in record["members"]]}
 
 
 def _bound(ports: LandingPorts, team: Team, zone: str, members: list[dict]) -> bool:

@@ -1,5 +1,4 @@
-"""accept-positions writes PUBLISHED_FILE rows for landings base reached outside this tool and ends the
-landing sets those publications complete, as publish does."""
+"""accept-positions writes PUBLISHED_FILE rows for landings base reached outside this tool."""
 
 from __future__ import annotations
 
@@ -24,8 +23,8 @@ def accepted_publications(
 ) -> None:
     """When base moves, give each landed squash or hand hotfix on base's
     first-parent line from the recorded base (exclusive) to the new base, oldest first, the row publish_landing
-    gives it (published_row, appended to PUBLISHED_FILE), print `published <change_id> to <base> at <target>
-    (accept-positions)` and end the landing sets the publication completes, as publish does.
+    gives it (published_row, appended to PUBLISHED_FILE) and print `published <change_id> to <base> at <target>
+    (accept-positions)`. Landing sets and their members' partners stay as they are.
     Close the findings it fixes (close_published_fixes). File the squash's FIX-FORWARD lines
     and clear the zone's squash ref if it points to that squash or a void rework. A recorded base that is missing or
     not an ancestor of the new base reads only the new base commit. A change already in PUBLISHED_FILE gets no
@@ -33,7 +32,6 @@ def accepted_publications(
     commit changes against its first parent (queue_docs_job), except the docs seat's own squash. Callers hold the
     landing lock."""
     from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
-    from dan.landing.publication.end_published_set import end_published_set
 
     base = team.m.get("base", "main")
     target = current.get(f"refs/heads/{base}", "")
@@ -53,7 +51,6 @@ def accepted_publications(
         row = ports.published_row(rec, target, team.repo)
         append_row(ports.files, team.dir / PUBLISHED_FILE, row)
         ports.output(f"published {rec['change_id']} to {base} at {target} (accept-positions)")
-        end_published_set(ports, team, rec["zone"])
         queue_docs_job(ports, team, rec, target, row, team.repo)
         ports.close_published_fixes(team, rec["change_id"], target, rec["commit"])
         file_squash_fix_forwards(ports, team, team.repo, rec, row)

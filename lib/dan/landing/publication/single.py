@@ -16,7 +16,6 @@ from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
-from dan.landing.publication.end_published_set import end_published_set
 from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
 from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.reach.dependencies import reach_with_unplaced
@@ -71,9 +70,7 @@ def publish_landing(
     failures in OWED_FILE to orc, then removes LANDING_FILE. A failed filing prints one stderr line and leaves the
     unfiled failures in OWED_FILE. A refusal for send-back, withdrawal, rework or a moved base also files them
     before exit; other refusals do not.
-    Once `published <id>` is printed, if rec's zone has published all its named orders, end_published_set
-    releases the other member zones' open requests. The last member ends the set and releases all zones' open
-    requests. Release conflicts are reported without stopping publication. Then §9: the
+    Landing sets and their members' partners stay as they are. Once `published <id>` is printed, §9: the
     findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
     entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises),
@@ -149,7 +146,6 @@ def publish_landing(
     queue_docs_job(ports, team, rec, target, row, folder)
     checks_owed.close_landing(ports, team, rec)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
-    end_published_set(ports, team, rec["zone"])
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
     file_held_findings(ports, team, rec["zone"], row)
     file_squash_fix_forwards(ports, team, folder, rec, row)

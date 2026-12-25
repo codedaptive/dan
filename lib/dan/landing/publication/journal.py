@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import json
 
-from dan.landing.folders.sets import member_zones
 from dan.landing.land_files import LANDING_FILE
-from dan.landing.publication.member_published import member_published
 from dan.landing.shared.commands import git, out
 from dan.landing.shared.records import save_record
 from dan.paths.landing import PUBLISHED_FILE
@@ -21,11 +19,6 @@ def pack_refs(ports: LandingPorts, team: Team) -> None:
     except OSError as exc:
         error = str(exc)
     ports.emit(f"pack-refs: {team.repo}:", error.partition("\n")[0], file=ports.stderr())
-
-
-def set_published(ports: LandingPorts, team: Team, landing_set: dict) -> bool:
-    """Whether each member's zone published a squash naming its work order at or after the set was named."""
-    return all(member_published(ports, team, landing_set, zone) for zone in member_zones(landing_set["members"]))
 
 
 def record_g7_tested(ports: LandingPorts, team: Team, rec: dict) -> None:

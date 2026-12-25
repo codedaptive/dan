@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dan.landing.folders.names_request import names_request
 from dan.landing.folders.sets import member_zones
-from dan.landing.publication.member_published import member_published
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -15,19 +14,18 @@ def _recorded_order(partners: list[str], recorded: list[str]) -> list[str]:
 
 
 def join_view(ports: LandingPorts, team: Team, rec: dict) -> tuple[list[str], list[str], tuple | None]:
-    """Resolved safe partners in recorded order, sorted lock zones and set identity for comparison under the locks."""
+    """Resolved safe partners in recorded order, sorted lock zones and set identity for comparison under the locks.
+    A request its set has released has no partners and no set."""
     zone = rec["zone"]
-    partners = ports.request_partners(team, zone, rec["wo"])
     record = ports.zone_set(team, zone)
+    released = [member for member in record["members"] if member.get("outcome") == "released"] if record else []
+    if names_request(released, zone, rec["wo"]):
+        return [], [zone], None
+    partners = ports.request_partners(team, zone, rec["wo"])
     zones = {zone}
     landing_set = None
     if record and names_request(record["members"], zone, rec["wo"]):
-        dropped = {
-            other for other in member_zones(record["members"]) - {zone}
-            if member_published(ports, team, record, other)
-        }
-        members = [member for member in record["members"] if member["zone"] not in dropped]
-        partners = [word for word in partners if word.partition("/")[0] not in dropped]
+        members = record["members"]
         partners = ports.set_partners(team, zone, members, partners, joining=True)
         zones.update(member_zones(members))
         landing_set = (record["name"], members, record.get("named"))

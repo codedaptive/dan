@@ -8,6 +8,7 @@ import dan.landing.folders.squash_keys as folders_squash_keys
 import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
 from dan.landing.documents.squash import request_squash_ref
+from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.landing.left_out import left_out
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -32,7 +33,10 @@ def batch_queue(ports: LandingPorts, team: Team) -> dict[str, str]:
         taken |= real
         queue.update({approved[zone][1]: zone for zone in zones})
     for change_id, zone in queue.items():
-        if zone in alone and (named := folders_membership.zone_set(ports, team, zone)) is not None:
+        if zone not in alone:
+            continue
+        named = folders_membership.zone_set(ports, team, zone) or retired_zone_set(ports, team, zone)
+        if named is not None:
             ports.emit(f"{zone} {change_id} staged alone: its squash names none of set {named['name']}'s requests")
     return queue
 

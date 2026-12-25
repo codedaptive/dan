@@ -151,8 +151,9 @@ def test_rename_set_releases_departed_leftover(named_set_case, tmp_path, capsys)
     tree = tmp_path / "leftover"
     tree.mkdir()
     (tree / ".ccting").mkdir()
-    team.save_wo({"wo": "WEB", "zone": "web", "workspace": "WEB", "tree": str(tree),
-                  "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]})
+    web = {"wo": "WEB", "zone": "web", "workspace": "WEB", "tree": str(tree),
+           "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
+    team.save_wo(web)
     other = {"wo": "WEB-GIT", "zone": "web", "workspace": "WEB-GIT", "tree": str(team.repo),
              "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
     team.save_wo(other)
@@ -165,7 +166,7 @@ def test_rename_set_releases_departed_leftover(named_set_case, tmp_path, capsys)
     output = capsys.readouterr().out.splitlines()
     assert calls == []
     assert sum("WEB" in line.split() and str(tree) in line.split() for line in output) == 1
-    assert not {"partners", "v55_set", "merge_parents"} & team.wo("WEB").keys()
+    assert team.wo("WEB") == web
     assert team.wo("WEB-GIT") == other
     assert all("WEB-GIT" not in line.split() for line in output)
     saved = json.loads(ports.files.read_text(team.dir / SETS_FILE))

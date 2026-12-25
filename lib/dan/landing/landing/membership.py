@@ -11,7 +11,6 @@ import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
-from dan.landing.folders.set_member import set_member
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
 )
@@ -92,8 +91,8 @@ def crosses_zones(ports: LandingPorts, team: Team, zone: str, commit: str) -> bo
 
 
 def landing_when(ports: LandingPorts, team: Team, zone: str, commit: str) -> str:
-    landing_set = folders_membership.zone_set(ports, team, zone)
-    if landing_set is not None and set_member(ports, team, zone):
+    landing_set = folders_membership.landing_set(ports, team, zone)
+    if landing_set is not None:
         return f"it is in landing set {landing_set['name']}: it waits for the set"
     if crosses_zones(ports, team, zone, commit):
         return "it crosses zones: it may wait for a squash about to be approved"

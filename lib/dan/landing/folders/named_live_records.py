@@ -5,8 +5,9 @@ from dan.ports.team import LandingTeam as Team
 
 
 def named_live_records(ports: LandingPorts, team: Team, members: list[dict]) -> list[dict]:
+    waiting = [member for member in members if member.get("outcome") != "released"]
     return [
         rec
-        for rec in folders_membership.set_live_records(ports, team, {m["zone"] for m in members}, held=True)
-        if names_request(members, rec["zone"], rec["wo"])
+        for rec in folders_membership.set_live_records(ports, team, {m["zone"] for m in waiting}, held=True)
+        if names_request(waiting, rec["zone"], rec["wo"])
     ]
