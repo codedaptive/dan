@@ -42,7 +42,7 @@ class FakeRuntime:
 
     def start(self, s, st, resume=False):
         self.starts.append((s.key, resume, self.clock.t, self.observes))
-        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}
+        rec = {"starting_at": self.clock.t, "first_turn_seen": False, "address": "t1"}
         st.setdefault(s.key, {}).update(rec)
         self.disk.setdefault(s.key, {}).update(rec)
         return self.result
@@ -56,8 +56,8 @@ def up(rt, clock, st, keys, resume=False):
     return [up_start(clock, rt, "ws-1", session(k), st, resume) for k in keys]
 
 
-IDLE_A = {"a": ("idle", None, 1, 5, "t1")}            # a's terminal still at its start count: no turn yet
-TURNED_A = {"a": ("idle", None, 2, 6, "t1")}          # one turn completed on the same terminal
+IDLE_A = {"a": ("idle", "t1", 0)}
+TURNED_A = {"a": ("idle", "t1", 1)}
 
 
 class UpStartTests(unittest.TestCase):
@@ -71,9 +71,9 @@ class UpStartTests(unittest.TestCase):
 
     def test_a_loop_s_start_seen_in_the_state_file_holds(self):
         clock = Clock()
-        loop_c = {"c": {"starting_at": 1001.0, "first_turn_seen": False, "start_completion": 0, "start_term": "t3"}}
-        c_idle = {"c": ("idle", None, 1, 0, "t3")}
-        views = [{**TURNED_A, **c_idle}, {**TURNED_A, **c_idle}, {**TURNED_A, "c": ("idle", None, 2, 1, "t3")}]
+        loop_c = {"c": {"starting_at": 1001.0, "first_turn_seen": False, "address": "t3"}}
+        c_idle = {"c": ("idle", "t3", 0)}
+        views = [{**TURNED_A, **c_idle}, {**TURNED_A, **c_idle}, {**TURNED_A, "c": ("idle", "t3", 1)}]
         rt = FakeRuntime(clock, views=views, disk_at={1: loop_c})
         st = {}
         up(rt, clock, st, ["a", "b"])
@@ -81,19 +81,17 @@ class UpStartTests(unittest.TestCase):
         self.assertEqual(clock.sleeps, [1, 1, 1])
         self.assertEqual(st["c"]["starting_at"], 1001.0)
 
-    # a and c hold b. Poll 1 shows a working while c still holds; poll 2 reloads a's record without the mark and shows
-    # a gone, while c turns.
-    HOLDERS = {"a": {"starting_at": 990.0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"},
-               "c": {"starting_at": 995.0, "first_turn_seen": False, "start_completion": 0, "start_term": "t3"}}
-    POLL_1 = {"a": ("working", None, 1, 5, "t1"), "c": ("idle", None, 1, 0, "t3")}
+    HOLDERS = {"a": {"starting_at": 990.0, "first_turn_seen": False, "address": "t1"},
+               "c": {"starting_at": 995.0, "first_turn_seen": False, "address": "t3"}}
+    POLL_1 = {"a": ("idle", "t1", 1), "c": ("idle", "t3", 0)}
 
 @pytest.mark.parametrize("views, halted_before, st, sleeps, observations, log_count", [
     pytest.param([IDLE_A], False, {"a": {"starting_at": T0, "first_turn_seen": False,
-                                       "start_completion": 5, "start_term": "t1"}}, [1], None, None,
+                                       "address": "t1"}}, [1], None, None,
                  id="halt-during-wait"),
     pytest.param([], True, {}, [], None, 1, id="halt-before"),
-    pytest.param([{**TURNED_A, "b": ("idle", None, 1, 0, "t2")}], False,
-                 {"a": {"starting_at": T0, "first_turn_seen": False, "start_completion": 5, "start_term": "t1"}},
+    pytest.param([{**TURNED_A, "b": ("idle", "t2", 0)}], False,
+                 {"a": {"starting_at": T0, "first_turn_seen": False, "address": "t1"}},
                  None, 1, 2, id="halt-before-present"),
 ])
 def test_up_start_halted(views, halted_before, st, sleeps, observations, log_count):
@@ -117,11 +115,8 @@ def test_up_start_halted(views, halted_before, st, sleeps, observations, log_cou
 
 
 @pytest.mark.parametrize("second_view, disk_at, starts, sleeps", [
-    pytest.param({"a": ("absent", None, None), "c": ("idle", None, 2, 1, "t3")}, {},
+    pytest.param({"a": ("absent", None, None), "c": ("idle", "t3", 1)}, {},
                  [("b", False, 1002.0, 2)], [1, 1], id="seen-turn-survives-reload"),
-    pytest.param({"a": ("idle", None, 1, 0, "t1"), "c": ("idle", None, 2, 1, "t3")},
-                 {2: {"a": {"starting_at": 1001.5, "first_turn_seen": False, "start_completion": 0,
-                             "start_term": "t1"}}}, [("b", False, 1032.0, 32)], None, id="restart-not-seen"),
 ])
 def test_up_start_reloaded_holders(second_view, disk_at, starts, sleeps):
     clock = Clock()
@@ -153,7 +148,7 @@ def test_up_start_immediate(state, resume, start_result, expected_result, starts
     pytest.param([IDLE_A, TURNED_A], [True, True], [("a", False, 1000.0, 0), ("b", False, 1002.0, 2)],
                  None, ["start Coord-b waits: a started 0s ago and has not shown its first turn"], None, None,
                  id="wait-first-turn"),
-    pytest.param([{**IDLE_A, "b": ("absent", None, None)}, {**TURNED_A, "b": ("idle", None, 1, 0, "t2")}],
+    pytest.param([{**IDLE_A, "b": ("absent", None, None)}, {**TURNED_A, "b": ("idle", "t2", 0)}],
                  [True, False], [("a", False, 1000.0, 0)], 2, None, "already running", None, id="already-present"),
     pytest.param([{**TURNED_A, "b": ("absent", None, None)}], [True, True],
                  [("a", False, 1000.0, 0), ("b", False, 1001.0, 1)], 1, None, None, None, id="absent"),
@@ -178,16 +173,3 @@ def test_up_start_after_observation(views, result, starts, observations, wait_lo
     if absent_token is not None:
         assert not any(absent_token in line for line in rt.logs)
 
-
-@pytest.mark.parametrize("view, check_sleep", [
-    pytest.param({"a": ("idle", None, 1, 1, "t9")}, False, id="new-terminal-turn"),
-    pytest.param({"a": ("working", None, 1, 5, "t1")}, True, id="working"),
-    pytest.param({"a": ("blocked", None, 1, 5, "t1")}, False, id="blocked"),
-])
-def test_up_start_releases_hold(view, check_sleep):
-    clock = Clock()
-    rt = FakeRuntime(clock, views=[view])
-    up(rt, clock, {}, ["a", "b"])
-    assert rt.starts[1] == ("b", False, 1001.0, 1)
-    if check_sleep:
-        assert clock.sleeps == [1]

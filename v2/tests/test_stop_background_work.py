@@ -1,15 +1,20 @@
 # codechi:test rit
 """Stopping sessions with background work and transcript notifications."""
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.run_record import record_start, record_end
 from dan.scheduler.runtime import Runtime
+from dan.testing.scheduler_panes import FakeHerdr
+from dan.testing.scheduler_team import FakeTeam
 from dan.testing import scheduler as loop
 
-from loop_support import NOW, loop_screen
+from loop_support import NOW, loop_screen, make_runtime
 
 
 @pytest.mark.parametrize("reason, task, completed, prior, hold, expected", [
@@ -60,6 +65,40 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
     with patch.object(loop.clock, "now", return_value=NOW):
         result = Runtime.stop(rt, session, {"a": rec}, reason)
     assert result is expected
-    assert prompts == (["/exit"] if expected else [])
     if task and not completed and not prior and reason != "asked":
         assert rec["bg_until"] == NOW + 600
+
+
+@pytest.mark.parametrize("recorded, reason, restart", [
+    pytest.param(True, "asked", False, id="recorded-mismatched-identity"),
+    pytest.param(False, "asked", False, id="no-recorded-address"),
+    pytest.param(True, "swap", True, id="swap-reason-next-start"),
+])
+def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
+    sent = []
+    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    team = FakeTeam(tmp_path, ["a"])
+    team.halted = lambda: False
+    session = team.session("a")
+    session.kind = "staff"
+    herdr = FakeHerdr({"a": "idle"})
+    herdr.births["a"] = 1000.0
+    base = make_runtime(team, herdr=herdr, log=lambda _: None)
+    rt = Runtime(team, replace(base.ports, open_terminals=lambda _: terminals), log=lambda _: None)
+    term = terminals.run(session.agent, str(session.cwd), ["bash"],
+                         labels={"dan.team": team.product, "dan.seat": session.agent})
+    terminals.report(term.address, "idle")
+    rec = {"identity": {"pid": 9999 if recorded else 4100, "birth": 1000.0}, "status": "idle"}
+    if recorded:
+        record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
+    st = {"a": rec}
+    team.save_state(st)
+    before = loop.clock.now()
+    assert rt.stop(session, st, reason) is recorded
+    assert sent == ([(term.address, "/exit\r")] if recorded else [])
+    assert loop.clock.now() == before
+    if restart:
+        terminals.exit(term.address, 0)
+        record_end(rec, before, 0)
+        assert rt.start(session, st)
+        assert team.load_state()["a"]["reason"] == "swap"

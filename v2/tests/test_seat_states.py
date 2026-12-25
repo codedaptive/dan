@@ -1,0 +1,125 @@
+from types import SimpleNamespace
+
+import pytest
+
+from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.run_record import record_end
+from dan.testing.scheduler_team import FakeTeam
+from loop_support import DiskTeam, FakeHerdr, MissedEventStream, make_runtime, put_seat
+
+
+@pytest.mark.parametrize("case", [
+    pytest.param("working-turn", id="row-1-working-and-turn"),
+    pytest.param("finished", id="row-2-finished"),
+    pytest.param("lost", id="row-3-lost"),
+    pytest.param("missed", id="row-4-missed"),
+    pytest.param("first-finished", id="row-5-first-finished"),
+    pytest.param("first-gone", id="row-5-first-gone"),
+    pytest.param("first-live", id="row-5-first-live-turn"),
+    pytest.param("other-address", id="row-6-other-address"),
+    pytest.param("restarted", id="row-7-restarted"),
+])
+def test_tick_seat_state(tmp_path, monkeypatch, case):
+    streams, subscriptions = [], []
+    events = FakeTerminals.events
+
+    def event_stream(terminals, labels=None, machine=None, idle=None):
+        subscriptions.append(labels)
+        stream = MissedEventStream(events(terminals, labels=labels, machine=machine, idle=idle))
+        streams.append(stream)
+        return stream
+
+    monkeypatch.setattr(FakeTerminals, "events", event_stream)
+    team = FakeTeam(tmp_path, ["a", "b"] if case == "missed" else ["a"])
+    team.data = SimpleNamespace(root=tmp_path, manifest=team.t.m, assistants={})
+    herdr = FakeHerdr({"a": "working"} if case == "other-address" else {})
+    rt = make_runtime(team, log=lambda _: None, herdr=herdr)
+    terminals = rt.ports.open_terminals(rt.ports.child_env())
+    seat = team.sessions()[0]
+    address = put_seat(rt, seat, "a")
+    team.state["a"].update(starting_at=1_799_999_900.0, awaiting_turn=True, first_turn_seen=False)
+
+    if case == "missed":
+        live = put_seat(rt, team.sessions()[1], "b")
+        terminals.report(live, "working")
+    if case in ("first-finished", "first-gone", "other-address", "restarted"):
+        terminals.exit(address, 0)
+    if case == "first-gone":
+        terminals.rm(address)
+    if case == "first-live":
+        terminals.report(address, "working")
+        terminals.report(address, "idle")
+    if case == "other-address":
+        terminals.run("a", str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels={
+            "dan.team": "fake", "dan.seat": "a", "dan.zone": "lane", "herdr.space": "fake", "herdr.tab": "a"})
+    if case == "restarted":
+        record_end(team.state["a"], 1_799_999_999.0, 0)
+        address = put_seat(rt, seat, "a", reason="restart", previous_address=address)
+        terminals.report(address, "working")
+
+    rt.tick()
+    if case == "working-turn":
+        terminals.report(address, "working")
+        rt.tick()
+        assert team.load_state()["a"]["status"] == "working"
+        terminals.report(address, "idle")
+        rt.tick()
+        rec = team.load_state()["a"]
+        assert rec["status"] == "idle"
+        assert rec["first_turn_seen"] is True
+        assert rec["awaiting_turn"] is False
+        assert subscriptions == [{"dan.team": "fake"}]
+    elif case in ("finished", "lost"):
+        if case == "finished":
+            terminals.exit(address, 0)
+        else:
+            terminals.lose(address)
+        rt.tick()
+        rec = team.load_state()["a"]
+        assert rec["ended_at"] == 1_800_000_000.0
+        assert rec["exit_code"] == (0 if case == "finished" else None)
+        assert rec["status"] == "absent"
+    elif case == "missed":
+        assert streams
+        terminals.exit(address, 0)
+        streams[0].take()
+        streams[0].miss()
+        rt.tick()
+        state = team.load_state()
+        assert state["a"]["ended_at"] == 1_800_000_000.0
+        assert state["a"]["status"] == "absent"
+        assert state["b"]["ended_at"] is None
+        assert state["b"]["status"] == "working"
+    elif case in ("first-finished", "first-gone"):
+        rec = team.load_state()["a"]
+        assert rec["ended_at"] == 1_800_000_000.0
+        assert rec["status"] == "absent"
+    elif case == "first-live":
+        rec = team.load_state()["a"]
+        assert rec["status"] == "idle"
+        assert rec["first_turn_seen"] is True
+        assert rec["awaiting_turn"] is False
+    elif case == "other-address":
+        assert team.load_state()["a"]["status"] == "absent"
+    else:
+        rec = team.load_state()["a"]
+        assert rec["status"] == "working"
+        assert rec["ended_at"] is None
+
+
+def test_restart_action_records_next_start_reason(tmp_path):
+    team = DiskTeam(tmp_path, ["a"])
+    rt = make_runtime(team, log=lambda _: None, herdr=FakeHerdr({}))
+    terminals = rt.ports.open_terminals(rt.ports.child_env())
+    address = put_seat(rt, team.sessions()[0], "a")
+    terminals.report(address, "idle")
+    state = team.load_state()
+    state["a"].update(restart_pending=True, starting_at=1_799_999_000.0)
+    team.save_state(state)
+
+    rt.tick()
+    assert not team.load_state()["a"].get("restart_pending")
+    terminals.exit(address, 0)
+    rt.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "work")
+    rt.tick()
+    assert team.load_state()["a"]["reason"] == "restart"
