@@ -296,7 +296,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dan.scheduler.runtime import Runtime
     from dan.program.mirror import PUSH_THEN_SWEEP
     from dan.scheduler.team_seat_record import TeamSeatRecord
-    from codeteam2.transport import pick_transport
+    from dan.seat.terminals_transport import TerminalsTransport
     from dan.fakes.net import FakeNet
 
     panes = herdr or FakePanes(clock or loop.clock)
@@ -304,7 +304,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     ports = loop.scheduler_ports(
         open_terminals=lambda _env: terminals,
         panes=panes, store=store or FakeStore(),
-        transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
+        transport=transport or TerminalsTransport(terminals, TeamSeatRecord(team)),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
         open_team=lambda _: team, model_turns=lambda: loop.model_turns,

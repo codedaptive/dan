@@ -85,7 +85,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     from dan.screen.permission_prompt import QUESTION
 
     from dan.landing.documents.jobs import DocumentationJobs
-    from codeteam2.transport import pick_transport
+    from dan.seat.terminals_transport import TerminalsTransport
 
     files, clock, proc = machine.files, machine.clock, machine.proc
     session_git = GitAdapter(proc, files, env=os.environ, session=True)
@@ -96,7 +96,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
         panes=panes, open_terminals=lambda _env: terminals, store=mail,
-        transport=transport or pick_transport(panes, TeamSeatRecord(team), terminals),
+        transport=transport or TerminalsTransport(terminals, TeamSeatRecord(team)),
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,

@@ -1,3 +1,4 @@
+# codechi:test zit
 import pytest
 
 from dan.testing.scheduler_put_seat import put_seat
@@ -30,3 +31,18 @@ def test_tick_screen_pass(exit_dialog_setup, monkeypatch, status, record, expect
     monkeypatch.setattr(rt, "screen_hold", record_screen)
     rt.tick()
     assert calls == expected
+
+
+def test_tick_clears_permission_prompt_on_blocked_to_idle(exit_dialog_setup):
+    rt, seat = exit_dialog_setup.rt, exit_dialog_setup.session
+    address = put_seat(rt, seat, "extract")
+    rt.terminals.report(address, "blocked", "permission")
+    rt.tick()
+    rt.team.update_state(seat.key, {"prompt_since": 1_799_999_999, "prompt_first_seen": 1_799_999_800,
+                                    "prompt_pending": True})
+    rt.terminals.report(address, "idle")
+    rt.tick()
+    rec = rt.team.load_state()[seat.key]
+    assert rec["prompt_since"] is None
+    assert rec["prompt_first_seen"] is None
+    assert rec["prompt_pending"] is None

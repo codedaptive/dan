@@ -1,11 +1,11 @@
+# codechi:test rit
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
-from codeteam2.transport import pick_transport
 from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.runtime import Runtime
-from dan.scheduler.team_seat_record import TeamSeatRecord
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
 from dan.testing.scheduler_panes import FakeHerdr
@@ -27,17 +27,16 @@ def test_deliver_address(tmp_path, team_inputs, case, expected):
     seat = team.session("a")
     panes = FakeHerdr({seat.agent: "idle"})
     panes.births[seat.agent] = 1000.0
-    store, inputs = FakeStore(), []
+    store, inputs, seen, transport = FakeStore(), [], [], Mock()
 
     def on_input(address, text):
         inputs.append((address, text))
+        seen.extend(store.get(mid)["state"] for mid in mids)
         if case == "started":
             terminals.report(address, "working")
 
     terminals = FakeTerminals(on_input=on_input)
-    transport = pick_transport(panes, TeamSeatRecord(team), terminals)
-    rt = make_runtime(team, log=lambda _: None, herdr=panes, store=store,
-                      terminals=terminals, transport=transport)
+    rt = make_runtime(team, log=lambda _: None, herdr=panes, store=store, terminals=terminals)
     address = None
     if case.startswith("no-run"):
         team.update_state(seat.key, {"identity": panes.agent_identity(seat.agent)})
@@ -47,7 +46,6 @@ def test_deliver_address(tmp_path, team_inputs, case, expected):
         if case == "ended":
             team.update_state(seat.key, {"ended_at": 1001.0})
     if case in ("no-terminals", "no-run-no-terminals"):
-        transport = pick_transport(panes, TeamSeatRecord(team), None)
         rt = Runtime(team, replace(rt.ports, open_terminals=lambda _: None, transport=transport), log=lambda _: None)
 
     mids = [store.add("general", "Orc", "REQUEST", seat.display, seat.key, body)
@@ -63,7 +61,12 @@ def test_deliver_address(tmp_path, team_inputs, case, expected):
         assert "first message" in inputs[0][1] and "second message" in inputs[0][1]
     else:
         assert inputs == []
+    if case in ("no-terminals", "no-run-no-terminals"):
+        transport.deliver.assert_not_called()
+    if case in ("no-run", "ended", "no-terminals", "no-run-no-terminals"):
+        assert [store.get(mid)["note"] for mid in mids] == ["not_found", "not_found"]
     if case == "started":
+        assert seen == ["queued", "queued"]
         assert st[seat.key]["awaiting_turn"] is True
         assert st[seat.key]["last_mids"] == mids
         assert "sent_text" not in st[seat.key]

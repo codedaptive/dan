@@ -17,7 +17,8 @@
 - A walk back to the main pane checks each view before delivering mail — v2/tests/test_loop.py::test_mail_reaches_main_behind_an_agent_view
 - An interrupted start retains the claimed mail and prior conversation through a stale save — v2/tests/test_scheduler_killed_start_claim.py::KilledStartClaimTests::test_killed_start_claim_survives_stale_tick_save
 - Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
-- Process ownership is checked before mail or keys reach the pane — v2/tests/test_scheduler_kill_by_identity.py::test_deliver_identity
+- Mail is sent only to the seat's live recorded address, and is held when there is none — v2/tests/test_scheduler_deliver_address.py::test_deliver_address
+- Holds are read and answered only at the seat's live recorded address — v2/tests/test_scheduler_hold_terminals.py::test_screen_hold_reads_recorded_terminal
 - Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
 - A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
@@ -41,5 +42,5 @@
 - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
 - Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
 - A seat whose [[assistants]] entry sets timed_wake_min gets one REQUEST from codeteam on its own channel every timed_wake_min minutes, never while an earlier one is queued or held, the team is halted or down, or the seat is held; the last one sent is kept in the seat's record (`timed_wake_at`), and a seat with no record starts its clock when the loop first sees it — v2/tests/integration/test_scheduler_timed_wake.py::test_runtime_tick_timed_wake
-- A message is marked delivered only after the transport returns, and a refused delivery leaves it held — v2/tests/test_scheduler_deliver_after_transport.py
+- A message is marked delivered only after the transport returns, and a refused delivery leaves it held — v2/tests/test_scheduler_deliver_address.py
 - A seat's pane goes in the tab dan.manifest.tab_of names, and the workspace's first tab is the orchestrator's display name — v2/tests/integration/test_scheduler_tab.py

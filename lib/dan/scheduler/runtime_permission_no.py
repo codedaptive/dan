@@ -67,12 +67,11 @@ def _confirm_no(self, address: str, no: str) -> str | None:
     the dialog does not count) gets Enter and is "enter" once the Enter is sent; any other row is None and gets
     nothing. Never Esc: a read just after the digit can be stale, and an Esc into a running turn would interrupt it.
     A TerminalError from the read or the Enter is raised to the caller."""
-    lines = [self.ports.screen.plain(t).strip().strip("│").strip()
-             for t in self.terminals.read(address, lines=20).splitlines()]
-    if self.ports.screen.permission_prompt("\n".join(lines)) is None:
+    text = self.terminals.read(address, lines=20)
+    if self.ports.screen.permission_prompt(text) is None:
         return "gone"
-    asked = max(i for i, t in enumerate(lines) if t == self.ports.question)
-    if not any(re.match(rf"❯\s*{no}\.", t) for t in lines[asked + 1:]):
+    rows = text.rpartition(self.ports.question)[2].splitlines()
+    if not any(re.match(rf"[\s│]*❯\s*{no}\.", self.ports.screen.plain(t)) for t in rows):
         return None
     self.terminals.keys(address, ["enter"])
     return "enter"
