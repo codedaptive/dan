@@ -14,7 +14,7 @@ from dan.screen import reader
 
 @pytest.mark.parametrize("case", [
     "recorded_idle", "recorded_identity_ignored", "ended", "working", "between_turns",
-    "between_turns_idle_only", "error_status", "agent_view", "dry_run", "herdr_idle",
+    "between_turns_idle_only", "error_status", "agent_view", "dry_run", "herdr_idle", "herdr_error",
     "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
     "exit_still_working", "exit_unknown", "herdr_exit_dialog", "herdr_draft", "recorded_draft",
 ])
@@ -44,7 +44,7 @@ def test_type_pass(runtime_session, capsys, case):
 
     ended_at = 2.0 if case == "ended" else None
     run = SeatRun(recorded.address, "demo-cli", 1.0, None, "start", ended_at=ended_at)
-    herdr = case in ("herdr_idle", "identity_refused", "herdr_absent", "herdr_exit_dialog", "herdr_draft")
+    herdr = case in ("herdr_idle", "herdr_error", "identity_refused", "herdr_absent", "herdr_exit_dialog", "herdr_draft")
     rec = {} if herdr else {"address": recorded.address, "started_at": 1.0, "previous_address": None,
                             "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
     seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
@@ -54,7 +54,7 @@ def test_type_pass(runtime_session, capsys, case):
                          between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"),
                          screen=lambda s: dialog if case == "herdr_exit_dialog" else draft if case == "herdr_draft" else "plain screen")
     rt.herdr.agents.return_value = [] if case == "herdr_absent" else [
-        {"name": "demo-cli", "agent_status": "idle"}]
+        {"name": "demo-cli", "agent_status": "error" if case == "herdr_error" else "idle"}]
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord([run])
@@ -80,7 +80,7 @@ def test_type_pass(runtime_session, capsys, case):
     else:
         assert sent == []
     assert all(address != decoy.address for address, _ in sent)
-    if case in ("herdr_idle", "identity_refused", "herdr_exit_dialog"):
+    if case in ("herdr_idle", "herdr_error", "identity_refused", "herdr_exit_dialog"):
         tool.identity_refused.assert_called_once()
     else:
         tool.identity_refused.assert_not_called()
@@ -109,9 +109,9 @@ def test_type_pass(runtime_session, capsys, case):
         assert done == set()
     else:
         assert refused == {}
-    if case in ("herdr_idle", "herdr_exit_dialog"):
-        assert [call[0] for call in calls.mock_calls] == ["identity", "prompt" if case == "herdr_idle" else "keys"]
-    if case == "herdr_idle":
+    if case in ("herdr_idle", "herdr_error", "herdr_exit_dialog"):
+        assert [call[0] for call in calls.mock_calls] == ["identity", "keys" if case == "herdr_exit_dialog" else "prompt"]
+    if case in ("herdr_idle", "herdr_error"):
         rt.herdr.agent_prompt.assert_called_once_with("demo-cli", "/hello")
         assert done == {("demo", "cli")}
         assert left == []
