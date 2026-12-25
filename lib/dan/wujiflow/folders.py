@@ -4,6 +4,8 @@ from pathlib import Path
 from dan.model.errors import JjError
 from dan.paths.argv import argv_batches
 
+from .clean_folder import clean_folder
+
 
 def add_request_folder(self, repo, zone_folder, folder, name, zone, paths, *, lock=None,
                        wait=True) -> None:
@@ -19,9 +21,11 @@ def add_request_folder(self, repo, zone_folder, folder, name, zone, paths, *, lo
     When paths do not fit one argv (argv_batches gives more than one batch), `folder request` takes the first batch
     and each remaining path is added in order with its own `ccwuji need` in the folder. A need whose answer says
     "git could not be run" is run once more (a repeat need is safe: ccwuji answers already-done); when the repeat
-    fails the same way, the folder is removed with `ccwuji folder remove <folder> --drop` in repo and JjError is raised
-    naming the path, the folder and the git error, saying the folder was removed. If that remove fails too, the
-    JjError names the path, the git error and the remove's error, and says the folder is still there. Any other
+    fails the same way, codeteam's `zone-clean` (zone/zone.mk) runs in the folder, the folder is removed with
+    `ccwuji folder remove <folder> --drop` in repo, and JjError is raised naming the path, the folder and the git
+    error, saying the folder was removed. A failed clean stops there and keeps the folder: the JjError names the
+    path, the git error and that clean, and says the folder is still there. If the remove fails, the JjError
+    names the path, the git error and the remove's error, and says the folder is still there. Any other
     need failure is not retried and raises JjError naming the path and saying the folder was made and holds the
     paths before it, so a caller can tell that from a failed `folder request`. Every such JjError carries the
     failed need's `answer`. wait is passed to `folder request` and to every need (Wuji: True waits out a
@@ -102,18 +106,20 @@ def _need(self, repo, folder, path, *, wait) -> None:
 
 
 def _remove_and_raise(self, repo, folder, path, error, *, wait) -> None:
-    """Remove the folder after git could not be run twice for path's need, and raise JjError saying so."""
-    try:
-        # By its folder path in repo, not remove_folder, which matches folders by name across zones. A give-up
-        # always uses --drop, as SPEC v5.5 §5 step 4 does: ccwuji refuses a plain remove of a branch the zone has not
-        # taken in (a cut with partners leaves one), and --drop keeps the branch's tip under refs/wuji/dropped/.
-        self.wuji.remove(repo, folder, drop=True, wait=wait)
-    except JjError as removing:
-        raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; removing the "
-                              f"folder then failed: {removing}; the folder is still at {folder}")
+    """Clean and remove the folder after git could not be run twice for path's need, and raise JjError saying so; a
+    failed clean keeps the folder."""
+    if failed := clean_folder(self.proc, folder, Path(self.codeteam_home) / "zone" / "zone.mk"):
+        raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; {failed}; the folder "
+                         f"is still at {folder}")
     else:
-        raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; the folder "
-                              f"{folder} was removed")
+        try:
+            self.wuji.remove(repo, folder, drop=True, wait=wait)
+        except JjError as removing:
+            raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; removing the "
+                             f"folder then failed: {removing}; the folder is still at {folder}")
+        else:
+            raised = JjError(f"ccwuji need {path} failed twice because git could not be run: {error}; the folder "
+                             f"{folder} was removed")
     raised.answer = error.answer
     raise raised from error
 

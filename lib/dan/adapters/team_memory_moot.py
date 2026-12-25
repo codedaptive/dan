@@ -97,6 +97,7 @@ class MootTeamMemory:
             self._call("moot_retire_fact", fact_id=fact["fact_id"], reason=f"Replaced by fact {new['fact_id']}.")
 
     def decide(self, decision: Decision) -> None:
+        decision.check()
         self._replace(f"{self._decision} {decision.subject}", decision)
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:

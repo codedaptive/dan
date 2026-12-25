@@ -3,12 +3,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partialmethod
+from pathlib import Path
 
 from dan.manifest.reader import team_history
 from dan.model.errors import JjError
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.git import GitCheckout, HistoryGit
+from dan.ports.proc import Proc
 from dan.ports.wuji import Wuji
 
 
@@ -19,8 +21,10 @@ class Workflow:
     wuji: Wuji
     files: Files
     clock: Clock
+    proc: Proc
     manifest: Callable[[], str]
     holder: Callable[[], tuple[int, str]]
+    codeteam_home: Path
 
     from .coverage import (
         commit_files,

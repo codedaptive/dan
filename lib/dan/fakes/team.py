@@ -5,8 +5,11 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest import launch, reader
+from dan.manifest.assistants_by_name import assistants_by_name
 from dan.manifest.seat_display import seat_display
 from dan.manifest.seat_home import seat_home
+from dan.manifest.staff import staff
+from dan.manifest.team_seats import team_seats
 from dan.model.team import (
     LanePaths,
     LaunchConfig,
@@ -25,11 +28,11 @@ class FakeSeats:
         self.role_templates = {}
         root = self._path(reader.session_root(manifest))
         home = root / "team"
-        assistants = {a["name"]: a for a in manifest.get("assistants", [])}
-        staff = ("orc", *(key for key, a in assistants.items() if not a.get("external")))
+        assistants = assistants_by_name(manifest)
+        managed = tuple(staff(manifest))
         channels = {key: root / a["tier"] / key / "ledger/channel.log"
-                    if a.get("tier") and key in staff else home / f"{key}.log" for key, a in assistants.items()}
-        self.data = SeatData(manifest, root, home, root / "workcrews", staff, ("orc", *assistants),
+                    if a.get("tier") and key in managed else home / f"{key}.log" for key, a in assistants.items()}
+        self.data = SeatData(manifest, root, home, root / "workcrews", managed, tuple(team_seats(manifest)),
                              assistants, home / "general.log", channels)
         files.ensure_folder(home)
         lanes = {row["name"]: {k: v for k, v in row.items() if k != "name"} for row in manifest.get("lanes", [])}
@@ -147,7 +150,7 @@ class FakeSeats:
         env = {k: launch.expand_value(v, self.data.root, self.data.home, expand) for k, v in values.items()}
         rows = launch.export_rows(env, target.session_dir / "scratchpad", key, target.display, self.tool, self.path,
                                   target.model, effort, m.get("gpt_context_tokens"), compact, self.path_head, v55,
-                                  raw_env=m.get("env", {}))
+                                  raw_env=m.get("env", {}), product=m.get("product"))
         lanes = self.team_json()["lanes"]
         if key in lanes:
             paths = self.lane_paths(key, lanes[key])

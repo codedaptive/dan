@@ -41,5 +41,5 @@ handoff = "none"
         {"name": "peer", "agent": "request-lead"},
         {"name": "runner", "agent": "test-runner"},
     ]}
-    return lambda seat: partial(verb_access, manifest, {"CODETEAM_SESSION": seat}, machine_toml=machine,
+    return lambda seat: partial(verb_access, manifest, {"CODETEAM_SESSION": seat, "CODETEAM_TEAM": "sample"}, machine_toml=machine,
                                 manifest_path=Path("/scratch/team.toml"), files=files)

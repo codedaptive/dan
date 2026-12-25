@@ -1,6 +1,8 @@
 """Ordered launch data shared by the session runtime and in-memory seats."""
 from pathlib import Path
 
+from dan.model.team_name import team_name
+
 
 def expand_value(value, root, home, expanduser):
     value = str(value).replace("{root}", str(root)).replace("{home}", str(home))
@@ -39,7 +41,7 @@ def session_variables(defaults, env, v55):
 
 
 def export_rows(env, scratch, name, display, tool, manifest, model, effort, gpt_ctx, window, path_head, v55,
-                *, raw_env):
+                *, raw_env, product):
     """Preserve repeated names and both PATH positions until the loop applies its overlay."""
     if not str(model or "").lower().startswith("gpt-"):
         gpt_ctx = None
@@ -48,7 +50,8 @@ def export_rows(env, scratch, name, display, tool, manifest, model, effort, gpt_
     rows = list(env.items())
     rows += [("TMPDIR", f"{scratch}/"), ("PATH", "/opt/homebrew/bin:$HOME/.local/bin:$PATH"),
              ("CLAUDE_CODE_TMPDIR", str(scratch)), ("GIT_AUTHOR_NAME", display), ("GIT_COMMITTER_NAME", display),
-             ("CODETEAM_SESSION", name), ("CODETEAM_HOME", str(tool)), ("CODETEAM_MANIFEST", str(manifest))]
+             ("CODETEAM_SESSION", name), ("CODETEAM_HOME", str(tool)), ("CODETEAM_MANIFEST", str(manifest)),
+             ("CODETEAM_TEAM", team_name(product, Path(str(manifest)).stem))]
     if gpt_ctx:
         rows.append(("CLAUDE_CODE_MAX_CONTEXT_TOKENS", str(int(gpt_ctx))))
     rows += [("CODETEAM_CTX_WINDOW", str(window)), ("CODETEAM_MODEL", model or ""),

@@ -6,6 +6,8 @@ from dan.model.agent_role import agent_role
 from dan.model.allows import allows
 from dan.model.session_key import session_key
 from dan.model.team_memory_error import TeamMemoryError
+from dan.model.team_name import team_name
+from dan.model.team_refusal import team_refusal
 from dan.ports.files import Files
 from dan.program.team_memory import memory_policy
 from dan.seat.seat_memory_access import seat_memory_access
@@ -50,4 +52,5 @@ def verb_access(
     if not allows(granted, action):
         return (f"{_caller(seat, role, agent)} cannot use {action} for {kind} in {scope}: "
                 f"[memory-access.{role}] in {catalog.path} grants {granted}")
-    return None
+    return team_refusal(environ.get("CODETEAM_TEAM"),
+                        team_name(manifest.get("product"), manifest_path.stem), manifest_path)

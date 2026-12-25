@@ -1,5 +1,6 @@
 # codechi:test zut
 import json
+from copy import deepcopy
 
 import pytest
 
@@ -121,23 +122,47 @@ def test_decisions(words, replaced, expected):
                for request in net.requests)
 
 
-@pytest.mark.parametrize(("stamp", "next_stamp"), [
-    ("2025-12-01T10:00:00Z", "2025-12-01T10:00:01Z"),
-    ("2025-12-01", "2025-12-01T00:00:01Z"),
+@pytest.mark.parametrize(("stamp", "other", "next_stamp"), [
+    pytest.param("2025-12-01T10:00:00Z", None, "2025-12-01T10:00:01Z", id="full-utc"),
+    pytest.param("2025-12-01T09:00:00Z", "2025-12-01T10:00:00Z", "2025-12-01T10:00:01Z", id="latest-same-day"),
+    pytest.param("2025-12-01", None, None, id="bare-date-refused"),
 ])
-def test_decisions_interim(stamp, next_stamp):
+def test_decisions_interim(stamp, other, next_stamp):
     net = MootStandIn()
     net.facts.append({"fact_id": "f1", "subject": "decision dan-2x Old Rule", "predicate": "is",
                       "object": "Kept", "event_time": stamp, "state": "active"})
+    if other is not None:
+        net.facts.append({"fact_id": "f2", "subject": "decision dan-2x Other Rule", "predicate": "is",
+                          "object": "Also", "event_time": other, "state": "active"})
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
-    assert memory.decisions() == [Decision("Old Rule", "2025-12-01", "", "Kept")]
+    assert Decision("Old Rule", "2025-12-01", "", "Kept") in memory.decisions()
+    if next_stamp is None:
+        before = deepcopy(net.facts)
+        with pytest.raises(TeamMemoryError, match="decision dan-2x Old Rule"):
+            memory.decide(Decision("Old Rule", "2025-12-01", "B", "New"))
+        assert not any(tool in {"moot_file_fact", "moot_retire_fact"} for tool, _ in net.calls)
+        assert net.facts == before
+        return
     memory.decide(Decision("Old Rule", "2025-12-01", "B", "New"))
-    assert net.facts[1]["event_time"] == next_stamp
+    assert net.facts[-1]["event_time"] == next_stamp
 
 
-def test_milestone_status():
+@pytest.mark.parametrize("bare_date", [
+    pytest.param(False, id="normal"),
+    pytest.param(True, id="bare-date-refused"),
+])
+def test_milestone_status(bare_date):
     net = MootStandIn()
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    if bare_date:
+        net.facts.append({"fact_id": "f1", "subject": "dan-2x", "predicate": "milestone status dan-2x",
+                          "object": "Started", "event_time": "2026-01-01", "state": "active"})
+        before = deepcopy(net.facts)
+        with pytest.raises(TeamMemoryError, match=r"'dan-2x'"):
+            memory.set_milestone_status(MilestoneStatus("2026-01-01", "B", "Finished"))
+        assert not any(tool in {"moot_file_fact", "moot_retire_fact"} for tool, _ in net.calls)
+        assert net.facts == before
+        return
     assert memory.milestone_status() is None
     memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
     assert ("moot_file_fact", {"subject": "dan-2x", "predicate": "milestone status dan-2x",
@@ -168,17 +193,17 @@ def test_handoff():
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
     assert memory.handoff("missing") is None
     memory.write_handoff(Handoff("A", "2026-01-05T10:20:30Z", "First"))
-    memory.write_handoff(Handoff("B", "2026-01-02", "Other"))
+    memory.write_handoff(Handoff("B", "2026-01-02T00:00:00Z", "Other"))
     assert net.memories[0]["event_time"] == "2026-01-05T10:20:30Z"
     assert net.memories[1]["event_time"] == "2026-01-02T00:00:00Z"
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:00Z", "First")
     assert memory.handoff("B") == Handoff("B", "2026-01-01T00:00:01Z", "Other")
-    memory.write_handoff(Handoff("A", "2026-01-03", "Replacement"))
+    memory.write_handoff(Handoff("A", "2026-01-03T00:00:00Z", "Replacement"))
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:02Z", "Replacement")
     assert memory.handoff("B") == Handoff("B", "2026-01-01T00:00:01Z", "Other")
-    memory.write_handoff(Handoff("A", "2025-12-31", "Filed later but older"))
+    memory.write_handoff(Handoff("A", "2025-12-31T00:00:00Z", "Filed later but older"))
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:03Z", "Filed later but older")
-    memory.write_handoff(Handoff("A", "2026-01-03", "Later filing"))
+    memory.write_handoff(Handoff("A", "2026-01-03T00:00:00Z", "Later filing"))
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:04Z", "Later filing")
     assert net.memories[0]["location"] == "seat/dan/A/handoff"
     assert ("moot_memory_search", {"query": "seat/dan/A/handoff", "limit": 100,

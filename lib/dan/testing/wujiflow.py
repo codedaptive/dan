@@ -17,7 +17,8 @@ def fake_workflow(workflow, root):
     files = FakeFiles(root, root / ".git", clock=clock, home=root)
     git = FakeGit(clock, files=files)
     git.init(str(root))
-    return workflow(git, git, FakeWuji(clock), files, clock, lambda: "", lambda: (123, "codeteam-land join 'wo x'"))
+    return workflow(git, git, FakeWuji(clock), files, clock, FakeProc(clock, cwd=str(root)), lambda: "",
+                    lambda: (123, "codeteam-land join 'wo x'"), Path("/home/devlop/codeteam"))
 
 
 @contextmanager
@@ -70,7 +71,7 @@ class HistoryCommands:
                 raise ProcessError(str(error)) from error
             return 0, Result(result.returncode, _bytes(result.stdout), _bytes(getattr(result, "stderr", "")))
 
-        self.proc.programs.update(dict.fromkeys((GIT, "git", self.binary), respond))
+        self.proc.programs.update(dict.fromkeys((GIT, "git", self.binary, "make"), respond))
         return self.flow
 
 
