@@ -7,7 +7,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
-from dan.hooks.session_prefix import SESSION_PREFIX
+from dan.model.session_prefix import SESSION_PREFIX
 from dan.paths.env_prefix import env_prefix
 
 INHERITED_PREFIXES = (env_prefix(), SESSION_PREFIX)
