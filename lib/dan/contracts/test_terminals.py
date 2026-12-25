@@ -204,22 +204,20 @@ def test_stand_in(hc_core: Terminals, hc_spawn, tmp_path, args, task, seats, sen
         assert (tmp_path / "tmp" / f"{seat}-prompt-1").read_text(encoding="utf-8") == expected_prompt
 
 
-def test_take(hc_core: Terminals, hc_spawn):
+def test_take(hc_core: Terminals, tmp_path):
     labels = {"dan.take": uuid4().hex[:12]}
     stream = hc_core.events(labels=labels)
     try:
         assert stream.take(0) == []
-        term = hc_spawn(labels=labels)
-        hc_core.send(term.address, "working")
+        term = hc_core.run("take-" + labels["dan.take"], str(tmp_path), ["/bin/cat"], labels=labels)
         collected = []
         for _ in range(50):
             events = stream.take(1)
             collected.extend(events)
-            if any(event.terminal == term.address and event.type == "status"
-                   and event.status is not None and event.status.state == "working" for event in events):
+            if any(event.terminal == term.address and event.type == "created" for event in events):
                 break
         else:
-            pytest.fail("working status event was not received")
+            pytest.fail("created event was not received")
         assert all(isinstance(event, TerminalEvent) for event in collected)
     finally:
         stream.close()
