@@ -33,7 +33,7 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
 
 @pytest.mark.parametrize("manifest, local, remote, unmirrored, expected", [
     pytest.param({}, ["l1", "l2"], ["r1", "r2", "r3"], ["u1", "u2"], [
-        "BRANCHES: 2 here and 3 on GitHub outside the rule, 2 not mirrored "
+        "BRANCHES: 2 here and 3 on origin outside the rule, 2 not mirrored "
         "(codeteam branch-audit lists them): l1, l2, r1, r2, r3, u1",
     ], id="outside-order-limit"),
     pytest.param({}, [], [
@@ -48,12 +48,24 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
     pytest.param({"lane_branch_prefix": "crew/", "integration": "int2"}, ["l1", "int2"], [
         "refs/backup/crew/x", "refs/backup/lane/y", "refs/backup/int2", "r1",
     ], [], [
-        "BRANCHES: 1 here and 2 on GitHub outside the rule, 0 not mirrored "
-        "(codeteam branch-audit lists them): l1, refs/backup/lane/y, r1",
+        "BRANCHES: 1 here and 1 on origin outside the rule, 0 not mirrored "
+        "(codeteam branch-audit lists them): l1, r1",
+        "BRANCHES: 1 on the backup mirror outside the rule (codeteam branch-audit lists them): refs/backup/lane/y",
         "BRANCHES (legacy lane mirrors): 1 refs/backup/crew/* copies from before v5.5, "
         "kept apart from outside the rule: refs/backup/crew/x",
         "BRANCHES (integration): 2 kept apart from outside the rule: int2, refs/backup/int2",
     ], id="custom-prefix-and-integration"),
+    pytest.param({"heads_remote": "gh", "mirror_remote": "omega"}, [], ["r1", "refs/backup/wo/x"], [], [
+        "BRANCHES: 0 here and 1 on gh outside the rule, 0 not mirrored (codeteam branch-audit lists them): r1",
+        "BRANCHES: 1 on omega outside the rule (codeteam branch-audit lists them): refs/backup/wo/x",
+    ], id="named-remotes"),
+    pytest.param({}, [], ["refs/backup/wo/a"], [], [
+        "BRANCHES: 1 on the backup mirror outside the rule (codeteam branch-audit lists them): refs/backup/wo/a",
+    ], id="backup-only-default"),
+    pytest.param({}, [], [], ["integration"], [
+        "BRANCHES: 0 here and 0 on origin outside the rule, 1 not mirrored "
+        "(codeteam branch-audit lists them): integration",
+    ], id="unmirrored-integration"),
 ])
 def test_branch_groups_keep_order_and_limit(patrol_inputs, manifest, local, remote, unmirrored, expected):
     ports = patrol_inputs("/team")
