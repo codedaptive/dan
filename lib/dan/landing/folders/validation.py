@@ -7,12 +7,12 @@ from collections.abc import Callable
 from errno import ENOENT
 from pathlib import Path
 
+from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.copy_root_files import MAKEFILES
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.roots import missing_root_files
-from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
 from dan.landing.landing.file_test_steps import file_test_steps
@@ -132,6 +132,7 @@ def selected_nothing(
     """Report the first unselected integration test here unless the command collects the cause."""
     cause = selected_nothing_cause(ports, team, folder, zone)
     if cause is None:
+        print(f"zit {zone}: no zone integration tests")
         return True
     if selection_errors is None:
         print(f"zit {zone}: FAIL: {cause}")

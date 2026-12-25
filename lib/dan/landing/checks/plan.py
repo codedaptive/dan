@@ -5,6 +5,7 @@ from pathlib import Path
 
 import dan.landing.checks.owners as checks_owners
 import dan.landing.checks.slots as checks_slots
+from dan.landing.checks.g7_no_step import g7_no_step
 from dan.landing.landing.checks import TEST_TEMPLATE
 from dan.landing.landing.roots import lane_rec, test_folders
 from dan.landing.landing.zone_integration_steps import zone_integration_steps
@@ -55,19 +56,26 @@ def _placed(ports, team, folder, paths, base, unplaced):
 
 def g7_test_commands(ports: LandingPorts, team: Team, folder: Path, zones: list[str],
                      paths: list[str]) -> list[dict]:
-    tests = ports.zone_steps(
-        team, folder, zones, paths,
+    build = partial(
+        ports.zone_steps, team, folder,
         in_scope=in_scope,
         zone_tests=partial(zone_integration_steps, ports),
         test_folders=partial(test_folders, ports),
         rit_roots=ports.rit_roots,
         lane_rec=lane_rec,
         lane_test_key=lane_test_key,
-        repo_integration_steps=partial(repo_integration_steps, ports=ports) if paths else lambda *args: [],
         zone_tool=str(ports.here / "zone-tool"),
         test_template=TEST_TEMPLATE,
     )
-    return _commands(tests)
+    tests = build(zones, paths, repo_integration_steps=(
+        partial(repo_integration_steps, ports=ports) if paths else _no_repo_steps))
+    stepless = g7_no_step(ports, team, folder, zones, paths, tests,
+                          lambda zone: build([zone], paths, repo_integration_steps=_no_repo_steps))
+    return _commands([*tests, *stepless])
+
+
+def _no_repo_steps(*args, **kwargs) -> list:
+    return []
 
 
 def _commands(steps):

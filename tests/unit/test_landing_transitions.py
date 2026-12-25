@@ -653,6 +653,7 @@ def test_reach_answer(landing_case, batch, kits, reason, unplaced, answer, refus
     team.m = {"land": {"check": ""}, "lanes": [{"name": "app"}, {"name": "web"}]}
     ports.here = Path("/tools")
     ports.rit_roots = Mock()
+    ports.tree_files = lambda team, folder: []
     ports.zone_steps = lambda team, folder, zones, paths, **kw: [(zone, f"run {zone}") for zone in zones if zone != "app"]
     rec = {"base": "base", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "web"}]}
     if unplaced:
