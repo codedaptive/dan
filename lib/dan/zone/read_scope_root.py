@@ -1,7 +1,7 @@
 """The nearest package or project root that holds a folder of the worktree (read_scope_root)."""
 from pathlib import Path
 
-MARKERS = ("Package.swift", "Cargo.toml", "pyproject.toml")
+_MARKERS = ("Package.swift", "Cargo.toml", "pyproject.toml")
 
 
 def read_scope_root(root: Path, d: str, *, ports) -> Path | None:
@@ -9,7 +9,7 @@ def read_scope_root(root: Path, d: str, *, ports) -> Path | None:
     there is none inside the worktree or it is the worktree itself."""
     rroot = ports.files.resolve(root)
     p = ports.files.resolve(root / d)
-    while not any(ports.files.exists(p / m) for m in MARKERS):
+    while not any(ports.files.exists(p / m) for m in _MARKERS):
         if p == rroot or rroot not in p.parents:
             return None
         p = p.parent
