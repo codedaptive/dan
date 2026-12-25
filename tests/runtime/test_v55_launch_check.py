@@ -26,6 +26,8 @@ CASES = [
     pytest.param("missing", "", id="missing-model"),
     pytest.param("local", "gemini-helium-high", id="local-settings-agy"),
     pytest.param("home", "gemini-helium-high", id="home-settings-agy"),
+    pytest.param("config-dir", "gemini-helium-high", id="config-dir-settings-refused"),
+    pytest.param("allowed-config-dir", "gemini-helium-high", id="config-dir-home-ignored"),
     pytest.param("resume", "gemini-helium-high", id="resume-refused"),
     pytest.param("allowed-resume", "claude-opus-5-5", id="resume-allowed"),
     pytest.param("unparsable", "", id="settings-unparsable"),
@@ -45,9 +47,16 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
     selected = model if source in ("allowed", "allowed-routing", "allowed-resume", "flag", "role", "missing", "resume") else "claude-opus-5-5"
     if source == "environment":
         team.env = {"CLAUDE_CODE_SUBAGENT_MODEL": model}
-    if source in ("settings", "local", "home", "unparsable", "nested", "settings-env"):
-        base = team.home if source == "home" else cwd
-        path = base / ".claude" / ("settings.local.json" if source == "local" else "settings.json")
+    if source in ("config-dir", "allowed-config-dir"):
+        cfg = team.root / "cfg"
+        shared_files.ensure_folder(cfg)
+        if source == "config-dir":
+            team.env = {"CLAUDE_CONFIG_DIR": str(cfg)}
+        else:
+            runtime_session.ports.env = {**runtime_session.ports.env, "CLAUDE_CONFIG_DIR": str(cfg)}
+    if source in ("settings", "local", "home", "unparsable", "nested", "settings-env", "config-dir", "allowed-config-dir"):
+        base = team.home if source in ("home", "allowed-config-dir") else cwd
+        path = cfg / "settings.json" if source == "config-dir" else base / ".claude" / ("settings.local.json" if source == "local" else "settings.json")
         shared_files.ensure_folder(path.parent)
         value = {"lane_class": {"x": {"model": model}}} if source == "settings" else {"model": model}
         if source == "nested":
@@ -69,7 +78,7 @@ def test_write_launch_script_checks_route(runtime_session, team, shared_files, s
     if source not in ("missing", "unparsable", "nested"):
         assert model in text
     if source in ("flag", "role", "resume", "environment", "settings", "local", "home", "unparsable", "nested",
-                  "settings-env"):
+                  "settings-env", "config-dir"):
         expected_source = {"flag": "--model", "role": "--model", "resume": "--model", "environment": "CLAUDE_CODE_SUBAGENT_MODEL"}
         assert (expected_source[source] if source in expected_source else str(path)) in text
     if source == "unparsable":

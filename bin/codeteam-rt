@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """codeteam-rt: session runtime. Mail watcher, session registry, hourly idle
-tick, worktree sweep, and the process helpers bin/codeteam loads. Spends no
-tokens: cron and the sessions' own background watchers run it.
+tick, and the process helpers bin/codeteam loads. Spends no tokens: cron and
+the sessions' own background watchers run it.
 
 Mail: each session has <mail>/inbox, <mail>/outbox, <mail>/done. A message is
 <name>.md in inbox; its reply is outbox/<name>.md; handled messages move to done/.
@@ -25,10 +25,9 @@ def main():
     for k in ("--cwd", "--mail", "--target", "--launch"):
         r.add_argument(k, required=True)
     r.add_argument("--pid", type=int, required=True)
-    for k in ("--swt", "--transcript", "--match"):
+    for k in ("--transcript", "--match"):
         r.add_argument(k)
     sub.add_parser("tick"); sub.add_parser("status")
-    sw = sub.add_parser("sweep"); sw.add_argument("swt"); sw.add_argument("--mail")
     args = ap.parse_args()
     return getattr(supervisor(), "cmd_" + args.cmd)(args)
 

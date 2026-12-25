@@ -4,14 +4,14 @@ import json
 from pathlib import Path
 
 
-def settings_files(files, home, cwd, isolate) -> list[tuple[Path, object]]:
+def settings_files(files, config_folder, cwd, isolate) -> list[tuple[Path, object]]:
     folder = Path(cwd) / ".claude"
     paths = [folder / "settings.json"]
     ignore = folder / ".gitignore"
     if not files.exists(ignore) or files.read_text(ignore).strip() != "*":
         paths.append(folder / "settings.local.json")
     if not isolate:
-        paths.append(Path(home) / ".claude" / "settings.json")
+        paths.append(config_folder / "settings.json")
     seen = set()
     result: list[tuple[Path, object]] = []
     for path in paths:

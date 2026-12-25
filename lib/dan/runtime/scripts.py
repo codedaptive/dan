@@ -73,6 +73,11 @@ class Scripts(Resources):
             display in self.ports.env.get("CODETEAM_RC_OFF", "").split(","),
         )
 
+    @staticmethod
+    def claude_config_folder(exports, env, home, cwd) -> Path:
+        value = (exports if "CLAUDE_CONFIG_DIR" in exports else env).get("CLAUDE_CONFIG_DIR")
+        return Path(cwd) / value if value else Path(home) / ".claude"
+
     def write_launch_script(self, t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
         flags = self.launch_flags(t, name, agent, mode, model)
         settings = self.launch_settings(t, name, display)
@@ -102,8 +107,9 @@ class Scripts(Resources):
             flags += ["--session-id", sid, "Start your first task."]
         argv = [self.CLAUDE_BIN, *flags]
         exports = self.launch_exports(t, name, display, model)
+        config_folder = self.claude_config_folder(dict(exports), self.ports.env, self.home(), cwd)
         check_launch(f"{display} ({name})", argv, dict(exports), settings, routing=t.m.get("routing"), role=name,
-                     settings_files=settings_files(self.ports.files, self.home(), cwd, t.isolate))
+                     settings_files=settings_files(self.ports.files, config_folder, cwd, t.isolate))
         cmd = " ".join(shlex.quote(str(f)) for f in argv)
         manifest_env = len(self.session_env(t))
         env = (

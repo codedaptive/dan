@@ -1,10 +1,9 @@
 from .processes import Processes
 from .rt_mail import RtMail
 from .rt_registry import RtRegistry
-from .rt_sweep import RtSweep
 
 
-class Supervisor(Processes, RtRegistry, RtMail, RtSweep):
+class Supervisor(Processes, RtRegistry, RtMail):
     """Registry and process commands shared by the session and codeteam-rt."""
 
     HOUR = 3600

@@ -25,7 +25,7 @@ from entry_team import ROOT
     ("codeteam", None, "main Team cmd_wake git land_module repo_name_of"),
     ("codeteam-own", Own, "command exit_status main refused"),
     ("codeteam-question", Question, "LIMITS ask_line die one_line"),
-    ("codeteam-rt", Supervisor, "cmd_register cmd_send cmd_status cmd_sweep cmd_tick cmd_watch alive wait_gone"),
+    ("codeteam-rt", Supervisor, "cmd_register cmd_send cmd_status cmd_tick cmd_watch alive wait_gone"),
     ("codeteam-type-all", TypeAll, "answer_exit_dialog team_list"),
     ("watch-agent", WatchAgent, "PROJECTS child_state children_of default_max find_transcript seat_of waits_on"),
 ], ids=lambda obj: obj if isinstance(obj, str) and " " not in obj else None)

@@ -1,7 +1,7 @@
 {
   "--help": {
     "exit": 0,
-    "stdout": "usage: codeteam-rt [-h] [--registry REGISTRY]\n                   {watch,send,register,tick,status,sweep} ...\n\npositional arguments:\n  {watch,send,register,tick,status,sweep}\n\noptions:\n  -h, --help            show this help message and exit\n  --registry REGISTRY\n",
+    "stdout": "usage: codeteam-rt [-h] [--registry REGISTRY]\n                   {watch,send,register,tick,status} ...\n\npositional arguments:\n  {watch,send,register,tick,status}\n\noptions:\n  -h, --help            show this help message and exit\n  --registry REGISTRY\n",
     "stderr": ""
   },
   "status": {

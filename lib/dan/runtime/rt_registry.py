@@ -37,7 +37,7 @@ class RtRegistry(Resources):
                 compact_try=None,
                 compact_fail=e.get("compact_fail", 0),
             )
-            for k in ("swt", "transcript", "match"):
+            for k in ("transcript", "match"):
                 v = getattr(args, k)
                 if v:
                     e[k] = self.ports.files.realpath(v) if k != "match" else v
@@ -65,8 +65,7 @@ class RtRegistry(Resources):
         CT_EXIT_HOURS is set above CT_COMPACT_HOURS, since exit is checked first. The tick
         types nothing into a session: past the exit threshold it waits for the process to end
         and otherwise mails an idle check; past the compact threshold it records the attempt
-        and confirms it from the transcript's compaction count. Clean a session's worktree
-        when it is put to sleep, not on subsequent ticks while it is asleep.
+        and confirms it from the transcript's compaction count.
         """
         with self.registry(args) as reg:
             for name, e in sorted(reg["sessions"].items()):
@@ -126,16 +125,10 @@ class RtRegistry(Resources):
     def log(self, msg):
         print(f"{self.stamp()} {msg}", flush=True, file=self.ports.stdout())
 
-    def make_target(self, swt, target):
-        if swt and self.ports.files.is_dir(Path(swt)):
-            r = self.ports.run(["make", "-C", swt, target], capture_output=True, text=True)
-            self.log(f"make {target} in {swt}: exit {r.returncode}")
-
     def now(self):
         return self.ports.clock.now()
 
     def put_to_sleep(self, name, e, how):
-        self.make_target(e.get("swt"), "clean")
         e.update(state="asleep", asleep_since=self.stamp(), slept_by=how, pending_exit=None, pid=None, birth=None)
         self.log(f"{name}: asleep ({how})")
 
