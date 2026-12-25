@@ -45,7 +45,8 @@ def test_launch_target_docs(runtime_session, team, model, expected):
     assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", expected)
 
 
-def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team):
+@pytest.mark.parametrize("local", ["absent", "team-link", "repo-file"])
+def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team, local):
     team.product, team.assistants = "demo", {}
     role = team.home / "roles/orc.md"
     session = runtime_session
@@ -57,9 +58,18 @@ def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team
                  claude / "rules/.hidden", claude / "settings.json"]:
         shared_files.ensure_folder(path.parent)
         shared_files.write_text(path, "")
+    if local == "team-link":
+        shared_files.ensure_folder(team.home / "claude")
+        shared_files.write_text(team.home / "claude/settings.json", "{}")
+        shared_files.symlink(claude / "settings.local.json", team.home / "claude/settings.json")
+    elif local == "repo-file":
+        shared_files.write_text(claude / "settings.local.json", "{}")
     seat = session.seat_files(team, {"lanes": {}})["seats"]["orc"]
     assert seat["reread"] == {"role": [str(role)], "rules": [str(claude / "rules/one.md")], "commands": [], "skills": []}
-    assert seat["restart"] == {"agents": [str(claude / "agents/one.md")], "settings": [str(claude / "settings.json")],
+    settings = [str(claude / "settings.json")]
+    if local == "team-link":
+        settings.append(str(claude / "settings.local.json"))
+    assert seat["restart"] == {"agents": [str(claude / "agents/one.md")], "settings": settings,
                                 "mcp": ["/tools/mcp.json"], "env": {"flags": ["--model", "test"]}}
     with pytest.raises(SystemExit, match="not a seat"):
         session.seat_files(team, {"lanes": {}}, ["missing"])
