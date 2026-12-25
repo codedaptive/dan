@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import dan.landing.folders.coordinators as folders_coordinators
+import dan.landing.folders.squash_keys as folders_squash_keys
 import dan.landing.moves.worktree as moves_worktree
 from dan.landing.documents.squash import request_squash_ref
 from dan.landing.folders.index import seed_folder
@@ -54,9 +54,10 @@ def zone_squash_commit(ports: LandingPorts, team: Team, zone: str) -> str | None
 
 
 def zone_at_commit(ports: LandingPorts, team: Team, commit: str, what: str | None) -> str | None:
-    """The first of v55_zones whose squash out is at commit (zone_squash_commit); else die (exit 5) with
+    """The first of squash_keys whose squash out is at commit (zone_squash_commit); else die (exit 5) with
     `<what>: no zone's squash out is at <commit>`, or, with what None, None."""
-    zone = next((z for z in folders_coordinators.v55_zones(team) if zone_squash_commit(ports, team, z) == commit), None)
+    keys = folders_squash_keys.squash_keys(ports, team)
+    zone = next((key for key in keys if zone_squash_commit(ports, team, key) == commit), None)
     if zone is None and what is not None:
         die(ports, f"{what}: no zone's squash out is at {commit}")
     return zone

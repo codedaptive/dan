@@ -3,11 +3,10 @@ from __future__ import annotations
 import datetime as dt
 
 import dan.landing.approval.verify as approval_verify
-import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
+import dan.landing.folders.squash_keys as folders_squash_keys
 import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
-from dan.landing.approval.records import approval_files
 from dan.landing.documents.squash import request_squash_ref
 from dan.landing.landing.left_out import left_out
 from dan.ports.landing import LandingPorts
@@ -62,12 +61,7 @@ def _approved(ports: LandingPorts, team: Team) -> dict[str, tuple]:
     held."""
     approved = {}
     holds = landing_holds.squash_holds(ports, team)
-    docs = [
-        record["zone"]
-        for _, record in approval_files(ports, team)
-        if str(record.get("zone")).startswith("docs:") and record.get("published") is not True
-    ]
-    for zone in [*folders_coordinators.v55_zones(team), *dict.fromkeys(docs)]:
+    for zone in folders_squash_keys.squash_keys(ports, team):
         change_id = landing_integration.zone_squash(ports, team, zone)
         commit = (
             None
