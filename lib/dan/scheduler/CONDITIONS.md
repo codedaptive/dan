@@ -1,6 +1,7 @@
 # Scheduler
 
 - The loop imports lower logic only and has no return edge into codeteam2 — v2/tests/test_team_graph.py::test_team_graph
+- The program wires each seat's harness and the Codex screen into the runtime: a seat whose manifest harness is codex reads its screen through the Codex screen, and a seat that names no harness runs on Claude Code — v2/tests/integration/test_scheduler_open_runtime.py::test_open_runtime_screen_for_seat
 - Mail waits through the gather interval, preserves ride order and prevents idle exit — v2/tests/test_scheduler_deadlines.py::test_gather_then_clear_and_idle_boundary
 - Ordinary and compact prompts receive their full 50 and 600 seconds before redelivery — v2/tests/test_scheduler_deadlines.py::test_turn_retry_boundary
 - A refused stop backs off from 30 seconds to a ten-minute cap without typing — v2/tests/test_scheduler_deadlines.py::test_stop_retry_uses_exact_doubling_deadlines

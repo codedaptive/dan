@@ -220,6 +220,7 @@ def test_screen_hold_codex_permission_new_sighting(scenario):
     herdr.screen = (panes / "hook-trust-prompt.txt").read_text()
     assert rt.screen_hold(session, team.state) == "trust prompt"
     assert team.state["a"].get("prompt_since") is None
+    assert team.state["a"].get("prompt_first_seen") is None
     assert herdr.keys == []
     loop.clock.sleep(50)
     herdr.screen = permission

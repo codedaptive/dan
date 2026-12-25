@@ -8,7 +8,7 @@
 - A ledger row and an open order naming the same tree count once — v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tree_and_work_order_count_once
 - A live record overrides a retirement marker — v2/tests/test_lane_lines.py::test_lane_lines_serial_ignores_retired_work_orders
 - Held lanes contribute no stopped work — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_findings_passes_held_to_stalled_check
-- A request the join moved 3 or more times gets a REBASED line — v2/tests/test_patrol_request_lead_age.py::test_request_rebases
+- Any open request moved 3 or more times gets a REBASED line — v2/tests/test_patrol_request_lead_age.py::test_request_rebases
 - An alive lead started over 4 h ago gets an OLD LEAD line — v2/tests/test_patrol_request_lead_age.py::test_lead_start
 - A raising rebase or lead-age check drops no other patrol line — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_a_failing_rebase_or_lead_age_check_keeps_the_other_lines
 - Only valid open work orders are read in filename order — v2/tests/test_work_order_records.py::test_work_order_records

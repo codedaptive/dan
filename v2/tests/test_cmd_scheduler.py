@@ -120,6 +120,8 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, monkeypatch, status, age, dia
     if dialog:
         setup.herdr.pane = ExitDialogPane(1, "close")
         setup.herdr.screen = setup.herdr.pane.screen()
+    elif age == 400:
+        setup.herdr.screen = "❯ "
     cmd_sleep(commands(), setup.team, setup.rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]

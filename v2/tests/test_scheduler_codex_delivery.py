@@ -28,8 +28,6 @@ def test_deliver_claude(scenario, set_harness):
     team, herdr, store, rt = scenario
     if set_harness:
         rt.seat_harness = seat_harness_stand_in({"a": "claude_code"})
-    else:
-        rt.__dict__.pop("seat_harness", None)
     mid = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check this record")
     rt.deliver(team.session("a"), mid, team.state)
     assert herdr.prompts == [("a", team.state["a"]["sent_text"])]

@@ -68,6 +68,7 @@ resume_turn_path = partial(machine_path, env_name("CODETEAM_RESUME_TURN"), "resu
 def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
+    from dan.manifest.seat_harness import seat_harness
     from dan.adapters.mailstore import SqliteMailStore
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger
@@ -75,6 +76,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
     from dan.program.mirror import MIRROR_PROGRAM
     from dan.scheduler.runtime import Runtime
     from dan.screen import reader as screen
+    from dan.screen.codex_screen import CodexScreen
     from dan.screen.own_paste import own_paste
     from dan.screen.permission_prompt import QUESTION
 
@@ -92,4 +94,4 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None):
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, mirror_script=MIRROR_PROGRAM)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, CodexScreen(screen), seat_harness, log)

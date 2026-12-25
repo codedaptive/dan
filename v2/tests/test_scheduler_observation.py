@@ -31,7 +31,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(self.herdr.get_calls, [])
         self.assertEqual(result["a"], ("absent", "p-a", None))
 
-    def test_observe_gets_legacy_pane_without_agent_keys(self):
+    def test_observe_gets_pane_without_agent_keys(self):
         result = self.rt.observe("w1")
         self.assertIn("p-a", self.herdr.get_calls)
         self.assertEqual(result["a"], ("idle", "p-a", 1, None, "t-a"))

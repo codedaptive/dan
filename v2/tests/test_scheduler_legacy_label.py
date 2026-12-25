@@ -1,9 +1,8 @@
 # codechi:test zit
 import unittest
+from unittest.mock import Mock
 
 import pytest
-
-from dan.model.errors import HerdrError
 from loop_support import ObservationFreshnessFixture
 
 
@@ -41,45 +40,19 @@ def legacy_observation():
     fixture.doCleanups()
 
 
-@pytest.mark.parametrize("count", [1, 2])
-def test_observe_migrates_legacy_labels(legacy_observation, count):
-    seats, pane_calls, agent_calls = legacy_observation.legacy_labels(count)
-    result = legacy_observation.rt.observe("w1")
-    expected = [(f"p-{pane}", seat.agent) for seat, pane in zip(seats, ("a", "b"))]
-    for seat, (pane, _) in zip(seats, expected):
-        assert result[seat.key][:2] == ("idle", pane)
-    assert sorted(pane_calls) == sorted(expected)
-    assert sorted(agent_calls) == sorted(expected)
-
-
-def test_ensure_pane_reuses_legacy_label(legacy_observation):
+@pytest.mark.parametrize("operation", ["ensure_pane", "observe"])
+def test_legacy_label_is_not_adopted(legacy_observation, operation):
     fixture = legacy_observation
-    seats, pane_calls, _ = fixture.legacy_labels(1)
-    created = []
-    def tab_create(*args):
-        created.append(("tab", args))
-        return {"root_pane": {"pane_id": "new-pane"}}
-    def pane_split(*args):
-        created.append(("split", args))
-        return {"pane": {"pane_id": "new-pane"}}
-    fixture.herdr.tab_create = tab_create
-    fixture.herdr.pane_split = pane_split
-    assert fixture.rt.ensure_pane(seats[0], "w1") == "p-a"
-    assert pane_calls == [("p-a", "dan-2x-designer")]
-    assert created == []
-
-
-def test_start_uses_legacy_pane_when_rename_fails(legacy_observation):
-    fixture = legacy_observation
-    seats, _, _ = fixture.legacy_labels(1)
+    seats, pane_calls, agent_calls = fixture.legacy_labels(1)
     seat = seats[0]
-    seat.kind = "staff"
-    fixture.team.approve_dirs = lambda warn=None: 0
-    def pane_rename(pane, name):
-        raise HerdrError("rename_failed")
-    fixture.herdr.pane_rename = pane_rename
-    assert fixture.rt.start(seat, {}) is True
-    assert len(fixture.herdr.runs) == 1
-    pane, command = fixture.herdr.runs[0]
-    assert pane == "p-a"
-    assert command.startswith("bash ")
+    seat.kind = "lane"
+    fixture.herdr.tab_create = Mock(return_value={"root_pane": {"pane_id": "new-pane"}})
+    fixture.herdr.pane_split = Mock(return_value={"pane": {"pane_id": "new-pane"}})
+    if operation == "ensure_pane":
+        assert fixture.rt.ensure_pane(seat, "w1") == "new-pane"
+        fixture.herdr.tab_create.assert_called_once()
+        assert all(pane != "p-a" for pane, _ in pane_calls)
+        assert all(pane != "p-a" for pane, _ in agent_calls)
+    else:
+        assert fixture.rt.observe("w1")[seat.key] == ("absent", None, None)
+        assert all(pane != "p-a" for pane, _ in agent_calls)

@@ -26,7 +26,7 @@ def test_patrol_stalled_waits_uses_lead_state(patrol_inputs, tmp_path, monkeypat
     ledger = root / "workcrews" / "alpha"
     ports.files.ensure_folder(ledger)
     ports.files.write_text((ledger / ".ledger.md"), "waiter · waits for target · -\n")
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
                            lane_dir=lambda lane: root / "workcrews" / lane)
     transcript = tmp_path / "session.jsonl"
     folder = tmp_path / "session" / "subagents"

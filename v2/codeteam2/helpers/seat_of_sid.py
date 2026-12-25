@@ -29,7 +29,6 @@ def _manifests(agents: Path) -> list[Path]:
 
 
 def _state_path(manifest: Path) -> Path | None:
-    # Only inspect the table here. Constructing Team creates directories and can exit.
     try:
         m = reader.loads(manifest.read_text())
         root = Path(os.path.expanduser(reader.session_root(m)))
