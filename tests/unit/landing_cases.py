@@ -14,6 +14,7 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.team import RequestTeam
 from dan.landing.documents.jobs import DocumentationJobs
+from dan.program.zone_rules import ZoneRules
 from dan.testing.landing_folders import folder_case
 
 
@@ -84,6 +85,7 @@ def memory():
         environment=dict,
         emit=print,
         stderr=lambda: sys.stderr,
+        zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)),
     )
 
 
