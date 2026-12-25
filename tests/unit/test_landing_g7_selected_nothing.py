@@ -89,28 +89,40 @@ def test_wait_for_verdict_jin_skips_step_planning(case):
     assert "g7" not in json.loads(ports.files.read_text(team.dir / LANDING_FILE))
 
 
-@pytest.mark.parametrize("step,recorded,output,expected", [
-    pytest.param("tests app (no step)", "sh -c 'exit 1'", "pass", [], id="no-step-base-selects-and-passes"),
-    pytest.param("tests app (no step)", "sh -c 'exit 1'", "nothing",
+@pytest.mark.parametrize("step,recorded,output,has_tests,command_fragment,expected", [
+    pytest.param("tests app (no step)", "sh -c 'exit 1'", "pass", True, "--no-print-directory", [],
+                 id="recorded-no-step-base-selects-and-passes"),
+    pytest.param("tests app (no step)", "sh -c 'exit 1'", "nothing", True, "--no-print-directory",
                  [{"step": "tests app (no step)", "check": None, "tests": [], "selected_nothing": True}],
-                 id="no-step-base-selects-nothing"),
-    pytest.param("tests app (app)", "old-run", "pass", [], id="no-tests-base-selects-and-passes"),
-    pytest.param("tests app (app)", "old-run", "nothing",
+                 id="recorded-no-step-base-selects-nothing"),
+    pytest.param("tests app (app)", "old-run", "pass", True, "--no-print-directory", [],
+                 id="no-tests-base-selects-and-passes"),
+    pytest.param("tests app (app)", "old-run", "nothing", True, "--no-print-directory",
                  [{"step": "tests app (app)", "check": None, "tests": [], "selected_nothing": True}],
                  id="no-tests-base-selects-nothing"),
+    pytest.param("tests app (app)", "old-run", "fail", True, "--no-print-directory",
+                 [{"step": "tests app (app)", "check": None, "tests": [], "selected_nothing": True}],
+                 id="base-selection-fails"),
+    pytest.param("tests app (app)", "old-run", "nothing", False, "zone-tool job submit",
+                 [{"step": "tests app (app)", "check": None, "tests": [], "selected_nothing": True}],
+                 id="base-holds-no-test-file"),
 ])
-def test_rerun_g7_steps(case, step, recorded, output, expected):
+def test_rerun_g7_steps(case, step, recorded, output, has_tests, command_fragment, expected):
     ports, team = case
     team.m["land"].update({"jin": 0, "check": "", "test_globs": ["**/test_*.py"]})
     team.m["env"]["CODETEAM_KINDS_BY_NAME"] = "1"
     team.zones = {"app": ["app"]}
     team.m["lanes"] = [{"name": "app", "path": "app"}]
+    if not has_tests:
+        team.m["lanes"][0]["test"] = "make zone-test-one DIR=app"
     folder = team.root / INTEGRATION_FOLDER
     path = "app/tests/integration/test_app.py"
-    ports.files.ensure_folder((folder / path).parent)
-    ports.files.write_text(folder / path, "def test_app(): pass\n")
+    ports.files.ensure_folder(folder / "app")
+    if has_tests:
+        ports.files.ensure_folder((folder / path).parent)
+        ports.files.write_text(folder / path, "def test_app(): pass\n")
     ports.files.write_text(folder / "app/src.py", "value = 1\n")
-    ports.tree_files = lambda team, folder: [path, "app/src.py"]
+    ports.tree_files = lambda team, folder: ([path] if has_tests else []) + ["app/src.py"]
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
     ports.zone_ports = lambda: zone
@@ -120,7 +132,7 @@ def test_rerun_g7_steps(case, step, recorded, output, expected):
     ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
     ports.serial_results = serial_results
     record = folder / "record.json"
-    ports.files.write_text(record, json.dumps({"result": "PASS"}))
+    ports.files.write_text(record, json.dumps({"result": "FAIL" if output == "fail" else "PASS"}))
     calls = []
 
     def run(invocation):
@@ -131,9 +143,12 @@ def test_rerun_g7_steps(case, step, recorded, output, expected):
             return 0, Result(1)
         if invocation.argv[-1] == "old-run":
             return 0, Result(0, b"test-one: app: no tests\n")
-        text = (f"zone-test: PASS (exit 0); record {record}\n" if output == "pass"
-                else "test-one: app: no tests\n")
-        return 0, Result(0, text.encode())
+        code, text = {
+            "pass": (0, f"zone-test: PASS (exit 0); record {record}\n"),
+            "fail": (1, f"zone-test: FAIL (exit 1); record {record}\n"),
+            "nothing": (0, "test-one: app: no tests\n"),
+        }[output]
+        return 0, Result(code, text.encode())
 
     ports.proc.programs["/bin/sh"] = run
     entry = {"step": step, "check": None, "tests": [], "selected_nothing": True}
@@ -141,7 +156,9 @@ def test_rerun_g7_steps(case, step, recorded, output, expected):
            "changed": ["app/src.py"], "g7": [{"step": step, "command": recorded}]}
     result = rerun_g7_steps(ports, team, folder, rec, [entry])
     assert recorded not in calls
-    assert any("DIR=app" in command for command in calls)
+    assert len(calls) == 1
+    assert "DIR=app" in calls[0]
+    assert command_fragment in calls[0]
     assert result == expected
 
 
