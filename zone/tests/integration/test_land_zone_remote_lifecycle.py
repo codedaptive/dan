@@ -12,7 +12,7 @@ from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 
 
-@pytest.mark.parametrize("case", ["failed-push-recovery", "checkpoint", "failed-join-recovery"])
+@pytest.mark.parametrize("case", ["failed-push-recovery", "replay", "checkpoint", "failed-join-recovery"])
 def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     binary = shutil.which(ccwuji_binary(os.path.expanduser))
     if binary is None:
@@ -30,12 +30,10 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
-
     def git(folder, *args, input=None):
         result = subprocess.run(["git", "-C", str(folder), *args], input=input, text=True,
                                 capture_output=True, check=True)
         return result.stdout.strip()
-
     root = Path(__file__).resolve().parents[3]
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
@@ -52,15 +50,12 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
                         f'base = "main"\n[land]\nenabled = true\nzone_remote = {json.dumps(str(remote))}\n'
                         f'check_command = {json.dumps(check)}\n[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(root / "bin")
-
     def land(*args, cwd=repo):
         return subprocess.run([str(root / "bin/codeteam-land"), str(manifest), *args], cwd=cwd,
                               text=True, capture_output=True)
-
     def passed(result):
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout
-
     zone_ref = "refs/heads/zone/2.x/app"
     checkpoint_prefix = "refs/heads/checkpoint/2.x/app/"
     requests = ("LIFECYCLE-A", "LIFECYCLE-B")
@@ -79,28 +74,30 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         passed(land("tool-check", "--wo", name, "app", cwd=folder))
         passed(land("join", name))
         assert folder.is_dir() and json.loads(record.read_text())["joined"]
-
     commit = git(repo, "rev-parse", "refs/heads/zone/app")
+    replay_ref = "refs/heads/zone-replay/2.x/app/" + git(repo, "merge-base", "--all", commit, "main").splitlines()[0]
     artifacts = []
     for name in requests:
         folder = tmp_path / "wo/app" / name
-        for suffix in (".ccting/overlay", "cargo-target/build", "scratch/data"):
+        for suffix in ("cargo-target/build", ".build/scratch"):
             artifact = folder / suffix
             artifact.parent.mkdir(parents=True, exist_ok=True)
             artifact.write_text(name)
             artifacts.append(artifact)
         copy = tmp_path / "wo/app" / f"agent-{name}-coder"
-        copy.mkdir()
-        (copy / "request").write_text(name)
+        git(repo, "worktree", "add", "-b", f"req/app/{copy.name}", str(copy), commit)
         artifacts.append(copy)
-
-    previous = None
-    old_checkpoint = checkpoint_prefix + "20000101T000000Z-000000000000"
-    if case == "checkpoint":
+    unrelated = tmp_path / "wo/app/agent-unrelated"
+    unrelated.mkdir()
+    (unrelated / "work").write_text("unlanded work\n")
+    previous, old_checkpoint = None, checkpoint_prefix + "20000101T000000Z-000000000000"
+    if case in ("replay", "checkpoint"):
         tree = git(remote, "mktree", input="")
         previous = git(remote, "commit-tree", tree, "-m", "independent remote history")
         git(remote, "update-ref", zone_ref, previous)
         git(remote, "update-ref", old_checkpoint, previous)
+        if case == "checkpoint":
+            git(remote, "update-ref", replay_ref, previous)
     if case == "failed-push-recovery":
         hook = remote / "hooks/pre-receive"
         hook.write_text("#!/bin/sh\nexit 1\n")
@@ -113,21 +110,26 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
             assert (tmp_path / "wo/app" / name).is_dir()
             assert json.loads((tmp_path / "land/wo" / f"{name}.json").read_text())["joined"]
         assert all(path.exists() for path in artifacts)
-        assert len(git(repo, "branch", "--list", "req/app/*").splitlines()) == 2
+        assert len(git(repo, "branch", "--list", "req/app/*").splitlines()) == 4
+        assert (unrelated / "work").read_text() == "unlanded work\n"
         hook.unlink()
-
     output = passed(land("zit", "app"))
     assert "zit app: PASS" in output
     if case != "failed-push-recovery":
         assert "no zone integration tests" in output
-    if case == "checkpoint":
+    if case in ("replay", "checkpoint"):
         assert git(remote, "rev-parse", zone_ref) == previous
         assert git(remote, "rev-parse", old_checkpoint) == previous
         refs = git(remote, "for-each-ref", "--format=%(refname)", checkpoint_prefix).splitlines()
-        new_refs = [ref for ref in refs if ref != old_checkpoint]
-        assert len(new_refs) == 1
-        landed_ref = new_refs[0]
-        assert re.fullmatch(re.escape(checkpoint_prefix) + r"\d{8}T\d{6}Z-" + commit[:12], landed_ref)
+        if case == "replay":
+            assert refs == [old_checkpoint]
+            landed_ref = replay_ref
+        else:
+            assert git(remote, "rev-parse", replay_ref) == previous
+            new_refs = [ref for ref in refs if ref != old_checkpoint]
+            assert len(new_refs) == 1
+            landed_ref = new_refs[0]
+            assert re.fullmatch(re.escape(checkpoint_prefix) + r"\d{8}T\d{6}Z-" + commit[:12], landed_ref)
     else:
         landed_ref = zone_ref
     assert git(remote, "rev-parse", landed_ref) == commit
@@ -141,6 +143,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         assert [path for path in (tmp_path / "land").rglob(f"*{name}*") if path != retired] == []
         assert not list((tmp_path / "scratch").rglob(f"*{name}*"))
     assert not any(path.exists() for path in artifacts)
+    assert (unrelated / "work").read_text() == "unlanded work\n"
     assert git(repo, "branch", "--list", "req/app/*") == ""
     rows = [json.loads(line) for line in (tmp_path / "land/landed.log").read_text().splitlines()]
     assert any(row.get("landed") and row.get("zone") == "app" and row.get("commit") == commit
