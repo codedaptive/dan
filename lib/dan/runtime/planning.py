@@ -13,6 +13,7 @@ from dan.ports.session import RuntimePorts
 from dan.runtime.git import git
 from dan.runtime.policy import history_problem
 
+from .in_paths import in_paths
 from .own_commits import own_commits
 from .resources import Resources
 from .team import Team
@@ -76,8 +77,18 @@ class Planning(Resources):
         changed = self._own_changes(tree, record["zone"], record["base"], wo)
         if changed is None:
             return 2
+        plan = self._plan(tree)
+        inside = [name for name in changed if in_paths(name, record.get("paths"))]
+        if plan is not None and inside:
+            deleted = self._git(
+                tree, "diff", "-z", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff",
+                "--diff-filter=D", record["base"], "HEAD", "--",
+            )
+            if deleted is None:
+                return 2
+            plan.update(set(inside).intersection(deleted.split("\0")))
         walls = self.plan_walls(t, record, changed)
-        rows = [*self.plan_findings(changed, self._plan(tree), tree), *walls]
+        rows = [*self.plan_findings(changed, plan, tree), *walls]
         if rows:
             land = self.ports.land_module()
             land.append_findings(land.Team(t.manifest, create=False), wo, self._builder(wo, record["zone"], rows))
