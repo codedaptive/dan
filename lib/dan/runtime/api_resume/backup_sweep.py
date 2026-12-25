@@ -1,5 +1,6 @@
 from argparse import Namespace
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.is_zone_head import is_zone_head
 from dan.ports.session import Session
 from dan.runtime.backup_remote import backup_remote
@@ -12,7 +13,7 @@ from dan.runtime.team import Team
 def _listing(session: Session, t: Team, remote: str) -> list[str]:
     result = git(session.ports, t.repo, "ls-remote", remote, "refs/backup/*", check=False)
     if result.returncode:
-        Output.warn(session, f"Cannot list backups on {remote}: {git_error_line(result)}")
+        Output.warn(session, text_without_credentials(f"Cannot list backups on {remote}: {git_error_line(result)}"))
         raise SystemExit(1)
     return result.stdout.splitlines()
 
@@ -56,13 +57,15 @@ def _delete(session: Session, t: Team, origin: list[str], delete: list[str]) -> 
             remaining = {ref: sha for sha, ref in map(str.split, _listing(session, t, "origin"))}
         except SystemExit:
             for ref in delete:
-                Output.say_line(session, f"{ref}: could not re-list origin to confirm ({git_error_line(push)})")
+                Output.say_line(session, text_without_credentials(
+                    f"{ref}: could not re-list origin to confirm ({git_error_line(push)})"))
             return push.returncode
     for ref in delete:
         if ref not in remaining:
             Output.say_line(session, f"deleted {ref} from origin")
         elif remaining[ref] == listed[ref]:
-            Output.say_line(session, f"kept {ref} on origin: deleting it failed ({git_error_line(push)})")
+            Output.say_line(session, text_without_credentials(
+                f"kept {ref} on origin: deleting it failed ({git_error_line(push)})"))
         else:
             Output.say_line(session, f"kept {ref} on origin: changed on origin")
     return push.returncode

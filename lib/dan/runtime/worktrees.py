@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.env_name import env_name
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
@@ -125,7 +126,7 @@ class Worktrees(Resources):
                 continue
             r = git(self.ports, t.repo, "push", "-q", "--force", target, f"refs/heads/{b}:refs/backup/{b}", check=False)
             if r.returncode:
-                self.warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
+                self.warn(f"backup push of {b} failed: {text_without_credentials(r.stderr.strip())[-200:]}")
 
     def ensure_branch(self, t, team, name, start):
         if branch_exists(self.ports, t.repo, name):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.mirror_target import mirror_target
@@ -50,6 +51,6 @@ class Backups(Resources):
             return {}
         r = git(self.ports, repo, "ls-remote", remote, "refs/backup/*", check=False)
         if r.returncode:
-            self.warn(f"backup mirror not read ({git_error_line(r)}); none deleted there")
+            self.warn(text_without_credentials(f"backup mirror not read ({git_error_line(r)}); none deleted there"))
             return {}
         return {ref.replace("refs/backup/", "", 1): sha for sha, ref in (l.split() for l in r.stdout.splitlines() if l)}
