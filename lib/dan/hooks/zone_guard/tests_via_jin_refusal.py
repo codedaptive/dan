@@ -3,11 +3,8 @@ import shlex
 
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.argument_commands import argument_commands
-from dan.hooks.zone_guard.check_command_word import INPUT
-from dan.hooks.zone_guard.env_writes import env_writes
-from dan.hooks.zone_guard.inner_git import FILLED
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
+from dan.hooks.zone_guard.judge_parallel import judge_parallel
 from dan.hooks.zone_guard.launcher_command import launcher_command
 from dan.hooks.zone_guard.package_script import package_script
 from dan.hooks.zone_guard.parallel_command import parallel_command
@@ -104,18 +101,8 @@ def _refuse(ctx, label, cwd, words):
         deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
-def _parallel_writes(ctx, words, line, cwd, envs):
-    """Judges (env_writes) the VAR= prefix that starts the line `line` the parallel command `words` runs, each
-    `{...}` placeholder in a value made INPUT: a value parallel's inputs or its shell fill is unknown, so refused to a
-    lane."""
-    for _, own, _ in argument_commands(line)[0][:1]:
-        prefix = {name: FILLED.sub(INPUT, value) for name, value in own.items() if name.isidentifier()}
-        env_writes(ctx, words, cwd, envs, prefix)
-
-
 def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str, str],
                           packages_only: bool = True) -> None:
-    check_command = ctx.check_command
     cmd = os.path.basename(words[0])
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
             or (cmd == "cargo" and _first_is(words[1:], "bench", _CARGO_VALUED))):
@@ -126,14 +113,11 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
         if lines is None:
             _refuse(ctx, "parallel", None, words)
             return None
-        for line in lines:
-            check_command(ctx, line, cwd, True, envs)
-        if lines and not packages_only:
-            _parallel_writes(ctx, words, lines[0], cwd, envs)
+        judge_parallel(ctx, words, lines, cwd, envs, packages_only)
         return None
     launched = launcher_command(cmd, words[1:])
     if isinstance(launched, list):
-        return check_command(ctx, shlex.join(launched), cwd, packages_only, envs, handed=envs) if launched else None
+        return ctx.check_command(ctx, shlex.join(launched), cwd, packages_only, envs, handed=envs) if launched else None
     runner = _RUNNERS.get(cmd) or (_python if cmd.startswith("python") else None)
     label = launched or (runner(cmd, words[1:]) if runner else None)
     if label:

@@ -1,7 +1,9 @@
 from collections import ChainMap
 
+from dan.hooks.words.deny import deny
 from dan.hooks.words.shell_value import shell_value
 from dan.hooks.zone_guard.check_write import check_write
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.make_root import make_root
 from dan.hooks.zone_guard.mktemp_value import mktemp_value
 
@@ -17,7 +19,8 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
     environment (_line_values), the prefix's from the line's first (_prefix_readings: `export TMPDIR=/x;
     TMPDIR=$TMPDIR/y cargo build`), with the folder `cwd` as PWD. A `$(mktemp -d ...)` is read as the folder it makes
     (mktemp_value). Only _WRITE_VARIABLES are judged. For make, each ZONE_ROOT on its own command line is judged
-    too, and a relative ZONE_ROOT is read from make's folder (make_root)."""
+    too: in a lane session a `!=` one is refused (make_root), and so is an empty one, with which make would cd to
+    HOME. A relative ZONE_ROOT is read from make's folder (make_root)."""
     typed = ctx.state.TOP_LEVEL_COMMAND or ""
     session = ChainMap({"PWD": cwd or ctx.SWT}, ctx.env)
     line = _line_values(line_env or {}, session, typed)
@@ -25,8 +28,11 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
                 **_prefix_readings(own or {}, ChainMap(line, session), typed)}
     make_dir, make_roots = make_root(ctx, words, cwd)
     for root in make_roots:
-        readings.setdefault("ZONE_ROOT", []).extend(
-            _prefix_readings({"ZONE_ROOT": root}, ChainMap(line, session), typed)["ZONE_ROOT"])
+        values = _prefix_readings({"ZONE_ROOT": root}, ChainMap(line, session), typed)["ZONE_ROOT"]
+        if lane_session(ctx) and not all(value.strip() for value in values):
+            deny(f"`{' '.join(words[:2])}` with an empty ZONE_ROOT= (make would cd to HOME; drop ZONE_ROOT= or point it "
+                 "inside your zone or scratchpad)")
+        readings.setdefault("ZONE_ROOT", []).extend(values)
     for name in _WRITE_VARIABLES:
         for value in readings.get(name, []):
             if name == "GOPATH":
