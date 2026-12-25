@@ -8,18 +8,17 @@ from dan.fakes.seat_record import FakeSeatRecord
 from dan.fakes.terminals import FakeTerminals
 from dan.model.seat_run import SeatRun
 from dan.model.terminal_core import TerminalCore
-from dan.ports.session import ContinuePorts
 
 
 @pytest.fixture
-def continue_ports() -> ContinuePorts:
+def continue_ports_arguments() -> dict:
     clock = FakeClock()
     terminals = FakeTerminals(TerminalCore("0.1.23", 1))
     records = {"team": FakeSeatRecord([
         SeatRun("t1", "frey", 1.0, None, "mail", ended_at=2.0, exit_code=0),
         SeatRun("t2", "frey", 3.0, "t1", "restart"),
     ])}
-    return ContinuePorts(
+    return dict(
         files=FakeFiles(clock=clock),
         clock=clock,
         home=Path("/home"),
