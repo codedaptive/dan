@@ -14,6 +14,7 @@ from dan.paths.env_name import env_name
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.run_here import fallback_child
 from dan.testing.zone import fake_ports, fake_tree, sample_checkout
+from .package_tree import package_tree  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 
