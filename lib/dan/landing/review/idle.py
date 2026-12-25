@@ -1,11 +1,11 @@
 """Idle for landing reviews."""
 from pathlib import Path
 
-from dan.landing.shared.clean_make_env import clean_make_env
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.landing.shared.tracked_in_tree import tracked_in_tree
 from dan.paths.build_output_dirs import BUILD_OUTPUT_DIRS
+from dan.paths.clean_make_env import clean_make_env
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.ports.landing import LandingPorts
 
@@ -107,5 +107,6 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     if ports.clock.now() - last <= limit or not any(
             ports.files.exists(tree / d) and not tracked_in_tree(ports, tree, d) for d in BUILD_OUTPUT_DIRS):
         return False
-    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=clean_make_env(ports), stdin=None)
+    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree),
+                   env=clean_make_env(ports.child_env()), stdin=None)
     return True
