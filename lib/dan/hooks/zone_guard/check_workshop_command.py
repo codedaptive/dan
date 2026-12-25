@@ -5,6 +5,7 @@ from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.copy_operands import copy_operands
+from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
@@ -26,7 +27,14 @@ def _check_rsync_writes(ctx, cmd, args, cwd):
         check_staff_write(ctx, path, cwd, f"{cmd} {option} into", destructive=option.startswith("--backup-dir="))
 
 
-def _check_copy(ctx, cmd, words, cwd):
+def _check_copy(ctx, cmd, args, cwd):
+    _judge_copy(ctx, cmd, copy_operands(cmd, args), cwd)
+    glued = [glued_operand(ctx, a) for a in args]
+    if glued != args:
+        _judge_copy(ctx, cmd, copy_operands(cmd, glued), cwd)
+
+
+def _judge_copy(ctx, cmd, words, cwd):
     dest = copy_destination(cmd, words)
     if dest is None:
         return
@@ -54,12 +62,11 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         for word in sed_perl_inplace_files(cmd, args):
             check_staff_write(ctx, word, cwd, f"{cmd} -i on")
         return
-    words = copy_operands(cmd, args)
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
         _check_rsync_writes(ctx, cmd, args, cwd)
-        _check_copy(ctx, cmd, words, cwd)
+        _check_copy(ctx, cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
-        for word in words:
+        for word in copy_operands(cmd, args):
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
         inner_git(ctx, cmd, [cmd, *args], cwd, envs or {}, workshop_only=True, stdin=stdin)
