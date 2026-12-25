@@ -5,10 +5,12 @@ Run `ccting init -y` only when the clone has no base index.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 from dan.model.errors import ProcessError
+from dan.ports.files import is_file
 from dan.ports.landing import LandingPorts
 
 
@@ -42,12 +44,35 @@ def index_folder_later(ports: LandingPorts, folder: Path) -> None:
 
 
 def forget_folder(ports: LandingPorts, folder: Path) -> None:
-    """`ccting project remove <folder>` then `ccting uninit --force <folder>` before the folder goes: the first drops
-    the registration, the second the folder's own layer."""
     ccting = _ccting(ports)
-    if ccting and getattr(ports, "files", None) and ports.files.is_dir(folder):
+    if not (ccting and getattr(ports, "files", None) and ports.files.is_dir(folder)):
+        return
+    real = Path(ports.files.realpath(folder))
+    covering = [(root, resolved) for root in _registered_roots(ports, ccting, folder)
+                if real.is_relative_to(resolved := Path(ports.files.realpath(root)))]
+    if (not ports.files.is_link(folder) and _has_own_index(ports, folder, real)
+            and any(resolved == real for _, resolved in covering)):
         _ting(ports, [ccting, "project", "remove", str(folder)], folder)
-        _ting(ports, [ccting, "uninit", "--force", str(folder)], folder)
+        return
+    for root, _ in covering:
+        print(f"ccting {folder}: left {root} registered", file=sys.stderr)
+
+
+def _registered_roots(ports: LandingPorts, ccting: str, folder: Path) -> list[str]:
+    try:
+        result = ports.proc.run([ccting, "project", "list", "--json"], cwd=str(folder), stdin=None)
+        if not result.returncode:
+            return [project["root"] for project in json.loads(result.stdout)["projects"]]
+        problem = f"exited {result.returncode}"
+    except (ProcessError, ValueError, KeyError, TypeError) as error:
+        problem = repr(error)
+    print(f"ccting project list {folder}: {problem}", file=sys.stderr)
+    return []
+
+
+def _has_own_index(ports: LandingPorts, folder: Path, real: Path) -> bool:
+    index = folder / ".ccting" / "ccting.db"
+    return is_file(ports.files, index) and Path(ports.files.realpath(index)) == real / ".ccting" / "ccting.db"
 
 
 def _index_args(folder: Path, base: Path | None) -> list[str]:
