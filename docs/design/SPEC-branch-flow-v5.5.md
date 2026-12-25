@@ -2689,6 +2689,17 @@ separate review of the push.
       paths are named, since no checkpoint can carry them. This holds under `--force` too, since a diff alone does
       not carry the work (creator, 2026-12-23 20:37, on land's save-push-followups).
 
+      **A folder whose git dir is gone** (a dead gitfile; Coord-land #52402, Orc-Dan #52404; ADR 0258). Git cannot
+      say what such a folder holds unsaved, and its review findings went with its git dir.
+      - The removal compares each file in the folder with the request's branch tip (`req/<zone>/<name>`) or its
+        `refs/wuji/dropped/` tip. Generated cache, `.jin` and `.ccting` are left out of the comparison.
+      - When every file matches a tip, the folder goes after the live-reader refusal. Its retired record says
+        `findings unreadable: git dir <path> missing` and copies the request's carried FAIL rows and security-held
+        rows. Nothing more is lost, since the findings were already gone.
+      - A file that differs or is missing from the tip, or a folder with no tip to compare, is unique work. The folder
+        is kept, with the paths named and one fault line owned by the zone's coordinator.
+      - Dan writes no commit to save such files, since history is Wuji's.
+
    **Not checkpoints, and why:**
    - **The cut.** A new folder holds no work. Its branch reaches the remote at its first checkpoint, and an
      unreachable remote is found there.
