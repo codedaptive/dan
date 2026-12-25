@@ -893,7 +893,9 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
 - **How it is delivered.** From there it is mail like any other. It starts an absent staff seat, and it waits for a
   turn end.
 - **Never more than one waiting.** No timed wake is added while an earlier one to that seat is still undelivered.
-  The time of the last one sent is kept in the seat's record, so a restarted loop does not send one early.
+  The time of the last one sent is kept in the seat's record, so a restarted loop does not send one early. A due wake
+  is one REQUEST: when it starts an absent seat and goes in that seat's first prompt, the same tick adds no second one,
+  and the seat's record keeps that one's time (Orc #8672).
 - **None while the team is halted, or while the seat is held.**
 - **Left out of team idle.** A seat with a timed wake does not count in `team_idle`
   (`lib/dan/patrol/team_idle.py`): neither its state nor its last work counts. Its timed turns would otherwise keep a
@@ -949,6 +951,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **A stop does not wait** (Coord-shared #7431). `stop_seat` sends `/exit` and returns. The loop learns that the seat
   ended from the `finished` event in its own stream (§13.1), as it does for any seat. Step 4 has no separate wait
   call. Step 5 writes one when its one-shot commands (`down`, `sleep`, `halt`) need it.
+- **`halt` on a seat in hc, until step 5** (loop #8623, Orc #8626). `halt` stays step 5's, but step 4 already puts
+  seats in hc, and a halt that cannot end them fails. Until step 5, `halt` ends a seat that has a live run record
+  (§13.3) through the terminals port: `Terminals.interrupt` at the recorded address, then `stop_seat`. With `--wait`
+  it reads `get` for that address until it is no longer live, as a one-shot command reads (§13.1), within halt's
+  existing wait. A seat still in a herdr pane keeps today's halt path. The forced stop and the kill after a wait stay
+  step 5's.
 
 ### 13.2.1 Finding hc
 
@@ -1000,6 +1008,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
   delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
   `sent_text` retire. Loop's question 2.
+- **A seat in `error` takes mail.** `error` stays its own state (§13.1), so `status`, the watchers and the run record
+  can name it, and no code maps it to `idle`. A turn that ended on an error leaves the program at its input box, so
+  the delivery rule takes mail for a seat in `error` as it does for one in `idle` (Orc #8672).
 - **A subagent's view and the task list.** No hc event says which view Claude shows or where its focus is. Until the
   observation of §13.6 shows that `send` reaches the main conversation while a subagent's view is open or the task
   list has focus, `agent_view`, `view_key`, `task_list_focused` and `leave_view` stay, reading through
