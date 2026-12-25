@@ -14,6 +14,7 @@ from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
+from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.moves.record_zone_base import record_zone_base
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
@@ -39,9 +40,10 @@ def zone_push_case(tmp_path, monkeypatch):
     git(repo, "init", "-b", "develop-1.x")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
-    (repo / "app").mkdir()
-    (repo / "app/base").write_text("base\n")
-    git(repo, "add", "app/base")
+    for zone in ("app", "web"):
+        (repo / zone).mkdir()
+        (repo / zone / "base").write_text("base\n")
+    git(repo, "add", "app/base", "web/base")
     git(repo, "commit", "-m", "base")
     remote = tmp_path / "remote.git"
     git(tmp_path, "init", "--bare", remote)
@@ -50,7 +52,8 @@ def zone_push_case(tmp_path, monkeypatch):
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "develop-1.x"\n'
                         'heads_remote = "backup"\n[land]\nenabled = true\nv55 = true\n'
-                        'jin = 0\n[[lanes]]\nname = "app"\npath = "app"\n')
+                        'jin = 0\n[[lanes]]\nname = "app"\npath = "app"\n'
+                        '[[lanes]]\nname = "web"\npath = "web"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.home = tmp_path / "home"
     team = ports.team(manifest)
@@ -313,3 +316,44 @@ def test_cmd_zit_pushes_on_pass(zone_push_case, capsys):
     assert _refs(c)["refs/heads/zone/1.x/app"] == tip
     assert not c.tree.exists()
     assert c.team.wo_file("APP").with_suffix(".retired.json").exists()
+
+
+@pytest.mark.parametrize("zones", [("app",), ("app", "web")], ids=["partial", "last"])
+def test_cmd_zone_push_releases_closed_set_members(zone_push_case, tmp_path, zones):
+    c = zone_push_case
+    c.ports.history.wuji.zone_folder(c.repo, "web", tmp_path / "zwt/web")
+    web = tmp_path / "wo/web/WEB"
+    c.ports.history.wuji.request_folder(c.repo, "web", "rwt-WEB", web, ("web",))
+    (web / "web/file").write_text("web work\n")
+    c.ports.history.wuji.save(web, ("web/file",), "web work")
+    c.team.save_wo({"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "bookmark": "zone/web",
+                    "tree": str(web), "paths": ["web"]})
+    assert tool_check(c.ports, c.team, web, "WEB", []) == 0
+    for wo, zone in (("APP", "app"), ("WEB", "web")):
+        assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo=wo)) == 0
+        tip = c.git(c.repo, "rev-parse", f"zone/{zone}")
+        c.team.log({"zit": f"zone/{zone}", "commit": tip, "tip": tip, "passed": True})
+    for wo in ("APP", "WEB"):
+        rec = c.team.wo(wo)
+        rec.update(partners=["partner"], v55_set="pair", merge_parents=["base", "partner"])
+        c.team.save_wo(rec)
+    sets_path = c.team.dir / SETS_FILE
+    sets_path.write_text(json.dumps({"pair": {"named": "first", "members": [
+        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]}}))
+
+    for zone in zones:
+        assert _exit(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone=zone)) == 0
+
+    sets = json.loads(sets_path.read_text())
+    if len(zones) == 1:
+        members = {member["wo"]: member for member in sets["pair"]["members"]}
+        assert members["APP"].get("outcome") == "released"
+        assert "outcome" not in members["WEB"]
+    else:
+        assert "pair" not in sets
+        retired_set = json.loads((c.team.dir / RETIRED_SETS_DIR / "pair.retired.json").read_text())
+        assert {member["wo"]: member["outcome"] for member in retired_set["members"]} == {
+            "APP": "released", "WEB": "released"}
+    for wo in ("APP",) if len(zones) == 1 else ("APP", "WEB"):
+        retired = json.loads(c.team.wo_file(wo).with_suffix(".retired.json").read_text())
+        assert not {"partners", "v55_set", "merge_parents"} & retired.keys()
