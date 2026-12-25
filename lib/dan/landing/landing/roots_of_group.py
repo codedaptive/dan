@@ -18,7 +18,7 @@ def _pytest_files(ports: LandingPorts, tree: str | Path, root: str) -> Iterator[
 def _plan_selects(ports: LandingPorts, tree: str | Path, root: str, group: str, kinds: bool) -> bool:
     runs, _ = plan_tests(Path(tree) / root, root, False, group, kinds, ports=ports.zone_ports())
     run_kinds = {kind for kind, _ in runs}
-    if run_kinds & {"sh", "script"}:
+    if run_kinds & {"sh", "script"} or any(kind == "py" and rel != root for kind, rel in runs):
         return True
     return "py" in run_kinds and any(
         group_of_path(rel) == group if kinds else folder_kind(rel) in (None, group)
