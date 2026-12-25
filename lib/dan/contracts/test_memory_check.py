@@ -6,11 +6,13 @@ import pytest
 @pytest.mark.parametrize("seat,action,target,agent,allowed,tokens", [
     pytest.param("orc", "read", None, None, True, (), id="team-self"),
     pytest.param("orc", "read", "lead", None, True, (), id="team-other"),
+    pytest.param("narrow", "read", "lead", None, False, ("[memory-access.repo-designer]",), id="narrowed-other"),
     pytest.param("orc", "read-write", "lead", None, False, (), id="team-other-write"),
     pytest.param("lead", "read", None, None, True, (), id="own-self"),
     pytest.param("lead", "read", "peer", None, False, (), id="own-other"),
     pytest.param("runner", "read", None, None, False, (), id="none-self"),
     pytest.param("runner", "read", "lead", None, False, (), id="none-other"),
+    pytest.param("runner", "read", "ghost", None, False, ("[memory-access.test-runner]",), id="refused-before-unknown-target"),
     pytest.param("orc", "read", "ghost", None, False, ("ghost", "/scratch/team.toml"), id="unknown-target"),
     pytest.param("orc", "read", None, "test-writer", False, (), id="agent-narrower"),
     pytest.param("lead", "read", "peer", "repo-designer", False, (), id="agent-wider"),

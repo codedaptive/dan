@@ -36,7 +36,7 @@
 
 ## Team memory
 
-- The `memory_check` contract (`lib/dan/contracts/test_memory_check.py`, fixture `program/test_memory_check.py`) runs the handoff rows (own, team and none reading self and another seat, an unknown target, agent narrower and agent wider, each with a refused and an allowed case) against every implementation of the port. Today that is the real `verb_access` only.
+- The `memory_check` contract (`lib/dan/contracts/test_memory_check.py`, fixture `program/test_memory_check.py`) runs the handoff rows (own, team and none reading self and another seat, an unknown target, agent narrower and agent wider, each with a refused and an allowed case) against every implementation of the port. It runs against the real `verb_access` and the fake `MemoryCheckTable`.
 - `seat_memory_access` answers the caller's grant for any target name (`own=False`) and never refuses a non-seat; `verb_access` does, after the grant and team checks — tests/unit/test_dan_memory_access.py
 
 ## patrol
@@ -87,6 +87,7 @@
 - Both cores expose exit, kill, removal and unknown machine outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - The fake and a private hc with a kept terminal produce signaled loss — lib/dan/contracts/test_terminals.py::test_lost
 - The fake and a private hc restarted under its own `HC_SESSION` and scratch XDG folders give out no earlier address — lib/dan/contracts/test_terminals.py::test_address_not_reused
+- The scratch hc core's socket is found through hc_socket_path, the same resolver the program uses — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 
 ## mailstore
 

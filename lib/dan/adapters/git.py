@@ -25,6 +25,11 @@ def _entry(mode, oid):
     return Entry(mode, "commit" if mode == "160000" else "blob", oid)
 
 
+def _without_pathspecs(env):
+    ignored = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
+    return {key: value for key, value in env.items() if key not in ignored}
+
+
 def _origin_url(files, config):
     try:
         lines = files.read_text(Path(config)).splitlines()
@@ -55,8 +60,9 @@ class GitAdapter:
             self.env["CODETEAM_LAND_TOOL"] = "1"
         self.guarded = guarded
 
-    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None):
-        env = dict(self.env) if self.history else self.env
+    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None, env=None):
+        if env is None:
+            env = dict(self.env) if self.history else self.env
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
             env.update(GIT_CEILING_DIRECTORIES=str(Path(repo).absolute().parent), GIT_LITERAL_PATHSPECS="1")
@@ -272,8 +278,7 @@ class GitAdapter:
         return [p.removeprefix(f"{revision}:") if revision else p for p in _fields(data.stdout)]
 
     def tracks_top(self, repo, top):
-        ignored = {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
-        env = {key: value for key, value in self.env.items() if key not in ignored}
+        env = _without_pathspecs(self.env)
         env["GIT_CEILING_DIRECTORIES"] = str(Path(repo).parent)
         try:
             result = self.proc.run([self.executable, "-C", repo, "ls-files", "--", f":(icase,literal){top}"], env=env)
@@ -285,7 +290,8 @@ class GitAdapter:
 
     def files(self, repo, *, untracked=False, paths=()):
         options = ["--others", "--exclude-standard"] if untracked else []
-        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths).stdout)
+        return _fields(self._run(repo, "ls-files", "-z", *options, "--", *paths,
+                                 env=_without_pathspecs(self.env)).stdout)
 
     def status(self, repo, *, untracked="all"):
         data = self._run(repo, "status", "--porcelain", "-z", "--no-renames", f"--untracked-files={untracked}")

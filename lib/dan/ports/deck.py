@@ -10,6 +10,7 @@ from .files import Files, HomePaths
 from .mailstore import MailStore
 from .panes import Panes
 from .proc import Proc
+from .terminals import Terminals
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class DeckPorts(HomePaths):
     manifest: Callable[[Path], object]
     open_team: Callable[[Path], object]
     disk_free_gib: Callable[[Path], float | None]
+    open_terminals: Callable[[Mapping[str, str]], Terminals | None]
 
 
 class Screen(Protocol):

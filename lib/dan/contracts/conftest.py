@@ -49,6 +49,7 @@ from dan.contracts.program.test_panes import (
 )
 from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
+from dan.contracts.program.test_seat_record import seat_record
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_team_memory import (

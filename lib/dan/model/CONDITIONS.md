@@ -95,6 +95,11 @@
 - `dan.model.check_launch` is the single launch check. It takes the display name, argv, environment and settings, with `routing`, `role` and optional `settings_files`. The caller supplies each file as a path paired with its parsed value or the caught `OSError` or `ValueError`; `dan.model` reads no files. When more than one source sets a model, the line's model flags are named before the env keys, and the env keys before the inline --settings values. An empty or blank model value in an env key or a settings key sets no model and is skipped. — tests/unit/test_dan_model_check_launch.py
 - `check_launch` raises `ModelRefused` with `refused model` and the allowed harnesses or `no family matches the model` for a refused model. Other refusals read `refused <source>: <reason>`, naming the flag, environment key, `--settings (key)` or `path (key)`. A second `--model` gives `refused --model (second): one explicit model required` or, if bare, `refused --model (second): missing model`. An empty or blank argv model value is no value, refused as `refused <flag>: missing model` (or `<flag> (second)` for a second model flag). — tests/unit/test_dan_model_check_launch.py
 
+## Seat record
+
+- A seat run carries address, seat, started_at, previous_address (None for a first run), reason, parent (empty for a seat), ended_at (None while live) and exit_code — lib/dan/contracts/test_seat_record.py::test_live_address
+- live_address_of(runs) answers the last run's address while it has no ended_at, else None — tests/unit/test_dan_model_live_address_of.py::test_live_address_of
+
 ## Scheduler
 
 - The mirror settings preserve the branch selection of each manifest — v2/tests/test_backup_v55.py::test_backup_v55_selection

@@ -15,6 +15,7 @@ from dan.wujiflow.api import Workflow
 ])
 def test_add_request_folder(tmp_path, monkeypatch, failed):
     flow = fake_workflow(Workflow, tmp_path)
+    flow.env = {"PATH": "/bin", "MAKEFILES": "/x.mk", "CODETEAM_HOME": "/elsewhere"}
     flow.proc = FakeProc(FakeClock(), cwd=str(tmp_path))
     flow.wuji.initialize(tmp_path, "main", "integration", {"a": ["src"]})
     folder = tmp_path / "folder"
@@ -30,11 +31,11 @@ def test_add_request_folder(tmp_path, monkeypatch, failed):
         raise need_error
 
     def make(call):
-        events.append((call.argv, call.cwd))
+        events.append((call.argv, call.cwd, call.env))
         return 0, Result(int(failed), b"", b"clean failed")
 
     def record_remove(repo, folder, *, drop=False, wait=True):
-        events.append((("remove", repo, folder, drop, wait), None))
+        events.append((("remove", repo, folder, drop, wait), None, None))
         return remove(repo, folder, drop=drop, wait=wait)
 
     monkeypatch.setattr(flow.wuji, "need", need)
@@ -44,9 +45,9 @@ def test_add_request_folder(tmp_path, monkeypatch, failed):
         flow.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", paths, wait=False)
 
     expected = [(("make", "-C", str(folder), "-f", "/home/devlop/codeteam/zone/zone.mk", "zone-clean"),
-                 str(folder))]
+                 str(folder), {"PATH": "/bin"})]
     if not failed:
-        expected.append((("remove", tmp_path, folder, True, False), None))
+        expected.append((("remove", tmp_path, folder, True, False), None, None))
     assert events == expected
     assert needs == [(folder, paths[1074], False)] * 2
     assert (folder in flow.wuji.folders) is failed

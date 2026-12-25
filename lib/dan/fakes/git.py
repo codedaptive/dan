@@ -329,7 +329,7 @@ class FakeGit:
             raise GitError(str(e)) from e
 
     def tracks_top(self, repo, top):
-        return any(p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
+        return any(top == "." or p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
 
     def _untracked(self, repo, paths, *, include_ignored=False):
         w = self.working(repo)
