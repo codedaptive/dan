@@ -213,6 +213,8 @@ def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, ex
             chunk = pending.pop(0)
             forwarded.append(chunk)
             os.write(*chunk)
+            if chunk[0] == 2:
+                os.write(1, chunk[1])
             return bool(pending), [chunk]
 
         p.proc.pump = pump
