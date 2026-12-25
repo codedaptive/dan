@@ -2,6 +2,7 @@
 """One set of repository promises. The pytest runner supplies the repository and working-file editor."""
 import pytest
 
+from dan.fakes.git import FakeGit
 from dan.model.errors import GitError
 
 
@@ -180,6 +181,21 @@ def test_index(repository):
     assert g.status(r) == {}
     with pytest.raises(GitError):
         g.read_tree(r, "missing")
+
+
+@pytest.mark.parametrize("name", [
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
+])
+def test_files_ignores_pathspec_environment(repository, monkeypatch, name):
+    if isinstance(repository.git, FakeGit):
+        pytest.skip("FakeGit has no inherited environment")
+    monkeypatch.setitem(repository.git.env, name, "1")
+    g, r = repository.git, repository.repo
+    assert g.files(r, paths=("*file",)) == ["dir/file"]
+    assert g.files(r, paths=("BYTES",)) == []
 
 
 def test_clean_generated_files(repository):
