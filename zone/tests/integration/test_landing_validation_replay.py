@@ -1,14 +1,17 @@
 # codechi:test zit
 """Restart selection and recovery of the validation clone and live checkout."""
 import json
+import os
 import plistlib
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from dan.landing.runners.jobs import service_jobs, service_plist
-from dan.landing.validation import bisect, checkout, disk, install, restarts, runner, services
+from dan.landing.validation import bisect, check, checkout, disk, install, restarts, runner, services
+from dan.program.landing import open_landing
 from dan.testing.validation import validation_inputs
 from dan.testing.landing_folders import memory
 
@@ -268,6 +271,47 @@ def test_drop_stale_tracking_refs_without_dereferencing_head(team, monkeypatch):
     invocation = update.call_args.args[0]
     assert list(invocation.argv) == ["git", "-C", "/clone", "update-ref", "--no-deref", "--stdin"]
     assert invocation.stdin == refs.encode()
+
+
+@pytest.mark.parametrize("case", ["detached", "checkout-failed"])
+def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    clone = tmp_path / "clone"
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    git(repo, "init", "-b", "main")
+    git(repo, "commit", "--allow-empty", "-m", "first")
+    first = git(repo, "rev-parse", "main")
+    git(tmp_path, "clone", "-q", "--shared", "--no-checkout", str(repo), str(clone))
+    git(repo, "commit", "--allow-empty", "-m", "second")
+    tip = git(repo, "rev-parse", "main")
+    ports = open_landing(repo)
+    team = SimpleNamespace(m={"base": "main"}, repo=repo)
+    tier = {"local": True, "host": "local", "path": str(clone), "suite": "tests"}
+
+    def run_check(ports, team, tier, h, group, *, suite=None, log=None):
+        if case == "detached":
+            git(clone, "checkout", "-q", "-f", "--detach", h)
+            return {"hash": h, "result": "pass"}
+        return {"hash": h, "result": "error", "detail": "checkout failed"}
+
+    monkeypatch.setattr(check, "ensure_land_check", lambda *args: None)
+    monkeypatch.setattr(check, "run_land_check", run_check)
+    check.check_at(ports, team, tier, tip, "validation")
+    assert git(clone, "rev-parse", "refs/heads/main") == (tip if case == "detached" else first)
 
 
 @pytest.mark.parametrize("request_hash", [None, "saved", "other"])
