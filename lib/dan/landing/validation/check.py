@@ -63,12 +63,12 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     (probed_toolchain_fp) answers, and says the fingerprint could not be probed when it does not. A local tier's clone
     first drops its refs/remotes/origin/* refs, which a --shared clone keeps after the source prunes their objects, so
     a push is not refused for a bad object that one of those remote-tracking refs names. After the run the clone's
-    base branch moves to the base tip; git refuses that push while the clone's HEAD still names the branch."""
-    # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
-    # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
+    base branch moves to the base tip; a local clone's receive.denyCurrentBranch is set to refuse before the pushes,
+    so git refuses that push while the clone's HEAD still names the branch."""
     if a.get("local") and not ports.files.exists(Path(a["path"], ".git")) and (detail := ensure_land_check(ports, team, a)) is not None:
         return {"hash": h, "result": "toolchain", "detail": detail, "time": now(ports)}
     if a.get("local"):
+        git(ports, a["path"], "config", "receive.denyCurrentBranch", "refuse", check=False)
         _drop_origin_refs(ports, a["path"])
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     if (prefix := tier_host(ports, a)) is not None and not a.get("toolchain_fp"):
