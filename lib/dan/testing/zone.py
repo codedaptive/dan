@@ -179,6 +179,8 @@ class QueueRunner:
     def tick(self, broken=False):
         import json
 
+        from dan.model.job_child_env import job_child_env
+
         for job in self.jobs().values():
             if job["state"] != "queued":
                 continue
@@ -186,7 +188,7 @@ class QueueRunner:
                 self.save(job, state="broken", reason="runner failed", exit=3)
                 continue
             self.save(job, state="running", started=self.p.clock.now())
-            result = self.p.proc.run(job["command"], env=job["env"])
+            result = self.p.proc.run(job["command"], env=job_child_env(job, self.p.env)[0])
             verdict = "FAIL" if result.returncode else "PASS"
             self.p.files.write_atomic(job["record"], json.dumps(dict(result=verdict, exit=result.returncode)))
             self.p.files.write_atomic(self.queue / (job["ticket"] + ".log"), result.stdout)
