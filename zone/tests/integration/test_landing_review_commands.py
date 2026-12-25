@@ -119,6 +119,36 @@ def test_squash_message(landing_case, monkeypatch, existing, message):
         assert flow.squash.call_args.args[-1] == "squash zone/app"
 
 
+def test_squash_fixes_recorded_before_widen(landing_case, monkeypatch):
+    ports, team = landing_case
+    fixes = ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"]
+    findings = team.dir / "findings" / "kwokuolwxszlynvrskopnztuqwkuqmul.json"
+    ports.files.ensure_folder(findings.parent)
+    ports.files.write_text(findings, json.dumps([{"id": fid, "state": "open"} for fid in fixes]))
+    team.log({"zit": "zone/app", "commit": "T", "tip": "T", "passed": True})
+    ports.history_report = Mock(return_value=Args(stdout="T\n"))
+    flow = ports.history
+    flow.zit_lock = Mock(return_value=nullcontext())
+    flow.squash_out = Mock(return_value=None)
+    flow.squash = Mock(return_value=Args(change_id="swlpwmluusswuvozptnomwrlzymvuxnz", commit_id="9f75db1607"))
+    monkeypatch.setattr(squash, "existing_zone_folder", lambda *args: team.repo)
+    monkeypatch.setattr(squash, "set_member", lambda *args: False)
+    monkeypatch.setattr(squash, "member_descriptions", lambda *args: "")
+    monkeypatch.setattr(squash.landing_membership, "squash_member_subjects", lambda *args: [])
+    monkeypatch.setattr(squash.landing_membership, "docs_seat_squash", lambda *args: False)
+    monkeypatch.setattr(squash.landing_membership, "carry_squash_approval", Mock())
+    monkeypatch.setattr(squash, "widen_zone_folder", Mock(side_effect=KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        squash.cmd_squash(ports, team, Args(zone="app", message=None, fixes=fixes))
+    path = team.dir / "v55-fixes.json"
+    assert json.loads(ports.files.read_text(path) if ports.files.exists(path) else "{}") == {
+        "swlpwmluusswuvozptnomwrlzymvuxnz": [
+            "kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"
+        ],
+        "commit/9f75db1607": ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"],
+    }
+
+
 @pytest.mark.parametrize("state", ["open", "closed", "dropped"])
 def test_mixed_fixes(landing_case, monkeypatch, state):
     ports, team = landing_case
