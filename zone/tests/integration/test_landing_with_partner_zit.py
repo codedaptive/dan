@@ -34,7 +34,7 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     if partner != "set-partner-not-joined":
         joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
     if partner == "set-partner-not-joined":
-        record_path = team.wo_file("APP").with_suffix(".retired.json")
+        record_path = team.wo_file("APP")
         record = json.loads(record_path.read_text())
         record["partners"] = []
         save_record(ports, record_path, record)

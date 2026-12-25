@@ -60,5 +60,5 @@ def test_ended_pass_retries_a_join_the_zone_pause_refused(tmp_path, monkeypatch,
     assert git(tree, "merge-base", "HEAD", "zone/app") == lifted, capsys.readouterr().out
     assert ended.tool_check(ports, team, tree, "R", []) == 0
     ended.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert not tree.exists()
+    assert tree.is_dir()
     assert git(repo, "show", "zone/app:app/zone.txt") == "request change"
