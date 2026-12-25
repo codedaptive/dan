@@ -6,6 +6,8 @@ them (D378, D386), and those in a path's own tests/<kind> folders the same way (
 runs."""
 import pytest
 
+from dan.testing.zone import fake_tree
+
 TU, TI, TV = "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py"
 ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.py", "zone/tests/validation/land-docs.py"
 BODIES = {
@@ -63,7 +65,6 @@ BODIES = {
 ])
 def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     if rel == "pkg/tests/integration":
-        from dan.testing.zone import fake_tree
         fake_tree(zone_ports.files, plan_tree / rel, dict.fromkeys((
             "test_a.py", "sub/test_b.py", ".hidden/test_h.py", "__pycache__/test_c.py", "notes.txt",
         ), ""))
