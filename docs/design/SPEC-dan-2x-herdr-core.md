@@ -294,6 +294,8 @@ team's folder, and the manifest picks one.
 - **Only the program picks the adapter,** from the manifest. No other Dan code names the files or the moot subjects.
   The one exception is the status bar's count, which always uses the files adapter (§10.5).
   The handoff key `seat/<product>/<seat key>/handoff` is a moot subject, so it lives in the moot adapter.
+  The hook's `TeamPlace.pick_args()` supplies the manifest, manifest path, team home and user home to the picker; it
+  does not derive or pass a separate team name.
 - **Moot's wire:** building a moot `tools/call` request and reading its answer is pure code, in
   `lib/dan/adapters/moot/` (kind `pure`), as hc's decoders are in `lib/dan/adapters/hc/`. Moot's address and headers
   live there too. The post itself stays with each caller, through the `Net` port.
