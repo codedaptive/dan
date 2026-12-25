@@ -182,6 +182,8 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     pytest.param("orc", "ccwuji publish --version", "", 2, id="orc-version"),
     pytest.param("orc", "ccwuji squash z --message --version", "", 2, id="orc-message-version-squash"),
     pytest.param("orc", "ccwuji --json --version", "", 0, id="orc-json-version"),
+    pytest.param("orc", "ccwuji --key --help land abc", "", 0, id="orc-key-help-land"),
+    pytest.param("orc", "ccwuji --actor -h promote", "", 0, id="orc-actor-short-help-promote"),
     pytest.param("orc", "ccwuji --key --version land abc", "", 2, id="orc-key-version-land"),
 ])
 def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, expected):
