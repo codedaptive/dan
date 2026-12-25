@@ -68,11 +68,12 @@ def test_session_ended_needs_two_answered_absences(runtime_session, shared_files
     assert ("sid" in firsts) == (second != "")
 
 
-def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path):
+@pytest.mark.parametrize("manifest", ['product="t"', 'product=5'], ids=["string", "non-string"])
+def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path, manifest):
     runtime_session.ports.env["CODETEAM_HOME"] = str(tmp_path)
     runtime_session.ports.agent_name = lambda product, key: f"{product}-{key}"
     shared_files.ensure_folder(tmp_path / "teams")
-    shared_files.write_text(tmp_path / "teams/t.toml", 'product="t"')
+    shared_files.write_text(tmp_path / "teams/t.toml", manifest)
     state = tmp_path / "devlop/t-team/team/v2/state.json"
     shared_files.ensure_folder(state.parent)
     shared_files.write_text(state, json.dumps({"cli": {"sid": "new", "earlier_sids": [{"sid": "old", "ended_at": 0}]}}))
