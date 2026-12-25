@@ -228,8 +228,8 @@ def test_end_keeps_unnamed_two_partner_merge(named_set_case, capsys):
     assert call(str(folder)) not in release.call_args_list
     assert git("-C", str(folder), "rev-parse", "HEAD^@").splitlines() == [base, app, api]
     assert team.wo("OTHER") == other
-    assert team.wo("WEB") == {"zone": "web", "wo": "WEB", "tree": str(team.root / "gone"), "workspace": "WEB"}
-    assert "set pair: WEB taken out of the set" in capsys.readouterr().out.splitlines()
+    assert team.wo("WEB") == named
+    assert "set pair: WEB taken out of the set" not in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.parametrize(

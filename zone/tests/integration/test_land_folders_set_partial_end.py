@@ -34,7 +34,7 @@ def test_release_closed_requests(landing_case, tmp_path, closed):
                for wo, zone in (("A", "app"), ("B", "web"), ("X", "app"))}
     for rec in records.values():
         team.save_wo(rec)
-    release = Mock(wraps=ports.history.release_folder)
+    release = Mock()
     ports.history.release_folder = release
 
     release_closed_requests(ports, team, [records[wo].copy() for wo in closed])

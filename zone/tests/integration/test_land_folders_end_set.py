@@ -41,6 +41,7 @@ def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, ca
             team.save_record(path, remaining)
 
     ports.emit = report
+    ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
     args = SimpleNamespace(end=True, name="pair", members=[])
     cmd_set(ports, team, args)
     assert [team.wo(rec["wo"]) for rec in requests] == originals
