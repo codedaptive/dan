@@ -12,7 +12,7 @@ def view_key(screen: str) -> str | None:
     view. While the footer shows a pill, the first "down" from the box selects that pill; no reader sees the
     selected pill, so this says "down" again, and that "down" enters the list at `main`, its top row. "down"
     with no pill showing is not checked live."""
-    _, rows = _agent_rows([plain(x) for x in screen.splitlines()])
+    rows = _agent_rows([plain(x) for x in screen.splitlines()])
     if not any(m.group(2) == "main" for m in rows):
         return None
     selected = next((m.group(2) for m in rows if TASK_ROW_SELECTED.match(m.string)), None)

@@ -89,7 +89,7 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
         mid = rt.store.add("runtime", "codeteam", "RUNTIME", s.display, "a", cmd)
         rt.deliver(s, mid, st)
         assert st["a"]["delivered_at"] == clock.now()
-        assert st["a"]["last_mids"] == [mid]
+        assert st["a"]["last_mids"] == []
         assert rt.store.get(mid)["state"] == "delivered"
         cleared = cleared or [clock.now()]
         assert st["a"]["cleared_at"] == cleared[0] >= 10003

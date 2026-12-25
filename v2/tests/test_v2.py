@@ -6,11 +6,21 @@ from types import SimpleNamespace
 
 import pytest
 
-from loop_support import SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED
+from loop_support import SCREEN_EMPTY, SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED
 
 
 class ScreenTests:
     __test__ = True
+
+    def test_draft(self):
+        from dan.screen import reader as screen
+        assert screen.draft(SCREEN_SUGGESTION) == ""
+        assert screen.draft(SCREEN_EMPTY) == ""
+        assert screen.draft(SCREEN_TYPED) == "please also check the"
+        assert screen.draft("no input box here\n") is None
+        two = SCREEN_TYPED.replace("please also check the\x1b[0m\n",
+                                   "first line\x1b[0m\n  second line\x1b[0m\n")
+        assert screen.draft(two) == "first line second line"
 
     @pytest.mark.parametrize("text, expected", [
         (" API error · retrying in 2h · attempt 1/300 \n────\n❯ \n────\nstatus", "API error · retrying in 2h · attempt 1/300"),
@@ -33,11 +43,12 @@ class ScreenTests:
         pytest.param(SCREEN_MAIN_VIEW, None, id="agent-list-shows-main"),
         pytest.param(SCREEN_SUGGESTION, None, id="suggestion"),
         pytest.param(SCREEN_TYPED, None, id="other-text"),
-        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), "kong", id="placeholder"),
-        pytest.param(SCREEN_TYPED.replace("please also check the", "Message @kong…"), "kong",
-                     id="typed-message-reads-as-a-view"),
-        pytest.param(SCREEN_TYPED.replace("please also check the", "Message @kong… today"), None,
-                     id="placeholder-with-more-text"),
+        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), None, id="placeholder"),
+        pytest.param(SCREEN_TYPED.replace("please also check the", "Message @kong…"), None,
+                     id="typed-message-is-not-a-view"),
+        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ◯ main", "  ◯ scout"), None, id="agent-list-without-main"),
+        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ⏺ request-lead", "  ◯ request-lead"), None,
+                     id="agent-list-shows-no-row"),
     ])
     def test_agent_view(self, text, expected):
         from dan.screen import reader as screen
@@ -102,7 +113,9 @@ class TaskListFocusTests(unittest.TestCase):
         box = "\x1b[0m\x1b[38;2;153;153;153m❯\xa0\x1b[0m\x1b[2mPress up to edit queued messages\x1b[0m"
         focused = "\n".join([rule, box, rule, "  -- INSERT -- ↑/↓ to select", "", "\x1b[0m\x1b[1m❯ ⏺ main\x1b[0m",
                              "  ◯ request-lead  lead   4h"])
+        self.assertEqual(screen.draft(focused), "")
         self.assertTrue(screen.task_list_focused(focused))
         self.assertIsNone(screen.agent_view(focused))
         normal = focused.replace("\x1b[1m❯ ⏺ main", "  ⏺ main")
         self.assertFalse(screen.task_list_focused(normal))
+        self.assertEqual(screen.draft(normal.replace("\x1b[2mPress up to edit queued messages", "hi")), "hi")

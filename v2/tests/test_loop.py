@@ -556,8 +556,8 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(self.team.state["a"].get("no_turn"))
 
     def test_a_delivered_compact_is_not_typed_again_within_its_grace(self):
-        """deliver marks a /compact runtime command as compacting: it is not put back after TURN_GRACE_S, so it
-        is typed once, and the resume line queued behind it waits; other mail is not compacting."""
+        """deliver marks a /compact runtime command as compacting: it is never put back, so it is typed once, and
+        the resume line queued behind it waits out COMPACT_GRACE_S; the resume line is not compacting."""
         clock = self.patch_clock()
         self.answer_started_without_status()
         c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a",
@@ -573,12 +573,8 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(resume)["state"], "queued")
         clock[0] += COMPACT_GRACE_S
         self.rt.tick()
-        self.assertEqual(self.store.get(c)["state"], "queued")
-        mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        self.store.mark(c, "dropped")
-        self.store.mark(resume, "dropped")
-        self.rt.tick()
-        self.assertEqual(self.store.get(mail)["state"], "delivered")
+        self.assertEqual([t for _, t in self.prompts], [self.store.get(m)["body"] for m in (c, resume)])
+        self.assertEqual({self.store.get(m)["state"] for m in (c, resume)}, {"delivered"})
         self.assertFalse(self.team.state["a"]["compacting"])
 
     def test_a_slash_command_typed_into_an_idle_or_error_session_ran_when_its_transcript_says_so(self):
@@ -620,17 +616,23 @@ class LoopTests(unittest.TestCase):
                 self.rt.tick()
                 self.assertEqual(self.store.get(mail)["state"], "delivered")
 
-    def test_a_slash_command_with_nothing_in_the_idle_transcript_is_put_back(self):
-        """The same command with no typed record after its delivery (only the earlier prompt's) did not run: it
-        is put back after the grace, as any prompt that started no turn."""
+    def test_a_slash_command_with_nothing_in_the_idle_transcript_stays_delivered(self):
+        """The same command with no typed record after its delivery (only the earlier prompt's) was delivered when
+        its send returned: it is never put back or typed again, and the next mail goes after the grace."""
         self.episode_transcript()
         clock = self.patch_clock()
         self.answer_started_without_status()
         c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/mcp reconnect plugin:mootx01:memory")
         self.rt.tick()
-        clock[0] += TURN_GRACE_S
+        for _ in range(3):
+            clock[0] += TURN_GRACE_S
+            self.rt.tick()
+        self.assertEqual(len(self.prompts), 1)
+        self.assertEqual(self.store.get(c)["state"], "delivered")
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+        mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
         self.rt.tick()
-        self.assertEqual(self.store.get(c)["state"], "queued")
+        self.assertEqual(self.store.get(mail)["state"], "delivered")
 
     def episode_transcript(self):
         """A transcript for session a whose last [codeteam] prompt ran before the episode; its path."""
