@@ -93,6 +93,9 @@ from dan.model.text_without_credentials import text_without_credentials
                  id="token-user-bare-host"),
     pytest.param("failed https://h/r,TOK_X@h2 here", "failed https://h/r,h2 here", id="joined-token-user-bare-host"),
     pytest.param("see HEAD@{1} and /srv/a@b/repo", "see HEAD@{1} and /srv/a@b/repo", id="reflog-and-local-path"),
+    pytest.param("failed /user:pw@host:o here", "failed host:o here", id="slash-then-password"),
+    pytest.param('set remote:"git@h:o" and Author:<bob@x> now', 'set remote:"git@h:o" and Author:<bob@x> now',
+                 id="label-colon-then-quoted-remote"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
