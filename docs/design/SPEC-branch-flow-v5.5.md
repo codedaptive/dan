@@ -1319,6 +1319,11 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
        `decision needed`, so decisions and milestones are never mixed.
      - A search that comes back incomplete is a tool fault (§28), never read as "no status". So is a retirement that
        failed, unless its read-back settles it (the next bullet).
+     - **What makes a MOOT read incomplete** (creator #54741; ADR 0268). MOOT labels every reply's envelope
+       `meta.completeness: incomplete`, writes included, so Dan never reads that field. A reply is read by its data.
+       A search is incomplete when it returns a full page, as many facts as the reader's limit (100). A read has
+       failed when it has no reply (a transport failure or JSON that does not parse), when its `meta` or `data` is
+       null, or when its data holds no facts list.
      - A fact filed by hand under another subject, such as `milestone status <team>` as the subject, is not read.
        It is left as it is: no live fact is retired to fix this.
      - Dan 2.x shares this form, through creator.
@@ -1327,13 +1332,13 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
      `codeteam milestone`, which share one store. The new fact is already filed and read back active before any
      retire. When a retire call fails or times out, the writer reads that subject and predicate's timeline back
      (`moot_fact_timeline`):
-     - **Settled.** The read is complete and shows the old fact `withdrawn` or `retired`. The retire is done: the
+     - **Settled.** The read has not failed (the bullet above) and shows the old fact `withdrawn` or `retired`. The retire is done: the
        command exits 0 and writes one stderr line, `<program>: filed; older entry retired per read-back: <the
        call's failure>`.
      - **Still active.** The old fact reads `active`. The command exits 1 with `<program>: filed, but older entries
        were not retired: <the call's failure>; fact <id> is still active`. After a timeout, the line adds that the
        outcome is unknown.
-     - **Unknown.** The read fails or is incomplete, the fact is not in it, or it shows any other state. The command
+     - **Unknown.** The read fails, the fact is not in it, or it shows any other state. The command
        exits 1 with the same `filed, but older entries were not retired` line, which names the outcome as unknown
        and the read-back's reason.
      - The writer stops at the first retire it cannot settle, and later old facts are left for the next run.
