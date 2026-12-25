@@ -15,7 +15,9 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .branch_lines import branch_lines
+from .covered_tree import covered_tree
 from .lane_lines import lane_lines
+from .ledgered_trees import ledgered_trees
 from .open_prompts import open_prompts
 from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
@@ -82,10 +84,15 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         except Exception:
             pass
     try:
+        ledgered = ledgered_trees(ports, t, tj["lanes"])
+    except Exception:
+        ledgered = None
+    try:
         if directory(ports.files, t.root / "land" / "wo"):
             flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
                                                  landing=landing, held=held, records=records,
-                                                 staged=staged_trees(ports, t, tj["lanes"], held))
+                                                 staged=staged_trees(ports, t, tj["lanes"], held),
+                                                 ledgered=ledgered)
     except Exception:
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
@@ -124,7 +131,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
     try:
-        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now,
+                              covered=lambda rec: covered_tree(ports, rec, ledgered))
     except Exception:
         pass
     return flags
