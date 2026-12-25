@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Protocol
 
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
-from dan.model.terminal_event import TerminalEvent
 from dan.model.terminal_sent import TerminalSent
 from dan.model.terminal_wait import TerminalWait
+from dan.ports.event_stream import EventStream
 
 
 class Terminals(Protocol):
@@ -25,4 +24,4 @@ class Terminals(Protocol):
     def kill(self, terminal: str, machine: str | None = None) -> Terminal: ...
     def rm(self, terminal: str, machine: str | None = None) -> None: ...
     def events(self, labels: dict[str, str] | None = None, machine: str | None = None,
-               idle: float | None = None) -> Iterator[TerminalEvent]: ...
+               idle: float | None = None) -> EventStream: ...
