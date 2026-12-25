@@ -18,7 +18,8 @@ IDENTITY = {
 @contextmanager
 def compose_pins(ports: LandingPorts, team: Team, commits: list[str]) -> Iterator[Path]:
     """A detached checkout of commits[0] in a temporary private clone, with each further commit merged into it in order
-    (`git merge --no-ff --no-edit`, as IDENTITY), removed after. Raises RuntimeError
+    (`git merge --no-ff --no-edit`, as IDENTITY), removed after. The clone's folder records its owner (owner.json), so
+    sweep_proof_trees removes it once that owner is dead. Raises RuntimeError
     "the pins do not merge cleanly: <paths>" (the conflicted paths, sorted) when a merge does not apply cleanly."""
     with detached_tree(ports, team, commits[0], prefix="dan-proof-") as tree:
         env = {**ports.environment(), **IDENTITY}

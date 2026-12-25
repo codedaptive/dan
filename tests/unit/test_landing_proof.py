@@ -478,7 +478,7 @@ def test_prove_at_tree_not_registered(case, monkeypatch):
     def prove(tree, **kwargs):
         trees.append(tree)
         assert tree.parent.parent == Path("/proofs")
-        assert not [row.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
+        assert not [tree.path for tree in git.worktrees(repo) if "dan-proof-" in tree.path]
         assert git.root(str(tree)) == str(tree)
         assert git.resolve(str(tree), "HEAD") == commit
         assert json.loads(ports.files.read_text(tree.parent / "owner.json"))["pid"] == ports.pid
