@@ -6,6 +6,7 @@ from dan.zone.commit_record_options import commit_record_options
 from dan.zone.constants import PASSING
 from dan.zone.jin_team import jin_team
 from dan.zone.latest_commit_records import latest_commit_records
+from dan.zone.nameless_lane import nameless_lane
 from dan.zone.proof import prove
 
 
@@ -18,6 +19,8 @@ def cmd_commit_record(args: list[str], *, ports) -> int:
         print(f"none: no clean unit-group record at {revision}")
         return 2
     if jin_team(ports.env, ports=ports):
+        if nameless_lane(ports=ports):
+            return 2
         if key is not None:
             print(f"commit-record: --key {key} cannot narrow under ccjin: it is ignored")
         return prove(root, commit=commit, ports=ports)
