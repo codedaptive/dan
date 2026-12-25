@@ -210,14 +210,13 @@ endif
 WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
-CLEAN_DIRS ?= cargo-target target .build DerivedData
 zone-clean:
-	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build $(CLEAN_DIRS)
+	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build
 
 ifeq ($(ZONE_ROOT_MAKEFILE),)
 .PHONY: clean
 clean:
-	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build $(CLEAN_DIRS)
+	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build
 endif
 
 .PHONY: tingclean
