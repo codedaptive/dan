@@ -135,3 +135,7 @@
   count at most, never a message.
 - **Option not taken:** since the last turn start. It keeps the record smaller, but a later count over runs would have
   nothing to read.
+- **Correction (Orc #9756, loop's m4-delivery-record build).** Amendment 6 said each run's row keeps the counts, but a
+  seat keeps one run record and the next start replaces it. The counts now ride on the run-end event the loop already
+  writes when it sets `ended_at` (address, `ended_at`, exit code, the two counts). That event is the history item D
+  counts from. No run log of its own is added, since the events already are one.
