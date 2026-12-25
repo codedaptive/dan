@@ -9,7 +9,8 @@ restore, checkout and stash push name (orc_pathspec.py reads the pathspec) and t
 top of git clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with
 no pathspec (so a bare `git stash` in a tree holding a package is refused), and rm, mv,
 restore (not --staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
-the team root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is
+the team root (session_root's: the manifest's worktree_root, else ~/devlop/team-<manifest stem>)
+and the repo checkout (its `repo`). A folder is
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
 as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package
@@ -37,6 +38,7 @@ What is checked:
 import os
 from pathlib import Path
 
+from dan.manifest.reader import session_root
 from dan.model.errors import ManifestError
 from dan.paths import walls as lane_walls
 from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
@@ -96,9 +98,8 @@ def _owner(walls: lane_walls.Walls, rels: tuple[str, str]) -> str | None:
                  and isinstance(r, dict) and str(r.get("path", "")).strip("/") == "."), None)
 
 
-def _refusal(ctx, real: str, m: dict, codeteam_home: str | Path) -> str | None:
-    """orc_package_refusal for one real path, the manifest already read as m."""
-    team_root = ctx.expanded(Path(m.get('worktree_root') or f"~/devlop/{m.get('product', '')}-team"))
+def _refusal(ctx, real: str, m: dict, team_root: Path, codeteam_home: str | Path) -> str | None:
+    """orc_package_refusal for one real path, the manifest already read as m and its team root expanded."""
     team = Path(ctx.ports.files.realpath(team_root))
     in_team = _under(ctx, real, team_root)
     if not (in_team or (m.get("repo") and _under(ctx, real, ctx.expanded(Path(str(m['repo'])))))):
@@ -127,12 +128,21 @@ def _refusal(ctx, real: str, m: dict, codeteam_home: str | Path) -> str | None:
 def orc_package_refusal(ctx, path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
     path is outside the team root and the repo checkout, or in no tree and outside the team root,
-    or neither in nor holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
-    with glob characters anywhere is judged by each match in sorted order, the first refusal
-    returned, or as written when it matches nothing."""
+    or neither in nor holding a code package folder. The team root is session_root's: the
+    manifest's worktree_root, else ~/devlop/team-<manifest stem>. A missing, unreadable or bad-TOML manifest gives
+    None, and so does one whose worktree_root is empty or relative. A path with
+    glob characters anywhere is judged by each match in sorted order, the first refusal returned, or as written
+    when it matches nothing."""
     try:
         m = ctx.ports.files.read_manifest(manifest, binary=True)
     except (OSError, ManifestError):
         return None
+    root = session_root(m, Path(manifest).stem)
+    if not isinstance(root, str) or not root:
+        return None
+    team_root = ctx.expanded(Path(root))
+    if not team_root.is_absolute():
+        return None
     paths = (sorted(ctx.ports.files.glob(str(path))) or [path]) if GLOB_CHARS & set(str(path)) else [path]
-    return next(filter(None, (_refusal(ctx, ctx.ports.files.realpath(p), m, codeteam_home) for p in paths)), None)
+    return next(filter(None, (_refusal(ctx, ctx.ports.files.realpath(p), m, team_root, codeteam_home)
+                             for p in paths)), None)

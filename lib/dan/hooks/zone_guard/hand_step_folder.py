@@ -5,10 +5,7 @@ from dan.manifest.reader import session_root
 
 
 def hand_step_folder(ctx) -> Path | None:
-    try:
-        root = session_root(cached_manifest(ctx))
-    except (KeyError, TypeError):
-        return None
+    root = session_root(cached_manifest(ctx), Path(ctx.manifest).stem)
     if not isinstance(root, str) or not root:
         return None
     home = Path(ctx.expand(root))
