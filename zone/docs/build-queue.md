@@ -112,7 +112,9 @@ and 2.x keep this contract the same on the host queue they share.
   - **Every gated tool, the same** (buildq #47293, creator #47310; ADR 0206 amendment 2). The slot client holds a
     turn for every tool it gates only on the same verified ticket. A variable alone grants nothing: neither
     `CCDAN_SLOT_HELD` nor a `CCDAN_BUILDQ_TICKET` that fails the check (`CODETEAM_` names before the cutover). Without
-    a ticket that passes, the call takes a new ticket. So no inherited variable lets a call bypass the queue.
+    a ticket that passes, the call takes a new ticket. So no inherited variable lets a call bypass the queue. If a named
+    running run job still has a null pid while the runner is alive, the client waits and rereads until the pid is written,
+    the job stops running or the runner is gone; a slot job with a null pid is not held.
 - **Deadline.** `--deadline` counts queue wait only and never limits the run.
 - **The record.** With `--record FILE`, the call writes one JSON object to FILE when it ends, on every exit:
   `{ticket, inherited, submitted, started, finished, waited_s, ran_s, exit}`, epoch seconds for the times. A field
@@ -246,8 +248,10 @@ prints the bytes freed per folder and in total.
   and its class is under its ceiling. Inside a class the next job is the oldest of the team whose last start in that
   class is least recent (round-robin by team). Dev keeps `DEV_CCJIN_SHARE` (2) of the `ccjin` slots, never more than
   `ccjin_slots - 1`. Land, full, post and pre share the rest. Either side can use the other's spare slots while the
-  other has no queued `ccjin` job that its holds would let start. Below 2 slots nothing is kept back. Full proves run
-  in the long lane and count against neither side.
+  other has no queued `ccjin` job that its holds would let start. A queued job counts as waiting for its side only
+  when its own holds pass and its team guarantee or the class pool would start it without the share limit; a job held
+  by the pool's budget, ceiling or another class head does not reserve its side. Below 2 slots nothing is kept back.
+  Full proves run in the long lane and count against neither side.
 - **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
@@ -287,11 +291,17 @@ prints the bytes freed per folder and in total.
 - **The environment.** A run job carries the submitter's whole environment (`env`) while it is queued or running; its
   env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
   starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
+  The `[job_env]` `drop_affixes` and `drop_parts` lists in queue.toml extend the built-in secret-name filters. Entries
+  are stripped before matching; each blank or non-string entry is dropped with a stderr line, leaving the other entries
+  and built-ins in force. A value that is not a list rejects the configured patterns. An empty `CODETEAM_QUEUE_CONF`
+  is treated as unset.
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
 - **Fallback.** A `ccjin` slot call never falls back to running outside the queue, and neither does any test or check
   zone-tool runs (ADR 0231): its fallback below runs under `codeteam-slot --always`. A `ccjin` call refused because
   the queue cannot take it says so with the same words, `build queue unavailable (<why>); not run`, so a reader tells
-  a queue fault from a check result and from a fallback (xvvk#59; ADR 0240). Otherwise each client falls back
+  a queue fault from a check result and from a fallback (xvvk#59; ADR 0240). With `CODETEAM_SLOT_NO_FALLBACK=1`,
+  any gated slot call also refuses a queue fault with exit 7 and one `ccdan slot: ` line instead of running unqueued;
+  an already written job is settled broken. Otherwise each client falls back
   on exactly these, with one line on stderr:
   - `codeteam-slot` at admission: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
@@ -329,7 +339,7 @@ prints the bytes freed per folder and in total.
   `"swap"` (the guard holds its class; value the swap fraction), `"unpriced"` (no cost yet), `"warm"` (value the warm
   lock), `"tree"` (`behind` the running job holding its worktree and port; value its port), `"lane"` (`behind` the
   running lane job holding its team's slot, empty when none; value its `lane_reason`), then the shared pool's
-  `"ceiling"` (value `running` and `ceiling`) or `"budget"` (value `used`, the head's `cost` and `budget`), with
+  `"share"` (value `slots` and `running`), `"ceiling"` (value `running` and `ceiling`) or `"budget"` (value `used`, the head's `cost` and `budget`), with
   `behind` the class head it waits behind when that is another job. A change is a new `hold` or `behind`; an unchanged
   hold, or one whose value alone moved, writes nothing more, and a job that leaves the queue and returns logs afresh.
   A queued job whose class is not one of `land`, `full`, `post`, `pre`, `dev` (`CODETEAM_SLOT_CLASS` takes any value) has no
