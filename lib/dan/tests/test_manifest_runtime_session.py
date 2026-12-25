@@ -28,6 +28,17 @@ def test_runtime_settings_save_push(cfg, checkpoint_remote, expected):
         assert runtime_settings(cfg, "1h", checkpoint_remote=checkpoint_remote)["save_push"] is expected
 
 
+@pytest.mark.parametrize("cfg", [
+    pytest.param("x", id="string"),
+    pytest.param(5, id="number"),
+    pytest.param(True, id="bool"),
+    pytest.param(["herdr_session"], id="array"),
+])
+def test_runtime_settings_v2_not_table(cfg):
+    with pytest.raises(ManifestError):
+        runtime_settings(cfg, "1h")
+
+
 @pytest.mark.parametrize("manifest,expected", [
     pytest.param({}, "origin", id="unset"),
     pytest.param({"heads_remote": "mirror"}, "mirror", id="named"),
