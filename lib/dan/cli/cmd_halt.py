@@ -74,14 +74,14 @@ def _interrupt(ports, rt, s):
     try:
         rt.herdr.agent_send_keys(s.agent, "esc")
     except HerdrError as error:
-        ports.out(f"{s.display}: could not send Esc: {error}")
-        return
+        ports.out(f"{s.display}: not interrupted; could not send Esc: {error}")
+    else:
+        ports.out(f"{s.display}: interrupted mid-turn, exiting")
     ports.clock.sleep(1)
     try:
         rt.herdr.agent_prompt(s.agent, "/exit")
     except Exception:
         pass
-    ports.out(f"{s.display}: interrupted mid-turn, exiting")
 
 
 def _clean_build_output(ports, team):

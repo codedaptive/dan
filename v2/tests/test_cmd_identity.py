@@ -42,14 +42,19 @@ def test_cmd_halt_continues_after_esc_refused(halt_teams, capsys):
 
     def refuse_esc(agent, key):
         assert (agent, key) == (seat.agent, "esc")
-        rt.terminals.exit(address, 0)
         raise HerdrError("agent_not_found")
 
     rt.herdr.agent_send_keys = refuse_esc
-    cmd_halt(replace(setup.commands, clock=Clock()), team, rt, SimpleNamespace(reason="test", wait=15, grace=0))
+    with pytest.raises(SystemExit) as result:
+        cmd_halt(replace(setup.commands, clock=Clock()), team, rt, SimpleNamespace(reason="test", wait=15, grace=0))
+    assert result.value.code == 1
+    assert rt.herdr.prompts == [(seat.agent, "/exit")]
     output = capsys.readouterr().out
     assert "agent_not_found" in output
-    assert "every session has exited" in output
+    assert f"{seat.display}: not interrupted" in output
+    assert "interrupted mid-turn" not in output
+    assert "still running after 15 s" in output
+    assert f"{seat.display} (working)" in output
     assert not setup.commands.files.exists(setup.zones[0][0] / "target")
 
 
