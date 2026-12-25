@@ -3,6 +3,7 @@ from pathlib import Path
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.slot.heartbeat_age import heartbeat_age
 from dan.buildq.slot.runner_alive import runner_alive
+from dan.buildq.slot.start_wait_seconds import start_wait_seconds
 from dan.buildq.slot.twin_step import twin_step
 from dan.buildq.slot.twin_step_result import TwinStep
 from dan.model.job_alive import job_alive
@@ -17,5 +18,5 @@ def twin_observe(ports: SlotPorts, path: Path, job: dict, waited: float) -> Twin
         runner_alive=active and runner_alive(ports, path.parent),
         beat_age=heartbeat_age(ports, path.parent) if active else 0,
         waited=waited, stale=env_seconds(env_name("CODETEAM_BUILDQ_STALE"), 60, env=ports.env),
-        start_wait=env_seconds(env_name("CODETEAM_BUILDQ_START_WAIT"), 10, env=ports.env),
+        start_wait=start_wait_seconds(ports.env),
     )

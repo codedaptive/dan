@@ -26,7 +26,7 @@ def test_slot_job_dev_ignores_tree_class(ports, tmp_path):
     ports.git.init(str(tmp_path))
     ports.files.ensure_folder(tmp_path / ".git")
     ports.files.write_atomic(tmp_path / ".git/codeteam-class", "pre\n")
-    path = write_job(ports, tmp_path / "queue", "cargo", ["check"])
+    path, _ = write_job(ports, tmp_path / "queue", "cargo", ["check"])
     assert json.loads(ports.files.read_text(path))["class"] == "dev"
 
 
@@ -47,7 +47,7 @@ def test_slot_job_origin(ports, tmp_path, monkeypatch, values, expected):
         if value is not None:
             monkeypatch.setitem(ports.env, key, value)
     ports.git.init(str(tmp_path))
-    path = write_job(ports, tmp_path / "queue", "cargo", ["check"])
+    path, _ = write_job(ports, tmp_path / "queue", "cargo", ["check"])
     row = json.loads(ports.files.read_text(path))
     assert (row["source"], row["zone"], row["session"]) == expected
     assert row["class"] == "dev"

@@ -50,7 +50,7 @@ def test_main_queue(ports, tmp_path):
     ports.clock.wall_ns = 1797163200250000000
     ports.env[env_name("CODETEAM_SESSION")] = "sample"
     local_stamp = partial(stamp, zone=timezone(timedelta(hours=-6)))
-    written = write_job(ports, tmp_path / "new", "cargo", ["build", "--package", "app"], format_stamp=local_stamp)
+    written, _ = write_job(ports, tmp_path / "new", "cargo", ["build", "--package", "app"], format_stamp=local_stamp)
     assert written.name == source.name
     assert ports.files.read_bytes(written) == data.replace(b'"session"', b'"source": "manual", "zone": null, "session"')
     assert ports.files.info(written.parent).mode == 0o700
@@ -77,7 +77,7 @@ def test_existing_queue_keeps_its_mode(ports, tmp_path):
     q = tmp_path / "shared"
     ports.files.ensure_folder(q)
     ports.files.chmod(q, 0o750)
-    row = write_job(ports, q, "swift", ["test"])
+    row, _ = write_job(ports, q, "swift", ["test"])
     assert ports.files.info(q).mode == 0o750
     assert ports.files.info(row).mode == 0o600
 

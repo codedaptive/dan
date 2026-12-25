@@ -76,7 +76,7 @@ def test_command_joins_only_after_owner_stamp(ports, world, monkeypatch, scenari
         if scenario == "restamp-fails":
             assert world.read(path.stem)["fingerprint"] is None
     else:
-        path = write_job(old, world.q, name, args, binary=str(tool))
+        path, _ = write_job(old, world.q, name, args, binary=str(tool))
         if start == "running":
             running(path)
             if scenario == "stamp-later-same-tree":
@@ -169,7 +169,7 @@ def test_command_joins_the_matching_running_job(ports, world, first):
         owner.env = ports.env.copy()
         owner.pid = child(ports.proc, 0, 60)
         owner.ticket_suffix = lambda s=suffix: s
-        path = write_job(owner, world.q, name, args, binary=str(tool))
+        path, _ = write_job(owner, world.q, name, args, binary=str(tool))
         world.write(path, world.read(path.stem) | {"state": "running", "started": ports.clock.now(), "stamped": True})
         owners.append(path)
         ports.git.working(top).files["new.txt"] = b"changed"

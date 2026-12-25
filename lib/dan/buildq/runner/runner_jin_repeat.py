@@ -14,7 +14,7 @@ class RunnerJinRepeat:
         if step == "requeue":
             self.write(job["ticket"], {"state": "queued", "front": True, "pid": None, "started": None,
                                        "position": None, "hold": None, "record_mtime": None, "env_missing": [],
-                                       "guarantee": None, "submitter": None, "repeats": n}, expect="running")
+                                       "guarantee": None, "repeats": n}, expect="running")
         else:
             self.finish_run(job, rc)
         return False

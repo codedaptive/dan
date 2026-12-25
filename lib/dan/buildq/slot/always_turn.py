@@ -5,7 +5,7 @@ from dan.buildq.slot.admission import ensure_runner, wait_in_queue, write_job
 from dan.buildq.slot.always_refused import NOT_STARTED, AlwaysRefused
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.quiet_ports import quiet_ports
-from dan.buildq.slot.settle_unused import settle_unused
+from dan.buildq.slot.withdrawn_reason import withdrawn_reason
 from dan.paths.queue import queue_path
 
 
@@ -17,7 +17,7 @@ def always_turn(ports, name: str, args: list[str], *, binary: str, deadline: flo
     until = None if deadline is None else ports.clock.now() + deadline
     try:
         q = queue_path(ports.env, ports.expand, lambda: ports.root)
-        jf = write_job(ports, q, name, args, binary=binary, always=True)
+        jf, _ = write_job(ports, q, name, args, binary=binary, always=True)
     except Exception as e:
         raise AlwaysRefused(7, fault_reason(e) + NOT_STARTED) from e
     try:
@@ -27,8 +27,7 @@ def always_turn(ports, name: str, args: list[str], *, binary: str, deadline: flo
             raise AlwaysRefused(4, "no ticket before the deadline")
     except Exception as e:
         refused = e if isinstance(e, AlwaysRefused) else AlwaysRefused(7, fault_reason(e) + NOT_STARTED)
-        if not settle_unused(ports, jf, refused.reason):
-            refused.reason += f"; job {jf.stem} could not be withdrawn and is left for the runner to settle"
+        refused.reason = withdrawn_reason(ports, jf, refused.reason)
         refused.job_file = jf
         raise refused from e
     return jf

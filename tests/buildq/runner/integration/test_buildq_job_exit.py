@@ -68,25 +68,22 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
         assert saved.get("exit_reason") == exit_reason
 
 
-@pytest.mark.parametrize("submitter, expected_state, reason", [
-    pytest.param("gone", "broken", "submitter gone before start", id="run-submitter-gone"),
-    pytest.param("alive", "queued", None, id="run-submitter-alive"),
-    pytest.param("reused", "broken", "submitter gone before start", id="run-submitter-reused"),
-    pytest.param("absent", "queued", None, id="run-submitter-absent"),
+@pytest.mark.parametrize("kind, expected_state, reason", [
+    pytest.param("slot", "broken", "submitter gone before start", id="slot-submitter-gone"),
+    pytest.param("run", "queued", None, id="run-submitter-gone"),
 ])
-def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_state, reason):
+def test_tick_queued_submitter_gone(world, runner, ports, kind, expected_state, reason):
     ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
     runner.start(world.put("blocker", cost=1))
-    fields = {}
-    if submitter != "absent":
-        fields["submitter"] = child(ports.proc, 0, duration=0 if submitter == "gone" else 60)
-    if submitter == "reused":
-        fields["submitted"] = ports.clock.now() - 10
-    world.put("T", **fields)
+    world.put("T", kind=kind, **{"pid" if kind == "slot" else "submitter": child(ports.proc, 0)})
     runner.tick()
     saved = world.read("T")
     assert saved["state"] == expected_state
     assert saved["reason"] == reason
+    if kind == "run":
+        world.finish("blocker")
+        runner.tick()
+        assert world.read("T")["state"] == "running"
 
 
 @pytest.mark.parametrize("kind, initial_state, fallback, submitted, expected_state, expected_starts, reason", [
