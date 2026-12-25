@@ -1116,3 +1116,33 @@ sent to it, so a later count needs no migration.
    that stay read through `Terminals.read`.
 4. The address row of §13.3 passes on a real hc.
 5. The observation of §13.6 is recorded in §2.
+
+## 14. The Director's reports
+
+Bob's rule for the Director's reports, live in Dan 1.x as hotfix `ae9be9f66` and carried into Dan 2.x by creator
+#9050. The Director (an `[[assistants]]` entry whose agent is `director`) keeps source and project files read-only,
+and it may save a report it was asked for.
+
+- **MOOT first.** The Director files the full Markdown with `moot_file_memory`: kind `prose`, a descriptive subject,
+  location `directors/<team>/reports/<slug>`. It reads the report back with `moot_memory_get` and sends the memory id
+  with its reply. If a write's result is uncertain, it looks the report up before it tries again.
+- **A Markdown file only when MOOT fails.** During a MOOT outage, or after a failed write, the Director runs
+  `codeteam2 say <manifest> reports <Director> REPORT <YYYY-MM-DD-topic>.md '<report>'`. That saves the report as a new
+  file in its own `design/<Director>/ledger/reports/` and sends no mail. The Director reads the file back and sends its
+  path. The command refuses:
+  - a sender that is not the current team's Director: the manifest must be `CODETEAM_MANIFEST`, the sender must be
+    `CODETEAM_SESSION`, and the sender must be a non-external assistant whose agent is `director`;
+  - a channel other than `reports`, a name that is not a plain basename ending in `.md`
+    (`[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.md`), and an empty report.
+  The file is always new, never overwritten, with mode 0600, and no folder on its path may be a symlink. It is synced
+  and read back. If the read-back differs, the file is removed and the command fails.
+- **The guard.** The Director's read-only guard lets through `moot_file_memory` and the `REPORT` command. Nothing else
+  that writes gets through.
+- **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks
+  the generic memory and handoff guidance. A role regenerated, a new Director seat and an upgrade all keep it. Where
+  the role text comes from the agent catalog, which is creator's, creator carries it there.
+- **Done:** on a throwaway team, never a live one:
+  1. a real Director report is filed in MOOT, read back, and its id sent;
+  2. with MOOT unreachable, the `REPORT` command writes its file and reads it back;
+  3. a regenerated Director role still holds the rule.
+  The landing evidence goes to creator.
