@@ -206,13 +206,18 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
     pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), None, id="ccwuji-nothing-missing"),
     pytest.param(False, False, "", ["src", "lib"], (), None, id="ccwuji-whole-tree"),
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
-                 ("a/y.txt", "b/w.txt"), {"work_order_paths": ["Cargo.lock", "a/x.txt"],
+                 ("a/y.txt", "b/w.txt"), {"kind": "request", "zone": "a",
+                                          "work_order_paths": ["Cargo.lock", "a/x.txt"],
                                           "needed_paths": ["tools/AGENTS.md"]}, id="recorded-cone"),
     pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
                  ("Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"), {}, id="missing-record"),
-    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], WujiRecordFault, "{not json", id="corrupt-json"),
-    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], WujiRecordFault,
-                 {"work_order_paths": "Cargo.lock", "needed_paths": []}, id="corrupt-paths-type"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], "Expecting", "{not json", id="corrupt-json"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], "work_order_paths is not a list",
+                 {"kind": "request", "zone": "a", "work_order_paths": "Cargo.lock", "needed_paths": []},
+                 id="corrupt-paths-type"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], "kind",
+                 {"zone": "a", "work_order_paths": [], "needed_paths": []}, id="record-without-kind"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock"], "Is a directory", True, id="unreadable-record"),
 ])
 def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added, record):
     manifest = tmp_path / "team.toml"
@@ -224,7 +229,9 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
         wire.files.ensure_folder(tmp_path / "git-dir")
         wire.files.write_text(tmp_path / ".git", "gitdir: git-dir\n")
         wire.files.write_text(tmp_path / "Cargo.lock", "lock\n")
-        if record:
+        if record is True:
+            wire.files.ensure_folder(tmp_path / "git-dir/wuji-folder.json")
+        elif record:
             wire.files.write_text(tmp_path / "git-dir/wuji-folder.json",
                                   record if isinstance(record, str) else json.dumps(record))
     events = []
@@ -237,12 +244,12 @@ def test_widen_folder(wire, tmp_path, monkeypatch, has_jj, sparse, listing, path
             json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    if added is WujiRecordFault:
+    if isinstance(added, str):
         with pytest.raises(WujiRecordFault) as caught:
             wire(run).widen_folder(tmp_path, paths)
         assert isinstance(caught.value, JjError)
         assert Path(caught.value.path) == tmp_path / "git-dir/wuji-folder.json"
-        assert isinstance(caught.value.reason, str)
+        assert added in caught.value.reason
         assert all(argv[0] != CCWUJI for argv, _ in events)
         return
     assert wire(run).widen_folder(tmp_path, paths) == added
