@@ -16,7 +16,8 @@ def memory_check(request):
 
         return lambda seat: MemoryCheckTable(
             seat=seat,
-            seats={"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner"},
+            seats={"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner", "narrow": "repo-designer"},
+            narrowing={"narrow": {"handoff": "own"}},
             access={
                 "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
                 "repo-designer": {"repo": "read-write", "central": "read-write", "handoff": "team"},
@@ -55,6 +56,7 @@ handoff = "none"
         {"name": "lead", "agent": "request-lead"},
         {"name": "peer", "agent": "request-lead"},
         {"name": "runner", "agent": "test-runner"},
+        {"name": "narrow", "agent": "repo-designer", "memory-access": {"handoff": "own"}},
     ]}
     return lambda seat: partial(verb_access, manifest, {"CODETEAM_SESSION": seat, "CODETEAM_TEAM": "sample"}, machine_toml=machine,
                                 manifest_path=Path("/scratch/team.toml"), files=files)
