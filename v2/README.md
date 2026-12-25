@@ -106,6 +106,18 @@ memory: a seat's old `ledger/reports/handoff.md` is not read, imported or delete
 decider; it does not give you permission to write.
 The commands also exit non-zero if the team's store (moot or files) does not answer.
 
+When MOOT is unavailable or a report write fails, the current team's Director can
+save a new Markdown report without sending mail with `codeteam2 say <manifest>
+reports <Director> REPORT <name>.md '<report>'`. The command writes under the
+Director's `design/<Director>/ledger/reports/`, prints the path and refuses an
+existing file, an invalid basename, empty text or a different sender or team.
+The Director reads it back and sends its path in the reply.
+
+Each send to a recorded address, including startup mail in the first prompt,
+records the message ID, address and attempt in the live run. At run end, the
+entries become `delivered_count` and `redelivered_count` (the sum of attempts
+beyond the first); a new run starts the counts and attempts afresh.
+
 `--scope central` on `decide`, `decisions` and `milestone-status` uses the machine's central memory
 (`[memory.central]` in `~/.codeteam/machine.toml`). It is checked through the same access policy and refused,
 naming the rule, for roles whose central is none, and refused, naming `machine.toml` and `[memory.central]`, while
