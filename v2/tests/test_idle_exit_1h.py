@@ -94,6 +94,7 @@ def test_start_zone_clean(tmp_path, monkeypatch, exists):
         assert job.cwd == str(folder)
         assert job.env["MAKEFILES"] == str(home / "zone" / "zone.mk")
         assert job.env.get("CODETEAM_HOME") == str(home)
+        assert job.env.get("ZONE_CLEAN_NO_WAIT") == "1"
         assert job.new_session and not job.stdin
         assert rt.ports.proc.pid_alive(next(iter(rt.ports.proc.processes)))
         assert rt.clock.monotonic() == 0
