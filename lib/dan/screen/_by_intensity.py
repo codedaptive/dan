@@ -1,4 +1,4 @@
-"""_by_intensity: an ANSI line split by intensity (typed_text, agent_view)."""
+"""_by_intensity: an ANSI line split by intensity (typed_text)."""
 from .constants import OTHER_ESC, SGR
 
 
