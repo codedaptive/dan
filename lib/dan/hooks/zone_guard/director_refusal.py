@@ -1,9 +1,10 @@
 from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.director_report_location import director_report_location
 
 DIRECTOR_REFUSAL = (
     "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "
     "the task list, Ting, moot reads, "
-    "journal and facts, or Bash for codeteam2 status, codeteam-question and codeteam2 say "
+    "report filing, journal and facts, or Bash for codeteam2 status, codeteam-question and codeteam2 say "
     "to your orchestrator, a designer, Bob or creator."
 )
 
@@ -28,6 +29,13 @@ def _moot_allowed(name: str) -> bool:
     return False
 
 
+def _memory_allowed(ctx, name: str, inp: dict) -> bool:
+    match name.split("__"):
+        case ["mcp", server, "moot_file_memory"] if "moot" in server:
+            return director_report_location(ctx, inp.get("location"))
+    return False
+
+
 def _ting_allowed(name: str) -> bool:
     match name.split("__"):
         case ["mcp", server, tool] if "ccting" in server:
@@ -38,7 +46,8 @@ def _ting_allowed(name: str) -> bool:
 def director_refusal(ctx, name: str, inp: dict, cwd: str) -> str | None:
     if (name in ("Read", "Glob", "Grep", "ToolSearch",
                  "TaskCreate", "TaskUpdate", "TaskList", "TaskGet")
-            or _moot_allowed(name or "") or _ting_allowed(name or "")):
+            or _moot_allowed(name or "") or _ting_allowed(name or "")
+            or _memory_allowed(ctx, name or "", inp)):
         return None
     if name == "Bash":
         command = inp.get("command", "")
