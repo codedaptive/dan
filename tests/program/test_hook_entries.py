@@ -100,3 +100,18 @@ def test_broken_zone_import_is_silent(tmp_path, checkout):
     event = {"tool_input": {"subagent_type": "change-reviewer", "prompt": "Unit: sample"}, "tool_response": "PASS"}
     assert run_entry(HOOKS / "review-record.py", repo, env, event) == ""
     assert not (repo / ".git/codeteam-test-guards.json").exists()
+
+
+def test_broken_zone_guard_import_is_logged(tmp_path, checkout):
+    repo, env = checkout
+    (tmp_path / "sitecustomize.py").write_text(
+        "import sys\nsys.modules['dan.paths.env_name'] = None\n")
+    env.update(PYTHONPATH=str(tmp_path), **{env_name('CODETEAM_SESSION'): "Widget", env_name('CODETEAM_ZONE'): "hooks"})
+    assert run_entry(HOOKS / "zone-guard.py", repo, env, {"tool_name": "Bash", "tool_input": {"command": "true"}}) == ""
+    log = tmp_path / ".claude/audit/hook-events.log"
+    assert log.exists()
+    lines = log.read_text().splitlines()
+    assert len(lines) == 1
+    prefix = " | zone-guard | lane=Widget | zone=hooks | result=error_fail_open | "
+    assert prefix in lines[0]
+    assert "Error: " in lines[0].split(prefix, 1)[1]
