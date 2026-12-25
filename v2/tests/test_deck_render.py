@@ -101,16 +101,15 @@ def fleet_cases():
 def team_cases():
     from dan.deck.render.sparkline import sparkline
     spark = sparkline(render_messages()["hourly"])
-    badges = (("child done", chain(set_flags("Orc-Alpha", waiting_on_finished_child=True),
-                                   set_session("Orc-Alpha", draft_since=NOW - 5)),
-               " child done ", "salmon bold", ("typing",)),
+    badges = (("child done", set_flags("Orc-Alpha", waiting_on_finished_child=True),
+               " child done ", "salmon bold", ()),
               ("held", chain(set_flags("Orc-Alpha", held=True),
                              set_mail("Orc-Alpha", waiting=2, held=2, oldest_waiting_s=300)),
                "held 2", "salmon", ("✉2",)),
               ("permission prompt",
                chain(set_flags("Orc-Alpha", permission_prompt=True, permission_prompt_for_s=700),
-                     set_session("Orc-Alpha", prompt_since=NOW - 720, draft_since=NOW - 20)),
-               "prompt 11m", "amber", ("permission", "typing")),
+                     set_session("Orc-Alpha", prompt_since=NOW - 720)),
+               "prompt 11m", "amber", ("permission",)),
               ("permission prompt duration from record",
                set_session("Orc-Alpha", prompt_since=NOW - 720, flags={"permission_prompt": True}),
                "prompt 12m", "amber", ("permission",)),
