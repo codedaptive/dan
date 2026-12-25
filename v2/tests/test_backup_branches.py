@@ -29,13 +29,13 @@ def runtime(repo, *, lab=False, manifest=None):
 
 @pytest.mark.parametrize("branches, lab, manifest, expected", [
     pytest.param(("landing",), False, {"land": {"enabled": True, "v55": False}},
-                 ["lane/a", "exchange", "integration", "landing"], id="default-landing"),
+                 ["lane/a", "exchange", "integration", "landing"], id="legacy-default-landing"),
     pytest.param((), False, {"land": {"enabled": True, "v55": False}},
-                 ["lane/a", "exchange", "integration"], id="missing-landing"),
+                 ["lane/a", "exchange", "integration"], id="legacy-missing-landing"),
     pytest.param(("staged", "landing"), False, {"land": {"enabled": True, "landing": "staged", "v55": False}},
-                 ["lane/a", "exchange", "integration", "staged"], id="custom-landing"),
+                 ["lane/a", "exchange", "integration", "staged"], id="legacy-custom-landing"),
     pytest.param(("landing",), True, {"land": {"enabled": True, "v55": False}},
-                 ["lane/a", "exchange", "integration"], id="lab"),
+                 ["lane/a", "exchange", "integration"], id="legacy-lab"),
     pytest.param(("landing",), False, {}, ["lane/a", "exchange", "integration"], id="v1"),
 ])
 def test_backup_branches(repo, branches, lab, manifest, expected):
