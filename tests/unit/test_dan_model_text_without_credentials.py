@@ -36,6 +36,9 @@ from dan.model.text_without_credentials import text_without_credentials
                  id="url-then-semicolon-scp"),
     pytest.param("x https://h/r|user:pw@host:o y", "x https://h/r|user@host:o y", id="url-then-bar-scp"),
     pytest.param("a https://user:pa?ss@host b", "a https://host b", id="query-mark-in-password-no-path"),
+    pytest.param("+https://user:pw@h/x", "+https://h/x", id="plus-prefix-diff-line"),
+    pytest.param("1https://user:pw@h/x", "1https://h/x", id="digit-prefix"),
+    pytest.param("a https://user:pa,b:ss@h:80/x b", "a https://h:80/x b", id="comma-colon-in-password"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected

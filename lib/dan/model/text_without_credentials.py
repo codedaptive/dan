@@ -3,12 +3,11 @@ import re
 
 from dan.model.without_credentials import without_credentials
 
-_SCHEME = r"[A-Za-z][A-Za-z0-9+.-]*://"
-_CHARACTER = rf"""(?:(?!{_SCHEME})[^\s"'`<>])"""
-_REMOTE = re.compile(
-    rf"""{_SCHEME}{_CHARACTER}+"""
-    rf"""|[^\s"'`:/@]+:[^\s"'`:]+@[^\s"'`:@/]+:{_CHARACTER}*"""
-)
+_SCHEME = r"(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*://"
+_JOINED_SCP = r"""[,;|][^\s"'`:/@,;|]+:[^\s"'`,;|]+@[^\s"'`:@/,;|]+:"""
+_CHARACTER = rf"""(?:(?!{_SCHEME})(?!{_JOINED_SCP})[^\s"'`<>])"""
+_SCP = rf"""(?<![^\s"'`/@,;|])[^\s"'`:/@,;|]+:[^\s"'`]+@[^\s"'`:@/]+:{_CHARACTER}*"""
+_REMOTE = re.compile(rf"{_SCHEME}{_CHARACTER}+|{_SCP}")
 
 
 def _scrubbed(match: re.Match[str]) -> str:
