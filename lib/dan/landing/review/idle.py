@@ -108,5 +108,6 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     if ports.clock.now() - last <= limit or not any(
             ports.files.exists(tree / d) and not tracked_output(ports, tree, d) for d in clean_dirs(ports)):
         return False
-    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=ports.child_env(), stdin=None)
+    env = {key: value for key, value in ports.child_env().items() if key not in ("MAKEFILES", "CODETEAM_HOME")}
+    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=env, stdin=None)
     return True
