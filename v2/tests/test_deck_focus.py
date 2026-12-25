@@ -26,12 +26,15 @@ class RenderFocusTests(RenderCase):
         snap = copy.deepcopy(self.snap)
         s = a_session(snap, "Coord-a")
         s["flags"].update(waiting_on_finished_child=True, permission_prompt=True, permission_prompt_for_s=720,
-                          typing=True, api_error=True)
-        s.update(prompt_since=NOW - 720, draft_since=NOW - 20, api_error="overloaded", idle_exit_in_s=18000)
+                          api_error=True)
+        s.update(prompt_since=NOW - 720, api_error="overloaded", idle_exit_in_s=18000)
         rows = self.rows(snap, cursor=CURSOR["Coord-a"])
         self.assertEqual(broken_boxes([row_text(r) for r in rows]), [])
         body = [text for _, text, _ in self.box(rows, "Opus 5.5 · Coord-a")[1:-1]]
-        for word in ("child done", "blocked 3m", "permission prompt 12m", "typing", "api error", "exit 5h", "held 2"):
+        idle_rows = self.rows(snap, cursor=CURSOR["Coord-b"])
+        idle_body = [text for _, text, _ in self.box(idle_rows, "Sonnet 4.6 · Coord-b")[1:-1]]
+        self.assertNotIn("typing", " ".join(idle_body))
+        for word in ("child done", "blocked 3m", "permission prompt 12m", "api error", "exit 5h", "held 2"):
             with self.subTest(word=word):
                 found = [line for line in body if word in line]
                 self.assertTrue(found, f"{word!r} not in the focus box: {body}")

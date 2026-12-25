@@ -29,7 +29,7 @@ class ModelTests(unittest.TestCase):
                 "cwd": "/t/wt-s", "sid": f"sid-{key}", "herdr": {"status": status, "since": since},
                 "transcript_state": transcript, "transcript_mtime": NOW - 60,
                 "mail": {"waiting": held, "held": held, "delivered_today": 0, "oldest_waiting_s": None},
-                "agents": [], "draft_since": None, "prompt_first_seen": None, "prompt_since": None, "api_error": None,
+                "agents": [], "prompt_first_seen": None, "prompt_since": None, "api_error": None,
                 "recent": {"tools": [], "messages": []}}
         sess.update(extra)
         return sess
@@ -50,7 +50,6 @@ class ModelTests(unittest.TestCase):
                 "builds": {"queues": [], "warms": [], "procs": {}}, "alerts": []}
 
     def test_session_flags(self):
-        # (case, _sess arguments, flags expected among session_flags' result)
         rows = [
             ("working, turn ended", {"status": "working", "transcript": "ended"}, {"between_turns": True}),
             ("working, in turn", {"status": "working", "transcript": "in-turn"}, {"between_turns": False}),
@@ -61,7 +60,7 @@ class ModelTests(unittest.TestCase):
             ("held mail", {"held": 2}, {"held": True}),
             ("no held mail", {"held": 0}, {"held": False}),
             ("permission prompt 12m", {"prompt_since": NOW - 720},
-             {"permission_prompt": True, "permission_prompt_for_s": 720, "typing": False}),
+             {"permission_prompt": True, "permission_prompt_for_s": 720}),
             ("first sighting before no clock", {"prompt_first_seen": NOW - 900, "prompt_since": NOW - 60},
              {"permission_prompt": True, "permission_prompt_for_s": 900}),
             ("first sighting only", {"prompt_first_seen": NOW - 900},
@@ -69,11 +68,12 @@ class ModelTests(unittest.TestCase):
             ("no permission prompt", {"prompt_since": None},
              {"permission_prompt": False, "permission_prompt_for_s": None}),
             ("draft only", {"draft_since": NOW - 20},
-             {"typing": True, "permission_prompt": False, "permission_prompt_for_s": None}),
+             {"permission_prompt": False, "permission_prompt_for_s": None}),
         ]
         for case, sess, expected in rows:
             with self.subTest(case):
                 flags = session_flags(self._sess(**sess), NOW, self.th)
+                self.assertNotIn("typing", flags)
                 self.assertEqual({k: flags[k] for k in expected}, expected)
 
     def test_agent_flags(self):
