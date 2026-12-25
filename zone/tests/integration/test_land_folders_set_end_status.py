@@ -31,12 +31,18 @@ def test_end_set_reads_status_once_per_member(
         subprocess.run(["git", "init", "-q", str(trees[wo])], check=True, capture_output=True)
         team.save_wo({"zone": zone, "wo": wo, "workspace": wo, "tree": str(trees[wo]),
                       "partners": [partner], "v55_set": "pair", "merge_parents": ["base", partner]})
+    outside_tree = team.root / "app-other-request"
+    subprocess.run(["git", "init", "-q", str(outside_tree)], check=True, capture_output=True)
+    outside = {"zone": "app", "wo": "OTHER", "workspace": "OTHER", "tree": str(outside_tree),
+               "partners": ["web"], "held": True}
+    team.save_wo(outside)
 
     status_calls = []
     release_calls = []
 
     def status(*args, **kwargs):
         status_calls.append(args[1])
+        ports.clock.sleep(2.0)
         return {"base": "status-base", "partners": []}
 
     def release(tree):
@@ -69,6 +75,15 @@ def test_end_set_reads_status_once_per_member(
     output = capsys.readouterr()
     for _, wo, _ in members:
         assert status_calls.count(str(trees[wo])) == status_count
+    assert str(outside_tree) not in status_calls
+    assert str(outside_tree) not in release_calls
+    assert team.wo("OTHER") == outside
+    if end_path == "set-end":
+        progress = [line.split() for line in output.out.splitlines() if "queried" in line.split()]
+        assert sorted(progress) == [
+            ["set", "pair:", "APP", "queried", "in", "2.0s"],
+            ["set", "pair:", "WEB", "queried", "in", "2.0s"],
+        ]
     if outcome == "refused":
         assert len(release_calls) == 1
         for _, wo, _ in members:
