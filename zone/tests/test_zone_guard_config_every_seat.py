@@ -65,7 +65,11 @@ def check_config_write(setup, command, refused):
         refusal = str(error)
     if refused:
         assert refusal is not None
-        assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
+        if "a shell reading its commands from stdin" in refusal:
+            assert "git config write outside the clone" not in refusal
+            assert REMOTE in refusal
+        else:
+            assert (refused if isinstance(refused, str) else "git config write outside the clone") in refusal
     else:
         assert refusal is None
 
