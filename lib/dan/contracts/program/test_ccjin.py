@@ -1,5 +1,4 @@
-"""Private Git project for the CLI, and a scripted process for continuation exits."""
-import json
+"""Private Git project for the CLI."""
 import os
 import sys
 from pathlib import Path
@@ -69,22 +68,6 @@ def _stop_ting(state):
             os.kill(pid, signal.SIGTERM)
         except (OSError, ValueError, KeyError):
             pass
-
-
-@pytest.fixture
-def scripted_jin(request):
-    proc = FakeProc(FakeClock())
-    calls = []
-
-    def run(call):
-        calls.append(call.argv)
-        code = request.param[len(calls) - 1]
-        body = dict(exit=code, inventory=None, answered=0, ran=0, remaining=int(code == 5),
-                    tests=[], refusal="cannot run" if code == 4 else None, findings=[], feedback=[])
-        return 0, Result(code, json.dumps(body).encode())
-
-    proc.programs["ccjin"] = run
-    return Ccjin(proc, "ccjin"), calls
 
 
 @pytest.fixture(params=["ccjin", "memory"])
