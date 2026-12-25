@@ -207,21 +207,27 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
         assert all(token in reason for token in expected), reason
 
 
-@pytest.mark.parametrize("root,team_name,expected", [
-    pytest.param(None, "team-product", "`scratch/crates/cli`", id="stem-team-root"),
-    pytest.param("", "product-team", None, id="empty-root-cwd"),
+@pytest.mark.parametrize("root,team_name,use_repo,expected", [
+    pytest.param(None, "team-product", False, "`scratch/crates/cli`", id="stem-team-root"),
+    pytest.param("", "product-team", False, None, id="empty-root-cwd"),
+    pytest.param("", "product-team", True, "crates/cli", id="empty-root-repo"),
 ])
-def test_orc_package_refusal_manifest_root(tmp_path, root, team_name, expected):
+def test_orc_package_refusal_manifest_root(tmp_path, root, team_name, use_repo, expected):
     from dan.hooks.session import Session
     from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
     from dan.testing.hooks import tree_inputs
 
     team = tmp_path / "devlop" / team_name
-    package = team / "scratch/crates/cli"
+    team.mkdir(parents=True)
+    repo = tmp_path / "repo"
+    if use_repo:
+        (repo / ".git").mkdir(parents=True)
+    package = (repo if use_repo else team / "scratch") / "crates/cli"
     package.mkdir(parents=True)
     (package / "Cargo.toml").touch()
     manifest = tmp_path / "product.toml"
-    manifest.write_text('product = "product"\n' + ('' if root is None else 'worktree_root = ""\n'))
+    manifest.write_text('product = "product"\n' + ('' if root is None else 'worktree_root = ""\n')
+                        + (f'repo = {json.dumps(str(repo))}\n' if use_repo else ''))
     ctx = Session(**tree_inputs(tmp_path, {"HOME": str(tmp_path)}, cwd=str(team)))
     reason = orc_package_refusal(ctx, package / "src/x.rs", manifest, tmp_path / "codeteam")
     if expected is None:

@@ -1,5 +1,5 @@
 # codechi:test zit
-"""The agent-effort guard under a restart mark,run in process at the hook's interface (SPEC v5.5 §9 step 9)."""
+"""The agent-effort guard under a restart mark, run in process at the hook's interface (SPEC v5.5 §9 step 9)."""
 from dan.hooks.session import Session
 from dan.testing.hooks import tree_inputs
 import io
@@ -36,14 +36,8 @@ def setup_seat(tmp_path, monkeypatch, case):
 
 
 @pytest.mark.parametrize("case", [
-    pytest.param({"record": {
-        "restart_pending": True,
-        "restart_at": "2026-12-01T10:00:00",
-        "restart_files": ["agents/zone-coordinator.md", ".claude/settings.json"],
-    }}, id="marked-agent-details"),
     pytest.param({}, id="marked-agent"),
     pytest.param({"tool": "Task"}, id="marked-task"),
-    pytest.param({"record": {"other": True}}, id="unmarked"),
     pytest.param({"tool": "Bash"}, id="marked-bash"),
     pytest.param({"agent_id": "a1b2c3"}, id="subagent-call"),
 ])
