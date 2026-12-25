@@ -708,8 +708,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
   in it. A folder with no `.git` entry goes to folder-remove's gone-workspace
   route, with or without `--force`. It is deleted only when its top level holds just generated entries: `.pytest_cache`,
-  `__pycache__`, `.codegraph`, a folder of the build output `make zone-clean` removes (the `CLEAN_DIRS` words in
-  `zone/zone.mk`), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
+  `__pycache__`, `.codegraph`, a folder named by one of the `CLEAN_DIRS` words in
+  `zone/zone.mk` (the build output `make zone-clean` removes when it holds no git-tracked file), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
@@ -912,6 +912,27 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
 - Tests: `zone/tests/integration/land-moved-tip.py`, `tests/unit/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
+
+### zone/zone.mk: clean, zone-clean and tingclean (SPEC v5.5 §28)
+
+- `make zone-clean` removes the `CLEAN_DIRS` folders at the worktree root (the current folder outside git). zone.mk
+  defines `make clean`, which does the same, only when the root has no Makefile of its own. Neither needs MAKEFILES:
+  `make -C <folder> -f <codeteam>/zone/zone.mk zone-clean`.
+- Both keep a whole `CLEAN_DIRS` folder that holds a git-tracked file, untracked files in it too, and print
+  `kept <d>: N tracked files`. When git cannot list the tracked files of a folder that is present, they print
+  `<target>: refused, nothing removed: ...` on stderr, remove nothing and exit non-zero.
+- `make tingclean` (`zone-tool tingclean`) is manual only: `clean` and it never call each other. It deletes only
+  `ccting.db`, `ccting.db-shm`, `ccting.db-wal` and `writer.pid`, as regular files directly in `<root>/.ccting`.
+  With none of them there, it reports 0 bytes and exits 0.
+- It refuses a symlinked `.ccting`, a live `writer.pid`, and a store not proven Ting's for this root (`.gitignore`,
+  `ccting.db` and its tables, any `writer.pid`). It also refuses open files (or when it cannot tell), a main checkout
+  with worktrees, uncommitted changes, a queued or running job, and a root Ting does not list.
+- It then runs `ccting project remove <root>` and rechecks: no writer or open file came back, `ccting.db` is still
+  there and Ting's, and no listed file is new or changed. A refusal here says to register the root with Ting again.
+- It deletes only files unchanged since its first snapshot. It never removes search files, foreign files or
+  subfolders, and never runs `ccting uninit`.
+- It prints `tingclean: N bytes reclaimed from <root>/.ccting` and exits 0. A refusal or failure prints
+  `tingclean: <reason>` on stderr and exits 1.
 
 ### bin/zone-tool ledger: the ledger files are git-excluded
 
