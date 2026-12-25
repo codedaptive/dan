@@ -25,10 +25,17 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("scp user:p@ss@host:o/r.git here", "scp user@host:o/r.git here", id="scp-at-in-password"),
     pytest.param("failed user:p/ss@host:o/r.git here", "failed user@host:o/r.git here", id="scp-slash-in-password"),
     pytest.param("failed https://user:p/ss@h/r here", "failed https://h/r here", id="https-slash-in-password"),
-    pytest.param("Error:user:pw@host:o", "Error:user@host:o", id="scp-after-word-colon"),
+    pytest.param("Error:user:pw@host:o", "Error@host:o", id="scp-after-word-colon"),
     pytest.param("failed a/user:pw@host:o/r.git here", "failed a/user@host:o/r.git here", id="scp-after-slash"),
     pytest.param("failed https://user:tok@h/x?access_token=tok. here", "failed https://h/x. here",
                  id="query-then-period"),
+    pytest.param("failed user:pa:ss@host:o/r.git here", "failed user@host:o/r.git here", id="scp-colon-in-password"),
+    pytest.param("see https://h/r,user:pw@host:o/r.git end", "see https://h/r,user@host:o/r.git end",
+                 id="url-then-comma-scp"),
+    pytest.param("x https://h/r;user:pw@host:o/r.git y", "x https://h/r;user@host:o/r.git y",
+                 id="url-then-semicolon-scp"),
+    pytest.param("x https://h/r|user:pw@host:o y", "x https://h/r|user@host:o y", id="url-then-bar-scp"),
+    pytest.param("a https://user:pa?ss@host b", "a https://host b", id="query-mark-in-password-no-path"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
