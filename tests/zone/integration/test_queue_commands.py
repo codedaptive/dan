@@ -139,4 +139,4 @@ def test_dropped_env_refilled(runner):
     runner.save(runner.jobs()[ticket], env_dropped=["API_TOKEN"])
     runner.p.env["API_TOKEN"] = "from-runner"
     runner.tick()
-    assert seen["API_TOKEN"] == "from-runner"
+    assert seen.get("API_TOKEN") == "from-runner"
