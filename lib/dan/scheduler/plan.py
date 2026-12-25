@@ -21,12 +21,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
          warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|error|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
-    starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
-    shows, draft_since: since when its input box has held unsent text, all set by Runtime.screen_hold;
-    prompt_since: when the loop first saw its permission question, restarted at each No not confirmed by the
-    question going away, cleared by a read that shows no question, set by Runtime.screen_hold and
-    Runtime.permission_no; prompt_first_seen: when the loop first saw it, never restarted by a No, the duration
-    codeteam2 status shows);
+    starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view the seat shows);
     held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
     working whose own turn has ended (a background lead keeps herdr's status at working): they take a
@@ -48,14 +43,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # A session whose stop the identity check refused waits for stop_retry_at (Runtime.stop backs off); the swap,
     # the over-cap pass and idle exit pass it over until then, as they pass over bg.
     retrying = lambda k: (g(k, "stop_retry_at") or 0) > now
-    # A lane whose pane shows a subagent's view, or whose input box holds unsent text, refuses /exit
-    # (Runtime.stop). The swap and the over-cap pass skip it and take the next idle lane, and idle exit skips
-    # it. It keeps its slot while the view or the draft lasts.
-    # A lane in `held` (the user's hold, team/held/<key>) is passed over the same way: `pending` above drops
-    # its mail, so it would look mail-free, and Runtime.stop does not check the hold. It stays counted in
-    # awake/n_awake, so when every idle lane is on hold or refuses /exit, the waiting lane waits.
     viewed = lambda k: bool(g(k, "view"))
-    drafted = lambda k: bool(g(k, "draft_since"))
     # A delivered /compact shows in the transcript only when the compaction ends: it gets the longer wait.
     grace = lambda k: COMPACT_GRACE_S if g(k, "compacting") else TURN_GRACE_S
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
@@ -77,10 +65,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # resume asks for one); a held session's wake is cleared above, so the hold carries.
     acts += [("start", k) for k in staff_starts(sessions, status, pending, st, starting)]
 
-    # Lanes: wake by oldest mail, up to the cap; at the cap, make room once per tick.
     awake = [k for k, kind in sessions if kind == "lane" and k not in leaving
              and (status.get(k, "absent") != "absent" or k in starting)]
-    # A lane waits for a start when it has mail, or when someone asked for it (`codeteam2 launch`).
     def first(k):
         return pending[k][0][1] if pending.get(k) else g(k, "wake_requested")
     waiting = sorted((first(k), k) for k, kind in sessions
@@ -95,7 +81,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
                              if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
-                             and not retrying(v) and not viewed(v) and not drafted(v)
+                             and not retrying(v) and not viewed(v)
                              and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
@@ -103,24 +89,21 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # No swap could be made: name the wait once it is long and a lane keeps its slot for background work.
     acts += starving_lane(waiting, acts, awake, st, now, swapping=stopped)
 
-    # Over the cap (a lane started with launch --now, or the cap lowered): idle lanes go, oldest idle first.
     running = [k for k in awake if k not in starting]
     excess = len(running) - cap
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
                       if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
-                      and not retrying(v) and not viewed(v) and not drafted(v)
+                      and not retrying(v) and not viewed(v)
                       and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
 
-    # Idle a long time with nothing waiting: end it (idle_exit_h, default 1 h: IDLE_EXIT_H). Its cache is cold by
-    # then, so this costs no tokens; it frees the process. Never the sessions the user talks to, nor one mid-clear.
     if idle_exit_min:
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
-                    or retrying(k) or viewed(k) or drafted(k) or g(k, "idle_clear"):
+                    or retrying(k) or viewed(k) or g(k, "idle_clear"):
                 continue
             if status.get(k) in AT_INPUT and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:

@@ -80,17 +80,14 @@ class CliStatusTests(unittest.TestCase):
         import io
 
         from dan.cli.cmd_status import cmd_status
-        t = loop.clock.now()
-        rec = {"view": "request-lead", "view_since": t - 120, "draft_since": t - 120}
+        rec = {"view": "request-lead", "view_since": loop.clock.now() - 120}
         self.team.state = {"a": dict(rec), "b": dict(rec)}
         self.rt.terminals.report(put_seat(self.rt, self.team.session("b"), "b"), "idle")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cmd_status(commands(), self.team, self.rt, SimpleNamespace())
         lines = {k: next(x for x in out.getvalue().splitlines() if f"Coord-{k} " in x) for k in ("a", "b")}
-        self.assertIn("TYPING", lines["b"])
         self.assertIn("VIEW", lines["b"])
-        self.assertNotIn("TYPING", lines["a"])
         self.assertNotIn("VIEW", lines["a"])
 
     def test_status_shows_permission_prompt_for_a_running_session(self):

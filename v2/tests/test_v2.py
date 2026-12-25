@@ -6,21 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from loop_support import SCREEN_EMPTY, SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED
+from loop_support import SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED
 
 
 class ScreenTests:
     __test__ = True
-
-    def test_draft(self):
-        from dan.screen import reader as screen
-        assert screen.draft(SCREEN_SUGGESTION) == ""           # Claude Code's faint suggestion
-        assert screen.draft(SCREEN_EMPTY) == ""
-        assert screen.draft(SCREEN_TYPED) == "please also check the"
-        assert screen.draft("no input box here\n") is None
-        two = SCREEN_TYPED.replace("please also check the\x1b[0m\n",
-                                   "first line\x1b[0m\n  second line\x1b[0m\n")
-        assert screen.draft(two) == "first line second line"
 
     @pytest.mark.parametrize("text, expected", [
         (" API error · retrying in 2h · attempt 1/300 \n────\n❯ \n────\nstatus", "API error · retrying in 2h · attempt 1/300"),
@@ -39,12 +29,15 @@ class ScreenTests:
         assert retry_line(text) == expected
 
     @pytest.mark.parametrize("text, expected", [
-        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), None, id="typed line"),
-        pytest.param(SCREEN_MAIN_VIEW, None, id="main ⏺"),
-        pytest.param(SCREEN_SUBAGENT_VIEW, "request-lead", id="main ◯ shows the ⏺ row"),
-        pytest.param(SCREEN_SUGGESTION, None, id="no list"),
-        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ◯ main", "  ◯ scout"), None, id="no main row"),
-        pytest.param(SCREEN_SUBAGENT_VIEW.replace("  ⏺ request-lead", "  ◯ request-lead"), None, id="no ⏺ row"),
+        pytest.param(SCREEN_SUBAGENT_VIEW, "request-lead", id="agent-list-shows-an-agent"),
+        pytest.param(SCREEN_MAIN_VIEW, None, id="agent-list-shows-main"),
+        pytest.param(SCREEN_SUGGESTION, None, id="suggestion"),
+        pytest.param(SCREEN_TYPED, None, id="other-text"),
+        pytest.param(SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…"), "kong", id="placeholder"),
+        pytest.param(SCREEN_TYPED.replace("please also check the", "Message @kong…"), "kong",
+                     id="typed-message-reads-as-a-view"),
+        pytest.param(SCREEN_TYPED.replace("please also check the", "Message @kong… today"), None,
+                     id="placeholder-with-more-text"),
     ])
     def test_agent_view(self, text, expected):
         from dan.screen import reader as screen
@@ -103,15 +96,13 @@ class PatrolTests(unittest.TestCase):
 class TaskListFocusTests(unittest.TestCase):
     """The background-tasks list's selected row ("❯ ⏺ main") is not the input box (tessera parity, 2026-11-05)."""
 
-    def test_selected_task_row_is_not_a_draft(self):
+    def test_selected_task_row_has_the_keyboard(self):
         from dan.screen import reader as screen
         rule = "\x1b[0m\x1b[38;2;136;136;136m" + "─" * 40 + "\x1b[0m"
         box = "\x1b[0m\x1b[38;2;153;153;153m❯\xa0\x1b[0m\x1b[2mPress up to edit queued messages\x1b[0m"
         focused = "\n".join([rule, box, rule, "  -- INSERT -- ↑/↓ to select", "", "\x1b[0m\x1b[1m❯ ⏺ main\x1b[0m",
                              "  ◯ request-lead  lead   4h"])
-        self.assertEqual(screen.draft(focused), "")
         self.assertTrue(screen.task_list_focused(focused))
         self.assertIsNone(screen.agent_view(focused))
         normal = focused.replace("\x1b[1m❯ ⏺ main", "  ⏺ main")
         self.assertFalse(screen.task_list_focused(normal))
-        self.assertEqual(screen.draft(normal.replace("\x1b[2mPress up to edit queued messages", "hi")), "hi")

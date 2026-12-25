@@ -132,25 +132,18 @@ class PlanTests(unittest.TestCase):
 
     def test_swap_passes_over_a_lane_held_by_its_screen(self):
         sessions = S + [("c", "lane")]
-        cases = (
-            ("view", {"view": "request-lead", "view_since": NOW - 40 * 60}),
-            ("draft", {"draft_since": NOW - 40 * 60}),
-        )
-        for name, hold in cases:
-            with self.subTest(name=name):
-                st = {"a": {"state_since": NOW - 40 * 60, **hold}, "b": {"state_since": NOW - 25 * 60}}
-                acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
-                         pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
-                self.assertIn(("stop", "b", "swap"), acts)
-                self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
-                acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-                self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
-                long_idle = {"a": {"state_since": NOW - 7 * 3600, **hold}}
-                acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-                self.assertFalse(stops(acts, "a"))
-                if name == "view":
-                    acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
-                    self.assertIn(("stop", "a", "idle"), acts)
+        hold = {"view": "request-lead", "view_since": NOW - 40 * 60}
+        st = {"a": {"state_since": NOW - 40 * 60, **hold}, "b": {"state_since": NOW - 25 * 60}}
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse(stops(acts, "a"))
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600, **hold}}, idle_exit_min=360)
+        self.assertFalse(stops(acts, "a"))
+        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
+        self.assertIn(("stop", "a", "idle"), acts)
 
     def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
         """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,

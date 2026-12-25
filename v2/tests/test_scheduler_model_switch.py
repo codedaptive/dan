@@ -71,8 +71,6 @@ def test_model_switch(setup, routing, model, refusal, repeat, retry, background)
     if repeat:
         s.rt.model_switch(s.team.session("a"), s.state, "idle")
     assert s.inputs == ([(s.addresses["a"], "/exit\r")] if refusal and not background else [])
-    if background:
-        assert s.herdr.keys == []
     rows = list(s.store.rows.values())
     assert len(rows) == (1 if refusal else 0)
     if refusal:
@@ -89,7 +87,6 @@ def test_tick(setup):
         "message": {"model": "gemini-4-neon-high"}}) + "\n")
     s.rt.tick()
     assert s.inputs == [(s.addresses["a"], "/exit\r")]
-    assert all(not text.startswith("/model") for _, text in s.herdr.prompts)
     rows = list(s.store.rows.values())
     assert len(rows) == 1
     row = rows[0]

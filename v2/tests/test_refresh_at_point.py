@@ -6,12 +6,12 @@ from types import SimpleNamespace
 import pytest
 
 from dan.fakes.mailstore import FakeMailStore
-from dan.testing import scheduler as loop
+from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.queue_refresh import queue_compaction
+from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT, utc_stamp
-from dan.testing.scheduler_panes import FakeHerdr, owned
-from dan.testing.scheduler_team import FakeTeam
 from dan.testing.scheduler_put_seat import put_seat
+from dan.testing.scheduler_team import FakeTeam
 
 from loop_support import DiskTeam, make_runtime
 
@@ -22,20 +22,24 @@ RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compac
 @pytest.fixture
 def seat(tmp_path):
     team = FakeTeam(tmp_path, ["a"])
-    pane = FakeHerdr({"a": "working"})
-    pane.screen = "❯ "
-    pane.births["a"] = loop.clock.now() - 3600
+    sent = []
+
+    def on_input(address, text):
+        sent.append((address, text))
+        if terminals.get(address).status.state != "working":
+            terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input)
     path = tmp_path / "a.jsonl"
     loop.write(path, "")
-    rec = {"sid": "a", "status": "working", "starting_at": pane.births["a"], "first_turn_seen": True,
+    rec = {"sid": "a", "status": "working", "starting_at": loop.clock.now() - 3600, "first_turn_seen": True,
            "transcript": str(path), "bg_until": loop.clock.now() + 600}
     team.state = {"a": rec}
-    owned(pane, team.state, "a")
     store = FakeMailStore(loop.clock)
-    rt = make_runtime(team, herdr=pane, store=store)
+    rt = make_runtime(team, terminals=terminals, store=store)
     address = put_seat(rt, team.session("a"), "a")
-    rt.terminals.report(address, "working")
-    return SimpleNamespace(team=team, rt=rt, pane=pane, store=store, path=path, rec=rec, address=address)
+    terminals.report(address, "working")
+    return SimpleNamespace(team=team, rt=rt, sent=sent, store=store, path=path, rec=rec, address=address)
 
 
 def record(seat, kind, **fields):
@@ -71,18 +75,18 @@ def test_tick_refresh_before_mail(seat, source):
     else:
         warning(seat, source)
     seat.rt.tick()
-    assert seat.pane.prompts == []
+    assert seat.sent == []
     record(seat, "system", subtype="stop_hook_summary")
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     assert seat.store.get(mail)["state"] == "queued"
     later = seat.store.add("general", "Orc", "NOTE", "Coord-a", "a", "more mail")
     loop.clock.sleep(60)
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     record(seat, "user", message={"content": "<command-name>/compact</command-name>"})
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2]), ("a", RESUME)]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r"), (seat.address, RESUME + "\r")]
     record(seat, "user", message={"content": RESUME})
     record(seat, "system", subtype="turn_duration", isSidechain=True)
     seat.rt.tick()
@@ -90,7 +94,7 @@ def test_tick_refresh_before_mail(seat, source):
     record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
     assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["delivered", "delivered"]
-    assert len(seat.pane.prompts) == 3
+    assert len(seat.sent) == 3
     assert "refresh_mids" not in seat.rec
 
 
@@ -105,11 +109,11 @@ def test_threshold_without_warning(seat, ctx, expected):
     record(seat, "system", subtype="turn_duration")
     acts, _ = seat.rt.tick()
     if expected:
-        assert seat.pane.prompts == [("a", COMPACT[2])]
+        assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
         assert not any(act[0] == "stop" for act in acts)
     else:
         assert not seat.store.pending("a")
-        assert ("a", COMPACT[2]) not in seat.pane.prompts
+        assert (seat.address, COMPACT[2] + "\r") not in seat.sent
 
 
 @pytest.mark.parametrize("guard", ["held", "skip", "old-session", "already-handled", "no-end"])
@@ -126,7 +130,7 @@ def test_refresh_guards(seat, guard):
         record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
     assert seat.store.pending("a", held=True) == []
-    assert seat.pane.prompts == []
+    assert seat.sent == []
 
 
 def test_warned_seat_needs_no_mail_or_idle_refresh(seat):
@@ -135,7 +139,7 @@ def test_warned_seat_needs_no_mail_or_idle_refresh(seat):
     warning(seat)
     record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
 
 
 def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
@@ -145,16 +149,16 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     seat.rt.tick()
     seat.rt.terminals.report(seat.address, "idle")
     seat.rt.tick()
-    assert seat.pane.prompts == []
+    assert seat.sent == []
     record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     seat.rt.terminals.report(seat.address, "working")
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2])]
+    assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
     seat.rt.tick()
-    assert seat.pane.prompts[-1] == ("a", RESUME)
+    assert seat.sent[-1] == (seat.address, RESUME + "\r")
 
 
 def test_start_keeps_mail_behind_queued_compaction(tmp_path):

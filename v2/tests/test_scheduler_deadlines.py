@@ -7,8 +7,11 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.scheduler.plan import plan
+from dan.testing import scheduler as loop
+from dan.testing.scheduler_put_seat import put_seat
+from dan.testing.scheduler_team import FakeTeam
 
-from loop_support import make_runtime
+from loop_support import make_runtime, starts_turns
 
 
 def decisions(clock, rec, pending=()):
@@ -46,14 +49,17 @@ def seat():
     panes = FakePanes(clock)
     pane = panes.workspace_create("/", "test")["root_pane"]["pane_id"]
     panes.attach_agent(pane, "a", pid=1, birth="one")
-    rt = make_runtime(SimpleNamespace(), clock=clock, log=lambda _: None, herdr=panes, store=FakeMailStore(clock))
+    team = FakeTeam(loop.root, ["a"])
+    rt = make_runtime(team, clock=clock, log=lambda _: None, herdr=panes, store=FakeMailStore(clock))
     rt.screen_hold = lambda *args, **kwargs: None
-    return clock, rt, SimpleNamespace(agent="a", key="a", display="A", kind="lane")
+    return clock, rt, team.session("a")
 
 
 def test_stop_retry_uses_exact_doubling_deadlines(seat):
     clock, rt, s = seat
     st = {"a": {"identity": {"pid": 1, "birth": "earlier"}}}
+    rt.terminals.run(s.agent, "/", ["bash"], labels={"dan.team": rt.team.product, "dan.seat": s.agent})
+    sent = starts_turns(rt.terminals)
     for delay in (30, 60, 120, 240, 480, 600, 600):
         assert rt.stop(s, st, "idle") is False
         due = clock.now() + delay
@@ -62,21 +68,31 @@ def test_stop_retry_uses_exact_doubling_deadlines(seat):
         assert rt.stop(s, st, "idle") is False
         assert st["a"]["stop_retry_at"] == due
         clock.sleep(.001)
-    assert rt.herdr.prompts == rt.herdr.keys == []
+    assert sent == rt.herdr.keys == []
 
 
 def test_clear_then_resume_stamps_follow_prompt(seat):
     clock, rt, s = seat
-    st = {"a": {"identity": {"pid": 1, "birth": "one"}}}
+    address = put_seat(rt, s, "a")
+    st = rt.team.load_state()
+    sent = []
+
+    def on_input(address, text):
+        sent.append((address, text))
+        clock.sleep(3)
+        rt.terminals.report(address, "working")
+
+    rt.terminals._input = on_input
     for cmd in ("/clear", "/seat-resume a"):
-        mid = rt.store.add("runtime", "codeteam", "RUNTIME", "A", "a", cmd)
+        rt.terminals.report(address, "idle")
+        mid = rt.store.add("runtime", "codeteam", "RUNTIME", s.display, "a", cmd)
         rt.deliver(s, mid, st)
         assert st["a"]["delivered_at"] == clock.now()
         assert st["a"]["last_mids"] == [mid]
         assert rt.store.get(mid)["state"] == "delivered"
-        assert st["a"]["cleared_at"] == 10000.003
+        assert st["a"]["cleared_at"] == 10003
         clock.sleep(50)
-    assert rt.herdr.prompts == [("a", "/clear"), ("a", "/seat-resume a")]
+    assert sent == [(address, "/clear\r"), (address, "/seat-resume a\r")]
 
 
 def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path):
@@ -111,7 +127,6 @@ def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path):
 
 def test_inbox_moves_only_valid_records_once_in_order(tmp_path):
     from dan.model.mail import FLAG_NO_WAKE
-    from dan.testing.scheduler_team import FakeTeam
 
     team = FakeTeam(tmp_path, ["a"])
     rt = make_runtime(team, log=lambda _: None)

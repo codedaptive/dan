@@ -29,8 +29,7 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
         return False
     saved = _force(self, st, s) if reason == "asked" else None
     try:
-        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in AT_INPUT,
-                                own_paste="key" if reason == "asked" else None)
+        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in AT_INPUT)
     except Exception:
         _restore(st, s, saved)
         raise

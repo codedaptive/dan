@@ -19,7 +19,7 @@ from dan.testing.scheduler_panes import FakeHerdr, owned, seed_owned as seed_own
 from dan.testing.scheduler_team import FakeTeam
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime
+from loop_support import DiskTeam, make_runtime
 from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 
@@ -307,11 +307,6 @@ def tilde_home(tmp_path, monkeypatch):
 def patrol_inputs():
     from dan.testing.patrol import patrol_inputs as make_patrol
     return make_patrol
-
-@pytest.fixture
-def docs_review_scenario(tmp_path, monkeypatch):
-    from dan.testing.docs_review import docs_review_scenario as scenario
-    return scenario(tmp_path, monkeypatch, make_runtime, SCREEN_EMPTY)
 
 @pytest.fixture
 def no_live_teams(tmp_path, monkeypatch):

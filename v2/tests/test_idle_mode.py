@@ -18,7 +18,7 @@ from dan.testing.scheduler_unavailable_memory import UnavailableMemory
 from dan.testing.team import team_inputs
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import make_runtime, owned
+from loop_support import make_runtime, starts_turns
 
 
 @pytest.fixture
@@ -193,18 +193,18 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
                  id="records-replaced-sid"),
 ])
 def test_clear_follows_new_transcript(scenario, clear_record, history, expected_history):
-    team, rt, herdr, store, _, old = scenario
+    team, rt, _, store, _, old = scenario
     session = team.session("a")
     session.kind = "staff"
     loop.write(old, json.dumps({"type": "system", "timestamp": stamp(NOW - 60)}) + "\n", mtime=NOW - 60)
     rec = team.state["a"]
     if history is not None:
         rec["earlier_sids"] = history
-    herdr.births["a"] = NOW - 3600
-    owned(herdr, team.state, "a")
+    address = put_seat(rt, session, "a")
+    sent = starts_turns(rt.terminals)
     mid = store.add("runtime", "codeteam", RUNTIME, session.display, session.key, "/clear")
     rt.deliver(session, mid, team.state)
-    assert herdr.prompts == [("a", "/clear")]
+    assert sent == [(address, "/clear\r")]
     assert rec.get("cleared_at") == NOW + 60
     assert rec["awaiting_turn"] is True
 

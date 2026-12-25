@@ -19,7 +19,7 @@ def refresh_at_point(self, status, st, now, held, sessions, between=()):
         rec = st.get(k, {})
         if k in held or (status.get(k) not in AT_INPUT and k not in between):
             continue
-        if any(rec.get(f) for f in ("view", "draft_since", "awaiting_turn", "no_turn", "stopping_at")):
+        if any(rec.get(f) for f in ("view", "awaiting_turn", "no_turn", "stopping_at")):
             continue
         if rec.get("refresh_mids"):
             continue

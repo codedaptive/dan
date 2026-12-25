@@ -7,7 +7,6 @@ from dan.testing.team import team_inputs
 from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (
-    SCREEN_DRAFTED_SUBAGENT_VIEW,
     SCREEN_SUBAGENT_VIEW,
     FakeHerdr,
     make_runtime,
@@ -25,7 +24,6 @@ NOW = 1_800_000_000.0
     ("leaving", "alpha", "idle", False),
     ("blocked", "alpha", "blocked", False),
     ("view", "alpha", "idle", False),
-    ("draft", "alpha", "idle", False),
     ("held", "alpha", "idle", False),
     ("background", "alpha", "idle", False),
     ("halted", "alpha", "idle", False),
@@ -50,8 +48,6 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         rec.update(awaiting_turn=True, delivered_at=NOW - 1)
     if case == "view":
         rec["view"] = "request-lead"
-    if case == "draft":
-        rec["draft_since"] = NOW - 1
     if case == "background":
         rec["bg_until"] = NOW + 600
     if case in ("no-turn-mail", "held-mail"):
@@ -65,10 +61,6 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     if case == "down":
         loop.write(team.dir / "down", "")
     herdr = FakeHerdr({})
-    if case == "view":
-        herdr.screen = SCREEN_SUBAGENT_VIEW
-    if case == "draft":
-        herdr.screen = SCREEN_DRAFTED_SUBAGENT_VIEW
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     store = loop.FakeMailStore(loop.clock)
     lines = []
@@ -78,6 +70,8 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     if status != "absent":
         address = put_seat(rt, team.session(key), key)
         rt.terminals.report(address, status, "permission" if status == "blocked" else None)
+    if case == "view":
+        rt.terminals.write(address, SCREEN_SUBAGENT_VIEW)
     rt.terminals._input = lambda *sent: inputs.append(sent)
     if case in ("no-turn-mail", "held-mail"):
         rt.tick()

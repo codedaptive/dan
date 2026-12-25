@@ -13,18 +13,15 @@ facts instead of guesses:
   runtime commands (/compact, the resume line, /exit) always go alone;
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
-  lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
-  box holds unsent text, or one whose /exit was cancelled or withheld for its background work in the last BG_HOLD_S
+  lane the user put on hold (team/held/<key>), one showing a subagent's view, or one whose /exit was
+  cancelled or withheld for its background work in the last BG_HOLD_S
   (it keeps its slot; the next idle lane goes instead). A lane that has waited STARVE_ALERT_MIN while a lane holding
   a slot keeps its exit cancelled or withheld for background work is named to the orchestrator once per wait;
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
-- nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
-  pane shows a subagent's view instead of its main conversation (what is typed would reach that
-  agent); its mail waits, and Bob is told if that lasts draft_alert_min with real mail queued. When the
-  session is idle or done, or its own turn has ended (between_turns), delivery walks a viewed pane back to
-  main through its agent list, one key a tick, while its input box holds no unsent text, and the mail
-  follows once main shows. A walk that has sent WALK_KEY_CAP keys in one view episode sends no more and is
+- a session showing a subagent's view holds its mail. When the session is idle or done, or its own
+  turn has ended (between_turns), delivery walks back to main through the agent list, one key a tick.
+  Mail follows once main shows. A walk that has sent WALK_KEY_CAP keys in one view episode sends no more and is
   raised once: a NOTE to the orchestrator, or a herdr notification to Bob when the session is the
   orchestrator;
 - held mail (refused, or three prompts without a turn) waits for a change: it goes back to the queue
@@ -45,8 +42,8 @@ facts instead of guesses:
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h (default 1) with nothing waiting is ended, except the ones the user talks to, a
-  session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text; a
-  lane ended this way gets `make zone-clean` in its zone folder once it has exited (clean_idle_lane.py);
+  session the user put on hold, and one showing a subagent's view; a lane ended this way gets
+  `make zone-clean` in its zone folder once it has exited (clean_idle_lane.py);
 - the context hook's warning and compact-now put /compact first at the next turn end, even with a lead
   running. Mail waits until the resume turn ends. The idle refresh still uses its full command list;
 - with `[v2] idle_mode = "clear"`, a session
@@ -69,12 +66,8 @@ facts instead of guesses:
   the seat's session id (current or earlier) or `--name <display>` is adopted as its identity and the episode ends;
   otherwise the orchestrator gets one NOTE (none when the seat is the orchestrator) and creator one record, and the
   seat is left alone. `codeteam2 status` shows
-  `unknown owner: <pid>` for such a seat, not its herdr state. Mail is checked the same way, before any key: no text and no key go
-  into a pane that fails it, and its messages are held with `unknown owner: <pid>` as the note (runtime_deliver.py).
-  A permission prompt's No and its Enter take the same check: a refused No sends no key and no mail and is checked
-  again after another 2 min (runtime_permission_no.py). The one exception is mail to a session with a start record
-  from before identities were recorded and not adopted: it is never stopped, but its mail is typed with a log line
-  each time until its next start, or its adoption by recover_unknown_owner (typing_refused.py; SPEC-gortex-additions-2026-11-28, section 3, point 7);
+  `unknown owner: <pid>` for such a seat, not its herdr state. Mail and replies to permission prompts go to
+  the seat's recorded terminal address (runtime_deliver.py and runtime_permission_no.py);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
   background work, and starts fresh on its next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
