@@ -58,6 +58,15 @@ def patch_zt(monkeypatch):
 
 
 @pytest.fixture
+def bin_dan_sources():
+    return dict.fromkeys((
+        "bin/dan/test_root.py", "bin/dan/contracts/integration/test_contract.py",
+        "bin/dan/contracts/integration/program/test_program.py", "bin/dan/contracts/validation/test_contract.py",
+        "bin/dan/integration/tests/test_flow.py", "bin/dan/landing/validation/notes.txt",
+    ), "")
+
+
+@pytest.fixture
 def checkout(zone_ports):
     return sample_checkout(zone_ports)
 

@@ -1,0 +1,46 @@
+# codechi:test zut
+"""Request folder records fail closed when damaged or unreadable."""
+import errno
+import os
+
+import pytest
+from dan.model.errors import FileError
+from dan.testing.zone import fake_tree
+from dan.zone.wuji_request_dir import wuji_request_dir
+
+
+@pytest.mark.parametrize("content,unreadable,expected", [
+    pytest.param(None, False, None, id="missing"),
+    pytest.param('{"kind": ', False, SystemExit, id="corrupt"),
+    pytest.param('[]', False, SystemExit, id="not-object"),
+    pytest.param(b'\xff\xfe{}', False, SystemExit, id="not-utf8"),
+    pytest.param('{"kind": "request"}', True, SystemExit, id="unreadable"),
+])
+def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, capsys, content, unreadable, expected):
+    folder = tmp_path / "request"
+    git_dir = tmp_path / "gitdir"
+    record = git_dir / "wuji-folder.json"
+    fake_tree(zone_ports.files, folder, {".git": f"gitdir: {git_dir}\n"})
+    zone_ports.files.ensure_folder(git_dir)
+    if content is not None:
+        fake_tree(zone_ports.files, git_dir, {"wuji-folder.json": content})
+    if unreadable:
+        read_text = zone_ports.files.read_text
+
+        def read_record(path, **kwargs):
+            if path == record:
+                raise FileError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+            return read_text(path, **kwargs)
+
+        monkeypatch.setattr(zone_ports.files, "read_text", read_record)
+    if expected is None:
+        assert wuji_request_dir(folder, ports=zone_ports) is None
+        return
+    with pytest.raises(expected) as excinfo:
+        wuji_request_dir(folder, ports=zone_ports)
+    assert excinfo.value.code == 5
+    stderr = capsys.readouterr().err.strip()
+    assert stderr
+    assert "\n" not in stderr
+    assert str(record) in stderr
+    assert "needs cutting again" in stderr
