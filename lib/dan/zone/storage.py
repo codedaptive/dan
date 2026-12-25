@@ -60,6 +60,13 @@ def walk(path, *, ports):
             yield from walk(child, ports=ports)
 
 
+def pruned_walk(path, *, skip_dirs, ports):
+    """Each folder under path, relative to it, with its files; dot folders and skip_dirs are never entered."""
+    for here, dirs, files in walk(path, ports=ports):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in skip_dirs)
+        yield str(Path(here).relative_to(path)), files
+
+
 def matches(path, pattern, *, ports):
     head, _, tail = pattern.partition("/")
     if head == "**":
