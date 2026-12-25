@@ -24,11 +24,12 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False
+        history=False, checked=False
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
         self.history = history
+        self.checked = checked
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=ACTOR, key=None, wait=True):
@@ -53,9 +54,7 @@ class Wuji:
                 answer = json.loads(result.text())
             except ValueError:
                 answer = None
-            # Land historically keeps every JSON object, including a refusal without a verb or outcome.
-            # Zone requires a typed answer and supplies defaults for missing refusal fields.
-            if not isinstance(answer, dict) or not self.history and (
+            if not isinstance(answer, dict) or (not self.history or self.checked) and (
                 not isinstance(answer.get("ok"), bool)
                 or not isinstance(answer.get("lines", []), list)
                 or not all(isinstance(line, str) for line in answer.get("lines", []))
