@@ -63,3 +63,14 @@
   `dan.runtime.seat_settings_digests(session, t, team)`, returning `{seat: {settings path: sha256}}`. The compare is
   `dan.runtime.seats_with_changed_settings(before, after)`. Landing holds no runtime session today, so the program
   hands it one.
+
+## Amendment 2 (2026-12-25): one writer of info/exclude
+
+- **Who decided:** the designer, on Orc-Dan #54674, from Kong's sev 3 on shared's info-exclude-one-home (4a6ec2053).
+- **What changed (SPEC v5.5 §3).** `dan.paths.write_excluded(files, git, root, lines, mark=None)` writes every line Dan
+  adds to a repository's `info/exclude`, and `dan.paths.excluded_text` is its pure core. It appends only the missing
+  lines, writes the common directory's file from a linked worktree, returns whether it wrote, and raises git and file
+  errors. Runtime's `link_excluded` and zonetool's ledger exclude move onto it once shared publishes.
+- **Why.** Two copies of the same append, one in runtime for the team links and one in zonetool for ledger lines,
+  break house rule 1. One function in shared, the lowest kit both reach, owns the file's format and the linked-worktree
+  case.
