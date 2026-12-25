@@ -24,7 +24,7 @@ def test_deliver_sends_to_recorded_address(started):
     terminals.report(recorded.address, "idle")
     record = FakeSeatRecord([SeatRun(recorded.address, "frey", 1.0, None, "mail")])
 
-    result = TerminalsTransport(terminals, "dan-2x", record).deliver("frey", "[codeteam] hello")
+    result = TerminalsTransport(terminals, record).deliver("frey", "[codeteam] hello")
     assert result is started
     assert received == [(recorded.address, "[codeteam] hello\r")]
 
@@ -57,6 +57,6 @@ def test_deliver_refuses_with_kind(case, code):
         SeatRun(address, "frey", 1.0, None, "mail", ended_at=2.0 if case == "run-ended" else None)
     ]
     with pytest.raises(Refused) as exc:
-        TerminalsTransport(terminals, "dan-2x", FakeSeatRecord(runs)).deliver("frey", "[codeteam] hello")
+        TerminalsTransport(terminals, FakeSeatRecord(runs)).deliver("frey", "[codeteam] hello")
     assert exc.value.code == code
     assert received == []
