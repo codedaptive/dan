@@ -87,6 +87,9 @@ contract used by landing: `VERB` is `--always`, `DEADLINE_FLAG` is `--deadline`,
 class), and `FULL` is `full` (the class a landing validation run takes). The invocation
 and exit behavior are described under `bin/codeteam-slot` below.
 
+The `repr` of `dan.buildq.dependencies.SlotPorts` and its `Ports` subclass omits
+`env`, including its keys and values. Equality still compares `env`.
+
 ### Shared path and model helpers
 
 - `dan.paths.nested_test_file.is_nested_test(path, skip_dirs=frozenset())`
