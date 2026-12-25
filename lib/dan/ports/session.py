@@ -56,7 +56,7 @@ class CheckPorts(HomePaths):
     root: Path
     catalog: Path
     uid: int
-    env: Mapping[str, str]
+    env: Mapping[str, str] = field(repr=False)
     find_tool: Callable
     package_checks: Callable
     record_ignore_checks: Callable
@@ -111,7 +111,7 @@ class BackupPorts(WorktreePorts):
 class RuntimePorts(BackupPorts, HomePaths):
     proc: Proc = field(init=False)
     clock: Clock
-    env: Mapping[str, str]
+    env: Mapping[str, str] = field(repr=False)
     checkout: Path
     python: str
     arguments: Callable[[], list[str]]
