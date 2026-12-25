@@ -3,14 +3,15 @@
 import json
 import pytest
 
+from dan.paths.mail_hosts import mail_hosts
 from dan.paths.mail_outbox import mail_outbox
 from dan.team.mail_route import MailRoute
 
 
 @pytest.fixture
 def home(tmp_path, shared_files):
-    shared_files.ensure_folder(tmp_path / "devlop")
-    shared_files.write(tmp_path / "devlop" / ".codeteam-hosts.json", json.dumps({
+    shared_files.ensure_folder(mail_hosts(tmp_path).parent)
+    shared_files.write(mail_hosts(tmp_path), json.dumps({
         "machines": {"mac": {"local_name": "bob-mbpm", "ssh": "bob@bob-mbpm.local"},
                      "omega": {"local_name": "omega", "ssh": "claude@omega"}},
         "teams": {"moot": "omega"}}))
@@ -42,7 +43,7 @@ def test_forwarded_mail_is_always_delivered_where_it_runs(route, home):
 
 
 def test_no_hosts_file_changes_nothing(route, home):
-    route.files.remove(home / "devlop" / ".codeteam-hosts.json")
+    route.files.remove(mail_hosts(home))
     assert route.destination(str(home / "devlop/team-moot/team/manifest/moot.toml")) is None
 
 
