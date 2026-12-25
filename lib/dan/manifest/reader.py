@@ -31,7 +31,11 @@ def landing_root(team: Team, stem: str) -> str:
 
 def session_root(team: Team) -> str:
     """A session uses the product when the key is absent. An explicit empty root is significant."""
-    return team["worktree_root"] if "worktree_root" in team else f"~/devlop/{team['product']}-team"
+    if "worktree_root" in team:
+        return team["worktree_root"]
+    if "product" in team:
+        return f"~/devlop/{team['product']}-team"
+    raise ManifestError("manifest has neither worktree_root nor product: set one")
 
 
 def manifest_data(source: bytes, *, binary: bool = False) -> Team:
