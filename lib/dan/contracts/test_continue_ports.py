@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test zit
 import pytest
 
 from dan.model.terminal_core import TerminalCore
