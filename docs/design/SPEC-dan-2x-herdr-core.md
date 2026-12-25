@@ -898,7 +898,9 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
 - **Never more than one waiting.** No timed wake is added while an earlier one to that seat is still undelivered.
   The time of the last one sent is kept in the seat's record, so a restarted loop does not send one early. A due wake
   is one REQUEST: when it starts an absent seat and goes in that seat's first prompt, the same tick adds no second one,
-  and the seat's record keeps that one's time (Orc #8672).
+  and the seat's record keeps that one's time (Orc #8672). That holds for every step of the tick, the plan step
+  included: whichever step files the due wake first sets the seat's time, and no later step in that tick files another
+  (Orc #9333).
 - **None while the team is halted, or while the seat is held.**
 - **Left out of team idle.** A seat with a timed wake does not count in `team_idle`
   (`lib/dan/patrol/team_idle.py`): neither its state nor its last work counts. Its timed turns would otherwise keep a
@@ -1141,8 +1143,10 @@ and it may save a report it was asked for.
     `CODETEAM_SESSION`, and the sender must be a non-external assistant whose agent is `director`;
   - a channel other than `reports`, a name that is not a plain basename ending in `.md`
     (`[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.md`), and an empty report.
-  The file is always new, never overwritten, with mode 0600, and no folder on its path may be a symlink. It is synced
-  and read back. If the read-back differs, the file is removed and the command fails.
+  The file is always new, never overwritten, with mode 0600, and no folder on its path from the team root down may be
+  a symlink: the team root itself, `design`, the Director's folder, `ledger` and `reports`. Folders above the team
+  root are the machine's own setup, which no seat writes, and they are followed as they are (Orc #9326; as hotfix
+  `ae9be9f66` does). It is synced and read back. If the read-back differs, the file is removed and the command fails.
 - **The guard.** The Director's read-only guard lets through `moot_file_memory` and the `REPORT` command for its
   reports, as this section grants. It also lets through what the memory verb table (§10.8.3) grants the Director, by
   the same memory check as any seat: `moot_write_journal`, `moot_file_fact`, `moot_retire_fact` and the

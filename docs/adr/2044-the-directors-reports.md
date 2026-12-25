@@ -39,3 +39,12 @@
   seat's do, so the Director gets no memory access the table does not give it.
 - **Option not taken:** only the two report writes. The Director could then keep no journal, file no decision and
   ask Bob nothing, and the table would be wrong.
+
+## Amendment 2 (2026-12-25): how far up the no-symlink rule reaches
+
+- **Who decided:** the designer, answering loop's director-reports-loop as Orc #9326 brought it.
+- **What changed in the spec:** herdr-core §14's fallback refuses a symlink from the team root down (the root itself,
+  `design`, the Director's folder, `ledger`, `reports`), and follows the folders above the root as they are.
+- **Why:** the rule stops a link inside the team's tree from sending the report somewhere else. The folders above the
+  root are the machine's own setup, which no seat writes, and a linked `~/devlop` is an ordinary choice there. Hotfix
+  `ae9be9f66` opens the root and each folder below it with no-follow and nothing above it, so 2.x matches 1.x.
