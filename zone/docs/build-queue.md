@@ -25,7 +25,7 @@ explicitly. With no readable manifest the call is admitted as before (Coord-buil
 records its tool's resolved path as `binary`. A second submit of the same command in the same worktree and the same
 working directory while the first is queued joins it, waits and ends with its exit. The working directory is part of
 the key for every tool, since the same argv in another folder can be another command (wtuv#116; ADR 0240). On every
-pass the runner settles queued slot jobs whose submitters have gone, by the gone rule below (wtuv#112; ADR 0240).
+pass the runner settles queued slot jobs whose submitters have gone, by the gone rule below (wtuv#112; ADR 0240). A queued run job is not settled because its submitter is gone; it remains queued for the runner.
 
 **A joined call gets the first call's output.** The job keeps its tool's stdout in `Q/<ticket>.out` and its stderr in
 `Q/<ticket>.err`. A call that joined it writes both to its own stdout and stderr, byte for byte, and ends with the
