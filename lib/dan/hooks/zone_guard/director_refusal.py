@@ -3,14 +3,14 @@ from dan.hooks.words.tokens import tokens
 DIRECTOR_REFUSAL = (
     "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "
     "the task list, Ting, moot reads, "
-    "journal and facts, or Bash for codeteam2 status, codeteam-question and codeteam2 say "
+    "report filing, journal and facts, or Bash for codeteam2 status, codeteam-question and codeteam2 say "
     "to your orchestrator, a designer, Bob or creator."
 )
 
 _TING_TOOLS = {"explore", "search", "callers", "impact", "affected"}
 
 _MOOT_TOOLS = {
-    "moot_write_journal", "moot_file_fact", "moot_retire_fact",
+    "moot_file_memory", "moot_write_journal", "moot_file_fact", "moot_retire_fact",
     "moot_memory_get", "moot_memory_list", "moot_memory_recall_transcript",
     "moot_read_journal", "moot_estate_ping", "moot_estate_status", "moot_estate_map",
     "moot_help", "moot_list_lenses", "moot_list_recipes", "moot_fact_timeline",
