@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from dan.hooks.zone_guard.staff_team import staff_team
+from dan.hooks.zone_guard.placed_team import placed_team
 from dan.hooks.zone_guard.tree_top import tree_top
 
 
@@ -22,7 +22,7 @@ def worktree_root(ctx, p: str | Path, *, staff_position: bool = True) -> Path | 
     root = None
     if ctx.LANE_DIR:
         root = _lane_root(ctx, cur)
-    elif staff_position and (team := staff_team(ctx)):
+    elif staff_position and (team := placed_team(ctx)):
         root = tree_top(cur, team)
     if root is not None:
         return root
