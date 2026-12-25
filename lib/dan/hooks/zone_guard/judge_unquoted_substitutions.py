@@ -1,7 +1,6 @@
 import os
 import re
 
-from dan.hooks.words.deny import deny
 from dan.hooks.words.strip_prefix import strip_prefix
 
 from dan.hooks.zone_guard.inner_git import inner_git
@@ -53,17 +52,11 @@ def _folder(ctx, word, cwd):
         return None
     if unread_tilde(ctx, word):
         unknown_folder(ctx, word)
-        deny(f"the folder `{word}`: a quoted ~ or a ~+, ~- or ~N folder ahead of a $( ) command, which the shell does "
-             "not run in the folder the guard would judge; name the folder without quotes around the ~")
+        return None
     return resolve(ctx, word, cwd or ctx.SWT)
 
 
 def judge_unquoted_substitutions(ctx, toks: list[str], starts: list[str | None], stdins: list[list[object]]) -> None:
-    """Judges through inner_git each command of the line `toks` whose words hold an unquoted `$( )` span (`parallel
-    $(which git) branch -D zone/x ::: a`), with the words after the span's `)` that segments() puts in a segment of
-    their own: run from the folder its segment starts in (`starts`, by segment index), its keywords, redirects, VAR=
-    and wrappers read as check_command reads them (env -C and sudo -D's folder; a command env -S or sudo -s runs is a
-    line check_command judges on its own)."""
     for n, words in _commands(toks).items():
         words = split_redirects(strip_keywords(words))[0]
         own, words = strip_prefix(words)
