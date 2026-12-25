@@ -16,7 +16,7 @@ from dan.testing.scheduler_idle_clear import NOW, idle_scenario
 from dan.testing.scheduler_idle_transcript import write_transcript
 from dan.testing.scheduler_unavailable_memory import UnavailableMemory
 from dan.testing.team import team_inputs
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import make_runtime, owned
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from dan.testing.scheduler import FakeStore  # noqa: E402
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (  # noqa: E402
     FakeHerdr,

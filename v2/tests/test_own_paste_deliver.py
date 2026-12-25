@@ -3,7 +3,7 @@ from unittest.mock import Mock, call
 
 import pytest
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (
     SCREEN_EMPTY,

@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime
 from dan.testing.scheduler_panes import FakeHerdr

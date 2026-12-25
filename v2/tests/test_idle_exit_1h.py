@@ -8,7 +8,7 @@ from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_runtime, owned
 

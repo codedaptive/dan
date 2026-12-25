@@ -11,7 +11,7 @@ from dan.scheduler.queue_refresh import queue_compaction
 from dan.testing.scheduler import COMPACT, utc_stamp
 from dan.testing.scheduler_panes import FakeHerdr, owned
 from dan.testing.scheduler_team import FakeTeam
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import DiskTeam, make_runtime
 

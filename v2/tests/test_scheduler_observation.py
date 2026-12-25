@@ -5,7 +5,7 @@ import unittest
 from dan.scheduler import runtime_tick
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import DiskTeam, FakeHerdr, make_runtime, seed_owned  # noqa: E402
 

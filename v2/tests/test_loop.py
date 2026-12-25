@@ -11,7 +11,7 @@ from dan.scheduler.runtime import Runtime
 from dan.scheduler.constants import COMPACT_GRACE_S, TURN_GRACE_S
 from dan.seat.seat_labels import seat_labels
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (  # noqa: E402
     NOW,

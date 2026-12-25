@@ -6,8 +6,8 @@ import pytest
 from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.run_record import record_end
 from dan.testing.scheduler_team import FakeTeam
-from dan.testing.missed_event_stream import MissedEventStream
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_missed_event_stream import MissedEventStream
+from dan.testing.scheduler_put_seat import put_seat
 from loop_support import DiskTeam, FakeHerdr, make_runtime
 
 

@@ -10,7 +10,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import HerdrError
 from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import SCREEN_EMPTY, Clock, FakeHerdr
 

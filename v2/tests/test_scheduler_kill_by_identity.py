@@ -10,7 +10,7 @@ from dan.scheduler.runtime import Runtime
 from dan.scheduler.team_seat_record import TeamSeatRecord
 from dan.seat.terminals_transport import TerminalsTransport
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import (
     NOW,

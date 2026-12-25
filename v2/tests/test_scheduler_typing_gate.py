@@ -2,7 +2,7 @@
 """A completed turn takes a delivered batch even when the seat stays working."""
 import pytest
 from dan.testing import scheduler as loop
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 
 
 @pytest.mark.parametrize("phase", ["working", "idle"])

@@ -4,7 +4,7 @@ import pytest
 
 from dan.model.mail import FLAG_NO_WAKE
 from dan.testing.scheduler import FakeStore
-from dan.testing.put_seat import put_seat
+from dan.testing.scheduler_put_seat import put_seat
 from loop_support import FakeHerdr, FakeTeam, make_runtime
 
 
