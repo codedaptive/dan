@@ -33,3 +33,9 @@ def seat_is_set(manifest: Mapping, seat: str) -> bool:
     if seat not in _DEFAULTS:
         raise ValueError(f"unknown seat key: {seat!r}")
     return bool(manifest.get("seats", {}).get(seat))
+
+
+def loop_seat_name(m: Mapping, seat: str, zone: str | None = None) -> str:
+    """The loop treats an empty seat name as an omitted setting."""
+    seats = {key: name for key, name in m.get("seats", {}).items() if name}
+    return seat_name({**m, "seats": seats}, seat, zone)
