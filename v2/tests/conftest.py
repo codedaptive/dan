@@ -322,9 +322,10 @@ def no_live_teams(tmp_path, monkeypatch):
 
 @pytest.fixture
 def memory_check():
-    from dan.testing.commands import MemoryCheckTable
+    from dan.fakes.memory_check_table import MemoryCheckTable
 
-    seats = {"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner"}
+    seats = {"orc": "repo-orchestrator", "lead": "request-lead", "peer": "request-lead", "runner": "test-runner",
+             "narrow": "repo-designer"}
     access = {
         "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
         "repo-designer": {"repo": "read-write", "central": "read-write", "handoff": "team"},
@@ -332,7 +333,8 @@ def memory_check():
         "test-runner": {"repo": "none", "central": "none", "handoff": "none"},
         "test-writer": {"repo": "none", "central": "none", "handoff": "none"},
     }
-    return lambda seat: MemoryCheckTable(seat, seats, access, manifest="/scratch/team.toml")
+    return lambda seat: MemoryCheckTable(
+        seat, seats, access, manifest="/scratch/team.toml", narrowing={"narrow": {"handoff": "own"}})
 
 
 @pytest.fixture

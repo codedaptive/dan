@@ -1,54 +1,16 @@
 """A command runs on the same fake machine as its loop."""
 import sys
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 from functools import partial
 from operator import attrgetter
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from dan.fakes.mailstore import FakeMailStore
+from dan.fakes.memory_check_table import MemoryCheckTable
 from dan.fakes.panes import FakePanes
-from dan.model.agent_role import agent_role
-from dan.model.allows import allows
-from dan.model.memory_access import memory_access
 from dan.ports.cli import CommandPorts
 from dan.ports.plugin import PluginPorts
 from dan.testing import scheduler as loop
-
-
-@dataclass(frozen=True)
-class MemoryCheckTable:
-    seat: str | None = "orc"
-    seats: Mapping[str, str] = field(default_factory=lambda: {"orc": "repo-orchestrator"})
-    access: Mapping[str, Mapping[str, object]] = field(default_factory=lambda: {
-        "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
-    })
-    manifest: str = "/fake/team.toml"
-
-    def __call__(
-        self, scope: str, kind: str, action: str, *, target: str | None = None, agent: str | None = None,
-    ) -> str | None:
-        if self.seat is None or self.seat not in self.seats:
-            return f"seat {self.seat} has no role in {self.manifest}"
-        if action not in ("read", "read-write"):
-            return f"unknown action {action} for {kind} in {scope}"
-        role = self.seats[self.seat]
-        own = target is None or target == self.seat
-        caller = f"{self.seat} ({role})"
-        if agent is None:
-            granted = memory_access(self.access, role, kind, scope, own=own, session=True)
-        else:
-            caller += f" as {agent}"
-            resolved = agent_role(agent, self.access)
-            if resolved is None:
-                return f"{caller}: agent {agent} has no role in {self.manifest}: looked for [memory-access.{agent}]"
-            granted = memory_access(self.access, resolved, kind, scope, own=own, parent=role, session=False)
-        if not allows(granted, action):
-            return f"{caller} cannot use {action} for {kind} in {scope}: granted {granted}"
-        if target is not None and target not in self.seats:
-            return f"{target} is not a seat in {self.manifest}"
-        return None
 
 
 def commands(*, clock=None, inbox=None, env=None, **overrides):
