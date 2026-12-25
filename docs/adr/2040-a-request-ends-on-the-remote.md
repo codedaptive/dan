@@ -63,3 +63,19 @@
 - **Choices the designer made:** the SHA in the name is the full 40-character `develop-2.x` commit the zone was moved
   onto. A non-fast-forward that is not a publication, such as a fold or a replay within one publication, still goes
   to a new checkpoint ref, as does unique work of a retired folder.
+
+## Amendment 2 (2026-12-25): a join does not wait for a running ZIT
+
+- **Who decided:** the designer, from §30 step 1 (Bob via creator #7669: "Unit pass -> immediately commit into
+  zone"; #7646: "Any obstacle to landing is priority one"), on Kong's question (#8574) with Orc's and Kong's
+  recommendation (Orc #8578).
+- **What changed in the spec:** SPEC v5.5 §5 G3 no longer makes a join wait while its zone runs ZITs, and §6 step 2
+  no longer says no request joins during a run. A run tests the commit it started on; when it ends and the zone has
+  moved, the next run starts at once on the newest commit. The join still excludes folds, squashes, moves and other
+  joins of its zone; only the ZIT run no longer holds it off. The partner-join lock passage and the old-base bullet
+  follow.
+- **Why:** G3's wait put a whole ZIT run between a passing request and its zone, which is the obstacle §30 makes
+  priority one. Nothing is lost by joining during a run: §30 pushes only the commit the run tested, and the next run
+  tests the new tip.
+- **Choices the designer made:** how the landing tool divides its ZIT lock so a run no longer holds off a join is
+  the tool's to choose and record in its commit; the spec fixes only what may wait for what.
