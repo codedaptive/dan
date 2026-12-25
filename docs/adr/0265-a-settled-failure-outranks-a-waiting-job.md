@@ -31,3 +31,17 @@ zone/docs/SPEC.md, the zone.mk paragraph, gains the fan-out exit rule:
 
 - **(b) The first non-zero exit in order.** Whether the caller learns of a settled failure would then depend on crate
   order: a waiting parent would hide a failed crate behind it.
+
+## Amendment 1 (2026-12-25): the wait returns at the first settled failure
+
+- **Who decided:** the designer, on Orc-Dan's decision needed wait-all-settled-fail (e9fc3909, #55118), from Kong on
+  zonetool qwyutryl (17f533372), taking Orc's pick (a).
+- **What changed (zone/docs/SPEC.md, the zone.mk fan-out paragraph).** `zone-tool job wait-all` returns as soon as
+  any job settles non-zero (1, 2, 3 or 8). It reads each other job once, prints a settled job's output, and prints a
+  WAITING line for each job still waiting. The jobs run on. With no settled non-zero exit, it returns when every job
+  has settled or the deadline passes. As built, it waited on each ticket in turn and returned only after the last.
+- **Why.** The reason this ADR gave for the exit order holds for the wait too: a known failure is actionable now, and
+  a wait is not. Ordering the exit right but returning it only after the slowest job ends still makes the caller wait
+  for nothing. Ending the wait loses nothing: no job is stopped, and each WAITING line names a job to collect.
+- **Option not taken.** (b), as built: return after every wait ends. It delays a known failure by up to the whole
+  deadline.

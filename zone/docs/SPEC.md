@@ -1530,6 +1530,10 @@ order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a
 first settled non-zero exit in order, and only when none settled non-zero does a waiting job's 4 become make's exit
 (ADR 0265). A settled parent's verdict is its own exit. Every `WAITING: zone-tool job wait <ticket>` line still
 prints, after all settled output, so the caller can wait for those jobs.
+The fan-out waits on its jobs through `zone-tool job wait-all`, under one deadline. It returns as soon as any job
+settles non-zero (1, 2, 3 or 8), without waiting out the others: it reads each other job once, prints a settled
+job's output, and prints a WAITING line for each job still waiting. The jobs themselves run on; only the wait ends.
+With no settled non-zero exit, it returns when every job has settled or the deadline passes (ADR 0265 amendment 1).
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
 submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
