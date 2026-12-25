@@ -6,6 +6,7 @@ from pathlib import Path
 
 import dan.landing.folders.sets as folders_sets
 from dan.landing.folders.commit_objects import commit_objects
+from dan.landing.folders.wuji_status import wuji_status
 from dan.landing.shared.commands import git
 from dan.model.history import JoinResult
 from dan.ports.landing import LandingPorts
@@ -47,7 +48,7 @@ def wuji_base(ports: LandingPorts, tree: Path | str) -> str | None:
 
 def wuji_base_reason(ports: LandingPorts, tree: Path | str) -> tuple[str | None, str | None]:
     try:
-        base = ports.history.codeteam_ccwuji(["status"], tree, actor=None).get("base")
+        base = wuji_status(ports, tree).get("base")
     except ports.history.JjError as error:
         return None, " ".join(str(error).split()) or "ccwuji status failed"
     if isinstance(base, str) and base.strip():
