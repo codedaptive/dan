@@ -43,12 +43,14 @@ ROOT = Path(__file__).resolve().parents[2]
         ),
         pytest.param(
             {}, [], "missing",
-            "`packages/example` has no lane; its code would fall to the orc zone (R-41)",
+            "`packages/example` has no lane; its code would fall to the orc zone (R-41)"
+            "; ask creator to give it a lane in the manifest",
             id="missing-team-json",
         ),
         pytest.param(
             {}, [], "unreadable",
-            "`packages/example` has no lane; its code would fall to the orc zone (R-41)",
+            "`packages/example` has no lane; its code would fall to the orc zone (R-41)"
+            "; ask creator to give it a lane in the manifest",
             id="unreadable-team-json",
         ),
     ],
