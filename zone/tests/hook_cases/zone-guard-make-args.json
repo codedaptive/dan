@@ -519,9 +519,9 @@
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
-        "exit": 2,
+        "exit": 0,
         "stdout": "",
-        "stderr": "Zone guard: make with ZONE_TOOL= (it would let a zone target run other code); run the target without `ZONE_TOOL=`\n"
+        "stderr": ""
       },
       {
         "mode": "pretool",

@@ -39,19 +39,19 @@ def _make_option_width(args: list[str], i: int) -> int:
     return 0
 
 
-def parse_make_args(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> tuple[str | None, dict[str, str], list[str]] | None:
-    """Return directory, variables and targets, or None for a recognized print-only flag.
+def parse_make_args(ctx, args: list[str], cwd: str | None) -> tuple[str | None, dict[str, str], list[str]] | None:
+    """Return directory, command-line variables and targets, or None for a recognized print-only flag.
 
     Resolve successive directory options against the directory reached so far.
     """
-    mdir, vars_, targets, i = _make_start_dir(ctx, args, cwd), dict(envs), [], 0
+    mdir, vars_, targets, i = _make_start_dir(ctx, args, cwd), {}, [], 0
     while i < len(args):
         a = args[i]
         folder, taken = _make_dir_arg(args, i)
         if taken:
             mdir = resolve(ctx, folder, mdir); i += taken; continue
         if a in _MAKE_PRINT_ONLY:
-            return None   # skip make checks for recognized dry-run and question flags
+            return None
         width = _make_option_width(args, i)
         if width:
             i += width; continue

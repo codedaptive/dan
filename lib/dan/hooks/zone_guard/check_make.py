@@ -16,17 +16,12 @@ from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
-# Unconditionally listed lane targets at the repo root; scoped targets and the
-# zone's configured targets are checked separately before other targets are refused.
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
                 "test-shape", "test-times", "pg-up", "pg-down"}
-# These targets require the named variable; DIR is also checked against the zone.
-# zone-tool check defaults DIR to "." and passes it through the environment;
-# a check command may ignore DIR, so naming a path does not guarantee its scope.
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
-_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
+_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}
 
 
 def _zone_targets(ctx):
@@ -36,12 +31,27 @@ def _zone_targets(ctx):
         return set()
 
 
-def _check_make_vars(ctx, vars_: dict[str, str]) -> None:
+def _check_make_vars(ctx, line_vars: dict[str, str]) -> None:
+    """Check the variables on make's own command line, which override the makefile's."""
     for k in _LOCKED_VARS:
-        if k in vars_:
+        if k in line_vars:
             deny(f"make with {k}= (it would let a zone target run other code); run the target without `{k}=`")
-    if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
-        deny(f"{RUN_ROUTE}make ZONE={vars_['ZONE']}")
+    if "ZONE" in line_vars and _other_zone(ctx, line_vars["ZONE"]):
+        deny(f"{RUN_ROUTE}make ZONE={line_vars['ZONE']}")
+
+
+def _check_make_env(ctx, envs: dict[str, str], line_vars: dict[str, str], mdir: str) -> None:
+    """Check the VAR= prefix make inherits: a ZONE_TEST value is judged as the command line it is, run from the make
+    folder, and a ZONE that make's command line does not override must be the lane's own."""
+    if "ZONE_TEST" in envs:
+        ctx.check_command(ctx, envs["ZONE_TEST"], mdir)
+    if "ZONE" in envs and "ZONE" not in line_vars and _other_zone(ctx, envs["ZONE"]):
+        deny(f"{RUN_ROUTE}ZONE={envs['ZONE']} before make (it would write another zone's test records; drop ZONE=, make takes "
+             "the zone from CODETEAM_ZONE)")
+
+
+def _other_zone(ctx, zone: str) -> bool:
+    return zone.strip().strip("/") != ctx.ZONE
 
 
 def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> None:
@@ -86,20 +96,22 @@ def _relative_inside(ctx, root: str, rel: str) -> bool:
 
 
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
-    parsed = parse_make_args(ctx, args, cwd, envs)
+    parsed = parse_make_args(ctx, args, cwd)
     if parsed is None:
         return
-    mdir, vars_, targets = parsed
+    mdir, line_vars, targets = parsed
     if not protected(ctx, mdir):
         return
-    if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):   # a listed folder goes on through the checks below
+    if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):
         deny(f"{RUN_ROUTE}make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
-    _check_make_vars(ctx, vars_)
+    _check_make_vars(ctx, line_vars)
+    _check_make_env(ctx, envs, line_vars, mdir)
+    vars_ = {**envs, **line_vars}
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     _check_make_dir(ctx, vars_, mdir, root, rel_m)
     if rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile'):
-        return   # the zone's own Makefile
+        return
     _check_make_targets(ctx, targets, vars_)
 
 

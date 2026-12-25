@@ -139,6 +139,9 @@ def tree(scratch_tree):
                  id="index-file-commit"),
     pytest.param("cd {glob} && git status", 0,
                  id="cd-glob-status"),
+    pytest.param("cd {clone} && HOME=$TMPDIR git status", 0, id="scratch-home-status"),
+    pytest.param("cd {clone} && GIT_DIR=$X git log", 0, id="scratch-git-dir-log"),
+    pytest.param("cd {clone} && git commit -m x", 2, id="scratch-commit"),
     pytest.param("GIT_DIR={clone}/.git git status", 0,
                  id="plain-git-dir-env-status"),
     pytest.param("cd {missing} ; git commit -m x", 0,
@@ -161,7 +164,10 @@ def test_zone_guard_scratch_clone(tree, command, exit_code):
                              missing=shlex.quote(str(clone.parent)) + "/missing*",
                              lane_glob=shlex.quote(str(lane)) + "/scratchp?d/clone")
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=_env(tree.home, repo))
+    env = _env(tree.home, repo)
+    env["TMPDIR"] = "/tmp"
+    env.pop("X", None)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
     log = tree.home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == exit_code, result.stderr
