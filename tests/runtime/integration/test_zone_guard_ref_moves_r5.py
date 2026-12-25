@@ -1,8 +1,6 @@
 # codechi:test rit
 import pytest
 
-from test_zone_guard_ref_moves import built, check_pretool  # noqa: F401
-
 
 @pytest.mark.parametrize("session,command,refused,token", [
     pytest.param("lane", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', True, "GIT_CONFIG_GLOBAL", id="r5-function-eval-export"),
@@ -26,5 +24,5 @@ from test_zone_guard_ref_moves import built, check_pretool  # noqa: F401
     pytest.param("lane", "export GIT_CONFIG_GLOBAL+=g.cfg; git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-export"),
     pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; set -a; read "$V" <<< g.cfg; git zz', True, "GIT_CONFIG_GLOBAL", id="r5r-dynamic-read"),
 ])
-def test_git_ref_moves_r5(check_pretool, session, command, refused, token):  # noqa: F811
+def test_git_ref_moves_r5(check_pretool, session, command, refused, token):
     check_pretool(session, command, refused, token, True)

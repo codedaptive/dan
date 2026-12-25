@@ -14,6 +14,10 @@ from dan.hooks.harness_guard.main import main as harness
 from dan.hooks.zone_guard.main import main as zone
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES, tree_inputs
+from zone_guard_ref_fixtures import one_ref_rule
+
+
+HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 def _run_hook(script, args=(), *, input, env, extra=None, cwd=None, configure=None):
@@ -133,7 +137,10 @@ def _docs_team(tmp_path, session, kind, docs, workshop):
 
 @pytest.fixture
 def run_hook() -> Callable:
-    return _run_hook
+    def run(*args, **kwargs):
+        run.result = _run_hook(*args, **kwargs)
+        return run.result
+    return run
 
 
 @pytest.fixture
@@ -149,3 +156,52 @@ def without_home() -> Callable:
 @pytest.fixture
 def docs_team() -> Callable:
     return _docs_team
+
+
+@pytest.fixture(scope="module")
+def ref_moves_tree(tmp_path_factory):
+    """The request tree and its git repo, built once for the module; the sessions differ only in env."""
+    home = tmp_path_factory.mktemp("ref-moves") / "home"
+    team = home / "devlop/team-example"
+    request = team / "wo/zone/request-one"
+    request.mkdir(parents=True)
+    (team / "team.toml").write_text("")
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_MANIFEST'): str(team / "team.toml")})
+    (team / "zwt/other").mkdir(parents=True)
+    (request / "packages").mkdir()
+    (request / "packages/fixture").write_text("fixture\n")
+    (request / ".git").mkdir()
+    return SimpleNamespace(home=home, team=team, request=request, env=env)
+
+
+@pytest.fixture
+def check_pretool(run_hook, ref_moves_tree, tmp_path):
+    log = ref_moves_tree.home / ".claude/audit/hook-events.log"
+    log.unlink(missing_ok=True)
+
+    def check(session, command, refused, token, git, global_config=None):
+        env = dict(ref_moves_tree.env, **{env_name('CODETEAM_SESSION'): session})
+        if global_config:
+            env["GIT_CONFIG_GLOBAL"] = str(global_config)
+        if session in ("lane", "foreign"):
+            env.update({env_name('CODETEAM_SWT'): str(ref_moves_tree.team / "workcrews/zone/swt"),
+                        env_name('CODETEAM_SESSION'): "zone", env_name('CODETEAM_ZONE'): "zone", env_name('CODETEAM_OWNS'): "zone",
+                        env_name('CODETEAM_HOME'): str(ref_moves_tree.home / "devlop/codeteam")})
+        cwd = ref_moves_tree.team / "zwt/other" if session == "foreign" else ref_moves_tree.request
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, extra=tmp_path)
+        assert not log.exists() or "error_fail_open" not in log.read_text()
+        assert result.returncode == (2 if refused else 0), result.stderr
+        if refused:
+            assert result.stderr.startswith("Zone guard:")
+            parts = token if isinstance(token, tuple) else (token,)
+            for part in parts:
+                assert part in result.stderr
+            one_ref_rule(result.stderr, parts)
+            if git:
+                assert "outside zone" not in result.stderr
+        else:
+            assert result.stderr == ""
+    return check
