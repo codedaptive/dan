@@ -65,7 +65,7 @@ def _refuse_changes(ports: LandingPorts, wo, tree, rec):
     """Die when git does not read the folder as its own work tree (its changes cannot be checked), or when it has
     uncommitted changes."""
     if not own_work_tree(ports, tree):
-        die(ports, f"{wo}: cannot check for changes in {tree}; --force removes it")
+        die(ports, f"{wo}: cannot check for changes in {tree}")
     dirty = uncommitted(ports, rec)
     if dirty:
         die(ports, f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ "

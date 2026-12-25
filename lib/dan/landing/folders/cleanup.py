@@ -3,9 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.landing.folders.completion_clean import completion_clean
+from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
 from dan.landing.shared.cache import clean_dirs
+from dan.landing.shared.tracked_output import tracked_output
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -21,7 +23,8 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
                 return False
             names = clean_dirs(ports)
             for entry in children(tree, ports=ports):
-                if entry.name in names and not ports.files.is_link(entry) and ports.files.is_dir(entry):
+                if (entry.name in names and not ports.files.is_link(entry) and ports.files.is_dir(entry)
+                        and not tracked_output(ports, tree, entry.name)):
                     ports.files.remove_tree(entry)
         remove_request_tree(ports, team, rec, clean=False)
     except (JjError, OSError) as e:
@@ -33,6 +36,5 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
 
 
 def _kept(ports: LandingPorts, rec: dict, reason: str) -> bool:
-    wo = rec["wo"]
-    ports.emit(f"kept {wo}: {reason}; folder-remove {wo} removes it", file=ports.stderr())
+    ports.emit(kept_line(rec["wo"], reason), file=ports.stderr())
     return False

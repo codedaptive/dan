@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree
+from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.make_target import make_target
 from dan.landing.shared.records import save_record
 from dan.landing.shared.zone_mk import zone_mk
@@ -21,8 +22,7 @@ def completion_clean(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> 
         save_record(ports, path, rec)
     if row["exit"] == 0:
         return True
-    wo = rec["wo"]
-    ports.emit(f"kept {wo}: make clean {_failure(row)}; folder-remove {wo} removes it", file=ports.stderr())
+    ports.emit(kept_line(rec["wo"], f"make clean {_failure(row)}"), file=ports.stderr())
     return False
 
 

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from dan.landing.checks.command import tool_check
 from dan.landing.findings.counts import aware_time
 from dan.landing.folders.changes import live_cwd_pid, uncommitted
-from dan.landing.folders.join import cmd_join
+from dan.landing.folders.join import KEPT, cmd_join
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.retirement import retire_request
 from dan.landing.shared.commands import GATE, git, now
@@ -105,14 +105,13 @@ def _finish_ended_folders_own(rec, *, ports: LandingPorts):
 
 def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
     """Join the folder onto its zone when the zone's ZIT lock is free and tool-check passes in it (tool_check, which
-    records the pass the join's gate reads); a failing tool-check or a join that exits is named on one line, and a join
-    that rebased (GATE) marks the live record "finish_moved"."""
+    records the pass the join's gate reads); a failing tool-check or a join that exits is named on one line, except a
+    joined folder that was kept (KEPT), whose line the join printed. A join that rebased (GATE) marks the live record
+    "finish_moved"."""
     try:
-        # A probe, released before the join: cmd_join takes this lock itself, waiting, and it is not re-entrant. A ZIT
-        # that starts between the probe and the join makes that join wait for it.
         with ports.zit_lock(team.repo, rec["bookmark"], lock=ports.try_exclusive):
             pass
-    except BlockingIOError:      # the zone's ZITs hold the lock: the next pass tries again
+    except BlockingIOError:
         return
     code = tool_check(ports, team, Path(rec["tree"]), rec["wo"], [])
     if code:
@@ -121,8 +120,9 @@ def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
     try:
         cmd_join(ports, team, SimpleNamespace(wo=rec["wo"]))
     except SystemExit as ex:
-        print(f"kept {rec['wo']}: join exit {ex.code}")
+        if ex.code != KEPT:
+            print(f"kept {rec['wo']}: join exit {ex.code}")
         if ex.code == GATE:
-            moved = team.wo(rec["wo"])      # re-read: cmd_join saved the record with its new zone_boundary
+            moved = team.wo(rec["wo"])
             moved["finish_moved"] = now(ports)
             team.save_wo(moved)
