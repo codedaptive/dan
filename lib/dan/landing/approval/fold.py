@@ -15,17 +15,19 @@ import dan.landing.moves.save as moves_save
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.checks.proof import gate
+from dan.landing.folders.changes import uncontained_tip
 from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import jj_failures, require_landing
+from dan.landing.folders.kept_line import kept_line
+from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.reviews import carry_review_fails, review_fails
 from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
 from dan.manifest.landing import jin2
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-# fold's exit when the fold stands but the zone folder sync after its join failed, as join's exit 4.
 SYNC_FAILED = 4
 
 
@@ -124,11 +126,19 @@ def _fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, what: str)
 
 
 def _dispose_fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, folder: Path, fails: list[dict]) -> None:
-    """Remove the folded fix's folder and carry its failed reviews; a failed completion_clean keeps the folder."""
+    """Remove the folded fix's folder and carry its failed reviews only after clean and remote preservation."""
     rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
-    if completion_clean(ports, team, rec, folder):
-        with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
-            ports.history.remove_folder(team.repo, fix)
+    if not completion_clean(ports, team, rec, folder):
+        return
+    try:
+        tip = uncontained_tip(ports.git_history, str(folder), zone, team.c("zone_remote", None))
+        if tip:
+            push_to_remote(ports, team, zone, tip, to_zone=False)
+    except GitError as error:
+        ports.emit(kept_line(fix, "; ".join(str(error).splitlines())), file=ports.stderr())
+        return
+    with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
+        ports.history.remove_folder(team.repo, fix)
 
 
 def _rerecord(ports: LandingPorts, team: Team, zone: str, key: str, what: str, approved: str | None, squash) -> None:
