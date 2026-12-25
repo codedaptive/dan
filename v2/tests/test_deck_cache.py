@@ -219,15 +219,14 @@ class CacheRefreshTests(CacheRefreshCase):
     def test_a_state_json_change_shows_on_the_next_refresh(self):
         before = self.row(self.refresh(NOW))
         self.assertEqual(before["herdr"]["since"], NOW - 600)
-        self.assertFalse(before["flags"]["typing"])
         self.state.write_text(json.dumps(
             {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1,
                    "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
         self.touch(self.state, NOW + 2)
         after = self.row(self.refresh(NOW + 2))
         self.assertEqual(after["herdr"]["since"], NOW + 1)
-        self.assertEqual(after["draft_since"], NOW + 1)
-        self.assertTrue(after["flags"]["typing"])
+        self.assertNotIn("draft_since", after)
+        self.assertNotIn("typing", after["flags"])
         self.assertEqual(after.get("prompt_since"), NOW - 720)
         self.assertEqual(after.get("prompt_first_seen"), NOW - 900)
         self.assertEqual((after["flags"].get("permission_prompt"), after["flags"].get("permission_prompt_for_s")),

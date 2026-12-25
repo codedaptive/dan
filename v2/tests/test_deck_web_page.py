@@ -107,15 +107,15 @@ class RenderDeckTests(DeckCase):
                                      body_rows[0])
 
     def test_session_rows(self):
-        # (id, facts from the golden row, state glyph and its colour, name colour by role, its context bar or None)
         for sid, facts, glyph, glyph_colour, role_colour, bar in (
                 ("alpha/orc", ("Orc-Alpha", "10m", "42%", "$3.20"), "◐", "c-sky", "c-coral",
                  r'<span class="bar ctx"><i class="bg-orange" style="width:42\.00%">'),
                 ("alpha/a", ("Coord-a", "3m", "85%", "$3.20", "blocked"), "■", "c-salmon", "c-blue", None),
-                ("alpha/b", ("Coord-b", "1m", "60%", "$3.20", "typing"), "○", "c-dim", "c-blue", None),
+                ("alpha/b", ("Coord-b", "1m", "60%", "$3.20"), "○", "c-dim", "c-blue", None),
                 ("beta/kong", ("Kong", "?", "$?"), "?", "c-amber", "c-teal", None)):
             with self.subTest(sid):
                 el = self.session(self.els, sid)
+                self.assertNotIn("typing", el["text"])
                 self.assertFacts(el, *facts)
                 inner = self.inside(self.els, el)
                 self.assertTrue(any(x["text"] == glyph and glyph_colour in classes(x) for x in inner), el["markup"])
@@ -158,8 +158,10 @@ class RenderDeckTests(DeckCase):
                     row = self.row_with(els, self.panel(els, "focus"), "flags")
                     spans = sorted((x for x in self.inside(els, row) if x["tag"] == "span"),
                                    key=lambda x: x["start"])
-                    self.assertEqual([(x["text"], "c-amber" in classes(x)) for x in spans[1:3]],
-                                     [(expected, True), ("blocked 3m", False) if blocked else ("typing", True)])
+                    self.assertNotIn("typing", row["text"])
+                    expected_spans = [(expected, True)] + ([("blocked 3m", False)] if blocked else [])
+                    self.assertEqual([(x["text"], "c-amber" in classes(x)) for x in spans[1:1 + len(expected_spans)]],
+                                     expected_spans)
 
     def test_builds_strip_is_three_running_then_three_queued(self):
         strip = re.search(r'<span class="strip">(.*?)</span>', self.panel(self.els, "builds")["markup"])
