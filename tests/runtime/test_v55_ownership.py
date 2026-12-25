@@ -74,7 +74,7 @@ def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path
     runtime_session.ports.agent_name = lambda product, key: f"{product}-{key}"
     shared_files.ensure_folder(tmp_path / "teams")
     shared_files.write_text(tmp_path / "teams/t.toml", manifest)
-    state = tmp_path / "devlop/t-team/team/v2/state.json"
+    state = tmp_path / "devlop/team-t/team/v2/state.json"
     shared_files.ensure_folder(state.parent)
     shared_files.write_text(state, json.dumps({"cli": {"sid": "new", "earlier_sids": [{"sid": "old", "ended_at": 0}]}}))
     assert runtime_session.session_ended("old") == "session ended: seat cli started since under session new (at 1970-01-01T00:00:00+00:00)"

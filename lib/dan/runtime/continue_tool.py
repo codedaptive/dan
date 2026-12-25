@@ -37,7 +37,7 @@ def teams(ports: ContinuePorts):
         except Exception:
             continue
         name = team_name(d.get("product"), m.stem)
-        root = Path(ports.files.expanduser(d.get("worktree_root") or f"~/devlop/team-{name}"))
+        root = Path(ports.files.expanduser(reader.session_root(d, m.stem)))
         out[name] = root / "team"
     return out
 

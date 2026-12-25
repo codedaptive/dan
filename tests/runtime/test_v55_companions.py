@@ -1,13 +1,15 @@
 # codechi:test zit
 """Companion commands use the session's fake process, files and time."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.manifest import reader
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
-from dan.runtime.check_team.setup import runner_checks
+from dan.runtime.check_team.setup import check, runner_checks
 from dan.runtime.check_team.versions import tool_versions
 from dan.runtime.continue_tool import owner_refused, teams
 from dan.runtime.own import Own
@@ -137,6 +139,36 @@ def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_fil
     shared_files.ensure_folder(tmp_path / "teams")
     shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{toml_line}')
     assert teams(ports) == {"b": tmp_path / "team"}
+
+
+@pytest.mark.parametrize("fields,name", [
+    pytest.param('product = "p"\n', "p", id="present"),
+    pytest.param("", "demo", id="absent"),
+    pytest.param('product = ""\n', "demo", id="empty"),
+    pytest.param("product = 5\n", "demo", id="non-string"),
+    pytest.param('product = "p"\nworktree_root = ""\n', "p", id="empty-root"),
+])
+def test_team_roots_agree(runtime_session, shared_files, tmp_path, capsys, fields, name):
+    ports = runtime_session.ports
+    ports.home = ports.root = tmp_path
+    ports.catalog = tmp_path / "catalog"
+    ports.expand = runtime_session.expand
+    ports.package_checks = runtime_session.package_checks
+    ports.record_ignore_checks = runtime_session.record_ignore_checks
+    ports.package_rules = ((), lambda *args: None)
+    ports.failure = lambda: None
+    ports.proc.programs["git"] = ports.proc.programs["make"] = lambda req: (0, Result(0))
+    manifest = tmp_path / "teams" / "demo.toml"
+    shared_files.ensure_folder(manifest.parent)
+    source = fields + 'repo = "~/repo"\nbase = "main"\n'
+    shared_files.write_text(manifest, source)
+    root = Path(shared_files.expanduser(reader.session_root(reader.loads(source), "demo")))
+    shared_files.ensure_folder(root / "team")
+    shared_files.write_text(root / "team" / "HALTED", "")
+    check(ports, str(manifest))
+    assert "  INFO HALTED\n" in capsys.readouterr().out
+    assert teams(ports)[name] == root / "team"
+    assert runtime_session.Team(manifest).root == root
 
 
 @pytest.mark.parametrize("case,product", [
