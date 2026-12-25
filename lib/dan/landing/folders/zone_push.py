@@ -87,14 +87,17 @@ def _held_requests(ports: LandingPorts, team: Team, zone: str, commit: str) -> l
 
 
 def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -> str | None:
-    """The request's branch when commit holds it, or None when there is none; a branch commit lacks raises."""
+    """The request's branch when commit carries its work, or None when there is no branch. Its work is carried when it
+    shares history with commit and each of its commits is in commit or has a patch-equivalent there. Any other branch
+    raises JjError, as does one with a merge commit commit does not contain, since a merge has no patch to compare."""
     history, repo = ports.git_history, str(team.repo)
     branch = f"req/{rec['zone']}/{rec['workspace']}"
     ref = f"refs/heads/{branch}"
     tip = history.refs(repo, (ref,)).get(ref)
     if not tip:
         return None
-    if not history.is_ancestor(repo, tip, commit):
+    if (not history.merge_bases(repo, commit, tip, first=True) or history.unmatched_commits(repo, commit, tip)
+            or history.log(repo, (tip,), exclude=(commit,), merges=True, limit=1)):
         raise JjError(f"{branch} at {tip} holds commits {commit} does not")
     return branch
 
@@ -123,7 +126,8 @@ def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> N
 
 
 def _copy_in_use(ports: LandingPorts, rec: dict, commit: str) -> str | None:
-    """Why an agent copy must stay, or None when commit holds its work and nothing runs in it."""
+    """Why an agent copy must stay, or None only when commit holds its work, it is clean, and the lookup found no
+    process in it."""
     history, tree = ports.git_history, Path(rec["tree"])
     if not own_work_tree(ports, tree):
         return "git does not read it as its own work tree"
@@ -134,6 +138,5 @@ def _copy_in_use(ports: LandingPorts, rec: dict, commit: str) -> str | None:
     try:
         pid = live_cwd_pid(ports, tree)
     except ProcessError as error:
-        ports.emit(f"{tree}: live processes not checked: {error}", file=ports.stderr())
-        return None
+        return f"live processes not checked: {error}"
     return f"process {pid} runs in it" if pid else None
