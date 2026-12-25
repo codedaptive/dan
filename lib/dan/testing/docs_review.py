@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
+from dan.testing.scheduler_docs_queue import DocsQueueStandIn
 from dan.testing.scheduler_panes import FakeHerdr, owned
 from dan.testing.scheduler_team import FakeTeam
 from dan.testing.stagger import Clock
@@ -27,16 +28,25 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
         status = {name: "absent" for name in names}
         rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
         monkeypatch.setattr(loop.clock, "now", clock.now)
-        rows = []
-        if case in ("setting-off", "reader-missing", "reader-missing-off", "history-skipped"):
-            rows.append({"id": 1, "commit": "c0ffee1", "squash": "sq1", "time": "2026-12-01T00:00:00Z"})
+        queue = DocsQueueStandIn("2026-12-01T00:00:00Z")
+        queue_fix = queue.record_docs_review
+        record = Mock(wraps=queue_fix)
+        queue.record_docs_review = record
+
+        def land_docs(squash, commit):
+            queue.note_docs_land(tmp_path, squash, queue.append_docs_job(tmp_path, squash, commit, [], []))
+            queue.record_docs_landed(tmp_path, squash, commit)
+
+        def land_fix(commit):
+            queue.note_docs_land(tmp_path, "fix-sq", queue_fix(tmp_path, commit, tmp_path / "review.md"))
+            queue.record_docs_landed(tmp_path, "fix-sq", commit)
+
+        if case in ("setting-off", "history-skipped"):
+            land_docs("sq1", "c0ffee1")
         if case == "history-skipped":
-            rows.append({"id": 2, "commit": "c0ffee2", "squash": "sq2", "time": "2026-12-02T00:00:00Z"})
-        record = Mock()
-        queue = SimpleNamespace(docs_review_on=lambda m: (m.get("land") or {}).get("docs_review") is True,
-                                record_docs_review=record)
-        if case not in ("reader-missing", "reader-missing-off"):
-            queue.docs_landed = Mock(return_value=rows)
+            land_docs("sq2", "c0ffee2")
+        if case in ("reader-missing", "reader-missing-off"):
+            queue = SimpleNamespace(docs_review_on=queue.docs_review_on, record_docs_review=record)
         rt.ports = replace(rt.ports, docs_queue=Mock(return_value=queue))
         ctx = SimpleNamespace(key=key, herdr=herdr, store=store, logs=logs, st=st, record=record)
 
@@ -47,10 +57,8 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
 
         if case == "fix-and-docs":
             st["_docs_review"] = {"high_water": 0}
-            rows.extend([
-                {"id": 1, "commit": "f1", "squash": "fix-sq", "kind": "fix"},
-                {"id": 2, "commit": "c0ffee1", "squash": "sq1", "kind": "docs"},
-            ])
+            land_fix("f1")
+            land_docs("sq1", "c0ffee1")
             tick()
             yield ctx
             return
@@ -65,20 +73,17 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
             owned(herdr, st, "docs-review")
             tick(2)
             yield ctx
-            rows.append({"id": 3, "commit": "c0ffee3", "squash": "sq3", "time": "2026-12-03T00:00:00Z"})
+            land_docs("sq3", "c0ffee3")
             tick()
             yield ctx
             return
         if case == "fix-then-docs":
-            rows.append({"id": 1, "commit": "f1", "squash": "fix-sq", "time": "2026-12-01T00:00:00Z", "kind": "fix"})
+            land_fix("f1")
             tick()
             yield ctx
-        rows.append({"id": 2 if case == "fix-then-docs" else 1, "commit": "c0ffee1", "squash": "sq1",
-                     "time": "2026-12-01T00:00:00Z"})
-        if case in ("fix-then-docs", "fix-last"):
-            rows[-1]["kind"] = "docs"
+        land_docs("sq1", "c0ffee1")
         if case == "second-waits":
-            rows.append({"id": 2, "commit": "c0ffee2", "squash": "sq2", "time": "2026-12-02T00:00:00Z"})
+            land_docs("sq2", "c0ffee2")
         tick(2)
         yield ctx
         status[key] = "idle"
@@ -96,7 +101,7 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
         tick()
         yield ctx
         if case == "fix-last":
-            rows.append({"id": 2, "commit": "f2", "squash": "fix-sq", "time": "2026-12-02T00:00:00Z", "kind": "fix"})
+            land_fix("f2")
         clock.t += 1
         tick()
         yield ctx
