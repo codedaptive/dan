@@ -1,6 +1,6 @@
 - One-name await reports the same queued mail as watch — v2/tests/test_cmd_await.py::test_await_one_name
 - Drop reports every id and fails when any message remains — v2/tests/test_cmd_drop.py::CliDropTests::test_reports_each_id_and_fails_when_one_is_not_dropped
-- Halt cleans only eligible zone folders — v2/tests/test_cmd_halt.py::test_cmd_halt
+- Halt cleans only eligible zone folders, running `make zone-clean` with ZONE_CLEAN_NO_WAIT=1 so it never waits on a zone's ZIT lock; a folder whose run prints a line starting `zone-clean: held by ` is reported as skipped, with that line, and any other failed run as failed — v2/tests/test_cmd_halt.py::test_cmd_halt
 - Linked messages retain sender, destination and wake policy — v2/tests/test_cmd_say_link.py::test_cmd_say_link
 - A link to a team on another machine is found by its manifest's file name and queued for that machine; the sender's line and the store note read `queued for <machine>` — v2/tests/test_cmd_say_link_host.py::test_cmd_say_link_host
 - Watch returns when its seat has any queued row real mail keeps, loop commands included, and names messages and loop commands apart by id — v2/tests/test_cmd_watch_returns.py::test_watch_returns
