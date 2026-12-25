@@ -56,6 +56,22 @@ Runtime seat discovery names a team by its manifest's `product` when that is a
 nonempty string, otherwise by the manifest file's stem, using
 `dan.model.team_name`.
 
+A Director assistant (`agent = "director"`) renders `roles/assistants/director.md`.
+The common role values include `director`, the Director line for the orchestrator
+and designer, and `decide_cmd`, `decisions_cmd` and `milestone_cmd`, which use
+`codeteam2` with the team's manifest. During trust setup, init and launch, a
+Director home's `CLAUDE.md` imports outside fenced blocks are checked against
+`team/claude/rules`: the home is trusted, but external-include approval is
+withheld if any import lies outside that folder; otherwise it is approved.
+
+`codeteam-type-all` reads a herdr seat's pane before applying its dialog,
+agent-view and draft checks. It does not type into an unreadable screen; it
+waits and retries as for a busy seat. A terminal lookup failure, missing terminals
+port for a recorded live address, or herdr agent-list failure leaves the affected
+seat not reached with the reason. Recorded seats with no live address or an ended
+terminal are omitted. A real run exits 1 if any seat remains unreached or is
+refused; a dry run makes one pass and exits 0.
+
 ## Zone moves after a publish
 
 - A zone whose move onto base failed stays listed for retry and is moved again at each
