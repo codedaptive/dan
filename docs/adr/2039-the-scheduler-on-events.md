@@ -123,23 +123,22 @@
 
 ## Amendment 6 (2026-12-25): a seat's deliveries, bounded by run
 
-- **Who decided:** the designer, answering loop's m4-delivery-record as Orc #9655 brought it.
-- **What changed in the spec:** herdr-core §13.7's "Each delivery" gains two sub-bullets. The record keeps only the
-  live run's delivery entries. When a run ends, its entries leave the record and its run row keeps the messages
-  delivered and the redeliveries as counts. A start by another process in the same tick may lose one entry, and that
-  is accepted.
+- **Who decided:** the designer, answering loop's m4-delivery-record as Orc #9655 brought it, then correcting where
+  the counts go on loop's build of it (Orc #9756 and #9766). Rewritten to one design on Kong #9882 (Orc #9886).
+- **What changed in the spec:** herdr-core §13.7's "Each delivery" gains its sub-bullets. The record keeps only the
+  live run's delivery entries. When a run ends, its entries leave the record, and the run's counts (messages delivered
+  and redeliveries) go into one run-end line through the loop's log (`Runtime.log`), written wherever the loop sets
+  `ended_at`: at the state watcher and at a start. The line names the seat, its address, `ended_at`, the exit code
+  when one came, and the two counts. A start by another process in the same tick may lose one entry, and that is
+  accepted.
 - **Why:** with no bound, a seat's record grew one entry per message for as long as the seat lived, and the loop reads
-  it every tick. Loop proposed keeping entries since the seat's last turn start, the horizon `last_mids` uses. That
-  would also drop the history the Director's telemetry item D keeps the record for ("a later count needs no
-  migration"). Bounding by run keeps the live record small and leaves a count on every run's row. The race costs one
-  count at most, never a message.
-- **Option not taken:** since the last turn start. It keeps the record smaller, but a later count over runs would have
-  nothing to read.
-- **Correction (Orc #9756, loop's m4-delivery-record build).** Amendment 6 said each run's row keeps the counts, but a
-  seat keeps one run record and the next start replaces it. The counts now ride on the run-end event the loop already
-  writes when it sets `ended_at` (address, `ended_at`, exit code, the two counts). That event is the history item D
-  counts from. No run log of its own is added, since the events already are one.
-  The designer's first correction named a run-end event the loop "already writes"; it writes none (loop #9765, Orc
-  #9766: `record_end` alone, at the state watcher and at a start). The history is one run-end line through the loop's
-  log (`Runtime.log`) at both places, naming the seat, address, `ended_at`, exit code and the two counts. A run-end
-  event file was not taken, since it would be a new store.
+  it every tick. Bounding by run keeps the live record small. The Director's telemetry item D needs the counts over
+  runs ("a later count needs no migration"). A seat keeps one run record, which the next start replaces, so the
+  counts cannot stay there; the loop writes no run-end event either. Its log already holds one line per event, so the
+  run-end line keeps the history with no new store. The race costs one count at most, never a message.
+- **Options not taken:**
+  - entries since the seat's last turn start, loop's first proposal and the horizon `last_mids` uses. It keeps the
+    record smaller, but a later count over runs would have nothing to read;
+  - counts on the seat's run record (this amendment's first text): the next start erases them;
+  - counts on a run-end event (its first correction): the loop writes no such event, and a run-end event file would be
+    a new store.
