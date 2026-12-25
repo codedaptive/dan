@@ -41,7 +41,8 @@ def branch_leftovers(session: Session, t, team):
     even when checked out. Finished request backups are never remote leftovers; recent
     ones appear in sweep due. Ancestral backups count as behind. The declared main and
     candidates (declared_main_and_candidates) are never reported as unmirrored.
-    Without v55, backups behind and sweeps due are empty.
+    Without v55, the base (which the mirror never copies) is not reported as unmirrored either,
+    and backups behind and sweeps due are empty.
     """
     ports = session.ports
     def lines(*args):
@@ -94,7 +95,7 @@ def branch_leftovers(session: Session, t, team):
                 for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
             }
             unmirrored = sorted(b for b in compare
-                                if b not in exempt and not is_zone_head(b)
+                                if b not in exempt and b != t.base and not is_zone_head(b)
                                 and backups.get(b) != local[b])
         else:
             unmirrored = []
