@@ -64,6 +64,9 @@ from dan.model.without_credentials import without_credentials
     pytest.param("user:pw@h#tok", "user@h", id="non-url-fragment"),
     pytest.param("user:pw@h?token=a:b", "user@h", id="non-url-query-with-colon"),
     pytest.param("https://host/user:pw@x", "https://x", id="colon-in-path-then-at"),
+    pytest.param("a" * 33 + "://h/r?tok=SEC", "a" * 33 + "://h/r", id="long-scheme-query"),
+    pytest.param("/srv/a@b/repo", "/srv/a@b/repo", id="local-path-with-at"),
+    pytest.param("~/a@b/r", "~/a@b/r", id="home-path-with-at"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
