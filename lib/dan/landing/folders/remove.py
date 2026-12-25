@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
 from dan.landing.folders.clean_folder import CLEAN_FAILED, clean_folder
 from dan.landing.folders.detached_line import remove_detached
+from dan.landing.folders.gitless_reason import gitless_reason
 from dan.landing.folders.guards import require_v55
 from dan.landing.folders.identity import resolve_request
 from dan.landing.folders.request_worktree import request_worktree
@@ -17,13 +18,8 @@ from dan.landing.folders.lock_only import check_dirty_removal
 from dan.landing.folders.missing_folder import missing_folder
 from dan.landing.folders.plain_remove import plain_remove
 from dan.landing.folders.refuse_uncontained import refuse_uncontained
-from dan.landing.folders.retirement import (
-    gone_workspace,
-    mark_removed,
-    retire_gone_workspace,
-    retire_request,
-    retired_folder_record,
-)
+from dan.landing.folders.retire_gone_workspace import retire_gone_workspace
+from dan.landing.folders.retirement import mark_removed, retire_request, retired_folder_record
 from dan.landing.folders.reviews import hold_reviews, read_reviews
 from dan.landing.folders.save_push_checkpoint import HARNESS_FILES, NOT_PUSHED, save_push_checkpoint
 from dan.landing.folders.ting_index import forget_folder
@@ -55,8 +51,8 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     expected = f"refs/heads/req/{identity.zone}/{identity.workspace}"
     if registered and (registered.branch or a.drop) and registered.branch != expected:
         die(ports, f"folder-remove {wo}: {WrongBranch(tree, registered.branch, expected)}")
-    if gone_workspace(ports, tree):
-        retire_gone_workspace(ports, team, rec, retired)
+    if unreadable := gitless_reason(ports, tree):
+        retire_gone_workspace(ports, team, rec, retired, unreadable)
         return
     present = ports.files.is_dir(tree)
     if present and not (a.force and a.drop):

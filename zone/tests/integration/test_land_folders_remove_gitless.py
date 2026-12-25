@@ -21,10 +21,10 @@ from real_requests import real_request
 def test_folder_remove_gitless(tmp_path, monkeypatch, capsys, scenario, force):
     repo, ports, team, wuji, request, base, git = real_request(tmp_path, monkeypatch)
     ports.home = tmp_path / "home"
-    rec = {"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
+    rec = {"wo": "rwt-R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
            "tree": str(request), "zone_boundary": base, "paths": ["app"]}
     team.save_wo(rec)
-    live = team.wo_file("R")
+    live = team.wo_file("rwt-R")
     retired = live.with_suffix(".retired.json")
     tip = git(request, "rev-parse", "HEAD")
     branch = "refs/heads/req/app/rwt-R"
@@ -53,8 +53,8 @@ def test_folder_remove_gitless(tmp_path, monkeypatch, capsys, scenario, force):
         git(repo, "update-ref", "-d", branch)
         if scenario == "dropped":
             git(repo, "update-ref", "refs/wuji/dropped/app/rwt-R/x/branch", tip)
-    review = {"wo": "R", "verdict": "FAIL", "finding": "review-one"}
-    security = {"wo": "R", "finding": "security-one"}
+    review = {"wo": "rwt-R", "verdict": "FAIL", "finding": "review-one"}
+    security = {"wo": "rwt-R", "finding": "security-one"}
     land_files = {}
     for directory, row in (("reviews", review), ("security-held", security)):
         path = team.dir / directory / "app.jsonl"
@@ -64,7 +64,7 @@ def test_folder_remove_gitless(tmp_path, monkeypatch, capsys, scenario, force):
         land_files[path] = text
     if scenario == "set":
         path = team.dir / SETS_FILE
-        path.write_text(json.dumps({"batch-one": {"members": [{"zone": "app", "wo": "R"}]}}))
+        path.write_text(json.dumps({"batch-one": {"members": [{"zone": "app", "wo": "rwt-R"}]}}))
         land_files[path] = path.read_text()
     original_run = ports.proc.run
 
@@ -78,14 +78,14 @@ def test_folder_remove_gitless(tmp_path, monkeypatch, capsys, scenario, force):
     before = {str(p.relative_to(request)): p.read_bytes() for p in request.rglob("*") if p.is_file()}
     live_before = live.read_bytes()
     try:
-        cmd_folder_remove(ports, team, SimpleNamespace(wo="R", force=force, drop=False, reason=None))
+        cmd_folder_remove(ports, team, SimpleNamespace(wo="rwt-R", force=force, drop=False, reason=None))
         result = 0
     except SystemExit as error:
         result = error.code
     output = capsys.readouterr()
     assert {path: path.read_text() for path in land_files} == land_files
     if scenario in ("reader", "set"):
-        assert result == 2
+        assert result == 5
         assert ("pid 4242" if scenario == "reader" else "set batch-one") in output.err
         assert live.read_bytes() == live_before and not retired.exists()
         assert {str(p.relative_to(request)): p.read_bytes() for p in request.rglob("*") if p.is_file()} == before
@@ -103,7 +103,7 @@ def test_folder_remove_gitless(tmp_path, monkeypatch, capsys, scenario, force):
         assert text in (output.out + output.err).lower()
         lines = fault_log_path(ports.home).read_text().splitlines()
         assert len(lines) == 1
-        assert all(word in lines[0] for word in ("R", "Coord-app", text))
+        assert all(word in lines[0] for word in ("rwt-R", "Coord-app", text))
     else:
         assert not request.exists()
         assert record["removed_by"] == "folder-remove"
