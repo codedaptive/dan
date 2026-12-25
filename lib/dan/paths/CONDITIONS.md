@@ -35,3 +35,5 @@
 - Only repository-root receipt directories count as Jin receipts — tests/unit/test_land_folders_receipt_path.py::test_receipt_path
 - Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches
 - Lanes and staff use their respective context warning records — tests/unit/test_context_state_path.py::test_context_state_path
+- DirtyScan.unreadable lists the file name of each record in the records folder that cannot be read, agent-* records included — lib/dan/tests/test_paths_dirty_folders.py::test_dirty_folders
+- The tool-check scratch folder prefix is dan-tool-check-, at dan.paths.tool_check_prefix.TOOL_CHECK_PREFIX — lib/dan/tests/test_names_table.py::test_tool_check_prefix
