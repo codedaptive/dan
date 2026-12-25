@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import git, now
+from dan.landing.shared.make_output import make_output
 from dan.landing.shared.run_make import run_make
 from dan.ports.landing import LandingPorts
 
@@ -97,9 +98,13 @@ def _clean_idle_zone_folders(team, limit, *, ports: LandingPorts):
 
 def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     """`make zone-clean`, without waiting, once in a folder idle past `limit` since `last` that holds build output;
-    whether it ran and was not refused for a held ZIT lock."""
+    whether it ran and was not refused for a held ZIT lock. Any other nonzero exit is printed on stdout,
+    `<tree>: make zone-clean exited N` with make's output on the next line, and still counts as run."""
     if ports.clock.now() - last <= limit or not any(ports.files.exists(tree / d) for d in clean_dirs(ports)):
         return False
     result = run_make(ports, tree, "zone-clean", "ZONE_CLEAN_NO_WAIT=1")
-    return result.returncode != 2 or not any(
-        line.startswith("zone-clean: held by ") for line in result.text().splitlines())
+    if result.returncode == 2 and any(line.startswith("zone-clean: held by ") for line in result.text().splitlines()):
+        return False
+    if result.returncode:
+        ports.emit(f"{tree}: make zone-clean exited {result.returncode}\n{make_output(result)}".rstrip())
+    return True
