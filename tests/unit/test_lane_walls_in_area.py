@@ -28,7 +28,7 @@ def test_in_area(rel, owns, cli_owns, expected):
     ("tests/x", ("docs",), {"cli": ["tests"]}, None, ("cli", "tests")),
     ("tests/x", (), {"cli": ["tests"], "ops": ["tests"]}, "ops", ("ops", "tests")),
     ("tests/x", (), {"ops": ["tests"], "cli": ["tests"]}, "cli", ("cli", "tests")),
-    ("tests/x", (), {"cli": ["tests/x"], "ops": ["tests"]}, "ops", ("cli", "tests/x")),
+    ("tests/x", (), {"ops": ["tests"], "cli": ["tests/x"]}, "ops", ("cli", "tests/x")),
 ], ids=["no-winner", "other-longer", "equal-length-wins", "other-shorter", "case-only-match", "no-own-entry",
         "tie-prefers-named", "tie-prefers-named-first-listed-other", "longer-beats-named"])
 def test_winner(rel, owns, others, prefer, expected):
