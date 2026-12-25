@@ -125,6 +125,10 @@
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
 - Both pane implementations expose the same layout changes — lib/dan/contracts/test_panes.py::test_layout
 
+## Session ports
+
+- A ContinuePorts built from FakeTerminals and FakeSeatRecord opens a working Terminals and answers a seat's recorded live address for a real Team; leaving out either opener raises a TypeError naming only that field; passing `draft` raises a TypeError — lib/dan/contracts/test_continue_ports.py::test_continue_ports
+
 ## terminals
 
 - Core versions and generations meet the supported floor — lib/dan/contracts/test_terminals.py::test_version_floor
@@ -138,6 +142,7 @@
 - No address is given out again after the core restarts: a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
 - The opener row runs on the in-memory core and on the suite's own scratch hc core, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 - Terminals.events returns an EventStream whose take(0) returns [] when no events are waiting and whose take(timeout) returns the waiting events — lib/dan/contracts/test_terminals.py::test_take
+- A dead core socket raises TerminalError `core_unreachable` and a non-JSON reply raises `bad_reply`, from `version` and from `events`, on the real leg — lib/dan/contracts/test_terminals.py::test_socket_failures
 
 ## Transport
 
