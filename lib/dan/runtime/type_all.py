@@ -1,46 +1,152 @@
 from __future__ import annotations
 
-from dan.model.errors import HerdrError
-from dan.scheduler.listed_seats import listed_seats
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+from dan.model.errors import HerdrError, Refused, TerminalError
+from dan.model.scheduler import READY
+from dan.screen import reader as screen_mod
 
 from .resources import Resources
+from .team_seats import team_seats
+
+if TYPE_CHECKING:
+    from dan.model.team import Session
+
+
+@dataclass(frozen=True)
+class _Seat:
+    session: Session
+    address: str | None
+    status: str
+    read: Callable[[], str | None]
+    send: Callable[[], object]
 
 
 class TypeAll(Resources):
-    def answer_exit_dialog(self, rt, t, s, rec, dry_run):
+    def run(self, teams, command, *, wait, dry_run, idle_only) -> int:
+        """Pass over the teams every 20 s until no seat is left to reach or `wait` minutes are up; a dry run makes one
+        pass. Returns the exit code: 1 when a real run left or was refused a seat, else 0."""
+        done, refused, shown = set(), {}, None
+        deadline = self.ports.clock.now() + wait * 60
+        while True:
+            left = self.type_pass(teams, command, dry_run=dry_run, idle_only=idle_only, done=done, refused=refused)
+            if dry_run or not left or self.ports.clock.now() >= deadline:
+                break
+            if left != shown:
+                self._say(f"waiting on {len(left)} busy session(s): {', '.join(left)}")
+                shown = left
+            self.ports.clock.sleep(20)
+        left += refused.values()
+        self._say(f"done: {len(done)} session(s)" + (f"; not reached: {', '.join(left)}" if left else ""))
+        return 1 if left and not dry_run else 0
+
+    def type_pass(self, teams, command, *, dry_run, idle_only, done, refused) -> list[str]:
+        """Try each seat not in done or refused once, adding to both; returns the entries of those still to reach."""
+        left = []
+        for t in teams:
+            rt = self.Runtime(t, log=self._say)
+            state = t.load_state()
+            for seat in self._present(rt, t, state, command):
+                key = (t.product, seat.session.key)
+                if key in done or key in refused:
+                    continue
+                outcome, entry = self._attempt(rt, t, seat, state.get(seat.session.key, {}), dry_run, idle_only)
+                if outcome == "done":
+                    done.add(key)
+                elif outcome == "refused":
+                    refused[key] = entry
+                elif outcome == "left":
+                    left.append(entry)
+        return left
+
+    def _present(self, rt, t, state, command):
+        """Yields a _Seat for each seat that is there: recorded ones through the terminals port, then those with no run
+        record through herdr, whose address is None."""
+        live, herdr = team_seats(rt.terminals, t, state)
+        for s, address, status, _turn in live:
+            yield _Seat(s, address, status, partial(self._read, rt, address),
+                        partial(rt.transport.deliver, s.agent, command))
+        if not herdr:
+            return
+        try:
+            statuses = {a.get("name"): a.get("agent_status", "unknown") for a in rt.herdr.agents()}
+        except HerdrError:
+            return
+        for s in herdr:
+            if s.agent in statuses:
+                yield _Seat(s, None, statuses[s.agent], partial(rt.screen, s),
+                            partial(rt.herdr.agent_prompt, s.agent, command))
+
+    def _read(self, rt, address):
+        try:
+            return rt.terminals.read(address)
+        except (TerminalError, OSError):
+            return None
+
+    def _attempt(self, rt, t, seat, rec, dry_run, idle_only):
+        text = seat.read()
+        if text and screen_mod.exit_dialog(text):
+            entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
+            return "refused" if final else "left", entry
+        name = f"{t.product}/{seat.session.display}"
+        ready = seat.status in READY or (not idle_only and seat.status == "working" and rt.between_turns(
+            seat.session.key, dict(rec), self.ports.clock.now()))
+        if not ready or (text and screen_mod.agent_view(text)):
+            return "left", f"{name} ({seat.status})"
+        return self._type(rt, seat, rec, name, dry_run)
+
+    def _type(self, rt, seat, rec, name, dry_run):
+        owner = None
+        if seat.address is None:
+            checker = SimpleNamespace(herdr=rt.herdr, clock=rt.clock, log=lambda _line: None) if dry_run else rt
+            owner = self.identity_refused(checker, seat.session, dict(rec), "type-all")
+        if dry_run:
+            self._say(f"would not type into {name}: {owner}" if owner else f"would type into {name}")
+            return "skipped" if owner else "done", None
+        if owner:
+            return "refused", f"{name} (refused: {owner})"
+        try:
+            seat.send()
+        except Refused as e:
+            return "refused", f"{name} (refused: {e})"
+        except (HerdrError, TerminalError, OSError) as e:
+            return "left", f"{name} (refused: {e})"
+        self._say(f"typed into {name}")
+        return "done", None
+
+    def _say(self, line):
+        print(line, file=self.ports.stdout())
+
+    def answer_exit_dialog(self, rt, t, s, rec, dry_run, address=None):
         """Esc (Stay, the key the loop's _close_on sends to cancel an exit); nothing while the loop's record shows a
-        stop still pending, or a forced stop (stop_reason "asked") it has answered or left for a person. Before the Esc,
-        the loop's identity check (identity_refused) on a copy of rec: a session whose herdr pid and birth do not equal
-        its recorded identity, or that has none, gets no key. Returns (the session's entry for the list of those not
-        reached, True when that entry is an identity refusal, final for this run)."""
+        stop still pending, or a forced stop (stop_reason "asked") it has answered or left for a person. A recorded seat
+        gets Terminals.interrupt at its address and no identity check. A seat in a herdr pane (address None) first goes
+        through the loop's identity check (identity_refused) on a copy of rec: a session whose herdr pid and birth do
+        not equal its recorded identity, or that has none, gets no key. Returns (the session's entry for the list of
+        those not reached, True when that entry is an identity refusal, final for this run)."""
         name = f"{t.product}/{s.display}"
         if rec.get("stopping_at") and (not rec.get("exit_confirmed") or rec.get("stop_reason") == "asked"):
             return f"{name} (exit dialog: left to the loop)", False
         if dry_run:
-            print(f"would press Esc on {name}'s exit dialog", file=self.ports.stdout())
+            self._say(f"would press Esc on {name}'s exit dialog")
             return f"{name} (exit dialog)", False
-        if owner := self.identity_refused(rt, s, dict(rec), "type-all Esc"):
+        if address is None and (owner := self.identity_refused(rt, s, dict(rec), "type-all Esc")):
             return f"{name} (refused: {owner})", True
+        outcome = "stopped"
         try:
-            rt.herdr.agent_send_keys(s.agent, "esc")
-        except HerdrError as e:
+            if address is None:
+                rt.herdr.agent_send_keys(s.agent, "esc")
+            else:
+                outcome = rt.terminals.interrupt(address)
+        except (HerdrError, TerminalError, OSError) as e:
             return f"{name} (refused: {e})", False
-        print(f"pressed Esc (Stay) on {name}'s exit dialog", file=self.ports.stdout())
+        self._say(f"pressed Esc (Stay) on {name}'s exit dialog" if outcome == "stopped"
+                  else f"interrupt on {name}'s exit dialog: {outcome}")
         return f"{name} (exit dialog)", False
-
-    def listed(self, rt, t, st, dry_run, refused) -> dict:
-        """The listed seats without a recorded address. Each seat that has one is entered in refused, where an entry
-        already there stays."""
-        obs = listed_seats(rt.terminals, t, st)
-        for seat in t.sessions():
-            if obs[seat.key][1] is None:
-                continue
-            del obs[seat.key]
-            name = f"{t.product}/{seat.display}"
-            refused.setdefault((t.product, seat.key), f"{name} (needs m4-tools-recorded-address)")
-            if dry_run:
-                print(f"would not type into {name}: needs m4-tools-recorded-address", file=self.ports.stdout())
-        return obs
 
     def team_list(self, names):
         out = []

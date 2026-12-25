@@ -1,15 +1,25 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, NamedTuple
 
 from dan.manifest import reader
-from dan.model.errors import HerdrError
+from dan.model.errors import HerdrError, Refused, TerminalError
+from dan.model.scheduler import READY
 from dan.model.team_name import team_name
 from dan.ports.session import ContinuePorts
+from dan.seat.terminals_transport import TerminalsTransport
+
+from .team_seats import team_seats
+
+if TYPE_CHECKING:
+    from dan.ports.terminals import Terminals
 
 
 def log(ports: ContinuePorts, msg):
@@ -83,56 +93,111 @@ ERROR = "Connection lost mid-response"
 MAX_PER_HOUR = 5
 
 
-def main(ports: ContinuePorts):
-    h = ports.open_panes(ports.session)
+class IdleSeat(NamedTuple):
+    """herdr_product: the team name the owner check needs for a seat in a herdr pane; None at a recorded address."""
+    name: str
+    turn: int | None
+    read: Callable[[], str]
+    prompt: Callable[[str], bool | None]
+    herdr_product: str | None = None
+
+
+def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
+                   tmap: dict[str, Path]) -> tuple[list[IdleSeat], dict[str, set[str]]]:
+    """The idle seats at their recorded addresses, and for each team that is not stopped the agent names that have a
+    run record. A manifest or team that does not load is left out, so one bad team does not stop the sweep. When hc
+    does not answer, its team has no live seats."""
+    idle, recorded = [], {}
+    for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
+        try:
+            product = team_name(reader.loads(ports.files.read_text(manifest)).get("product"), manifest.stem)
+            if stopped(ports, tmap[product]):
+                continue
+            t = ports.open_team(str(manifest))
+            st = t.load_state()
+            try:
+                live, herdr = team_seats(terminals, t, st)
+            except (TerminalError, OSError) as e:
+                log(ports, f"hc: {product}: {e}")
+                live, herdr = team_seats(None, t, st)
+            recorded[product] = {s.agent for s in t.sessions()} - {s.agent for s in herdr}
+            transport = TerminalsTransport(terminals, ports.open_seat_record(t))
+        except (SystemExit, Exception):
+            continue
+        idle += [IdleSeat(s.agent, turn, partial(terminals.read, address, lines=40), partial(transport.deliver, s.agent))
+                 for s, address, status, turn in live if status in READY]
+    return idle, recorded
+
+
+def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[str, set[str]]) -> Iterator[IdleSeat]:
+    """The idle seats in herdr panes of the teams in recorded, without those that have a run record. A name is matched
+    against every team in tmap, so a pane of a team that is left out is never taken for a shorter-named team's."""
     try:
         agents = h.agents()
     except HerdrError as e:
         log(ports, f"herdr: {e}")
         return
-    tmap = teams(ports)
-    st = json.loads(ports.files.read_text(ports.state)) if ports.files.exists(ports.state) else {}
-    now = ports.clock.now()
     for a in agents:
         name = a.get("name") or ""
-        status = a.get("agent_status")
-        if status not in ("idle", "done"):
-            continue
         product = next((p for p in sorted(tmap, key=len, reverse=True) if name.startswith(p + "-")), None)
-        if not product or stopped(ports, tmap[product]):
-            continue
-        rec = st.setdefault(name, {"nudged_at_completion": None, "times": []})
-        done_n = a.get("completion_seq")
-        if done_n is not None and rec.get("nudged_at_completion") == done_n:
-            continue                    # already nudged for this ended turn
-        try:
-            text = h.agent_screen(name, lines=40)
-        except HerdrError:
-            continue
-        if not text or not any(ERROR in l for l in last_lines_above_box(ports, text)):
-            continue
-        if ports.draft(text):      # someone is typing in it
-            continue
-        rec["times"] = [t for t in rec.get("times", []) if now - t < 3600]
-        if len(rec["times"]) >= MAX_PER_HOUR:
-            if not rec.get("alerted"):
-                rec["alerted"] = True
-                h.notify(f"codeteam: {name} keeps losing its connection",
-                         f"{MAX_PER_HOUR} 'continue' nudges in an hour; codeteam-continue has stopped nudging it.")
-                log(ports, f"{name}: {MAX_PER_HOUR} nudges in an hour; stopped, Bob notified")
-            continue
-        if owner := owner_refused(ports, h, product, name):
-            rec["unknown_owner"] = owner    # the refusal's record, beside its continue.log line; no nudge recorded
-            continue
-        rec.pop("unknown_owner", None)
-        try:
-            h.agent_prompt(name, "continue")
-        except HerdrError as e:
-            log(ports, f"{name}: prompt refused: {e}")
-            continue
-        rec.update({"nudged_at_completion": done_n, "alerted": False})
-        rec["times"].append(now)
-        log(ports, f"{name}: '{ERROR}' was its last output; typed continue")
+        if a.get("agent_status") in READY and product in recorded and name not in recorded[product]:
+            yield IdleSeat(name, a.get("completion_seq"), partial(h.agent_screen, name, lines=40),
+                           partial(h.agent_prompt, name), product)
+
+
+def lost_connection(ports: ContinuePorts, seat: IdleSeat) -> bool:
+    try:
+        text = seat.read()
+    except (HerdrError, TerminalError, OSError):
+        return False
+    return any(ERROR in line for line in last_lines_above_box(ports, text))
+
+
+def hourly_cap_reached(ports: ContinuePorts, h, name: str, rec: dict, now: float) -> bool:
+    rec["times"] = [t for t in rec.get("times", []) if now - t < 3600]
+    if len(rec["times"]) < MAX_PER_HOUR:
+        return False
+    if not rec.get("alerted"):
+        rec["alerted"] = True
+        h.notify(f"codeteam: {name} keeps losing its connection",
+                 f"{MAX_PER_HOUR} 'continue' nudges in an hour; codeteam-continue has stopped nudging it.")
+        log(ports, f"{name}: {MAX_PER_HOUR} nudges in an hour; stopped, Bob notified")
+    return True
+
+
+def nudge(ports: ContinuePorts, h, seat: IdleSeat, rec: dict, now: float) -> None:
+    """Type "continue" to a seat whose ended turn lost its connection, and record it in rec, the seat's state entry."""
+    name = seat.name
+    if seat.turn is not None and rec.get("nudged_at_completion") == seat.turn:
+        return
+    if not lost_connection(ports, seat) or hourly_cap_reached(ports, h, name, rec, now):
+        return
+    if seat.herdr_product is not None and (owner := owner_refused(ports, h, seat.herdr_product, name)):
+        rec["unknown_owner"] = owner
+        return
+    rec.pop("unknown_owner", None)
+    try:
+        started = seat.prompt("continue")
+    except (HerdrError, Refused, TerminalError, OSError) as e:
+        log(ports, f"{name}: prompt refused: {e}")
+        return
+    rec["alerted"] = False
+    rec["times"].append(now)
+    if started is False:
+        log(ports, f"{name}: typed continue, but no turn started")
+        return
+    rec["nudged_at_completion"] = seat.turn
+    log(ports, f"{name}: '{ERROR}' was its last output; typed continue")
+
+
+def main(ports: ContinuePorts, environ: Mapping[str, str]):
+    h = ports.open_panes(ports.session)
+    tmap = teams(ports)
+    idle, recorded = recorded_seats(ports, ports.open_terminals(environ), tmap)
+    st = json.loads(ports.files.read_text(ports.state)) if ports.files.exists(ports.state) else {}
+    now = ports.clock.now()
+    for seat in chain(idle, herdr_seats(ports, h, tmap, recorded)):
+        nudge(ports, h, seat, st.setdefault(seat.name, {"nudged_at_completion": None, "times": []}), now)
     ports.files.ensure_folder(ports.state.parent)
     tmp = ports.state.with_suffix(".tmp")
     ports.files.write_text(tmp, json.dumps(st, indent=1))
