@@ -20,6 +20,15 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed git@github.com:o/r.git here", "failed git@github.com:o/r.git here", id="scp-lone-user"),
     pytest.param("failed ftp://user:pw@host/r here", "failed ftp://host/r here", id="other-scheme"),
     pytest.param("failed https://user:pw@host/r#tok; next", "failed https://host/r; next", id="trailing-semicolon"),
+    pytest.param("see https://user:tok@h/x,https://tok@h2/y end", "see https://h/x,https://h2/y end",
+                 id="urls-joined-by-comma"),
+    pytest.param("scp user:p@ss@host:o/r.git here", "scp user@host:o/r.git here", id="scp-at-in-password"),
+    pytest.param("failed user:p/ss@host:o/r.git here", "failed user@host:o/r.git here", id="scp-slash-in-password"),
+    pytest.param("failed https://user:p/ss@h/r here", "failed https://h/r here", id="https-slash-in-password"),
+    pytest.param("Error:user:pw@host:o", "Error:user@host:o", id="scp-after-word-colon"),
+    pytest.param("failed a/user:pw@host:o/r.git here", "failed a/user@host:o/r.git here", id="scp-after-slash"),
+    pytest.param("failed https://user:tok@h/x?access_token=tok. here", "failed https://h/x. here",
+                 id="query-then-period"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected

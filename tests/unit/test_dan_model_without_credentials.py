@@ -21,6 +21,12 @@ from dan.model.without_credentials import without_credentials
     pytest.param("ssh://user:pw@host/r", "ssh://user@host/r", id="ssh-password"),
     pytest.param("user:pw@host:o/r.git", "user@host:o/r.git", id="scp-password"),
     pytest.param("ftp://u:p@h/r", "ftp://h/r", id="other-scheme"),
+    pytest.param("user:p/ss@host:o/r.git", "user@host:o/r.git", id="scp-slash-in-password"),
+    pytest.param("user:p@ss@host:o/r.git", "user@host:o/r.git", id="scp-at-in-password"),
+    pytest.param("https://user:p/ss@h/x", "https://h/x", id="https-slash-in-password"),
+    pytest.param("ssh://user:p/ss@h/r", "ssh://user@h/r", id="ssh-slash-in-password"),
+    pytest.param("https://h:8080/r@x", "https://h:8080/r@x", id="port-then-at-in-path"),
+    pytest.param("ssh://h:22/r@x", "ssh://h:22/r@x", id="ssh-port-then-at-in-path"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
