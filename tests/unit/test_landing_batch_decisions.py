@@ -334,14 +334,16 @@ def test_drain_json(landing_case, monkeypatch, capsys):
 
 @pytest.mark.parametrize("enabled,loose", [(False, True), (True, True), (True, False)])
 def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
+    import dan.landing.landing.zone_integration_steps as integration_steps
+
     ports, team = landing_case
     team.m["env"] = {"CODETEAM_KINDS_BY_NAME": str(int(enabled))}
     ports.loose_owned_tests = Mock(return_value=loose)
-    monkeypatch.setattr(validation, "lane_rec", lambda *a: {})
-    monkeypatch.setattr(validation, "zone_tests", lambda *a, **kw: [("zone", "z")])
-    monkeypatch.setattr(validation, "test_folders", lambda *a: [])
-    monkeypatch.setattr(validation, "unit_plan", lambda *a, **kw: None)
-    monkeypatch.setattr(validation, "root_run_step", lambda *a, **kw: ("root", "r"))
+    monkeypatch.setattr(integration_steps, "lane_rec", lambda *a: {})
+    monkeypatch.setattr(integration_steps, "zone_tests", lambda *a, **kw: [("zone", "z")])
+    monkeypatch.setattr(integration_steps, "test_folders", lambda *a: [])
+    monkeypatch.setattr(integration_steps, "unit_plan", lambda *a, **kw: None)
+    monkeypatch.setattr(integration_steps, "root_run_step", lambda *a, **kw: ("root", "r"))
     steps = validation.zone_zit_steps(ports, team, team.repo, "app")
     assert steps == ([("root", "r")] if enabled and loose else [("zone", "z")])
     assert ports.loose_owned_tests.called is enabled
