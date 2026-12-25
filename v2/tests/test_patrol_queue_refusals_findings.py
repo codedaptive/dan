@@ -96,6 +96,40 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
 
+@pytest.mark.parametrize("unpicked, expected", [
+    pytest.param(False, True, id="covered-rowless-tree"),
+    pytest.param(True, False, id="unpicked-tree"),
+])
+def test_findings_unanswered_request_with_covered_tree(unpicked, expected):
+    root = Path("/team")
+    tree = root / "wo/alpha/repair"
+    ports = patrol_inputs(root / "land/wo", now=NOW)
+    team = SimpleNamespace(t=SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": True}}),
+                           dir=root, manifest="demo.toml", team_json=lambda: {"lanes": {"alpha": {}}},
+                           held=lambda key: False,
+                           session=lambda key: SimpleNamespace(display=f"Coord-{key}", agent=f"agent-{key}"))
+    repo = str(tree)
+    base = work_tree(ports, tree, NOW - 7200, commits=0)
+    ports.git.create_branch(repo, "zone/alpha", base)
+    ports.git.checkout(repo, "zone/alpha")
+    ports.git.working(repo).files["change"] = b"same patch"
+    ports.git.stage(repo)
+    ports.git.commit(repo, "zone change")
+    ports.git.checkout(repo, base, detached=True)
+    ports.git.working(repo).files["change"] = b"other patch" if unpicked else b"same patch"
+    ports.git.stage(repo)
+    ports.git.commit(repo, "work change")
+    ports.files.write_text(root / "land/wo/repair.json", json.dumps(
+        {"wo": "repair", "zone": "alpha", "tree": str(tree), "v55": True}))
+    store = FakeMailStore(ports.clock, zone=UTC)
+    ports.clock.wall_ns = int((NOW - 7200) * 1e9)
+    mid = store.add("team", "orc", "REQUEST", "Coord-alpha", "alpha", "Take this up")
+    store.mark(mid, "delivered")
+    ports.clock.wall_ns = int(NOW * 1e9)
+    lines = patrol.findings(ports, team, {}, {}, store, NOW)
+    assert any(line.startswith(f"alpha: REQUEST #{mid} NOT TAKEN UP") for line in lines) is expected
+
+
 @pytest.mark.parametrize("token", ["ASLEEP WITH WORK", "STALLED WORK ORDER"])
 @pytest.mark.parametrize("mail, expected", [("none", True), ("no-wake", True), ("ride", True), ("waking", False)])
 def test_findings_work_lines_with_non_waking_mail(token, mail, expected):
