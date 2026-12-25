@@ -49,7 +49,7 @@ change a path, but not whether the path should exist. A lane could fill its own 
   - The tool-check passage that says a rule finding never refuses now names the declared layout as its one
     exception. A file outside the layout, or any file under an `output` glob, fails tool-check, and the join refuses it.
   - The fix-forward squash passage lists the layout among what stops a squash.
-  - §12 G6 says what happens to a refused squash: it goes back to its zone as a merge conflict does, the coordinator
+  - §8 step 1, "The layout check", says what happens to a refused squash at G6: it goes back to its zone as a merge conflict does, the coordinator
     gets one REQUEST naming the paths and the allowed places, and the batch goes on as after a conflict. That is what land's
     `refuse_landing_layout` already does.
 - **Why:** the two specs disagreed. SPEC v5.5 said only a failing test or build stops work, and never mentioned the
