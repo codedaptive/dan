@@ -5,8 +5,9 @@ from pathlib import Path
 
 import dan.landing.checks.owners as checks_owners
 import dan.landing.checks.slots as checks_slots
-from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
+from dan.landing.landing.checks import TEST_TEMPLATE
 from dan.landing.landing.roots import lane_rec, test_folders
+from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.queue.plan import repo_integration_steps
 from dan.landing.queue.units import lane_test_key
 from dan.landing.reach.dependencies import reach_with_unplaced
@@ -57,7 +58,7 @@ def g7_test_commands(ports: LandingPorts, team: Team, folder: Path, zones: list[
     tests = ports.zone_steps(
         team, folder, zones, paths,
         in_scope=in_scope,
-        zone_tests=partial(zone_tests, ports),
+        zone_tests=partial(zone_integration_steps, ports),
         test_folders=partial(test_folders, ports),
         rit_roots=ports.rit_roots,
         lane_rec=lane_rec,

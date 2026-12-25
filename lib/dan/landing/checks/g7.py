@@ -7,6 +7,7 @@ import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
 from dan.landing.checks.copy_unplaced import copy_unplaced
 from dan.landing.checks.g7_kept_records import g7_kept_records
+from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.g7_record import g7_record
 from dan.landing.checks.g7_step import g7_step
 from dan.landing.folders.guards import require_v55
@@ -55,7 +56,7 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
-                           on_result=partial(_print_result, ports), keep_text=True)
+                           on_result=partial(_judge_and_print, ports), keep_text=True)
     failed = any(step_failed(r["outcome"]) for r in results)
     passed = sum(r["outcome"] == "PASS" for r in results)
     _record_failed(ports, team, rec, results, merge=step is not None, second=second)
@@ -142,9 +143,10 @@ def _read(ports: LandingPorts, team: Team) -> dict:
     return json.loads(ports.files.read_text(path))
 
 
-def _print_result(ports: LandingPorts, result: dict) -> None:
-    """Print one finished step's lines at once, so a long run shows each step as it ends: a failed step with its
-    whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+def _judge_and_print(ports: LandingPorts, result: dict) -> None:
+    """Judge one finished step (g7_no_tests), then print its lines at once, so a long run shows each step as it ends:
+    a failed step with its whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+    g7_no_tests(result)
     lines = step_lines(result)
     if step_failed(result["outcome"]):
         lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]

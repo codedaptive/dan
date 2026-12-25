@@ -17,16 +17,15 @@ from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
 from dan.landing.landing.checks import zone_tests
 from dan.landing.landing.file_test_steps import file_test_steps
 from dan.landing.landing.refusal_notice import refusal_notice
-from dan.landing.landing.roots import lane_rec, test_folder, test_folders
+from dan.landing.landing.roots import test_folder
 from dan.landing.landing.steps import no_check_judge, run_steps
 from dan.landing.landing.workspace import team_env
-from dan.landing.queue.units import root_run_step, unit_plan
+from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.shared.commands import now
 from dan.paths.is_build_output import is_build_output
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.testsel.kinds import kinds_by_name
 from dan.zone.storage import children
 
 
@@ -251,12 +250,4 @@ def zone_zit_steps(ports: LandingPorts, team: Team, folder: Path, zone: str) -> 
             ports, team, folder, zone, "post", group="integration",
             roots=[d for d in _unowned_roots(ports, team, folder) if folder_kind(f"{d}/_") != "validation"],
         )
-    if not kinds_by_name(getattr(team, "m", {}).get("env", {})) or lane_rec(team, zone).get("test"):
-        return zone_tests(ports, team, folder, zone, "post", group="integration")
-    plan = unit_plan("integration", ports=ports)
-    if ports.loose_owned_tests(Path(folder), team.zones.get(zone, []),
-                               test_folders(ports, team, folder, zone, "integration"),
-                               lambda path, rel: folder_kind(rel) not in ("unit", "validation")
-                               and plan(path, rel)):
-        return [root_run_step(team, zone, "post", ports=ports)]
-    return zone_tests(ports, team, folder, zone, "post", group="integration")
+    return zone_integration_steps(ports, team, folder, zone, "post")
