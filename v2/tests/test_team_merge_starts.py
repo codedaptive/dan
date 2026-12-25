@@ -17,6 +17,9 @@ import pytest
                      {"sid": "old", "ended_at": 200.0}]}},
                  {"starting_at": 200, "sid": "new", "earlier_sids": [{"sid": "old", "ended_at": 200.0}]},
                  id="earlier-sids"),
+    pytest.param({"a": {"starting_at": 100, "slash_sent": False}},
+                 {"a": {"starting_at": 200, "slash_sent": True}},
+                 {"starting_at": 200, "slash_sent": True}, id="slash-sent"),
 ])
 def test_a_newer_disk_start_carries_its_fields(st, disk, expected):
     from dan.team.merge_state import merge_starts
