@@ -67,9 +67,22 @@ def test_single_and_status(runner):
     assert status.returncode == 0 and status.stdout.splitlines() == [header, line]
 
 
-@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined"])
+@pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined", "busy", "busy-late"])
 def test_queue_wait(runner, mode):
-    if mode in ("submit", "joined"):
+    if mode in ("busy", "busy-late"):
+        p = runner.p
+        p.files.ensure_folder(runner.queue)
+        runner.save({"ticket": "busy", "kind": "run", "class": "dev", "state": "running",
+                     "submitted": p.clock.now(), "key": "other", "command": ["other"],
+                     "worktree": str(p.cwd), "test_flags": [], "record": str(p.cwd / "busy-record"), "pid": None})
+        if mode == "busy":
+            p.files.lock(runner.queue / ".runner.lock")
+            runner.beat(1000)
+        else:
+            p.env[env_name("CODETEAM_BUILDQ_STALE")] = "1"
+        result = runner.repo.run(cmd_job_submit, "--wait", "1" if mode == "busy" else "3", "--", "true")
+        ticket, = set(runner.jobs()) - {"busy"}
+    elif mode in ("submit", "joined"):
         if mode == "joined":
             ticket = submit(runner, "--single")
             runner.save(runner.jobs()[ticket], submitter=7)
@@ -90,11 +103,11 @@ def test_queue_wait(runner, mode):
     assert result.stdout.splitlines()[-1] == f"WAITING: zone-tool job wait {ticket}"
     if mode == "stale":
         assert "WAITING: the runner is not responding (last beat 1000 s ago)" in result.stdout.splitlines()
-    else:
+    elif mode not in ("busy", "busy-late"):
         assert "WAITING: queued, number 1 in class dev" in result.stdout
         assert result.stdout.splitlines()[0].endswith(", held: warm") == (mode == "warm")
-    if mode in ("submit", "joined"):
-        assert runner.jobs()[ticket]["submitter"] == (None if mode == "submit" else 7)
+    if mode in ("submit", "joined", "busy", "busy-late"):
+        assert runner.jobs()[ticket]["submitter"] == (7 if mode == "joined" else None)
 
 
 @pytest.mark.parametrize("verb,code", [("wait", 0), ("wait", 1), ("wait", None), ("submit", 0),
