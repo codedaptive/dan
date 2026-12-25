@@ -6,8 +6,8 @@ from unittest.mock import patch
 import pytest
 
 
-from dan.testing.deck import NOW, ReadOnlyHerdr
-from deck_support import fake_task_lists, task_lists_team
+from dan.testing.deck import NOW
+from deck_support import fake_task_lists, seated, task_lists_team
 
 @pytest.mark.parametrize(
     "switch,exceptions,summary,failure,expected",
@@ -34,7 +34,7 @@ def test_collect_task_lists(tmp_path, monkeypatch, switch, exceptions, summary, 
     teams = task_lists_team(tmp_path, switch)
     calls = fake_task_lists(monkeypatch, exceptions, summary, failure)
     with patch("loop_support.volume_reading", return_value=100.0):
-        row = collect(deck_inputs(), teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
+        row = collect(seated(deck_inputs())[0], teams_dir=teams, now=NOW, ps_text="",
                       queue_dir=tmp_path / "queue", metrics_dir=tmp_path / "metrics",
                       projects_dir=tmp_path / "projects", tasks_dir=tmp_path / "tasks",
                       state_dir=tmp_path / "state")["teams"][0]

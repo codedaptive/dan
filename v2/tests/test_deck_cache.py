@@ -219,15 +219,14 @@ class CacheRefreshTests(CacheRefreshCase):
     def test_a_state_json_change_shows_on_the_next_refresh(self):
         before = self.row(self.refresh(NOW))
         self.assertEqual(before["herdr"]["since"], NOW - 600)
-        self.assertFalse(before["flags"]["typing"])
         self.state.write_text(json.dumps(
             {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1,
-                   "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
+                   "address": self.addresses["a"], "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
         self.touch(self.state, NOW + 2)
         after = self.row(self.refresh(NOW + 2))
         self.assertEqual(after["herdr"]["since"], NOW + 1)
-        self.assertEqual(after["draft_since"], NOW + 1)
-        self.assertTrue(after["flags"]["typing"])
+        self.assertNotIn("draft_since", after)
+        self.assertNotIn("typing", after["flags"])
         self.assertEqual(after.get("prompt_since"), NOW - 720)
         self.assertEqual(after.get("prompt_first_seen"), NOW - 900)
         self.assertEqual((after["flags"].get("permission_prompt"), after["flags"].get("permission_prompt_for_s")),
@@ -251,10 +250,10 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertTrue(self.subagent(self.refresh(NOW + 6, ps_text="  PID ELAPSED ARGS\n"))["flags"]["stalled"])
 
     def test_a_lane_added_to_team_json_gets_a_row_on_the_next_refresh(self):
-        before = self.refresh(NOW, lanes=("a", "b"))
+        before = self.refresh(NOW)
         self.assertNotIn("b", [s["key"] for s in before["teams"][0]["sessions"]])
         self.write_lanes(["a", "b"], at=NOW + 2)
-        row = self.row(self.refresh(NOW + 2, lanes=("a", "b")), key="b")
+        row = self.row(self.refresh(NOW + 2), key="b")
         self.assertEqual(row["herdr"]["status"], "working")
         self.assertEqual(row["role"], "lane")
 

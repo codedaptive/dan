@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from dan.testing.deck import ReadOnlyHerdr
+from deck_support import seated
 from dan.deck.collect import snapshot as collect  # noqa: E402
 
 
@@ -32,8 +32,8 @@ def collect_team(root, enabled, create_tasks):
         (folder / ".lock").touch()
     for folder in ("projects", "metrics", "queue"):
         (root / folder).mkdir()
-    snapshot = collect.collect(deck_inputs(),
-        teams_dir=teams, now=1_700_000_000, herdr=ReadOnlyHerdr(agents=[], panes=[]), ps_text="",
+    snapshot = collect.collect(seated(deck_inputs())[0],
+        teams_dir=teams, now=1_700_000_000, ps_text="",
         queue_dir=root / "queue", metrics_dir=root / "metrics", projects_dir=root / "projects",
         tasks_dir=tasks, state_dir=root / "state",
     )

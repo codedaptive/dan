@@ -15,7 +15,7 @@ from dan.testing.deck import (
 )
 
 DAY = "23h59m"
-STRESS_BADGES = {1: "child done", 2: "blocked", 3: "held 123", 4: "typing", 5: "api error", 6: f"✉123 {DAY}",
+STRESS_BADGES = {1: "child done", 2: "blocked", 3: "held 123", 5: "api error", 6: f"✉123 {DAY}",
                  7: f"exit {DAY}", 8: f"prompt {DAY}"}
 STRESS_STATE = {1: "■ blocked", 2: "■ blocked", 3: "● working", 4: "● working", 5: "○ idle", 6: "● working",
                 7: "○ idle", 8: "● working"}

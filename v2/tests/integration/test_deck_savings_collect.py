@@ -4,8 +4,7 @@ import json
 from datetime import datetime, timezone
 
 
-from dan.testing.deck import ReadOnlyHerdr
-from deck_support import silent_lane_fixture, write_manifest
+from deck_support import seated, silent_lane_fixture, write_manifest
 from dan.deck.collect import snapshot as collect
 
 
@@ -18,14 +17,14 @@ def test_collect_reads_fixture_state_and_omits_savings_for_empty_state(tmp_path)
     path = state / "tessera" / "savings.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/elsewhere","verb":"query","output_tokens":10,"baseline_tokens":25}\n')
-    herdr = ReadOnlyHerdr(agents=[], panes=[])
+    inputs = seated(deck_inputs())[0]
     folders["state_dir"] = state
-    snap = collect.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text="", cache=collect.Cache(), **folders)
+    snap = collect.collect(inputs, now=NOW, ps_text="", cache=collect.Cache(), **folders)
     assert len(snap["savings"]) == 7
     assert snap["savings"][0] == {"day": datetime.fromtimestamp(NOW).date().isoformat(),
                                    "teams": [{"team": "other", "total": 15, "tools": {"ts": 15}}]}
     folders["state_dir"] = tmp_path / "empty-state"
-    empty = collect.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text="", cache=collect.Cache(), **folders)
+    empty = collect.collect(inputs, now=NOW, ps_text="", cache=collect.Cache(), **folders)
     assert "savings" not in empty
 
 
@@ -45,7 +44,7 @@ def test_collect_default_reads_xdg_for_ccwuji_only(tmp_path, monkeypatch):
     xdg_path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":3,"baseline_tokens":12}\n')
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_STATE_HOME", str(xdg))
-    snap = collect.collect(deck_inputs(), now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **folders)
+    snap = collect.collect(seated(deck_inputs())[0], now=NOW, ps_text="", cache=collect.Cache(), **folders)
     assert snap["savings"][0]["teams"] == [{"team": "other", "total": 16, "tools": {"cctao": 7, "ccwuji": 9}}]
 
 
@@ -60,7 +59,7 @@ def test_filtered_collect_places_savings_under_undisplayed_team(tmp_path):
                     + json.dumps(str(bramble / "work"))
                     + ',"output_tokens":5,"baseline_tokens":25}\n')
     folders["state_dir"] = state
-    snap = collect.collect(deck_inputs(), names=["tessa"], now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
+    snap = collect.collect(seated(deck_inputs())[0], names=["tessa"], now=NOW, ps_text="",
                            cache=collect.Cache(), **folders)
     assert [team["name"] for team in snap["teams"]] == ["tessa"]
     assert snap["savings"][0]["teams"] == [{"team": "bramble", "total": 20, "tools": {"ts": 20}}]
