@@ -6,9 +6,11 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from dan.landing.checks.proof import gate, result_ids
+from dan.landing.folders.bring_zit_folder_back import bring_zit_folder_back
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
+from dan.landing.folders.set_zit_folder_head import set_zit_folder_head
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zone_push import land_zone
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder

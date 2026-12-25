@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
+from dan.adapters.git import GitAdapter
 from dan.landing.folders import validation, zit
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
@@ -344,20 +345,19 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
     ports.history.zit_lock = lambda *_: nullcontext()
     ports.history.widen_folder = lambda *_args, **_kwargs: None
     ports.history.file_list = lambda *_: ["app/file"]
-    ports.history_report = lambda *_: SimpleNamespace(stdout=git.resolve(str(team.repo), "refs/heads/zone/app"))
+    ports.history_report = GitAdapter(ports.proc, ports.files, env=ports.env, history=True).report
+    if case == "jin-moved":
+        team.m["land"]["jin"] = 2
+        team.m["env"] = {"TMPDIR": str(tmp_path)}
+        ports.jin = SimpleNamespace(prove=lambda *args, **kwargs: {"exit": 0, "tests": []})
 
     def refresh(_, partners, *, wait):
         if not partners and case == "refused":
             raise JjError("restore refused")
         return (tip, (("web", "partner-tip"),)) if partners and case == "set" else (None, ())
 
-    def tree_files(*_):
-        if case == "moved":
-            git.update_ref(str(team.repo), "refs/heads/zone/app", moved)
-        return []
-
     ports.history.refresh_with = refresh
-    ports.tree_files = tree_files
+    ports.tree_files = lambda *_: []
     ports.zone_integration_tests = lambda *_: ["tests/integration/test_app.py"] if case == "fail" else []
 
     def git_command(inv):

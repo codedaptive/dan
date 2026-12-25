@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
+from dan.landing.folders.bring_zit_folder_back import bring_zit_folder_back
 from dan.landing.folders.lock_wait_deadline import lock_wait_deadline
 from dan.landing.folders.refusal_fault import refusal_fault
 from dan.landing.folders.zones import ccwuji_folder_retry
@@ -29,8 +30,7 @@ def restore_zone_folder(
         if pending:
             raise pending.pop()
         with ports.history.zit_lock(team.repo, f"zone/{zone}"), change_lock(ports, team, zone):
-            set_zit_folder_head(ports, folder, zone, attached=True)
-            step(ports, folder)
+            bring_zit_folder_back(ports, folder, zone, step)
 
     def overdue(e: JjError, elapsed: float) -> None:
         line = lock_held(e.answer)
