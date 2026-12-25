@@ -39,6 +39,17 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   queue-run pass that gets past its restart and position checks, until it moves. The orchestrator hears of a failure
   when the record does not already hold that same failure for the zone, so a repeat on the next pass is silent.
 
+## Loop patrol and landing records
+
+For a work-order record, `own_since` counts the tree's own commits from the
+record's bookmark, or `zone/<zone>` when the bookmark is absent. The patrol
+follows named work-order waits; it no longer derives stalled waits from v5.4
+`--with` review sets or skips a work order because a land operation is live.
+The patrol no longer reports reviews waiting or refused landings, nor sends the
+old reviewer-wait requests. TEAM IDLE WITH WORK counts open work orders, not
+held queue entries. Landing-enabled teams use the landing path for held-squash
+patrol, idle lane cleaning and zone-branch backups.
+
 ## Interface: what other zones may rely on
 
 What each call guarantees, what it refuses, and what other zones may rely on.
