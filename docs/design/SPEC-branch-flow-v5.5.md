@@ -1882,12 +1882,16 @@ where Dan 2.x differs. A dirty earlier folder stops new work until it is cleaned
      never calls it and it never calls `clean`, directly or indirectly, so each leaves the other's files intact. Bob's
      order runs it at completion after `make clean` until recursive Ting is verified. Creator #6498 has suspended
      every automatic Ting deletion, so until creator lifts that, nothing automatic calls it and it runs only by hand.
-   - It removes the build output named in one list, kept once in shared, at any depth: `target`, `cargo-target`,
-     `.build`, `DerivedData`, `node_modules`, `__pycache__` and the rest of that list.
+   - Dan's `clean` and `zone-clean` run `zone-tool clean-build`. It removes the build output named in one list,
+     kept once in shared, at any depth: `target`, `cargo-target`, `.build`, `DerivedData`, `node_modules` and
+     `__pycache__`. It does not descend into `.git`, symlinks, nested checkouts or a matched output folder.
    - A folder with one of those names that holds a git-tracked file is source, not build output. `make zone-clean`
      keeps it, and step 3's check does not list it. Both read one predicate, kept once in shared beside the list
-     (house design rule 1), so the gate never waits on a folder that the clean keeps.
-   - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
+     (house design rule 1), so the gate never waits on a folder that the clean keeps. The clean lists tracked paths
+     case-insensitively and literally, without inheriting Git's pathspec-mode environment variables.
+   - It works only under its own resolved zone or request root. An empty `ZONE_ROOT` is refused, as is a failed Git
+     listing of any matched folder; all listings are checked before anything is removed. On any doubt it refuses
+     before removing anything.
    - It prints the bytes it freed.
 2. **On zone landing and retirement** (§30). When a request's zone landing is read back from the remote, or its work
    order is retired, Dan runs `make clean` in its folder and in its `wo/<zone>/agent-*` copies, then removes the
