@@ -26,6 +26,7 @@ def test_mode_start_files_memory(tmp_path, monkeypatch, caller):
                         f'worktree_root = {json.dumps(str(team))}\n[memory]\nbackend = "files"\n')
     TeamMemoryFiles(LocalFiles(), home, now=lambda: 1797336000.0).write_handoff(Handoff("widget", "2026-12-15", "stored handoff"))
     env = {"HOME": str(tmp_path), "CODETEAM_HOME": str(tmp_path / "tools"),
+           "CODETEAM_BIN": "/opt/dan/v2/bin/codeteam2",
            "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": caller,
            "CODETEAM_ZONE": "packages/widget", "CODETEAM_SWT": str(team / "workcrews/widget/repo")}
     stdout = StringIO()
@@ -34,5 +35,5 @@ def test_mode_start_files_memory(tmp_path, monkeypatch, caller):
     assert mode_start(ctx, {"source": "startup"}) is None
     text = stdout.getvalue()
     assert "Your handoff (2026-12-15)" in text
-    assert f"codeteam2 handoff {manifest} --read" in text
+    assert f"/opt/dan/v2/bin/codeteam2 handoff {manifest} --read" in text
     assert "reports/handoff.md" not in text

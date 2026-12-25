@@ -6,8 +6,6 @@ from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal
 
 from dan.hooks.words.config import RUN_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.words.wrapper_options import wrapper_options
-from dan.hooks.zone_guard.env_writes import env_writes
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
 from dan.hooks.zone_guard.lane_copy import lane_copy
@@ -23,7 +21,7 @@ _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
                 "test-shape", "test-times", "pg-up", "pg-down"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
-_LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}
+_LOCKED_VARS = {"ZONE_TEST", "ZONE_TOOL"}
 
 
 def _zone_targets(ctx):
@@ -31,15 +29,6 @@ def _zone_targets(ctx):
         return set(json.loads(ctx.ports.files.read_text(ctx.CT_HOME / 'zone' / 'zone-targets.json')).get(ctx.ZONE, []))
     except (OSError, ValueError):
         return set()
-
-
-def _environment_overrides(args: list[str]) -> bool:
-    """Whether make's `args` hold -e (in a cluster too) or --environment-overrides, before or after its targets."""
-    read, i = [], 0
-    while i < len(args):
-        i, _ = wrapper_options(args, i, "CfIoWE", "jlO", {"--environment-overrides": "e"}, every=read)
-        i += 1
-    return any(letter == "e" for letter, _ in read)
 
 
 def _check_make_vars(ctx, line_vars: dict[str, str]) -> None:
@@ -111,14 +100,14 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
     if parsed is None:
         return
     mdir, line_vars, targets = parsed
+    if mdir is None:
+        deny(f"{RUN_ROUTE}make -C in a folder the guard cannot know (after a cd it cannot read); write the folder out")
     if not protected(ctx, mdir):
         return
     if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):
         deny(f"{RUN_ROUTE}make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
     _check_make_vars(ctx, line_vars)
     _check_make_env(ctx, envs, line_vars, mdir)
-    if _environment_overrides(args):
-        env_writes(ctx, ["make", "-e"], cwd, envs, names=("ZONE_ROOT",))
     vars_ = {**envs, **line_vars}
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)

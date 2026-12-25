@@ -24,6 +24,44 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  True, "{other}", id="export-target-rebound"),
     pytest.param("ZONE_TOOL=/opt/x/zone-tool make zone-test-one DIR=packages/Widget", False, None, id="make-tool"),
     pytest.param("ZONE_ROOT=/x make zone-test-one DIR=packages/Widget", False, None, id="make-root"),
+    pytest.param("ZONE_ROOT={other} make zone-test-one DIR=packages/Widget",
+                 True, "{other}", id="make-root-prefix-outside"),
+    pytest.param("ZONE_ROOT={inside} make zone-test-one DIR=packages/Widget",
+                 False, None, id="make-root-prefix-inside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT={other}",
+                 True, "{other}", id="make-root-line-outside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT={inside}",
+                 False, None, id="make-root-line-inside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT:::={other}",
+                 True, "`make zone-test-one` with ZONE_ROOT=", id="make-root-line-immediate-assign-outside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT::={other}",
+                 True, "`make zone-test-one` with ZONE_ROOT=", id="make-root-line-posix-assign-outside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT::={inside}",
+                 False, None, id="make-root-line-posix-assign-inside"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT:::={inside}",
+                 False, None, id="make-root-line-immediate-assign-inside"),
+    pytest.param("make zone-test-one DIR=packages/Widget 'ZONE_ROOT!=printf {inside}'",
+                 True, "`make zone-test-one` with ZONE_ROOT=", id="make-root-line-shell-assign"),
+    pytest.param("make zone-test-one DIR=packages/Widget ZONE_ROOT={other} ZONE_ROOT?={inside}",
+                 True, "{other}", id="make-root-line-repeated"),
+    pytest.param("ZONE_ROOT={other} MAKEFLAGS=e make zone-test-one DIR=packages/Widget",
+                 True, "{other}", id="make-root-makeflags-outside"),
+    pytest.param("MAKEFLAGS=ek ZONE_ROOT={inside} make zone-test-one DIR=packages/Widget",
+                 False, None, id="make-root-makeflags-inside"),
+    pytest.param("ZONE_ROOT=packages/Widget/t make zone-test-one DIR=packages/Widget",
+                 False, None, id="make-root-relative-inside"),
+    pytest.param("ZONE_ROOT=outside make zone-test-one DIR=packages/Widget",
+                 True, "{repo}/outside", id="make-root-relative-outside"),
+    pytest.param("cd {inside}; ZONE_ROOT=outside make -C ../.. zone-test-one DIR=packages/Widget",
+                 True, "{repo}/outside", id="make-root-relative-dir-refused"),
+    pytest.param("cd {other}; ZONE_ROOT=packages/Widget make -C {repo} zone-test-one DIR=packages/Widget",
+                 False, None, id="make-root-relative-dir-allowed"),
+    pytest.param("cd $X; ZONE_ROOT=packages/Widget make -C {repo} zone-test-one DIR=packages/Widget",
+                 False, None, id="make-root-unknown-shell-dir-absolute-C"),
+    pytest.param("cd $X; make -C packages/Widget zone-test-one DIR=packages/Widget",
+                 True, "make -C in a folder the guard cannot know", id="make-unknown-dir-relative-C"),
+    pytest.param("cd {inside}; make -C ../.. zone-test-one DIR=packages/Widget ZONE_ROOT=outside",
+                 True, "{repo}/outside", id="make-root-line-relative-dir"),
     pytest.param("ZONE_TEST={other_command} make zone-test-one DIR=packages/Widget", True, "{other}/f", id="make-test-write"),
     pytest.param("ZONE_TEST='true' make zone-test-one DIR=packages/Widget", False, None, id="make-test-true"),
     pytest.param("ZONE=packages/Other make zone-test-one DIR=packages/Widget", True, "packages/Other", id="make-other-zone"),
@@ -112,9 +150,10 @@ def env_guard(scratch):
             env["CARGO_TARGET_DIR"] = str(inside / "child")
         command = command.replace("{inside}", shlex.quote(str(inside))).replace(
             "{other_command}", shlex.quote(f"touch {shlex.quote(str(other / 'f'))}")).replace(
-            "{other}", shlex.quote(str(other)))
+            "{other}", shlex.quote(str(other))).replace("{repo}", shlex.quote(str(repo)))
         if token:
-            token = token.replace("{other}", str(other)).replace("{zone_parent}", str(inside.parent))
+            token = token.replace("{other}", str(other)).replace("{zone_parent}", str(inside.parent)).replace(
+                "{repo}", str(repo))
 
         def configure(ctx):
             ctx.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)

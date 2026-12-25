@@ -12,7 +12,7 @@ def _can_read_questions(ctx: Session) -> bool:
 
 
 def start_memory(ctx: Session) -> list[str]:
-    read = f"`codeteam2 handoff {ctx.manifest} --read`"
+    read = f"`{ctx.CT_BIN} handoff {ctx.manifest} --read`"
     try:
         memory = ctx.ports.team_memory
         handoff = memory.handoff(seat_key(ctx))
@@ -24,5 +24,5 @@ def start_memory(ctx: Session) -> list[str]:
     if questions and _can_read_questions(ctx):
         lines.append(f"Open questions for Bob: {questions}; list them with `codeteam-question {ctx.manifest} list`.")
     if decisions:
-        lines.append(f"Team decisions: {decisions}; read them with `codeteam2 decisions {ctx.manifest}`.")
+        lines.append(f"Team decisions: {decisions}; read them with `{ctx.CT_BIN} decisions {ctx.manifest}`.")
     return lines

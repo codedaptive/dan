@@ -43,7 +43,7 @@ def _zone_spec(ctx):
 def _recovery(ctx):
     return ("have just compacted. Before anything else, do steps 1-3 of "
             ".claude/commands/recover-from-compact.md (read your handoff with "
-            f"`codeteam2 handoff {ctx.manifest} --read`, walk back if needed, check the repo), "
+            f"`{ctx.CT_BIN} handoff {ctx.manifest} --read`, walk back if needed, check the repo), "
             "then carry on with the work in progress")
 
 
