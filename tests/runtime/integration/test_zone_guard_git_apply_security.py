@@ -88,6 +88,8 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     pytest.param("env --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-env-chdir-attached"),
     pytest.param("sudo -D~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-d-attached"),
     pytest.param("sudo --chdir=~/x git apply x.diff; ls ~/x", "x", "BKit", id="sec-tilde-lane-sudo-chdir-attached"),
+    pytest.param("env -C~/z env -C ~/y git apply x.diff", "x", "BKit", id="sec-tilde-lane-chained-env"),
+    pytest.param("env -C~/z sudo -D ~/y git apply x.diff", "x", "BKit", id="sec-tilde-lane-chained-sudo"),
     pytest.param('cat "~/p.diff" | git apply', "x", "reading a pipe", id="sec-tilde-lane-pipe-double"),
     pytest.param("cat '~/p.diff' | git apply", "x", "reading a pipe", id="sec-tilde-lane-pipe-single"),
     pytest.param("cat ~/p.diff | git apply", "x", None, id="sec-tilde-lane-pipe-unquoted"),
@@ -96,6 +98,9 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
     (guard.home / "x").symlink_to(guard.a, target_is_directory=True)
     (guard.a / "~").mkdir()
     (guard.a / "~/x").symlink_to(guard.b, target_is_directory=True)
+    (guard.home / "y").symlink_to(guard.b, target_is_directory=True)
+    (guard.a / "~/z/~/y").mkdir(parents=True)
+    (guard.a / "~/z/~/y/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     diff = guard.home / "change.diff"
     diff.write_text(f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n")
     (guard.home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
@@ -133,6 +138,8 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
         )
         if seat == "Kong" or not form.endswith("-attached")
     ],
+    pytest.param("Kong", "env -C~/z env -C ~/y git apply x.diff", None, 2, "SPEC.md", id="sec-tilde-kong-chained-env"),
+    pytest.param("Kong", "env -C~/z sudo -D ~/y git apply x.diff", None, 2, "SPEC.md", id="sec-tilde-kong-chained-sudo"),
     *[
         pytest.param(seat, command, None, 2, "`!` alias", id=f"r4-1-{seat.lower()}-{form}")
         for seat in ("Kong", "Docs")
@@ -246,7 +253,13 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     outside.mkdir()
     (outside / "README.md").write_text("not a diff\n")
     (home / "x").mkdir()
+    (home / "y").mkdir()
     (outside / "~/x").mkdir(parents=True)
+    (outside / "~/z/~/y").mkdir(parents=True)
+    (outside / "~/z/~/y/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
+    (home / "y/x.diff").write_text("--- a/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
+                                   "+++ b/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
+                                   "@@ -1 +1 @@\n-old\n+new\n")
     (home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     (home / "x/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     (outside / "~/p.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
