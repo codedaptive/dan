@@ -13,20 +13,22 @@ from dan.testing.scheduler_put_seat import put_seat
 from loop_support import SCREEN_EMPTY, SCREEN_TYPED, make_runtime
 
 
-@pytest.mark.parametrize("case, expected", [
-    pytest.param("no-run", "held", id="no-run"),
-    pytest.param("no-run-no-terminals", "held", id="no-run-no-terminals"),
-    pytest.param("ended", "held", id="ended-run"),
-    pytest.param("no-terminals", "held", id="no-terminals"),
-    pytest.param("started", "delivered", id="started"),
-    pytest.param("blocked", "held", id="blocked"),
-    pytest.param("no-turn", "queued", id="no-turn"),
-    pytest.param("no-run-draft", "queued", id="herdr-draft"),
-    pytest.param("slash-no-turn", "delivered", id="slash-no-turn"),
-    pytest.param("slash-started", "delivered", id="slash-started"),
-    pytest.param("slash-blocked", "held", id="slash-refused"),
+@pytest.mark.parametrize("case, expected, attempt", [
+    pytest.param("no-run", "held", 0, id="no-run"),
+    pytest.param("no-run-no-terminals", "held", 0, id="no-run-no-terminals"),
+    pytest.param("ended", "held", 0, id="ended-run"),
+    pytest.param("no-terminals", "held", 0, id="no-terminals"),
+    pytest.param("started", "delivered", 1, id="started"),
+    pytest.param("blocked", "held", 0, id="blocked"),
+    pytest.param("no-turn", "queued", 1, id="no-turn"),
+    pytest.param("no-turn-redelivered", "queued", 2, id="no-turn-redelivered"),
+    pytest.param("no-turn-new-address", "queued", 2, id="no-turn-new-address"),
+    pytest.param("no-run-draft", "queued", 0, id="herdr-draft"),
+    pytest.param("slash-no-turn", "delivered", 1, id="slash-no-turn"),
+    pytest.param("slash-started", "delivered", 1, id="slash-started"),
+    pytest.param("slash-blocked", "held", 0, id="slash-refused"),
 ])
-def test_deliver_address(tmp_path, team_inputs, case, expected):
+def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
     team = Team(*team_inputs(tmp_path, lanes=["a"]))
     seat = team.session("a")
     panes = FakeHerdr({seat.agent: "idle"})
@@ -60,13 +62,27 @@ def test_deliver_address(tmp_path, team_inputs, case, expected):
                 for body in ("first message", "second message")]
     st = team.load_state()
     rt.deliver(seat, mids, st)
+    if case in ("no-turn-redelivered", "no-turn-new-address"):
+        if case == "no-turn-new-address":
+            team.save_state(st)
+            terminals.exit(address, 0)
+            team.update_state(seat.key, {"ended_at": 1001.0})
+            old_address = address
+            assert inputs[0][0] == old_address
+            address = put_seat(rt, seat, "b", reason="restart", previous_address=old_address)
+            assert address != old_address
+            terminals.report(address, "idle")
+            st = team.load_state()
+        rt.deliver(seat, mids, st)
 
     assert [store.get(mid)["state"] for mid in mids] == [expected] * len(mids)
+    expected_deliveries = [{"mid": mid, "address": address, "attempt": attempt} for mid in mids] if attempt else []
+    assert st[seat.key].get("deliveries", []) == expected_deliveries
     assert panes.prompts == []
-    if case in ("started", "no-turn"):
-        assert len(inputs) == 1
-        assert inputs[0][0] == address
-        assert "first message" in inputs[0][1] and "second message" in inputs[0][1]
+    if case == "started" or case.startswith("no-turn"):
+        assert len(inputs) == attempt
+        assert inputs[-1][0] == address
+        assert all("first message" in text and "second message" in text for _, text in inputs)
     elif case in ("slash-no-turn", "slash-started"):
         assert inputs == [(address, "/clear\r")]
     else:
