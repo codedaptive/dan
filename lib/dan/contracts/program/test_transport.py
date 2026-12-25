@@ -9,5 +9,5 @@ from dan.seat.terminals_transport import TerminalsTransport
 
 
 @pytest.fixture
-def seat_transport(hc_core: Terminals) -> Callable[[str, list[SeatRun]], TerminalsTransport]:
-    return lambda team, runs: TerminalsTransport(hc_core, team, FakeSeatRecord(runs))
+def seat_transport(hc_core: Terminals) -> Callable[[list[SeatRun]], TerminalsTransport]:
+    return lambda runs: TerminalsTransport(hc_core, FakeSeatRecord(runs))
