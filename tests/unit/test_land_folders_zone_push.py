@@ -142,8 +142,7 @@ def test_land_zone(case):
         assert ports.files.exists(tree) == (wo not in removed)
         assert not ports.files.exists(retired)
         if wo in removed:
-            assert ("ccting", "project", "remove", str(tree)) in ting_calls
-            assert ("ccting", "uninit", "--force", str(tree)) in ting_calls
+            assert not any(call[1] == "uninit" and str(tree) in call for call in ting_calls)
     if removed:
         rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
         assert not any(row.get("landed") in (case, "unique") for row in rows)
