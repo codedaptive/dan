@@ -35,7 +35,8 @@ def test_idle_zone_cleans_each_zone_folder(shared_files):
     ports.git = Mock(side_effect=lambda tree, *args, **kwargs: SimpleNamespace(
         returncode=0, stdout="10" if args[0] == "log" else "", stderr=""))
     jobs = []
-    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(0))
+    held = Result(2, b"zone-clean: held by pid 4242 (make zone-zit)\n")
+    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, held if job.cwd.endswith("busy") else Result(0))
     ports.clock.sleep(71)
     idle._clean_idle_zone_folders(team, 60, ports=ports)
     assert sorted(job.cwd for job in jobs) == [str(root / "busy"), str(root / "ready")]

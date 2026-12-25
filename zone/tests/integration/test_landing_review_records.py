@@ -114,15 +114,18 @@ def test_non_git_tree_is_reported_once(shared_files):
 
 
 @pytest.mark.parametrize(
-    "code,stderr,cleaned",
+    "code,stdout,stderr,cleaned",
     [
-        pytest.param(1, b"", True, id="exit-one"),
-        pytest.param(2, b"zone-clean: REFUSED: the ZIT lock of zone busy is held; nothing removed\n",
-                     False, id="lock-refused"),
-        pytest.param(2, b"make: *** [zone-clean] Error 3\n", True, id="other-recipe-error"),
+        pytest.param(0, b"", b"", True, id="clean"),
+        pytest.param(1, b"", b"", True, id="exit-one"),
+        pytest.param(2, b"zone-clean: held by pid 4242 (make zone-zit)\n", b"", False, id="held-pid-command"),
+        pytest.param(2, b"zone-clean: held by an unrecorded holder\n", b"", False, id="held-unrecorded"),
+        pytest.param(2, b"", b"zone-clean: REFUSED: could not take the ZIT lock of zone busy\n", True,
+                     id="lock-not-taken"),
+        pytest.param(2, b"", b"make: *** [zone-clean] Error 3\n", True, id="other-recipe-error"),
     ],
 )
-def test_clean_only_past_idle_limit(shared_files, code, stderr, cleaned):
+def test_clean_only_past_idle_limit(shared_files, code, stdout, stderr, cleaned):
     team, ports = review_case(shared_files)
     ports.bin_dir = team.root / "bin"
     ports.here = ports.bin_dir
@@ -131,7 +134,7 @@ def test_clean_only_past_idle_limit(shared_files, code, stderr, cleaned):
     shared_files.write_text(team.root / "zone/zone.mk", "CLEAN_DIRS ?= target\n")
     shared_files.ensure_folder(team.repo / "target")
     jobs = []
-    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(code, b"", stderr))
+    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(code, stdout, stderr))
     ports.clock.sleep(60)
     assert not idle._clean_idle_make(team.repo, 0, 60, ports=ports)
     ports.clock.sleep(1)
