@@ -117,6 +117,10 @@ The zone coordinator's session starts in its ZWT, where Stage 3 has it work, so 
 - It resumes its earlier conversation only when that conversation's transcript is stored under the real path of its launch folder, since Claude Code finds a transcript by the folder the session runs in. A session whose launch folder has moved starts fresh, from its handoff.
 - The check that its role files are rendered (a `.claude` folder) before it starts is made in its launch folder.
 
+**A `.claude` folder the repository tracks** (runtime's claude-hooks-in-tracked-dir, 6aec0e069; Orc-Dan #54233; ADR 0266). The team's links (hooks, agents, skills, rules, commands, settings, agent memory) go in by name. Each free name is listed in the shared `info/exclude` and checked ignored. A name the repository already holds is left in place, and no tracked file is ever replaced or edited.
+- **The team's settings when `settings.json` is tracked.** They go in as `.claude/settings.local.json`, by the same exclude-and-link step. Claude Code reads both files and runs the hooks of both, so the seat gets the team's hooks and keeps the repository's own settings.
+- **When `settings.local.json` is taken too,** the seat starts without the team's settings. Its setup writes one §28 fault line naming the seat and both files. No other route is built until that happens.
+
 Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting index seed (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
 
 alphaLLM keeps its own plain git clone and does not use jj.
@@ -632,7 +636,8 @@ Wuji refused").
      configuration or environment changed is marked for restart, with the time and the changed files, and told so in
      one message.
      - Agent definitions are the files under `agents/` that the seat's `.claude` folder resolves to, links followed.
-     - Settings are its `.claude/settings.json`, hooks and permissions included.
+     - Settings are its `.claude/settings.json`, hooks and permissions included, and its `.claude/settings.local.json`
+       where that file carries the team's settings in a tracked `.claude` (§3; ADR 0266).
      - The MCP configuration is the MCP file the seat starts with.
      - Its environment is the manifest's `[env]` and what codeteam's launch script sets for the seat.
      - Each is compared by content, before the publish and after.
