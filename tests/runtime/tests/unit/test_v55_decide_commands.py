@@ -33,7 +33,7 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
     filed = FILED.replace(b'lanes', subject.encode()).replace(b'decided', predicate.encode())
     answers = [(active, 0)] + {
         "confirmed": [(filed, 0), (both, 0), (OK, 0)],
-        "missing": [(OK, 61), (active, 0), (OK, 61), (active, 0)],
+        "missing": [(OK, 61), (active, 0)],
         "unknown": [(filed, 0), (None, 0)],
         "failure-text": [(active, 0)],
         "retire-failed": [(filed, 0), (both, 0), (OK, 61), (timeline("complete", old), 0),
@@ -69,10 +69,10 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
         with pytest.raises(SystemExit) as exc:
             command(session, team, args)
         expected = {
-            (cmd_decide, "missing"): "ccdan decide: moot did not confirm the decision was filed: file: timed out (timeout); retried: file: timed out",
+            (cmd_decide, "missing"): "ccdan decide: moot did not confirm the decision was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
             (cmd_decide, "unknown"): "ccdan decide: moot did not confirm the decision was filed: read-back: HTTP Error 404",
             (cmd_decide, "failure-text"): "ccdan decide: moot did not confirm the decision was filed: file: fact store is read-only",
-            (cmd_milestone, "missing"): "ccdan milestone: moot did not confirm the milestone status was filed: file: timed out (timeout); retried: file: timed out",
+            (cmd_milestone, "missing"): "ccdan milestone: moot did not confirm the milestone status was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
             (cmd_milestone, "unknown"): "ccdan milestone: moot did not confirm the milestone status was filed: read-back: HTTP Error 404",
             (cmd_milestone, "failure-text"): "ccdan milestone: moot did not confirm the milestone status was filed: file: fact store is read-only",
             (cmd_decide, "retire-failed"): "ccdan decide: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active; retried: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
@@ -95,7 +95,7 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
             "retire-failed": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline", "moot_retire_fact", "moot_fact_timeline"],
             "retire-settled": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline"],
             "retire-unknown": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_retire_fact", "moot_fact_timeline"],
-            "missing": ["moot_fact_search", "moot_file_fact", "moot_fact_search", "moot_file_fact", "moot_fact_search"],
+            "missing": ["moot_fact_search", "moot_file_fact", "moot_fact_search"],
             "unknown": ["moot_fact_search", "moot_file_fact", "moot_fact_search"],
         }[outcome]
 

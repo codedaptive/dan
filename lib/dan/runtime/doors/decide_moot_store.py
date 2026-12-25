@@ -28,6 +28,18 @@ def _matching_id(facts: list[dict], arguments: dict, old_ids: list[str] | None =
     return None
 
 
+def _settle_failed_file(
+    answer: MootFailure, active: list[dict] | MootFailure, arguments: dict, old_ids: list[str]
+) -> str | MootFailure:
+    failed = f"{answer.text} ({answer.kind})"
+    if isinstance(active, MootFailure):
+        return replace(active, text=f"{failed}; the outcome is unknown: {active.text}")
+    landed = _matching_id(active, arguments, old_ids)
+    if landed or not is_no_answer(answer):
+        return landed or answer
+    return replace(answer, text=f"{failed}; the outcome is unknown: read-back: fact not found")
+
+
 @dataclass
 class MootDecideStore:
     net: Net
@@ -96,7 +108,7 @@ class MootDecideStore:
         return RetireOutcome(f"{outcome.text}; retried: {again.text}", settled=again.settled)
 
     def _file_and_confirm(
-        self, arguments: dict, facts: list[dict], old_ids: list[str], deadline: float, retry: bool = True
+        self, arguments: dict, facts: list[dict], old_ids: list[str], deadline: float
     ) -> str | MootFailure:
         existing = _matching_id(facts, arguments)
         if existing is not None:
@@ -104,26 +116,13 @@ class MootDecideStore:
         answer = self._ask("file", "moot_file_fact", arguments, deadline)
         active = self._active_facts(arguments["subject"], "read-back", deadline)
         if isinstance(answer, MootFailure):
-            return self._settle_failed_file(answer, active, arguments, old_ids, deadline, retry)
+            return _settle_failed_file(answer, active, arguments, old_ids)
         if isinstance(active, MootFailure):
             return active
         new_id = answer.get("data", {}).get("fact_id")
         if new_id and any(fact.get("fact_id") == new_id for fact in active):
             return new_id
         return MootFailure(f"read-back: filed fact {new_id} is not active")
-
-    def _settle_failed_file(
-        self, answer: MootFailure, active: list[dict] | MootFailure, arguments: dict, old_ids: list[str],
-        deadline: float, retry: bool
-    ) -> str | MootFailure:
-        failed = f"{answer.text} ({answer.kind})"
-        if isinstance(active, MootFailure):
-            return replace(active, text=f"{failed}; the outcome is unknown: {active.text}")
-        landed = _matching_id(active, arguments, old_ids)
-        if landed or not (retry and is_no_answer(answer)):
-            return landed or answer
-        again = self._file_and_confirm(arguments, active, old_ids, deadline, retry=False)
-        return replace(again, text=f"{failed}; retried: {again.text}") if isinstance(again, MootFailure) else again
 
     def entries(self, subject: str) -> list[DecideEntry] | MootFailure:
         facts = self._active_facts(subject, "search", _CEILING_S)
