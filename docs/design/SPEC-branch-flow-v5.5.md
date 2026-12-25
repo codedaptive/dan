@@ -631,7 +631,8 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   - **The guard stops accidents and says what to do instead** (Bob, 2026-12-24, via creator #5879, confirming the
     guardrails approach; ADR 2033). The zone guard's refusals cover ordinary accidental actions: a write outside the
     walls, a verb that is the landing script's, a role's own protections, and the review and publication checks.
-    They do not try to stop every way a determined agent could get around them.
+    They do not try to stop every way a determined agent could get around them. A hook session uses `CODETEAM_BIN`
+    when set; otherwise its codeteam command falls back to `CT_HOME/v2/bin/codeteam2`.
     - **Inline arguments.** A command's `VAR=value` prefixes are read only for what the walls need: where the
       command writes. A prefix is refused only when it makes a write land outside the walls, never for being there,
       and never for naming a program or tool folder outside them (`PATH=$PATH:/opt/homebrew/bin`).
@@ -644,6 +645,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       - **A `$(mktemp -d)` value** with no path argument is read as a new folder inside the current `TMPDIR`. It
         passes when that `TMPDIR` is inside the walls or the seat's scratchpad, so `TMPDIR=$(mktemp -d) cargo test`
         is not refused. A `mktemp -d` given a path or template with a folder is judged by that path.
+      - **Make command-line values.** In lane sessions an empty `ZONE_ROOT=` and a `DIR!=` assignment on make's
+        command line are refused. A `ZONE_ROOT!=` assignment is refused unless it runs a plain `mktemp -d` without
+        `$`; that case is judged as the folder `mktemp` makes. Relative `ZONE_ROOT` values are read from make's
+        folder, including its `-C` option.
     - **A virtualenv.** Activating one inside a folder the agent may use (`source .venv/bin/activate`,
       `. <folder>/.venv/bin/activate`) is never refused.
     - **What it cannot read.** The guard reads the command line, not the inside of a script file the command runs. A
@@ -656,6 +661,9 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       - Inside quotes, `#` starts no comment, and an escaped character such as `\$` is just that character.
       - Only a word in command position is a command word. A `case` pattern such as `*/validation/*` is not one, and
         neither is an argument.
+      - In a GNU `parallel` line whose program is `make` or `gmake`, the guard applies the full make checks, including
+        `ZONE_ROOT`; other lines retain their package checks. The guard reads make's `-C` wherever it occurs in a
+        short-option cluster, subject to an earlier option taking the rest as its value.
     - **Each refusal is actionable and short.** It says what to run instead, or names the setting that lifts it.
       - A line the guard cannot read is refused with one reason, naming the part it could not read.
       - A refusal never prints the walls or any lane's `owns` list, and never names a lane's folder when the command
