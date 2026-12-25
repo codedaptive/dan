@@ -1,13 +1,13 @@
 """Jin gates and result IDs."""
 
+from contextlib import suppress
 from pathlib import Path
 
-from dan.landing.checks.claim_proof_folder import claim_proof_folder
-from dan.landing.checks.drop_proof_tree import drop_proof_tree
+from dan.landing.checks.detached_tree import detached_tree
 from dan.landing.checks.proof_cause import proof_cause
 from dan.landing.checks.sweep_proof_trees import sweep_proof_trees
 from dan.landing.checks.tool_fault import ToolFault
-from dan.landing.folders.ting_index import index_folder
+from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.landing.landing.workspace import team_env
 from dan.landing.queue.followups import report_proof_time
 from dan.landing.shared.commands import GATE, die
@@ -94,18 +94,22 @@ def prove_commit(ports: LandingPorts, team: LandingTeam, commit: str, *, faults:
 def prove_at(
     ports: LandingPorts, team: LandingTeam, commit: str, *, level: str, base: str | None, faults: bool = False
 ) -> Proof:
-    repo = str(team.repo)
-    ports.git_history.prune_worktrees(repo)
-    scratch = Path(ports.files.temporary_folder(prefix="dan-proof-"))
-    try:
-        claim_proof_folder(ports, scratch)
-        sweep_proof_trees(ports, repo)
-        tree = scratch / "tree"
-        ports.git_history.add_worktree(repo, str(tree), commit, detached=True)
-        index_folder(ports, tree)
-        return gate(ports, team, tree, level=level, base=base, faults=faults)
-    finally:
-        drop_proof_tree(ports, repo, scratch, ports.files.discard_folder)
+    sweep_proof_trees(ports)
+    with detached_tree(ports, team, commit, prefix="dan-proof-",
+                       cleanup_failed=lambda _, error: _emit_cleanup_failure(ports, "folder", error)) as tree:
+        try:
+            index_folder(ports, tree)
+            return gate(ports, team, tree, level=level, base=base, faults=faults)
+        finally:
+            try:
+                forget_folder(ports, tree)
+            except Exception as error:
+                _emit_cleanup_failure(ports, "index", error)
+
+
+def _emit_cleanup_failure(ports: LandingPorts, part: str, error: Exception) -> None:
+    with suppress(Exception):
+        ports.emit(f"Proof {part} cleanup failed: {' '.join(str(error).splitlines())}", file=ports.stderr())
 
 
 def _cannot_run(ports, team, detail):
