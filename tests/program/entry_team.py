@@ -14,8 +14,6 @@ def prepare_team(home, repo, args):
         names = ("empty",)
     elif args.startswith("init "):
         names = ("main",)
-    elif args.endswith("migrate plan"):
-        names = ("exchange", "integration", "main")
     else:
         names = ()
     for name in names:

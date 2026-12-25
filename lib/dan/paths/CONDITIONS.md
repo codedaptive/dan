@@ -19,9 +19,9 @@
 - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
-- `pid_started` bounds a job's PID start by a slot's `submitted` or a non-fallback run's `started` plus one second of slack. It returns `None` for a fallback run or a missing or nonnumeric stamp — tests/unit/test_dan_paths_pid_started.py::test_pid_started
+- `pid_started` bounds a job's PID start by a slot's `submitted`, or by a run's `started` (fallback or not) plus one second of slack. It returns `None` for a missing or nonnumeric stamp — tests/unit/test_dan_paths_pid_started.py::test_pid_started
 - `runs_under` accepts the process itself or an ancestor in the process table. A non-positive or non-integer ancestor gives `False` without reading the table — tests/unit/test_dan_paths_runs_under.py::test_runs_under
-- `held_ticket` returns the running job named by the slot or runner ticket variable only when its live holder is the caller or an ancestor. It returns `None` otherwise, including when `pid_started` is `None` — tests/unit/test_dan_paths_held_ticket.py::test_held_ticket
+- `held_ticket` returns the running job named by the slot or runner ticket variable only when its live holder is the caller or an ancestor and started no later than the job's `pid_started`, a zone-tool fallback run included. It returns `None` otherwise, including when `pid_started` is `None` — tests/unit/test_dan_paths_held_ticket.py::test_held_ticket
 - `TicketEnv` names `CODETEAM_SLOT_TICKET`, `CODETEAM_BUILDQ_TICKET` and `CODETEAM_SLOT_HELD` — tests/unit/test_dan_paths_held_ticket.py::test_ticket_env
 - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
 - Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves

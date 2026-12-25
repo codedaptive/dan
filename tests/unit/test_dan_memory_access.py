@@ -118,7 +118,7 @@ def test_memory_access(table, role, kind, scope, options, expected):
         pytest.param("orc", "handoff", "repo", {"target": "lane"}, "read", id="team-handoff-other"),
         pytest.param("orc", "handoff", "repo", {}, "write", id="team-handoff-own"),
         pytest.param("orc", "handoff", "repo", {"target": "orc"}, "write", id="team-handoff-explicit-own"),
-        pytest.param("orc", "handoff", "repo", {"target": "seat-of-team-b"}, "none", id="team-handoff-outside-team"),
+        pytest.param("orc", "handoff", "repo", {"target": "seat-of-team-b"}, "read", id="team-handoff-non-seat-left-to-verb-access"),
         pytest.param("lane", "handoff", "repo", {"target": "orc"}, "none", id="own-handoff-other"),
         pytest.param("narrowed", "decision", "repo", {}, "read", id="seat-narrowed"),
         pytest.param("narrowed", "decision", "repo", {"agent": "request-lead"}, "read", id="agent-seat-narrowed"),

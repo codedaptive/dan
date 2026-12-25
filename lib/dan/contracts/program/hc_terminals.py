@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 import pytest
 from dan.adapters.terminals import SocketTerminals
+from dan.contracts.program.start_hc_core import start_hc_core
 from dan.fakes.terminals import FakeTerminals
 from dan.model.terminal_core import TerminalCore
 
@@ -31,12 +32,7 @@ def hc_live():
         env["XDG_RUNTIME_DIR" if key == "RUNTIME" else f"XDG_{key}_HOME"] = str(folder)
     path = root / "runtime" / "herdr-core" / (env["HC_SESSION"] + ".sock")
     try:
-        subprocess.run([binary, "server", "start"], env=env, check=True, capture_output=True, timeout=30)
-        for _ in range(200):
-            if path.exists():
-                break
-            time.sleep(0.05)
-        assert path.exists(), f"hc socket not created: {path}"
+        start_hc_core(binary, env, path)
         yield path, binary, env
     finally:
         assert env["HC_SESSION"].startswith("dan-")

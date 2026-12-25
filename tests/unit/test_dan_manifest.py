@@ -22,7 +22,6 @@ owns = ["docs"]
 glob = "lib/*"
 [land]
 enabled = true
-v55 = false
 [v2]
 poll_s = 0.5
 [extra]
@@ -31,7 +30,7 @@ preserved = 1
     assert loads(source.encode() if binary else source) == {
         "product": "café", "repo": "~/repo", "mode": "lab", "seats": {"coordinator": "Lead"},
         "lanes": [{"path": "code/", "owns": ["docs"]}, {"glob": "lib/*"}],
-        "land": {"enabled": True, "v55": False}, "v2": {"poll_s": 0.5}, "extra": {"preserved": 1},
+        "land": {"enabled": True}, "v2": {"poll_s": 0.5}, "extra": {"preserved": 1},
     }
 
 

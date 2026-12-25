@@ -33,16 +33,14 @@ def launch_settings(ledger: Path, home: Path, tool: Path, compact, ttl, environm
     return settings
 
 
-def session_variables(defaults, env, v55):
+def session_variables(defaults, env):
     values = {**defaults, **env}
-    if v55:
-        values.pop("JJ_CONFIG", None)
+    values.pop("JJ_CONFIG", None)
     return values
 
 
-def export_rows(env, scratch, name, display, tool, manifest, model, effort, gpt_ctx, window, path_head, v55,
+def export_rows(env, scratch, name, display, tool, manifest, model, effort, gpt_ctx, window, path_head,
                 *, raw_env, product):
-    """Preserve repeated names and both PATH positions until the loop applies its overlay."""
     if not str(model or "").lower().startswith("gpt-"):
         gpt_ctx = None
     window = window or (int(gpt_ctx) if gpt_ctx else default_ctx_window(model))
@@ -55,9 +53,8 @@ def export_rows(env, scratch, name, display, tool, manifest, model, effort, gpt_
     if gpt_ctx:
         rows.append(("CLAUDE_CODE_MAX_CONTEXT_TOKENS", str(int(gpt_ctx))))
     rows += [("CODETEAM_CTX_WINDOW", str(window)), ("CODETEAM_MODEL", model or ""),
-             ("CODETEAM_EFFORT", effort or ""), ("PATH", f"{':'.join(path_head)}:$PATH")]
-    if v55:
-        rows.append(("JJ_CONFIG", None))
+             ("CODETEAM_EFFORT", effort or ""), ("PATH", f"{':'.join(path_head)}:$PATH"),
+             ("JJ_CONFIG", None)]
     return rows
 
 
@@ -72,19 +69,8 @@ def lane_exports(lane, exchange, worktree, tool) -> list[tuple[str, str]]:
     return rows
 
 
-# Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
-# team repair"); under [land] v55 a manifest's JJ_CONFIG is never handed to a session
-# (dan.runtime.scripts).
-# CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
-# waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
-                        # Bob, 2026-11-02: a build or test waiting its turn in the build queue must not be killed by the
-                        # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
                         "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
-                        # 2026-11-04: render fullscreen whatever happened before. Claude Code turns fullscreen off
-                        # machine-wide after two sessions crash before their first 10 s (the overload of 11-03/04
-                        # did that), and every later session came up in the classic renderer; this is honoured
-                        # regardless and isn't counted.
                         "CLAUDE_CODE_NO_FLICKER": "1"}
 
 

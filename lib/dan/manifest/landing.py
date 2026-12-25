@@ -11,8 +11,7 @@ def jin2(manifest) -> bool:
 
 
 def landing(t):
-    """The team lands with codeteam-land (branch flow v5.4 or v5.5; `land_v55` tells them apart)."""
-    return bool((t.m.get("land") or {}).get("enabled"))
+    return uses_v55(t.m)
 
 
 def landing_branch(t) -> str:
@@ -20,9 +19,8 @@ def landing_branch(t) -> str:
 
 
 def land_v55(t) -> bool:
-    """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
     return uses_v55(t.m)
 
 
 def uses_v55(manifest):
-    return (manifest.get("land") or {}).get("v55") is True
+    return (manifest.get("land") or {}).get("enabled") is True

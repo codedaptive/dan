@@ -43,8 +43,6 @@ def verb_access(
         return f"CODETEAM_SESSION={seat} has no role in {_seat_lookup(manifest_path, seat)}"
     if action not in ("read", "read-write"):
         return f"unknown action {action} for {kind} in {scope}: use read or read-write"
-    if target is not None and roles.role(target) is None:
-        return f"{target} is not a seat in {_seat_lookup(manifest_path, target)}"
     if agent is not None and agent_role(agent, table) is None:
         return (f"{_caller(seat, role, agent)}: agent {agent} has no role in {manifest_path}: "
                 f"looked for [memory-access.{agent}] in {catalog.path}")
@@ -52,5 +50,10 @@ def verb_access(
     if not allows(granted, action):
         return (f"{_caller(seat, role, agent)} cannot use {action} for {kind} in {scope}: "
                 f"[memory-access.{role}] in {catalog.path} grants {granted}")
-    return team_refusal(environ.get("CODETEAM_TEAM"),
-                        team_name(manifest.get("product"), manifest_path.stem), manifest_path)
+    refusal = team_refusal(environ.get("CODETEAM_TEAM"),
+                           team_name(manifest.get("product"), manifest_path.stem), manifest_path)
+    if refusal is not None:
+        return refusal
+    if target is not None and roles.role(target) is None:
+        return f"{target} is not a seat in {_seat_lookup(manifest_path, target)}"
+    return None

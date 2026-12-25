@@ -101,7 +101,7 @@ def fixture(tmp_path, shared_files):
     shared_files.ensure_folder(tree / "src")
     shared_files.write_text((tree / "src/b.py"), "line\n" * 7)
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", integration="integration",
-                           manifest=tmp_path / "team.toml", v55=False,
+                           manifest=tmp_path / "team.toml",
                            wo=lambda wo: records[wo], save_wo=lambda rec: saves.append(copy.deepcopy(rec)),
                            notify=Mock(), log=Mock())
 

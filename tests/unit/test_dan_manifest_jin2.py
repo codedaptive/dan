@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.manifest.landing import jin2
+from dan.manifest.landing import jin2, land_v55, landing, uses_v55
 from dan.manifest.reader import runs_ccjin
 
 
@@ -21,6 +21,20 @@ from dan.manifest.reader import runs_ccjin
 ])
 def test_jin2(manifest, expected):
     assert jin2(manifest) is expected
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param({"land": {"enabled": True}}, True, id="enabled"),
+    pytest.param({"land": {"enabled": True, "v55": False}}, True, id="enabled-v55-false"),
+    pytest.param({"land": {"v55": True}}, False, id="v55-without-enabled"),
+    pytest.param({"land": {"enabled": False, "v55": True}}, False, id="disabled-v55-true"),
+    pytest.param({"land": {"enabled": "true"}}, False, id="enabled-string"),
+    pytest.param({}, False, id="no-land"),
+])
+def test_land_v55(manifest, expected):
+    assert land_v55(SimpleNamespace(m=manifest)) is expected
+    assert uses_v55(manifest) is expected
+    assert landing(SimpleNamespace(m=manifest)) is expected
 
 
 @pytest.mark.parametrize("landing,expected", [

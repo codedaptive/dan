@@ -24,7 +24,6 @@ class LandingTeam(Protocol):
     m: dict
     zones: dict[str, list[str]]
     integration: str
-    v55: bool
 
     def c(self, key, default): ...
     def wo_file(self, wo: str) -> Path: ...

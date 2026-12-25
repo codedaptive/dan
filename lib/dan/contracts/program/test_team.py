@@ -16,9 +16,8 @@ def sessions(request, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CODETEAM_RC_OFF", raising=False)
     tool = Path(__file__).resolve().parents[4]
 
-    def build(*, v55=True):
-        source = f'''product = "fixture"
-repo = "{tmp_path}/repo"
+    def build(*, enabled=True, product="fixture"):
+        source = (f'product = "{product}"\n' if product is not None else "") + f'''repo = "{tmp_path}/repo"
 worktree_root = "{tmp_path}/base"
 repo_name = "fixture"
 base = "main"
@@ -50,8 +49,7 @@ coder = "worker"
 model = "lane-model"
 effort = "medium"
 [land]
-v55 = {str(v55).lower()}
-enabled = {str(v55).lower()}
+enabled = {str(enabled).lower()}
 [seats]
 orchestrator = "Orc-Fixture"
 coordinator = "Coord"
@@ -66,7 +64,7 @@ BASH_DEFAULT_TIMEOUT_MS = "123"
 '''
         if request.param == "memory":
             warnings = []
-            _, settings, ports = team_inputs(tmp_path, manifest=reader.loads(source), cap="7",
+            _, settings, ports = team_inputs(tmp_path, product=product, manifest=reader.loads(source), cap="7",
                                               config="~/custom.json", log=warnings.append, tool=tool)
             return ports, settings, lambda: warnings
         from v2.codeteam2.program import open_team

@@ -138,6 +138,19 @@ def test_exit_kill_rm(hc_core: Terminals, hc_spawn, action, code, reason):
     assert error.value.kind == "machine_unknown"
 
 
+def test_address_not_reused(hc_core: Terminals, hc_spawn, hc_restart):
+    term = hc_spawn()
+    stream = hc_core.events(idle=5)
+    hc_core.send(term.address, "exit 0")
+    _event(stream, term.address, lambda event: event.type == "finished")
+    hc_core.rm(term.address)
+    survivor = hc_spawn()
+    earlier = [term.address, survivor.address]
+    hc_restart()
+    assert survivor.address not in {t.address for t in hc_core.list() if t.state == "live"}
+    assert hc_spawn().address not in earlier
+
+
 def test_lost(hc_core: Terminals, hc_lost):
     term, lose = hc_lost
     stream = hc_core.events(idle=5)

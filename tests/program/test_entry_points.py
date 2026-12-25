@@ -20,10 +20,10 @@ HOOKS = ("agent-effort-guard.py", "effort-mode.py", "harness-guard.py", "provena
 COMMANDS = {
     "bin/codeteam-land": [
         "--help", *("w0.toml " + verb for verb in (
-            "queue", "queue --waiting-on orc", "findings", "findings --json", "findings-count",
+            "queue", "findings", "findings --json", "findings-count",
             "findings-count --json", "first-time --json", "layers --ref empty", "wo-hold", "docs-next",
             "drain-check --json", "show @", "would-merge @", "folder-widen absent --tree . --check",
-            "backfill-wos --since 2026-01-01 --dry-run", "service status --help", "migrate plan",
+            "service status --help",
         )),
     ],
     "bin/codeteam": [

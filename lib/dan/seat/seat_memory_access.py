@@ -20,8 +20,6 @@ def seat_memory_access(
     if target is None:
         target = seat
     own = target == seat
-    if not own and roles.role(target) is None:
-        return "none"
     table = catalog.memory_access()
     narrow = {role: roles.narrowing(seat)}
     if agent is None:
