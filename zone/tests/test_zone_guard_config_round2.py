@@ -144,7 +144,8 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
     ],
     *[
         pytest.param(seat, f'echo x | parallel {flag} "$SHELL"',
-                     "is rewritten by the shell" if seat == "zoned" else True,
+                     "cannot tell what `parallel` runs" if flag == "--link"
+                     else "is rewritten by the shell" if seat == "zoned" else True,
                      id=f"{seat}-runner-list-lone-parallel-flag-{flag.lstrip('-')}")
         for seat in ("kong", "docs", "zoned")
         for flag in (
