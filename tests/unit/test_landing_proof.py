@@ -494,7 +494,7 @@ def test_prove_at_tree_not_registered(case, monkeypatch):
 @pytest.mark.parametrize("failure", ["forget-raises", "discard-raises", "checkout-raises"])
 def test_prove_at_cleans_on_every_exit(case, monkeypatch, capsys, failure):
     ports, team = case
-    ports.proc.programs["ccting"] = lambda call: (0, Result(0))
+    ports.proc.programs["ccting"] = lambda call: (0, Result(0, b'{"projects": []}'))
     ports.pid = os.getpid()
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
