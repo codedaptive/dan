@@ -45,8 +45,9 @@ The record of why is ADR 2011.
    would pick the model later is resolved into the line first, or checked where it lies and the seat refused.
    - **Checked where it lies** (runtime #3144). The launch reads each settings file the seat will load: the seat
      folder's `.claude/settings.json` and `.claude/settings.local.json`, and `settings.json` in the Claude config folder
-     unless the seat runs isolated. The Claude config folder is `CLAUDE_CONFIG_DIR` when the seat's environment sets
-     it, else `~/.claude`, as Claude Code itself reads it (hooks #6151). Every model one names, in a model key or in the environment it sets, goes through the family table
+     unless the seat runs isolated. The launch exports' `CLAUDE_CONFIG_DIR` takes precedence over the launching
+     process environment's value, even when the export is empty. An absent or empty selected value uses `~/.claude`;
+     a relative value is resolved against the seat's working folder (hooks #6151). Every model one names, in a model key or in the environment it sets, goes through the family table
      and the team's list. One that fails refuses the seat. A file that passes is left as it is: it is not written into
      the line.
    - **The seat's own `--agent` front matter is not a launch source.** The line's `--model` outranks it for the seat.
