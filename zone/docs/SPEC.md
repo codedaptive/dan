@@ -33,6 +33,29 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 - Interface: "Interface: what other zones may rely on" below. How the queue works: `build-queue.md`. Its decisions are 134-160 in
   `v2/DECISIONS.md`, and its acceptance results are in `v2/RESULTS.md` (Bob's orders #1243, point 3).
 
+## Runtime for landing teams
+
+A team with `[land] enabled = true` uses the v5.5 landing path; runtime reads no
+`[land] v55` switch and uses no landing branch. `codeteam init` runs
+`ensure-ccwuji` first among its landing setup commands. `check-team` checks the
+`queue-run` and `validate-run` launchd runners, and `codeteam-start` enables
+the land and validate labels, not recheck.
+
+Landing role templates are selected from `<stem>-v55-scripted.md` or
+`<stem>-v55.md`, without a `-land.md` fallback; Perkins uses
+`perkins-v55.md`. Branch audit keeps the base, integration, lane branches and
+`zone/<zone>` branches according to the team's configuration; it does not keep
+a landing branch as a team branch. The landing-team checkout refusal concerns
+integration, not a landing branch. The runtime `push-up`, `integrate`,
+`pull-down` and `promote` commands refuse a landing team and direct it to join
+a request and squash its zone. `plan-check` checks landing-enabled teams; a team
+without `[land] enabled` gets a nothing-checked message and exit 2. Other
+nothing-checked errors, such as an invalid request record, also exit 2.
+
+Runtime seat discovery names a team by its manifest's `product` when that is a
+nonempty string, otherwise by the manifest file's stem, using
+`dan.model.team_name`.
+
 ## Zone moves after a publish
 
 - A zone whose move onto base failed stays listed for retry and is moved again at each

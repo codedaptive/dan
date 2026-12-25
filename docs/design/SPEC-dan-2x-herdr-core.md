@@ -112,6 +112,9 @@ Not yet seen: Codex in a real turn; behaviour with a team's number of agents; An
 Each step is ordered on its own, after the one before it lands. Only step 1 is ordered now. The two items of §12 are
 not tied to hc: each is ordered on its own once step 1 has landed, beside step 2.
 
+Runtime's session ports open the loop's panes client through `codeteam2.program.open_panes`.
+That client answers the whole Panes port, including `agent_identity`, while the panes port remains.
+
 1. **The terminals port.** Beside the existing panes port, and touching nothing else:
    - a port `lib/dan/ports/terminals.py` with the calls of §3: run, list and get, label, send, wait, interrupt, read,
      keys, kill and remove, and a stream of status, turn, finished and lost events;
