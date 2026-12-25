@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import json
+import os
 import select
 import socket
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from pathlib import Path
 from time import monotonic
 
 from dan.adapters.hc.decode_lines import decode_lines
 from dan.adapters.hc.decode_reply import decode_reply
 from dan.adapters.hc.decode_terminal import decode_terminal
+from dan.adapters.hc.socket_path import hc_socket_path
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
 from dan.model.terminal_event import TerminalEvent
@@ -94,6 +97,11 @@ class SocketTerminals(Terminals):
     def __init__(self, socket_path: str):
         self._path = socket_path
         self._core: TerminalCore | None = None
+
+    @classmethod
+    def from_environ(cls, environ: Mapping[str, str]) -> "SocketTerminals | None":
+        path = hc_socket_path(environ, Path.home(), os.getuid(), Path.is_dir)
+        return None if path is None else cls(str(path))
 
     @contextmanager
     def _connection(self):
