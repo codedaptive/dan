@@ -155,7 +155,16 @@ def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, ex
     q = p.queue
     ticket = "20990101-000000-abcdef" if ticketed else None
     ticket_key = env_name("CODETEAM_BUILDQ_TICKET")
+    jobs_key = env_name("CODETEAM_BUILD_JOBS")
     p.env[ticket_key] = "stale-parent-ticket"
+    p.env[jobs_key] = "99"
+    build_jobs_calls = []
+
+    def build_jobs(job):
+        build_jobs_calls.append(job)
+        return 6
+
+    p.build_jobs = build_jobs
     p.files.ensure_folder(q)
     if ticket:
         runner.save({"ticket": ticket, "kind": "run", "class": "dev", "state": "running",
@@ -246,6 +255,13 @@ def test_fallback_slotted(runner, live_zone_pid, capfd, ticketed, mode, code, ex
         assert ("codeteam-slot", str(p.home / ".local/bin")) in lookups
         return
     assert len(calls) == 1
+    assert calls[0].env.get(jobs_key) == "6"
+    assert len(build_jobs_calls) == 1
+    if ticket:
+        assert isinstance(build_jobs_calls[0], dict)
+        assert build_jobs_calls[0]["ticket"] == ticket
+    else:
+        assert build_jobs_calls[0] is None
     if ticket:
         assert calls[0].argv == (slot, "--always", "--", sys.executable, p.fallback,
                                  str(q), ticket, "--", "probe")
