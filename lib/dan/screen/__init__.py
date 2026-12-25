@@ -13,7 +13,10 @@ intensity is a draft.
 
 A session that has started agents can show one of them instead of its own conversation (Claude Code's
 agent view): its agent list is drawn below the input box, one row per agent, the shown one marked ⏺
-and the others ◯ (`main` is the session itself). Anything typed then goes to that agent, not to the session
+and the others ◯ (`main` is the session itself). agent_view decides from that list alone: `main` marked ⏺ is the
+main conversation; `main` marked ◯ shows the row marked ⏺. With no list, no `main` row or no row marked ⏺, it
+reports the main conversation. The faint `Message @x…` placeholder does not decide, so a typed `Message @x…` line
+reads as main. Anything typed into a subagent's view goes to that agent, not to the session
 (Coord-model-benchmarks, 2026-10-29: three deliveries typed into its request lead's view started no turn of its
 own). So on delivery codeteam walks the pane back to `main` through the agent list, one key a tick (view_key),
 and types the mail once main's conversation shows.

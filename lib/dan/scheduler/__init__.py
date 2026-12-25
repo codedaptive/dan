@@ -57,6 +57,7 @@ facts instead of guesses:
   exit, logged once (runtime_idle_clear.py);
 - no stop (idle, swap, sleep, down, halt, restart-when-safe) sends /exit or Esc to a session unless herdr's pid and
   birth token for its pane equal the identity the tick recorded for its start, checked before the /exit
+  (for halt's /exit this holds only for seats in a herdr pane)
   (capture_identity.py, identity_refused.py; a session started before identities were recorded is adopted by the
   tick when its process was born within START_GRACE_S of its start record, else its stop is refused); a dialog answer follows only such a checked stop (confirm_exit answers only a pending stop whose record holds an
   identity; any other dialog is left for a person), and halt's Enter is checked again itself; otherwise its record gets `unknown owner: <pid>`, logged, and the session is left running
