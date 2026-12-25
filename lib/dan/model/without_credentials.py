@@ -1,20 +1,24 @@
-"""A git remote without credentials: ssh and scp keep the user, http and https also lose the query and fragment."""
+"""A git remote without credentials: only a plain ssh or scp user is kept, and a URL loses its query and fragment."""
 import re
 
-_USERINFO = re.compile(
-    r"^(?:[^:/]*:(?s:.*)@(?=[^@/]*/[^@]*$)"
-    r"|[^:/@]*:(?![0-9]*(?:/|$))[^@/]*/(?s:.*)@"
-    r"|[^/]*@)"
-)
+from dan.model.scheme_start import scheme_start
+
+_PLAIN_NAME = re.compile(r"[a-z_][a-z0-9_.-]{0,31}")
+
+
+def _kept_user(credential: str) -> str:
+    user = credential.partition(":")[0]
+    return user + "@" if _PLAIN_NAME.fullmatch(user) else ""
 
 
 def without_credentials(remote: str) -> str:
     scheme, separator, rest = remote.partition("://")
-    if not separator:
-        return re.sub(r"^([^:@/]*):.*@(?=[^@/]*:)", r"\1@", remote)
-    if scheme.lower() == "ssh":
-        return scheme + separator + _USERINFO.sub(lambda userinfo: userinfo[0][:-1].partition(":")[0] + "@", rest)
-    location = _USERINFO.sub("", rest)
-    if scheme.lower().endswith(("http", "https")):
-        location = re.split(r"[?#]", location, maxsplit=1)[0]
-    return scheme + separator + location
+    if not separator or scheme_start(remote, len(scheme)) != 0:
+        credential, _, location = remote.rpartition("@")
+        return _kept_user(credential) + location
+    userinfo, _, location = rest.rpartition("@")
+    head = rest.partition("/")[0]
+    if "/" not in location and ":" not in head and "@" not in head:
+        userinfo, location = "", rest
+    user = _kept_user(userinfo) if scheme.lower() == "ssh" else ""
+    return scheme + separator + user + location.partition("?")[0].partition("#")[0]
