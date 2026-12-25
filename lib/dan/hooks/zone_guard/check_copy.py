@@ -14,6 +14,7 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.reaches_allow_file import reaches_allow_file
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
 
 
 def _landings(dest, srcs):
@@ -76,6 +77,8 @@ def _glued(ctx, arg):
 
 
 def check_copy(ctx, cmd, args, cwd):
+    for option, path in split_rsync_writes(cmd, args)[0]:
+        check_write(ctx, path, cwd, f"{cmd} {option} into")
     _check_copy(ctx, cmd, args, cwd)
     glued = [_glued(ctx, a) for a in args]
     if glued != args:

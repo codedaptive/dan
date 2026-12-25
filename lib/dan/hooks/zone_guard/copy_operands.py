@@ -1,5 +1,6 @@
 from dan.hooks.zone_guard.as_file import as_file
 from dan.hooks.zone_guard.path_args import path_args
+from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
 
 
 def _option(arg, letters):
@@ -16,7 +17,7 @@ def _option(arg, letters):
 
 def copy_operands(cmd: str, args: list[str]) -> list[str]:
     if cmd not in ("cp", "mv", "install", "ln"):
-        return path_args(args)
+        return path_args(split_rsync_writes(cmd, args)[1])
     letters = "Sgmot" if cmd == "install" else "St"
     words, target = [], []
     remaining = iter(args)

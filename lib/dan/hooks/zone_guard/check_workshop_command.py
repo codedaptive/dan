@@ -8,6 +8,7 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
+from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
 from dan.hooks.zone_guard.workshop_word_paths import workshop_word_paths
 
 
@@ -18,6 +19,11 @@ def _targets(ctx, words, cwd):
 
 def _merges(cmd, sources):
     return cmd == "ditto" or (cmd == "rsync" and any(src.endswith(("/", "/.")) for src in sources))
+
+
+def _check_rsync_writes(ctx, cmd, args, cwd):
+    for option, path in split_rsync_writes(cmd, args)[0]:
+        check_staff_write(ctx, path, cwd, f"{cmd} {option} into", destructive=option.startswith("--backup-dir="))
 
 
 def _check_copy(ctx, cmd, words, cwd):
@@ -50,6 +56,7 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         return
     words = copy_operands(cmd, args)
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
+        _check_rsync_writes(ctx, cmd, args, cwd)
         _check_copy(ctx, cmd, words, cwd)
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
         for word in words:

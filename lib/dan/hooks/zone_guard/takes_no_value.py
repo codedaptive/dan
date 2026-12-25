@@ -12,8 +12,8 @@ _LONG_FLAGS = {
 
 def takes_no_value(cmd: str, option: str) -> bool:
     """Whether the word after `option` is not its value: `--`, and for docker, podman, kubectl and parallel one of
-    that command's own flags or `--name=value`. An option not known here takes the next word, which keeps more words
-    judged as programs."""
+    that command's own flags, `--name=value`, or a short cluster whose value is attached (`-uroot`, `-ituroot`). An
+    option not known here takes the next word, which keeps more words judged as programs."""
     if option == "--":
         return True
     letters = RUNNER_FLAG_LETTERS.get(cmd)
@@ -21,4 +21,4 @@ def takes_no_value(cmd: str, option: str) -> bool:
         return False
     if option.startswith("--"):
         return "=" in option or option in _LONG_FLAGS[cmd]
-    return len(option) > 1 and set(option[1:]) <= set(letters)
+    return len(option) > 1 and len(option[1:].lstrip(letters)) != 1
