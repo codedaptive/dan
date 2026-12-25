@@ -27,7 +27,7 @@ def _at_before_space(text: str, position: int, limit: int) -> int:
 
 def _password_url_end(text: str, starts: list[int], index: int, head: str, head_end: int) -> int:
     end = _until(text, head_end, len(text), "")
-    if "@" in text[head_end:end]:
+    if "@" in text[head_end:end] or head.index(":") + 1 == end - head_end + len(head):
         return end
     port = head.partition(":")[2].rstrip(_TRAILING)
     limit = _next_start(text, starts, index + 1, end)
@@ -67,10 +67,10 @@ def _remote_start(piece: str) -> int:
 def _joins(piece: str) -> bool:
     body = piece.rstrip(_TRAILING)
     start = _remote_start(body)
-    if start < 0 or body[start] in "/~.":
-        return False
     user, _, host = body.rpartition("@")
-    return ":" in user or ":" in host or "/" not in host
+    if start < 0 or ":" in user:
+        return start >= 0
+    return body[start] not in "/~." and (":" in host or "/" not in host)
 
 
 def _scrubbed_url(url: str) -> str:
@@ -89,7 +89,7 @@ def _piece_start(text: str, position: int, at: int) -> int:
     while (end := _until(text, position, at, "")) < at:
         if text[end].isspace():
             password = -1
-        elif password < 0 and _user_colon(text[position:end], end - position) >= 0:
+        elif password < 0 and 0 <= _user_colon(text[position:end], end - position) < end - position - 1:
             password = position
         position = end + 1
     return position if password < 0 else password
@@ -107,7 +107,8 @@ def _scrubbed_words(text: str) -> str:
 
 
 def _joined_url(text: str, start: int, joiner: int, query: int, end: int, limit: int) -> tuple[str, int]:
-    if "@" not in text[joiner:end] and _user_colon(text[joiner + 1:query], query - joiner - 1) >= 0:
+    colon = _user_colon(text[joiner + 1:query], query - joiner - 1)
+    if "@" not in text[joiner:end] and 0 <= colon < end - joiner - 2:
         at = _at_before_space(text, end, limit)
         if at >= 0:
             end = _until(text, at + 1, len(text), "")
