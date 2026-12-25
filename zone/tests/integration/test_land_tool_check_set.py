@@ -91,6 +91,13 @@ def set_case(tmp_path, monkeypatch):
             lines = (b / "shared.txt").read_text().splitlines(keepends=True)
             lines[9] = "FIND_B\n"
             (b / "shared.txt").write_text("".join(lines))
+        elif kind in ("own-path", "member-path"):
+            (a / "a.txt").write_text("change A\n")
+            (b / "b.txt").write_text("FIND_B\n")
+            tree = a if kind == "own-path" else b
+            lines = (tree / "shared.txt").read_text().splitlines(keepends=True)
+            lines[1 if kind == "own-path" else 9] = "request change\n"
+            (tree / "shared.txt").write_text("".join(lines))
         elif kind == "conflict":
             for tree, value in ((a, "change A"), (b, "change B")):
                 lines = (tree / "shared.txt").read_text().splitlines(keepends=True)
@@ -165,6 +172,8 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
 
 @pytest.mark.parametrize("scenario,expected", [
     pytest.param("identical-replay", True, id="identical-replay"),
+    pytest.param("base-moved-member-path", False, id="base-moved-member-path"),
+    pytest.param("base-moved-own-path", False, id="base-moved-own-path"),
     pytest.param("member-patch-changed", False, id="member-patch-changed"),
     pytest.param("partner-joined-old-ids", True, id="partner-joined-old-ids"),
     pytest.param("partner-joined-replayed", True, id="partner-joined-replayed"),
@@ -174,11 +183,19 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
     pytest.param("member-removed-from-set", False, id="member-removed-from-set"),
 ])
 def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
-    case = set_case("separate")
+    kind = {"base-moved-member-path": "member-path", "base-moved-own-path": "own-path"}.get(scenario, "separate")
+    case = set_case(kind)
     assert tool_check_set(case.ports, case.team, "NAME") == 0
     original = json.loads(case.records["A"].read_text().splitlines()[0])
-    (case.repo / "unrelated.txt").write_text("new base\n")
-    case.git(case.repo, "add", "unrelated.txt")
+    if kind == "separate":
+        path = "unrelated.txt"
+        (case.repo / path).write_text("new base\n")
+    else:
+        path = "shared.txt"
+        lines = (case.repo / path).read_text().splitlines(keepends=True)
+        lines[5] = "new base\n"
+        (case.repo / path).write_text("".join(lines))
+    case.git(case.repo, "add", path)
     case.git(case.repo, "commit", "-m", "move base")
     if scenario.startswith("partner-joined-"):
         joined_tree = case.repo
@@ -233,6 +250,10 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
         assert next(pin.split("@", 1)[1] for pin in original["pins"] if pin.startswith("b:B@")) in stderr
     else:
         assert result is None
+        if scenario in ("base-moved-member-path", "base-moved-own-path"):
+            stderr = capsys.readouterr().err
+            assert "tool-check not carried:" in stderr
+            assert "shared.txt" in stderr
 
 
 @pytest.mark.parametrize("scenario", [
