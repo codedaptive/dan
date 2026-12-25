@@ -3,6 +3,7 @@ from typing import NamedTuple
 
 from .recorded_address import recorded_address
 from .run_record import record_end
+from .seat_status import seat_status
 
 
 class _Run(NamedTuple):
@@ -15,7 +16,7 @@ class _Run(NamedTuple):
 
 def _after(run: _Run, event) -> _Run:
     if event.type == "status" and event.status is not None:
-        return run._replace(status=event.status.state, seq=event.seq)
+        return run._replace(status=seat_status(event.status), seq=event.seq)
     if event.type == "turn":
         return run._replace(turn=event.turn)
     if event.type in ("finished", "lost"):
@@ -25,12 +26,12 @@ def _after(run: _Run, event) -> _Run:
 
 def _listed(runs: dict[str, _Run], terminals) -> dict[str, _Run]:
     ended = {address: run for address, run in runs.items() if run.ended}
-    live = {t.address: runs.get(t.address, _Run())._replace(status=t.status.state if t.status else "unknown",
-                                                            turn=t.turn) for t in terminals}
+    live = {t.address: runs.get(t.address, _Run())._replace(status=seat_status(t.status), turn=t.turn)
+            for t in terminals}
     return live | ended
 
 
-def seat_states(self, st: dict, now: float) -> dict[str, tuple]:
+def seat_states(self, st: dict, now: float, events: list) -> dict[str, tuple]:
     """{key: (status, address, seq, turn, address)} for the team's seats. seq is the last status event's; turn counts
     the turns the recorded run has ended. A seat with no live recorded run is ("absent", its last address, None, None,
     its last address); a run found ended now gets its end in st and still gives its turn count. The terminals are
@@ -42,7 +43,7 @@ def seat_states(self, st: dict, now: float) -> dict[str, tuple]:
         return {s.key: ("absent", None, None, None, None) for s in self.team.sessions()}
     runs = self.seat_runs
     recorded = {rec.get("address") for rec in st.values() if isinstance(rec, dict)}
-    for event in self.seat_events():
+    for event in events:
         if event.type == "missed" or event.type in ("created", "labels") and event.terminal not in recorded:
             self.seats_stale = True
         if event.terminal is not None:

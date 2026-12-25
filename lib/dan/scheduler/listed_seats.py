@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .recorded_address import recorded_address
+from .seat_status import seat_status
 
 if TYPE_CHECKING:
     from dan.ports.terminals import Terminals
@@ -19,5 +20,5 @@ def listed_seats(terminals: Terminals | None, team: Team, st: dict) -> dict[str,
             seats[seat.key] = ("absent", None, 0)
             continue
         terminal = live[address]
-        seats[seat.key] = (terminal.status.state if terminal.status else "unknown", address, terminal.turn)
+        seats[seat.key] = (seat_status(terminal.status), address, terminal.turn)
     return seats
