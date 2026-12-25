@@ -97,8 +97,11 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         assert "first message" in inputs[0][1]
         assert "second message" in inputs[1][1]
         assert "first message" in inputs[2][1]
+    elif case == "no-turn-new-address":
+        assert [item[0] for item in inputs] == [old_address, address]
+        assert all("first message" in text and "second message" in text for _, text in inputs)
     elif case == "started" or case.startswith("no-turn"):
-        assert len(inputs) == (2 if case == "no-turn-new-address" else attempt)
+        assert len(inputs) == attempt
         assert inputs[-1][0] == address
         assert all("first message" in text and "second message" in text for _, text in inputs)
     elif case in ("slash-no-turn", "slash-started"):

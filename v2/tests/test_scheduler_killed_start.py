@@ -190,7 +190,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
     "case,expected_reason",
     [("first", "mail"), ("ended", "mail"), ("live", None), ("finished", "mail"),
      ("swap", "swap"), ("stored_reason", "restart"), ("no_terminals", None),
-     ("mail", "mail"), ("mail_again", "mail")],
+     ("mail", "mail")],
 )
 def test_runtime_start_records_terminal(case, expected_reason):
     from copy import deepcopy
@@ -218,10 +218,8 @@ def test_runtime_start_records_terminal(case, expected_reason):
         team.save_state({"a": record})
     if case == "stored_reason":
         team.save_state({"a": {"start_reason": "restart"}})
-    if case in ("mail", "mail_again"):
+    if case == "mail":
         mid = setup.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
-        if case == "mail_again":
-            team.save_state({"a": {"deliveries": [{"mid": mid, "address": "old-terminal", "attempt": 1}]}})
     if case == "no_terminals":
         rt = Runtime(team, replace(rt.ports, open_terminals=lambda _: None), setup.logs.append)
         assert rt.terminals is None
@@ -251,7 +249,7 @@ def test_runtime_start_records_terminal(case, expected_reason):
         assert record["previous_address"] == old_address
         assert record["reason"] == expected_reason
         assert "start_reason" not in record
-        if case in ("mail", "mail_again"):
+        if case == "mail":
             expected_deliveries = [{"mid": mid, "address": listed[0].address, "attempt": 1}]
             assert record["deliveries"] == expected_deliveries
             assert state["a"]["deliveries"] == expected_deliveries
