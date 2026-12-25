@@ -2225,9 +2225,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     tests lie in none of its integration roots has no root for a changed file to reach, so when its zone is reached
     it gets the one root run G4 gives it (`root_run_step`, class post), never a step over a fixture folder alone.
     Narrowing is still by zone: a lane that is not reached runs nothing.
-  - **A G7 step that selects nothing** follows G4's rule (SPEC v5.5 §6 step 2). A step that exits 0 with no test
-    run, where `NO TESTS` is its only verdict (`g7_no_tests`), fails G7 when its zone holds an integration test
-    file, and passes when the zone holds none.
+  - **A reached zone that selects nothing** follows G4's whole rule (SPEC v5.5 §6 step 2; G4's
+    `selected_nothing_cause`; ADR 0264 amendment 1). It has selected nothing when G7 builds no step for it, or when
+    every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_no_tests`). Then it fails G7 when it holds a
+    test file of the kind G7 asked of it, and passes when it holds none. That kind is its integration tests, or only
+    its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them.
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
