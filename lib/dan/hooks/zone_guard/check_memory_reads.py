@@ -10,6 +10,7 @@ from dan.hooks.zone_guard.punctuation_value import punctuation_value
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.short_option_values import short_option_values
+from dan.model.handoffs_dir import HANDOFFS_DIR
 
 
 def _candidates(word):
@@ -24,7 +25,7 @@ def _candidates(word):
 
 def _unreadable(ctx, part):
     for text in (part.casefold(), ctx.state.TOP_LEVEL_COMMAND.casefold()):
-        if "team/ledger" in text or "ledger/handoffs" in text:
+        if "team/ledger" in text or HANDOFFS_DIR.as_posix() in text:
             deny(f"{PKG_ROUTE}reading `{part}`: the guard cannot resolve it (an unknown `$`, a backtick, "
                  "or a relative path after a cd it cannot read) on a line that names a team's ledger, "
                  "so it refuses it (herdr-core §10.8.3); write the path out")
