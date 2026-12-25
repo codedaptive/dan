@@ -28,9 +28,11 @@ from dan.runtime.director_includes import director_includes
      "/elsewhere/notes.md", []),
     ("director", "    ```\n@/elsewhere/notes.md\n    ```\n", [], ["/homes/director"],
      "/elsewhere/notes.md", []),
+    ("director", "````\n```\n@/elsewhere/notes.md\n````\n", ["/homes/director"], [], None, []),
+    ("director", "```\n~~~\n@/elsewhere/notes.md\n```\n", ["/homes/director"], [], None, []),
 ], ids=["approved", "outside", "inside-then-outside", "outside-first", "non-director", "expanded-home", "no-claude-md",
         "link-to-outside", "linked-rules-folder", "tilde-fence", "tilde-not-closed-by-backticks",
-        "indented-is-not-fence"])
+        "indented-is-not-fence", "longer-fence-not-closed-by-shorter", "backticks-not-closed-by-tilde"])
 def test_director_includes(agent, content, approved, withheld, outside, links):
     files = FakeFiles(Path("/"), clock=FakeClock(), home=Path("/teams/t"))
     files.ensure_folder(Path("/homes/director"))
