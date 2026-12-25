@@ -20,8 +20,8 @@
   common one open. The guard reads the same make line the same way wherever it stands.
 - §8 already refuses a line the guard cannot read, and already refused `DIR!=` because its value is a command's
   output. `DIR=$(...)` is the same thing written another way.
-- The guard is already built this way (hooks ff-unwzttkp-guard-gaps), so the spec follows the code and no code
-  changes.
+- Hooks' ff-unwzttkp-guard-gaps built most of this. Four §8 items were still unbuilt when Kong checked (#9008, Orc
+  #9019): `judge_parallel.py:37-38`, `check_make.py:73` and `env_writes.py:36`. Hooks builds them as a fix-forward.
 
 ## Options not taken
 
