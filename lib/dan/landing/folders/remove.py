@@ -36,15 +36,15 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     if not gone:
         _refuse_changes(ports, a, tree, rec)
     try:
-        checkpoint = keep_unique_work(ports, team, rec["zone"], tree, joined="joined" in rec)
-        if gone:
-            retire_gone_workspace(ports, team, rec, retired)
-            return
+        checkpoint = keep_unique_work(ports, team, rec["zone"], rec["workspace"], tree, joined="joined" in rec)
         options = {"drop": a.drop, "force": a.force}
         if checkpoint:
             ref, sha = checkpoint
             ports.emit(f"{a.wo}: unique work kept at {ref} {sha}")
             options["checkpoint"] = ref
+        if gone:
+            retire_gone_workspace(ports, team, rec, retired)
+            return
         remove_request_tree(ports, team, rec, **options)
     except JjError as e:
         die(ports, f"folder-remove {a.wo}: {e}", 1)

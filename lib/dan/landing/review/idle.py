@@ -1,6 +1,7 @@
 """Idle for landing reviews."""
 from pathlib import Path
 
+from dan.landing.folders.changes import own_work_tree
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.landing.shared.tracked_in_tree import tracked_in_tree
@@ -39,9 +40,9 @@ def clean_idle(team, *, ports: LandingPorts):
     (6) gets `make zone-clean` once; it builds again through the caches when its lead or its zone's next build comes
     back. Each is judged by git_last_activity: a v5.5 request folder (a record with "workspace") and a zone folder are
     skipped quietly when git cannot say, and any other tree git cannot read is skipped and told to the orchestrator
-    once. A zone folder
-    has no record: it is cleaned under its zone's ZIT lock taken without waiting, so never while its ZITs run, and
-    skipped until the next pass while the lock is held."""
+    once. A due tree that is not its own work tree's top is skipped and named, since zone-clean would clean the
+    enclosing work tree. A zone folder has no record: it is cleaned under its zone's ZIT lock taken without waiting, so
+    never while its ZITs run, and skipped until the next pass while the lock is held."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in ports.files.glob(team.dir / "wo", "*.json"):
         rec = _clean_idle_record(f, ports=ports)
@@ -106,6 +107,9 @@ def _clean_idle_zone_folders(team, limit, *, ports: LandingPorts):
 def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     if ports.clock.now() - last <= limit or not any(
             ports.files.exists(tree / d) and not tracked_in_tree(ports, tree, d) for d in BUILD_OUTPUT_DIRS):
+        return False
+    if not own_work_tree(ports, tree):
+        ports.emit(f"idle clean: skipped {tree}: not its own work tree")
         return False
     ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree),
                    env=clean_make_env(ports.child_env()), stdin=None)
