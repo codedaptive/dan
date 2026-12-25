@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from dan.model.errors import HerdrError, Refused, TerminalError
 from dan.model.scheduler import READY
-from dan.screen import reader as screen_mod
 from dan.seat.terminals_transport import TerminalsTransport
 
 from .resources import Resources
@@ -92,13 +91,13 @@ class TypeAll(Resources):
 
     def _attempt(self, rt, t, seat, rec, dry_run, idle_only):
         text = seat.read()
-        if text and screen_mod.exit_dialog(text):
+        if text and self.screen.exit_dialog(text):
             entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
             return "refused" if final else "left", entry
         name = f"{t.product}/{seat.session.display}"
         ready = seat.status in READY or (not idle_only and seat.status == "working" and rt.between_turns(
             seat.session.key, dict(rec), self.ports.clock.now()))
-        if not ready or (text and screen_mod.agent_view(text)):
+        if not ready or (text and self.screen.agent_view(text)):
             return "left", f"{name} ({seat.status})"
         return self._type(rt, seat, rec, name, dry_run)
 

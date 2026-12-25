@@ -9,6 +9,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.model.seat_run import SeatRun
 from dan.runtime.type_all import TypeAll
+from dan.screen import reader
 
 
 @pytest.mark.parametrize("case", [
@@ -54,6 +55,7 @@ def test_type_pass(runtime_session, capsys, case):
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord([run])
+    tool.screen = reader
     tool.identity_refused = Mock(return_value="unknown owner: 42" if case in
                                  ("identity_refused", "recorded_identity_ignored", "dry_run") else None)
     calls = Mock()
@@ -147,6 +149,7 @@ def test_run(runtime_session, capsys, case):
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord(runs)
+    tool.screen = reader
     tool.identity_refused = Mock(return_value=None)
     start = runtime_session.ports.clock.monotonic()
 
