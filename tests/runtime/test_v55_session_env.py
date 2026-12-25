@@ -2,10 +2,9 @@
 import pytest
 
 
-ON = {"land": {"v55": True, "history": "ccwuji"}}
-LANDING_V55 = {"land": {"enabled": True, "v55": True, "history": "ccwuji"}}
-OFF = [{}, {"land": {"v55": False}}, {"land": {"v55": "true"}}, {"land": {"v55": 1}}]
-OFF_IDS = ["absent", "false", "string", "integer"]
+ON = {"land": {"enabled": True, "history": "ccwuji"}}
+OFF = [{}]
+OFF_IDS = ["absent"]
 
 
 @pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
@@ -38,9 +37,8 @@ def test_session_env_off_keeps_jj_config(runtime_session, team, manifest):
     }
 
 
-@pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
-def test_launch_off_preserves_path_and_jj_config(runtime_session, team, manifest):
-    team.m = manifest
+def test_launch_off_preserves_path_and_jj_config(runtime_session, team):
+    team.m = {}
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
     script = script_text(runtime_session, team)
     assert f'export PATH="{runtime_session.TOOL_DIR}/bin:$PATH"' in script.splitlines()
@@ -48,35 +46,28 @@ def test_launch_off_preserves_path_and_jj_config(runtime_session, team, manifest
     assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
 
 
-@pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])
+@pytest.mark.parametrize("manifest", [ON, {}], ids=["landing", "off"])
 def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
     team.m = manifest
     assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in script_text(runtime_session, team).splitlines()
 
 
 @pytest.mark.parametrize(
-    "manifest,expected",
-    [(LANDING_V55, "perkins-v55.md"),
-     ({"land": {"enabled": True, "v55": False}}, "perkins-land.md"),
-     ({}, None), (ON, None)],
-    ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
+    "manifest,files,expected",
+    [pytest.param(ON, ("perkins-v55.md", "perkins-land.md"), "perkins-v55.md", id="landing"),
+     pytest.param({}, ("perkins-v55.md",), None, id="no-land"),
+     pytest.param({"land": {"enabled": True, "approval": "scripted"}},
+                  ("perkins-v55-scripted.md", "perkins-v55.md"), "perkins-v55-scripted.md", id="scripted"),
+     pytest.param({"land": {"enabled": True, "approval": "scripted"}},
+                  ("perkins-v55.md",), "perkins-v55.md", id="scripted-fallback"),
+     pytest.param(ON, ("perkins-land.md",), None, id="no-legacy-fallback"),
+     pytest.param(ON, (), None, id="missing")],
 )
-def test_land_template_selects_by_manifest(runtime_session, team, tmp_path, manifest, expected):
+def test_land_template_selects_by_manifest(runtime_session, team, tmp_path, manifest, files, expected):
     team.m = manifest
-    runtime_session.ports.files.write_text(tmp_path / "perkins-land.md", "land")
-    runtime_session.ports.files.write_text(tmp_path / "perkins-v55.md", "v55")
+    for name in files:
+        runtime_session.ports.files.write_text(tmp_path / name, "template")
     assert runtime_session.land_template(team, tmp_path, "perkins") == (tmp_path / expected if expected else None)
-
-
-def test_land_template_v55_falls_back_to_land(runtime_session, team, tmp_path):
-    team.m = LANDING_V55
-    runtime_session.ports.files.write_text(tmp_path / "perkins-land.md", "land")
-    assert runtime_session.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
-
-
-def test_land_template_missing_files_returns_none(runtime_session, team, tmp_path):
-    team.m = LANDING_V55
-    assert runtime_session.land_template(team, tmp_path, "perkins") is None
 
 
 

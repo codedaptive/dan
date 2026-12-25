@@ -49,7 +49,7 @@ def test_branch_leftovers_v55_request_backup(runtime_session, tmp_path, branch_g
             row["time"] = published_time
         runtime_session.ports.files.write_text((tmp_path / "land" / "v55-published.jsonl"), json.dumps(row) + "\n")
     branch_git("", "", "a\trefs/backup/req/z/rwt-item\n")
-    t = team({"land": {"v55": True}}, tmp_path)
+    t = team({"land": {"enabled": True}}, tmp_path)
     t.root = tmp_path
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[1] == expected

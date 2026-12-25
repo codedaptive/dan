@@ -38,7 +38,7 @@ def teardown(runtime_session, monkeypatch, tmp_path):
 
 
 def test_teardown_backup_warning_v55_backup_exists(runtime_session, teardown):
-    teardown.team.m = {"land": {"v55": True}}
+    teardown.team.m = {"land": {"enabled": True}}
     teardown.stdout = "abc123\trefs/backup/lane/cli\n"
 
     runtime_session.cmd_teardown(teardown.team, SimpleNamespace(dry_run=False))

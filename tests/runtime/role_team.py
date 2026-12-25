@@ -13,7 +13,7 @@ def lab_roles(runtime_session):
             lab=lab,
             base="main",
             integration="integration",
-            m={"land": {"enabled": True, "v55": False}},
+            m={"land": {"enabled": True}},
             guard="Kong",
             orc_name=lambda: "Orc",
             ledger=lambda name: Path("ledgers") / name,

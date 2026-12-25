@@ -90,7 +90,7 @@ def test_v55_branch_audit_records(runtime_session, tmp_path, branch_git, state, 
         if state == "retired":
             worktrees = f"worktree /fixture\nbranch refs/heads/{branch}\n\n"
     branch_git(local, f"a refs/heads/{branch}\n", backup, worktrees=worktrees)
-    t = team({"land": {"v55": True, "landing": "landing"}}, tmp_path)
+    t = team({"land": {"enabled": True, "landing": "landing"}}, tmp_path)
     t.lab = lab
     t.root = tmp_path
     result = runtime_session.branch_leftovers(t, {"lanes": {}})

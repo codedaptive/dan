@@ -5,10 +5,9 @@ import pytest
 
 
 @pytest.mark.parametrize("land,verbs", [
-    ({"enabled": True, "v55": True}, ["ensure-ccwuji", "install-hook", "alpha-install", "service install"]),
-    ({"enabled": True}, ["install-hook", "alpha-install", "service install"]),
+    ({"enabled": True}, ["ensure-ccwuji", "install-hook", "alpha-install", "service install"]),
     (None, []),
-], ids=["v55", "v54", "absent"])
+], ids=["landing", "absent"])
 @pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])
 @pytest.mark.parametrize("case", ["source", "no-bundle", "bundle"])
 def test_init_plan(land, verbs, new, case, tmp_path, shared_files):
