@@ -5,7 +5,6 @@ import sys
 from dan.manifest.seat_display import seat_display
 from dan.model.model_refused import ModelRefused
 
-from .director_includes import director_includes
 from .resources import Resources
 from .team import Team
 from .trust import Trust
@@ -15,9 +14,7 @@ class Launch(Resources):
     def cmd_launch(self, t: Team, args):
         team = self.load_team(t)
         if not args.dry_run and t.m.get("trust", True):
-            approved, withheld, lines = director_includes(self.ports.files, t)
-            for line in lines:
-                self.say_line(line)
+            approved, withheld = Trust.director_trust(self, t)
             if approved or withheld:
                 Trust.trust_folders(self, approved + withheld, includes=approved, withheld=withheld)
         refused = []

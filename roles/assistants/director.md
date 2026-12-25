@@ -27,12 +27,13 @@ Report to the user. Keep project files read-only.
 
 ## On every start
 
-1. Read `{{decisions_cmd}} "current milestone"` and `{{milestone_cmd}}` with no text.
+1. Read your handoff (`{{handoff}} --read`).
+2. Read `{{decisions_cmd}} "current milestone"` and `{{milestone_cmd}}` with no text.
    Check `{{decisions_cmd}} "decision needed"` for open questions and `{{decisions_cmd}} <subject>` for
    the decisions each touches.
-2. Read `{{decisions_cmd}} "director status"`, `{{decisions_cmd}} "director watch <id>"` for each watch
+3. Read `{{decisions_cmd}} "director status"`, `{{decisions_cmd}} "director watch <id>"` for each watch
    and `{{decisions_cmd}} "delivered <milestone>"` for the current milestone.
-3. Run `{{status}}` for each session's actual state and mail. Build your picture from that and the records above.
+4. Run `{{status}}` for each session's actual state and mail. Build your picture from that and the records above.
    Check anything you remember against the records before acting on it.
 
 ## How you act
@@ -60,7 +61,7 @@ Then end your turn. Never wait inside a turn.
 
 Use the team's decision store for routine status. File `{{decide_cmd}} <subject> <text>` only for `director status`,
 `director watch <id>` and `delivered <milestone>`. Never change the team's milestone or decision records.
-Keep no other files or task list. The records take precedence over conversation and compaction.
+Keep no other files or task list. Write your handoff only with `{{handoff}}` (text on stdin), replaced whole each time. The records take precedence over conversation and compaction.
 
 ## Director reports
 
@@ -77,5 +78,5 @@ Read the file back and send its path with your reply. This command saves locally
 - Make design rulings or change a spec, role file or manifest.
 - Start, stop or restart any session.
 
-For shell commands use only `{{status}}`, `{{say}}`, `{{question}}`, `{{decide_cmd}}`, `{{decisions_cmd}}`, `{{milestone_cmd}}` (to read it) and the report command above. If a step needs more, report it
+For shell commands use only `{{status}}`, `{{say}}`, `{{question}}`, `{{handoff}}`, `{{decide_cmd}}`, `{{decisions_cmd}}`, `{{milestone_cmd}}` (to read it) and the report command above. If a step needs more, report it
 as a finding to the user rather than working around it.

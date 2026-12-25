@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dan.runtime.director_includes import director_includes
 from dan.runtime.output import Output
 from dan.runtime.roles_landing import land_cmd
 from dan.runtime.trust import Trust
@@ -133,9 +132,7 @@ def trust_step(session: Session, t, team) -> None:
     """Trust the team's launch folders in ~/.claude.json and say how many, or say the step was skipped when the
     manifest sets trust = false."""
     if t.m.get("trust", True):
-        approved, withheld, lines = director_includes(session.ports.files, t)
-        for line in lines:
-            Output.say_line(session, line)
+        approved, withheld = Trust.director_trust(session, t)
         ok, _ = Trust.trust_folders(
             session, Trust.launch_dirs(session, t, team), includes=approved, withheld=withheld
         )
