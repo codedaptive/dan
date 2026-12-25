@@ -1,0 +1,50 @@
+# 2039: the scheduler on events
+
+- **Status:** accepted. M4 builds it.
+- **Date:** 2026-12-24
+- **Who decided:** the designer, for step 4 of herdr-core §6, in the plan's order as step 3 was (creator #3005). It is
+  written from the lanes' §7 confirmations (Orc #7323, #7327) and loop's seven questions.
+
+## What changed in the spec
+
+- **herdr-core §13, new.** The plan for step 4, the scheduler on events. §6 step 4 now ends "The plan is §13.
+  **Done:** §13.9."
+- **herdr-core §11.3 piece 3.** Step 4 replaces the transport's label search with the address recorded at the seat's
+  start.
+
+## What it settles, and why
+
+- **A seat's state, turn ends and exit come from one event stream** for the team. At the loop's start and after a
+  `missed` event, the state comes from `list`. herdr's counters, which a short turn could slip past, are no longer
+  needed.
+- **The loop's own starts and stops of a seat move in step 4, not step 5** (loop's question 5). The loop can learn a
+  seat's state from hc only if the seat runs in hc. Step 5 keeps the whole team's start, stop, halt and restart, the
+  loop's own terminal, the forced stop and the exit dialogs.
+- **The recorded address is the seat** (loop's question 7, runtime's birth token). Sending only to the address `run`
+  gave cannot reach another program, so the pid-and-birth identity checks retire. hc's docs do not promise that an
+  address is never given out twice, so a contract row proves it on a real hc, across removal and a restart of the
+  suite's own core. If the row fails, the checks stay. A terminal with a seat's labels at another address is reported,
+  never sent to or stopped.
+- **hc's draft wait is accepted** (loop's question 1). §3 already chose `terminal.send` for delivery. It waits at most
+  60 seconds after a person's last key, which is shorter than 1.x's wait, and in return the draft reader and the
+  typing hold retire.
+- **`started: true` proves the Enter landed** (loop's question 2), so the own-paste repair retires. `started: false`
+  uses the existing no-turn path.
+- **What no event carries stays until it is seen** (loop's questions 3 and 4). The subagent-view and task-list readers,
+  and the retry-line reader, stay. They read through `Terminals.read` until a one-time observation shows that `send`
+  reaches the main conversation, or that a retry wait shows in a status message. Deleting them on a guess could send
+  mail into a subagent's view.
+- **`show_in_herdr` retires** (loop's question 6). Once seats run in hc, no herdr pane shows them. What the Herdr app
+  shows is step 6's.
+- **The run record carries the Director's item D** (Director-Dan2x #6296). Each run records its address, the run
+  before it, the reason, and an empty parent that step 8 fills for a helper. Each delivery records its attempt. A
+  later count then needs no migration.
+
+## Options not taken
+
+- **Keep a Dan draft check beside `send`.** That would keep a screen reader that §7 retires, to cover a person who
+  pauses for more than a minute halfway through a line.
+- **Find the seat by its labels on each delivery.** Two live terminals can carry one seat's labels, and then the
+  first match is a guess.
+- **Move the seat starts and stops in step 5.** Until then the scheduler would read events from seats that do not
+  run in hc.

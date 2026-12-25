@@ -1,7 +1,7 @@
 # SPEC: Dan 2.x on herdr-core
 
 - **Status:** accepted for step 1 (the terminals port), step 2 (one seat end to end, §11), step 3 (team memory,
-  §10) and the two items of §12 (seat tabs, timed wakes). The other steps up to 10 are the plan; each is specified in
+  §10), step 4 (the scheduler on events, §13) and the two items of §12 (seat tabs, timed wakes). The other steps up to 10 are the plan; each is specified in
   full here before it is ordered.
 - **Date:** 2026-12-17
 - **Who decided:** Bob, 2026-12-17, through creator (dan-2x #4, #14): the Herdr app and helpers in other harnesses are
@@ -143,6 +143,7 @@ not tied to hc: each is ordered on its own once step 1 has landed, beside step 2
    steps 4 and 5 rewrite idle clear and the launch script, which read and write the handoff. With the port in first,
    they change once. **Done:** §10.7.
 4. **The scheduler on events.** State comes from hc events. Each screen reader is deleted as its last caller goes.
+   The plan is §13. **Done:** §13.9.
 5. **Start, stop, halt and restart** of a whole team on hc, with Dan's own restart after a reboot.
 6. **Bob's view: the Herdr app** (Bob, 2026-12-17). Dan lays out a space per team, and the tabs of §12.1, through
    the labels in §5.
@@ -407,6 +408,11 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     with no `home` or `worktree` has no seat home.
     The orc's working directory is the expanded manifest `repo` when present, otherwise the team root; assistants
     and lanes use the team root. A `team.json` that is not an object with `lanes` is refused.
+    `Team.session(name)` returns the seat whose key is the name, else the first seat that answers it, in
+    `team_hook`'s order: the orc, the assistants in manifest order, then the lanes. It returns `None` when no seat
+    answers, and never raises. `Team.answering(name)` lists every seat that answers the name, in the same order. A
+    caller that needs exactly one seat, as the memory verbs do, uses `Team.answering` and refuses when it lists more
+    than one (§10.8.3, "A caller is one seat"; ADR 2038).
   - `dan.model.session_key.session_key(environ)` returns the nonempty `CODETEAM_SESSION` value, or `None` when it
     is unset or empty. It is the one reader of `CODETEAM_SESSION`: every verb, hook and brief takes the caller's
     seat from it and never reads the variable itself. `dan.manifest.seat_display.seat_display(manifest, key, lanes)` is pure, and takes every name from
@@ -573,8 +579,13 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
       it runs `CODETEAM_SESSION=<seat> codeteam2 decisions`. What the check stops is the ordinary mistake: a seat
       running a verb against another team's manifest (Orc #6304; ADR 2034).
   - **A named target is one seat.** `handoff --read <seat>` names its target by seat key, or by a display name only
-    one seat of the team has. A display name two seats share is refused, naming their seat keys. Access is then
-    checked on the seat key, never on the name (§10.8.2, "Aliases are never read for access").
+    one seat of the team has. A display name two seats share is refused, naming their seat keys; nothing is read or
+    written. Access is then checked on the seat key, never on the name (§10.8.2, "Aliases are never read for
+    access").
+  - **A caller is one seat** (loop #7130; ADR 2038). `handoff`, `decide` and `milestone-status` refuse a
+    `CODETEAM_SESSION` that names a display name two seats share, naming their seat keys, and one that names no seat
+    of the team, as naming no session. Both refusals come before any access check, and each ends "nothing was read
+    or written."
   - **Program code that acts for a seat** passes that seat's key, as idle clear does for the seat it clears, and is
     checked as that seat. Program code that reads no store through a verb, such as the status bar's count, is not
     gated.
@@ -625,7 +636,7 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
       reading state or identity and sends nothing.
     - An external seat sends no `codeteam2 say` under its own session. The sender check knows only the managed
       sessions, so a `CODETEAM_SESSION` naming an external seat is refused, as today. Mail to an external seat
-      is delivered as before.
+      is delivered as before. The loop's API-error check never reads an external seat.
 - **Idle clear** reads only the seat's own handoff, in `repo`, through the memory port.
 
 #### 10.8.4 What does not change
@@ -642,9 +653,10 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 
 These are in the one contract suite, run on the fake, the files store and two scratch MOOT servers, one for each
 scope. The files store stands in for `repo` only.
-- **Store legs only where a store is touched** (Orc #5986; house design rules 5 and 6). Items 1, 2, 4 and 7 read or
-  write a store, so they run on every leg. Items 5, 6, 8, 9 and 10 decide access before any store is reached, so they
-  run as pure-table rows and on the fake. A store leg there would prove nothing the fake does not.
+- **Store legs only where a store is touched** (Orc #5986; house design rules 5 and 6). Items 1, 4 and 7, and item 2's
+  first sentence (two `repo` instances), read or write a store, so they run on every leg. Items 5, 6, 8, 9 and 10, and
+  item 2's second sentence (the caller of team A refused team B), decide access before any store is reached, so they
+  run as pure-table rows and on the fake (Coord-shared #7024). A store leg there would prove nothing the fake does not.
 - Items 3 and 11 each add one leg per store, which shows the store byte for byte unchanged after the refusal: the
   scratch files store, and the scratch MOOT for each scope.
 1. **Scope:** a record written in `repo` is not seen in `central`, and the other way round, for each kind.
@@ -671,6 +683,8 @@ scope. The files store stands in for `repo` only.
    - No access answer reads a persona or shipped-name table. The code holds no such table today, so the two rows
      above, run as pure-table rows and on the fake, prove it.
    - `handoff --read` with a display name two seats share is refused, naming their seat keys.
+   - A `CODETEAM_SESSION` holding a display name two seats share is refused by `handoff`, `decide` and
+     `milestone-status`, naming their seat keys, before any access check.
 10. **Distinct roles:** `spec-guard-check` is refused every verb while `spec-guard` is allowed `repo`. A
    `security-reviewer` subagent has no handoff, and as a session it has only its own.
 11. **Machine configuration (§10.8.6):** a missing or broken `machine.toml`, a missing `[memory.central]` or
@@ -783,7 +797,8 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
 3. **Deliver.** A transport on the terminals port sits beside `PromptTransport`, and the program picks it as it picks
    that one.
    - It finds the seat's address on each delivery, from the terminal whose `dan.team` and `dan.seat` labels match,
-     so delivery still works after the program restarts. No match is `Refused`.
+     so delivery still works after the program restarts. No match is `Refused`. Step 4 replaces the label search
+     with the address recorded at the seat's start (§13.3).
    - It sends today's `[codeteam]` prompt text (`message_text`) to that address with `Terminals.send`.
    - A `TerminalError` becomes `Refused`, with hc's kind, as herdr's errors do today.
    - As today, a message is marked delivered only after the transport returns.
@@ -846,15 +861,15 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
 | Tab | Seats |
 |---|---|
 | `direct` | The Director (an `[[assistants]]` entry with agent `director`) and the designer (role `designer`). |
-| `Orc-<team>`, the orchestrator's display name (`Orc-Dan2x` on this team) | The orchestrator and the lander (`[seats] lander`, Nagatha). |
+| The orchestrator's display name: `[seats] orchestrator` through `seat_name` (SPEC v5.5 §24 item 3), `Orchestrator` by default, `Orc-Dan2x` on this team | The orchestrator and the lander (`[seats] lander`, Nagatha). |
 | `staff` | Every other staff seat, as today. |
 | The lane's name | Each lane, as today. |
 
-- **One rule gives a seat's tab.** It is today's `tab_of` (`lib/dan/scheduler/runtime_tab_of.py`), changed in
-  place. It moves to the lowest place that both the herdr panes and step 2's start can reach, and it is never copied.
+- **One rule gives a seat's tab.** It is `tab_of`, moved to the lowest place that both the herdr panes and step 2's
+  start can reach, `lib/dan/manifest/tab_of.py`, and it is never copied.
 - **Who uses it.** The herdr panes use the rule until step 9, and the `herdr.tab` label uses it from step 2.
-- **The first tab.** The workspace's first tab is still the orchestrator's. It is named `Orc-<team>`, where today it
-  is named `orc`.
+- **The first tab.** The workspace's first tab is still the orchestrator's. It is named with the orchestrator's display
+  name (`Orchestrator` unless the manifest sets one), where today it is named `orc` (deck #7250).
 - **What does not change.** Nothing in `v2/codeteam2/herdr/` changes. Step 6 shows the tabs in the Herdr app.
 
 ### 12.2 A timed wake
@@ -884,3 +899,151 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
    - never has two waiting;
    - gets none while the team is halted;
    - is ignored by `team_idle`.
+
+## 13. The scheduler on events (step 4)
+
+The designer's plan for step 4 of §6, written from the lanes' §7 confirmations (Orc #7323, #7327: each lane's
+`reports/m4-s7-confirm.md`). It follows the plan's order, as step 3 did (creator #3005), and ADR 2039 records it.
+
+Step 4 moves onto the terminals port everything the loop does to one seat: learning its state, starting and stopping
+it, delivering to it, and watching it. A whole team's start, stop, halt and restart, the loop's own terminal, the
+forced stop and Claude's exit dialogs are step 5's. The panes port and the herdr code stay until step 9, but after
+step 4 the scheduler reaches a seat only through the terminals port.
+
+### 13.1 State from events
+
+- **One stream.** The loop opens one event stream for its team's label (`dan.team`) when it starts, and keeps it open.
+  Each tick takes the events that came since the last tick, in order.
+- **A seat's state** is the last `status` event for its recorded address (§13.3): idle, working, done, blocked with
+  its kind, or error.
+- **A turn has ended** at each `turn` event for that address. Its state (`done` or `error`) is the turn's outcome, and
+  the `status` event before it carries the message, as §11.3 piece 2 says. This replaces the counting of herdr's
+  `state_change_seq` and completed turns.
+- **A seat has ended** at a `finished` or `lost` event for its address, with the exit code. It is then absent.
+- **What the stream cannot answer.** At the loop's start, and after a `missed` event, the loop reads its team's
+  terminals with `list` and takes each seat's state and turn count from there.
+- **One-shot commands** (`status`, `up`, `down`, `launch`, `sleep`, `halt`) read with `list` and `get`, and open no
+  stream.
+- **No scheduler code reads screen text to learn whether a seat is working, idle or finished** (§8 item 2).
+
+### 13.2 Starting and stopping one seat
+
+The seats the loop starts and stops itself (a start for mail, a swap, an idle exit, a restart when safe) start
+through step 2's `start_seat` and stop through its `stop_seat` (§11.3 pieces 1 and 4). The loop cannot learn a
+seat's state from hc unless the seat runs in hc, so these move with the state, in step 4. A whole team's start and
+stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait and Claude's exit dialogs stay step 5's
+(§6, §11.3 piece 4).
+
+### 13.3 Which terminal is the seat
+
+- **The recorded address.** `start_seat` returns the address `run` gave. The loop writes it in the seat's record
+  (§13.7) before it sends anything. `send`, `keys`, `interrupt`, `read` and the stop go to that address only.
+- **Not live is absent.** A recorded address that `get` cannot find, or that has had a `finished` or `lost` event, is
+  an absent seat, and nothing is sent to it.
+- **Delivery uses the record too.** §11.3 piece 3's transport finds the seat's address from the seat's record, not
+  from a label search. The record is on disk, so delivery still works after the loop restarts.
+- **Labels are for people and for step 5.** `hc ls` and the Herdr app show who a terminal is by its labels. A live
+  terminal that carries a seat's labels but is not at its recorded address is not that seat. The loop never sends
+  to it or stops it, and it reports the terminal once in the log and to the orchestrator.
+- **The address replaces the identity checks.** For a seat in hc, `identity_refused`, `typing_refused`,
+  `capture_identity` and `recover_unknown_owner` retire. Runtime asked for a birth token (Orc #7323). hc's docs do
+  not say that an address is never given out twice, so step 4 proves it: a row of the terminals contract suite runs
+  a terminal, removes it, restarts the suite's own core, and runs again, and checks that no address comes back. The
+  fake keeps the same rule. If the row fails on a real hc, the identity checks stay and the lead reports to the
+  designer. hc's terminal record has a pid and no birth token (shared's question 4), which is why the address, not
+  the pid, is the identity.
+- **Runtime's tools** that type to a seat or read its screen (`codeteam-continue`, `codeteam-type-all`) take the
+  seat's recorded address from its record and use the terminals port, as the loop does.
+
+### 13.4 Delivery and the holds
+
+- **A person's draft.** `send` waits for a person's unfinished draft, for at most 60 seconds after their last key
+  (hc's schema). That is accepted for 2.x, as §3 already says. The draft reader (`draft`, `typed_text`, `_input_line`,
+  `_is_rule`, `_by_intensity`), the typing hold and the draft alert retire. Loop's question 1.
+- **The Enter.** hc presses Enter itself. A `send` that answers `started: true` delivered the message; the turn's end
+  comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
+  delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
+  `sent_text` retire. Loop's question 2.
+- **A subagent's view and the task list.** No hc event says which view Claude shows or where its focus is. Until the
+  observation of §13.6 shows that `send` reaches the main conversation while a subagent's view is open or the task
+  list has focus, `agent_view`, `view_key`, `task_list_focused` and `leave_view` stay, reading through
+  `Terminals.read` and pressing through `Terminals.keys`. If the observation shows that `send` reaches it, they retire
+  in step 4. Loop's question 3.
+- **A permission prompt** stays Dan's (§4). `blocked` with kind `permission` is what starts the read. The command
+  and the No still come from the screen, read with `Terminals.read`, and the answer goes with `Terminals.keys`.
+  `permission_prompt`, `plain` and `QUESTION` stay (§7).
+- **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's.
+- **The screen pass** of each tick runs only for a seat that is blocked or that has a view hold open.
+- **A reader that stays** reads only what `Terminals.read` returns, which is the screen as plain text with no colours
+  (hc's schema, `terminal.read`). The draft reader needed faint text, and it retires. A reader that needs more than
+  plain text is reported to the designer rather than kept on herdr (shared's question 1).
+- **The `Screen` protocol** keeps only the readers that stay: `permission_prompt` and `plain`, and, until §13.6's
+  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. The rest leave it.
+
+### 13.5 The watchers
+
+- **API error.** A `turn` event with state `error` is the API error, and the message of the `status` event before it
+  is the line. `api_error` retires. The transcript check `ended_on_api_error` stays where it decides something the
+  event does not.
+- **API retry wait.** The Esc becomes `Terminals.interrupt`, confirmed by the seat's idle status, and `insert_mode`
+  retires. Claude has not been seen to report a retry wait in a status message, so `retry_line` stays, reading through
+  `Terminals.read`, and the transcript's pending request still opens the episode. It retires once a status message
+  during a retry wait is seen and recorded in §2. Loop's question 4.
+- **Blocked too long.** The alert's trigger is `blocked` status, with the kind named in the alert.
+- **`api_stall` and `hung_helpers`** read transcripts and mail, not the screen, and do not change.
+- **A seat that exited.** After a `finished` event for a seat the loop stopped, the loop removes the terminal with
+  `rm`. A seat that exits on its own keeps its terminal, so what it printed can be read, as 1.x keeps its pane.
+
+### 13.6 What Bob sees, and what is seen once
+
+- **`show_in_herdr` retires in step 4.** Once seats run in hc, no herdr pane shows a seat, so there is nothing for
+  the sidebar to mark. What the Herdr app shows of a seat's mail and holds is step 6's. Loop's question 6.
+- **The deck** takes its lists of seats and their states from the terminals port, not from herdr's panes. Its own
+  `--pane` launch stays until step 5.
+- **The plugin's focus lookups** (`focused_agent`, `focused_workspace_label`) are herdr TUI lookups and wait for step 6
+  or 9.
+- **The herdr workspace and tab** (`workspace`, `tab_id`, and program `session.py`'s `_workspace`) stay for the loop's
+  own terminal until step 5, and for placement until step 6. The tick does not call them for a seat.
+- **Records that go.** `draft_since` and `draft_alerted` go with the draft reader. The deck lane stops showing them.
+- **Seen once, not a test.** The step 4 lead makes one observation, as §11.5 did: one real seat in a scratch
+  `HC_SESSION`, started through its launch script with no `CODETEAM_CLAUDE_BIN`. With a subagent's view open, and
+  again with the task list focused, the lead sends one short message and hands back where the text went and whether
+  a turn started. If the run meets an API retry wait, the lead hands back the status lines seen during it. The
+  designer records the lines in §2.
+
+### 13.7 The seat's run record
+
+The Director's telemetry item D (Director-Dan2x #6296): step 4's record of each run is written before anything is
+sent to it, so a later count needs no migration.
+- **Each run of a seat:** its address, the seat, when it started, the address of the run before it (none for a
+  first run), the reason it was started (mail, swap, restart, recovery after the loop or core restarted), and a parent
+  that is empty for a seat and that step 8 sets for a helper.
+- **Each delivery:** the message, the address, and the attempt, which counts up with each redelivery of that message.
+- **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels.
+- **One run at a time.** A seat has at most one live run. A start for a seat whose recorded address is live is
+  refused.
+
+### 13.8 Tests
+
+- **Unit tests:** one set for each moved piece, against the fake terminals.
+- **Contract suites:** the terminals suite gains the row of §13.3, on the fake and on a real hc. The `Transport`
+  suite (§11.4) delivers to the recorded address, on the fake terminals and on a real hc.
+- **One end-to-end test at the program** (house rule 7), grown from §11.4's, against a real hc under its own
+  `HC_SESSION` and scratch XDG folders, with the stand-in agent, so no model starts. The loop of a throwaway team:
+  1. starts a seat for one message, and records its address;
+  2. delivers the message, and sees the turn end from the events;
+  3. takes the seat's state from the events, and shows it as `blocked` with its kind when the stand-in reports
+     `blocked permission`;
+  4. stops the seat when it has been idle past the team's limit, and sees the `finished` event.
+  Each wait has a bound. When a wait passes its bound, the test fails and names the wait.
+
+### 13.9 Done
+
+1. The pieces of §13.1 to §13.5 and §13.7, their unit tests, the contract rows and the end-to-end test are on
+   `develop-2.x`, and Jin proves them.
+2. The scheduler reaches a seat only through the terminals port. The loop's own terminal and a whole team's start,
+   stop, halt and restart (step 5) are the exceptions.
+3. The readers and checks that §13.3 to §13.6 retire are deleted, each confirmed by its lane first (§7). The readers
+   that stay read through `Terminals.read`.
+4. The address row of §13.3 passes on a real hc.
+5. The observation of §13.6 is recorded in §2.

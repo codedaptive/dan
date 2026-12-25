@@ -650,8 +650,9 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       script's own steps are not judged, and the walls still bind the agent that wrote it.
     - **Reading a command line** (buildq #5913, runtime #5914, Orc #5916).
       - Quoted text is data. It is read as a command only when it is a shell's own script (`bash -c`, `sh -c`,
-        `zsh -c`, `eval`). So `python3 -c '... sys.argv[1] ...'`, or a `codeteam2 say` message that quotes such a
-        line, is not judged for command words.
+        `zsh -c`, `eval`, or `echo` or `printf` text piped into a shell, as in `echo '...' | sh`). So
+        `python3 -c '... sys.argv[1] ...'`, a `codeteam2 say` message that quotes such a line, or an `echo` whose
+        output goes to a file (`echo '...' >> <ledger file>`), is not judged for command words (hooks #7069). The file such an `echo` writes is judged as any write is.
       - Inside quotes, `#` starts no comment, and an escaped character such as `\$` is just that character.
       - Only a word in command position is a command word. A `case` pattern such as `*/validation/*` is not one, and
         neither is an argument.
