@@ -10,7 +10,7 @@ from dan.landing.approval.send_back import cmd_send_back
 from dan.landing.approval.squash import cmd_squash
 from dan.landing.approval.storage import approved_commit, save_approval
 from dan.landing.folders.zit import cmd_zit
-from dan.landing.land_files import LANDING_FILE, SETS_FILE
+from dan.landing.land_files import LANDING_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.landing.unapproved import unapproved_members
 from dan.landing.moves.locks import approvals_lock
 from dan.landing.publication.rows import published_row
@@ -124,15 +124,24 @@ def test_rework_on_integration(lone_case, tmp_path, capsys, case):
         assert unapproved_members(ports, team, record) == []
 
 
-def test_set_member_approval_notice_waits(lone_case, monkeypatch):
+@pytest.mark.parametrize("state", ["live", "retired"])
+def test_set_member_approval_notice_waits(lone_case, monkeypatch, state):
     ports, team, git, repo, _ = lone_case
     team.m["land"]["jin"] = 0
     cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
     cmd_squash(ports, team, SimpleNamespace(zone="app", message=None, fixes=[]))
     commit = git(repo, "rev-parse", "refs/wuji/squash/app")
-    save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": [
-        {"zone": "app", "wo": "OTHER"}, {"zone": "web", "wo": "WEB"},
-    ]}})
+    record = {"named": "2026-12-15", "g4": None, "members": [
+        {"zone": "app", "wo": "OTHER", "outcome": "released"},
+        {"zone": "web", "wo": "WEB", "outcome": "kept"},
+    ]}
+    if state == "retired":
+        ports.files.ensure_folder(team.dir / RETIRED_SETS_DIR)
+        save_record(ports, team.dir / RETIRED_SETS_DIR / "pair.retired.json", record)
+        ports.files.remove(team.wo_file("OTHER"))
+        ports.files.remove(team.wo_file("WEB"))
+    else:
+        save_record(ports, team.dir / SETS_FILE, {"pair": record})
     team.m["assistants"] = [{"name": "builder", "agent": "integration-builder"}]
     team.cfg["notify"] = "notify {to} {kind} {text}"
     commands = []

@@ -12,6 +12,8 @@ from dan.landing.checks.set_check import tool_check_set
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
+from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
+from dan.landing.shared.records import save_record
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from test_landing_sets_held import standin_ting
@@ -119,8 +121,18 @@ def set_case(tmp_path, monkeypatch):
     return build
 
 
-def test_tool_check_set_pins_compose_once(set_case):
+@pytest.mark.parametrize("state", ["live", "retired"])
+def test_tool_check_set_pins_compose_once(set_case, state):
     case = set_case()
+    if state == "retired":
+        path = case.team.dir / SETS_FILE
+        record = json.loads(path.read_text())["NAME"]
+        record["g4"] = None
+        for member in record["members"]:
+            member["outcome"] = "released"
+        case.ports.files.ensure_folder(case.team.dir / RETIRED_SETS_DIR)
+        save_record(case.ports, case.team.dir / RETIRED_SETS_DIR / "NAME.retired.json", record)
+        save_record(case.ports, path, {})
     before = case.git(case.repo, "worktree", "list", "--porcelain")
     heads = {wo: case.git(tree, "rev-parse", "HEAD") for wo, tree in case.trees.items()}
     snapshots = {wo: case.git(tree, "status", "--porcelain") for wo, tree in case.trees.items()}

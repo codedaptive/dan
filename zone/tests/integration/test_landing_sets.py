@@ -20,11 +20,10 @@ from dan.landing.moves.locks import file_lock
 from dan.landing.folders import membership, partners, sets
 from dan.landing.folders.join_view import join_view
 from dan.landing.folders.set_command import cmd_set
-from dan.landing.land_files import HOLDS_FILE, SETS_FILE
+from dan.landing.land_files import HOLDS_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.landing import batch
-from dan.landing.publication.end_published_set import end_published_set
 from dan.landing.queue import plan
-from dan.model.release_result import ReleaseResult
+from dan.landing.shared.records import save_record
 from dan.paths.landing import PUBLISHED_FILE
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
@@ -379,7 +378,8 @@ TWO_WEB_ORDERS = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB2"}, {
             "pair", [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15"
         )), id="older_qualified_request"),
         pytest.param("APP", ["web"], [{"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["WEB"]}], None,
-                     ([], ["app"], ("pair", [{"zone": "app", "wo": "APP"}], "2026-12-15")),
+                     (["web/WEB"], ["app", "web"], ("pair", [
+                         {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}], "2026-12-15")),
                      id="partner_named_order_published"),
         pytest.param("APP", None, [{"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["OTHER"]}], None,
                      (["web/WEB"], ["app", "web"], (
@@ -405,50 +405,6 @@ def test_join_view_holds_only_named_orders(named_set_case, wo, recorded, publish
 
 
 @pytest.mark.parametrize(
-    "published_wo,released",
-    [
-        pytest.param("APP", True, id="named_order_published"),
-        pytest.param("OTHER", False, id="other_order_published"),
-    ],
-)
-def test_member_publish_releases_other_members(named_set_case, published_wo, released, capsys):
-    ports, team, _ = named_set_case
-    tree = team.root / "web-request"
-    subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
-    record = {"zone": "web", "wo": "WEB", "workspace": "WEB", "tree": str(tree),
-              "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
-    team.save_wo(record)
-    other_tree = team.root / "web-other"
-    subprocess.run(["git", "init", "-q", str(other_tree)], check=True, capture_output=True)
-    other = {"zone": "web", "wo": "WEB-OTHER", "workspace": "WEB-OTHER", "tree": str(other_tree),
-             "partners": ["app"], "v55_set": "pair", "merge_parents": ["base", "app"]}
-    team.save_wo(other)
-    sets_before = json.loads(ports.files.read_text(team.dir / SETS_FILE))
-    ports.files.append(team.dir / PUBLISHED_FILE, json.dumps({
-        "time": "2026-12-15", "zone": "app", "change_id": "C1", "wos": [published_wo],
-    }) + "\n")
-    calls = []
-
-    def release(tree):
-        calls.append(tree)
-        return ReleaseResult("released", "base", "f", "t")
-
-    ports.history.release_folder = release
-    ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
-
-    end_published_set(ports, team, "app")
-
-    assert calls == ([str(tree)] if released else [])
-    assert team.wo("WEB-OTHER") == other
-    assert team.wo("WEB") == ({"zone": "web", "wo": "WEB", "workspace": "WEB", "tree": str(tree),
-                               "base": "base", "zone_boundary": "base"} if released else record)
-    assert json.loads(ports.files.read_text(team.dir / SETS_FILE)) == sets_before
-    assert capsys.readouterr().out.splitlines() == ([
-        f"set pair: WEB drops its partner merge app in {tree}", "set pair: WEB taken out of the set",
-    ] if released else [])
-
-
-@pytest.mark.parametrize(
     "wo,joined,expected",
     [
         pytest.param("APP", False, {"name": "pair", "zones": ["app", "web"]}, id="carries_named"),
@@ -471,10 +427,23 @@ def test_landing_set_only_includes_squash_carrying_named_order(named_set_case, w
     assert membership.landing_set(ports, team, "app") == expected
 
 
+def test_zone_set_ignores_retired_set(named_set_case):
+    ports, team, _ = named_set_case
+    record = {"named": "2026-12-15", "g4": None, "members": [
+        {"zone": "app", "wo": "APP", "outcome": "released"},
+        {"zone": "web", "wo": "WEB", "outcome": "kept"},
+    ]}
+    ports.files.ensure_folder(team.dir / RETIRED_SETS_DIR)
+    save_record(ports, team.dir / RETIRED_SETS_DIR / "pair.retired.json", record)
+    save_record(ports, team.dir / SETS_FILE, {})
+    assert membership.zone_set(ports, team, "app") is None
+
+
 @pytest.mark.parametrize(
     "case,wo,expected,tokens",
     [
         pytest.param("incomplete", "APP", {}, ("kkmm", "pair", "web"), id="incomplete"),
+        pytest.param("retired-incomplete", "APP", {}, ("kkmm", "pair", "web"), id="retired-incomplete"),
         pytest.param("held", "APP", {}, ("kkmm", "held", "waiting for review"), id="held"),
         pytest.param("stale", "APP", {}, ("kkmm", "approval stale"), id="stale"),
         pytest.param("alone", "OTHER", {"kkmm": "app"}, ("app", "kkmm", "staged alone", "pair"), id="alone"),
@@ -484,12 +453,21 @@ def test_batch_queue_names_left_out_and_staged_alone(named_set_case, capsys, cas
     ports, team, git = named_set_case
     base = git("rev-parse", "main")
     git("checkout", "zone/app")
-    git("commit", "--allow-empty", "-m", f"Request: {wo}")
+    message = f"work\n\nWuji-Request: rwt-{wo}" if case == "retired-incomplete" else f"Request: {wo}"
+    git("commit", "--allow-empty", "-m", message)
     source = git("rev-parse", "HEAD")
     git("checkout", "main")
     git("commit", "--allow-empty", "-m", f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: kkmm")
     commit = git("rev-parse", "HEAD")
     git("update-ref", "refs/wuji/squash/app", commit)
+    if case == "retired-incomplete":
+        record = {"named": "2026-12-15", "g4": None, "members": [
+            {"zone": "app", "wo": "APP", "outcome": "released"},
+            {"zone": "web", "wo": "WEB", "outcome": "kept"},
+        ]}
+        ports.files.ensure_folder(team.dir / RETIRED_SETS_DIR)
+        save_record(ports, team.dir / RETIRED_SETS_DIR / "pair.retired.json", record)
+        save_record(ports, team.dir / SETS_FILE, {})
     if case in ("held", "stale"):
         team.save_record(team.dir / SETS_FILE, {})
     if case == "held":
@@ -503,47 +481,18 @@ def test_batch_queue_names_left_out_and_staged_alone(named_set_case, capsys, cas
     assert any(all(token in line for token in tokens) for line in capsys.readouterr().out.splitlines())
 
 
-@pytest.mark.parametrize(
-    "rows,expected",
-    [
-        pytest.param([{"time": "2026-12-15", "zone": "app", "change_id": "C1", "wos": ["APP"]}], True,
-                     id="one_named_published"),
-        pytest.param([{"time": "2026-12-15", "zone": "app", "change_id": "C1", "wos": ["APP"]},
-                      {"time": "2026-12-15", "zone": "web", "change_id": "W1", "wos": ["WEB"]}], False,
-                     id="all_named_published"),
-        pytest.param([{"time": "2026-12-15", "zone": "app", "change_id": "C1", "wos": ["APP"]},
-                      {"time": "2026-12-15", "zone": "web", "change_id": "W2", "wos": ["OTHER"]}], True,
-                     id="later_squash_without_named_order"),
-    ],
-)
-def test_end_set_only_after_all_named_orders_publish(named_set_case, rows, expected):
-    ports, team, _ = named_set_case
-    path = team.dir / SETS_FILE
-    record = {"pair": {"named": "2026-12-15", "members": [
-        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}
-    ], "squashed": {"app": "C1", "web": "W1"}}}
-    team.save_record(path, record)
-    for row in rows:
-        ports.files.append(team.dir / PUBLISHED_FILE, json.dumps(row) + "\n")
-    end_published_set(ports, team, "app")
-    assert json.loads(ports.files.read_text(path)) == (record if expected else {})
-
-
-@pytest.mark.parametrize(
-    "wo,expected",
-    [
-        pytest.param("WEB", {}, id="last-member"),
-        pytest.param("OTHER", {"pair": {"named": "2026-12-15T00:00:00+00:00", "members": [
-            {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
-        ]}}, id="member-unpublished"),
-    ],
-)
-def test_accept_positions_ends_completed_set(named_set_case, wo, expected):
-    from dan.adapters.git import GitAdapter
+@pytest.mark.parametrize("method,all_members", [
+    pytest.param("publish", False, id="one-member-published"),
+    pytest.param("publish", True, id="all-members-published"),
+    pytest.param("accept", True, id="all-members-accepted"),
+])
+def test_publication_keeps_set_and_member_partners(named_set_case, capsys, method, all_members):
     from dan.fakes.clock import FakeClock
+    from dan.landing.documents.jobs import DocumentationJobs
     from dan.landing.positions.guard import POSITIONS_FILE, cmd_accept_positions
     from dan.landing.publication.followups import close_published_fixes, commit_header
     from dan.landing.publication.rows import published_row
+    from dan.landing.publication.single import publish_landing
 
     ports, team, git = named_set_case
     ports.clock = FakeClock(1800000000)
@@ -551,27 +500,49 @@ def test_accept_positions_ends_completed_set(named_set_case, wo, expected):
     ports.published_row = partial(published_row, ports)
     ports.commit_header = partial(commit_header, ports)
     ports.close_published_fixes = partial(close_published_fixes, ports)
-    ports.output = print
-    ports.error = print
-    ports.docs_queue = Mock()
-    old = git("rev-parse", "main")
-    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": old}})
+    ports.output = ports.error = print
+    ports.docs_queue = partial(DocumentationJobs, ports.files, ports.clock)
     team.save_record(team.dir / SETS_FILE, {"pair": {"named": "2026-12-15T00:00:00+00:00", "members": [
         {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"},
     ]}})
-    ports.files.append(team.dir / PUBLISHED_FILE, json.dumps({
-        "time": "2026-12-15T00:00:00+00:00", "zone": "app", "change_id": "C1", "wos": ["APP"],
-    }) + "\n")
-    git("checkout", "zone/web")
-    git("commit", "--allow-empty", "-m", f"Request: {wo}")
-    source = git("rev-parse", "HEAD")
-    git("checkout", "main")
-    git("commit", "--allow-empty", "-m",
-        f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: W1\nWuji-Zone: web")
+    records = [
+        {"zone": zone, "wo": wo, "workspace": wo, "tree": str(team.root / wo),
+         "partners": [partner], "v55_set": "pair", "merge_parents": ["base", partner]}
+        for zone, wo, partner in (("app", "APP", "web"), ("web", "WEB", "app"))
+    ]
+    for record in records:
+        team.save_wo(record)
+    before = ports.files.read_text(team.dir / SETS_FILE)
+    capsys.readouterr()
+    members = [("app", "APP", "C1")]
+    if all_members:
+        members.append(("web", "WEB", "W1"))
+    for zone, wo, change in members:
+        old = git("rev-parse", "main")
+        git("checkout", f"zone/{zone}")
+        git("commit", "--allow-empty", "-m", f"Request: {wo}")
+        source = git("rev-parse", "HEAD")
+        git("checkout", "main")
+        git("commit", "--allow-empty", "-m",
+            f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: {change}\nWuji-Zone: {zone}")
+        target = git("rev-parse", "main")
+        team.save_record(team.dir / POSITIONS_FILE, {
+            "refs": {"refs/heads/main": old if method == "accept" else target},
+        })
+        if method == "accept":
+            cmd_accept_positions(ports, team, None)
+        else:
+            rec = {"zone": zone, "commit": target, "position": target, "change_id": change,
+                   "base": old, "changed": []}
+            publish_landing(ports, team, change, rec, team.repo, recheck=False, published=target, moves=False)
 
-    cmd_accept_positions(ports, team, None)
-
-    assert json.loads(ports.files.read_text(team.dir / SETS_FILE)) == expected
+    output = capsys.readouterr().out
+    rows = [json.loads(line) for line in ports.files.read_text(team.dir / PUBLISHED_FILE).splitlines()]
+    assert [(row["zone"], row["wos"]) for row in rows] == [(zone, [wo]) for zone, wo, _ in members]
+    assert ports.files.read_text(team.dir / SETS_FILE) == before
+    assert [team.wo(record["wo"]) for record in records] == records
+    assert "set pair: ended" not in output
+    assert "taken out of the set" not in output
 
 
 def test_cut_without_with_includes_all_named_set_partners(named_set_case):

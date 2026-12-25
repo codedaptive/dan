@@ -123,3 +123,8 @@ def test_end_set_reads_status_once_per_member(
         assert (drop in output.out.splitlines()) is (outcome == "released")
         assert f"set pair: {wo} taken out of the set" in output.out.splitlines()
     assert "pair" not in json.loads(ports.files.read_text(team.dir / SETS_FILE))
+    if end_path == "set-end":
+        assert ports.files.exists(team.dir / "sets/pair.retired.json")
+        retired = json.loads(ports.files.read_text(team.dir / "sets/pair.retired.json"))
+        if outcome == "released":
+            assert {m["wo"]: m["outcome"] for m in retired["members"]} == {"APP": "released", "WEB": "released"}

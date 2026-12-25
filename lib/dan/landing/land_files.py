@@ -28,6 +28,7 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
 SETS_FILE = "v55-sets.json"
+RETIRED_SETS_DIR = "sets"
 # The squashes held out of a batch on purpose (land-hold CHANGE): {change_id: {"zone", "by", "at", "because"}}. Keyed by
 # change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a
 # move of the squash.
