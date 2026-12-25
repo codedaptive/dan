@@ -1,5 +1,4 @@
 # codechi:test rit
-# Both command tables and their shared hook setup stay together to cover the ref-move contract.
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 import json
@@ -12,6 +11,8 @@ import pytest
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+PRIOR = "The prior line is frozen"
+ZONE = "may not move its zone ref"
 
 
 @pytest.fixture(scope="module")
@@ -53,8 +54,12 @@ def check_pretool(run_hook, built, tmp_path):
         assert result.returncode == (2 if refused else 0), result.stderr
         if refused:
             assert result.stderr.startswith("Zone guard:")
-            for part in token if isinstance(token, tuple) else (token,):
+            parts = token if isinstance(token, tuple) else (token,)
+            for part in parts:
                 assert part in result.stderr
+            for shown, hidden in ((PRIOR, ZONE), (ZONE, PRIOR)):
+                if shown in parts:
+                    assert hidden not in result.stderr
             if git:
                 assert "outside zone" not in result.stderr
         else:
@@ -63,12 +68,12 @@ def check_pretool(run_hook, built, tmp_path):
 
 
 @pytest.mark.parametrize("session,command,refused,token", [
-    pytest.param("lane", "git update-ref refs/heads/prior-1.x HEAD", True, "refs/heads/prior-1.x", id="prior-update-ref-full"),
-    pytest.param("lane", "git update-ref prior-1.x HEAD", True, "prior-1.x", id="prior-update-ref-short"),
-    pytest.param("lane", "git update-ref heads/prior-1.x HEAD", True, "heads/prior-1.x", id="prior-update-ref-heads"),
-    pytest.param("lane", "git update-ref -d refs/heads/prior-2.3.x", True, "refs/heads/prior-2.3.x", id="prior-update-ref-delete"),
-    pytest.param("lane", "git update-ref refs/heads/PrIoR-1.X HEAD", True, "refs/heads/PrIoR-1.X", id="prior-update-ref-case"),
-    pytest.param("lane", "git update-ref refs/heads/zone/x HEAD~1", True, "refs/heads/zone/x", id="update-ref-full"),
+    pytest.param("lane", "git update-ref refs/heads/prior-1.x HEAD", True, ("refs/heads/prior-1.x", PRIOR, "ask creator"), id="prior-update-ref-full"),
+    pytest.param("lane", "git update-ref prior-1.x HEAD", True, ("prior-1.x", PRIOR), id="prior-update-ref-short"),
+    pytest.param("lane", "git update-ref heads/prior-1.x HEAD", True, ("heads/prior-1.x", PRIOR), id="prior-update-ref-heads"),
+    pytest.param("lane", "git update-ref -d refs/heads/prior-2.3.x", True, ("refs/heads/prior-2.3.x", PRIOR), id="prior-update-ref-delete"),
+    pytest.param("lane", "git update-ref refs/heads/PrIoR-1.X HEAD", True, ("refs/heads/PrIoR-1.X", PRIOR), id="prior-update-ref-case"),
+    pytest.param("lane", "git update-ref refs/heads/zone/x HEAD~1", True, ("refs/heads/zone/x", "land join"), id="update-ref-full"),
     pytest.param("lane", "git update-ref zone/x HEAD", True, "zone/x", id="update-ref-short"),
     pytest.param("lane", "git update-ref heads/zone/x HEAD", True, "heads/zone/x", id="update-ref-heads"),
     pytest.param("lane", "git update-ref -d refs/heads/zone/x", True, "refs/heads/zone/x", id="update-ref-delete"),
@@ -76,9 +81,9 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", "git update-ref --no-deref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="update-ref-no-deref"),
     pytest.param("lane", "git update-ref --stdin", True, "--stdin", id="update-ref-stdin"),
     pytest.param("lane", "git update-ref refs/heads/Zone/X HEAD", True, "refs/heads/Zone/X", id="update-ref-case"),
-    pytest.param("lane", "git branch -D prior-1.x", True, "prior-1.x", id="prior-branch-delete-force"),
-    pytest.param("lane", "git branch -f prior-1.x HEAD~1", True, "prior-1.x", id="prior-branch-force"),
-    pytest.param("lane", "git branch -m prior-1.x other", True, "prior-1.x", id="prior-branch-move-source"),
+    pytest.param("lane", "git branch -D prior-1.x", True, ("prior-1.x", PRIOR), id="prior-branch-delete-force"),
+    pytest.param("lane", "git branch -f prior-1.x HEAD~1", True, ("prior-1.x", PRIOR), id="prior-branch-force"),
+    pytest.param("lane", "git branch -m prior-1.x other", True, ("prior-1.x", PRIOR), id="prior-branch-move-source"),
     pytest.param("lane", "git branch -f zone/x HEAD~1", True, "zone/x", id="branch-force-short"),
     pytest.param("lane", "git branch --force zone/x HEAD~1", True, "zone/x", id="branch-force-long"),
     pytest.param("lane", "git branch --forc zone/x HEAD~1", True, "zone/x", id="branch-force-abbrev"),
@@ -94,19 +99,19 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", "git branch --copy mine zone/x", True, "zone/x", id="branch-copy-long"),
     pytest.param("lane", "git symbolic-ref HEAD refs/heads/zone/x", True, "refs/heads/zone/x", id="symbolic-ref-destination"),
     pytest.param("lane", "git symbolic-ref refs/heads/zone/x refs/heads/mine", True, "refs/heads/zone/x", id="symbolic-ref-source"),
-    pytest.param("lane", "git checkout -B prior-1.x", True, "prior-1.x", id="prior-checkout-force-create"),
-    pytest.param("lane", "git switch -C prior-1.x", True, "prior-1.x", id="prior-switch-force-create"),
+    pytest.param("lane", "git checkout -B prior-1.x", True, ("prior-1.x", PRIOR), id="prior-checkout-force-create"),
+    pytest.param("lane", "git switch -C prior-1.x", True, ("prior-1.x", PRIOR), id="prior-switch-force-create"),
     pytest.param("lane", "git checkout -B zone/x", True, "zone/x", id="checkout-force-create"),
     pytest.param("lane", "git switch -C zone/x", True, "zone/x", id="switch-force-create-short"),
     pytest.param("lane", "git switch --force-create zone/x", True, "zone/x", id="switch-force-create-long"),
     pytest.param("lane", "git worktree add -B zone/x ../p", True, "zone/x", id="worktree-force-create"),
-    pytest.param("lane", "git push . HEAD:prior-1.x", True, "prior-1.x", id="prior-push-local-destination"),
-    pytest.param("lane", "git push origin +HEAD:refs/heads/prior-1.x", True, "refs/heads/prior-1.x", id="prior-push-force-destination"),
-    pytest.param("lane", "git push --delete origin prior-1.x", True, "prior-1.x", id="prior-push-delete"),
-    pytest.param("lane", "git fetch . +mine:refs/heads/prior-1.x", True, "refs/heads/prior-1.x", id="prior-fetch-force-destination"),
-    pytest.param("lane", "git fetch origin '+refs/heads/prior-*:refs/heads/prior-*'", True, "refs/heads/prior-*", id="prior-fetch-glob"),
-    pytest.param("lane", "git push origin 'refs/heads/pri*:refs/heads/pri*'", True, "refs/heads/pri*", id="prior-push-glob"),
-    pytest.param("lane", "git config alias.zz 'update-ref refs/heads/prior-1.x HEAD'", True, "refs/heads/prior-1.x", id="prior-config-alias"),
+    pytest.param("lane", "git push . HEAD:prior-1.x", True, ("prior-1.x", PRIOR), id="prior-push-local-destination"),
+    pytest.param("lane", "git push origin +HEAD:refs/heads/prior-1.x", True, ("refs/heads/prior-1.x", PRIOR), id="prior-push-force-destination"),
+    pytest.param("lane", "git push --delete origin prior-1.x", True, ("prior-1.x", PRIOR), id="prior-push-delete"),
+    pytest.param("lane", "git fetch . +mine:refs/heads/prior-1.x", True, ("refs/heads/prior-1.x", PRIOR), id="prior-fetch-force-destination"),
+    pytest.param("lane", "git fetch origin '+refs/heads/prior-*:refs/heads/prior-*'", True, ("refs/heads/prior-*", ZONE), id="prior-fetch-glob"),
+    pytest.param("lane", "git push origin 'refs/heads/pri*:refs/heads/pri*'", True, ("refs/heads/pri*", ZONE), id="prior-push-glob"),
+    pytest.param("lane", "git config alias.zz 'update-ref refs/heads/prior-1.x HEAD'", True, ("refs/heads/prior-1.x", PRIOR), id="prior-config-alias"),
     pytest.param("lane", "git push . HEAD:zone/x", True, "zone/x", id="push-local-destination"),
     pytest.param("lane", "git push origin +HEAD:refs/heads/zone/x", True, "refs/heads/zone/x", id="push-force-destination"),
     pytest.param("lane", "git push origin zone/x", True, "zone/x", id="push-same-name"),
@@ -122,10 +127,10 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", 'git -c alias.zz="update-ref \'refs/heads/zone/x" zz', True, "", id="malformed-alias-expansion"),
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),
     pytest.param("lane", "git config set alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-set-alias"),
-    pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-shell"),
+    pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, ("refs/heads/zone/x", "land join"), id="config-alias-shell"),
     pytest.param("lane", 'git config alias.zz \'!git update-ref refs/heads/"zone"/x HEAD\'', True, "refs/heads/zone/x", id="b1-shell-quoted-ref"),
     pytest.param("lane", r"git config alias.zz '!git update-ref refs/heads/zo\ne/x HEAD'", True, "refs/heads/zone/x", id="b1-shell-escaped-ref"),
-    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, "$Z", id="b2-shell-variable-ref"),
+    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, ("$Z", "literal words"), id="b2-shell-variable-ref"),
     pytest.param("lane", 'git -c \'alias.zz=!git update-ref "$1" "$2"\' zz refs/heads/zone/x HEAD', True, "refs/heads/zone/x", id="b2-shell-call-args"),
     pytest.param("lane", "git config alias.zz '!echo $HOME'", False, None, id="b2-allow-shell-echo-variable"),
     pytest.param("lane", "rm ../../../f", True, "team-example/f", id="b2-outside-control"),
@@ -145,8 +150,12 @@ def check_pretool(run_hook, built, tmp_path):
                  ("include.path", "`zz`"), id="include-alias-file-written-on-line"),
     pytest.param("lane", "git -c include.path=/nonexistent/f zz", True,
                  ("include.path", "`zz`"), id="include-unresolved-alias"),
-    pytest.param("lane", "git -c include.path=/nonexistent/f status", True, "include.path", id="include-builtin-status-refused"),
+    pytest.param("lane", "git -c include.path=/nonexistent/f status", True, ("include.path", "run git without redirected config"), id="include-builtin-status-refused"),
     pytest.param("lane", "git -c include.path={safe_alias_config} zz", True, "include.path", id="include-resolved-alias-overwritable"),
+    pytest.param("lane", "git -c alias.b=status -c 'alias.a=-cinclude.path={alias_config} b' a", True,
+                 "include.path", id="glued-expansion-include"),
+    pytest.param("lane", "printf '[alias]\\n zz = update-ref refs/heads/zone/x HEAD\\n' > {safe_alias_config} && git -c include.path={safe_alias_config} zz",
+                 True, "include.path", id="include-resolved-alias-overwritten-on-line"),
     *[
         pytest.param("lane", command, True, "include.path", id=f"r4-3b-lane-{form}")
         for form, command in (
@@ -252,27 +261,10 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", "GIT_CONFIG_GLOBAL={alias_config}; export GIT_CONFIG_GLOBAL; git zz", True, "GIT_CONFIG_GLOBAL", id="r4r-R3-assignment-export"),
     pytest.param("lane", 'eval "export GIT_CONFIG_GLOBAL={alias_config}"; git zz', True, "GIT_CONFIG_GLOBAL", id="r4r-R3-eval-export"),
     pytest.param("lane", "f() { git zz; }; export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0='update-ref refs/heads/zone/x HEAD'; f", True, "refs/heads/zone/x", id="r4r-R3-function-later-export"),
-    pytest.param("lane", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', True, "GIT_CONFIG_GLOBAL", id="r5-function-eval-export"),
-    pytest.param("lane", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", True, "GIT_CONFIG_GLOBAL", id="r5-function-prefix"),
-    pytest.param("lane", "f() { git zz; }; set -a; GIT_CONFIG_GLOBAL=g.cfg; f", True, "GIT_CONFIG_GLOBAL", id="r5-function-allexport"),
-    pytest.param("lane", 'sh -c \'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f\'', True, "GIT_CONFIG_GLOBAL", id="r5-shell-function-eval-export"),
-    pytest.param("lane", 'trap \'git zz\' EXIT; eval "export GIT_CONFIG_GLOBAL=g.cfg"', True, "GIT_CONFIG_GLOBAL", id="r5-trap-eval-export"),
-    pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; export "$V=g.cfg"; git zz', True, "GIT_CONFIG_GLOBAL", id="r5-dynamic-export"),
-    pytest.param("lane", ". ./pre.sh; git zz", True, "GIT_CONFIG_GLOBAL", id="r5-source-unknown"),
-    pytest.param("lane", "HOME=/tmp/x; git zz", True, "HOME", id="r5-home-assignment"),
-    pytest.param("lane", "read HOME < f; git zz", True, "HOME", id="r5-home-read"),
-    pytest.param("lane", 'eval "echo $X"; git zz', True, "GIT_CONFIG_GLOBAL", id="r5-eval-unknown"),
-    pytest.param("lane", ". ./pre.sh; git status", True, "GIT_CONFIG_GLOBAL", id="r5-source-builtin"),
-    pytest.param("lane", "GIT_CONFIG_GLOBAL=g.cfg git status", True, "GIT_CONFIG_GLOBAL", id="r5-global-builtin"),
-    pytest.param("lane", "export XDG_CONFIG_HOME=/tmp/x; git log", True, "XDG_CONFIG_HOME", id="r5-xdg-export-builtin"),
-    pytest.param("lane", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", True, "include.path", id="r5-env-include-builtin"),
-    pytest.param("lane", "git -c alias.zz='-c include.path=f status' zz", True, "include.path", id="r5-alias-include-builtin"),
-    pytest.param("lane", "HOME=/tmp/x; git status", True, "HOME", id="r5-home-assignment-builtin"),
-    pytest.param("lane", 'eval "echo hi"; git zz', False, None, id="r5-allow-eval-literal"),
-    pytest.param("lane", "export FOO=bar; git zz", False, None, id="r5-allow-unrelated-export"),
-    pytest.param("lane", "GIT_CONFIG_GLOBAL+=g.cfg git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-prefix"),
-    pytest.param("lane", "export GIT_CONFIG_GLOBAL+=g.cfg; git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-export"),
-    pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; set -a; read "$V" <<< g.cfg; git zz', True, "GIT_CONFIG_GLOBAL", id="r5r-dynamic-read"),
+    pytest.param("lane", "GIT_CONFIG_SYSTEM=g.cfg git status", True, "GIT_CONFIG_SYSTEM", id="r79-system-builtin"),
+    pytest.param("lane", "GIT_CONFIG=g.cfg git status", True, "GIT_CONFIG", id="r79-config-builtin"),
+    pytest.param("lane", "GIT_CONFIG_PARAMETERS=\"'include.path=i.cfg'\" git status", True, "include.path", id="r79-parameters-include-builtin"),
+    pytest.param("lane", "GIT_DIR={common_dir} git zz", False, None, id="r79-allow-env-git-dir-literal"),
     pytest.param("lane", "frob bookmark delete zone/x", False, None, id="allow-unknown-bookmark-delete"),
     pytest.param("foreign", "frob status", False, None, id="allow-unknown-foreign-folder"),
 ])

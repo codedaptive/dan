@@ -1,3 +1,4 @@
+from dan.hooks.zone_guard.ref_name import ref_name
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 
 _ZONE_PREFIXES = (
@@ -10,7 +11,7 @@ _GIT_GLOBS = str.maketrans("", "", "*?[]")
 def zone_ref(word: str) -> bool:
     if shell_rewrites(word.translate(_GIT_GLOBS)):
         return True
-    name = word.removeprefix("+").rpartition(":")[2].lower()
+    name = ref_name(word)
     if name.startswith("~"):
         return True
     glob = next((k for k, char in enumerate(name) if char in "*?["), None)

@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 from dan.paths.env_name import env_name
 import json
 import os
@@ -14,6 +14,18 @@ import pytest
     pytest.param("tilde", r"patch -d \~/x -p0 < {d}", "BKit/app/~/x", id="escaped-tilde-directory"),
     pytest.param("tilde", 'patch -p0 -i "~/x/f" {af}', "BKit/app/~/x", id="quoted-tilde-input"),
     pytest.param("tilde", "patch -d ~/x -p0 < {d}", None, id="unquoted-tilde-directory"),
+    pytest.param("tilde", 'rm -f "~/x/f"', "BKit/app/~/x", id="quoted-tilde-rm"),
+    pytest.param("tilde", "env -S 'rm -f ~/x/f'", "BKit/app/~/x", id="env-split-tilde-rm"),
+    pytest.param("tilde", "env -S 'patch -d ~/x -p0' < {d}", "BKit/app/~/x", id="env-split-tilde-patch"),
+    pytest.param("tilde", "rm -f ~/x/f", None, id="unquoted-tilde-rm"),
+    pytest.param("tilde", 'rm -f "./~/x/f"', "BKit/app/~/x", id="dot-tilde-rm"),
+    pytest.param("tilde", 'rm -f "~/x/f*"', "BKit/app/~/x", id="quoted-tilde-glob"),
+    pytest.param("lane", 'rm -f "~/x/f*"', "matches no file", id="quoted-tilde-glob-unmatched"),
+    pytest.param("tilde", "rm -f [~]/x/f*", "BKit/app/~/x", id="bracket-tilde-glob"),
+    pytest.param("tilde", 'mv "~/x/f*" {d}', "BKit/app/~/x", id="quoted-tilde-glob-mv-source"),
+    pytest.param("tilde", 'cp {d} "~/x/{{a,b}}"', "BKit/app/~/x", id="quoted-tilde-brace-cp"),
+    pytest.param("tilde", 'cp {d} --target-directory="~/x"', "BKit/app/~/x", id="quoted-tilde-long-target-cp"),
+    pytest.param("tilde", 'cp {d} -t"~/x"', "BKit/app/~/x", id="quoted-tilde-short-target-cp"),
     pytest.param("lane", "patch -p$N -i {d}", "strip count", id="strip-dollar"),
     pytest.param("lane", "patch -p`true` -i {d}", "strip count", id="strip-backtick"),
     pytest.param("staff", "patch -p$N -i {d}", "strip count", id="staff-strip-dollar"),
@@ -23,6 +35,11 @@ import pytest
     pytest.param("lane", "parallel 'patch -e -i {d} f' ::: x", "ed script", id="ed-nested-runner"),
     pytest.param("lane", '{{ echo "$(git apply -p0 -)"; }} < {d}', "cannot read the diff", id="nested-apply-stdin"),
     pytest.param("staff", '{{ echo "$(git apply -p0)"; }} < {d}', "cannot read the diff", id="staff-nested-apply-stdin"),
+    pytest.param("lane", "git am -p0 < {x}", "BKit/app/f", id="am-stdin-outside"),
+    pytest.param("lane", "git am -p0 {x}", "BKit/app/f", id="am-file-outside"),
+    pytest.param("lane", '{{ echo "$(git am -p0)"; }} < {d}', "cannot read the diff", id="nested-am-stdin"),
+    pytest.param("staff", '{{ echo "$(git am -p0)"; }} < {d}', "cannot read the diff", id="staff-nested-am-stdin"),
+    pytest.param("lane", "git am --continue", None, id="am-continue"),
     pytest.param("lane", 'echo "$(git apply -p0 < {d})"', "cannot read the diff", id="nested-apply-own-redirect"),
     pytest.param("lane", "git apply -p0 < {d}", None, id="top-level-apply-stdin"),
     pytest.param("staff", "patch '/abs/$X' -i {d}", "holding `$` or a backtick", id="staff-absolute-dollar-file"),
@@ -60,12 +77,13 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     inside = "--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n"
     (a / "d").write_text(inside)
     (a / "e").write_text("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n@@ -1 +1 @@\n-old\n+new\n")
+    (a / "x").write_text("From sender@example.invalid Mon Sep 17 00:00:00 2001\nSubject: patch\n\n" + (a / "e").read_text())
     (guard.home / "x").mkdir()
     absolute = f"--- {a}/f\n+++ {a}/f\n@@ -1 +1 @@\n-old\n+new\n"
     (guard.home / "x" / "f").write_text(absolute)
     (b / "~" / "x").mkdir(parents=True)
     (b / "~" / "x" / "f").write_text(absolute)
-    paths = {"d": a / "d", "e": a / "e", "af": a / "f"}
+    paths = {"d": a / "d", "e": a / "e", "x": a / "x", "af": a / "f"}
     command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
     if seat == "staff":
         manifest = guard.home / "devlop/team-x/team.toml"
@@ -83,3 +101,9 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     else:
         assert result is not None
         assert refused in result
+        if refused == "strip count":
+            assert "use a literal strip count" in result
+        elif refused == "ed script":
+            assert "write the change with Edit" in result
+        elif refused == "holding `$` or a backtick":
+            assert "name the path with literal words" in result

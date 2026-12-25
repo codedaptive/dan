@@ -8,7 +8,7 @@ _VALUED = "FvfeW"
 
 
 def _refuse(word):
-    deny(f"awk `{word}`: code awk loads or calls by name, which the guard cannot judge")
+    deny(f"awk `{word}`: code awk loads or calls by name, which the guard cannot judge; write the awk program inline")
 
 
 def _short(word, nxt):

@@ -24,12 +24,13 @@ class Session:
         self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
         self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", AGENT_TYPE="", CALL_PATHS=(), ASK=None,
                                      REFEED=0, TOP_LEVEL_COMMAND="", TILDE_QUOTES={}, SUBSTITUTIONS_JUDGED=0, _depth=0,
-                                     _judged=0, _judging=0, _SET_ON_LINE={}, _UNSET_USES={})
+                                     _judged=0, _judging=0, _SET_ON_LINE={}, _UNSET_USES={}, ORCHESTRATOR_OWNS=False)
         self.HOME = Path(env["HOME"])
         self.ZONE = env.get(env_name("CODETEAM_ZONE"), "").strip().strip("/")
         self.SWT = self.expand(env.get(env_name("CODETEAM_SWT"), ""))
         self.LANE = env.get(env_name("CODETEAM_SESSION"), "")
-        self.CT_HOME = self.expanded(Path(env.get(env_name("CODETEAM_HOME"), self.HOME / "devlop/codeteam")))
+        ct_home = env.get(env_name("CODETEAM_HOME"), "")
+        self.CT_HOME = self.expanded(ct_home if ct_home.strip() else self.HOME / "devlop/codeteam")
         self.CT_BIN = self.expand(env.get(env_name("CODETEAM_BIN")) or str(self.CT_HOME / "bin/codeteam"))
         self.LOG = self.HOME / ".claude/audit/hook-events.log"
         self.CCWUJI = self.expand(env.get(env_name("CODETEAM_CCWUJI")) or "ccwuji")

@@ -1,9 +1,33 @@
 #!/usr/bin/env python3
 import os
 import sys
+import time
+from pathlib import Path
+
+
+def _log_import_error(error: ImportError) -> None:
+    home = os.environ.get("HOME")
+    if not home:
+        return
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    lane = os.environ.get("CODETEAM_SESSION", "")
+    zone = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
+    why = f"{type(error).__name__}: {error}"
+    path = Path(home) / ".claude/audit/hook-events.log"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as log_file:
+            log_file.write(f"{ts} | zone-guard | lane={lane} | zone={zone} | result=error_fail_open | {why[:300]}\n")
+    except OSError:
+        pass
+
 
 if __name__ == "__main__":
-    from dan.paths.env_name import env_name
+    try:
+        from dan.paths.env_name import env_name
+    except ImportError as error:
+        _log_import_error(error)
+        raise SystemExit(0)
 
     if os.environ.get(env_name("CODETEAM_SESSION")):
         from dan.hooks.zone_guard.log import log

@@ -12,7 +12,8 @@ import pytest
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.mark.parametrize("session,command,workshop,expected", [
+@pytest.mark.parametrize("session,command,workshop,expected,root", [
+    pytest.param(*case.values, "set", marks=case.marks, id=case.id) for case in [
     pytest.param("Kong", "echo x >&docs/design/x.md", True, 2, id="rework-redirect-dup-design"),
     pytest.param("Kong", "echo x >& docs/adr/0001.md", True, 2, id="rework-redirect-dup-adr"),
     pytest.param("Kong", "echo x <> docs/design/x.md", True, 2, id="rework-redirect-readwrite"),
@@ -88,20 +89,27 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'rm -rf docs "x', ["docs/*.md"], 2, id="kong-unclosed-glob-docs"),
     pytest.param("Kong", 'echo "x > /tmp/z', ["docs/*.md"], 0, id="kong-unclosed-glob-outside"),
     pytest.param("Kong", 'echo "x > notes/a.md', ["*.md"], 2, id="kong-unclosed-glob-basename"),
+    ]
+] + [
+    pytest.param("Kong", "echo x > docs/design/x.md", True, 2, "absent", id="kong-landing-root-absent"),
+    pytest.param("Kong", "echo x > docs/design/x.md", True, 2, "empty", id="kong-landing-root-empty"),
 ])
-def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, expected):
+def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, expected, root):
     home = tmp_path.resolve() / "home"
     team = home / "devlop/team-example"
-    repo = team / "workcrews/Widget/repo-Widget"
+    repo = team / ("workcrews/Widget/repo-Widget" if root == "set" else "wo/Widget/plain-dir")
     (repo / "docs/design").mkdir(parents=True)
     (repo / "docs/adr").mkdir()
     (repo / "docs/design/x.md").touch()
     (repo / "docs/adr/0001.md").touch()
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-    manifest = team / "team.toml"
+    manifest = team / ("team.toml" if root == "set" else "example.toml")
     manifest.write_text(
-        f"worktree_root = {json.dumps(str(team))}\nrepo = {json.dumps(str(repo))}\n"
+        ('product = "widget"\n' if root != "set" else "")
+        + (f"worktree_root = {json.dumps(str(team))}\n" if root == "set"
+           else 'worktree_root = ""\n' if root == "empty" else "")
+        + f"repo = {json.dumps(str(repo))}\n"
         'orchestrator_owns = ["docs"]\n'
         + (f'workshop_files = {json.dumps(workshop)}\n' if isinstance(workshop, list)
            else 'workshop_files = ["docs/design/", "docs/adr/"]\n' if workshop else "")
@@ -121,7 +129,8 @@ def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, 
     env.update({"HOME": str(home), "TMPDIR": str(home / "outside"),
                 env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
                 env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): session})
-    (repo / ".git").mkdir()
+    if root == "set":
+        (repo / ".git").mkdir()
     if "{team}" in command:
         lane = team / "wo/Widget"
         lane.mkdir(parents=True)

@@ -7,10 +7,6 @@ from dan.hooks.words.wrapper_options import wrapper_options
 SHELL_STDIN = "$SHELL_STDIN"
 # The script operands that name stdin.
 _STDIN = ("-", "/dev/stdin", "/dev/fd/0")
-# bash, sh, zsh, dash, ash, ksh, mksh, csh and tcsh: every letter may be one of their flags (zsh names almost all of
-# them); -o and -O (bash, ksh, zsh), ksh's -R and mksh's -T take a value, and so do bash's --rcfile and --init-file
-# and zsh's --emulate ("#"). The other long options are bash's (bash(1)), --help and --version ("!": they print
-# and run nothing); one not listed makes the line unknown. `+` options (`+O extglob`) are read as their `-` form.
 _SHELL = ("oORT#", "", {"--rcfile": "#", "--init-file": "#", "--emulate": "#", "--login": "l", "--restricted": "r",
                         "--verbose": "v", "--debugger": "+", "--dump-po-strings": "+", "--dump-strings": "+",
                         "--noediting": "+", "--noprofile": "+", "--norc": "+", "--posix": "+", "--pretty-print": "+",
@@ -37,9 +33,8 @@ def _shell_options(words):
 
 
 def _posix(words):
-    """bash, sh, zsh, dash, ash, ksh, mksh, csh and tcsh: with -c among the options (alone or in a cluster), the first
-    word after them is the line the shell runs. Without -c, a shell given -s, no operand, or `-` or /dev/stdin as its
-    script reads its commands from stdin: SHELL_STDIN. A script operand runs a file the guard cannot see: "" (a
+    """With -c among the options (alone or in a cluster), the first word after them is the line the shell runs.
+    Without -c, a shell given -s, no operand, or `-` or /dev/stdin as its script reads its commands from stdin: SHELL_STDIN. A script operand runs a file the guard cannot see: "" (a
     named limit). An option _SHELL does not name: RUNNER_COMMAND."""
     i, opts = _shell_options(words)
     if None in opts:
@@ -97,5 +92,6 @@ def _su(words):
     return SHELL_STDIN if operands < 2 else ""
 
 
-SHELL_LINES = {**dict.fromkeys(("bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh"), _posix),
+SHELL_LINES = {**dict.fromkeys(("bash", "rbash", "sh", "zsh", "rzsh", "dash", "ash", "ksh", "rksh", "mksh", "oksh",
+                                "loksh", "pdksh", "lksh", "csh", "tcsh", "yash", "posh"), _posix),
                "fish": _fish, "su": _su}

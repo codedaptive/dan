@@ -5,18 +5,18 @@ from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 
 
-def stdin_shell_argument(line: str, after: list[str] | None = None, *, fed: bool = False, ssh: bool = False) -> bool:
+def stdin_shell_argument(line: str, after: list[str] | None = None, *, fed: bool = False, lone: bool = False) -> bool:
     readable = judged_part(line.replace("\n", " ; "), "")
     if readable is None:
         return False
     commands, _ = config_commands(readable, after)
     for words, own, command in commands:
-        if fed and rewritten_stdin(command, ssh=ssh):
+        if fed and rewritten_stdin(command, lone=lone):
             return True
         split = own.get(" split")
         if split == SHELL_STDIN or empty_su_split(split, words[:len(words) - len(command)]):
             return True
         for nested in (split, own.get(" shell")):
-            if nested and stdin_shell_argument(nested, fed=fed, ssh=ssh):
+            if nested and stdin_shell_argument(nested, fed=fed, lone=lone):
                 return True
     return False

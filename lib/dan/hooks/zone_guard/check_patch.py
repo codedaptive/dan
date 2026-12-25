@@ -5,8 +5,8 @@ from dan.hooks.zone_guard.as_file import as_file
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.words.long_option import long_option
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.patch_backups import patch_backups
 from dan.hooks.zone_guard.patch_diff_names import patch_diff_names
 from dan.hooks.zone_guard.patch_readings import patch_readings
@@ -39,7 +39,7 @@ def _option(opt, args, i, guarded):
         flags = opt[1:k]
         letter, val = opt[k:k + 1] or None, glued_tilde(opt[k + 1:]) or None
     if guarded and "e" in flags:
-        deny("patch -e: the guard cannot read an ed script")
+        deny("patch -e: the guard cannot read an ed script; write the change with Edit")
     if letter is None:
         return "", None, i
     if val is None and i < len(args):
@@ -75,7 +75,7 @@ def _paths(folder, words, cwd, strict, guarded):
         if not strict:
             if "$" in path or "`" in path:
                 if guarded:
-                    deny(f"patch: cannot judge `{path}` holding `$` or a backtick")
+                    deny(f"patch: cannot judge `{path}` holding `$` or a backtick; name the path with literal words")
                 continue
             if "\0" in path or (cwd is None and not os.path.isabs(path)):
                 continue
@@ -92,7 +92,7 @@ def _diff_names(ctx, files, vals, folder, cwd, stdin, strict, guarded):
         sources.append(stdin)
     strips = vals.get("p", [])
     if guarded and any("$" in p or "`" in p for p in strips):
-        deny("patch: cannot judge a strip count holding `$` or a backtick")
+        deny("patch: cannot judge a strip count holding `$` or a backtick; use a literal strip count")
     strip = int(strips[-1]) if strips and strips[-1].isdigit() else None
     found = [patch_diff_names(ctx, s, strip) if s else None for s in sources]
     if strict:
@@ -122,9 +122,9 @@ def _check_reading(ctx, args, cwd, stdin, process, judge, strict, guarded):
     files, vals, folder, unknown = _parse(args, guarded)
     strict = strict or (guarded and diff_folder_strict(ctx, [_target(ctx, folder, unknown, cwd)]))
     if guarded and process:
-        deny("patch with a process substitution: the guard cannot see what it reads or writes")
+        deny("patch with a process substitution: the guard cannot see what it reads or writes; use patch -i FILE")
     if strict and (unknown is not None or (cwd is None and not os.path.isabs(folder))):
-        deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else ""))
+        deny("patch in an unknown folder" + (f" `{unknown}`" if unknown else "") + "; name one folder")
     names, unreadable = _diff_names(ctx, files, vals, folder, cwd, stdin, strict, guarded)
     if guarded and unreadable:
         deny("patch: " + _UNREAD)
@@ -137,7 +137,8 @@ def _judge_paths(judge, folder, files, names, vals, cwd, strict, unreadable, gua
     if strict:
         hidden = next((p for p in writes if "$" in p or "`" in p), None)
         if hidden is not None:
-            deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written")
+            deny(f"patch writing `{hidden}`: a name holding `$` or a backtick, which patch takes as written; "
+                 "name the path with literal words")
     for path in _paths(folder, writes, cwd, strict, guarded):
         judge(path, cwd, "patch", literal=True)
     for path in _paths(folder, map(as_file, vals.get("i", [])), cwd, strict, guarded):

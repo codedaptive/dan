@@ -1,14 +1,17 @@
 import os
+import re
 
 from dan.hooks.words.brace_words import brace_words
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.words.glob_matches import glob_matches
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.hard_link import hard_link
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.literal_paths import literal_paths
 from dan.hooks.zone_guard.copy_operands import copy_operands
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.reaches_allow_file import reaches_allow_file
 from dan.hooks.zone_guard.resolve import resolve
 
@@ -66,7 +69,20 @@ def _literal_sources(ctx, words, cwd, how, destructive=False):
             check_write(ctx, p, cwd, how, literal=True, destructive=destructive)
 
 
+def _glued(ctx, arg):
+    if quoted_tilde(ctx, arg):
+        return glued_tilde(arg)
+    return re.sub(r"^(--[^=]+=|-[A-Za-z]+)~", r"\1./~", arg) if arg.startswith("-") else arg
+
+
 def check_copy(ctx, cmd, args, cwd):
+    _check_copy(ctx, cmd, args, cwd)
+    glued = [_glued(ctx, a) for a in args]
+    if glued != args:
+        _check_copy(ctx, cmd, glued, cwd)
+
+
+def _check_copy(ctx, cmd, args, cwd):
     """Check lane writes to copy, move and link destinations or landing names, including the implicit name
     of a one-path ln and explicit target directories. Check sources too for moves and hard links.
     Consider both expanded and literal braces."""

@@ -537,7 +537,7 @@
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up)\n"
+        "stderr": "Zone guard: git commit from a repository in the lane's scratchpad or ledger (ruling R-1: work reaches exchange only from the lane's worktree, through push-up); move the work to your request folder and use ccdan land join\n"
       }
     ]
   }

@@ -1,7 +1,7 @@
 from dan.hooks.words.tokens import tokens
 
 
-def tilde_quotes(cmd: str, words: list[str]) -> dict[str, bool]:
+def tilde_quotes(cmd: str, words: list[str], literal: bool = False) -> dict[str, bool]:
     if "~" not in cmd:
         return {}
     try:
@@ -13,5 +13,5 @@ def tilde_quotes(cmd: str, words: list[str]) -> dict[str, bool]:
     quotes = {}
     for word, plain in zip(words, neutral):
         if word.startswith("~"):
-            quotes[word] = plain != word or quotes.get(word, False)
+            quotes[word] = literal or plain != word or quotes.get(word, False)
     return quotes

@@ -68,4 +68,4 @@ def shell_write_undo(ctx, root: Path, base: str, rel: str, changed_before: bool,
     else:
         action = _undo(ctx, root, base, rel, quarantine)
     return (f"Zone guard: this Bash call changed `{rel}`, outside the {ctx.LANE} lane's walls; it was {action}, and it "
-            f"{owner_words(ctx, str(root / rel))} (send {ctx.ORC} a NOTE naming the file and what it needs).")
+            f"{owner_words(ctx, str(root / rel))[1]} (send {ctx.ORC} a NOTE naming the file and what it needs).")

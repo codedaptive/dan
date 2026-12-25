@@ -9,7 +9,8 @@ from dan.hooks.zone_guard.glob_names_allow_list import glob_names_allow_list
 from dan.hooks.zone_guard.literal_paths import literal_paths
 
 _STREAMS = ("/dev/null", "/dev/stdout", "/dev/stderr")
-_LIST = "the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673)"
+_LIST = ("the team's allow list (team/guard-allow.toml) is the orchestrator's to edit (Orc #14673); "
+         "name the path with literal words")
 _UNREAD = "write the path out, or make the change with the Edit tool"
 
 

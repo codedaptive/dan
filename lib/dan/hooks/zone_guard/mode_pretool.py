@@ -5,7 +5,6 @@ from dan.hooks.zone_guard.decide import decide
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.orc_only import orc_only
-from dan.hooks.zone_guard.owner_words import NO_LANE_OWNS, ORCHESTRATOR_OWNS
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.walls import walls
 
@@ -37,7 +36,7 @@ def _lane_text(ctx, why):
                 f"orchestrator_owns names it ({ctx.LANE} lane). {note}")
     if why.startswith(OWNER_ROUTE):
         reason = why[len(OWNER_ROUTE):]
-        if ORCHESTRATOR_OWNS in reason or reason.endswith(NO_LANE_OWNS):
+        if ctx.state.ORCHESTRATOR_OWNS:
             return f"Zone guard: {reason}. {note}"
         return f"Zone guard: {reason}. " + rule_text(ctx)
     if walls(ctx):

@@ -2,6 +2,8 @@ import fnmatch
 import os
 from itertools import count, islice
 
+from dan.hooks.words.glued_tilde import glued_tilde
+
 
 _GLOB = "*?["   # the characters that make a shell word a pattern the shell expands before the command runs
 # The most files a recursive (`**`) pattern may match, and the most folders its walk may read, before the guards stop
@@ -36,12 +38,16 @@ def glob_matches(ctx, word, cwd):
     if cwd is None and not os.path.isabs(path):
         return [word]
     if "**" not in path.split(os.sep):
-        return sorted(ctx.ports.files.glob(path, root_dir=None if os.path.isabs(path) else cwd))
+        return _placed(ctx.ports.files.glob(path, root_dir=None if os.path.isabs(path) else cwd))
     try:
         found = list(islice(_walk(ctx, path, cwd, count(1)), GLOB_CAP + 1))
     except _PastFolders:
         return f"walks more than {FOLDER_CAP} folders"
-    return f"matches more than {GLOB_CAP} files" if len(found) > GLOB_CAP else sorted(found)
+    return f"matches more than {GLOB_CAP} files" if len(found) > GLOB_CAP else _placed(found)
+
+
+def _placed(matches):
+    return sorted(glued_tilde(m) for m in matches)
 
 
 def _walk(ctx, path, cwd, visits):
