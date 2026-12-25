@@ -3,9 +3,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from dan.landing.checks.composition_id import composition_id
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.folders.set_patches_unchanged import set_patches_unchanged
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
 from dan.landing.folders.tool_check_refusal import tool_check_refusal
@@ -52,18 +54,15 @@ def _key_matches(row: dict, key: dict) -> bool:
 
 
 def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | None) -> bool:
-    """Return False immediately when there is no row to carry from an off-merge folder, or when the row is a set
-    row (it holds a "composition"): a replay is a new pin, so a set row is never carried.
-    After a join that moved the request folder with no conflicts and saved rec with its new zone_boundary: when
-    the stable own patch IDs match (or own_diff matches for rows without own_patch), append a row for the
-    folder's new HEAD (folder, tree, commit and time now, row's mode when it has one, "carried_from" row's tree)
-    to the work order's tool-check record
-    (append_tool_check) and return True. Otherwise nothing is appended and it returns False: the own diff changed, or
-    the row could not be read or written, which also prints one stderr line. A rebase-only join skips this step."""
-    if row is None or "composition" in row:
+    if row is None:
         return False
     tree = Path(rec["tree"])
     try:
+        if "composition" in row:
+            if not set_patches_unchanged(ports, team, rec, row):
+                return False
+            append_tool_check(ports, team, rec["wo"], _carried_set_row(ports, tree, row))
+            return True
         base = tool_check_base(ports, team, tree)
         if "own_patch" in row:
             if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
@@ -80,3 +79,11 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False
     return True
+
+
+def _carried_set_row(ports: LandingPorts, tree: Path, row: dict) -> dict:
+    head_tree = git_stdout(ports, tree, "rev-parse", "HEAD^{tree}")
+    return {**{name: value for name, value in row.items() if name not in ("pins", "pin")},
+            "composed_tree": head_tree, "composition": composition_id(row["patches"], head_tree), "tree": head_tree,
+            "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
+            "folder": str(tree), "carried_from": row["tree"]}
