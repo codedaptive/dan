@@ -1993,8 +1993,14 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
      - A run or a child past its deadline is one fault line `mirror-overrun` (§28 step 5), never a stop. Since every
        push is forced, the next run's push carries what the killed one did not.
    - **The audit** (`branch-audit` and the patrol; runtime fb5237d9a). It lists only real gaps in the mirror:
-     - a zone branch whose `refs/backup` copy a landing has rewritten lists as `backup behind, next push due`, since
-       the next hourly push is forced, and it is not reported as unmirrored;
+     - **Zone heads** (ADR 0259; decision needed dan zone-backup-reporting, from runtime-keeps-zone-heads). A zone,
+       `zone-replay` or checkpoint ref, local, on the remote or under `refs/backup`, is never listed as a leftover,
+       as stray or as `sweep due`, and never swept (§5 step 6, "Protected"). A local zone branch whose `refs/backup`
+       copy a landing or replay has rewritten is not listed at all: the next hourly push is forced and carries it,
+       so the line asked nothing of anyone. A local zone branch with no `refs/backup` copy on the mirror after a
+       mirror run that recorded success is listed as unmirrored, since that is a real gap: the run skipped it.
+       Whether the GitHub zone branch matches is not the audit's: the zone push reads it back and writes
+       `zone-push-<outcome>` (§5 step 6);
      - `main` and `candidate` are never listed as not mirrored, since the mirror never copies them;
      - a finished request's backup is not listed as a leftover on the remote; `sweep due` still shows the last
        hour's;
