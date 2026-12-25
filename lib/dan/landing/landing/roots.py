@@ -3,8 +3,10 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from dan.landing.landing.roots_of_group import roots_of_group
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.testsel.kinds import kinds_by_name
 from dan.testsel.scope import doc_entries, reached_roots
 from dan.zone.storage import children, is_file
 
@@ -154,4 +156,6 @@ def test_folders(
     skip = team.c("skip_tests", []) if group == "unit" else []  # integration folders participate in Stage 2
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
+    if group == "integration":
+        roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
     return _reached(ports, team, tree, roots, files) if files else roots

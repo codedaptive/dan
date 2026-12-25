@@ -1,9 +1,11 @@
 import shlex
 
 from dan.landing.landing.roots import lane_rec, test_folders
+from dan.landing.landing.roots_of_group import roots_of_group
 from dan.landing.queue.units import lane_test_key
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
+from dan.testsel.kinds import kinds_by_name
 
 TEST_TEMPLATE = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 
@@ -20,7 +22,11 @@ def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", TEST_TEMPLATE)
     steps = []
-    for d in test_folders(ports, team, tree, zone, group, files) if roots is None else roots:
+    if roots is None:
+        roots = test_folders(ports, team, tree, zone, group, files)
+    elif group == "integration":
+        roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
+    for d in roots:
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
         steps.append((f"tests {zone} ({d})", cmd))
     return steps

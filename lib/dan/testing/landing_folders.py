@@ -12,6 +12,7 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 from dan.model.process import Result
+from dan.program.zone_rules import ZoneRules
 
 
 def refuse(message, code=5):
@@ -88,6 +89,7 @@ def memory():
         environment=dict,
         emit=print,
         stderr=lambda: sys.stderr,
+        zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)),
     )
 
 
