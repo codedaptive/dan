@@ -24,9 +24,7 @@ def _candidate(ports, team, tree: Path, limit: float):
     if agent_workspace(workspace):
         return None
     resolved = ports.files.resolve(tree)
-    records = [rec for _, rec in open_records(ports, team)
-               if rec.get("tree") and ports.files.resolve(rec["tree"]) == resolved]
-    if records:
+    if any(rec.get("tree") and ports.files.resolve(rec["tree"]) == resolved for _, rec in open_records(ports, team)):
         return None
     last, _ = git_last_activity(tree, exact=True, ports=ports)
     if last is None or ports.clock.now() - last <= limit:
