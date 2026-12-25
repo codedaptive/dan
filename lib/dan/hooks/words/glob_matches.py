@@ -2,6 +2,8 @@ import fnmatch
 import os
 from itertools import count, islice
 
+from dan.hooks.words.glued_tilde import glued_tilde
+
 
 _GLOB = "*?["   # the characters that make a shell word a pattern the shell expands before the command runs
 # The most files a recursive (`**`) pattern may match, and the most folders its walk may read, before the guards stop
@@ -45,7 +47,7 @@ def glob_matches(ctx, word, cwd):
 
 
 def _placed(matches):
-    return sorted("./" + m if m.startswith("~") else m for m in matches)
+    return sorted(glued_tilde(m) for m in matches)
 
 
 def _walk(ctx, path, cwd, visits):

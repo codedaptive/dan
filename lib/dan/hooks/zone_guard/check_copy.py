@@ -6,11 +6,12 @@ from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.words.glob_matches import glob_matches
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.hard_link import hard_link
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.literal_paths import literal_paths
 from dan.hooks.zone_guard.copy_operands import copy_operands
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.reaches_allow_file import reaches_allow_file
 from dan.hooks.zone_guard.resolve import resolve
 
@@ -69,7 +70,7 @@ def _literal_sources(ctx, words, cwd, how, destructive=False):
 
 
 def _glued(ctx, arg):
-    if ctx.state.TILDE_QUOTES.get(arg) is True:
+    if quoted_tilde(ctx, arg):
         return glued_tilde(arg)
     return re.sub(r"^(--[^=]+=|-[A-Za-z]+)~", r"\1./~", arg) if arg.startswith("-") else arg
 

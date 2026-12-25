@@ -6,10 +6,11 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.crew_zone_folder import crew_zone_folder
 from dan.hooks.zone_guard.crew_zone_refusal import crew_zone_refusal
 from dan.hooks.zone_guard.generated_write import generated_write
-from dan.hooks.zone_guard.glued_tilde import glued_tilde
+from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.is_allow_file import is_allow_file
 from dan.hooks.zone_guard.lane_refusal import lane_refusal
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
@@ -23,7 +24,7 @@ def check_write(ctx, path, cwd, how, literal=False, destructive=False):
         return
     for p in write_target(ctx, path, cwd, how):
         _check_one(ctx, p, cwd, how, destructive)
-    if path.startswith("~") and ctx.state.TILDE_QUOTES.get(path) is True:
+    if quoted_tilde(ctx, path):
         for p in write_target(ctx, glued_tilde(path), cwd, how):
             _check_one(ctx, p, cwd, how, destructive)
 
