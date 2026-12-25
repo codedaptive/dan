@@ -28,6 +28,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Docs", "Bash", "SPEC.md", 'cd "$X" && echo x > SPEC.md', "request", "Docs", 0, False, id="docs-unknown-variable-spec"),
     pytest.param("Docs", "Bash", "interface.md", 'cd "$X" && echo x > interface.md', "request", "Docs", 2, False, id="docs-unknown-variable-lower-interface"),
     pytest.param("Docs", "Bash", "Interface.MD", 'cd "$X" && echo x > Interface.MD', "request", "Docs", 2, False, id="docs-unknown-variable-mixed-interface"),
+    pytest.param("Docs", "Bash", "interfaces.md", 'cd "$X" && echo x > interfaces.md', "request", "Docs", 2, False, id="docs-unknown-variable-plural-interface"),
     pytest.param("Docs", "Bash", "notes.txt", 'cd "$X" && echo x > notes.txt', "request", "Docs", 0, False, id="docs-unknown-variable-notes"),
     pytest.param("Docs", "Bash", "INTERFACE.md", "echo x > $X/INTERFACE.md", "request", "Docs", 2, False, id="docs-known-variable-interface"),
     pytest.param("Docs", "Bash", "INTERFACE.md", "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}INTERFACE.md", "request", "Docs", 2, False, id="docs-known-brace-overflow-interface"),
@@ -166,6 +167,7 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
             'cd "$X" && cp /tmp/INTERFACE.md .',
             'cd "$X" && echo x > interface.md',
             'cd "$X" && echo x > Interface.MD',
+            'cd "$X" && echo x > interfaces.md',
         ):
             assert "cannot resolve" in result.stderr
         if "{interface_diff}" in original_command:
