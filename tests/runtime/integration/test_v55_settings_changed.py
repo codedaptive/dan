@@ -1,7 +1,7 @@
 # codechi:test zit
 import pytest
 
-from dan.runtime import seats_with_changed_settings
+from dan.runtime import seat_settings_digests, seats_with_changed_settings
 
 
 @pytest.mark.parametrize(
@@ -33,7 +33,7 @@ def test_changed_settings_seats(runtime_session, shared_files, team, layout, new
     if layout != "regular":
         name = "settings.local.json" if layout == "inside-local-link" else "settings.json"
         shared_files.symlink(claude / name, target)
-    before = runtime_session.seat_settings_digests(team, {"lanes": {}})
+    before = seat_settings_digests(runtime_session, team, {"lanes": {}})
     shared_files.write_text(target, new_content)
-    after = runtime_session.seat_settings_digests(team, {"lanes": {}})
+    after = seat_settings_digests(runtime_session, team, {"lanes": {}})
     assert seats_with_changed_settings(before, after) == expected
