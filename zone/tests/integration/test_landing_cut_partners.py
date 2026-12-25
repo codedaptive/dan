@@ -32,6 +32,14 @@ def test_partner_side_ignores_unjoined_stale_kept_tip(named_set_case):
     assert sets.partner_side(ports, team, "web/WEB") == "refs/heads/zone/web"
 
 
+@pytest.mark.parametrize("word,expected", [
+    pytest.param("core@05357c1c570263883043d3835f11203238f3fac1", "refs/heads/zone/core", id="pinned-zone"),
+])
+def test_partner_side_pinned_zone(word, expected):
+    ports = folder_case()
+    assert sets.partner_side(ports, RequestTeam(ports), word) == expected
+
+
 @pytest.mark.parametrize("case,word,expected", [
     pytest.param("joined-zone-moved", "web", [], id="joined-zone-moved"),
     pytest.param("joined-retired-stale-request", "web", [], id="joined-retired-stale-request"),
