@@ -12,9 +12,8 @@ if TYPE_CHECKING:
 class TerminalsTransport:
     name = "terminals"
 
-    def __init__(self, terminals: Terminals, team: str, record: SeatRecord) -> None:
+    def __init__(self, terminals: Terminals, record: SeatRecord) -> None:
         self.terminals = terminals
-        self.team = team
         self.record = record
 
     def deliver(self, agent_name: str, text: str) -> bool:
