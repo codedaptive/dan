@@ -307,24 +307,11 @@ def test_lock_notice(busy_folder, capsys):
     assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
 
 
-@pytest.mark.parametrize(
-    "bound, held, elapsed, message",
-    [
-        pytest.param(0, 10, 0, "gave up after the 0 s lock wait bound", id="zero"),
-        pytest.param(7, 10, 7, "gave up after the 7 s lock wait bound", id="seven"),
-        pytest.param(30, 10, 10, None, id="clears"),
-        pytest.param(None, 2000, 2000, None, id="unbounded"),
-    ],
-)
-def test_lock_wait_bound(bounded_busy_folder, bound, held, elapsed, message):
-    w, folder, clock, holder = bounded_busy_folder(bound, held)
+def test_lock_wait_unbounded(held_busy_folder):
+    w, folder, clock, _ = held_busy_folder(100000)
     start = clock.monotonic()
-    if message is None:
-        assert w.widen(folder, ("docs",))["ok"] is True
-    else:
-        answer = _refusal(Refusal.BUSY, w.widen, folder, ("docs",))
-        assert answer["lines"] == [holder, message]
-    assert clock.monotonic() - start == elapsed
+    assert w.widen(folder, ("docs",))["ok"] is True
+    assert clock.monotonic() - start == 100000
 
 
 def test_prechecked_request(configured):

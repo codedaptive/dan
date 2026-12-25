@@ -25,16 +25,14 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False, lock_wait_s: float = float("inf")
+        history=False
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
         self.history = history
-        self.lock_wait_s = lock_wait_s
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True, timeout: float | None = None):
-        start = self.clock.monotonic()
         argv = self._argv(args, actor, key)
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
@@ -48,14 +46,11 @@ class Wuji:
                 answer.setdefault("outcome", "failed")
             held = lock_held(answer)
             if wait and held:
-                remaining = self.lock_wait_s - (self.clock.monotonic() - start)
-                if remaining > 0:
-                    if not announced:
-                        print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-                        announced = True
-                    self.clock.sleep(min(5, remaining))
-                    continue
-                answer["lines"].append(f"gave up after the {self.lock_wait_s:g} s lock wait bound")
+                if not announced:
+                    print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
+                    announced = True
+                self.clock.sleep(5)
+                continue
             raise WujiRefused(answer, verb=args[0] if self.history else "")
 
     def _argv(self, args, actor, key):
