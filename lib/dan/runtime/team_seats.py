@@ -12,8 +12,8 @@ if TYPE_CHECKING:
 
 def team_seats(terminals: Terminals | None, record: SeatRecord, team,
                st: dict) -> tuple[list[tuple[Session, str, str, int]], list[Session]]:
-    """(live, herdr): each seat whose recorded address is live in terminals as (session, address, status, turn), where
-    a turn that ended on an error reads idle, and each seat with no run record, which is still in a herdr pane. A
+    """(live, herdr): each seat whose recorded address is live in terminals as (session, address, status, turn), the
+    status as the terminal reports it, and each seat with no run record, which is still in a herdr pane. A
     recorded seat with no live address is in neither."""
     live, herdr = [], []
     for s in team.sessions():
@@ -27,6 +27,5 @@ def team_seats(terminals: Terminals | None, record: SeatRecord, team,
         except TerminalError:
             continue
         if terminal.state == "live":
-            state = terminal.status.state if terminal.status else "unknown"
-            live.append((s, address, "idle" if state == "error" else state, terminal.turn))
+            live.append((s, address, terminal.status.state if terminal.status else "unknown", terminal.turn))
     return live, herdr

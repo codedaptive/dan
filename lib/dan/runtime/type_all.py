@@ -95,7 +95,7 @@ class TypeAll(Resources):
             entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
             return "refused" if final else "left", entry
         name = f"{t.product}/{seat.session.display}"
-        ready = seat.status in READY or (not idle_only and seat.status == "working" and rt.between_turns(
+        ready = seat.status in (*READY, "error") or (not idle_only and seat.status == "working" and rt.between_turns(
             seat.session.key, dict(rec), self.ports.clock.now()))
         if not ready or (text and self._screen_holds(seat, text)):
             return "left", f"{name} ({seat.status})"

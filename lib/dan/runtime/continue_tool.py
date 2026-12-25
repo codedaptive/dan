@@ -126,7 +126,7 @@ def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
         except (SystemExit, Exception):
             continue
         idle += [IdleSeat(s.agent, turn, partial(terminals.read, address, lines=40), partial(transport.deliver, s.agent))
-                 for s, address, status, turn in live if status in READY]
+                 for s, address, status, turn in live if status in (*READY, "error")]
     return idle, recorded
 
 
