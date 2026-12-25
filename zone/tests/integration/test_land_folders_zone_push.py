@@ -6,18 +6,19 @@ from unittest.mock import Mock
 import pytest
 
 from dan.fakes.team import RequestTeam
-from dan.model.errors import GitError, JjError
+from dan.model.errors import GitError, JjError, ProcessError
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 
 
 @pytest.mark.parametrize("case", [
-    "landed", "uncontained", "findings-held", "agent-clean", "agent-dirty", "agent-unique", "agent-unrecorded",
+    "landed", "uncontained", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
+    "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
 ])
-def test_land_zone(case):
+def test_land_zone(case, capsys):
     from dan.landing.folders.zone_push import land_zone
     from dan.landing.shared.seat_recipient import seat_recipient
 
@@ -30,6 +31,11 @@ def test_land_zone(case):
     git.init("/remote")
     base = git.commit(repo, "base", allow_empty=True)
     commit = git.commit(repo, "zone tip", allow_empty=True)
+    if case == "replayed":
+        git.working(repo).files["change"] = b"joined work"
+        git.stage(repo, ("change",))
+        replayed_tip = git.commit_tree(repo, git.write_tree(repo), (base,), "request change")
+        commit = git.commit(repo, "replayed change")
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
     ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
@@ -44,6 +50,8 @@ def test_land_zone(case):
     ting_calls = []
     ports.proc.programs["ccting"] = lambda inv: (ting_calls.append(inv.argv) or 0, Result(0))
     ports.proc.programs["make"] = lambda _: (0, Result(0))
+    ports.proc.programs["lsof"] = (Mock(side_effect=ProcessError("lookup failed")) if case == "agent-lookup-error"
+                                   else lambda _: (0, Result(0)))
     def git_command(inv):
         if "status" in inv.argv:
             status = git.status(str(inv.cwd))
@@ -76,12 +84,13 @@ def test_land_zone(case):
         rec = {"wo": wo, "zone": zone, "workspace": wo, "tree": str(tree)}
         if joined:
             rec["joined"] = "joined"
-            tip = git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique" else base
+            tip = (git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique"
+                   else replayed_tip if case == "replayed" and wo == "one" else base)
             git.update_ref(repo, f"refs/heads/req/{zone}/{wo}", tip)
             if wo == "unique":
                 unique_tip = tip
         if case == "findings-held" and wo == "one":
-            rec["findings_held"] = True
+            rec["findings_held"] = [["app/file.py:7", "finding-token"]]
         team.save_wo(rec)
 
     def remove(repo_arg, workspace):
@@ -121,9 +130,9 @@ def test_land_zone(case):
             return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
 
         git.remote_refs = remote_refs
-    elif case not in ("landed", "uncontained", "findings-held", "remove-fails") and not case.startswith("agent-"):
+    elif case not in ("landed", "uncontained", "replayed", "findings-held", "remove-fails") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
-    landed = case in ("landed", "uncontained", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
+    landed = case in ("landed", "uncontained", "replayed", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
     assert land_zone(ports, team, "app", commit) == (0 if landed else 7)
     removed = {"two"} if case == "remove-fails" else {"one", "two"} if landed and case != "unset" else set()
     if case.startswith("agent-"):
@@ -134,6 +143,9 @@ def test_land_zone(case):
         assert ports.files.exists(live) == (not removed_agent and case != "agent-unrecorded")
         assert not ports.files.exists(retired)
         assert any(call.args[1] == f"rwt-{case}" for call in ports.history.remove_folder.call_args_list) == removed_agent
+        if case == "agent-lookup-error":
+            assert any(line.startswith(f"kept agent copy {case}:") and "live processes not checked" in line
+                       for line in capsys.readouterr().err.splitlines())
     for wo, zone, _ in records:
         live = team.wo_file(wo)
         retired = live.with_suffix(".retired.json")
@@ -152,6 +164,8 @@ def test_land_zone(case):
         for row in rows:
             assert (row["zone"], row["commit"], row["ref"], row["sha"]) == (
                 "app", commit, "refs/heads/zone/2.x/app", commit)
+    if case == "replayed":
+        assert not git.refs(repo, ("refs/heads/req/app/one",))
     if case == "uncontained":
         assert git.refs(repo, ("refs/heads/req/app/unique",)) == {"refs/heads/req/app/unique": unique_tip}
         assert all(call.args[1] != "unique" for call in ports.history.remove_folder.call_args_list)
