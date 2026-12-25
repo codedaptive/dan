@@ -84,7 +84,7 @@ def test_released_request_joins_without_live_set_partners(tmp_path, monkeypatch,
     monkeypatch.setattr(ports.history, "release_folder", release)
     with pytest.raises(SystemExit) as error:
         cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
-    assert error.value.code == 1
+    assert error.value.code == 5
     members = json.loads(ports.files.read_text(team.dir / SETS_FILE))["pair"]["members"]
     assert next(m for m in members if m["wo"] == "APP")["outcome"] == "released"
     assert not {"partners", "v55_set", "merge_parents"} & team.wo("APP").keys()

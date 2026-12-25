@@ -200,7 +200,7 @@ def test_end_releases_leftover_or_preserves_retry(landing_case, tmp_path, capsys
     args = SimpleNamespace(end=True, name="pair", members=[])
     with pytest.raises(SystemExit) as error:
         cmd_set(ports, team, args)
-    assert error.value.code == (3 if fault == "mixed" else 1)
+    assert error.value.code == (3 if fault == "mixed" else 5)
     output = capsys.readouterr()
     assert ("B" if fault == "mixed" else "release refused") in output.err
     assert not {"partners", "v55_set", "merge_parents"} & team.wo("A").keys()
