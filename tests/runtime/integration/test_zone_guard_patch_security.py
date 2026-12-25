@@ -85,8 +85,10 @@ import pytest
     pytest.param("lane", "git -C '~/x' rm f", "the folder `~/x`", id="git-c-lane-single-quoted-tilde"),
     pytest.param("tilde", 'git -C "~/x" rm f', "the folder `~/x`", id="git-c-tilde-double-quoted-tilde"),
     pytest.param("lane", "git -C ~/x status", None, id="git-c-lane-unquoted-tilde"),
-    pytest.param("staff-workshop", 'git -C "~/x" rm f', "cannot resolve 'f' to rule out workshop files",
+    pytest.param("staff-workshop", 'git -C "~/x" rm f', "~/x/f",
                  id="git-c-staff-workshop-double-quoted-tilde"),
+    pytest.param("staff-workshop", 'git -C "~/x" add f', "~/x/f",
+                 id="git-c-staff-workshop-add-double-quoted-tilde"),
 ])
 def test_patch_security(guard, run_hook, seat, command, refused):
     a, b = guard.a, guard.b
