@@ -88,7 +88,7 @@ def _refs(c):
 @pytest.mark.parametrize("case", ["push", "pushed-by-hand", "refused-retry", "read-back-mismatch", "unreachable",
                                    "local-only", "none", "local-path", "file-url", "no-pass", "failed-zit", "dirty", "extra-commit",
                                    "uncontained-request", "missing-contained", "missing-uncontained"])
-def test_cmd_zone_push(zone_push_case, capsys, case):
+def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     c = zone_push_case
     request_tip = c.git(c.tree, "rev-parse", "HEAD")
     assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
@@ -130,6 +130,16 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
         for name in ("target", ".ccting", "scratch"):
             (c.tree / name).mkdir()
             (c.tree / name / "data").write_text("local data")
+        (c.tree / ".ccting/ccting.db").write_text("own index")
+        ting_log = c.repo.parent / "ting.log"
+        listing = json.dumps({"projects": [{"root": str(c.tree)}]})
+        for tool in ("ccting", "tingclean"):
+            (c.repo.parent / tool).write_text(
+                f"#!/bin/sh\nprintf '%s\\n' \"{tool} $*\" >> '{ting_log}'\n"
+                f"if [ \"$*\" = \"project list --json\" ]; then printf '%s\\n' '{listing}'; fi\n")
+            (c.repo.parent / tool).chmod(0o755)
+        monkeypatch.setattr(c.ports, "find_tool", lambda name: (str(c.repo.parent / name), [])
+                            if name in ("ccting", "tingclean") else (None, []))
     if case == "pushed-by-hand":
         c.git(c.repo, "push", "backup", f"{tip}:refs/heads/zone/1.x/app")
         (c.remote / "hooks/pre-receive").write_text("#!/bin/sh\nexit 1\n")
@@ -226,6 +236,9 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
         if case == "push":
             kept = c.git(c.repo, "for-each-ref", "--format=%(objectname)", "refs/wuji/dropped/app/rwt-APP/")
             assert request_tip in kept.splitlines()
+            calls = ting_log.read_text().splitlines()
+            assert f"ccting project remove {c.tree}" in calls
+            assert not [call for call in calls if "uninit" in call or call.startswith("tingclean")]
 
 
 def test_cmd_zone_push_replayed_tip(zone_push_case):
