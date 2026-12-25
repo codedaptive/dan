@@ -6,3 +6,4 @@
 - A unit refusal names the affected keys and commands — tests/unit/test_unit_record_refusal.py::UnitRecordRefusalTests::test_keys_and_commands_are_actionable
 - Unnamed tests outside the unit collection can run in another group — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
 - A collection probe preserves user arguments and removes its own options — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_probe_preserves_user_options_only
+- A zone-test summary line with result NO TESTS gives its record path like the other results — tests/unit/test_codeteam_record_paths.py::test_record_paths

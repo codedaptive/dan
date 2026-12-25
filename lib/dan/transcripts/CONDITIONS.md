@@ -15,3 +15,5 @@
 - Earlier session IDs are preserved across restarts — v2/tests/test_seat_sid_history.py::test_earlier_sids
 - Agent listings respect the start timestamp and replay additions and removals in order — v2/tests/test_initial_agents.py::test_initial_agents
 - Sidechain records never establish the main seat’s turn state — tests/unit/test_dan_transcripts.py::test_record_state
+- read_codex_turn(data) returns a Codex rollout's current context-window tokens (last_token_usage.total_tokens of the newest token_count), the last non-blank assistant reply since the last user message, and that turn's function and custom tool calls as CodexToolCall(name, input, text) — lib/dan/tests/test_codex_turn.py::test_read_codex_turn
+- _codex_payloads yields response_item records — lib/dan/tests/test_codex_turn.py::test_read_codex_turn
