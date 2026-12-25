@@ -103,8 +103,8 @@ def cmd_promote(session: Session, t, args):
     """Squash integration into one commit on base; merge it down the line. Refuse landing-enabled teams."""
     ports = session.ports
     refuse_if_landing(t, "promote",
-                      f"Promote with: codeteam-land {t.manifest} promote (Stage 7 now: it takes the newest landing commit "
-                      "that passed Stage 6, with every test failure at or before it fixed at or before it)")
+                      "Base moves when the landing script publishes an approved squash: join the request, "
+                      "then squash the zone.")
     team = Records.load_team(session, t, write=True)
     iw, ew = tier_worktree(ports, t, "integration"), tier_worktree(ports, t, "exchange")
     require_clean(ports, iw)

@@ -1,7 +1,7 @@
 from functools import partial
 from threading import Lock
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing, landing_branch
 from dan.manifest.launch import SESSION_ENV_DEFAULTS, auto_mode_environment
 from dan.model.patrol import PATROL_DEAD_MIN, PATROL_IDLE_MIN, WAIT_STAGE
 from dan.runtime import exclusions as _backups_jobs
@@ -215,7 +215,6 @@ class Session(
 
     landing = staticmethod(landing)
     landing_branch = staticmethod(landing_branch)
-    land_v55 = staticmethod(land_v55)
     SESSION_ENV_DEFAULTS = SESSION_ENV_DEFAULTS
     _TeamSessions = _TeamSessions
     _TeamPaths = _TeamPaths
@@ -238,11 +237,9 @@ class Session(
     PROCESS_RULE = role_text.PROCESS_RULE
     PROCESS_RULE_NO_OWNER = role_text.PROCESS_RULE_NO_OWNER
     PROCESS_RULE_CODETEAM = role_text.PROCESS_RULE_CODETEAM
-    LAND_ORC_BULLETS = role_text.LAND_ORC_BULLETS
     LAND_ORC_BULLETS_V55 = role_text.LAND_ORC_BULLETS_V55
     LAND_ORC_APPROVAL_V55 = role_text.LAND_ORC_APPROVAL_V55
     LAND_ORC_FINDINGS_V55 = role_text.LAND_ORC_FINDINGS_V55
-    LAB_LAND_ORC_BULLETS = role_text.LAB_LAND_ORC_BULLETS
     CCJIN = role_text.CCJIN
 
     def __init__(self, ports):

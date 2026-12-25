@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing
+from dan.manifest.landing import landing
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 from dan.manifest.seat_display import seat_display
@@ -134,15 +134,9 @@ class Roles(Resources):
     def _lane_template(self, t, n, r):
         """Resolve the lane template or refuse a missing template or invalid Jin configuration."""
         if landing(t) and not r.get("ref"):
-            # every landing lane, zone or owner, lands the same way: zone-v55.md, which only [land] v55 selects.
-            # zone.md is the push-up role, so a landing lane never falls back to it.
             tpl = land_template(self.ports, t, self.ROLES_DIR, "zone")
             if tpl is None:
-                sys.exit(
-                    f"lane '{n}': no role template {self.ROLES_DIR / 'zone-v55.md'}"
-                    if land_v55(t)
-                    else f"lane '{n}': no landing role template; a landing lane needs [land] v55"
-                )
+                sys.exit(f"lane '{n}': no role template {self.ROLES_DIR / 'zone-v55.md'}")
             return tpl
         tpl = self.ROLES_DIR / ("lane-owner.md" if r["role"] == "owner" else f"{r['role']}.md")
         if not self.ports.files.exists(tpl):
@@ -190,14 +184,10 @@ class Roles(Resources):
         if landing(t):
             orc = re.sub(
                 r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                (
-                    self.LAND_ORC_BULLETS_V55.format(
-                        land=self.land_cmd(t),
-                        approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)],
-                        findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)],
-                    )
-                    if land_v55(t)
-                    else self.land_orc_bullets(t)
+                self.LAND_ORC_BULLETS_V55.format(
+                    land=self.land_cmd(t),
+                    approval=self.LAND_ORC_APPROVAL_V55[approval_mode(t)],
+                    findings=self.LAND_ORC_FINDINGS_V55[review_mode(t)],
                 ).replace("\\", "\\\\"),
                 orc,
                 flags=re.S,
