@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from .git import GitHistory, GitRefs, GitRemotes, GitWorktrees
+from .git import GitCheckout, GitRefs, GitRemotes
 from .mailstore import MailStore
 from .net import Net
 from .panes import Panes
 from .patrol import PatrolPorts
 
 
-class SessionGit(GitHistory, GitRefs, GitWorktrees, GitRemotes, Protocol):
+class SessionGit(GitCheckout, GitRefs, GitRemotes, Protocol):
     """Read the local session repository with the session's search path."""
 
 
@@ -35,6 +35,7 @@ class Transport(Protocol):
 class DocsQueue(Protocol):
     def docs_next(self, root: Path) -> dict | None: ...
     def docs_done(self, root: Path, job_id: int) -> None: ...
+    def docs_is_done(self, team_root: Path, job_id: int) -> bool: ...
     def docs_landed(self, root: Path) -> list[dict]: ...
     def docs_review_on(self, manifest: dict) -> bool: ...
     def record_docs_review(self, root: Path, commit: str, report: Path) -> int | None: ...

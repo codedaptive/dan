@@ -269,14 +269,18 @@ class FakeWuji:
         self._checkout(folder)
         return _ok("folder", "narrowed", paths=sorted(f.paths))
 
-    def need(self, folder, path, *, wait=True):
+    def need(self, folder, paths, *, wait=True):
         f = self._folder(folder)
-        self.needs.append((folder, path))
-        added = path not in f.paths
-        if added:
-            f.paths.append(path)
+        self.needs.append((folder, tuple(paths)))
+        answered = []
+        for path in dict.fromkeys(paths):
+            added = path not in f.paths
+            if added:
+                f.paths.append(path)
+            answered.append({"path": path, "added": added})
         self._checkout(folder)
-        return _ok("need", "needed" if added else "already-done", paths=[{"path": path, "added": added}])
+        outcome = "needed" if any(each["added"] for each in answered) else "already-done"
+        return _ok("need", outcome, paths=answered)
 
     def status(self, folder, *, wait=True):
         f = self._folder(folder)

@@ -75,8 +75,6 @@ def _push_error(stderr):
 
 def _push(answer):
     remote, ref, commit = answer["remote"], answer["ref"], answer["commit"]
-    if not remote or _git("remote", "get-url", remote, check=False).returncode:
-        _finish(answer, "no-remote", "No checkpoint remote configured")
     checked = Path(_git("rev-parse", "--git-dir").stdout.strip()) / "wuji-save-push-checked"
     tip = _read_remote(answer)
     if tip == commit:
@@ -100,22 +98,24 @@ def _save_push(args):
     if pidfile := os.environ.get("SAVE_PUSH_STANDIN_HANG"):
         Path(pidfile).write_text(str(os.getpid()))
         time.sleep(3600)
-    before = _git("rev-parse", "HEAD").stdout.strip()
+    branch = _git("symbolic-ref", "--short", "HEAD").stdout.strip()
+    remote = _git("config", "--get", "wuji.checkpointRemote", check=False).stdout.strip()
+    answer = {"verb": "save-push", "saved": [], "commit": None, "kept": None, "remote": None,
+              "ref": f"refs/heads/{branch}", "remote_commit": None, "unsaved": []}
+    if not remote or _git("remote", "get-url", remote, check=False).returncode:
+        _finish(answer, "no-remote")
     if args and args[0] not in ("--json", "--path"):
         if "--json" not in args:
             args.append("--json")
         result = subprocess.run([_WUJI, "save", *args], stdout=subprocess.PIPE)
         saved = json.loads(result.stdout)
         if not saved["ok"]:
-            print(json.dumps({**saved, "verb": "save-push", "kept": True, "saved": None, "commit": None,
+            print(json.dumps({**saved, "verb": "save-push", "kept": None, "saved": [], "commit": None,
                               "remote": None, "ref": None, "remote_commit": None, "unsaved": None, "reason": None}))
             raise SystemExit(result.returncode)
+        answer["saved"] = saved["saved"]
     commit = _git("rev-parse", "HEAD").stdout.strip()
-    branch = _git("symbolic-ref", "--short", "HEAD").stdout.strip()
-    remote = _git("config", "--get", "wuji.checkpointRemote", check=False).stdout.strip()
-    _push({"verb": "save-push", "saved": before != commit, "commit": commit, "kept": True,
-           "remote": remote or None, "ref": f"refs/heads/{branch}",
-           "remote_commit": None, "unsaved": _unsaved()})
+    _push({**answer, "commit": commit, "remote": remote, "unsaved": _unsaved()})
 
 
 if __name__ == "__main__":

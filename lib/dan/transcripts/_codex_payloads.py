@@ -11,5 +11,5 @@ def _codex_payloads(data: bytes) -> Iterator[tuple[str, dict]]:
         kind = record.get("type")
         if kind == "event_msg" and payload.get("type") == "token_count":
             yield "token_count", payload
-        elif kind in ("session_meta", "turn_context"):
+        elif kind in ("session_meta", "turn_context", "response_item"):
             yield kind, payload

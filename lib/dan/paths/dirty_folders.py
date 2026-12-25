@@ -26,13 +26,17 @@ def _records(files, directory: Path):
             record = None
         if isinstance(record, dict) and isinstance(record.get("tree"), str):
             readable[name] = record
-        elif not name.startswith("agent-"):
-            suffix = next(s for s in (".retired.json", ".landed.json", ".json") if name.endswith(s))
-            unreadable.add(name.removesuffix(suffix))
-    return readable, unreadable - {"", ".", ".."}
+        else:
+            unreadable.add(name)
+    return readable, unreadable
 
 
-def _unreadable_paths(files, wo: Path, stems: set[str], readable: dict):
+def _stem(name: str) -> str:
+    return name.removesuffix(next(s for s in (".retired.json", ".landed.json", ".json") if name.endswith(s)))
+
+
+def _unreadable_paths(files, wo: Path, names: set[str], readable: dict):
+    stems = {_stem(name) for name in names} - {"", ".", ".."}
     if not stems or not files.is_dir(wo):
         return
     trees = {Path(record["tree"]) for record in readable.values()}

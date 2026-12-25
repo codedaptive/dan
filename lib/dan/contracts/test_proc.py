@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -292,6 +293,36 @@ def test_background_output(processes):
     assert lines == [processes.folder.encode() + b"\n", b"x\n", b"line\n", b"diagnostic\n"]
 
 
+@pytest.mark.parametrize("processes,mode", [
+    pytest.param("adapter", "normal", id="adapter-normal"),
+    pytest.param("adapter", "exception", id="adapter-exception"),
+    pytest.param("fake", "normal", id="fake-normal"),
+    pytest.param("fake", "exception", id="fake-exception"),
+], indirect=["processes"])
+def test_held_signals(processes, mode):
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGUSR1)
+    original = signal.pthread_sigmask(signal.SIG_UNBLOCK, signals) if processes.real else None
+    try:
+        previous = set(processes.blocked())
+        with processes.proc.held_signals((signal.SIGUSR1,)):
+            outer = previous | {signal.SIGUSR1}
+            assert set(processes.blocked()) == outer
+            with pytest.raises(RuntimeError) if mode == "exception" else nullcontext():
+                with processes.proc.held_signals((signal.SIGTERM, signal.SIGHUP)):
+                    held = outer | {signal.SIGTERM, signal.SIGHUP}
+                    assert set(processes.blocked()) == held
+                    with processes.proc.held_signals((signal.SIGINT,)):
+                        assert set(processes.blocked()) == held | {signal.SIGINT}
+                    assert set(processes.blocked()) == held
+                    if mode == "exception":
+                        raise RuntimeError("inside scope")
+            assert set(processes.blocked()) == outer
+        assert set(processes.blocked()) == previous
+    finally:
+        if processes.real:
+            signal.pthread_sigmask(signal.SIG_SETMASK, original)
+
+
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT], ids=["term", "hup", "int"])
 def test_term_scope(processes, signum):
     signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
@@ -361,6 +392,23 @@ def test_watch_separates_streams(processes):
     finally:
         proc.close_output(pid)
     assert output == {1: (processes.folder + "\nx\nhello\n").encode(), 2: b"diagnostic\n"}
+    assert proc.wait(pid) == 9
+
+
+def test_pump_forwards_streams(processes, capfdbinary):
+    proc = processes.proc
+    pid = proc.start_job([processes.echo, "hello", "9"], cwd=processes.folder, env={"KEY": "x"}, watch=True)
+    processes.children.append(pid)
+    try:
+        more = True
+        while more:
+            more, _ = proc.pump(pid, .1)
+    finally:
+        proc.close_output(pid)
+    assert processes.written(capfdbinary) == {
+        1: (processes.folder + "\nx\nhello\n").encode(),
+        2: b"diagnostic\n",
+    }
     assert proc.wait(pid) == 9
 
 

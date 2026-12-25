@@ -5,7 +5,7 @@ import shlex
 
 import pytest
 
-from child_process import launch  # noqa: F401
+from child_process import forwarder, launch  # noqa: F401
 from entry_team import ROOT, entry_path
 
 pytestmark = pytest.mark.program
@@ -40,10 +40,10 @@ def test_periodic_command(tmp_path, launch, entry, output):
                  "", None, 1, id="no-program"),
     pytest.param({"to": "m1", "program": "recorder", "args": ["say", "x"]},
                  {"m1": {"ssh": "host1"}}, "-> team sample (FAILED)", 1,
-                 "FORWARD FAILED on m1 sample.json (moved to refused/; the loop there retries it)",
-                 "refused/sample.json", 1, id="failed"),
+                 "FORWARD FAILED on m1 sample.json (kept; retried next run)",
+                 "sample.json", 1, id="failed"),
 ])
-def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, place, ssh_calls):
+def test_forwarder(tmp_path, launch, forwarder, entry, hosts, output, exit_code, log_text, place, ssh_calls):
     box = tmp_path / ".local/state/codeteam/mail-outbox"
     box.mkdir(parents=True)
     (box / "sample.json").write_text(json.dumps(entry))
@@ -59,8 +59,8 @@ def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, 
     recorder = tmp_path / "recorder"
     recorder.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\n")
     recorder.chmod(0o755)
-    result = launch(ROOT / "bin/codeteam-mail-forward",
-                    env={"PATH": f"{stubs}:/usr/bin:/bin", "PYTHONPATH": ""})
+    notes = tmp_path / "notes"
+    result = launch(forwarder, env={"PATH": f"{stubs}:/usr/bin:/bin", "PYTHONPATH": "", "NOTES": str(notes)})
     assert result.returncode == 0
     log = tmp_path / ".local/state/codeteam-mail-forward/forward.log"
     logged = log.read_text() if log.exists() else ""
@@ -69,6 +69,7 @@ def test_forwarder(tmp_path, launch, entry, hosts, output, exit_code, log_text, 
     assert [p.name for p in (box / "refused").glob("*")] == (["sample.json"] if place == "refused/sample.json" else [])
     assert (calls.read_text().splitlines().count("host1") if calls.exists() else 0) == ssh_calls
     assert not marker.exists()
+    assert not notes.exists()
 
 
 def test_runtime_mail(tmp_path, launch):

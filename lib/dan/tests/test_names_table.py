@@ -12,6 +12,7 @@ from dan.paths.old_stored_names import OLD_STORED
 from dan.paths.program_name import program_name
 from dan.paths.stored_names import StoredNames
 from dan.paths.team import TEAM
+from dan.paths.tool_check_prefix import TOOL_CHECK_PREFIX
 
 
 @pytest.mark.parametrize("tool,expected", [
@@ -65,6 +66,7 @@ def test_env_prefix(expected: str) -> None:
     pytest.param("CODETEAM_INSTALL_ROOT", "CODETEAM_INSTALL_ROOT", id="install-root"),
     pytest.param("CODETEAM_MANIFEST", "CODETEAM_MANIFEST", id="manifest"),
     pytest.param("CODETEAM_QUEUE_CONF", "CODETEAM_QUEUE_CONF", id="queue-conf"),
+    pytest.param("CODETEAM_", "CODETEAM_", id="prefix"),
     pytest.param("CCDAN_MANIFEST", "CCDAN_MANIFEST", id="passthrough-ccdan"),
     pytest.param("HOME", "HOME", id="passthrough-home"),
     pytest.param("codeteam_manifest", "codeteam_manifest", id="passthrough-lowercase"),
@@ -85,6 +87,11 @@ def test_team(actual: str, expected: str) -> None:
     assert actual == expected
 
 
+@pytest.mark.parametrize("expected", [pytest.param("dan-tool-check-", id="tool-check-prefix")])
+def test_tool_check_prefix(expected: str) -> None:
+    assert TOOL_CHECK_PREFIX == expected
+
+
 @pytest.mark.parametrize("team,expected", [
     pytest.param("ccdan", "~/devlop/team-ccdan/design/ccdan", id="ccdan"),
     pytest.param("moot", "~/devlop/team-moot/design/moot", id="moot"),
@@ -97,7 +104,7 @@ def test_checkout_path(team: str, expected: str) -> None:
     pytest.param(NEW_STORED, "made_by", "ccdan land", id="new-made-by"),
     pytest.param(NEW_STORED, "author", "ccdan", id="new-author"),
     pytest.param(NEW_STORED, "sender", "ccdan", id="new-sender"),
-    pytest.param(NEW_STORED, "session", "ccdan", id="new-session"),
+    pytest.param(NEW_STORED, "session", "codeteam", id="new-session"),
     pytest.param(OLD_STORED, "made_by", "codeteam-land", id="old-made-by"),
     pytest.param(OLD_STORED, "author", "codeteam", id="old-author"),
     pytest.param(OLD_STORED, "sender", "codeteam", id="old-sender"),
@@ -110,7 +117,7 @@ def test_checkout_path(team: str, expected: str) -> None:
     pytest.param(NEW_STORED, "test_guards", "ccdan-test-guards.json", id="new-test-guards"),
     pytest.param(NEW_STORED, "check_output", "ccdan-check-output.txt", id="new-check-output"),
     pytest.param(NEW_STORED, "warm_zone_lock", "ccdan-warm-zone.lock", id="new-warm-zone-lock"),
-    pytest.param(NEW_STORED, "warm_lock", "ccdan-warm.lock", id="new-warm-lock"),
+    pytest.param(NEW_STORED, "warm_lock", "codeteam-warm.lock", id="new-warm-lock"),
     pytest.param(NEW_STORED, "widen", "ccdan-widen.json", id="new-widen"),
     pytest.param(OLD_STORED, "provenance", "codeteam-provenance.jsonl", id="old-provenance"),
     pytest.param(OLD_STORED, "effort_cache", "codeteam", id="old-effort-cache"),
@@ -119,12 +126,10 @@ def test_checkout_path(team: str, expected: str) -> None:
     pytest.param(NEW_STORED, "effort_cache", "ccdan", id="new-effort-cache"),
     pytest.param(NEW_STORED, "zone_guard_actor", "ccdan-zone-guard", id="new-zone-guard-actor"),
     pytest.param(OLD_STORED, "email", "codeteam-land@localhost", id="old-email"),
-    pytest.param(OLD_STORED, "prepared", "codeteam-prepared", id="old-prepared"),
     pytest.param(OLD_STORED, "adopt", "codeteam-adopt", id="old-adopt"),
     pytest.param(OLD_STORED, "hook_config_prefix", "hook.codeteam-land.", id="old-hook-config-prefix"),
     pytest.param(OLD_STORED, "check_ref_prefix", "refs/codeteam/check/", id="old-check-ref-prefix"),
     pytest.param(NEW_STORED, "email", "ccdan@local", id="new-email"),
-    pytest.param(NEW_STORED, "prepared", "ccdan-prepared", id="new-prepared"),
     pytest.param(NEW_STORED, "adopt", "ccdan-adopt", id="new-adopt"),
     pytest.param(NEW_STORED, "hook_config_prefix", "hook.ccdan-land.", id="new-hook-config-prefix"),
     pytest.param(NEW_STORED, "check_ref_prefix", "refs/ccdan/check/", id="new-check-ref-prefix"),

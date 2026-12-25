@@ -2,6 +2,8 @@
 import shlex
 from collections.abc import Callable, Mapping
 
+from dan.testsel.asked_kinds import asked_kinds
+
 
 def kinds_by_name(env: Mapping) -> bool:
     """True when env sets CODETEAM_KINDS_BY_NAME to 1."""
@@ -31,10 +33,9 @@ def rit_command(template: str, selector: str, rit_template: str | None = None) -
 
 def reached_zone_steps(zones: list[str], changed: set[str], selector: str | None,
                        zit: Callable[[str], list], rits: Callable[[str], list]) -> list[tuple[str, str]]:
-    """The steps for `zones` in their order: zit(zone) for each with no selector; with one, zit(zone) for a zone in
-    `changed` and rits(zone) for the others."""
-    return [step for zone in zones
-            for step in (zit(zone) if selector is None or zone in changed else rits(zone))]
+    """The steps for `zones`, each once in first-seen order: zit(zone) where asked_kinds gives None, else rits(zone)."""
+    return [step for zone, kind in asked_kinds(zones, changed, selector).items()
+            for step in (zit(zone) if kind is None else rits(zone))]
 
 
 KIND_OPTION = "--codeteam-kind"

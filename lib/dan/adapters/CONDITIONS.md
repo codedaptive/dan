@@ -98,6 +98,7 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[adapter]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[adapter]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[adapter]
+- Clean, restore, remove_files, stage and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree, and stage with no paths stages the whole tree — lib/dan/contracts/test_git.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git.py::test_remove_files_tree_literal_paths, lib/dan/contracts/test_git.py::test_stage_literal_paths
 
 ## wuji
 
@@ -106,6 +107,7 @@
 - Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/test_wuji.py::test_stale_index
 - Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/test_wuji.py::test_busy
 - Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/test_wuji.py::test_publication
+- A held-lock Wuji wait retries every 5 s and is never given up; Wuji takes no bound — lib/dan/contracts/test_wuji.py::test_lock_wait_unbounded
 - A moved origin retains the exit, found position and integration position — lib/dan/contracts/test_wuji.py::test_origin_moved
 
 ## ccjin
@@ -116,6 +118,7 @@
 - Ad hoc checks receive their own arguments after the JSON option — lib/dan/contracts/test_ccjin.py::test_command_check
 - Jin 2 refuses unrecorded projects without automatically recording them — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
+- Ccjin.prove runs ccjin once and returns what it says, exit 5 included; the queue job owns the repeat — lib/dan/integration/tests/test_ccjin_answer.py::test_prove_tries
 - Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
 
 ## panes

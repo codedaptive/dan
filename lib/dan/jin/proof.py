@@ -32,6 +32,11 @@ def read_proof(proof: dict) -> Proof:
     return proof
 
 
+def proved_nothing(proof: Proof) -> bool:
+    tests = proof["tests"]
+    return not proof["answered"] and bool(tests) and all(row["outcome"] == "skipped" for row in tests)
+
+
 def _complete_rows(proof):
     rows = proof["tests"]
     skipped = proof.get("skipped")

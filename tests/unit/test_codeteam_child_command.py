@@ -5,18 +5,21 @@ from pathlib import Path
 import pytest
 
 import dan.zone.selection as module
+from dan.paths.env_name import env_name
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
-KEPT = {"CCDAN_HOME": "/ct", "CCDAN_BUILD_JOBS": "4", "CCDAN_BUILDQ_TICKET": "t1", "CCDAN_LANDING": "1",
-        "CCDAN_TEST_GROUP": "integration", "CCDAN_RIT_SELECTOR": "rit_", "HOME": "/h", "PATH": "/bin",
-        "CODETEAM_HOME": "/legacy", "CODETEAM_BUILD_JOBS": "8", "CODETEAM_BUILDQ_TICKET": "t2",
-        "CODETEAM_LANDING": "2", "CODETEAM_TEST_GROUP": "unit", "CODETEAM_RIT_SELECTOR": "legacy_"}
-DROPPED = {"CCDAN_MANIFEST": "/live/team.toml", "CCDAN_OWNS": "a", "CCDAN_X": "x",
-           "CODETEAM_MANIFEST": "/legacy/team.toml", "CODETEAM_X": "x", "CODETEAM_SESSION": "session",
-           "HERDR_PANE": "p", "MAKEFLAGS": "-j", "MFLAGS": "-s", "MAKELEVEL": "1",
-           "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
+KEPT = {env_name("CODETEAM_HOME"): "/ct", env_name("CODETEAM_BUILD_JOBS"): "4",
+        env_name("CODETEAM_BUILDQ_TICKET"): "t1", env_name("CODETEAM_LANDING"): "1",
+        env_name("CODETEAM_TEST_GROUP"): "integration", env_name("CODETEAM_RIT_SELECTOR"): "rit_",
+        "HOME": "/h", "PATH": "/bin"}
+DROPPED = {"CCDAN_HOME": "/other", "CCDAN_BUILD_JOBS": "8", "CCDAN_BUILDQ_TICKET": "t2", "CCDAN_LANDING": "2",
+           "CCDAN_TEST_GROUP": "unit", "CCDAN_RIT_SELECTOR": "other_",
+           "CCDAN_MANIFEST": "/other/team.toml", "CCDAN_OWNS": "a", "CCDAN_X": "x",
+           env_name("CODETEAM_MANIFEST"): "/live/team.toml", env_name("CODETEAM_X"): "x",
+           env_name("CODETEAM_SESSION"): "session", "HERDR_PANE": "p", "MAKEFLAGS": "-j", "MFLAGS": "-s",
+           "MAKELEVEL": "1", "MAKEOVERRIDES": "DIR=x", "DIR": "x"}
 PLAIN = ["py3", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 KINDS = ["py3", "bin/zone-pytest", *PLAIN[3:], "--codeteam-kind=integration"]
 

@@ -26,7 +26,7 @@
 - Seed zones follow the configured selection mode — tests/unit/test_codeteam_seed_zones.py::test_seed_zones
 - Serial execution finishes each step before starting the next — tests/unit/test_codeteam_serial_results.py::test_each_step_finishes_before_the_next_starts_and_results_keep_order
 - Commits already on landing are excluded — tests/unit/test_codeteam_unlanded_commits.py::test_commits_already_on_landing_are_left_out
-- Lockfile changes reach the owners of the changed packages — tests/unit/test_codeteam_unscoped_reach.py::test_unscoped_reach
+- Lockfile changes reach the owners of the changed packages — tests/unit/test_codeteam_unscoped_reach.py::test_reach_answer
 - Warming copies the prepared marker to the clone — tests/unit/test_codeteam_warm_itest.py::test_prepared_mark_is_copied_to_destination_git_dir
 - Shared roots run once under the first reaching zone — tests/unit/test_codeteam_zone_steps.py::test_the_shared_folder_keeps_the_zone_that_reaches_it_first
 - Branch heads are queried only for named branches — tests/unit/test_lane_branch_head.py::test_lane_branch_head
@@ -43,3 +43,5 @@
 
 - Jin 2 gives one proof per RIT zone while legacy teams keep check and template selection — tests/unit/test_rit_steps.py::test_rit_steps
 - A Jin 2 RIT step quotes its executable without consulting lane IDs or roots — lib/dan/integration/tests/test_selection.py::test_rit_prove_uses_only_tool_lookup
+- reach_answer answers the zones of the crates it can place plus the unplaced cause; a crate whose folder no zone owns, the tree-root package at '.' included, is unplaced with cause unowned-folder, put ahead of any earlier cause as "unowned-folder; <cause>"; (None, cause) only when no crate is placed — tests/unit/test_codeteam_unscoped_reach.py::test_reach_answer, tests/unit/test_codeteam_unscoped_reach.py::test_crate_folders
+- A nested workspace's own root package is placed by the zone that owns its folder; only the tree root has no owner — tests/unit/test_codeteam_unscoped_reach.py::test_crate_folders

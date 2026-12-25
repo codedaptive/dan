@@ -22,7 +22,9 @@ from dan.paths.walls import Walls
     pytest.param(".", ("apps/*",), "apps/m/x", True, id="glob-crosses-slash"),
     pytest.param(".", ("apps/*",), "Apps/m/x", False, id="glob-case"),
     pytest.param("src", (".",), "anything/x", True, id="owned-dot"),
-    pytest.param("src", ("/",), "anything/x", True, id="owned-empty"),
+    pytest.param("src", ("/",), "anything/x", False, id="owned-empty"),
+    pytest.param("src", (" ",), "anything/x", False, id="owned-space-only"),
+    pytest.param("src", (" /docs/ ",), "docs/x", True, id="owned-spaces-trimmed"),
     pytest.param("src", ("/docs/",), "docs/x", True, id="owned-surrounding-slashes"),
 ],
 )

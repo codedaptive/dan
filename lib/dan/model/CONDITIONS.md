@@ -13,6 +13,12 @@
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
 - Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
 - A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
+- SESSION_PREFIX (CODETEAM_) is the data-layer home of the session env prefix, built from env_name — tests/unit/test_dan_model_session_prefix.py::test_session_prefix
+- without_credentials(remote) shows a remote with no password or token: http and https (and schemes ending in http or https) drop all userinfo plus query and fragment; ssh:// and scp keep a lone plain user and drop a password; other schemes drop all userinfo; a remote with no scheme that is local by git rule (no colon, or a slash before the first) drops everything up to its last @ and from its first ? or #, and plain names pass through — tests/unit/test_dan_model_without_credentials.py::test_without_credentials
+- text_without_credentials(text) rewrites every URL and every remote holding an @ in free text through without_credentials, drops from the first ? or # of every word whose path starts with /, ./, ../ or ~/ (at the word start or after : ( [ { =), keeps the rest byte for byte and leaves trailing punctuation outside the URL — tests/unit/test_dan_model_text_without_credentials.py::test_text_without_credentials
+- url_starts(text) gives the index of each URL in a text: the first letter among the 32 scheme characters before each :// — tests/unit/test_dan_model_text_without_credentials.py::test_text_without_credentials
+- patrol BRANCHES lines come from plain values: heads, backup-mirror and legacy-lane groups in that order, six names at most each, remote names printed without credentials, the integration branch left out except when unmirrored; branch_groups returns (local, heads, unmirrored, backup, legacy) and holds BACKUP_PREFIX; branch_lines names the heads remote through without_credentials, origin when unset; with heads_remote none the heads line counts the branches here only, names no remote, and leaves any heads entries out — tests/unit/test_dan_model_branch_lines.py::test_branch_lines
+- patrol_text(heads_remote) returns the patrol text naming the heads remote without credentials (origin when unset, "here" only for none); TEXT is unchanged — tests/unit/test_dan_model_patrol.py::test_patrol_text
 
 ## clock
 
@@ -39,6 +45,7 @@
 - A Wuji record is immutable and compares by value — tests/unit/test_dan_paths_wuji_record.py::test_wuji_record_model
 - Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/test_wuji.py::test_origin_moved
 - The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
+- Until the flip, NEW_STORED.session is codeteam and NEW_STORED.warm_lock is codeteam-warm.lock, the names the writers use — lib/dan/tests/test_names_table.py::test_stored_names
 
 ## ccjin
 
@@ -85,3 +92,10 @@
 
 - The mirror settings preserve the branch selection of each manifest — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - Label prefixes enumerate current and legacy runner families — tests/unit/test_codeteam_runner_jobs.py::test_launchd_label_constants
+
+## harness
+
+- A model's family is openai, anthropic, neon, helium or unknown, ignoring case and an effort suffix — tests/unit/test_dan_model_harness_resolve.py::test_family_of
+- The final selection follows the last setting that names each field, and the rules are checked only on that final selection. With no manifest list, a model outside openai, neon and helium runs only in Claude Code. A manifest narrows but never widens, and a missing harness is refused with no substitute — tests/unit/test_dan_model_harness_resolve.py::test_resolve
+- A fallback switches harness and keeps the model. It uses Claude Code only unless the manifest names others, and stops when none are left — tests/unit/test_dan_model_harness_resolve.py::test_fallback
+- Neon and Helium delegate only to Neon or Helium in agy. A helper on another vendor's or an unknown vendor's model, or on another harness, runs as a peer seat — tests/unit/test_dan_model_harness_resolve.py::test_delegate

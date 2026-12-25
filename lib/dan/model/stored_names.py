@@ -18,7 +18,6 @@ class StoredNames:
     effort_cache: str
     zone_guard_actor: str
     email: str
-    prepared: str
     adopt: str
     hook_config_prefix: str
     check_ref_prefix: str

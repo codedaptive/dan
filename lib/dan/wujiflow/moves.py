@@ -24,8 +24,11 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
     """Move every zone's work and folder onto the published origin (SPEC v5.5 §9.2, §9.3); return each zone's ZoneMove.
 
     `ccwuji after-publish` takes the optional published zone ("zone/<z>") and --move for each other free zone.
-    With published None or "", every free zone is a --move. If the published zone is locked, or published is None
-    or "" and no zone is free, every zone is "later" and ccwuji does not run. A zone
+    With published None or "", every free zone is a --move, except one whose squash origin already holds: that zone
+    is left out of the call and is "refused", its error saying to name it as the published zone, unless ccwuji
+    answers busy. If the published
+    zone is locked, or published is None or "" and no zone is left to move, every other zone is "later" and ccwuji
+    does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
     already paused in its folder is "conflicted" with no files; a zone whose folder
     ccwuji refused or failed is "failed"; a zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone
@@ -57,15 +60,21 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
         if published and not free(published):
             return moves
         outs = {key: _squash_out(self, repo, origin, key) for key in folders if key != published and free(key)}
+        landed = {key: out[0] for key, out in outs.items() if out and out[1] is None}
+        refused = {key: ZoneMove("refused", {}, None, None,
+                                 f"zone {_bare(key)}'s squash {commit} is on origin: name it as the published zone")
+                   for key, commit in landed.items()}
+        outs = {key: out for key, out in outs.items() if key not in landed}
         if not published and not outs:
-            return moves
+            return moves | refused
         called = [key for key in folders if key == published or key in outs]
         try:
             answer, error = _after_publish(self, repo, published, outs)
         except JjError as failure:
-            return {**moves, **dict.fromkeys(called, ZoneMove("failed", {}, None, None, str(failure)))}
+            return {**moves, **refused, **dict.fromkeys(called, ZoneMove("failed", {}, None, None, str(failure)))}
         if error is not None and _ccwuji_busy(error):
             return moves
+        moves |= refused
         stopped = {self.files.resolve(path)
                    for path in (*answer.get("folders_refused", ()), *answer.get("folders_failed", ()))}
         conflicts = _conflicts(answer.get("lines", ()))
@@ -90,15 +99,12 @@ def _bare(key):
 
 
 def _squash_out(self, repo, origin, key):
-    # (commit, stale) for the commit at ccwuji's squash ref when origin does not hold it, else None; rev-parse exits 1
-    # for a missing ref.
     try:
         commit = self.git.revision(repo, f"refs/wuji/squash/{_bare(key)}^{{commit}}", verify=True, quiet=True)
     except JjError:
         return None
-    # rev-list answers exit 0 either way, where merge-base --is-ancestor's "no" is exit 1, which _git raises.
     if not self.git.ahead(repo, origin, commit):
-        return None
+        return commit, None
     return commit, _stale(self, repo, origin, commit)
 
 
@@ -218,10 +224,14 @@ def _rereview(self, repo, approved, commit):
     return ZoneMove("moved", {}, "unchanged" if same else "changed", commit, None)
 
 
-def _request_counts(self, repo, revisions):
+def _request_values(self, repo, revisions):
+    return [request_values(field) for field in self.git.request_trailers(repo, revisions)]
+
+
+def _request_counts(commits):
     counts = Counter()
-    for field in self.git.request_trailers(repo, revisions):
-        counts.update(request_values(field) or [None])
+    for names in commits:
+        counts.update(names or [None])
     return counts
 
 
@@ -234,12 +244,16 @@ def _held_back(self, repo, origin, key, squash, *, message) -> tuple[str, ...]:
         source = self.git.trailer(repo, squash, "Wuji-Squash-Of")
         if not source:
             raise JjError(f"squash {squash} has no Wuji-Squash-Of for {', '.join(sorted(carried))}")
-        original = _request_counts(self, repo, f"{squash}^1..{source}")
-        zone = _request_counts(self, repo, f"{origin}..refs/heads/{key}")
+        original = _request_counts(_request_values(self, repo, f"{squash}^1..{source}"))
+        commits = _request_values(self, repo, f"{origin}..refs/heads/{key}")
+        zone = _request_counts(commits)
     except (JjError, OSError, UnicodeError) as error:
         raise JjError(f"{key}: cannot identify requests: {' '.join(str(error).splitlines())}") from error
     if zone[None] > original[None]:
         raise JjError(f"{key}: {zone[None] - original[None]} zone commits since the squash have no Wuji-Request")
+    mixed = sorted({name for names in commits if carried & set(names) and set(names) - carried for name in names})
+    if mixed:
+        raise JjError(f"{key}: a zone commit holds carried and held-back requests: {', '.join(mixed)}")
     for name in carried:
         if not original[name] or zone[name] != original[name]:
             raise JjError(f"{key}: request {name} has {original[name]} source commits and {zone[name]} zone commits")

@@ -1,9 +1,10 @@
-# codechi:test zit
+# codechi:test zut
 """Unscoped file reach through the shared interface and in-memory Git history."""
 import json
 
 import pytest
 
+from dan.integration.crate_folders import crate_folders
 from dan.integration.reach_answer import reach_answer
 from dan.paths.fault_log import fault_log_path
 
@@ -63,11 +64,12 @@ def unscoped_case(tmp_path, worktree_history):
             workspace = None
         if workspace is not None:
             before, after, a, b = workspace[:4]
-            if len(workspace) > 4:
+            if len(workspace) > 4 and workspace[4] is not None:
                 folder = tmp_path / "crates" / "e"
                 files.ensure_folder(folder)
                 files.write(folder / "Cargo.toml", f'[package]\nname = "{workspace[4]}"\nversion = "1.0.0"\n' + workspace[5])
-            root = '[workspace]\nmembers = ["crates/*"]\n'
+            root = ('[package]\nname = "root"\nversion = "1.0.0"\n' if len(workspace) > 4 and workspace[4] is None
+                    else '[workspace]\nmembers = ["crates/*"]\n')
             base_ref = worktree_history.commit(repo, "Cargo.toml", root + before)
             worktree_history.commit(repo, "Cargo.toml", root + after)
             files.write(tmp_path / "Cargo.toml", root + after)
@@ -108,6 +110,9 @@ def unscoped_case(tmp_path, worktree_history):
     ("Cargo.toml", "tip", "tip", (
         '\n[profile.release]\nlto = false\n', '\n[profile.release]\nlto = true\n', '', ''),
         (None, "unplaced-table:profile.release"), []),
+    pytest.param("Cargo.toml", "tip", "tip", (
+        '\n[profile.release]\nlto = false\n', '\n[profile.release]\nlto = true\n', '', '', None),
+        (set(), None), [], id="no-workspace-unplaced-table"),
     ("Cargo.toml", "tip", "tip", (
         '\n[profile.release]\nlto = false\n[patch.crates-io]\nfoo = "1"\n'
         '[badges.x]\nvalue = "1"\n[lints.rust]\nunsafe_code = "warn"\n[replace.x]\nversion = "1"\n',
@@ -128,7 +133,7 @@ def unscoped_case(tmp_path, worktree_history):
         '\n[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
         '[workspace.dependencies]\nserde = "1.0.2"\n[profile.release]\nlto = true\n',
         '\n[dependencies]\nserde.workspace = true\n', ''),
-        (None, "unplaced-table:profile.release"),
+        ({"za"}, "unowned-folder; unplaced-table:profile.release"),
         []),
     ("Cargo.toml", "tip", "tip", (
         '\n[workspace.dependencies]\nanyhow = "1.0.80"\n',
@@ -143,15 +148,63 @@ def unscoped_case(tmp_path, worktree_history):
         '\n[dependencies]\nserde = { workspace = true }\n'), ({"za", "ze"}, None), []),
     ("Cargo.lock", "first", "second", ("e", "a"), ({"za", "ze"}, None), []),
     ("Cargo.lock", "first", "second", ("e", "e"), ({"za"}, None), []),
-    ("Cargo.lock", "first", "second", ("h", "a"), (None, "unowned-folder"), []),
+    ("Cargo.lock", "first", "second", ("h", "a"), ({"za"}, "unowned-folder"), []),
 ], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate",
         "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock",
         "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
         "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
-        "deps-entry-changed", "package-field-changed", "profile-release-unplaced", "unplaced-sorted-join",
-        "mixed-deps-and-profile", "mixed-placed-fails", "dd714f12-pin", "unreadable-manifest",
+        "deps-entry-changed", "package-field-changed", "profile-release-unplaced", None, "unplaced-sorted-join",
+        "mixed-deps-and-profile", "root-package-unplaced-sibling-placed", "dd714f12-pin", "unreadable-manifest",
         "duplicate-name-both-folders", "tuple-lock-both-owned", "str-lock-unchanged", "tuple-lock-one-unowned"])
-def test_unscoped_reach(path, base, current, workspace, expected, expected_faults, unscoped_case):
+def test_reach_answer(path, base, current, workspace, expected, expected_faults, unscoped_case):
     answer, faults = unscoped_case(path, base, current, workspace)
     assert answer == expected
     assert faults == expected_faults
+
+
+@pytest.mark.parametrize("case,expected", [
+    pytest.param("nested-lock", (["rust/crates/a"], None), id="nested-lock"),
+    pytest.param("no-base", (None, "no-base"), id="no-base"),
+    pytest.param("root-package", (["crates/a"], "unowned-folder"), id="root-package-placed-sibling"),
+    pytest.param("root-lock", (["crates/a"], "unowned-folder"), id="root-lock-placed-sibling"),
+    pytest.param("nested-root-package", (["rust", "rust/crates/a"], None), id="nested-root-package"),
+])
+def test_crate_folders(case, expected, tmp_path, worktree_history):
+    repo = str(tmp_path)
+    files, git = worktree_history.files, worktree_history.git
+    git.init(repo)
+    if case in ("root-package", "root-lock", "nested-root-package"):
+        workspace = tmp_path / "rust" if case == "nested-root-package" else tmp_path
+        files.ensure_folder(workspace / "crates" / "a")
+        files.write(workspace / "crates" / "a" / "Cargo.toml",
+                    '[package]\nname = "a"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n')
+        root = ('[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
+                '[workspace]\nmembers = ["crates/a"]\n[workspace.dependencies]\nserde = "{}"\n')
+        files.write(workspace / "Cargo.toml", root.format("1.0.2"))
+        if case == "root-package":
+            path = "Cargo.toml"
+            base = worktree_history.commit(repo, path, root.format("1.0.1"))
+            worktree_history.commit(repo, path, root.format("1.0.2"))
+        else:
+            path = "rust/Cargo.lock" if case == "nested-root-package" else "Cargo.lock"
+            lock = ('[[package]]\nname = "root"\nversion = "{}"\n'
+                    '[[package]]\nname = "a"\nversion = "{}"\n')
+            base = worktree_history.commit(repo, path, lock.format("1.0.0", "1.0.0"))
+            worktree_history.commit(repo, path, lock.format("1.0.1", "1.0.1"))
+    else:
+        entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
+
+        def lock(a_deps):
+            return "version = 3\n\n" + entry.format("a", a_deps) + entry.format("b", "")
+        files.ensure_folder(tmp_path / "rust")
+        files.write(tmp_path / "rust" / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+        for name in "ab":
+            folder = tmp_path / "rust" / "crates" / name
+            files.ensure_folder(folder)
+            files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
+        path = "rust/Cargo.lock"
+        base = worktree_history.commit(repo, path, lock(""))
+        worktree_history.commit(repo, path, lock('"b"'))
+        if case == "no-base":
+            base = None
+    assert crate_folders(tmp_path, path, base, ports=worktree_history) == expected

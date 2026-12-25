@@ -4,6 +4,7 @@ from pathlib import Path
 from dan.model.errors import JjError
 from dan.model.release_result import ReleaseResult
 from dan.paths import sparse
+from dan.paths.argv import argv_batches
 from dan.paths.wuji_record import wuji_record
 
 
@@ -12,9 +13,9 @@ def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
 
     On zone/<z> it runs `ccwuji folder refresh`, which sets the zone paths of ccwuji's config and brings the folder to
     the zone's tip; paths are not used and the return is the sparse paths the folder holds after that it did not
-    before, in sparse_list's order. On req/<z>/<name> each of uncovered_paths(folder, paths, sparse paths, the paths
-    the request's record holds) is added with its own `ccwuji need`, in order, so the widen lasts, and those are
-    returned: a path the record already holds (itself or a folder over it) and the cone already checks out needs nothing. On zone/ a folder whose
+    before, in sparse_list's order. On req/<z>/<name> uncovered_paths(folder, paths, sparse paths, the paths the
+    request's record holds) are added with one `ccwuji need <path>...` per dan.paths.argv batch, in order, so the
+    widen lasts, and those are returned: a path the record already holds (itself or a folder over it) and the cone already checks out needs nothing. On zone/ a folder whose
     sparse set held ".", the whole tree, returns (), and on req/ such a folder runs no `ccwuji need` and returns ().
     On any other branch, or none, JjError names the folder and nothing runs after the branch read. wait goes to each
     ccwuji call (`folder refresh`, each `need`): with wait True a refusal on a held Wuji lock is waited out
@@ -31,9 +32,8 @@ def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
                            "folder")
     have = set(self.git.sparse_paths(folder))
     missing = tuple(self.uncovered_paths(folder, paths, have, _recorded_paths(self, folder)))
-    for path in missing:
-        # need is the request's own verb, so it carries no --actor.
-        self.wuji.need(folder, path, wait=wait)
+    for batch in argv_batches(missing):
+        self.wuji.need(folder, tuple(batch), wait=wait)
     return missing
 
 

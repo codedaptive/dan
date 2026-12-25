@@ -1,7 +1,5 @@
+from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
+
+
 def checkpoint_remote(manifest: dict) -> str | None:
-    if manifest.get("local_only"):
-        return None
-    name = str(manifest.get("heads_remote") or "").strip()
-    if name == "none":
-        return None
-    return name or "origin"
+    return checkpoint_remote_reason(manifest)[0]

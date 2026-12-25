@@ -5,3 +5,4 @@
 - Receipt proof refuses an implicit selection before launching any tool — lib/dan/contracts/test_ccjin.py::test_refuse_implicit_selection
 
 - Queue and integration proofs use unfiltered JSON arguments — lib/dan/contracts/test_ccjin.py::test_start_prove
+- proved_nothing says whether a proof answered nothing and skipped every test row — lib/dan/tests/test_jin.py::test_proved_nothing

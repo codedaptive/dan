@@ -23,6 +23,7 @@
 - A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
+- FakeFiles.glob string forms (pattern only, root_dir, literal folder) keep the pattern's ./ and empty parts, as glob.glob does
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/test_files.py::test_output_tree
 - Link metadata is available without following the target and locking a link excludes writers on its target — lib/dan/contracts/test_files.py::test_symlink_metadata
 - Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/test_files.py::test_expanduser
@@ -36,6 +37,8 @@
 - A scheduled release wakes the waiter before expiry — lib/dan/contracts/test_files.py::test_timed_handoff
 - Unbounded waits can be released by another thread — lib/dan/contracts/test_files.py::test_blocking_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
+- is_file is true only for a regular file after following links; a fifo, a socket and a link to a fifo are false; link_mode answers the entry's type — lib/dan/contracts/test_files.py::test_regular_file_kind
+- FakeFiles.make_special(path, "fifo" | "socket") makes a special entry for tests — lib/dan/contracts/test_files.py::test_regular_file_kind
 
 ## team
 
@@ -94,6 +97,7 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[fake]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[fake]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[fake]
+- Clean, restore, remove_files, stage and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree, and stage with no paths stages the whole tree — lib/dan/contracts/test_git.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git.py::test_remove_files_tree_literal_paths, lib/dan/contracts/test_git.py::test_stage_literal_paths
 
 ## wuji
 
