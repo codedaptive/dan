@@ -57,10 +57,13 @@ def _slot(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | N
     return slot, slot and _runs(subcommand), unknown
 
 
-def _one_word(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | None,
-              quoted: Mapping[str, bool]) -> bool:
-    """Whether `word` is a quoted container word or option value of docker, podman or kubectl exec or run: one word
-    whatever it expands to, so it is no program and moves no program slot."""
+def _no_program(cmd: str, word: str, leading: int, is_value: bool, subcommand: str | None,
+                quoted: Mapping[str, bool]) -> bool:
+    """Whether `word` is one docker, podman or kubectl reads itself, so it is no program and moves no program slot:
+    the subcommand exec or run (not the shell's exec, which would run the words after it), or a quoted container word
+    or option value of either, one word whatever it expands to."""
+    if leading == RUNNERS[cmd].leading > 0 and not is_value and word in ("exec", "run"):
+        return True
     if not quoted.get(word) or word.startswith("-") or not _runs(subcommand):
         return False
     return 0 < leading < RUNNERS[cmd].leading or (is_value and leading >= 0 and RUNNERS[cmd].leading > 0)
@@ -74,9 +77,9 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], quote
     exec or run starts: its words are data. When the shell rewrites a word before that program, which may move the
     program slot, each word after it may be a program instead; `rewritten` says an outer runner had such a word.
     Podman exec or run with --latest, or exec with -l, takes no container word, so the next word is the program.
-    After an option unknown_option names, before that program, every later word may be the program. A word that
-    `quoted` (quoted_words) says stays whole is left out where _one_word holds; parallel joins its words into a line
-    its shell splits again, so the runner it starts has no such word."""
+    After an option unknown_option names, before that program, every later word may be the program. The
+    words _no_program names are left out; `quoted` (quoted_words) says which words quotes keep whole, and parallel
+    joins its words into a line its shell splits again, so the runner it starts has none."""
     if cmd not in RUNNERS:
         yield from ((word, after, True, cmd == "ssh") for word, after in arguments)
         return
@@ -86,7 +89,7 @@ def runner_positions(cmd: str, arguments: Iterable[tuple[str, list[str]]], quote
     for word, after in rest:
         if word in RUNNER_INPUT_MARKERS:
             leading = -1
-        if _one_word(cmd, word, leading, is_value, subcommand, quoted):
+        if _no_program(cmd, word, leading, is_value, subcommand, quoted):
             leading, is_value, subcommand = _advance(cmd, word, leading, is_value, subcommand)
             continue
         slot, starts, unknown = _slot(cmd, word, leading, is_value, subcommand)

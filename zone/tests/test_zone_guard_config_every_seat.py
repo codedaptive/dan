@@ -174,7 +174,9 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("director", "git -c include.path=f status", "a Director seat is read-only", id="director-include"),
     pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
     *[
-        pytest.param(seat, command, "a subcommand the shell rewrites" if seat == "zoned" and refused else refused,
+        pytest.param(seat, command,
+                     ("`--config-env=include.path=V`" if form == "config-env" else "a subcommand the shell rewrites")
+                     if seat == "zoned" and refused else refused,
                      id=f"{seat}-runner-option-{'include' if refused else 'benign'}-{form}")
         for seats, refused, cases in (
             (("kong", "docs", "zoned"), "include.path", (
