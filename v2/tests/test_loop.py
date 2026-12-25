@@ -620,30 +620,39 @@ class LoopTests(unittest.TestCase):
         typed record after the delivery is the command running: the message stays delivered, is not typed again,
         opens no no-turn episode and the session's next mail is prompted (Orc-Moot #4385, Orc-Codeteam-jj #4384:
         the /mcp reconnect broadcast of 2026-11-14 held the mail of 58 sessions in five teams at 21:4x; DECISIONS 493)."""
-        path = self.episode_transcript()
-        clock = self.patch_clock()
-        cmd = "/mcp reconnect plugin:mootx01:memory"
-        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", cmd)
-        self.rt.tick()
-        self.assertEqual([t for _, t in self.herdr.prompts], [cmd])
-        ran = loop.utc_stamp(clock[0] + 1)
-        _jsonl(path, [_record("user", ran, "<local-command-caveat>The command below was run directly in Claude "
-                              "Code</local-command-caveat>", isMeta=True),
-                      _record("user", ran, "<command-name>/mcp</command-name>\n<command-message>mcp</command-message>"
-                              "\n<command-args>reconnect plugin:mootx01:memory</command-args>"),
-                      _record("user", ran, "<local-command-stdout>Successfully reconnected to plugin:mootx01:memory"
-                              "</local-command-stdout>")], mode="a")
-        for _ in range(3):
-            clock[0] += TURN_GRACE_S
-            self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
-        self.assertEqual(self.store.get(c)["state"], "delivered")
-        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
-        self.assertFalse(self.team.state["a"].get("no_turn"))
-        self.assertEqual(self.episode_notes(), [])
-        mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        self.rt.tick()
-        self.assertEqual(self.store.get(mail)["state"], "delivered")
+        for status in ("idle", "error"):
+            with self.subTest(status=status):
+                if status == "error":
+                    self.doCleanups()
+                    self.setUp()
+                self.report("a", status)
+                path = self.episode_transcript()
+                clock = self.patch_clock()
+                cmd = "/mcp reconnect plugin:mootx01:memory"
+                c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", cmd)
+                self.rt.tick()
+                self.assertEqual([t for _, t in self.herdr.prompts], [cmd])
+                self.assertIs(self.team.state["a"]["awaiting_turn"], True)
+                ran = loop.utc_stamp(clock[0] + 1)
+                _jsonl(path, [_record("user", ran, "<local-command-caveat>The command below was run directly in Claude "
+                                      "Code</local-command-caveat>", isMeta=True),
+                              _record("user", ran, "<command-name>/mcp</command-name>\n<command-message>mcp</command-message>"
+                                      "\n<command-args>reconnect plugin:mootx01:memory</command-args>"),
+                              _record("user", ran, "<local-command-stdout>Successfully reconnected to plugin:mootx01:memory"
+                                      "</local-command-stdout>")], mode="a")
+                clock[0] += TURN_GRACE_S
+                self.rt.tick()
+                self.assertIs(self.team.state["a"]["awaiting_turn"], False)
+                for _ in range(2):
+                    clock[0] += TURN_GRACE_S
+                    self.rt.tick()
+                self.assertEqual(len(self.herdr.prompts), 1)
+                self.assertEqual(self.store.get(c)["state"], "delivered")
+                self.assertFalse(self.team.state["a"].get("no_turn"))
+                self.assertEqual(self.episode_notes(), [])
+                mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+                self.rt.tick()
+                self.assertEqual(self.store.get(mail)["state"], "delivered")
 
     def test_a_slash_command_with_nothing_in_the_idle_transcript_is_put_back(self):
         """The same command with no typed record after its delivery (only the earlier prompt's) did not run: it
