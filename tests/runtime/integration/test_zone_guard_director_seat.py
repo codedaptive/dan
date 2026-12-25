@@ -69,6 +69,7 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
     pytest.param("Director-Dan", "Bash", {"command": "codeteam2 status"}, 2, True, id="director-bash"),
     pytest.param("Director-Dan", "Read", {}, 0, None, id="director-read"),
     pytest.param("orc", "Edit", {"file_path": "{file}"}, None, False, id="orchestrator-edit"),
+    pytest.param("orc", "Bash", {"command": "parallel ls ::: a"}, None, False, id="orchestrator-parallel"),
     pytest.param("Widget", "Edit", {"file_path": "{file}"}, None, False, id="lane-edit"),
 ])
 def test_pretool_manifest_fault(tmp_path, session, tool, tool_input, expected, mentions_manifest):
