@@ -100,3 +100,25 @@
   - *Always print one status line* (option b). That goes against "only real gaps": the line would ask nothing of
     anyone on every patrol.
   - *Drop the line* (option c). That would hide the one real gap, a missing recovery copy of a landing in flight.
+
+## Amendment 3 (2026-12-25): a bare count and a cut list are unreadable; one carry line per file
+
+- **Who decided:** the designer, on Orc-Dan's decision needed d63fff2a (carry-ting-answer-gaps, #54111), from land's
+  carry-affected-callers (zone/land 5ed8d4ca2, Coord-land #54110). It takes Orc's and land's pick (a).
+- **What changed (§5 step 1).**
+  - A nonzero not-indexed count that names no file is unreadable, since no file of the call can be ruled out.
+  - An unresolved list cut to `+N more` is unreadable, since a hidden entry may be inside the repository.
+  - The join writes one carry line per file: the file, each direction's call, and its result.
+- **Why.**
+  - *Missing evidence never carries* (§28 step 1). Amendment 1 made in-repository names the test. A count with no
+    names, or a list with its tail cut off, cannot pass that test. Reading either as "no reach" would carry a check
+    over exactly the case it cannot see.
+  - *The cost is time, not correctness.* While ccting 1.1.8 lists in-repository Python modules as unresolved, most
+    carries are turned down and tool-check runs again, at about 11 s a call. Rule 19 allows a rerun whenever the
+    answer cannot rule one out. The fix belongs in Ting: name the files it has not indexed, send the uncut lists, and
+    resolve in-repository Python modules. Land's NOTE to Ting through creator carries that request.
+  - *One line per file.* Calls go per file, so a line per file shows which file reached or which answer was
+    unreadable. One total line would hide the file that turned the carry down.
+- **Option not taken.**
+  - *(b) Read a bare count, or in-repository unresolved names, as no reach for Python until Ting is fixed.* That
+    turns a known blind spot into a pass, for a saving of seconds per join.
