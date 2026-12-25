@@ -6,7 +6,7 @@ import pytest
 
 from dan.fakes.seat_record import FakeSeatRecord
 from dan.fakes.terminals import FakeTerminals
-from dan.model.errors import TerminalError
+from dan.model.errors import HerdrError, TerminalError
 from dan.model.seat_run import SeatRun
 from dan.runtime.type_all import TypeAll
 from dan.screen import reader
@@ -17,6 +17,7 @@ from dan.screen import reader
     "between_turns_idle_only", "error_status", "agent_view", "dry_run", "herdr_idle", "herdr_error",
     "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
     "exit_still_working", "exit_unknown", "herdr_exit_dialog", "herdr_draft", "recorded_draft",
+    "recorded_unreadable", "herdr_unreadable", "lookup_failed", "herdr_agents_failed", "no_terminals",
 ])
 def test_type_pass(runtime_session, capsys, case):
     sent = []
@@ -44,17 +45,26 @@ def test_type_pass(runtime_session, capsys, case):
 
     ended_at = 2.0 if case == "ended" else None
     run = SeatRun(recorded.address, "demo-cli", 1.0, None, "start", ended_at=ended_at)
-    herdr = case in ("herdr_idle", "herdr_error", "identity_refused", "herdr_absent", "herdr_exit_dialog", "herdr_draft")
+    herdr = case in ("herdr_idle", "herdr_error", "identity_refused", "herdr_absent", "herdr_exit_dialog", "herdr_draft",
+                     "herdr_unreadable", "herdr_agents_failed")
     rec = {} if herdr else {"address": recorded.address, "started_at": 1.0, "previous_address": None,
                             "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
     seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
     team = SimpleNamespace(product="demo", sessions=lambda: [seat], load_state=lambda: {"cli": rec})
-    rt = SimpleNamespace(terminals=terminals,
+    rt = SimpleNamespace(terminals=None if case == "no_terminals" else terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
-                         between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"),
-                         screen=lambda s: dialog if case == "herdr_exit_dialog" else draft if case == "herdr_draft" else "plain screen")
+                         between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"))
+    rt.herdr.agent_screen.return_value = dialog if case == "herdr_exit_dialog" else draft if case == "herdr_draft" else "plain screen"
     rt.herdr.agents.return_value = [] if case == "herdr_absent" else [
         {"name": "demo-cli", "agent_status": "error" if case == "herdr_error" else "idle"}]
+    if case == "recorded_unreadable":
+        terminals.read = Mock(side_effect=TerminalError("unreadable", recorded.address))
+    if case == "lookup_failed":
+        terminals.get = Mock(side_effect=TerminalError("lookup_failed", recorded.address))
+    if case == "herdr_unreadable":
+        rt.herdr.agent_screen.side_effect = HerdrError("unreadable", "screen")
+    if case == "herdr_agents_failed":
+        rt.herdr.agents.side_effect = HerdrError("unavailable", "agent list")
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord([run])
@@ -93,6 +103,21 @@ def test_type_pass(runtime_session, capsys, case):
     if case in ("ended", "herdr_absent"):
         assert left == []
         assert done == set()
+    if case in ("recorded_unreadable", "herdr_unreadable"):
+        assert left == ["demo/cli (screen unreadable)"]
+        assert done == set()
+    if case == "lookup_failed":
+        assert left == ["demo/cli (lookup failed: lookup_failed: t1)"]
+        assert done == set()
+    if case == "herdr_agents_failed":
+        assert left == ["demo/cli (lookup failed: unavailable: agent list)"]
+        assert done == set()
+    if case == "no_terminals":
+        assert left == ["demo/cli (lookup failed: no terminals port)"]
+        assert done == set()
+    if case in ("herdr_idle", "herdr_error", "identity_refused", "herdr_exit_dialog", "herdr_draft",
+                "herdr_unreadable"):
+        rt.herdr.agent_screen.assert_called_once_with("demo-cli", lines=40)
     if case in ("exit_stopped", "exit_still_working", "exit_unknown", "herdr_exit_dialog"):
         assert left == ["demo/cli (exit dialog)"]
         assert done == set()
@@ -123,7 +148,8 @@ def test_type_pass(runtime_session, capsys, case):
         rt.herdr.agent_send_keys.assert_not_called()
 
 
-@pytest.mark.parametrize("case", ["refused_then_wait", "all_typed"])
+@pytest.mark.parametrize("case", ["refused_then_wait", "all_typed", "unreadable", "herdr_unreadable",
+                                  "lookup_failed", "herdr_agents_failed", "no_terminals"])
 def test_run(runtime_session, capsys, case):
     attempts = []
 
@@ -143,12 +169,37 @@ def test_run(runtime_session, capsys, case):
     state = {seat.key: {"address": term.address, "started_at": 1.0, "previous_address": None,
                         "reason": "start", "parent": "", "ended_at": None, "exit_code": None}
              for seat, term in zip(seats, (first, second))}
+    if case in ("herdr_unreadable", "herdr_agents_failed"):
+        state["cli"] = {}
     team = SimpleNamespace(product="demo", sessions=lambda: seats, load_state=lambda: state)
     runs = [SeatRun(term.address, seat.agent, 1.0, None, "start") for seat, term in zip(seats, (first, second))]
-    rt = SimpleNamespace(terminals=terminals,
+    rt = SimpleNamespace(terminals=None if case == "no_terminals" else terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
-                         between_turns=lambda key, rec, now: False, screen=lambda s: "plain screen")
-    rt.herdr.agents.return_value = []
+                         between_turns=lambda key, rec, now: False)
+    rt.herdr.agents.return_value = [{"name": "demo-cli", "agent_status": "idle"}]
+    rt.herdr.agent_screen.return_value = "plain screen"
+    if case == "herdr_unreadable":
+        rt.herdr.agent_screen.side_effect = HerdrError("unreadable", "screen")
+    if case == "herdr_agents_failed":
+        rt.herdr.agents.side_effect = HerdrError("unavailable", "agent list")
+    if case == "lookup_failed":
+        get = terminals.get
+
+        def get_terminal(address, *args, **kwargs):
+            if address == first.address:
+                raise TerminalError("lookup_failed", address)
+            return get(address, *args, **kwargs)
+
+        terminals.get = Mock(side_effect=get_terminal)
+    if case == "unreadable":
+        read = terminals.read
+
+        def read_screen(address, *args, **kwargs):
+            if address == first.address:
+                raise TerminalError("unreadable", address)
+            return read(address, *args, **kwargs)
+
+        terminals.read = Mock(side_effect=read_screen)
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord(runs)
@@ -166,6 +217,25 @@ def test_run(runtime_session, capsys, case):
         assert "waiting on 1 busy session(s): demo/busy (working)" in output
         assert "done: 0 session(s); not reached:" in output
         assert "demo/cli (refused:" in output.splitlines()[-1]
+    elif case == "unreadable":
+        assert result == 1
+        assert attempts == [(second.address, "/hello\r")]
+        assert runtime_session.ports.clock.monotonic() - start >= 20
+        assert "demo/cli (screen unreadable)" in output.splitlines()[-1]
+        assert "not reached:" in output.splitlines()[-1]
+    elif case in ("herdr_unreadable", "lookup_failed", "herdr_agents_failed", "no_terminals"):
+        reasons = {
+            "herdr_unreadable": "screen unreadable",
+            "lookup_failed": "lookup failed: lookup_failed: t1",
+            "herdr_agents_failed": "lookup failed: unavailable: agent list",
+            "no_terminals": "lookup failed: no terminals port",
+        }
+        assert result == 1
+        assert attempts == ([] if case == "no_terminals" else [(second.address, "/hello\r")])
+        rt.herdr.agent_prompt.assert_not_called()
+        rt.herdr.agent_send_keys.assert_not_called()
+        assert "not reached:" in output.splitlines()[-1]
+        assert f"demo/cli ({reasons[case]})" in output.splitlines()[-1]
     else:
         assert result == 0
         assert attempts == [(first.address, "/hello\r"), (second.address, "/hello\r")]

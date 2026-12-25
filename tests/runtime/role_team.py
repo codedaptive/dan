@@ -52,6 +52,7 @@ def render_team(lab_roles):
         ("backporter", "designer", "kong", "model-coordinator", "nagatha", "perkins", "unknown")
     }
     assistants["docs"] = {"agent": "docs"}
+    assistants["director"] = {"agent": "director"}
 
     def build(land):
         t = lab_roles.team(False)

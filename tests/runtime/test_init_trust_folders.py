@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
+from dan.runtime.init.provision import trust_step
 from dan.runtime.trust import Trust
 
 
@@ -46,3 +47,33 @@ def test_trust_folders(case):
         if case == "missing":
             assert len(lines) == 1 and str(cfg) in lines[0]
             assert not warnings
+
+
+@pytest.mark.parametrize("case, initial, expected", [
+    ("inside-rules", {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True},
+     {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True,
+      "hasClaudeMdExternalIncludesApproved": True}),
+    ("outside-rules", {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True,
+                       "hasClaudeMdExternalIncludesApproved": True},
+     {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}),
+], ids=["inside-rules", "outside-rules"])
+def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, capsys, case, initial, expected):
+    root = tmp_path / "team"
+    home = root / "director"
+    cfg = tmp_path / ".claude.json"
+    path = str(home)
+    runtime_session.ports.env["CODETEAM_CLAUDE_JSON"] = str(cfg)
+    shared_files.ensure_folder(home)
+    outside = tmp_path / "outside" / "notes.md"
+    imported = root / "team" / "claude" / "rules" / "global.md" if case == "inside-rules" else outside
+    shared_files.write_text(home / "CLAUDE.md", f"@{imported}\n")
+    shared_files.write_text(cfg, json.dumps({"projects": {path: initial}}))
+    t = SimpleNamespace(m={}, root=root, assistants={"Director-Q": {"agent": "director"}},
+                        staff=lambda: ["Director-Q"], assistant_cwd=lambda name: home)
+
+    trust_step(runtime_session, t, {"lanes": {}})
+
+    assert json.loads(shared_files.read_text(cfg))["projects"][path] == expected
+    if case == "outside-rules":
+        lines = capsys.readouterr().out.splitlines()
+        assert any("Director-Q" in line and str(outside) in line for line in lines)

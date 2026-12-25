@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.runtime.assistant_stem import assistant_stem
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 from dan.manifest.seat_display import seat_display
@@ -199,7 +200,7 @@ class Roles(Resources):
             )
         self.ports.files.write_text(outd / "orc.md", orc)
         for n, a in t.assistants.items():
-            stem = a.get("role", n).lower()
+            stem = assistant_stem(self.ports.files, self.ROLES_DIR, n, a)
             if a.get("agent") == "docs":
                 tpl = self.ROLES_DIR / "docs.md"
             else:
