@@ -9,17 +9,13 @@ from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.remove import remove_request_tree
-from dan.landing.folders.retirement import retire_request
 from dan.landing.review.records import read_landing_rows
-from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import NOT_LANDED, now
 from dan.landing.shared.records import open_records
 from dan.landing.shared.seat_recipient import seat_recipient
-from dan.landing.shared.tracked_output import tracked_output
 from dan.model.errors import GitError, JjError, ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.zone.storage import children
 
 _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does not appear to be a git repository",
                  "permission denied")
@@ -27,21 +23,22 @@ _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does no
 
 def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
-    joined request of the zone and the zone's agent copies whose work it holds. 0: landed, or [land] zone_remote is
-    not set (reported once a zone, nothing removed). NOT_LANDED: the push or its read-back failed, nothing removed."""
+    joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
+    its only record. 0: landed, or [land] zone_remote is not set (reported once a zone, nothing removed). NOT_LANDED:
+    the push or its read-back failed, nothing removed."""
     if not team.c("zone_remote", None):
         _report_unset(ports, team, zone)
         return 0
-    held = [rec for _, rec in open_records(ports, team) if rec.get("zone") == zone and "joined" in rec]
     try:
         ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
     except GitError as error:
         _report_failure(team, zone, str(error))
         return NOT_LANDED
-    for rec in held:
+    for rec in _held_requests(ports, team, zone, commit):
         with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
             _remove_request(ports, team, rec, commit)
             team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
+            _remove_records(ports, team, rec["wo"])
     _remove_copies(ports, team, zone, commit)
     print(f"land {zone}: landed on {ref} at {sha}")
     return 0
@@ -76,34 +73,41 @@ def _kept_on_failure(ports: LandingPorts, line: Callable[[str], str]) -> Iterato
         ports.emit(line("not removed"), file=ports.stderr())
 
 
-def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
-    _remove_output(ports, Path(rec["tree"]))
-    remove_request_tree(ports, team, rec)
-    _delete_branch(ports, team, rec, commit)
-    retire_request(ports, team, rec, "landed", quiet=True)
-    ports.files.remove(team.dir / "checks" / f"{rec['wo']}.jsonl", missing_ok=True)
+def _held_requests(ports: LandingPorts, team: Team, zone: str, commit: str) -> list[dict]:
+    """The zone's joined requests whose branch commit holds, all decided before any is removed."""
+    held = []
+    for _, rec in open_records(ports, team):
+        if rec.get("zone") != zone or "joined" not in rec:
+            continue
+        with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
+            if not _contained_branch(ports, team, rec, commit):
+                raise JjError(f"it has no branch req/{zone}/{rec['workspace']} to check against {commit}")
+            held.append(rec)
+    return held
 
 
-def _remove_output(ports: LandingPorts, tree: Path) -> None:
-    if ports.files.is_link(tree) or not ports.files.is_dir(tree):
-        return
-    names = clean_dirs(ports)
-    for entry in children(tree, ports=ports):
-        if (entry.name in names and not ports.files.is_link(entry) and ports.files.is_dir(entry)
-                and not tracked_output(ports, tree, entry.name)):
-            ports.files.remove_tree(entry)
-
-
-def _delete_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
+def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -> str | None:
+    """The request's branch when commit holds it, or None when there is none; a branch commit lacks raises."""
     history, repo = ports.git_history, str(team.repo)
     branch = f"req/{rec['zone']}/{rec['workspace']}"
     ref = f"refs/heads/{branch}"
     tip = history.refs(repo, (ref,)).get(ref)
     if not tip:
-        return
+        return None
     if not history.is_ancestor(repo, tip, commit):
-        raise GitError(f"{branch} at {tip} holds commits {commit} does not")
-    history.delete_branch(repo, branch)
+        raise JjError(f"{branch} at {tip} holds commits {commit} does not")
+    return branch
+
+
+def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
+    remove_request_tree(ports, team, rec)
+    if branch := _contained_branch(ports, team, rec, commit):
+        ports.git_history.delete_branch(str(team.repo), branch)
+
+
+def _remove_records(ports: LandingPorts, team: Team, wo: str) -> None:
+    ports.files.remove(team.dir / "checks" / f"{wo}.jsonl", missing_ok=True)
+    ports.files.remove(team.wo_file(wo), missing_ok=True)
 
 
 def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> None:
@@ -115,6 +119,7 @@ def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> N
             if reason := _copy_in_use(ports, rec, commit):
                 raise JjError(reason)
             _remove_request(ports, team, rec, commit)
+            _remove_records(ports, team, rec["wo"])
 
 
 def _copy_in_use(ports: LandingPorts, rec: dict, commit: str) -> str | None:

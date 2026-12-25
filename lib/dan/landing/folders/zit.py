@@ -41,12 +41,19 @@ def cmd_zit(ports: LandingPorts, team, a):
     if not passed:
         print(f"zit {a.zone}: FAIL")
         sys.exit(GATE)
+    _finish_pass(ports, team, a.zone, tip, merged[0], fault)
+
+
+def _finish_pass(ports: LandingPorts, team: Team, zone: str, tip: str, merge: str | None, fault: str | None) -> None:
+    """Land a passing run, also when its folder could not be restored, then report that fault (REFUSED, or
+    NOT_LANDED when the landing failed too)."""
+    if fault is None:
+        print(f"zit {zone}: PASS")
+    with jj_failures(ports, f"zit {zone}"):
+        code = _land(ports, team, zone, tip, merge)
     if fault is not None:
-        print(f"zit {a.zone}: REFUSED: {fault}")
-        sys.exit(REFUSED)
-    print(f"zit {a.zone}: PASS")
-    with jj_failures(ports, f"zit {a.zone}"):
-        code = _land(ports, team, a.zone, tip)
+        print(f"zit {zone}: REFUSED: {fault}")
+        code = code or REFUSED
     if code:
         sys.exit(code)
 
@@ -56,7 +63,10 @@ def _zone_tip(ports: LandingPorts, team: Team, zone: str) -> str:
     return ports.git_history.verified_commit(str(team.repo), f"refs/heads/zone/{zone}")
 
 
-def _land(ports: LandingPorts, team: Team, zone: str, tip: str) -> int:
+def _land(ports: LandingPorts, team: Team, zone: str, tip: str, merge: str | None) -> int:
+    if merge:
+        print(f"zit {zone}: a set run lands no zone commit", file=sys.stderr)
+        return 0
     if _zone_tip(ports, team, zone) != tip:
         print(f"zit {zone}: the zone moved during the run; it lands on the next pass")
         return 0
