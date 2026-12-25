@@ -113,6 +113,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("see https://h/r,./TOK@host:o end", "see https://h/r,./TOK@host:o end", id="joined-dot-slash-token"),
     pytest.param("see https://h/r,../TOK@host:o end", "see https://h/r,../TOK@host:o end", id="joined-dot-dot-slash-token"),
     pytest.param("failed git@host:o/r#tok here", "failed git@host:o/r here", id="scp-fragment"),
+    pytest.param("failed /a=user:pw@h:o here", "failed /a=user@h:o here", id="slash-word-then-break-remote"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
