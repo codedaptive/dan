@@ -1,6 +1,5 @@
+from dan.model.is_director import is_director
 from dan.ports.cli import Channels
-
-from .is_director import is_director
 
 
 def director_line(t: Channels) -> str:
