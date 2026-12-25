@@ -2,6 +2,7 @@
 """Unit tests for the zone integration test command."""
 import json
 from pathlib import Path
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
@@ -271,3 +272,55 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
         rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
         assert len(rows) == 1
         assert (rows[0]["zit"], rows[0]["commit"]) == ("zone/app", "merge-tip")
+
+
+@pytest.mark.parametrize("case,exit_code,notices", [
+    ("pass", None, 1), ("fail", 3, 0), ("refused", 5, 0),
+    ("moved", None, 0), ("carried", None, 1),
+])
+def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, notices):
+    from dan.model.process import Result
+
+    ports = folder_case(now=lambda: "now", zone_set=lambda *_: {"members": [{"zone": "app"}, {"zone": "web"}]})
+    team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True}
+    team.zones = {"app": ["app"]}
+    folder = team.root / "zwt/app"
+    ports.files.ensure_folder(folder)
+    ports.here = Path("/tool/bin")
+    git = ports.git_history
+    git.init(str(team.repo))
+    tip = git.commit(str(team.repo), "tip", allow_empty=True)
+    moved = git.commit(str(team.repo), "later", allow_empty=True)
+    git.update_ref(str(team.repo), "refs/heads/zone/app", tip)
+    ports.history.zit_lock = lambda *_: nullcontext()
+    ports.history.file_list = lambda *_: ["app/file"]
+    ports.history_report = lambda *_: SimpleNamespace(stdout=git.resolve(str(team.repo), "refs/heads/zone/app"))
+
+    def refresh(_, partners, *, wait):
+        if not partners and case == "refused":
+            raise JjError("restore refused")
+        return None, ()
+
+    def tree_files(*_):
+        if case == "moved":
+            git.update_ref(str(team.repo), "refs/heads/zone/app", moved)
+        return []
+
+    ports.history.refresh_with = refresh
+    ports.tree_files = tree_files
+    ports.zone_integration_tests = lambda *_: ["tests/integration/test_app.py"] if case == "fail" else []
+    ports.proc.programs["git"] = lambda inv: (0, Result(0, tip.encode() if "rev-parse" in inv.argv else b""))
+    if case == "carried":
+        team.log({"zit": "zone/app", "commit": tip, "passed": True})
+    actual = None
+    try:
+        zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
+    except SystemExit as exc:
+        actual = exc.code
+    assert actual == exit_code
+    assert len(team.notifications) == notices
+    if notices:
+        from dan.landing.shared.seat_recipient import seat_recipient
+        assert team.notifications[0][0] == seat_recipient(team.m, "orc")
+        assert "app" in team.notifications[0][2]

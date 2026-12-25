@@ -9,7 +9,6 @@ import pytest
 
 from dan.fakes.team import RequestTeam
 from dan.landing.approval.fold import cmd_fold
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.review.ended import finish_ended_folders
 from dan.model.process import Result
@@ -103,6 +102,13 @@ def disposal_fixture():
 def test_folder_remove(disposal_case, drop, rc, clean, capsys):
     ports, team, tree, events = disposal_case
     team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work"})
+    history = ports.git_history
+    history.init(str(team.repo))
+    tip = history.commit(str(team.repo), "base", allow_empty=True)
+    history.add_worktree(str(team.repo), str(tree), tip, branch="req/app/work")
+    history.init("/remote")
+    history.push_ref(str(team.repo), "/remote", "refs/heads/zone/2.x/app", tip)
+    team.m["land"]["zone_remote"] = "/remote"
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
                                                Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
 
@@ -139,66 +145,58 @@ def test_folder_remove(disposal_case, drop, rc, clean, capsys):
         assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
 
 
-@pytest.mark.parametrize("rc,clean,tracked", [
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False),
-    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, False),
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}, True),
-], ids=["pass", "clean-fails", "tracked"])
-def test_finish_joined_folder(disposal_case, rc, clean, tracked, capsys):
-    ports, team, tree, events = disposal_case
-    ports.files.ensure_folder(tree / "cargo-target")
-    ports.files.write_text(tree / "cargo-target/source", "source")
-    git = ports.proc.programs["git"]
-    ports.proc.programs["git"] = lambda inv: (0, Result(0, b"cargo-target/source\n" if tracked else b"")) if "ls-files" in inv.argv else git(inv)
-    ports.files.remove_tree = Mock(wraps=ports.files.remove_tree)
-    rec = {"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work", "joined": "now"}
-    team.save_wo(rec)
-
-    def make(inv):
-        events.append((inv.argv, inv.cwd, ports.files.is_dir(tree / "cargo-target")))
-        return 0, Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0)
-
-    ports.proc.programs["make"] = make
-    result = finish_joined_folder(ports, team, rec)
-    assert result is (rc == 0)
-    assert ((tree / "cargo-target",) in [call.args for call in ports.files.remove_tree.call_args_list]) == (rc == 0 and not tracked)
-    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree), True),
-                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree), True)] + (
-        [("remove", str(tree))] if rc == 0 else [])
-    assert ports.files.is_dir(tree) == (rc != 0)
-    live = team.wo_file("work")
-    retired = live.with_suffix(".retired.json")
-    assert ports.files.exists(live) == (rc != 0)
-    assert ports.files.exists(retired) == (rc == 0)
-    saved = json.loads(ports.files.read_text(live if rc else retired))
-    assert saved["make_clean"] == clean
-    if rc:
-        output = capsys.readouterr()
-        assert output.out == ""
-        assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
-
-
-@pytest.mark.parametrize("rc,clean", [
-    (0, {"ran": True, "exit": 0, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
-    (2, {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "--no-print-directory", "-C", "/team/wo/app/work", "clean"]}),
-], ids=["pass", "clean-fails"])
-def test_fold(disposal_case, rc, clean, capsys):
+@pytest.mark.parametrize("state", ["unique", "contained", "unset", "refused", "clean-fails"])
+def test_fold(disposal_case, state, monkeypatch, capsys):
     ports, team, tree, events = disposal_case
     team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work"})
+    history = ports.git_history
+    history.init(str(team.repo))
+    base = history.commit(str(team.repo), "base", allow_empty=True)
+    history.add_worktree(str(team.repo), str(tree), base, branch="req/app/work")
+    history.working(str(tree)).files["app/fix"] = b"fix"
+    history.stage(str(tree))
+    tip = history.commit(str(tree), "fix")
+    remote = "/remote"
+    history.init(remote)
+    history.push_ref(str(team.repo), remote, "refs/heads/zone/2.x/app", tip if state == "contained" else base)
+    if state != "unset":
+        team.m["land"]["zone_remote"] = remote
+    if state == "refused":
+        from dan.model.errors import GitError
+        monkeypatch.setattr(history, "push_ref", Mock(side_effect=GitError("push refused")))
+    readbacks = []
+    remote_refs = history.remote_refs
+
+    def observe_remote(*args, **kwargs):
+        refs = remote_refs(*args, **kwargs)
+        if any(ref.startswith("refs/heads/checkpoint/2.x/app/") and sha == tip for ref, sha in refs.items()):
+            readbacks.append(ports.files.is_dir(tree))
+        return refs
+
+    monkeypatch.setattr(history, "remote_refs", observe_remote)
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
-                                               Result(rc if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
+        Result(2 if state == "clean-fails" and "-n" not in inv.argv else 0))
     cmd_fold(ports, team, SimpleNamespace(zone="app", fix="work"))
     output = capsys.readouterr()
     assert "fold app change new" in output.out
-    if rc:
+    kept = state in ("unset", "refused", "clean-fails")
+    assert ports.files.is_dir(tree) == kept
+    if state == "unique":
+        assert readbacks and all(readbacks)
+    checkpoints = history.remote_refs(str(team.repo), remote, ("refs/heads/checkpoint/2.x/app/*",))
+    if state == "unique":
+        assert len(checkpoints) == 1
+        ref, sha = next(iter(checkpoints.items()))
+        assert sha == tip and ref.endswith("-" + tip[:12])
+    else:
+        assert not checkpoints
+    if state == "refused":
+        assert "push refused" in output.out + output.err
+        assert len([line for line in (output.out + output.err).splitlines() if "push refused" in line]) == 1
+    if state == "unset":
+        assert "zone_remote" in output.out + output.err
+    if state == "clean-fails":
         assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
-    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
-                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))] + (
-        [("remove", str(tree))] if rc == 0 else [])
-    assert ports.files.is_dir(tree) == (rc != 0)
-    assert ports.history.remove_folder.called == (rc == 0)
-    saved = team.wo("work")
-    assert saved["make_clean"] == clean
 
 
 @pytest.mark.parametrize("mode", ["abandon", "join"])
@@ -227,14 +225,18 @@ def test_ended_sweep(disposal_case, mode, capsys):
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
                                                Result(2 if inv.argv == ("make", "--no-print-directory", "-C", str(tree), "clean") else 0))
     finish_ended_folders(team, ports=ports)
-    assert events == [(('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
-                      (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))]
+    assert events == ([] if mode == "join" else [
+        (('make', '-n', '--no-print-directory', '-C', str(tree), 'clean'), str(tree)),
+        (('make', '--no-print-directory', '-C', str(tree), 'clean'), str(tree))])
     assert ports.files.is_dir(tree)
     assert ports.files.exists(team.wo_file("work"))
     assert not ports.files.exists(team.wo_file("work").with_suffix(".retired.json"))
-    assert team.wo("work")["make_clean"] == {"ran": True, "exit": 2, "bytes": 0,
-                                             "command": ["make", "--no-print-directory", "-C", str(tree), "clean"]}
+    if mode == "join":
+        assert team.wo("work")["joined"]
+    else:
+        assert team.wo("work")["make_clean"] == {"ran": True, "exit": 2, "bytes": 0,
+                                                 "command": ["make", "--no-print-directory", "-C", str(tree), "clean"]}
     output = capsys.readouterr()
     lines = (output.out + output.err).splitlines()
-    assert [line for line in lines if line.startswith("kept ")] == [
-        "kept work: make clean exited 2; folder-remove work removes it"]
+    assert [line for line in lines if line.startswith("kept ")] == ([] if mode == "join" else [
+        "kept work: make clean exited 2; folder-remove work removes it"])

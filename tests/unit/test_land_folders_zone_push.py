@@ -1,0 +1,194 @@
+# codechi:test zit
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from dan.fakes.team import RequestTeam
+from dan.model.errors import GitError, JjError
+from dan.model.process import Result
+from dan.testing.landing_folders import folder_case
+
+
+@pytest.mark.parametrize("case", [
+    "empty", "ancestor", "same", "unknown", "diverged", "checkpoint", "unset", "refused", "mismatch",
+])
+def test_push_to_remote(case):
+    from dan.landing.folders.remote_push import push_to_remote
+
+    ports = folder_case()
+    team = RequestTeam(ports)
+    git = ports.git_history
+    repo, remote = str(team.repo), "/remote"
+    git.init(repo)
+    git.init(remote)
+    base = git.commit(repo, "base", allow_empty=True)
+    commit = git.commit(repo, "tip", allow_empty=True)
+    zone_ref = "refs/heads/zone/2.x/app"
+    checkpoint = f"refs/heads/checkpoint/2.x/app/19700101T000140Z-{commit[:12]}"
+    team.m["land"] = {"zone_remote": remote}
+    if case in ("ancestor", "same", "diverged"):
+        existing = {"ancestor": base, "same": commit,
+                    "diverged": git.commit_tree(repo, git.write_tree(repo), (base,), "other")}[case]
+        git.push_ref(repo, remote, zone_ref, existing)
+    elif case == "unknown":
+        other = git.commit(remote, "remote only", allow_empty=True)
+        git.update_ref(remote, zone_ref, other)
+    before = git.remote_refs(repo, remote, (zone_ref,))
+    if case == "unset":
+        team.m["land"].pop("zone_remote")
+    elif case == "refused":
+        team.m["land"]["zone_remote"] = "/missing"
+    elif case == "mismatch":
+        read = git.remote_refs
+        calls = 0
+
+        def remote_refs(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return read(*args, **kwargs) if calls == 1 else {zone_ref: base}
+
+        git.remote_refs = remote_refs
+    push = Mock(wraps=git.push_ref)
+    git.push_ref = push
+    if case in ("unset", "refused", "mismatch"):
+        with pytest.raises(GitError):
+            push_to_remote(ports, team, "app", commit, to_zone=True)
+        if case != "mismatch":
+            assert git.refs(remote, (zone_ref,)) == {}
+        return
+    ref = checkpoint if case in ("unknown", "diverged", "checkpoint") else zone_ref
+    assert push_to_remote(ports, team, "app", commit, to_zone=case != "checkpoint") == (ref, commit)
+    assert git.refs(remote, (ref,))[ref] == commit
+    if ref == checkpoint:
+        assert git.refs(remote, (zone_ref,)) == before
+    if case == "same":
+        push.assert_not_called()
+    else:
+        assert push.call_count == 1
+        assert not push.call_args.kwargs.get("force", False)
+
+
+@pytest.mark.parametrize("case", [
+    "landed", "orphans", "remove-fails", "unset", "unknown-remote", "mismatch",
+    "Authentication failed", "could not read from remote",
+    "does not appear to be a git repository", "Permission denied", "other git failure",
+])
+def test_land_zone(case):
+    from dan.landing.folders.zone_push import land_zone
+    from dan.landing.shared.seat_recipient import seat_recipient
+
+    ports = folder_case(now=lambda: "now", security_findings=lambda _: [])
+    team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True, "zone_remote": "/remote"}
+    git = ports.git_history
+    repo = str(team.repo)
+    git.init(repo)
+    git.init("/remote")
+    commit = git.commit(repo, "zone tip", allow_empty=True)
+    ports.here = Path("/tool/bin")
+    ports.files.ensure_folder("/tool/zone")
+    ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
+    ports.find_tool = lambda _: ("ccting", [])
+    ports.zone_tool = lambda: type("Tool", (), {"review_findings": lambda self, _: []})()
+    ting_calls = []
+    ports.proc.programs["ccting"] = lambda inv: (ting_calls.append(inv.argv) or 0, Result(0))
+    ports.proc.programs["make"] = lambda _: (0, Result(0))
+    def git_command(inv):
+        if "status" in inv.argv:
+            status = git.status(str(inv.cwd))
+            return 0, Result(0, b"".join(f"{code} {name}\0".encode() for name, code in status.items()))
+        return 0, Result(0, str(inv.cwd).encode())
+
+    ports.proc.programs["git"] = git_command
+    if case == "orphans":
+        other = git.commit_tree(repo, git.write_tree(repo), (), "unrelated")
+        for name, head in (("agent-clean", commit), ("agent-dirty", commit), ("agent-unique", other)):
+            tree = team.root / "wo/app" / name
+            ports.files.ensure_folder(tree)
+            ports.files.write_text(tree / ".git", "worktree")
+            git.add_worktree(repo, str(tree), head, branch=f"req/app/{name}")
+        git.working(str(team.root / "wo/app/agent-dirty")).files["unsaved"] = b"work"
+    records = [("one", "app", True), ("two", "app", True),
+               ("waiting", "app", False), ("other", "web", True)]
+    for wo, zone, joined in records:
+        tree = team.root / "wo" / zone / wo
+        ports.files.ensure_folder(tree)
+        ports.files.write_text(tree / ".git", "worktree")
+        ports.files.ensure_folder(tree / "cargo-target")
+        ports.files.write_text(tree / "cargo-target/output", "output")
+        ports.files.write_text(tree / ".test-record-one", "result")
+        rec = {"wo": wo, "zone": zone, "workspace": wo, "tree": str(tree)}
+        if joined:
+            rec["joined"] = "joined"
+        team.save_wo(rec)
+
+    def remove(repo_arg, workspace):
+        if case == "remove-fails" and workspace == "one":
+            raise JjError("cannot remove one")
+        ports.files.remove_tree(team.root / "wo" / "app" / workspace)
+
+    ports.history.remove_folder = Mock(side_effect=remove)
+    read_remote = git.remote_refs
+    reads = 0
+
+    def observe_remote(*args, **kwargs):
+        nonlocal reads
+        reads += 1
+        if reads > 1:
+            assert all(ports.files.exists(team.wo_file(wo)) for wo, _, _ in records)
+            ports.history.remove_folder.assert_not_called()
+        return read_remote(*args, **kwargs)
+
+    git.remote_refs = observe_remote
+    if case == "unset":
+        team.m["land"].pop("zone_remote")
+    elif case == "unknown-remote":
+        team.m["land"]["zone_remote"] = "/missing"
+    elif case == "mismatch":
+        read = git.remote_refs
+        calls = 0
+
+        def remote_refs(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
+
+        git.remote_refs = remote_refs
+    elif case not in ("landed", "orphans", "remove-fails"):
+        git.push_ref = Mock(side_effect=GitError(case))
+    assert land_zone(ports, team, "app", commit) == (0 if case in ("landed", "orphans", "remove-fails", "unset") else 7)
+    removed = {"one", "two"} if case in ("landed", "orphans") else {"two"} if case == "remove-fails" else set()
+    if case == "orphans":
+        assert not ports.files.exists(team.root / "wo/app/agent-clean")
+        assert ports.files.exists(team.root / "wo/app/agent-dirty")
+        assert ports.files.exists(team.root / "wo/app/agent-unique")
+        assert any(call.args[1] == "agent-clean" for call in ports.history.remove_folder.call_args_list)
+    for wo, zone, _ in records:
+        live = team.wo_file(wo)
+        retired = live.with_suffix(".retired.json")
+        tree = team.root / "wo" / zone / wo
+        assert ports.files.exists(live) == (wo not in removed)
+        assert ports.files.exists(tree) == (wo not in removed)
+        assert ports.files.exists(retired) == (wo in removed)
+        if wo in removed:
+            assert json.loads(ports.files.read_text(retired))["removed_by"] == "landed"
+            assert ("ccting", "project", "remove", str(tree)) in ting_calls
+            assert ("ccting", "uninit", "--force", str(tree)) in ting_calls
+    if removed:
+        rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        assert {row["landed"] for row in rows} == removed
+        for row in rows:
+            assert (row["zone"], row["commit"], row["ref"], row["sha"]) == (
+                "app", commit, "refs/heads/zone/2.x/app", commit)
+    if case == "unset":
+        assert len(team.notifications) == 1
+        assert team.notifications[0][0] == seat_recipient(team.m, "orc")
+        assert land_zone(ports, team, "app", commit) == 0
+        assert len(team.notifications) == 1
+    elif case not in ("landed", "orphans", "remove-fails"):
+        assert any(row[0] == seat_recipient(team.m, "orc") for row in team.notifications)
+        if case not in ("unknown-remote", "mismatch"):
+            assert any(case in row[2] for row in team.notifications)
+            assert any(row[0] == "creator" for row in team.notifications) == (case != "other git failure")

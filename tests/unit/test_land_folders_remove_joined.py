@@ -1,5 +1,4 @@
 # codechi:test zit
-import json
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,39 +9,32 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders import join
 from dan.landing.folders import retirement as folders_retirement
 from dan.landing.folders import reviews as folders_reviews
-from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
-ERROR = "jj workspace remove exited 1: Error: Permission denied"
 WARNING = "sync failed\npermission denied"
 
 
 class TestJoinRemoval:
     @pytest.mark.parametrize(
-        "name,status,warning,entries,refuse,expected_exit,expected_err,retired",
+        "name,status,warning,entries,expected_exit,expected_err",
         [
-            ("join-warning", "joined", WARNING, (), False, 4,
-             ["join-warning: zone folder sync failed: sync failed; permission denied"], True),
-            ("join-clean", "joined", None, (), False, None, [], True),
-            ("move-warning", "moved", WARNING, (), False, 3,
-             ["move-warning: zone folder sync failed: sync failed; permission denied"], False),
-            ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), False, None, [], True),
-            ("join-refused", "joined", None, (), True, 6,
-             [f"kept join-refused: {ERROR}; folder-remove join-refused removes it"], False),
-            ("join-refused-warning", "joined", WARNING, (), True, 6,
-             [f"kept join-refused-warning: {ERROR}; folder-remove join-refused-warning removes it",
-              "join-refused-warning: zone folder sync failed: sync failed; permission denied"], False),
+            ("join-warning", "joined", WARNING, (), 4,
+             ["join-warning: zone folder sync failed: sync failed; permission denied"]),
+            ("join-clean", "joined", None, (), None, []),
+            ("move-warning", "moved", WARNING, (), 3,
+             ["move-warning: zone folder sync failed: sync failed; permission denied"]),
+            ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), None, []),
         ],
-        ids=["join-warning", "join-clean", "move-warning", "join-build", "join-refused", "join-refused-warning"],
+        ids=["join-warning", "join-clean", "move-warning", "join-build"],
     )
-    def test_join_removal(self, monkeypatch, capsys, name, status, warning, entries, refuse,
-                          expected_exit, expected_err, retired):
+    def test_join_keeps_folder(self, monkeypatch, capsys, name, status, warning, entries,
+                               expected_exit, expected_err):
         ports = folder_case(now=lambda: "fixed-time", zone_set=lambda *args: None,
                             security_findings=lambda tree: [], hold_security_findings=lambda *args: nullcontext(),
                             raise_security_findings=Mock())
-        ports.proc.programs["make"] = lambda _: (0, Result(0))
+        ports.proc.programs["make"] = Mock(return_value=(0, Result(0)))
         ports.here = Path("/repo/bin")
         ports.files.ensure_folder("/repo/zone")
         ports.files.write_text("/repo/zone/zone.mk", "CLEAN_DIRS ?= cargo-target target .build DerivedData\n")
@@ -64,13 +56,7 @@ class TestJoinRemoval:
         ports.history.zit_lock = Mock(return_value=nullcontext())
         ports.history.join = Mock(return_value=SimpleNamespace(status=status, conflicts={}, warning=warning))
 
-        def remove_folder(repo, workspace):
-            assert (repo, workspace) == (team.repo, name)
-            if refuse or ports.files.entries(tree):
-                raise JjError(ERROR)
-            ports.files.remove_tree(tree)
-
-        ports.history.remove_folder = remove_folder
+        ports.history.remove_folder = Mock(side_effect=lambda repo, workspace: ports.files.remove_tree(tree))
         exit_code = None
         try:
             join.cmd_join(ports, team, SimpleNamespace(wo=name))
@@ -79,22 +65,19 @@ class TestJoinRemoval:
         output = capsys.readouterr()
         assert exit_code == expected_exit
         assert sorted(output.err.splitlines()) == sorted(expected_err)
+        ports.history.remove_folder.assert_not_called()
+        ports.proc.programs["make"].assert_not_called()
+        assert ports.files.exists(tree)
+        for entry in entries:
+            assert ports.files.read_text(tree / entry / "output") == "build output"
         live = team.wo_file(name)
-        archived = live.with_suffix(".retired.json")
-        assert ports.files.exists(archived) == retired
-        assert ports.files.exists(live) != retired
-        if retired:
-            record = json.loads(ports.files.read_text(archived))
-            assert record["removed_by"] == "join"
-            assert record["joined"] == "fixed-time"
-            assert not ports.files.exists(tree)
-        elif status == "joined":
+        assert ports.files.exists(live)
+        assert not ports.files.exists(live.with_suffix(".retired.json"))
+        if status == "joined":
             assert team.wo(name)["joined"] == "fixed-time"
-            assert ports.files.exists(tree)
+            assert f"joined {name}: zone/app" in output.out.splitlines()
         else:
             assert "joined" not in team.wo(name)
-        if status == "joined":
-            assert f"joined {name}: zone/app" in output.out.splitlines()
 
 
 @pytest.fixture(autouse=True)

@@ -7,10 +7,11 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, remove
-from dan.model.errors import GitError, JjError, WujiRefused
+from dan.model.errors import GitError
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.wujiflow import history_store
+from dan.wujiflow.api import Workflow
 
 
 @pytest.fixture
@@ -84,10 +85,6 @@ def test_success_keeps_original_retirement_or_drop_reason(case, state, monkeypat
     assert row.get("drop_reason") == ("abandoned" if args.drop else None)
 
 
-BACKUP = "refs/backup/folder-remove/app/rwt-work"
-UNJOINED = "branch req/app/rwt-work is not contained in zone/app"
-
-
 @pytest.fixture
 def request_tree(case):
     team, ports, tree = case
@@ -107,7 +104,8 @@ def _commit(history, tree, text):
     return history.commit(tree, text.decode(), allow_empty=True)
 
 
-@pytest.mark.parametrize("change", ["ancestor", "revert", "empty", "squash", "cherry", "partial", "unique"])
+@pytest.mark.parametrize("change", ["ancestor", "revert", "empty", "squash", "cherry", "partial", "unique",
+                                    "no-remote-ref", "unknown-remote-sha", "local-only"])
 def test_containment_requires_all_work(request_tree, change):
     team, ports, tree = request_tree
     history = ports.git_history
@@ -133,8 +131,17 @@ def test_containment_requires_all_work(request_tree, change):
             _commit(history, team.repo, b"later edit")
             if change == "partial":
                 tip = _commit(history, tree, b"more work")
-    expected = tip if change in ("partial", "unique") else None
-    assert changes.uncontained_tip(history, str(tree), "app") == expected
+    remote = "/remote"
+    history.init(remote)
+    if change == "unknown-remote-sha":
+        history.commit(remote, "remote only", allow_empty=True)
+        history.update_ref(remote, "refs/heads/zone/2.x/app", "HEAD")
+    elif change != "no-remote-ref":
+        history.push_ref(str(team.repo), remote, "refs/heads/zone/2.x/app", zone)
+    if change == "local-only":
+        history.update_ref(str(team.repo), zone, tip)
+    expected = tip if change in ("partial", "unique", "no-remote-ref", "unknown-remote-sha", "local-only") else None
+    assert changes.uncontained_tip(history, str(tree), "app", remote) == expected
 
 
 @pytest.mark.parametrize("fail", [True, False])
@@ -180,80 +187,61 @@ def test_only_untracked_regular_harness_files_are_discarded(request_tree, kind, 
     assert all(ports.files.exists(tree / name) == (kind != "untracked") for name in names)
 
 
-@pytest.mark.parametrize("state", ["plain", "unjoined", "dirty", "retry", "blocked", "other-zone", "no-force"])
-def test_only_forced_unjoined_refusal_retries_with_backup(request_tree, monkeypatch, capsys, state):
+
+@pytest.mark.parametrize("mode", ["plain", "force", "drop"])
+@pytest.mark.parametrize("remote_state", ["unique", "contained", "unset", "refused"])
+def test_folder_remove_remote_checkpoint(request_tree, monkeypatch, capsys, mode, remote_state):
     team, ports, tree = request_tree
-    rec = team.wo("work")
     history = ports.git_history
+    remote = "/remote"
+    history.init(remote)
     tip = _commit(history, tree, b"unique")
-    if state == "retry":
-        history.update_ref(tree, BACKUP, tip)
-    patch = team.dir / "discarded/work.diff" if state == "dirty" else None
-    monkeypatch.setattr(remove, "own_work_tree", lambda *a: True)
-    monkeypatch.setattr(remove, "_save_and_discard", lambda *a: patch)
-    plain = Mock()
-    ports.history.remove_folder = plain
-    drop = Mock(wraps=ports.history.wuji.remove)
-    monkeypatch.setattr(ports.history.wuji, "remove", drop)
-    if state != "plain":
-        reason = {"blocked": "permission denied", "other-zone": UNJOINED.replace("app", "lib")}.get(state, UNJOINED)
-        plain.side_effect = WujiRefused({"verb": "folder", "outcome": "refused", "lines": [reason]})
-    if state in ("blocked", "other-zone", "no-force"):
-        with pytest.raises(JjError):
-            remove._remove_folder(ports, team, rec, tree, force=state != "no-force", drop=False)
-        assert ports.files.is_dir(tree)
+    source = tip if remote_state == "contained" else "refs/heads/zone/app"
+    history.push_ref(str(team.repo), remote, "refs/heads/zone/2.x/app", source)
+    if remote_state != "unset":
+        team.m["land"]["zone_remote"] = remote
+    if remote_state == "refused":
+        monkeypatch.setattr(history, "push_ref", Mock(side_effect=GitError("push refused")))
+    readbacks = []
+    remote_refs = history.remote_refs
+
+    def observe_remote(*args, **kwargs):
+        refs = remote_refs(*args, **kwargs)
+        if any(ref.startswith("refs/heads/checkpoint/2.x/app/") and sha == tip for ref, sha in refs.items()):
+            readbacks.append(ports.files.is_dir(tree))
+        return refs
+
+    monkeypatch.setattr(history, "remote_refs", observe_remote)
+    ports.history = Workflow(history, history, ports.history.wuji, ports.files, ports.clock, ports.proc,
+                             lambda: "", lambda: (1, "test"), team.root)
+    ports.here = team.root / "tool/bin"
+    ports.zone_tool = lambda: SimpleNamespace(review_findings=lambda _: [])
+    ports.files.write_text(tree / "Makefile", "clean:\n")
+    ports.proc.programs["git"] = lambda inv: (0, Result(0, str(tree).encode() if "--show-toplevel" in inv.argv else b""))
+    args = SimpleNamespace(wo="work", force=mode == "force", drop=mode == "drop",
+                           reason="abandoned" if mode == "drop" else None)
+    failed = remote_state in ("unset", "refused")
+    if failed:
+        with pytest.raises(SystemExit) as error:
+            remove.cmd_folder_remove(ports, team, args)
+        assert error.value.code == 1
     else:
-        remove._remove_folder(ports, team, rec, tree, force=True, drop=False)
-    plain.assert_called_once_with(team.repo, "rwt-work")
-    if state in ("unjoined", "dirty", "retry"):
-        drop.assert_called_once_with(team.repo, tree, drop=True)
-        assert history.resolve(team.repo, BACKUP) == tip
-        assert not ports.files.is_dir(tree)
-        assert BACKUP in capsys.readouterr().out and BACKUP in rec["drop_reason"]
-        if patch:
-            assert str(patch) in rec["drop_reason"]
+        remove.cmd_folder_remove(ports, team, args)
+    output = capsys.readouterr()
+    assert ports.files.is_dir(tree) == failed
+    assert ports.files.exists(team.wo_file("work")) == failed
+    if remote_state == "unique":
+        assert readbacks and all(readbacks)
+    assert not history.refs(str(team.repo), ("refs/backup/",))
+    checkpoints = history.remote_refs(str(team.repo), remote, ("refs/heads/checkpoint/2.x/app/*",))
+    if remote_state == "unique":
+        assert len(checkpoints) == 1
+        ref, sha = next(iter(checkpoints.items()))
+        assert sha == tip and ref.endswith("-" + tip[:12])
+        assert ref in output.out and sha in output.out
     else:
-        drop.assert_not_called()
-        assert BACKUP not in history.refs(team.repo) and "drop_reason" not in rec
-
-
-def test_different_backup_blocks_drop(request_tree):
-    team, ports, tree = request_tree
-    history = ports.git_history
-    base = history.resolve(tree)
-    history.update_ref(tree, BACKUP, base)
-    tip = _commit(history, tree, b"new")
-    with pytest.raises(GitError):
-        remove._back_up(ports, tree, team.wo("work"), tip, None)
-    assert history.resolve(tree, BACKUP) == base and ports.files.is_dir(tree)
-
-
-def test_moved_request_is_kept(request_tree):
-    team, ports, tree = request_tree
-    history = ports.git_history
-    tip = history.resolve(tree)
-    _commit(history, tree, b"concurrent edit")
-    with pytest.raises(SystemExit) as error:
-        remove._back_up(ports, tree, team.wo("work"), tip, None)
-    assert error.value.code == 1 and BACKUP not in history.refs(tree)
-
-
-@pytest.mark.parametrize("change", ["ancestor", "same-patch", "no-zone"])
-def test_contained_folder_uses_plain_remove_only(request_tree, monkeypatch, change):
-    team, ports, tree = request_tree
-    history = ports.git_history
-    if change == "no-zone":
-        history.delete_branch(team.repo, "zone/app")
-    if change == "same-patch":
-        _commit(history, tree, b"work")
-        history.checkout(team.repo, "zone/app")
-        history.commit(team.repo, "other", allow_empty=True)
-        _commit(history, team.repo, b"work")
-        _commit(history, team.repo, b"later")
-    monkeypatch.setattr(remove, "own_work_tree", lambda *a: True)
-    monkeypatch.setattr(remove, "_save_and_discard", lambda *a: None)
-    ports.history.remove_folder = Mock()
-    rec = team.wo("work")
-    remove._remove_folder(ports, team, rec, tree, force=True, drop=False)
-    ports.history.remove_folder.assert_called_once_with(team.repo, "rwt-work")
-    assert BACKUP not in history.refs(team.repo) and "drop_reason" not in rec
+        assert not checkpoints
+    if remote_state == "refused":
+        assert "push refused" in output.out + output.err
+    if remote_state == "unset":
+        assert "zone_remote" in output.out + output.err
