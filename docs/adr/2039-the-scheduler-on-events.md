@@ -75,5 +75,9 @@
   the input box, so no typed line can make it.
 - **The risk taken:** a subagent's view with no agent list on screen now reads as the main conversation, and mail can
   reach that view. §13.6's observation, which decides whether the view readers stay at all, settles it.
+- **The adapter's own error kinds** (Orc #8910, Kong's finding on shared's continue-ports-terminals-2): herdr-core §6
+  step 1's landed port names `core_unreachable` and `bad_reply`, kept as two kinds. An unreachable core is an outage
+  that a restart of the core ends, and §13.7 already records recovery after a core restart as a reason to start a
+  seat. A reply that is not JSON is a fault that a wait does not end. One kind would make every caller guess which.
 - **Option not taken:** keep the plain-text placeholder check until §13.6's observation. It holds mail and presses
   keys on a person's typing until then, which is the error the draft reader's retirement was meant to end.

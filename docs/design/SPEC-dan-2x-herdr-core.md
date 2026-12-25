@@ -132,7 +132,10 @@ That client answers the whole Panes port, including `agent_identity`, while the 
    `rm` and `events`. Every call except `version` accepts an optional machine; adding machines is not part of this
    port. `run` appends an optional task as the last argv word, and labels are plain maps. Terminal status is the
    effective status: the root record, or a blocked child record when there is no root record. hc errors are exposed
-   as `TerminalError` with kind, message and hint.
+   as `TerminalError` with kind, message and hint. Two kinds are the adapter's own, for a failure that never reached
+   hc's reply, and stay separate (Orc #8910): `core_unreachable` when the socket cannot be reached or drops (no core
+   is listening, or it stopped), and `bad_reply` when a line from the core is not JSON. A caller can tell an outage,
+   which ends when the core is back, from a fault in the core or the adapter, which does not.
 
    `SocketTerminals` uses newline-delimited JSON-RPC over the supplied Unix socket; it does not start hc. On first
    use it reads `hello` and `server.status` and refuses an unsupported core with kind `unsupported_core` and an
