@@ -34,7 +34,7 @@ def test_seat_key(env):
 
 
 @pytest.mark.parametrize("case", [
-    "handoff", "absent", "questions", "questions-no-access", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
+    "handoff", "unset-bin", "absent", "questions", "questions-no-access", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
     "memory-pick", "memory-read", "jj-pick", "jj-read", "os-pick", "os-read",
     "compact-active", "compact-unzoned", "whole-repo", "compact-whole-repo",
 ])
@@ -45,6 +45,8 @@ def test_mode_start_memory(case):
         "CODETEAM_MANIFEST": "/config/example.toml", "CODETEAM_SESSION": "widget",
         "CODETEAM_ZONE": "packages/widget", "CODETEAM_SWT": "/team-x/workcrews/widget/repo",
     }
+    if case == "unset-bin":
+        del env["CODETEAM_BIN"]
     if case in ("seat", "no-seat", "team-unbuilt", "team-unread"):
         env["CODETEAM_SESSION"] = "Coord-widget"
     if case == "compact-unzoned":
@@ -64,7 +66,7 @@ def test_mode_start_memory(case):
     files.ensure_folder("/config")
     files.write_text("/config/example.toml", 'product = "named-team"\n')
     memory = inputs["ports"].team_memory
-    if case in ("handoff", "seat", "ordered", "whole-repo"):
+    if case in ("handoff", "unset-bin", "seat", "ordered", "whole-repo"):
         memory.write_handoff(Handoff("widget", "2026-12-15", "private handoff text"))
     if case in ("no-seat", "team-unbuilt", "team-unread"):
         memory.write_handoff(Handoff("Coord-widget", "2026-12-15", "private handoff text"))
@@ -87,12 +89,12 @@ def test_mode_start_memory(case):
         assert active(ctx) is False
     result = mode_start(ctx, {"source": "compact" if case.startswith("compact") else "startup"})
     text = inputs["stdout"].getvalue()
-    handoff = "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
+    handoff = "/tools/v2/bin/codeteam2 handoff /config/example.toml --read" if case == "unset-bin" else "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
     assert result is None
     assert "reports/handoff.md" not in text
     if case in ("whole-repo", "compact-whole-repo"):
         assert "make zone-test-one" in text
-    if case in ("handoff", "seat", "ordered", "no-seat", "team-unbuilt", "team-unread", "whole-repo"):
+    if case in ("handoff", "unset-bin", "seat", "ordered", "no-seat", "team-unbuilt", "team-unread", "whole-repo"):
         assert "Your handoff (2026-12-15)" in text
         assert handoff in text
     elif case.startswith("compact"):

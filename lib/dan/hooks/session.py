@@ -30,7 +30,7 @@ class Session:
         self.MANIFEST, self.manifest = place.explicit_manifest, place.manifest
         self.ZONE = env.get("CODETEAM_ZONE", "").strip().strip("/")
         self.LANE = env.get("CODETEAM_SESSION", "")
-        self.CT_BIN = self.expand(env.get("CODETEAM_BIN") or str(self.CT_HOME / "bin/codeteam"))
+        self.CT_BIN = self.expand(env.get("CODETEAM_BIN") or str(self.CT_HOME / "v2/bin/codeteam2"))
         self.LOG = self.HOME / ".claude/audit/hook-events.log"
         self.CCWUJI = self.expand(env.get("CODETEAM_CCWUJI") or "ccwuji")
         self.PENDING_MOOT = self.LANE_DIR / "ledger/memory/pending-moot.md" if self.LANE_DIR else None

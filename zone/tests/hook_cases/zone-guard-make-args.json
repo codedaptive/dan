@@ -821,6 +821,58 @@
         "exit": 2,
         "stdout": "",
         "stderr": "Zone guard: make DIR=tests.nothing is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -eC packages/kits/AKit build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -eCpackages/kits/AKit build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -eC /home/devlop/fixture/non-lane build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make in `/home/devlop/fixture/non-lane` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). Build and test only inside your walls; run tests through `make zone-test-one`. If this lane needs it, ask Orchestrator to add /home/devlop/fixture/non-lane (run) to team/guard-allow.toml; it takes effect on your next call.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-test-one 'DIR!=echo packages/kits/AKit'"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make with DIR!= (a `!=` value is a command whose output the guard cannot read); write the value out as DIR=<path>\n"
       }
     ]
   },

@@ -1,7 +1,9 @@
 from collections import ChainMap
 
+from dan.hooks.words.deny import deny
 from dan.hooks.words.shell_value import shell_value
 from dan.hooks.zone_guard.check_write import check_write
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.make_root import make_root
 from dan.hooks.zone_guard.mktemp_value import mktemp_value
 
@@ -17,16 +19,16 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
     environment (_line_values), the prefix's from the line's first (_prefix_readings: `export TMPDIR=/x;
     TMPDIR=$TMPDIR/y cargo build`), with the folder `cwd` as PWD. A `$(mktemp -d ...)` is read as the folder it makes
     (mktemp_value). Only _WRITE_VARIABLES are judged. For make, each ZONE_ROOT on its own command line is judged
-    too, and a relative ZONE_ROOT is read from make's folder (make_root)."""
+    too (_make_root_values). A relative ZONE_ROOT is read from make's folder (make_root)."""
     typed = ctx.state.TOP_LEVEL_COMMAND or ""
     session = ChainMap({"PWD": cwd or ctx.SWT}, ctx.env)
     line = _line_values(line_env or {}, session, typed)
     readings = {**{name: [value] for name, value in line.items()},
                 **_prefix_readings(own or {}, ChainMap(line, session), typed)}
     make_dir, make_roots = make_root(ctx, words, cwd)
-    for root in make_roots:
+    for root, is_command in make_roots:
         readings.setdefault("ZONE_ROOT", []).extend(
-            _prefix_readings({"ZONE_ROOT": root}, ChainMap(line, session), typed)["ZONE_ROOT"])
+            _make_root_values(ctx, words, root, is_command, ChainMap(line, session), typed))
     for name in _WRITE_VARIABLES:
         for value in readings.get(name, []):
             if name == "GOPATH":
@@ -35,6 +37,25 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
                 check_write(ctx, value, make_dir if name == "ZONE_ROOT" else cwd,
                             f"`{' '.join(words[:2])}` with {name}= (drop {name}= or point it inside your zone or "
                             "scratchpad):")
+
+
+def _make_root_values(ctx, words, root, is_command, before, typed):
+    """The values the ZONE_ROOT `root` on the command line of the make command `words` may have, expanded from
+    `before`. A `!=` one (`is_command`) with no `$`, which make would expand its own way, is read as `$(root)`: the
+    folder a `mktemp -d` makes (mktemp_value). In a lane
+    session any other `!=` one is refused, and so is an empty value, with which make would cd to HOME; in any other
+    session a `!=` one that cannot be read has no values."""
+    if is_command:
+        folder = None if "$" in root else mktemp_value("ZONE_ROOT", f"$({root})", typed, before)
+        if folder is None and lane_session(ctx):
+            deny(f"`{' '.join(words[:2])}` with ZONE_ROOT!= (a `!=` value is a command whose output the guard cannot "
+                 "read; write the folder out)")
+        return [] if folder is None else [folder]
+    values = _prefix_readings({"ZONE_ROOT": root}, before, typed)["ZONE_ROOT"]
+    if lane_session(ctx) and not all(value.strip() for value in values):
+        deny(f"`{' '.join(words[:2])}` with an empty ZONE_ROOT= (make would cd to HOME; drop ZONE_ROOT= or point it "
+             "inside your zone or scratchpad)")
+    return values
 
 
 def _known(name, value, variables, typed):
