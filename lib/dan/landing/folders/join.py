@@ -8,6 +8,7 @@ from dan.landing.checks.proof import request_gate
 from dan.landing.folders.behind_zone import behind_zone
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, request_tool_check, require_tool_check
+from dan.landing.folders.clean_folder import CLEAN_FAILED
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.join_conflict import JoinConflict
@@ -30,7 +31,7 @@ KEPT = 6
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
     Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed,
-    6: joined, folder kept, 7: not pushed."""
+    6: joined, folder kept, 7: not pushed, 8: joined, folder removed, make clean failed (over 4)."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -61,6 +62,8 @@ def cmd_join(ports: LandingPorts, team, a):
         warned = _sync_warning(a.wo, result)
         if not removed:
             sys.exit(KEPT)
+        if rec.get("clean", {}).get("exit"):
+            sys.exit(CLEAN_FAILED)
         if warned:
             sys.exit(SYNC_FAILED)
         return
