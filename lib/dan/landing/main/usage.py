@@ -58,8 +58,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
                                              paused, or the request or its zone is in a landing set;
-                                             6: joined, but its folder stayed (folder-remove removes it);
-                                             8: joined and its folder removed, but its make clean failed)
+                                             4: joined, but the zone folder sync failed); the request
+                                             folder stays after the join
   codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock
                                              (exit 2: a landing set holds the zone); --fresh: every check whose
                                              last receipt is not proven runs fresh; a proven receipt answers

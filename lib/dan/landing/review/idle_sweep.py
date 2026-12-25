@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 from dan.landing.folders.changes import uncommitted
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.shared.records import open_records
 from dan.model.errors import JjError
@@ -28,9 +27,7 @@ def _candidate(ports, team, tree: Path, limit: float):
     records = [rec for _, rec in open_records(ports, team)
                if rec.get("tree") and ports.files.resolve(rec["tree"]) == resolved]
     if records:
-        if any(not rec.get("joined") or agent_workspace(rec.get("workspace")) for rec in records):
-            return None
-        return None if uncommitted(ports, records[0], except_records=True) else records[0]
+        return None
     last, _ = git_last_activity(tree, exact=True, ports=ports)
     if last is None or ports.clock.now() - last <= limit:
         return None
@@ -43,11 +40,7 @@ def _remove(ports, team, tree, limit):
     if rec is None:
         return None
     size = sum(ports.files.info(path, follow=False).size for path in ports.files.walk_files(tree))
-    if rec.get("joined"):
-        if not finish_joined_folder(ports, team, rec):
-            return None
-    else:
-        remove_request_tree(ports, team, rec, drop=True)
+    remove_request_tree(ports, team, rec, drop=True)
     return {"folder": str(tree), "bytes": size}
 
 
