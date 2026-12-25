@@ -4,6 +4,10 @@ A codeteam team is `codeteam/teams/<team>.toml` plus `~/devlop/team-<x>/`. This 
 says which layer each piece of configuration lives in, so a fix made for one team
 reaches every team. Started 2026-10-21; extend it as the contract grows.
 
+**The team folder** is the manifest's `worktree_root`, with `~` expanded. A manifest with no `worktree_root` has
+`~/devlop/team-<stem>`, where `<stem>` is the manifest's file name without `.toml`; the product name never decides it
+(Coord-runtime #8813, ADR 2041). One reader in `shared` gives this folder, and every other caller asks it.
+
 ## Global: every team, set once
 
 | Piece | Where |
