@@ -87,7 +87,9 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
             artifact.write_text(name)
             artifacts.append(artifact)
         copy = tmp_path / "wo/app" / f"agent-{name}-coder"
-        git(repo, "worktree", "add", "-b", f"req/app/{copy.name}", str(copy), commit)
+        passed(land("wo-cut", "app", copy.name, "--staff-as-orc"))
+        assert (tmp_path / "land/wo" / f"{copy.name}.json").is_file()
+        assert git(copy, "rev-parse", "HEAD") == commit
         artifacts.append(copy)
     unrelated = tmp_path / "wo/app/agent-unrelated"
     unrelated.mkdir()
@@ -111,6 +113,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         for name in requests:
             assert (tmp_path / "wo/app" / name).is_dir()
             assert json.loads((tmp_path / "land/wo" / f"{name}.json").read_text())["joined"]
+            assert (tmp_path / "land/wo" / f"agent-{name}-coder.json").is_file()
         assert all(path.exists() for path in artifacts)
         assert len(git(repo, "branch", "--list", "req/app/*").splitlines()) == 4
         assert (unrelated / "work").read_text() == "unlanded work\n"
@@ -138,11 +141,13 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     for name in requests:
         live = tmp_path / "land/wo" / f"{name}.json"
         retired = live.with_suffix(".retired.json")
-        assert not live.exists()
-        assert json.loads(retired.read_text())["removed_by"] == "landed"
+        copy_live = tmp_path / "land/wo" / f"agent-{name}-coder.json"
+        copy_retired = copy_live.with_suffix(".retired.json")
+        assert not live.exists() and not copy_live.exists()
+        assert all(json.loads(path.read_text())["removed_by"] == "landed" for path in (retired, copy_retired))
         assert not (tmp_path / "wo/app" / name).exists()
         assert not list((tmp_path / "wo").rglob(f"*{name}*"))
-        assert [path for path in (tmp_path / "land").rglob(f"*{name}*") if path != retired] == []
+        assert [path for path in (tmp_path / "land").rglob(f"*{name}*") if path not in (retired, copy_retired)] == []
         assert not list((tmp_path / "scratch").rglob(f"*{name}*"))
     assert not any(path.exists() for path in artifacts)
     assert (unrelated / "work").read_text() == "unlanded work\n"

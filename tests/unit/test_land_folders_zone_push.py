@@ -110,7 +110,8 @@ def test_push_to_remote(case):
 
 
 @pytest.mark.parametrize("case", [
-    "landed", "orphans", "remove-fails", "unset", "unknown-remote", "mismatch",
+    "landed", "agent-clean", "agent-dirty", "agent-unique", "agent-unrecorded",
+    "remove-fails", "unset", "unknown-remote", "mismatch",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
 ])
@@ -125,6 +126,7 @@ def test_land_zone(case):
     repo = str(team.repo)
     git.init(repo)
     git.init("/remote")
+    base = git.commit(repo, "base", allow_empty=True)
     commit = git.commit(repo, "zone tip", allow_empty=True)
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
@@ -141,14 +143,17 @@ def test_land_zone(case):
         return 0, Result(0, str(inv.cwd).encode())
 
     ports.proc.programs["git"] = git_command
-    if case == "orphans":
-        other = git.commit_tree(repo, git.write_tree(repo), (), "unrelated")
-        for name, head in (("agent-clean", commit), ("agent-dirty", commit), ("agent-unique", other)):
-            tree = team.root / "wo/app" / name
-            ports.files.ensure_folder(tree)
-            ports.files.write_text(tree / ".git", "worktree")
-            git.add_worktree(repo, str(tree), head, branch=f"req/app/{name}")
-        git.working(str(team.root / "wo/app/agent-dirty")).files["unsaved"] = b"work"
+    if case.startswith("agent-"):
+        tree = team.root / "wo/app" / case
+        workspace = f"rwt-{case}"
+        head = git.commit_tree(repo, git.write_tree(repo), (), "unrelated") if case == "agent-unique" else base
+        ports.files.ensure_folder(tree)
+        ports.files.write_text(tree / ".git", "worktree")
+        git.add_worktree(repo, str(tree), head, branch=f"req/app/{workspace}")
+        if case != "agent-unrecorded":
+            team.save_wo({"wo": case, "zone": "app", "tree": str(tree), "workspace": workspace})
+        if case == "agent-dirty":
+            git.working(str(tree)).files["unsaved"] = b"work"
     records = [("one", "app", True), ("two", "app", True),
                ("waiting", "app", False), ("other", "web", True)]
     for wo, zone, joined in records:
@@ -166,7 +171,10 @@ def test_land_zone(case):
     def remove(repo_arg, workspace):
         if case == "remove-fails" and workspace == "one":
             raise JjError("cannot remove one")
-        ports.files.remove_tree(team.root / "wo" / "app" / workspace)
+        folder = team.root / "wo" / "app" / workspace.removeprefix("rwt-")
+        if workspace.startswith("rwt-agent-"):
+            git.remove_worktree(repo, str(folder), force=1)
+        ports.files.remove_tree(folder)
 
     ports.history.remove_folder = Mock(side_effect=remove)
     read_remote = git.remote_refs
@@ -177,6 +185,8 @@ def test_land_zone(case):
         reads += 1
         if reads > 1:
             assert all(ports.files.exists(team.wo_file(wo)) for wo, _, _ in records)
+            if case.startswith("agent-") and case != "agent-unrecorded":
+                assert ports.files.exists(team.wo_file(case))
             ports.history.remove_folder.assert_not_called()
         return read_remote(*args, **kwargs)
 
@@ -195,15 +205,21 @@ def test_land_zone(case):
             return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
 
         git.remote_refs = remote_refs
-    elif case not in ("landed", "orphans", "remove-fails"):
+    elif case not in ("landed", "remove-fails") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
-    assert land_zone(ports, team, "app", commit) == (0 if case in ("landed", "orphans", "remove-fails", "unset") else 7)
-    removed = {"one", "two"} if case in ("landed", "orphans") else {"two"} if case == "remove-fails" else set()
-    if case == "orphans":
-        assert not ports.files.exists(team.root / "wo/app/agent-clean")
-        assert ports.files.exists(team.root / "wo/app/agent-dirty")
-        assert ports.files.exists(team.root / "wo/app/agent-unique")
-        assert any(call.args[1] == "agent-clean" for call in ports.history.remove_folder.call_args_list)
+    landed = case in ("landed", "remove-fails", "unset") or case.startswith("agent-")
+    assert land_zone(ports, team, "app", commit) == (0 if landed else 7)
+    removed = {"two"} if case == "remove-fails" else {"one", "two"} if landed and case != "unset" else set()
+    if case.startswith("agent-"):
+        live = team.wo_file(case)
+        retired = live.with_suffix(".retired.json")
+        removed_agent = case == "agent-clean"
+        assert ports.files.exists(team.root / "wo/app" / case) == (not removed_agent)
+        assert ports.files.exists(live) == (not removed_agent and case != "agent-unrecorded")
+        assert ports.files.exists(retired) == removed_agent
+        if removed_agent:
+            assert json.loads(ports.files.read_text(retired))["removed_by"] == "landed"
+        assert any(call.args[1] == f"rwt-{case}" for call in ports.history.remove_folder.call_args_list) == removed_agent
     for wo, zone, _ in records:
         live = team.wo_file(wo)
         retired = live.with_suffix(".retired.json")
@@ -217,6 +233,8 @@ def test_land_zone(case):
             assert ("ccting", "uninit", "--force", str(tree)) in ting_calls
     if removed:
         rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        rows = [row for row in rows if row.get("landed") in ("one", "two")]
+        assert len(rows) == len(removed)
         assert {row["landed"] for row in rows} == removed
         for row in rows:
             assert (row["zone"], row["commit"], row["ref"], row["sha"]) == (
@@ -226,7 +244,7 @@ def test_land_zone(case):
         assert team.notifications[0][0] == seat_recipient(team.m, "orc")
         assert land_zone(ports, team, "app", commit) == 0
         assert len(team.notifications) == 1
-    elif case not in ("landed", "orphans", "remove-fails"):
+    elif not landed:
         assert any(row[0] == seat_recipient(team.m, "orc") for row in team.notifications)
         if case not in ("unknown-remote", "mismatch"):
             assert any(case in row[2] for row in team.notifications)

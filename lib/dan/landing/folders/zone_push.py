@@ -19,7 +19,7 @@ from dan.landing.shared.tracked_output import tracked_output
 from dan.model.errors import GitError, JjError, ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.zone.storage import children, is_dir
+from dan.zone.storage import children
 
 _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does not appear to be a git repository",
                  "permission denied")
@@ -40,10 +40,7 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
         return NOT_LANDED
     for rec in held:
         with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
-            _remove_output(ports, Path(rec["tree"]))
-            remove_request_tree(ports, team, rec)
-            _delete_branch(ports, team, rec, commit)
-            retire_request(ports, team, rec, "landed", quiet=True)
+            _remove_request(ports, team, rec, commit)
             team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
     _remove_copies(ports, team, zone, commit)
     print(f"land {zone}: landed on {ref} at {sha}")
@@ -79,6 +76,13 @@ def _kept_on_failure(ports: LandingPorts, line: Callable[[str], str]) -> Iterato
         ports.emit(line("not removed"), file=ports.stderr())
 
 
+def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
+    _remove_output(ports, Path(rec["tree"]))
+    remove_request_tree(ports, team, rec)
+    _delete_branch(ports, team, rec, commit)
+    retire_request(ports, team, rec, "landed", quiet=True)
+
+
 def _remove_output(ports: LandingPorts, tree: Path) -> None:
     if ports.files.is_link(tree) or not ports.files.is_dir(tree):
         return
@@ -102,28 +106,21 @@ def _delete_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -> N
 
 
 def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> None:
-    folder = team.root / "wo" / zone
-    if not is_dir(folder, ports=ports):
-        return
-    recorded = {rec.get("tree") for _, rec in open_records(ports, team)}
-    for tree in children(folder, ports=ports):
-        if (not tree.name.startswith("agent-") or str(tree) in recorded or ports.files.is_link(tree)
-                or not ports.files.is_dir(tree)):
+    """Remove the zone's agent copies: the unjoined requests a session's agents were cut, named agent-<id>."""
+    for _, rec in open_records(ports, team):
+        if rec.get("zone") != zone or not rec["wo"].startswith("agent-") or "joined" in rec:
             continue
-        rec = {"wo": tree.name, "zone": zone, "tree": str(tree), "workspace": tree.name}
-        with _kept_on_failure(ports, partial("kept agent copy {}: {}".format, tree.name)):
-            if reason := _copy_in_use(ports, rec, tree, commit):
+        with _kept_on_failure(ports, partial("kept agent copy {}: {}".format, rec["wo"])):
+            if reason := _copy_in_use(ports, rec, commit):
                 raise JjError(reason)
-            remove_request_tree(ports, team, rec)
+            _remove_request(ports, team, rec, commit)
 
 
-def _copy_in_use(ports: LandingPorts, rec: dict, tree: Path, commit: str) -> str | None:
+def _copy_in_use(ports: LandingPorts, rec: dict, commit: str) -> str | None:
     """Why an agent copy must stay, or None when commit holds its work and nothing runs in it."""
-    history = ports.git_history
+    history, tree = ports.git_history, Path(rec["tree"])
     if not own_work_tree(ports, tree):
         return "git does not read it as its own work tree"
-    if history.symbolic_ref(str(tree)) != f"refs/heads/req/{rec['zone']}/{rec['workspace']}":
-        return "it is not on its own request branch"
     if not history.is_ancestor(str(tree), history.resolve(str(tree)), commit):
         return f"it holds commits {commit} does not"
     if uncommitted(ports, rec):
