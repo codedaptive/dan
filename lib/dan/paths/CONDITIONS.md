@@ -1,9 +1,9 @@
-- Sparse paths cover exact names and descendants, with dot and empty roots covering everything — tests/unit/test_lane_path_matches.py::test_in_sparse
-- Widen targets are stripped and deduplicated in order — tests/unit/test_lane_path_matches.py::test_normalized_paths
-- Widen skips checked-out recorded paths, counting recorded parents only for Wuji — tests/unit/test_lane_path_matches.py::test_uncovered_paths
-- Wall patterns match exact paths, descendants and case-sensitive globs crossing slashes — tests/unit/test_lane_path_matches.py::test_path_matches
-- Bare generated globs match basenames and slash patterns match full paths — tests/unit/test_lane_path_matches.py::test_generated_matches
-- A lane area strips slashes and omits whole-tree roots — tests/unit/test_lane_path_matches.py::test_lane_area
+- Sparse paths cover exact names and descendants, with dot and empty roots covering everything — tests/integration/test_lane_path_matches.py::test_in_sparse
+- Widen targets are stripped and deduplicated in order — tests/integration/test_lane_path_matches.py::test_normalized_paths
+- Widen skips checked-out recorded paths, counting recorded parents only for Wuji — tests/integration/test_lane_path_matches.py::test_uncovered_paths
+- Wall patterns match exact paths, descendants and case-sensitive globs crossing slashes — tests/integration/test_lane_path_matches.py::test_path_matches
+- Bare generated globs match basenames and slash patterns match full paths — tests/integration/test_lane_path_matches.py::test_generated_matches
+- A lane area strips whitespace and slashes from owns entries, drops empty ones and leaves out whole-tree roots — tests/integration/test_lane_path_matches.py::test_lane_area
 - The single owner is the first most specific match, or None — tests/unit/test_dan_owning_zone.py::test_owning_zone
 - All zones tied at the longest matching entry are owners — tests/unit/test_dan_owning_zone.py::test_longest_owners
 - Test files are recognized by folder, name or configured glob — tests/unit/test_dan_is_test_file.py::test_is_test_file
@@ -37,3 +37,5 @@
 - Lanes and staff use their respective context warning records — tests/unit/test_context_state_path.py::test_context_state_path
 - DirtyScan.unreadable lists the file name of each record in the records folder that cannot be read, agent-* records included — lib/dan/tests/test_paths_dirty_folders.py::test_dirty_folders
 - The tool-check scratch folder prefix is dan-tool-check-, at dan.paths.tool_check_prefix.TOOL_CHECK_PREFIX — lib/dan/tests/test_names_table.py::test_tool_check_prefix
+- Owns entries are stripped of surrounding whitespace and slashes in one pass, empties dropped, order kept — tests/unit/test_dan_paths_clean_owns.py::test_clean_owns
+- A wall refusal names its owner and the step that decided it, and refused_by answers that owner — lib/dan/tests/test_paths_refusal_of.py::test_refusal_of
