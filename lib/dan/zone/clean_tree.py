@@ -2,7 +2,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from dan.model.errors import GitError
+from dan.model.errors import FileError, GitError
 from dan.paths.build_output import BUILD_OUTPUT_DIRS
 from dan.paths.is_build_output import is_build_output
 from dan.ports.files import Files
@@ -58,10 +58,16 @@ def clean_tree(root: str | None,
         print(f"zone-clean: kept {relative} (holds tracked files)")
     sizes = folder_bytes(ports.files, folders)
     total = 0
+    exit_code = 0
     for folder in folders:
         size = sizes[str(folder)]
-        ports.files.remove_tree(folder)
+        try:
+            ports.files.remove_tree(folder)
+        except FileError as error:
+            print(f"zone-clean: could not remove {folder.relative_to(resolved)}: {error}", file=sys.stderr)
+            exit_code = 1
+            continue
         total += size
         print(f"zone-clean: removed {folder.relative_to(resolved)} ({size} bytes)")
     print(f"zone-clean: freed {total} bytes")
-    return 0
+    return exit_code
