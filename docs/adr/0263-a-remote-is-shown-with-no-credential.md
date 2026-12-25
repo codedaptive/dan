@@ -64,3 +64,28 @@
     Option (b) above was turned down for the same reason.
   - *A list of known token prefixes* (`ghp_`, `glpat-`). It would need upkeep and would miss any new prefix. The shape
     test needs neither.
+
+## Amendment 2 (2026-12-25): three edge shapes, settled so that nothing leaks
+
+- **Who decided:** the designer, on Orc-Dan's decision needed remote-text-edge-shapes (cfbd4744, #54544), from shared's
+  tokenizer b5f90b059 (Coord-shared #54543). It takes 1b, 2a and 3b.
+- **What changed (SPEC v5.5 §25 step 3).**
+  1. *An scp `?` or `#`.* Every remote, the scp form included, drops everything from its first `?` or `#`.
+     Amendment 1's "the scp form has neither" is replaced.
+  2. *A remote that starts with `/` or `.`* is a local path, as git reads it, and is shown as it is, even with an `@`
+     and a `:` in it.
+  3. *An `@` in a scheme URL's path.* Everything between `//` and the last `@` is dropped. The one exception is an
+     `ssh://` URL with a single `@`, whose plain-name user stays.
+- **Why.**
+  - *The promise is that no password or token reaches the text,* and a display string loses little by being plainer.
+    Each choice trades a rare true shape for a closed leak.
+  - *(1)* A repository path holding a `?` or `#` is almost never seen. A token after `?` in an scp remote is a leak
+    with nothing on the other side of the scale.
+  - *(2)* Git itself reads a remote with a `/` before its first `:` as a local path, so there is no host and no
+    userinfo to drop. Reading it as scp would invent a host that is not there.
+  - *(3)* A password holding an unescaped `/` cannot be told from a path holding an `@`, so the parser has to pick one
+    reading. Dropping up to the last `@` costs a rare `https://host/repo@v1`, which then prints as `https://v1`, and
+    it closes Kong's sev 1 shape. Keeping the path `@` would print the password whenever someone writes it
+    unescaped.
+- **Options not taken.** 1a, keeping the scp query, leaves a token printable. 2b, reading a slash-led path as scp,
+  contradicts git. 3a, keeping the path `@`, prints an unescaped password.
