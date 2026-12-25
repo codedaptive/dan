@@ -50,11 +50,7 @@ def _manifest_folders(root: Path, old: str, new: str, ports) -> tuple[list[str] 
     folders = _packages(root, ports)
     if folders is None:
         return None, cause or "no-workspace-manifest"
-    reached = _reached_folders(root, folders, deps, fields, ports)
-    if "." in reached:
-        reached.remove(".")
-        cause = cause or "unowned-folder"
-    return reached, cause
+    return _reached_folders(root, folders, deps, fields, ports), cause
 
 
 def _lock_folders(root: Path, before: str, after: str, ports) -> tuple[list[str] | None, str | None]:
@@ -82,4 +78,8 @@ def crate_folders(tree, path: str, base: str | None, *, ports) -> tuple[list[str
         changed, cause = _lock_folders(root, before.text(), after.text(), ports)
     if changed is None:
         return None, cause
-    return [posixpath.normpath(posixpath.join(where, folder)) for folder in changed], cause
+    placed = [posixpath.normpath(posixpath.join(where, folder)) for folder in changed]
+    if "." in placed:
+        placed.remove(".")
+        cause = cause or "unowned-folder"
+    return placed, cause
