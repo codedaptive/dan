@@ -119,7 +119,8 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
     team, ports = review_case(shared_files)
     ports.clean_dirs = lambda: ['target']
     ports.here = team.root / "bin"
-    ports.child_env = dict
+    ports.child_env = lambda **changes: {"MAKEFILES": "/other/zone/zone.mk", "CODETEAM_HOME": "/other",
+                                         "KEEP": "1", **changes}
     shared_files.ensure_folder(team.repo / "target")
     shared_files.write_text(team.repo / "target/source", "source")
     ports.proc.programs["git"] = lambda job: (0, Result(0, b"target/source\n" if tracked and "ls-files" in job.argv else b""))
@@ -134,7 +135,7 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
         assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(team.repo),
                                 "-f", str(team.root / "zone/zone.mk"), "zone-clean")
         assert jobs[0].cwd == str(team.repo)
-        assert jobs[0].env == {}
+        assert jobs[0].env == {"KEEP": "1"}
 
 
 @pytest.fixture(autouse=True)
