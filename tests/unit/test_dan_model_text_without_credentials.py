@@ -76,6 +76,8 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("see https://github.com: denied for bob@x now", "see https://github.com: denied for bob@x now",
                  id="empty-port-then-mail"),
     pytest.param("failed user:pw@h?token=x here", "failed user@h here", id="non-url-query"),
+    pytest.param("failed tok@h2/y,user:pw@h:o here", "failed h:o here", id="token-user-before-joined-scp"),
+    pytest.param("failed https://host/user:pw@x here", "failed https://x here", id="colon-in-path-then-at"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
