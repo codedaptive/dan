@@ -346,6 +346,14 @@ def test_glob_forms(files: Files, record_folder):
     assert files.glob(str(record_folder / "*")) == [str(visible)]
 
 
+def test_glob_keeps_dot_prefix(files: Files, record_folder):
+    files.ensure_folder(record_folder / "sub")
+    files.write(record_folder / "sub/entry", "queued")
+    assert files.glob("./sub/e*", root_dir=record_folder) == ["./sub/entry"]
+    assert files.glob("./sub/./entry", root_dir=record_folder) == ["./sub/./entry"]
+    assert files.glob(f"{record_folder}/./sub/e*") == [f"{record_folder}/./sub/entry"]
+
+
 def test_output_tree(files, record_folder):
     tree = record_folder / "target"
     trash = record_folder / "trash"
