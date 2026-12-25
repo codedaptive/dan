@@ -8,10 +8,7 @@ from dan.zone.ports import local_time
 
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
-# Build output the ZIT root walk skips (zit_passes): zone.mk's CLEAN_DIRS plus node_modules, whose tests are its dependencies', not the zone's.
-BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "DerivedData", "node_modules")
-CONFLICT, GATE, REFUSED = 2, 3, 5
-# The folder under team.dir holding each zone's security findings from joined request folders, filed at its publish.
+CONFLICT, GATE, REFUSED, NOT_LANDED = 2, 3, 5, 7
 SECURITY_HELD_DIR = "security-held"
 
 

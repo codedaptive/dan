@@ -36,7 +36,7 @@ def disposal_case():
     ports.files.ensure_folder(team.dir / "queue")
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
-    ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
+    ports.files.write_text("/tool/zone/zone.mk", "zone-clean:\n")
     ports.zone_tool = lambda: SimpleNamespace(review_findings=lambda _: [])
     ports.find_tool = lambda _: (None, [])
     events = []

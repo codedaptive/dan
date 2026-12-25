@@ -17,15 +17,16 @@ from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.checks.proof import gate
 from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import jj_failures, require_landing
+from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.reviews import carry_review_fails, review_fails
+from dan.landing.folders.unique_work import keep_unique_work
 from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
 from dan.manifest.landing import jin2
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-# fold's exit when the fold stands but the zone folder sync after its join failed, as join's exit 4.
 SYNC_FAILED = 4
 
 
@@ -124,11 +125,17 @@ def _fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, what: str)
 
 
 def _dispose_fix_folder(ports: LandingPorts, team: Team, zone: str, fix: str, folder: Path, fails: list[dict]) -> None:
-    """Remove the folded fix's folder and carry its failed reviews; a failed completion_clean keeps the folder."""
+    """Preserve the folded fix on the remote before cleaning and removing its folder."""
+    try:
+        keep_unique_work(ports, team, zone, folder, joined=True)
+    except GitError as error:
+        ports.emit(kept_line(fix, "; ".join(str(error).splitlines())), file=ports.stderr())
+        return
     rec = team.wo(fix) if ports.files.exists(team.wo_file(fix)) else {"wo": fix}
-    if completion_clean(ports, team, rec, folder):
-        with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
-            ports.history.remove_folder(team.repo, fix)
+    if not completion_clean(ports, team, rec, folder):
+        return
+    with carry_review_fails(ports, team, {"zone": zone, "wo": fix}, fails):
+        ports.history.remove_folder(team.repo, fix)
 
 
 def _rerecord(ports: LandingPorts, team: Team, zone: str, key: str, what: str, approved: str | None, squash) -> None:

@@ -19,15 +19,15 @@
 - Zone refresh retries release the run lock before waiting — tests/unit/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
 - A ZIT records its tested tip, left-out paths and receipts
 - ZIT prints summaries from fresh records and preserves test timing order — tests/unit/test_land_folders_validation.py::test_step_results_reach_slow_tests_in_order, tests/unit/test_land_folders_validation.py::test_worked_log_example_prints_only_test_summaries
-- Zone cleanup retires records only after removal succeeds — tests/unit/test_land_folders_remove_joined.py::TestJoinRemoval::test_join_removal
-- Join, folder-remove, the ended-folder sweep and a fold's fix folder run make clean, or the tool checkout's zone-clean when the folder has no root makefile, before disposal, record it and keep the folder when it is absent or fails. A folder that is not its own work tree top gets no make run: the clean is refused, the folder is kept and the record names the refusal. Each kept folder gets one kept line — tests/unit/test_land_folders_completion_clean.py::test_completion_clean, tests/unit/test_land_folders_completion_clean.py::test_folder_remove, tests/unit/test_land_folders_completion_clean.py::test_finish_joined_folder, tests/unit/test_land_folders_completion_clean.py::test_fold, tests/unit/test_land_folders_completion_clean.py::test_ended_sweep
+- Join leaves the request folder and its record in place — tests/unit/test_land_folders_remove_joined.py::TestJoinRemoval::test_join_keeps_folder
+- Folder removal, the ended-folder sweep's abandon path and a fold's fix disposal run make clean, or the tool checkout's zone-clean when the folder has no root makefile. They record the result and keep the folder on failure. A folder that is not its own work tree top gets no make run and the record names the refusal. Each kept folder gets one kept line — tests/unit/test_land_folders_completion_clean.py::test_completion_clean, tests/unit/test_land_folders_completion_clean.py::test_folder_remove, tests/unit/test_land_folders_completion_clean.py::test_fold, tests/unit/test_land_folders_completion_clean.py::test_ended_sweep
 - Use a folder graph unless absent or Ting-only — tests/unit/test_land_review_index_root.py::test_index_root
 - Stage the databases before publishing any snapshot — tests/unit/test_land_review_records.py::test_seed_stages_every_database_before_publishing
 - Initialize a missing index and honor the wait flag — tests/unit/test_land_review_records.py::test_init_only_when_missing
 - Save new paths only after widening succeeds — tests/unit/test_land_review_widen_request_folder.py::test_sparse_set_failure_propagates_without_saving
 - Report additions across all attempts after lock contention — tests/unit/test_land_review_widen_request_folder.py::test_widen_request_waits_for_busy_folder
 - Seeding must leave a removed worktree absent — tests/unit/test_land_review_records.py::test_seed_does_not_recreate_a_removed_worktree
-- Only a standing integration pass removes joined folders
+- A passing zone removes its joined folders only after pushing its commit and reading back the matching remote SHA, without waiting for integration — tests/unit/test_land_folders_zone_push.py::test_land_zone
 - Unsuccessful removal rolls back held findings — tests/unit/test_landing_request_guards.py::test_removal_holds_joined_findings_and_rolls_back_on_failure
 - A broken index symlink still selects the folder — tests/unit/test_landing_publication_inputs.py::test_index_symlink_selects_folder_even_if_broken
 - Expand only tracked check covers
@@ -53,11 +53,10 @@
 - Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
 - Forced removal saves unsaved work before cleaning and preserves edits if the write fails — tests/unit/test_landing_folder_removal.py::test_force_saves_before_cleaning
 - Only untracked regular harness files are discarded without a patch — tests/unit/test_landing_folder_removal.py::test_only_untracked_regular_harness_files_are_discarded
-- Containment covers ancestry, net changes and complete patch equivalence — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
-- An ancestor or equivalent patch uses plain removal — tests/unit/test_landing_folder_removal.py::test_contained_folder_uses_plain_remove_only
-- Only a forced removal refused as unjoined can retry with a backup and drop — tests/unit/test_landing_folder_removal.py::test_only_forced_unjoined_refusal_retries_with_backup
-- A previous backup of a different tip survives — tests/unit/test_landing_folder_removal.py::test_different_backup_blocks_drop
-- A request that moves during removal stays intact — tests/unit/test_landing_folder_removal.py::test_moved_request_is_kept
+- Containment checks ancestry, net changes and complete patch equivalence against the remote zone. A missing zone ref or locally unknown SHA leaves the tip uncontained — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
+- Plain, forced and drop folder-remove commands push unique work to a remote checkpoint and read it back before cleaning. Failure keeps the folder and live record. No local backup is made — tests/unit/test_landing_folder_removal.py::test_folder_remove_remote_checkpoint
+- With zone_remote unset, folder-remove keeps joined requests in every mode. Only unjoined requests with no unique work against the local zone can be removed — tests/unit/test_landing_folder_removal.py::test_folder_remove_remote_checkpoint
+- A fold verifies remote preservation before cleaning the fix folder. An unset zone_remote or failed checkpoint keeps the folder and build output and reports the error once — tests/unit/test_land_folders_completion_clean.py::test_fold
 - Each missing partner is named once via the latest unpublished request — tests/unit/test_landing_cut_partners.py::test_missing_partner_warns_once_via_newest_reachable_request
 - Named partners, unpublished cuts without a join, other zones and published history stay silent — tests/unit/test_landing_cut_partners.py::test_named_unjoined_foreign_or_published_partners_are_silent
 - Merged requests count and torn records are skipped — tests/unit/test_landing_cut_partners.py::test_merged_request_warns_but_torn_record_does_not_block_cut

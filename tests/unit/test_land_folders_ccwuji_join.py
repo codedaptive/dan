@@ -12,8 +12,8 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.record import record_tool_check
-from dan.landing.folders import cleanup
 from dan.landing.folders import join as joining
+from dan.landing.folders import join_save
 from dan.model.errors import JjError
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
@@ -99,7 +99,6 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     ports.not_joined = Mock(return_value=False)
     monkeypatch.setattr(joining, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64,
                                                                          "exit": 0}))
-    monkeypatch.setattr(cleanup, "remove_request_tree", Mock())
     if changed == "paused":
         ports.exit_on_paused = Mock(side_effect=SystemExit(ports.CONFLICT))
 
@@ -124,7 +123,8 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, joining, 'git', 'now')
+    isolate(monkeypatch, joining, 'git')
+    isolate(monkeypatch, join_save, 'now')
 
 
 @pytest.mark.parametrize("joined,boundary,own,past,expected", [
@@ -270,8 +270,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
         exit_code = error.code
 
     assert exit_code == (2 if scenario == "old-base-conflict" else None)
-    saved = (team.wo("R") if scenario == "old-base-conflict" else
-             json.loads(team.wo_file("R").with_suffix(".retired.json").read_text()))
+    saved = team.wo("R")
     assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
     assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
     joined = git(repo, "rev-parse", "zone/app")
