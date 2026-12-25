@@ -7,7 +7,7 @@ from test_zone_guard_config_every_seat import check_config_write, config_seat
 @pytest.mark.parametrize("seat,command,refused", [
     *[
         pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
-        for seat in ("kong", "docs")
+        for seat in ("kong", "docs", "docs-review")
         for form, command in (
             ("env-count-shell-alias", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi' git zap"),
             ("env-parameters-shell-alias", 'GIT_CONFIG_PARAMETERS="\'alias.zap=!echo hi\'" git zap'),
@@ -34,7 +34,7 @@ from test_zone_guard_config_every_seat import check_config_write, config_seat
                  "include.path", id="r4-2-kong-export-include"),
     *[
         pytest.param(seat, command, token, id=f"{seat}-environment-include-{form}")
-        for seat in ("kong", "docs")
+        for seat in ("kong", "docs", "docs-review")
         for form, command, token in (
             ("count", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
             ("parameters", 'GIT_CONFIG_PARAMETERS="\'include.path\'=\'f\'" git status', "include.path"),
