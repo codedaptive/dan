@@ -19,6 +19,11 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
       for seat in ("designer", "orc")),
     *(pytest.param(seat, "git status", False, id=f"program-key-status-{seat}")
       for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "git -c core.sshCommand='ssh -F cfg' fetch", "-F", id=f"ssh-config-file-{seat}")
+      for seat in ("zoned", "orc", "kong", "docs")),
+    *(pytest.param(seat, "git -c core.sshCommand='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 "
+                   "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes' fetch", False,
+                   id=f"ssh-seat-command-{seat}") for seat in ("orc", "designer")),
     pytest.param("kong", 'env -C~/z env -C "~/y" ls $(echo x)', False,
                  id="sec-tilde-kong-chained-quoted-substitution"),
     pytest.param("docs", 'env -C~/z env -C "~/y" ls $(echo x)', False,
