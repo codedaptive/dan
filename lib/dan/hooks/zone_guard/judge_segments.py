@@ -9,7 +9,7 @@ from dan.hooks.zone_guard.pipe_stdins import pipe_stdins
 from dan.hooks.zone_guard.piped_segments import piped_segments
 from dan.hooks.zone_guard.process_substitution import process_substitution
 from dan.hooks.zone_guard.segment_command import SegmentCommand
-from dan.hooks.zone_guard.stdin_file import PIPED, stdin_file
+from dan.hooks.zone_guard.stdin_file import PIPED, UNREAD, stdin_file
 
 
 def _stdins(stdin, group, fed, direct, enclosed, extra):
@@ -17,6 +17,15 @@ def _stdins(stdin, group, fed, direct, enclosed, extra):
     if own == [None] and PIPED in fed:
         return list(dict.fromkeys(fed + own + extra))
     return list(dict.fromkeys(own + fed + extra))
+
+
+def _held_stdins(ctx, seg, cwd, inputs, following):
+    """The stdins the substitutions `seg` holds may read: `inputs`, each file UNREAD when `seg` redirects its own stdin,
+    in its words or after the `)` of an unquoted `$( )` (`following`, the next segment's group redirects)."""
+    tails = [redirects for _, redirects in following] if seg[-1].endswith("$") else []
+    if all(stdin_file(ctx, part, cwd) is None for part in (seg, *tails)):
+        return inputs
+    return [UNREAD if sin else sin for sin in inputs]
 
 
 def _judge_process(seg, cwd, stdins, judge):
@@ -34,8 +43,9 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
     extra = closer_stdins(ctx, toks, cwd)
     commands = SegmentCommand.line(toks)
     starts = []
+    grouped = group_redirects(toks)
     for command, groups, piped, body, inside in zip(
-        commands, group_redirects(toks), piped_segments(toks), function_bodies(toks), enclosed
+        commands, grouped, piped_segments(toks), function_bodies(toks), enclosed
     ):
         starts.append(cwd)
         seg = command.seg
@@ -48,7 +58,8 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
         sources, direct = piped
         fed = pipe_stdins(ctx, sources, commands, starts, command)
         inputs = _stdins(stdin, group, fed, direct, inside, extra + [PIPED] if body else extra)
-        stdins.append(inputs)
+        following = [g for held in grouped[len(starts):len(starts) + 1] for g in held if g[0] == len(starts)]
+        stdins.append(_held_stdins(ctx, seg, cwd, inputs, following))
         _judge_process(seg, cwd, inputs, judge)
         here = cwd
         for sin in inputs:

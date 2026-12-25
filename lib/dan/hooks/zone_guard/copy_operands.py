@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
 def _option(arg, letters):
     if arg.startswith("--"):
         name, eq, value = arg.partition("=")
-        if name == "--target-directory":
+        if name.startswith("--t") and "--target-directory".startswith(name):
             return "t", value if eq else None
     elif arg.startswith("-"):
         for index, letter in enumerate(arg[1:], 1):
