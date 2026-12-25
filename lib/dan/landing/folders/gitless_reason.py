@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from dan.landing.folders.retirement import gone_workspace
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.zone.storage import is_file
 
@@ -16,6 +17,9 @@ def gitless_reason(ports: LandingPorts, tree: Path) -> str | None:
     before, _, target = ports.files.read_text(marker, errors="replace").partition("gitdir: ")
     if before or not target.strip():
         return None
-    if ports.git_history.inside_worktree(str(tree)):
-        return None
+    try:
+        if ports.git_history.inside_worktree(str(tree)):
+            return None
+    except GitError:
+        pass
     return f"git dir {ports.files.resolve(tree / target.strip())} missing"
