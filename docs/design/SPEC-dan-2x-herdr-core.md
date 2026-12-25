@@ -1179,7 +1179,9 @@ and it may save a report it was asked for.
   refused, so the Director's answers reach the workshop and never steer the floor around the orchestrator (Kong
   #9883, Orc #9886). The guard also lets through the session's own task list (`TaskCreate`, `TaskUpdate`), which every
   seat keeps and which writes nothing outside the session (Orc #9362). Nothing else that writes gets through: no
-  file edit, no other write tool and no other command.
+  file edit, no other write tool and no other command. The guard knows the Director only from the team manifest.
+  When that manifest cannot be read, it fails closed for every staff session but the orchestrator's (SPEC v5.5 §8, "A
+  team manifest the guard cannot read"), so a Director never gets an ordinary seat's writes because of the fault.
 - **The Director's folder and its includes** (as Dan 1.x's Director seat, `e1c24cd97`; loop and runtime, Orc #9425).
   Claude Code's approval of a folder's external `CLAUDE.md` includes (`hasClaudeMdExternalIncludesApproved`) is given
   to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's

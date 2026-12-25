@@ -634,6 +634,15 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       rule, shared's `wujiflow` coverage read (the folder's paths, for widening) included. A record that is there but
       is not valid JSON, has an unknown kind, a zone that is not a string, or a path list that is not a list of strings
       raises a fault naming the file. It is never read as no record, which would treat a Wuji folder as a plain one.
+  - **A team manifest the guard cannot read** (hooks' ff-director-fail-closed, Orc #9912; ADR 2049). A staff seat's
+    rights come from the manifest: who is the Director, the designer, the docs seat, the integrator. When the team
+    manifest is missing or cannot be read or parsed, the guard cannot tell them apart. So it fails closed for every
+    staff session (`CODETEAM_SESSION` set, outside the full lane check) except the orchestrator's, which the guard
+    knows from its zone without the manifest. Each write and each Bash command is refused with one line naming the
+    manifest file and saying that team setup is creator's to fix. `Read`, `Glob` and `Grep` still pass. The
+    orchestrator stays open so it can send creator the request (its creator line names team codeteam's manifest,
+    not this one). A manifest that cannot be read is never read as an empty table that grants the wider rights of
+    an ordinary seat.
   - **Only the integrator lands and publishes** (Bob, 2026-12-10, via creator #30157, decision 2 of the Dan gap list;
     the charter's always-true 4; Orc-Codeteam-jj #30207). `ccwuji land`, `ccwuji publish` and `ccwuji publish-hotfix`
     are refused to every session but the integrator's: the manifest assistant whose agent is `integration-builder`.
