@@ -7,12 +7,11 @@ from dan.hooks.zone_guard.jin_write import jin_write
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.manifest_fault import ManifestFault
-from dan.hooks.zone_guard.memory_tool import memory_tool
-from dan.hooks.zone_guard.read_tools import READ_TOOLS
-from dan.hooks.zone_guard.ting_tool import ting_tool
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
+
+_FAULT_TOOLS = frozenset({"Read", "Glob", "Grep", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"})
 
 
 def _edit_why(ctx, name, inp, cwd):
@@ -26,12 +25,7 @@ def _edit_why(ctx, name, inp, cwd):
 
 
 def _fault_allows(name: object) -> bool:
-    if not isinstance(name, str):
-        return False
-    if name in READ_TOOLS or ting_tool(name):
-        return True
-    found = memory_tool(name)
-    return found is not None and found[1] == "read"
+    return isinstance(name, str) and name in _FAULT_TOOLS
 
 
 def _why(ctx, name, inp, cwd):
