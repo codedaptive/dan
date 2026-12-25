@@ -4,13 +4,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dan.ports.scheduler import SchedulerPorts
+    from dan.ports.scheduler import SchedulerPorts, Screen
     from dan.team.team import Team
 
 
-def __init__(self, team: Team, ports: SchedulerPorts, log=print):
+def __init__(self, team: Team, ports: SchedulerPorts, codex_screen: Screen, log=print):
     self.team = team
     self.ports = ports
+    self.codex_screen = codex_screen
     self.clock, self.files = ports.clock, ports.files
     self.log = log
     self.herdr, self.store = ports.panes, ports.store

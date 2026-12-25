@@ -322,6 +322,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dan.fakes.panes import FakePanes
     from dan.scheduler.runtime import Runtime
     from dan.program.mirror import MIRROR_PROGRAM
+    from dan.screen.codex_screen import CodexScreen
     from codeteam2.transport import PromptTransport
     from dan.fakes.net import FakeNet
 
@@ -336,7 +337,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, CodexScreen(ports.screen), log)
 
 def tab_runtime():
     from functools import partial
