@@ -23,6 +23,7 @@
 - A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
+- FakeFiles.glob string forms (pattern only, root_dir, literal folder) keep the pattern's ./ and empty parts, as glob.glob does
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/test_files.py::test_output_tree
 - Link metadata is available without following the target and locking a link excludes writers on its target — lib/dan/contracts/test_files.py::test_symlink_metadata
 - Home expansion preserves shell spelling or normalizes strict paths — lib/dan/contracts/test_files.py::test_expanduser

@@ -16,3 +16,4 @@
 - A hang requires the configured quiet interval and low CPU use — zone/tests/test_hang_rule.py::test_hang_watch
 - Build phases contribute only their observed durations — tests/unit/test_codeteam_build_clock.py::test_seconds
 - Overlapping run intervals contribute elapsed time once — tests/unit/test_codeteam_run_union.py::test_run_union
+- start_wait_seconds(env) returns CODETEAM_BUILDQ_START_WAIT as a float; 10.0 when unset, empty or whitespace; ValueError on a non-number; env is passed in, never os.environ — tests/unit/test_dan_timefmt_start_wait_seconds.py::test_start_wait_seconds, tests/unit/test_dan_timefmt_start_wait_seconds.py::test_start_wait_seconds_not_a_number

@@ -71,7 +71,7 @@
 ## patrol
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
-- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/test_patrol.py::test_lane_evidence
+- Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups; the patrol team carries the backup ref prefix and the integration branch — lib/dan/contracts/test_patrol.py::test_lane_evidence
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
 

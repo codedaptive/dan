@@ -61,6 +61,7 @@
 - The local adapter's parent pid is None for a zombie — lib/dan/contracts/test_proc.py::test_ppid_zombie
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- The pump writes each chunk to the parent's fd 1 and fd 2 per stream, on the adapter and the fake (fake forwarded) — lib/dan/contracts/test_proc.py::test_pump_forwards_streams
 
 ## git
 
@@ -89,6 +90,7 @@
 
 - A nonempty Git index lock is preserved on refusal — lib/dan/contracts/test_wuji.py::test_nonempty_index
 - The Wuji scenarios exercise the same operations against real Git repositories and in-memory trees — lib/dan/contracts/test_wuji.py::test_publication
+- A lock held past any bound is waited out, and save_push answers in ccwuji 1.3.1's shape (saved a path/change list, kept and reason null, no-remote exits 2 before saving) — lib/dan/contracts/test_wuji.py::test_lock_wait_unbounded, lib/dan/contracts/test_wuji.py::test_save_push
 
 ## ccjin
 
