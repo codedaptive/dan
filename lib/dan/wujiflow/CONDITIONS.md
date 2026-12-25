@@ -21,7 +21,7 @@
 - A completed join survives a checkout synchronization failure with a warning — zone/tests/test_codeteam_ccwuji_seams.py::test_join
 - Only top-level receipt conflicts can be resolved automatically — zone/tests/test_codeteam_ccwuji_join_receipts.py::test_join
 - A squash writes both the change and commit records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_squash
-- Rework preserves the caller's paragraphs and strips generated request and trailer text — zone/tests/test_codeteam_jj_rework_caller_text.py::test_rework_caller_text
+- Rework preserves the caller's paragraphs and strips generated request and trailer text; caller text ends at ccwuji's last Wuji line — zone/tests/test_codeteam_jj_rework_caller_text.py::test_rework_caller_text
 - Withdrawal keeps the old commit before removing the zone records — zone/tests/test_codeteam_ccwuji_commit_records.py::test_withdraw
 - Trial merges return the conflict paths and leave integration alone — zone/tests/test_codeteam_ccwuji_landing.py::test_would_merge
 - A failed land reports whether integration moved — zone/tests/test_codeteam_ccwuji_landing.py::test_land
@@ -33,3 +33,4 @@
 - A moved remote resets integration and preserves the pending squash — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_origin_moved
 - Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
 - Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of
+- move_zones refuses a zone commit that holds both a carried and a held-back request, naming both — zone/tests/integration/test_codeteam_ccwuji_move_zones.py::test_move_zones_retry
