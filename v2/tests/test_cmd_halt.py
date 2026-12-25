@@ -28,6 +28,8 @@ from loop_support import Clock, FakeHerdr
         pytest.param("halted-build-output", True, id="v55-build-output"),
         pytest.param("someone-inside", False, id="someone-inside"),
         pytest.param("not-own-work-tree", False, id="not-own-work-tree"),
+        pytest.param("held", False, id="held-skipped"),
+        pytest.param("exit-2", False, id="exit-2-failed"),
     ],
 )
 def test_cmd_halt(halt_teams, capsys, case, v55):
@@ -36,7 +38,15 @@ def test_cmd_halt(halt_teams, capsys, case, v55):
     files = setup.commands.files
     cmd_halt(setup.commands, setup.teams[0], setup.rt, SimpleNamespace(reason="test halt", wait=0, grace=0))
 
-    if case == "halted-build-output":
+    assert {run.env.get("ZONE_CLEAN_NO_WAIT") for run in setup.runs} == {"1"}
+    if case in ("held", "exit-2"):
+        out = capsys.readouterr().out.splitlines()
+        held = [line for line in out if "held by pid 4242 (zone-tool test loop)" in line]
+        failed = [line for line in out if "make zone-clean failed in" in line]
+        assert [any(str(zone) in line for line in (held if case == "held" else failed)) for zone in zones[0]] == [True] * 2
+        assert (held if case == "exit-2" else failed) == []
+        assert [files.exists(zone / "target" / "artifact") for zone in zones[0]] == [True] * 2
+    elif case == "halted-build-output":
         assert [str(zone / output) for zone in zones[0] for output in ("cargo-target", "target", ".build")
                 if files.exists(zone / output)] == []
     elif case == "source-and-ledger":
