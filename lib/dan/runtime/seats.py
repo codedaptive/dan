@@ -44,7 +44,7 @@ class Seats(Resources):
             except (OSError, reader.TOMLDecodeError):
                 continue
             product = team_name(m.get("product"), manifest.stem)
-            root = self.expand(Path(reader.session_root({**m, "product": product})))
+            root = self.expand(Path(reader.session_root(m, manifest.stem)))
             yield product, root, (m.get("v2") or {}).get("herdr_session") or "codeteam"
 
     @staticmethod
