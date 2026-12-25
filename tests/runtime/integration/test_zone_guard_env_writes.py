@@ -72,6 +72,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  id="make-dir-command-unknown"),
     pytest.param("parallel 'make zone-test-one DIR=$(printf packages/Widget)' ::: a", True, "make with DIR=$(",
                  id="parallel-make-dir-command-unknown"),
+    pytest.param("parallel make zone-test-one 'DIR=$(printf packages/Widget)' ::: a", True, "make with DIR=$(",
+                 id="parallel-split-make-dir-command-unknown"),
     pytest.param("make zone-check DIR=$HOME/devlop/team-example/workcrews/Widget/repo/packages/Widget",
                  False, None, id="make-dir-home-inside"),
     pytest.param("make zone-check DIR=$HOME/devlop/other", True, "{other}", id="make-dir-home-outside"),
