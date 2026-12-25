@@ -11,25 +11,26 @@ from dan.landing.checks import g7, plan
 from dan.landing.checks.failures import rerun_g7_steps
 from dan.landing.checks.selection import zone_integration_tests
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
+from dan.landing.landing import waiting
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
 from dan.zone.scope_dirs import scope_dirs
 from landing_cases import case
 
 
-@pytest.mark.parametrize("output,content,kind,jin,expected", [
-    pytest.param("line", "def test_app(): pass\n", "tests", 0, 3, id="line-with-zit"),
-    pytest.param("summary", "def test_app(): pass\n", "tests", 0, 3, id="summary-with-zit"),
-    pytest.param("line", None, "tests", 0, 0, id="line-without-zit"),
-    pytest.param("summary", None, "tests", 0, 0, id="summary-without-zit"),
-    pytest.param("pass", "def test_app(): pass\n", "tests", 0, 0, id="pass-summary"),
-    pytest.param("line", "def rit_case(): pass\n", "rits", 0, 3, id="rit-word-start"),
-    pytest.param("line", "def test_app(): pass\ninherit_x = 1\n", "rits", 0, 0, id="rit-not-word-start"),
-    pytest.param("line", "def test_app(): pass\n", "tests", 2, 0, id="jin-proof-skips-steps"),
+@pytest.mark.parametrize("output,content,kind,expected", [
+    pytest.param("line", "def test_app(): pass\n", "tests", 3, id="line-with-zit"),
+    pytest.param("summary", "def test_app(): pass\n", "tests", 3, id="summary-with-zit"),
+    pytest.param("missing", "def test_app(): pass\n", "tests", 3, id="summary-missing-record"),
+    pytest.param("line", None, "tests", 0, id="line-without-zit"),
+    pytest.param("summary", None, "tests", 0, id="summary-without-zit"),
+    pytest.param("pass", "def test_app(): pass\n", "tests", 0, id="pass-summary"),
+    pytest.param("line", "def rit_case(): pass\n", "rits", 3, id="rit-word-start"),
+    pytest.param("line", "def test_app(): pass\ninherit_x = 1\n", "rits", 0, id="rit-not-word-start"),
 ])
-def test_cmd_g7_run(case, capsys, output, content, kind, jin, expected):
+def test_cmd_g7_run(case, capsys, output, content, kind, expected):
     ports, team = case
-    team.m["land"].update({"jin": jin, "rit_selector": "rit_", "test_globs": ["**/test_*.py"]})
+    team.m["land"].update({"jin": 0, "rit_selector": "rit_", "test_globs": ["**/test_*.py"]})
     team.zones = {"app": ["app"]}
     team.m["lanes"] = [{"name": "app", "path": "app"}]
     folder = team.root / INTEGRATION_FOLDER
@@ -41,28 +42,48 @@ def test_cmd_g7_run(case, capsys, output, content, kind, jin, expected):
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     record = folder / "record.json"
-    ports.files.write_text(record, json.dumps({"result": "NO TESTS" if output == "summary" else "PASS"}))
+    if output != "missing":
+        ports.files.write_text(record, json.dumps({"result": "NO TESTS" if output == "summary" else "PASS"}))
     text = {"line": "test-one: app: no tests\n",
             "summary": f"zone-test: NO TESTS (exit 0); record {record}\n",
+            "missing": f"zone-test: NO TESTS (exit 0); record {record}\n",
             "pass": f"zone-test: PASS (exit 0); record {record}\n"}[output]
-    runs = []
-    ports.proc.programs["/bin/sh"] = lambda invocation: (runs.append(invocation) or 0, Result(0, text.encode()))
-    ports.proc.programs["git"] = lambda invocation: (0, Result(0, b"tip\n"))
+    ports.proc.programs["/bin/sh"] = lambda invocation: (0, Result(0, text.encode()))
     step = f"{kind} app (app)"
     landing = team.dir / LANDING_FILE
-    team.save_record(landing, {"time": "t", "base": "origin", "position": "tip",
+    team.save_record(landing, {"time": "t", "base": "origin",
                                "g7": [{"step": step, "command": "run-one"}]})
     with pytest.raises(SystemExit) as stopped:
         g7.cmd_g7_run(ports, team, None)
     assert stopped.value.code == expected
     saved = json.loads(ports.files.read_text(landing))
-    if jin == 2:
-        assert not runs
-        assert [call[2] for call in ports.jin.calls] == ["rit"]
-    else:
-        assert [entry["step"] for entry in saved["g7_failures"]] == ([step] if expected == 3 else [])
-        if expected == 3:
-            assert path in capsys.readouterr().out
+    assert [entry["step"] for entry in saved["g7_failures"]] == ([step] if expected == 3 else [])
+    if expected == 3 and output != "missing":
+        assert path in capsys.readouterr().out
+
+
+def test_wait_for_verdict_jin_skips_step_planning(case):
+    ports, team = case
+    owns = ["app/src.py", "app/tests/integration/test_*.py"]
+    team.m["land"].update({"jin": 2, "check": "", "test_globs": ["**/test_*.py"]})
+    team.m["lanes"] = [{"name": "app", "owns": owns}]
+    team.zones = {"app": owns}
+    folder = team.repo
+    test_file = "app/tests/integration/test_app.py"
+    ports.files.ensure_folder((folder / test_file).parent)
+    ports.files.write_text(folder / test_file, "def test_app(): pass\n")
+    ports.files.write_text(folder / "app/src.py", "value = 1\n")
+    ports.tree_files = lambda team, folder: [test_file, "app/src.py"]
+    ports.zone_integration_tests = partial(zone_integration_tests, ports)
+    zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
+    ports.zone_ports = lambda: zone
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
+    ports.rit_roots = partial(rit_roots, files=ports.files)
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0))
+    rec = {"change_id": "A", "commit": "tip", "base": "base", "changed": ["app/src.py"]}
+    waiting.wait_for_verdict(ports, team, "A", rec, folder, "land-change")
+    assert "g7" not in json.loads(ports.files.read_text(team.dir / LANDING_FILE))
 
 
 def test_rerun_g7_steps(case):
