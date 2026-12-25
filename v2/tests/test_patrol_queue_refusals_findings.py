@@ -47,7 +47,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 self.assertEqual([line for line in lines if "ABSENT WITH MAIL" in line], expected)
 
     def test_findings_unanswered_requests_skip_held_and_display_name_reply(self):
-        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda")
+        lanes = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu")
         root, ports = self.team.t.root, self.ports
         ports.git.init(str(root))
         for date, message in (("2033-05-18T02:00:00+00:00", "wo-a (alpha)\n\nWork-Order: wo-a\nZone: alpha"),
@@ -60,13 +60,18 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
         ports.clock.wall_ns = int(datetime.fromisoformat("2033-05-18T03:20:00+00:00").timestamp() * 1e9)
         ports.git.commit(str(root), "land lmnopqrs (zone/lambda)", allow_empty=True)
         ports.git.checkout(str(root), "main")
+        ports.git.create_branch(str(root), "integration", "main")
+        ports.git.checkout(str(root), "integration")
+        ports.clock.wall_ns = int(datetime.fromisoformat("2033-05-18T03:30:00+00:00").timestamp() * 1e9)
+        ports.git.commit(str(root), "wo-m (mu)\n\nWork-Order: wo-m\nZone: mu", allow_empty=True)
+        ports.git.checkout(str(root), "main")
         wo_dir = root / "land" / "wo"
         ports.files.ensure_folder(wo_dir)
         tree = root / "existing-tree"
         ports.files.ensure_folder(tree)
         for wo, lane, path in (("wo-live", "zeta", tree), ("wo-missing", "eta", root / "missing-tree")):
             ports.files.write_text((wo_dir / f"{wo}.json"), json.dumps({"wo": wo, "zone": lane, "tree": str(path)}))
-        team = SimpleNamespace(t=SimpleNamespace(root=root, repo=root, base="main", lab=False, m={}), dir=root,
+        team = SimpleNamespace(t=SimpleNamespace(root=root, repo=root, base="main", integration="integration", lab=False, m={}), dir=root,
                                manifest=self.team.manifest, team_json=lambda: {"lanes": {k: {} for k in lanes}},
                                held=lambda k: k == "beta",
                                session=lambda k: SimpleNamespace(key=k, display=f"Coord-{k}", agent=f"agent-{k}"))
@@ -89,7 +94,8 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
         for lane, expected in (("delta", []), ("epsilon", []), ("zeta", []),
                                ("eta", [f"eta: REQUEST #{ids['eta']} NOT TAKEN UP, delivered {tail}"]),
                                ("theta", []), ("iota", []), ("kappa", []),
-                               ("lambda", [f"lambda: REQUEST #{ids['lambda']} NOT TAKEN UP, delivered {tail}"])):
+                               ("lambda", [f"lambda: REQUEST #{ids['lambda']} NOT TAKEN UP, delivered {tail}"]),
+                               ("mu", [])):
             with self.subTest(lane=lane):
                 self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
 
