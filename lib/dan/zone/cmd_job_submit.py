@@ -32,6 +32,7 @@ from dan.zone.submit_exit import submit_exit
 from dan.zone.wait_job import wait_job
 from dan.zone.whole_set_refused import whole_set_refused
 from dan.zone.widen_request import widen_request
+from dan.zone.write_group_key import write_group_key
 
 
 def _guard_refusal(root, key, tree_hash, joined, *, ports):
@@ -63,21 +64,6 @@ def _proven(root, *, ports):
     return True
 
 
-def _set_key(o, key):
-    o["key"] = key
-    flags = o["flags"]
-    positions = iter(range(len(flags)))
-    found = False
-    for i in positions:
-        if flags[i] == "--key":
-            flags[next(positions)] = key
-            found = True
-        elif flags[i] in ("--scope", "--salt", "--timeout"):
-            next(positions)
-    if not found:
-        flags.extend(["--key", key])
-
-
 def cmd_job_submit(args, *, ports):
     o = parse_submit(args, ports=ports)
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
@@ -89,7 +75,7 @@ def cmd_job_submit(args, *, ports):
     if not use_jin:
         ports, key, refusal = run_dir_group(root, o["scope"], o["key"], entry="submit", ports=ports)
         if key != o["key"]:
-            _set_key(o, key)
+            write_group_key(o, key)
     test_args = [*o["flags"], "--", *o["cmd"]]
     if not refusal and whole_set_refused(root, o["scope"] or _zone_dir(ports=ports), ports=ports):
         return REFUSED
