@@ -2,6 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
+from dan.paths.env_name import env_name
 from dan.zone.is_own_test_one import is_own_test_one
 from dan.zone.is_rust_target_dir import is_rust_target_dir
 from dan.zone.ports import Ports
@@ -10,16 +11,21 @@ from dan.zone.run_group import test_group
 from dan.zone.storage import children, is_dir, is_file
 
 
-def _path_group(root: Path, path: Path, ports) -> tuple[str | None, Path | None]:
+def _folder_group(folder: Path, ports) -> str | None:
+    kind = ports.rules.folder_kind(f"{folder}/x")
+    return kind if kind in ("integration", "validation") else None
+
+
+def _path_group(root: Path, path: Path, explicit: bool, ports) -> tuple[str | None, Path | None]:
     if not path.is_relative_to(root) or path == root:
         return None, None
     rel = path.relative_to(root)
-    if path.suffix == ".py" and is_file(path, ports=ports):
-        kind = ports.rules.folder_kind(str(rel))
-        return (kind if kind in ("integration", "validation") else None), None
-    if rel == Path("tests/validation") and is_dir(path, ports=ports):
-        return "validation", None
-    return _rust_group(root, path, ports)
+    if path.suffix in (".py", ".sh") and is_file(path, ports=ports):
+        return _folder_group(rel.parent, ports), None
+    group, rust_target = _rust_group(root, path, ports)
+    if not group and not explicit and rel.parts[0] == "tests" and is_dir(path, ports=ports):
+        return _folder_group(rel, ports), None
+    return group, rust_target
 
 
 def _rust_group(root: Path, path: Path, ports) -> tuple[str | None, Path | None]:
@@ -42,12 +48,13 @@ def run_dir_group(root: Path, target: str | None, key: str = "", *, entry: Liter
         return ports, key, None
     root = ports.files.resolve(root)
     path = ports.files.resolve(root / ports.expand(target))
-    group, rust_target = _path_group(root, path, ports)
+    group_name = env_name("CODETEAM_TEST_GROUP")
+    explicit = any(ports.env.get(name, "").strip() for name in (group_name, "GROUP"))
+    group, rust_target = _path_group(root, path, explicit, ports)
     if not group:
         return ports, key, None
     requested = test_group(ports.env)
-    explicit = any(ports.env.get(name, "").strip() for name in ("CODETEAM_TEST_GROUP", "GROUP"))
-    grouped = replace(ports, env={**ports.env, "CODETEAM_TEST_GROUP": group, "GROUP": group})
+    grouped = replace(ports, env={**ports.env, group_name: group, "GROUP": group})
     if rust_target and rust_target != path and requested == "unit":
         rel = rust_target.relative_to(root)
         return grouped if entry == "test" and not explicit else ports, key, refused_text(
