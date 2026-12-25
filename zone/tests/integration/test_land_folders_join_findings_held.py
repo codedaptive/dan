@@ -86,9 +86,17 @@ def test_join_holds_only_new_findings(tmp_path, monkeypatch, scenario, expected_
 
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
 
-    assert team.wo("R")["findings_held"] == expected_held
+    saved = team.wo("R")
+    assert saved["findings_held"] == expected_held
     rows = [json.loads(line) for line in held.read_text().splitlines()]
     assert [(row["where"], row["text"]) for row in rows] == expected_rows
     assert ports.proc.spawn_detached.call_count == 1
     notice = ports.proc.spawn_detached.call_args.args[0][2]
     assert " NOTE Orchestrator " in notice and expected_notice in notice
+    assert saved["zone_boundary"] == old
+    assert saved.get("rebases", 0) == 0
+    joined = git(repo, "rev-parse", "zone/app")
+    assert git(repo, "rev-parse", joined + "^") == old
+    assert git(repo, "show", joined + ":app/own.txt") == "request change"
+    assert [call[3] for call in ports.jin.calls] == [old]
+    assert not list((team.dir / "findings").glob("*.json*"))
