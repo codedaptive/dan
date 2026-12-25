@@ -26,6 +26,7 @@ from dan.landing.landing import (
     integration,
     membership,
     placement,
+    zone_integration_steps,
 )
 from dan.landing.moves import records, report, retry
 from dan.landing.publication import backfill, reset
@@ -490,11 +491,11 @@ def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
     team.zones["app"] = ["app"]
     team.m["env"] = {"CODETEAM_KINDS_BY_NAME": str(int(enabled))}
     ports.loose_owned_tests = Mock(return_value=loose)
-    monkeypatch.setattr(validation, "lane_rec", lambda *a: {})
-    monkeypatch.setattr(validation, "zone_tests", lambda *a, **kw: [("zone", "z")])
-    monkeypatch.setattr(validation, "test_folders", lambda *a: [])
-    monkeypatch.setattr(validation, "unit_plan", lambda *a, **kw: None)
-    monkeypatch.setattr(validation, "root_run_step", lambda *a, **kw: ("root", "r"))
+    monkeypatch.setattr(zone_integration_steps, "lane_rec", lambda *a: {})
+    monkeypatch.setattr(zone_integration_steps, "zone_tests", lambda *a, **kw: [("zone", "z")])
+    monkeypatch.setattr(zone_integration_steps, "test_folders", lambda *a: [])
+    monkeypatch.setattr(zone_integration_steps, "unit_plan", lambda *a, **kw: None)
+    monkeypatch.setattr(zone_integration_steps, "root_run_step", lambda *a, **kw: ("root", "r"))
     steps = validation.zone_zit_steps(ports, team, team.repo, "app")
     assert steps == ([("root", "r")] if enabled and loose else [("zone", "z")])
     assert ports.loose_owned_tests.called is enabled
