@@ -44,6 +44,8 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         git(repo, *args)
     remote = tmp_path / "remote.git"
     git(tmp_path, "init", "--bare", str(remote))
+    git(tmp_path, "init", "--bare", str(tmp_path / "origin.git"))
+    git(repo, "remote", "add", "origin", str(tmp_path / "origin.git"))
     manifest = tmp_path / "team.toml"
     check = ["/usr/bin/printf", '{"exit":0,"findings":[]}']
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path))}\n'
