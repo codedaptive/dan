@@ -405,3 +405,14 @@ def busy_folder(tmp_path):
 
     proc.programs["wuji"] = attempt
     return Wuji(proc, FakeFiles(tmp_path, clock=clock), clock, binary="wuji", env={}), tmp_path, holder
+
+
+@pytest.fixture
+def bounded_busy_folder(busy_folder):
+    existing, folder, holder = busy_folder
+
+    def build(bound):
+        w = Wuji(existing.proc, existing.files, existing.clock, binary="wuji", env={}, lock_wait_s=bound)
+        return w, folder, existing.clock, holder
+
+    return build
