@@ -1,9 +1,7 @@
-from dan.landing.shared.commands import die
-from dan.ports.landing import LandingPorts
+from dan.landing.shared.commands import REFUSED
 
 
-def refuse_v54(ports: LandingPorts, m: dict) -> None:
-    from dan.manifest.v54_refusal import v54_refusal
-
-    if line := v54_refusal(m):
-        die(ports, line)
+class V54Refused(SystemExit):
+    def __init__(self, line: str) -> None:
+        super().__init__(REFUSED)
+        self.line = line
