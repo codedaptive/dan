@@ -39,15 +39,17 @@ def case():
 
 @pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
                                       "no-tests-line", "no-tests-summary", "no-tests-line-zone-tests",
-                                      "no-tests-summary-zone-tests"])
+                                      "no-tests-summary-zone-tests", "no-tests-summary-unit-tests"])
 def test_g7_run_plans_missing_steps(case, capsys, scenario):
     ports, team = case
     ports.pid = g7_marker(ports, "live")["g7_pid"]
     team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json",
                            "test_globs": ["**/test_*.py"]})
     has_zone_tests = scenario.endswith("-zone-tests")
-    team.zones = {"app": ["app"] if has_zone_tests else []}
-    ports.tree_files = lambda team, folder: ["app/tests/integration/test_app.py"] if has_zone_tests else []
+    tree = {"no-tests-summary-unit-tests": ["app/tests/unit/test_app.py"]}.get(
+        scenario, ["app/tests/integration/test_app.py"] if has_zone_tests else [])
+    team.zones = {"app": ["app"] if tree else []}
+    ports.tree_files = lambda team, folder: tree
     team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
     ports.rit_roots = Mock()
     path = team.dir / LANDING_FILE
