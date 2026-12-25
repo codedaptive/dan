@@ -28,6 +28,7 @@ from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
+from dan.landing.shared.make_output import make_output
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.paths.sparse import in_sparse
@@ -206,7 +207,5 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     for result in cleaned:
         rec["clean"] = {"exit": result.returncode}
         if result.returncode:
-            output = f"{result.text()}\n{result.error_text()}".splitlines()
-            detail = "; ".join(line.strip() for line in output if line.strip())
-            ports.emit(f"{rec['wo']}: removed; make clean exited {result.returncode}\n{detail}".rstrip())
+            ports.emit(f"{rec['wo']}: removed; make clean exited {result.returncode}\n{make_output(result)}".rstrip())
     raise_security_findings(team, rec, findings, states)
