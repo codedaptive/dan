@@ -1,14 +1,10 @@
 from pathlib import Path
 
+from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.shared.commands import git
 from dan.manifest.checkpoint_remote import checkpoint_remote as named_remote
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-
-
-class LocalRemote(Exception):
-    """The named remote is a folder on this machine; the message is `<remote>: <url>`."""
-
 
 def checkpoint_remote(ports: LandingPorts, team: Team) -> str | None:
     """The team's checkpoint remote, or None when the manifest turns it off. LocalRemote is raised for a path or a

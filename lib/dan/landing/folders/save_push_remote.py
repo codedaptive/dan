@@ -1,5 +1,6 @@
 from dan.failures.append_fault import append_fault
-from dan.landing.folders.checkpoint_remote import LocalRemote, checkpoint_remote
+from dan.landing.folders.checkpoint_remote import checkpoint_remote
+from dan.landing.folders.local_remote import LocalRemote
 from dan.paths.fault_log import fault_log_path
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
