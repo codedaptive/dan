@@ -13,6 +13,7 @@ import functools
 from datetime import datetime
 from pathlib import Path
 
+from dan.manifest.branch_lines import branch_lines
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
@@ -51,7 +52,8 @@ def branch_leftovers(session: Session, t, team):
         return [line for line in result.stdout.splitlines() if line]
 
     keep = kept_branches(session, t, team)
-    allow = ["pin/*", *t.m.get("branch_allow", [])]
+    declared = [name for line in branch_lines(t.m) for name in (line.develop, line.candidate) if name]
+    allow = ["pin/*", *t.m.get("branch_allow", []), *declared]
     heads = mirror_target(ports, t)
     checked_out, local, remote = branch_refs(lines, heads)
     if getattr(t, "root", None):
