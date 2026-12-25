@@ -21,6 +21,7 @@ from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.model.errors import Denied
 
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
+_SAY_PROGRAMS = frozenset(("codeteam", "codeteam2", "ccdan"))
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 ROUTES = (TEST_ROUTE, OWNER_ROUTE, CREW_ROUTE, GIT_ROUTE, CCWUJI_ROUTE, PKG_ROUTE)
 
@@ -29,7 +30,7 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
               stdin: object = None) -> None:
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in NOT_RUNNERS or cmd in _MESSAGE_TAKERS:
+    if cmd == "git" or cmd in NOT_RUNNERS or _takes_message(cmd, words):
         return
     if workshop_only or ctx.ORC_ZONE or not lane_session(ctx):
         check_runner_config(ctx, cmd, words, cwd, envs, awk=cmd in _AWKS, stdin=stdin)
@@ -42,6 +43,12 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
         _check_stdin(ctx, cmd, words, stdin, arguments)
         _stdin_git(ctx, arguments, cwd, envs, stdin)
     judge_arguments(ctx, arguments, cwd, envs)
+
+
+def _takes_message(cmd, words):
+    if cmd in _SAY_PROGRAMS:
+        return next((word for word in words[1:] if not word.startswith("-")), None) == "say"
+    return cmd in _MESSAGE_TAKERS
 
 
 def _check_stdin(ctx, cmd, words, stdin, arguments):
