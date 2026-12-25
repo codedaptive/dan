@@ -8,6 +8,7 @@ from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.manifest_fault import ManifestFault
 from dan.hooks.zone_guard.memory_tool import memory_tool
+from dan.hooks.zone_guard.read_tools import READ_TOOLS, ting_tool
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
@@ -23,19 +24,19 @@ def _edit_why(ctx, name, inp, cwd):
     return f"{how} {why}" if why else None
 
 
-def _fault_refuses(name: object) -> bool:
+def _fault_allows(name: object) -> bool:
     if not isinstance(name, str):
         return False
-    if name in ("Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"):
+    if name in READ_TOOLS or ting_tool(name):
         return True
     found = memory_tool(name)
-    return found is not None and found[1] == "write"
+    return found is not None and found[1] == "read"
 
 
 def _why(ctx, name, inp, cwd):
     seat = director_seat(ctx)
     if isinstance(seat, ManifestFault):
-        if _fault_refuses(name):
+        if not _fault_allows(name):
             return seat.refusal
     elif seat:
         why = director_refusal(ctx, name, inp, cwd)

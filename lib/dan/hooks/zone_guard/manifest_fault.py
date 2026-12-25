@@ -11,5 +11,5 @@ class ManifestFault:
     @property
     def refusal(self) -> str:
         """One line naming the manifest and saying who fixes it."""
-        return (f"`{self.manifest}` cannot be read ({' '.join(self.why.split())}): the guard refuses a staff session's "
-                "writes and Bash until it can; team setup is creator's to fix")
+        return (f"`{self.manifest}` cannot be read ({' '.join(self.why.split())}): the guard refuses a staff session "
+                "every tool but reads, the task list and Ting until it can; team setup is creator's to fix")

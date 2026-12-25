@@ -67,6 +67,9 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
 @pytest.mark.parametrize("session,tool,tool_input,expected,mentions_manifest", [
     pytest.param("Director-Dan", "Edit", {"file_path": "{file}"}, 2, True, id="director-edit"),
     pytest.param("Director-Dan", "Bash", {"command": "codeteam2 status"}, 2, True, id="director-bash"),
+    pytest.param("Director-Dan", "Agent", {"prompt": "x", "description": "x"}, 2, True, id="director-agent"),
+    pytest.param("Director-Dan", "NewWriteTool", {}, 2, True, id="director-unknown-tool"),
+    pytest.param("Director-Dan", None, {}, 2, True, id="director-no-tool-name"),
     pytest.param("Director-Dan", "Read", {}, 0, None, id="director-read"),
     pytest.param("Director-Dan", "Glob", {}, 0, None, id="director-glob"),
     pytest.param("Director-Dan", "Grep", {}, 0, None, id="director-grep"),
