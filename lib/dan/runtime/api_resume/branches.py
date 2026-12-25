@@ -17,6 +17,7 @@ from dan.manifest.branch_lines import branch_lines
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
+from dan.runtime.declared_main_and_candidates import declared_main_and_candidates
 from dan.runtime.git import git_error_line
 from dan.runtime.is_zone_head import is_zone_head
 from dan.runtime.mirror_ran import mirror_ran
@@ -38,8 +39,8 @@ def branch_leftovers(session: Session, t, team):
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
     even when checked out. Finished request backups are never remote leftovers; recent
-    ones appear in sweep due. Ancestral backups count as behind. Neither main nor candidate
-    is reported as unmirrored under v55.
+    ones appear in sweep due. Ancestral backups count as behind. The declared main and
+    candidates (declared_main_and_candidates) are never reported as unmirrored.
     Without v55, backups behind and sweeps due are empty.
     """
     ports = session.ports
@@ -52,8 +53,9 @@ def branch_leftovers(session: Session, t, team):
         return [line for line in result.stdout.splitlines() if line]
 
     keep = kept_branches(session, t, team)
-    declared = [name for line in branch_lines(t.m) for name in (line.develop, line.candidate) if name]
-    allow = ["pin/*", *t.m.get("branch_allow", []), *declared]
+    exempt = declared_main_and_candidates(t.m)
+    develops = [line.develop for line in branch_lines(t.m)]
+    allow = ["pin/*", *t.m.get("branch_allow", []), *develops, *sorted(exempt)]
     heads = mirror_target(ports, t)
     checked_out, local, remote = branch_refs(lines, heads)
     if getattr(t, "root", None):
@@ -82,7 +84,7 @@ def branch_leftovers(session: Session, t, team):
         )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(
-            local, compare, mirror, behind, functools.cache(lambda: mirror_ran(ports.files, t.home))
+            local, compare, mirror, behind, functools.cache(lambda: mirror_ran(ports.files, t.home)), exempt
         )
     else:
         extra_remote = sorted(b for b in remote if not ok(b) and not is_zone_head(b))
@@ -92,7 +94,7 @@ def branch_leftovers(session: Session, t, team):
                 for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
             }
             unmirrored = sorted(b for b in compare
-                                if b not in {"main", "candidate"} and not is_zone_head(b)
+                                if b not in exempt and not is_zone_head(b)
                                 and backups.get(b) != local[b])
         else:
             unmirrored = []
@@ -101,7 +103,7 @@ def branch_leftovers(session: Session, t, team):
             backup_behind, sweep_due)
 
 
-def _mirror_status(local, compare, mirror, behind, ran):
+def _mirror_status(local, compare, mirror, behind, ran, exempt):
     unmirrored, backup_behind = [], []
     for branch in sorted(compare):
         if mirror(branch) == local[branch]:
@@ -112,7 +114,7 @@ def _mirror_status(local, compare, mirror, behind, ran):
             continue
         if behind(branch, local[branch]):
             backup_behind.append(branch)
-        elif branch not in {"main", "candidate"}:
+        elif branch not in exempt:
             unmirrored.append(branch)
     return unmirrored, backup_behind
 
@@ -183,7 +185,7 @@ def cmd_branch_audit(session: Session, t, args):
     or as refs/backup copies) or as behind. Under v55 a local zone/* branch with no refs/backup copy after a
     mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
-    Under v55, main and candidate are never reported as unmirrored. Ancestral backups are behind,
+    The declared main and candidates are never reported as unmirrored. Ancestral backups are behind,
     not cleanup. Finished request backups are not cleanup either; those published within the past hour are listed as sweep due."""
     team = Records.load_team(session, t)
     try:
