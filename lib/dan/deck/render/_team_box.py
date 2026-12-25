@@ -60,8 +60,6 @@ def _badge(s, now):
         return _c(" blocked", "salmon bold")
     if f.get("held") or m.get("held"):
         return _c(f" held {_g(m.get('held'))}", "salmon")
-    if s.get("draft_since") is not None or f.get("typing"):
-        return _c(" typing", "amber")
     if s.get("api_error") or f.get("api_error"):
         return _c(" api error", "amber")
     badge = _waiting_badge(m)

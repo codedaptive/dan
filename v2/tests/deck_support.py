@@ -1,7 +1,7 @@
 """Deck program fixtures, web test helpers, and assertions that call the renderer."""
 from loop_support import deck_inputs
 from dan.testing.deck import (
-    MIN, NOW, ReadOnlyHerdr, colour_of, find_box, has, iso, job, mailbox, queue_class, render_snapshot,
+    MIN, NOW, colour_of, find_box, has, iso, job, mailbox, queue_class, render_snapshot,
     row_text
 )
 import datetime as dt
@@ -16,12 +16,33 @@ import sys
 from dan.testing import scheduler as loop
 import unittest
 from contextlib import contextmanager
+from dataclasses import replace
+from dan.fakes.terminals import FakeTerminals
 from html.parser import HTMLParser
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+
+
+def seated(ports, statuses=()):
+    terminals = FakeTerminals()
+    addresses = {}
+    for key, status in dict(statuses).items():
+        terminal = terminals.run(f"tessa-{key}", "/tmp", ["agent"], {"dan.team": "tessa", "dan.seat": key})
+        if status is not None:
+            terminals.report(terminal.address, status)
+        addresses[key] = terminal.address
+    return replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
+                   open_terminals=lambda environ: terminals), terminals, addresses
+
+
+def seat_state(path, addresses):
+    state = json.loads(path.read_text())
+    for key, address in addresses.items():
+        state.setdefault(key, {})["address"] = address
+    path.write_text(json.dumps(state))
 
 
 def write_jsonl(path, rows):
@@ -282,10 +303,10 @@ def silent_lane_fixture(root, wt):
 
 
 def silent_lane_snapshot(collect, root, wt, ps_text="", **kwargs):
-    herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-                          panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-    return collect.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text=ps_text,
-                           **silent_lane_fixture(root, wt), **kwargs)
+    folders = silent_lane_fixture(root, wt)
+    ports, _, addresses = seated(deck_inputs(), {"a": "working"})
+    seat_state(root / "team-tessa" / "team" / "v2" / "state.json", addresses)
+    return collect.collect(ports, now=NOW, ps_text=ps_text, **folders, **kwargs)
 
 
 def lane_agent(snap):
@@ -333,12 +354,9 @@ class CollectEndToEndCase(unittest.TestCase):
         self.bramble_home.mkdir(parents=True)
         (self.bramble_home / "team.json").write_text(json.dumps({"product": "bramble", "lanes": {}}))
 
-        herdr = ReadOnlyHerdr(
-            agents=[{"pane_id": "p-orc", "workspace_id": "w1", "name": "tessa-orc", "agent_status": "working"},
-                    {"pane_id": "p-a", "workspace_id": "w1", "name": "tessa-a", "agent_status": "blocked"}],
-            panes=[{"pane_id": "p-orc", "workspace_id": "w1", "label": "tessa-orc"},
-                   {"pane_id": "p-a", "workspace_id": "w1", "label": "tessa-a"}])
-        self.snap = collect.collect(inputs, now=NOW, herdr=herdr, ps_text="", **dirs)
+        inputs, _, addresses = seated(inputs, {"orc": "working", "a": "blocked"})
+        seat_state(v2 / "state.json", addresses)
+        self.snap = collect.collect(inputs, now=NOW, ps_text="", **dirs)
 
     def _team(self, name):
         return next(t for t in self.snap["teams"] if t["name"] == name)
@@ -445,11 +463,9 @@ def metrics_row(sid, ts, cost, cwd, pad=0):
 
 
 def orc_team_snapshot(collect, dirs, inputs=None):
-    herdr = ReadOnlyHerdr(
-        agents=[{"pane_id": "p-orc", "name": "tessa-orc", "agent_status": "working"},
-                {"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-        panes=[{"pane_id": "p-orc", "label": "tessa-orc"}, {"pane_id": "p-a", "label": "tessa-a"}])
-    return collect.collect(inputs or deck_inputs(), now=NOW, herdr=herdr, ps_text="", **dirs)
+    ports, _, addresses = seated(inputs or deck_inputs(), {"orc": "working", "a": "working"})
+    seat_state(dirs["teams_dir"].parent / "team-tessa" / "team" / "v2" / "state.json", addresses)
+    return collect.collect(ports, now=NOW, ps_text="", **dirs)
 
 
 def fresh_messages(path, now, inputs=None):
@@ -514,8 +530,10 @@ class CacheRefreshCase(unittest.TestCase):
         self.team_json = self.home / "team.json"
         self.touch(self.team_json, NOW - 600)
         self.state = self.home / "v2" / "state.json"
-        self.touch(self.state, NOW - 600)
         self.store, self.inputs = mailbox(self.home / "v2" / "messages.db", deck_inputs())
+        self.inputs, self.terminals, self.addresses = seated(self.inputs, {"a": "working", "b": "working"})
+        seat_state(self.state, self.addresses)
+        self.touch(self.state, NOW - 600)
         self.transcript = self.projects / "-tessa" / "sid-a.jsonl"
         self.subs = self.projects / "-tessa" / "sid-a" / "subagents"
         self.touch(self.subs, NOW - 13 * MIN)
@@ -529,12 +547,9 @@ class CacheRefreshCase(unittest.TestCase):
         self.team_json.write_text(json.dumps({"product": "tessa", "lanes": {k: {"path": "."} for k in keys}}))
         self.touch(self.team_json, at)
 
-    def refresh(self, at, ps_text="", lanes=("a",)):
-        """One collect() over the shared cache at time `at`; herdr shows each of `lanes` working."""
-        herdr = ReadOnlyHerdr(
-            agents=[{"pane_id": f"p-{k}", "name": f"tessa-{k}", "agent_status": "working"} for k in lanes],
-            panes=[{"pane_id": f"p-{k}", "label": f"tessa-{k}"} for k in lanes])
-        return self.c.collect(self.inputs, teams_dir=self.teams, now=at, herdr=herdr, ps_text=ps_text, queue_dir=self.queue,
+    def refresh(self, at, ps_text=""):
+        """One collect() over the shared cache at time `at`."""
+        return self.c.collect(self.inputs, teams_dir=self.teams, now=at, ps_text=ps_text, queue_dir=self.queue,
                               metrics_dir=self.metrics,
                               projects_dir=self.projects, cache=self.cache, state_dir=self.teams.parent / "empty-state")
 

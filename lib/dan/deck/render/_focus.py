@@ -32,8 +32,6 @@ def _flags(s, now):
         parts.append(_c(f"permission prompt {_prompt_dur(s, f, now)}", "amber"))
     if f.get("blocked") or (s.get("herdr") or {}).get("status") == "blocked":
         parts.append(_c(f"blocked {duration(_num(f.get('blocked_for_s')))}", "salmon bold"))
-    if s.get("draft_since") is not None or f.get("typing"):
-        parts.append(_c("typing", "amber"))
     if s.get("api_error") or f.get("api_error"):
         parts.append(_c("api error", "amber"))
     if _num(s.get("idle_exit_in_s")) is not None:

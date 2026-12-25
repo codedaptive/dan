@@ -8,7 +8,7 @@ from dan.testing import scheduler as loop
 import unittest
 
 import deck_support
-from dan.testing.deck import HOUR, MIN, NOW, ReadOnlyHerdr, iso, mailbox, seed_messages
+from dan.testing.deck import HOUR, MIN, NOW, iso, mailbox, seed_messages
 from deck_support import CollectReaderCase, fresh_messages, orc_team, orc_team_snapshot, silent_lane_fixture
 
 
@@ -179,9 +179,9 @@ class TeamMessageTargetTests(unittest.TestCase):
                                   "text": " ".join(r["body"][:400].split())[:80]})
 
     def test_collected_team_last_carries_the_target_even_for_a_broadcast(self):
-        herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-                              panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-        snap = self.c.collect(self.inputs, now=NOW, herdr=herdr, ps_text="", **self.folders)
+        ports, _, addresses = deck_support.seated(self.inputs, {"a": "working"})
+        deck_support.seat_state(self.path.parent / "state.json", addresses)
+        snap = self.c.collect(ports, now=NOW, ps_text="", **self.folders)
         last = snap["teams"][0]["messages"]["last"]
         self.assertEqual(self.expected[0]["recipient"], "all")
         self.assertEqual(last, self.expected)
