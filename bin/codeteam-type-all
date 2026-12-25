@@ -35,6 +35,7 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 from dan.scheduler.identity_refused import identity_refused  # noqa: E402
+from dan.scheduler.team_seat_record import TeamSeatRecord  # noqa: E402
 
 from dan.program.session import runtime_ports
 from dan.runtime.type_all import TypeAll
@@ -58,6 +59,10 @@ class TypeCommand(TypeAll):
     def Runtime(self):
         from codeteam2.program import open_runtime
         return open_runtime
+
+    @property
+    def seat_record(self):
+        return TeamSeatRecord
 
 
 def main():
