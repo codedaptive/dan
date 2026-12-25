@@ -4,7 +4,6 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.landing.checks import zone_tests
-from dan.program.zone_rules import ZoneRules
 from landing_cases import memory
 
 
@@ -53,7 +52,6 @@ def _team(tree, root, env):
 ])
 def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, expected):
     ports = memory()
-    ports.zone_ports = lambda: SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files))
     tree = Path("/tree")
     for file, content in files.items():
         path = tree / file
