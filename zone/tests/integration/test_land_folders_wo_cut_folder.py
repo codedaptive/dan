@@ -161,17 +161,25 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
     (repo / "app/file").touch()
+    (repo / "v2/bin").mkdir(parents=True)
+    (repo / "v2/bin/codeteam2").touch()
+    (repo / "other").mkdir()
+    (repo / "other/file").touch()
     for args in (("init", "-b", "main"), ("config", "user.name", "Test"),
-                 ("config", "user.email", "test@example.invalid"), ("add", "app"), ("commit", "-m", "base")):
+                 ("config", "user.email", "test@example.invalid"), ("add", "app", "v2/bin", "other"),
+                 ("commit", "-m", "base")):
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n[[lanes]]\nname = "app"\npath = "app"\n')
+                        '[land]\nenabled = true\nv55 = true\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
     path = cut.wo_cut_folder(ports, team, "app", "CUT", None)
     assert ports.history.wuji.status(path)["request"] == "rwt-CUT"
     assert team.wo("CUT")["workspace"] == "rwt-CUT"
+    assert (path / "v2/bin/codeteam2").is_file()
+    assert not (path / "other").exists()
 
 
 @pytest.mark.parametrize(
