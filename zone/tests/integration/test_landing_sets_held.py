@@ -13,7 +13,7 @@ from dan.landing.checks.set_check import tool_check_set
 from dan.landing.folders import join as joining, sets
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.records import save_record
-from dan.model.errors import JjError
+from dan.model.errors import JjError, WujiRefused
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 
@@ -258,14 +258,27 @@ def test_tool_check_charges_only_own_changes(held_set_case, capsys):
 
 
 @pytest.mark.parametrize("held_set_case", ["on_merge_unnamed"], indirect=True)
-@pytest.mark.parametrize("status_error", [False, True], ids=["wuji-names-none", "wuji-errors"])
-def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypatch, capsys):
+@pytest.mark.parametrize("status_error", [False, True, "vanished-sibling"],
+                         ids=["wuji-names-none", "wuji-errors", "vanished-sibling"])
+def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypatch, capsys, tmp_path):
     ports, team, _, _, app, _, wo, _ = held_set_case
     real_ccwuji = ports.history.codeteam_ccwuji
+    status_calls = []
+    sleeps = []
+    if status_error == "vanished-sibling":
+        monkeypatch.setattr(ports.clock, "sleep", sleeps.append)
+        temporary_folder = ports.files.temporary_folder
+        monkeypatch.setattr(ports.files, "temporary_folder",
+                            lambda *, parent=None, prefix=None: temporary_folder(parent=tmp_path, prefix=prefix))
 
     def ccwuji(args, *a, **kw):
         if args == ["status"]:
-            if status_error:
+            status_calls.append(1)
+            if status_error == "vanished-sibling" and len(status_calls) == 3:
+                raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
+                                   "next": "repeat the same command",
+                                   "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
+            if status_error is True:
                 raise JjError("ccwuji status exited 1: wuji store locked")
             return {key: value for key, value in real_ccwuji(args, *a, **kw).items() if key != "partners"}
         return real_ccwuji(args, *a, **kw)
@@ -283,7 +296,7 @@ def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypat
     ]
     result = tool_check(ports, team, app, wo, [])
     output = capsys.readouterr().out
-    if status_error:
+    if status_error is True:
         assert result == 2
         assert "tool-check: REFUSED:" in output
         assert "wuji store locked" in output
@@ -292,3 +305,5 @@ def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypat
         assert result == 0
         assert "app/file Reason:" in output
         assert "web/file Reason:" not in output
+        if status_error == "vanished-sibling":
+            assert sleeps == [2]
