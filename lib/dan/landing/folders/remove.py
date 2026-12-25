@@ -3,10 +3,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted, uncontained_tip
+from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted
 from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import require_landing
-from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.retirement import (
     gone_workspace,
     mark_removed,
@@ -16,6 +15,7 @@ from dan.landing.folders.retirement import (
 )
 from dan.landing.folders.reviews import hold_reviews, read_reviews
 from dan.landing.folders.ting_index import forget_folder
+from dan.landing.folders.unique_work import keep_unique_work
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import REFUSED, die
 from dan.landing.shared.findings import raise_security_findings
@@ -32,14 +32,19 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     require_landing(ports, "folder-remove", team)
     rec, retired = retired_folder_record(ports, team, a.wo)
     tree = Path(rec["tree"])
-    if gone_workspace(ports, tree):
-        retire_gone_workspace(ports, team, rec, retired)
-        return
-    _refuse_changes(ports, a, tree, rec)
+    gone = gone_workspace(ports, tree)
+    if not gone:
+        _refuse_changes(ports, a, tree, rec)
     try:
+        checkpoint = keep_unique_work(ports, team, rec["zone"], tree, joined="joined" in rec)
+        if gone:
+            retire_gone_workspace(ports, team, rec, retired)
+            return
         options = {"drop": a.drop, "force": a.force}
-        if checkpoint := _checkpoint(ports, team, tree, rec["zone"], a.wo):
-            options["checkpoint"] = checkpoint
+        if checkpoint:
+            ref, sha = checkpoint
+            ports.emit(f"{a.wo}: unique work kept at {ref} {sha}")
+            options["checkpoint"] = ref
         remove_request_tree(ports, team, rec, **options)
     except JjError as e:
         die(ports, f"folder-remove {a.wo}: {e}", 1)
@@ -66,20 +71,6 @@ def _refuse_changes(ports: LandingPorts, a, tree: Path, rec: dict) -> None:
     if dirty:
         die(ports, f"{a.wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ "
                    f"before removal:\n{dirty[:800]}")
-
-
-def _checkpoint(ports: LandingPorts, team: Team, tree: Path, zone: str, wo: str) -> str | None:
-    history = ports.git_history
-    if not ports.files.is_dir(tree) or not history.inside_worktree(str(tree)):
-        return None
-    if ports.files.resolve(Path(history.root(str(tree)))) != ports.files.resolve(tree):
-        return None
-    tip = uncontained_tip(history, str(tree), zone, team.c("zone_remote", None))
-    if not tip:
-        return None
-    ref, sha = push_to_remote(ports, team, zone, tip, to_zone=False)
-    ports.emit(f"{wo}: unique work kept at {ref} {sha}")
-    return ref
 
 
 def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) -> Path | None:

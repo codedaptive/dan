@@ -53,9 +53,10 @@
 - Join preserves sparse work and changes to Jin team records — tests/unit/test_landing_request_guards.py::test_join_protects_sparse_changes_and_jin_records
 - Forced removal saves unsaved work before cleaning and preserves edits if the write fails — tests/unit/test_landing_folder_removal.py::test_force_saves_before_cleaning
 - Only untracked regular harness files are discarded without a patch — tests/unit/test_landing_folder_removal.py::test_only_untracked_regular_harness_files_are_discarded
-- Containment checks ancestry, net changes and complete patch equivalence against the remote zone, using the local zone only when zone_remote is unset. A missing zone ref or locally unknown SHA leaves the tip uncontained — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
+- Containment checks ancestry, net changes and complete patch equivalence against the remote zone. A missing zone ref or locally unknown SHA leaves the tip uncontained — tests/unit/test_landing_folder_removal.py::test_containment_requires_all_work
 - Plain, forced and drop folder-remove commands push unique work to a remote checkpoint and read it back before cleaning. Failure keeps the folder and live record. No local backup is made — tests/unit/test_landing_folder_removal.py::test_folder_remove_remote_checkpoint
-- A fold keeps the fix folder and reports the error once if it cannot confirm unique work on the remote — tests/unit/test_land_folders_completion_clean.py::test_fold
+- With zone_remote unset, folder-remove keeps joined requests in every mode. Only unjoined requests with no unique work against the local zone can be removed — tests/unit/test_landing_folder_removal.py::test_folder_remove_remote_checkpoint
+- A fold verifies remote preservation before cleaning the fix folder. An unset zone_remote or failed checkpoint keeps the folder and build output and reports the error once — tests/unit/test_land_folders_completion_clean.py::test_fold
 - Each missing partner is named once via the latest unpublished request — tests/unit/test_landing_cut_partners.py::test_missing_partner_warns_once_via_newest_reachable_request
 - Named partners, unpublished cuts without a join, other zones and published history stay silent — tests/unit/test_landing_cut_partners.py::test_named_unjoined_foreign_or_published_partners_are_silent
 - Merged requests count and torn records are skipped — tests/unit/test_landing_cut_partners.py::test_merged_request_warns_but_torn_record_does_not_block_cut
