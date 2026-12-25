@@ -95,6 +95,9 @@ arguments.
 Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 Among them: quoted_literal.py (the command with its literal characters protected), stand_ins.py (the stand-in for each),
 literal_text.py (stand-ins turned back), unquoted_value.py, loop_readings.py (a `for` header's bindings), edit_script.py
-(sed's and perl's script words and in-place options), echo_only.py (an echo or printf part), read_only_program.py (a part whose program only reads), command_start.py (where a
+(sed's and perl's script words and in-place options), echo_only.py (an echo or printf part),
+whose text is data when stdout goes to a file outside /dev/ and /proc/, is not moved to a
+descriptor, and no pipe follows the part. The file is still judged; text that can reach a
+pipe is still placed, since it may be a shell script. read_only_program.py (a part whose program only reads), command_start.py (where a
 part's command word is, after leading shell keywords) and git_writes.py (a part's git writes and their trees).
 ```

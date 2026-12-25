@@ -116,7 +116,8 @@ event (argv[1]):
             and bare assignments carry to later segments; alternative readings include
             no carried exports and prior rebindings. More than 16 readings is refused
             with the re-bound variable named and a direction to split the line.
-            For make, environment prefixes ZONE_TOOL and ZONE_ROOT pass; ZONE_TEST is
+            For make, environment prefixes ZONE_TOOL and ZONE_ROOT pass except that
+            under make -e ZONE_ROOT is judged as a write location; ZONE_TEST is
             judged as a command from make's folder, and a ZONE prefix naming another
             zone is refused unless overridden by a command-line ZONE. Make command-line
             ZONE_TEST, ZONE_ROOT and ZONE_TOOL overrides remain refused. Git builtins
@@ -250,5 +251,14 @@ holds no ` ; ` (no newline; a typed ` ; ` is judged too), which no shell runs an
 before its quote that never closes are judged: judged_part.py), and pretool's stdin JSON nested too deep to parse
 (zone_guard/main.py). A command whose substitutions would be judged more than 1024 times is refused too, as too much
 to judge in the hook's time (judge_substitutions.py).
+An escaped \$ in a cd, pushd, env -C or sudo -D folder is read as a literal dollar;
+forms whose tokenization loses the escape or quotes can still be refused. A sed script
+word without the letter e is data; a script containing e is judged as a possible command.
+Assignments in nested shells are read at any depth, subject to the reader limits above.
+A VAR= prefix passed to an inner folder or line (env -C, env -S, sudo -D, shell -c,
+a runner or eval) is expanded in the outer folder. A write variable set to a recognized
+standalone $(mktemp -d) is judged as a new folder in the current TMPDIR; an explicit
+path template is judged by its path. Some nested and appended forms are not recognized.
+Each prefix value on a parallel line is judged; a placeholder in one can be unknown.
 Hooks cost no tokens; only the text they add to a context does.
 ```
