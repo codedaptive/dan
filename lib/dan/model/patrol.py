@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass
 
+from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
 from dan.model.without_credentials import without_credentials
 
 LeadState = tuple[str, str, str, str]  # agent id, kind, detail, timestamp
@@ -24,33 +25,25 @@ class BranchLeftovers:
     unmirrored: list[str]
 
 
-BACKUP_PREFIX = "refs/backup/"
-
-
 def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror_remote: str | None,
                  lane_prefix: str, integration: str) -> list[str]:
     """One line each for the branches outside the rule on the heads remote, those on the backup mirror and the legacy
     lane mirrors; a group with no entries gives no line. Each line names at most six entries. The integration branch
     is left out, except that an unmirrored one stays in the not-mirrored count."""
-    mirrors = BACKUP_PREFIX + lane_prefix
-    integration_names = (integration, BACKUP_PREFIX + integration)
-    local = [b for b in leftovers.local if b not in integration_names]
-    remote = [b for b in leftovers.remote if b not in integration_names]
-    legacy = [b for b in remote if b.startswith(mirrors)]
-    backup = [b for b in remote if b.startswith(BACKUP_PREFIX) and not b.startswith(mirrors)]
-    heads = [b for b in remote if not b.startswith(BACKUP_PREFIX)]
-    rest = local + heads + leftovers.unmirrored
+    local, heads, unmirrored, backup, legacy = branch_groups(
+        leftovers.local, leftovers.remote, leftovers.unmirrored, lane_prefix=lane_prefix, integration=integration)
+    rest = local + heads + unmirrored
     lines = []
     if rest:
         lines.append(f"BRANCHES: {len(local)} here and {len(heads)} on {without_credentials(heads_remote or 'origin')} "
-                     f"outside the rule, {len(leftovers.unmirrored)} not mirrored (codeteam branch-audit lists them): "
+                     f"outside the rule, {len(unmirrored)} not mirrored (codeteam branch-audit lists them): "
                      + ", ".join(rest[:6]))
     if backup:
         lines.append(f"BRANCHES: {len(backup)} on {without_credentials(mirror_remote or 'the backup mirror')} "
                      "outside the rule (codeteam branch-audit lists them): " + ", ".join(backup[:6]))
     if legacy:
-        lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {mirrors}* copies from before v5.5, "
-                     "kept apart from outside the rule: " + ", ".join(legacy[:6]))
+        lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {BACKUP_PREFIX + lane_prefix}* copies "
+                     "from before v5.5, kept apart from outside the rule: " + ", ".join(legacy[:6]))
     return lines
 
 
