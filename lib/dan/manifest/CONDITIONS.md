@@ -1,15 +1,17 @@
-- Text and UTF-8 bytes preserve seats, lanes, paths, explicit flags and unknown tables — tests/unit/test_dan_manifest.py::test_team_tables
-- Parsing adds no fields and requires no program-specific keys — tests/unit/test_dan_manifest.py::test_partial_manifest
-- Invalid TOML and invalid UTF-8 remain distinct errors for the caller — tests/unit/test_dan_manifest.py::test_bad_input
-- The zone and queue checks use the land root_files marker for Jin — tests/unit/test_dan_manifest.py::test_jin_marker
-- Runtime defaults match a team without a v2 table — tests/unit/test_dan_manifest.py::test_runtime_defaults
-- Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/unit/test_dan_manifest.py::test_runtime_overrides
-- Invalid numeric settings raise ValueError — tests/unit/test_dan_manifest.py::test_runtime_bad_number
+- Text and UTF-8 bytes preserve seats, lanes, paths, explicit flags and unknown tables — tests/integration/test_dan_manifest.py::test_team_tables
+- Parsing adds no fields and requires no program-specific keys — tests/integration/test_dan_manifest.py::test_partial_manifest
+- Invalid TOML and invalid UTF-8 remain distinct errors for the caller — tests/integration/test_dan_manifest.py::test_bad_input
+- The zone and queue checks use the land root_files marker for Jin — tests/integration/test_dan_manifest.py::test_jin_marker
+- Runtime defaults match a team without a v2 table — tests/integration/test_dan_manifest.py::test_runtime_defaults
+- Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/integration/test_dan_manifest.py::test_runtime_overrides
+- Invalid numeric settings raise ValueError — tests/integration/test_dan_manifest.py::test_runtime_bad_number
 - The default warm interval follows the session cache lifetime — v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
-- Landing defaults by filename and sessions by product, with different empty-root behavior — tests/unit/test_dan_manifest.py::test_worktree_defaults
-- The guard propagates a malformed nonempty land table — tests/unit/test_dan_manifest.py::test_guard_marker
+- Landing defaults by filename and sessions by product, with different empty-root behavior — tests/integration/test_dan_manifest.py::test_worktree_defaults
+- The guard propagates a malformed nonempty land table — tests/integration/test_dan_manifest.py::test_guard_marker
 - CCJIN_INFO in dan.manifest.ccjin_info is the one ccjin info-form set — tests/unit/test_dan_manifest_jin2.py::test_ccjin_info
 - branches.lines must be an inline array; a [branches.lines] or [[branches.lines]] header is refused in any spelling (quoted, mixed, escaped, spaced) — lib/dan/tests/test_manifest_check_branches.py::test_check_branches
+- agent_name(product, key) drops a role suffix matching the product, compared without case or punctuation (Designer-Dan2x gives dan-2x-designer), else falls back to agent_name_legacy — tests/unit/test_dan_manifest_agent_name.py::test_agent_name
+- agent_name_legacy(product, key) strips a literal -<product> suffix and labels the result: lowercase, [a-z0-9_-], t- added when it does not start with a letter, cut to 32 characters — tests/unit/test_dan_manifest_agent_name.py::test_agent_name_legacy
 
 
 ## File input
