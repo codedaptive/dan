@@ -24,7 +24,7 @@ from dan.testing.buildq import locked
 from dan.timefmt.stamp import stamp
 
 
-FIXTURES = Path(__file__).parents[1] / "fixtures"
+FIXTURES = Path(__file__).parents[2] / "fixtures"
 SLOT = FIXTURES / "20261213-060000-abc123.json"
 
 
