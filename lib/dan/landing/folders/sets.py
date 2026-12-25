@@ -12,7 +12,7 @@ from dan.landing.folders.names_request import names_request
 from dan.landing.folders.record_outcome import record_outcome
 from dan.landing.folders.release_member import release_member
 from dan.landing.folders.retire_set import retire_set
-from dan.landing.folders.split_pin import split_pin
+from dan.landing.folders.strip_pin import strip_pin
 from dan.landing.folders.unjoined_partners import unjoined_partners
 from dan.landing.folders.waiting_members import waiting_members
 from dan.landing.folders.zones import folder_lock_path
@@ -68,7 +68,7 @@ def _refuse_unnamed_request(team: Team, record_set: dict, zone: str, wo: str, pa
 
 
 def partner_side(ports: LandingPorts, team: Team, word: str) -> str:
-    word = split_pin(word)[0]
+    word = strip_pin(word)
     partner, slash, wo = word.partition("/")
     zone_ref = f"refs/heads/zone/{partner}"
     if not slash:
