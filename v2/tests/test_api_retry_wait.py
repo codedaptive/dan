@@ -195,7 +195,7 @@ def test_retry_keys(setup):
     assert s.herdr.keys == []
 
 
-@pytest.mark.parametrize("case", ["confirmed", "line-gone-working", "unconfirmed-retry", "no-identity"])
+@pytest.mark.parametrize("case", ["confirmed", "confirmed-error", "line-gone-working", "unconfirmed-retry", "no-identity"])
 def test_retry_confirmation(setup, case):
     s = setup
     if case == "no-identity":
@@ -232,8 +232,9 @@ def test_retry_confirmation(setup, case):
         assert state.get("api_retry") is not None
         assert state.get("api_error") == LINE
         assert bodies(s.store, "a") == []
-    s.herdr.status["a"] = "idle"
-    s.terminals.report(s.addresses["a"], "idle")
+    status = "error" if case == "confirmed-error" else "idle"
+    s.herdr.status["a"] = status
+    s.terminals.report(s.addresses["a"], status)
     s.now[0] += 1
     s.rt.tick()
     when = time.strftime("%H:%M", time.localtime(START))
@@ -241,6 +242,7 @@ def test_retry_confirmation(setup, case):
         f"codeteam: Claude Code was waiting out an API retry since {when} ({LINE}); "
         "the API answers again, so codeteam interrupted the wait. Continue the work in progress where it stopped."]
     assert s.team.load_state()["a"].get("api_error") is None
+    assert s.team.load_state()["a"].get("api_retry") is None
     assert len(bodies(s.store, "orc")) == 1
     assert s.herdr.notified == []
     assert logged(s.logs, "resume")

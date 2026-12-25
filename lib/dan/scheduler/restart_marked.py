@@ -1,5 +1,5 @@
 """The sessions marked for a restart that can be ended for it this tick."""
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 
 from .constants import STOP_GRACE_S
 from .real import real
@@ -16,7 +16,7 @@ def restart_marked(keys, status, pending, st, now, held=frozenset(), acts=()):
     session: the mark was asked for."""
     stopping = {a[1] for a in acts if a[0] == "stop"}
     return [("restart", k) for k in keys
-            if st.get(k, {}).get("restart_pending") and status.get(k) in READY
+            if st.get(k, {}).get("restart_pending") and status.get(k) in AT_INPUT
             and k not in held and k not in stopping
             and not real(pending.get(k)) and not _held_by_record(st.get(k, {}), now)]
 

@@ -201,6 +201,8 @@ class PlanTests(unittest.TestCase):
 @pytest.mark.parametrize("status, record, expected", [
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
      [("redeliver", "a", (7, 8))]),
+    pytest.param("error", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
+                 [("redeliver", "a", (7, 8))], id="error-redeliver"),
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]}, []),
     ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7},
      [("redeliver", "a", (7,))]),
