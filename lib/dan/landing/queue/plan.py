@@ -1,4 +1,3 @@
-import fnmatch
 import shlex
 from collections.abc import Iterable
 from pathlib import Path
@@ -7,7 +6,9 @@ from dan.landing.landing.workspace import default_check
 from dan.landing.shared.commands import run
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
+from dan.paths.is_test_name import is_test_name
 from dan.paths.moves import folder_kind
+from dan.paths.nested_test_file import is_nested_test
 from dan.ports.landing import LandingPorts
 from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
@@ -57,10 +58,8 @@ def compile_steps(team, tree: str | Path, zones: Iterable[str], *, ports: Landin
 
 def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:
     for p in ports.files.walk_files(path):
-        if not (fnmatch.fnmatch(p.name, "test_*.py") or fnmatch.fnmatch(p.name, "*_test.py")):
-            continue
         rel = p.relative_to(path)
-        if not any(part.startswith(".") or part in TEST_ONE_SKIP_DIRS for part in rel.parent.parts):
+        if is_test_name(p.name) and (not rel.parent.parts or is_nested_test(rel.as_posix(), TEST_ONE_SKIP_DIRS)):
             yield rel.as_posix()
 
 
