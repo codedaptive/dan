@@ -31,6 +31,7 @@ from dan.zone.cmd_ledger import cmd_ledger
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.cmd_test_status import cmd_test_status
+from dan.zone.cmd_tingclean import cmd_tingclean
 from dan.zone.cmd_warm import cmd_warm
 from dan.zone.cmd_warm_zone import cmd_warm_zone
 from dan.zone.usage_error import usage_error
@@ -52,6 +53,7 @@ COMMANDS = {
     "grant": cmd_grant,
     "check": cmd_check,
     "clean": cmd_clean,
+    "tingclean": cmd_tingclean,
     "test-status": cmd_test_status,
     "commit-record": cmd_commit_record,
     "covered": cmd_covered,

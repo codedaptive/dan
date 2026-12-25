@@ -92,12 +92,19 @@ ZONE_CLEAN_NO_WAIT ?=
 zone-clean:
 	@$(ZONE_TOOL) clean $(if $(filter 1,$(ZONE_CLEAN_NO_WAIT)),--no-wait )"$(ZONE_ROOT)"
 zone_hash := \#
-ZONE_ROOT_CLEAN := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^clean::?([^=]|$$)/ && files && !skip {f=1} {skip=0} END{if(!answered || !files)print "failed"; else if(f)print "repo"; else print "absent"}')
+ZONE_ROOT_RULES := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^(clean|tingclean)::?([^=]|$$)/ && files && !skip {split($$0,rule,":");found[rule[1]]=1} {skip=0} END{if(!answered || !files)print "failed failed"; else print (("clean" in found)?"repo":"absent"), (("tingclean" in found)?"repo":"absent")}')
+ZONE_ROOT_CLEAN := $(word 1,$(ZONE_ROOT_RULES))
+ZONE_ROOT_TINGCLEAN := $(word 2,$(ZONE_ROOT_RULES))
 ifeq ($(ZONE_ROOT_CLEAN),absent)
 .PHONY: clean
 clean: zone-clean
 else ifneq ($(ZONE_ROOT_CLEAN),repo)
-$(warning warning: the clean query failed in $(ZONE_ROOT); zone-clean is not added to clean)
+$(warning warning: the clean query failed in $(ZONE_ROOT); zone-clean is not added to clean and tingclean is not added)
+endif
+ifeq ($(ZONE_ROOT_TINGCLEAN),absent)
+.PHONY: tingclean
+tingclean:
+	@$(ZONE_TOOL) tingclean "$(ZONE_ROOT)"
 endif
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
