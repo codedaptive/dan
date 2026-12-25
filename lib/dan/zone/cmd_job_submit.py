@@ -2,10 +2,12 @@
 import sys
 from pathlib import Path
 
-from dan.model.errors import CouldNotRunRefusal
+from dan.jin.argv import proof_level
+from dan.model.errors import CouldNotRunRefusal, JinError
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.ccjin_unselected import ccjin_unselected
+from dan.zone.ccjin_zone import ccjin_zone
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import COULD_NOT_RUN, REFUSED
@@ -14,6 +16,7 @@ from dan.zone.ensure_runner import ensure_runner
 from dan.zone.guard_paths import guard_paths
 from dan.zone.guard_run import guard_run
 from dan.zone.jin_team import jin_team
+from dan.zone.lane_nameless import lane_nameless
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
 from dan.zone.read_jobs import read_jobs
@@ -42,6 +45,22 @@ def _guard_refusal(root, key, tree_hash, joined, *, ports):
                 "Fix or remove the damaged file; any review findings in it go to the coordinator first.")
 
 
+def _proven(root, *, ports):
+    if lane_nameless(ports=ports):
+        return False
+    try:
+        answer = ports.jin.proven(root, level=proof_level(root, ports.env), zone=ccjin_zone(ports=ports), env=ports.env)
+    except JinError as error:
+        print(error, file=sys.stderr)
+        return False
+    if answer["exit"] != 0:
+        return False
+    for line in answer.get("receipts", ()):
+        print(line)
+    print("zone-test: PASS (exit 0, proven: no job)")
+    return True
+
+
 def cmd_job_submit(args, *, ports):
     o = parse_submit(args, ports=ports)
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
@@ -58,6 +77,8 @@ def cmd_job_submit(args, *, ports):
     if use_jin and ports.which("ccjin", path=ports.env.get("PATH", "")) is None:
         print("zone-tool: ccjin is not on PATH, so the runner cannot start ccjin prove", file=sys.stderr)
         return 2
+    if use_jin and _proven(root, ports=ports):
+        return 0
     return _submit(root, o, test_args, deadline, use_jin, ports=ports)
 
 
