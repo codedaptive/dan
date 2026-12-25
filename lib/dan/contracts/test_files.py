@@ -16,7 +16,28 @@ from dan.model.errors import (
     TextError,
 )
 from dan.model.files import FileInfo
-from dan.ports.files import Files
+from dan.ports.files import Files, is_file
+
+
+@pytest.mark.parametrize("kind,linked,expected", [
+    pytest.param("regular", False, True, id="regular"),
+    pytest.param("regular", True, True, id="link-to-regular"),
+    pytest.param("fifo", False, False, id="fifo"),
+    pytest.param("socket", False, False, id="socket"),
+    pytest.param("fifo", True, False, id="link-to-fifo"),
+])
+def test_regular_file_kind(files: Files, record_folder, make_link, make_special, kind, linked, expected):
+    target = record_folder / "target"
+    if kind == "regular":
+        files.write_text(target, "data")
+    else:
+        make_special(target, kind)
+    path = record_folder / "link" if linked else target
+    if linked:
+        make_link(path, target)
+    assert files.exists(path)
+    assert not files.info(path).is_dir
+    assert is_file(files, path) is expected
 
 
 def test_set_times_ns(files: Files, record_folder):
