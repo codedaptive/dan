@@ -9,6 +9,7 @@ from dan.runtime.records import Records
 from dan.runtime.worktrees import Worktrees
 
 import fnmatch
+import functools
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import git_error_line
 from dan.runtime.is_zone_head import is_zone_head
+from dan.runtime.mirror_ran import mirror_ran
 from dan.runtime.mirror_target import mirror_target
 
 _SWEEP_DUE_MIN = 60
@@ -27,8 +29,10 @@ def branch_leftovers(session: Session, t, team):
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
     for merge-base, where failure means ancestry could not be established.
 
-    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed: not here,
-    on GitHub or as refs/backup copies, and not as unmirrored or behind.
+    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers
+    (here, on GitHub or as refs/backup copies) or as behind. Under v55 a local zone/* branch
+    with no refs/backup copy after a mirror run recorded success
+    (<team home>/v2/mirror-success.json) is listed as unmirrored.
 
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
@@ -68,14 +72,16 @@ def branch_leftovers(session: Session, t, team):
 
     extra_local = Backups.local_leftovers(session, t, local, ok)
     allowed = {b for b in local if ok(b)}
-    compare = {b for b in allowed - (checked_out - keep) if not is_zone_head(b)}
+    compare = (allowed - (checked_out - keep)) | {b for b in local if is_zone_head(b)}
     target, _ = backup_remote(ports, t, create=False)
     if v55:
         mirror, candidates, behind = Worktrees.v55_mirror(
             t, remote, local, allow, lines, target, heads_enabled=bool(heads)
         )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
-        unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
+        unmirrored, backup_behind = _mirror_status(
+            local, compare, mirror, behind, functools.cache(lambda: mirror_ran(ports.files, t.home))
+        )
     else:
         extra_remote = sorted(b for b in remote if not ok(b) and not is_zone_head(b))
         if target:
@@ -84,7 +90,8 @@ def branch_leftovers(session: Session, t, team):
                 for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
             }
             unmirrored = sorted(b for b in compare
-                                if b not in {"main", "candidate"} and backups.get(b) != local[b])
+                                if b not in {"main", "candidate"} and not is_zone_head(b)
+                                and backups.get(b) != local[b])
         else:
             unmirrored = []
         backup_behind, sweep_due = [], []
@@ -92,10 +99,14 @@ def branch_leftovers(session: Session, t, team):
             backup_behind, sweep_due)
 
 
-def _mirror_status(local, compare, mirror, behind):
+def _mirror_status(local, compare, mirror, behind, ran):
     unmirrored, backup_behind = [], []
     for branch in sorted(compare):
         if mirror(branch) == local[branch]:
+            continue
+        if is_zone_head(branch):
+            if branch.startswith("zone/") and mirror(branch) is None and ran():
+                unmirrored.append(branch)
             continue
         if behind(branch, local[branch]):
             backup_behind.append(branch)
@@ -166,8 +177,9 @@ def cmd_branch_audit(session: Session, t, args):
     unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
-    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed: not here, on GitHub
-    or as refs/backup copies, and not as unmirrored or behind.
+    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers (here, on GitHub
+    or as refs/backup copies) or as behind. Under v55 a local zone/* branch with no refs/backup copy after a
+    mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
     Under v55, main and candidate are never reported as unmirrored. Ancestral backups are behind,
     not cleanup. Finished request backups are not cleanup either; those published within the past hour are listed as sweep due."""
