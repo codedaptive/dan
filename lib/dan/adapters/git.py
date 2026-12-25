@@ -139,7 +139,7 @@ class GitAdapter:
     def tree(self, repo, revision, *, recursive=True, paths=(), directories=False):
         from dan.model.git import Entry
         options = (["-r"] if recursive else []) + (["-d"] if directories else [])
-        data = self._run(repo, "ls-tree", "-z", *options, revision, "--", *paths)
+        data = self._run(repo, "ls-tree", "-z", *options, revision, "--", *paths, literal=True)
         result = {}
         for row in _fields(data.stdout):
             meta, name = row.split("\t", 1)
@@ -345,7 +345,7 @@ class GitAdapter:
         self._run(repo, "restore", f"--source={source}", "--staged", *flags, "--", *paths, literal=True)
 
     def remove_files(self, repo, paths, *, index_only=False):
-        self._run(repo, "rm", "-q", "--cached" if index_only else "-f", "--ignore-unmatch", "--", *paths)
+        self._run(repo, "rm", "-q", "--cached" if index_only else "-f", "--ignore-unmatch", "--", *paths, literal=True)
 
     def clean(self, repo, paths, *, include_ignored=False):
         if paths:
