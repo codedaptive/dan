@@ -30,6 +30,17 @@ from dan.paths.kit_crates import kit_crates
                  ["KIT/Tests", "KIT/rust"], id="excluded-descendants"),
     pytest.param("vendor/kit", ["vendor/kit/core/Cargo.toml"],
                  ["vendor/kit/core"], id="kit-under-vendor"),
+    pytest.param("KIT", ["KIT/python/pyproject.toml", "KIT/python/sub/pyproject.toml",
+                         "KIT/python/sub/x.py"],
+                 ["KIT/python", "KIT/python/sub"], id="nested-pyproject"),
+    pytest.param("KIT", ["KIT/vendor/p/pyproject.toml", "KIT/Tests/Fixtures/q/pyproject.toml",
+                         "KIT/py/pyproject.toml"],
+                 ["KIT/py"], id="pyproject-excluded"),
+    pytest.param("KIT", ["KIT/a-b/Cargo.toml", "KIT/a/c/pyproject.toml", "KIT/a/Cargo.toml",
+                         "KIT/b/pyproject.toml"],
+                 ["KIT/a", "KIT/a/c", "KIT/a-b", "KIT/b"], id="pyproject-among-cargo"),
+    pytest.param("KIT", ["KIT/x/Cargo.toml", "KIT/x/pyproject.toml"],
+                 ["KIT/x"], id="cargo-and-pyproject"),
 ])
 def test_kit_crates(kit, tracked, expected):
     assert kit_crates(kit, tracked) == expected
