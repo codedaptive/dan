@@ -172,6 +172,7 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         '[land]\nenabled = true\nv55 = true\n'
+                        'root_files = ["v2/bin"]\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
