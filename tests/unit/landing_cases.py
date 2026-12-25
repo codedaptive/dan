@@ -2,6 +2,7 @@
 
 import shlex
 import sys
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.documents.jobs import DocumentationJobs
 from dan.program.zone_rules import ZoneRules
 from dan.testing.landing_folders import folder_case
+from dan.zone.plan_legs import plan_legs
 
 
 ROOT = Path("/team")
@@ -74,6 +76,7 @@ def memory():
     proc = FakeProc(clock, files=files)
     launchd = FakeLaunchctl(clock)
     launchd.files = files
+    zone_ports = SimpleNamespace(files=files, rules=ZoneRules(files))
     return SimpleNamespace(
         files=files,
         clock=clock,
@@ -85,7 +88,8 @@ def memory():
         environment=dict,
         emit=print,
         stderr=lambda: sys.stderr,
-        zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)),
+        zone_ports=lambda: zone_ports,
+        zone_tool=lambda: SimpleNamespace(plan_legs=partial(plan_legs, ports=zone_ports)),
     )
 
 
