@@ -107,6 +107,9 @@ class RenderDeckTests(DeckCase):
                                      body_rows[0])
 
     def test_session_rows(self):
+        snap = snapshot()
+        snap["teams"][0]["sessions"][2]["draft_since"] = NOW - 20
+        _, row_els = self.render(snap)
         for sid, facts, glyph, glyph_colour, role_colour, bar in (
                 ("alpha/orc", ("Orc-Alpha", "10m", "42%", "$3.20"), "◐", "c-sky", "c-coral",
                  r'<span class="bar ctx"><i class="bg-orange" style="width:42\.00%">'),
@@ -114,10 +117,10 @@ class RenderDeckTests(DeckCase):
                 ("alpha/b", ("Coord-b", "1m", "60%", "$3.20"), "○", "c-dim", "c-blue", None),
                 ("beta/kong", ("Kong", "?", "$?"), "?", "c-amber", "c-teal", None)):
             with self.subTest(sid):
-                el = self.session(self.els, sid)
+                el = self.session(row_els, sid)
                 self.assertNotIn("typing", el["text"])
                 self.assertFacts(el, *facts)
-                inner = self.inside(self.els, el)
+                inner = self.inside(row_els, el)
                 self.assertTrue(any(x["text"] == glyph and glyph_colour in classes(x) for x in inner), el["markup"])
                 self.assertTrue(any(x["text"] == facts[0] and role_colour in classes(x) for x in inner), el["markup"])
                 if bar:
@@ -137,6 +140,7 @@ class RenderDeckTests(DeckCase):
             with self.subTest(case):
                 snap = snapshot()
                 session = snap["teams"][0]["sessions"][1 if blocked else 2]
+                session["draft_since"] = NOW - 20
                 session["prompt_since"] = NOW - 720
                 if "first sighting" in case:
                     session["prompt_first_seen"] = NOW - 900
