@@ -17,7 +17,7 @@ from dan.testing.patrol_records import work_tree
     pytest.param({}, id="empty"),
     pytest.param({"zone": "alpha"}, id="missing-tree"),
     pytest.param({"tree": 5, "zone": "alpha"}, id="non-string-tree"),
-    pytest.param({"tree": "/x", "zone": ""}, id="empty-zone"),
+    pytest.param({"tree": "/x"}, id="missing-zone"),
 ])
 def test_covered_tree_missing_fields(patrol_inputs, tmp_path, rec):
     assert covered_tree(patrol_inputs(tmp_path), rec, frozenset()) is False
