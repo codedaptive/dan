@@ -81,9 +81,10 @@ def _back_out(ports: LandingPorts, team: Team, carried: Path, added: list[str]) 
 
 
 def read_reviews(ports: LandingPorts, rec: dict, tree: Path) -> tuple[list, list]:
-    """Read both kinds before changing the folder or carrying any rows."""
+    """Read both kinds before changing the folder or carrying any rows. A record with "findings_held" gives no security
+    findings: its join held and raised them."""
     try:
-        return security_findings(ports, tree), review_fails(ports, tree)
+        return [] if "findings_held" in rec else security_findings(ports, tree), review_fails(ports, tree)
     except Exception as e:
         die(ports, f"{rec['wo']}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
 

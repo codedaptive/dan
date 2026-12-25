@@ -16,8 +16,9 @@ from dan.landing.landing.workspace import team_env
 from dan.landing.queue.units import root_run_step, unit_plan
 from dan.landing.reach.paths import touches_zone
 from dan.landing.review.records import read_landing_rows
-from dan.landing.shared.commands import BUILD_OUTPUT_DIRS, now
+from dan.landing.shared.commands import now
 from dan.landing.validation.changes import changed_since
+from dan.paths.build_output_dirs import BUILD_OUTPUT_DIRS
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -143,8 +144,6 @@ def _unowned_roots(ports: LandingPorts, team: Team, folder: Path) -> list[str]:
 
 
 def _walk(ports: LandingPorts, folder: Path, here: Path, rel: str, owned: list[str], roots: list[str]) -> None:
-    """Add to roots each test root at or below here, at any depth; a directory that holds an owned path is descended,
-    not taken, and a taken root is not descended."""
     try:
         entries = [entry for entry in ports.files.glob(here, '*') if ports.files.is_dir(entry)]
     except OSError:

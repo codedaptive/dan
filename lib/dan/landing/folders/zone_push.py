@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path
+
+from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
+from dan.landing.folders.kept_line import kept_line
+from dan.landing.folders.remote_push import push_to_remote
+from dan.landing.folders.remove import remove_request_tree
+from dan.landing.review.records import read_landing_rows
+from dan.landing.shared.commands import NOT_LANDED, now
+from dan.landing.shared.records import open_records
+from dan.landing.shared.seat_recipient import seat_recipient
+from dan.model.errors import GitError, JjError, ProcessError
+from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
+
+_SETUP_CAUSES = ("authentication failed", "could not read from remote", "does not appear to be a git repository",
+                 "permission denied")
+
+
+def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
+    """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
+    joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
+    its only record. 0: landed, or [land] zone_remote is not set (reported once a zone, nothing removed). NOT_LANDED:
+    the push or its read-back failed, nothing removed."""
+    if not team.c("zone_remote", None):
+        _report_unset(ports, team, zone)
+        return 0
+    try:
+        ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
+    except GitError as error:
+        _report_failure(team, zone, str(error))
+        return NOT_LANDED
+    for rec in _held_requests(ports, team, zone, commit):
+        with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
+            _remove_request(ports, team, rec, commit)
+            team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
+            _remove_records(ports, team, rec["wo"])
+    _remove_copies(ports, team, zone, commit)
+    print(f"land {zone}: landed on {ref} at {sha}")
+    return 0
+
+
+def _report_unset(ports: LandingPorts, team: Team, zone: str) -> None:
+    line = f"land {zone}: not landed: [land] zone_remote is not set in the manifest; joined folders stay"
+    ports.emit(line, file=ports.stderr())
+    if any(row.get("zone_remote_unset") == zone for row in read_landing_rows(team, ports=ports)):
+        return
+    team.notify(seat_recipient(team.m, "orc"), "NOTE", line)
+    team.log({"time": now(ports), "zone_remote_unset": zone})
+
+
+def _report_failure(team: Team, zone: str, error: str) -> None:
+    git_line = " ".join(error.split())
+    line = f"land {zone}: not landed: {git_line}; nothing removed; retries on the next pass"
+    print(line)
+    team.notify(seat_recipient(team.m, "orc"), "NOTE", line)
+    if any(cause in git_line.casefold() for cause in _SETUP_CAUSES):
+        team.notify("creator", "NOTE", line)
+
+
+@contextmanager
+def _kept_on_failure(ports: LandingPorts, line: Callable[[str], str]) -> Iterator[None]:
+    """Print why one folder's removal stopped, and let the others go on."""
+    try:
+        yield
+    except (JjError, OSError) as error:
+        ports.emit(line(str(error)), file=ports.stderr())
+    except SystemExit:
+        ports.emit(line("not removed"), file=ports.stderr())
+
+
+def _held_requests(ports: LandingPorts, team: Team, zone: str, commit: str) -> list[dict]:
+    """The zone's joined requests whose branch commit holds, all decided before any is removed."""
+    held = []
+    for _, rec in open_records(ports, team):
+        if rec.get("zone") != zone or "joined" not in rec:
+            continue
+        with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
+            if not _contained_branch(ports, team, rec, commit):
+                raise JjError(f"it has no branch req/{zone}/{rec['workspace']} to check against {commit}")
+            held.append(rec)
+    return held
+
+
+def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -> str | None:
+    """The request's branch when commit holds it, or None when there is none; a branch commit lacks raises."""
+    history, repo = ports.git_history, str(team.repo)
+    branch = f"req/{rec['zone']}/{rec['workspace']}"
+    ref = f"refs/heads/{branch}"
+    tip = history.refs(repo, (ref,)).get(ref)
+    if not tip:
+        return None
+    if not history.is_ancestor(repo, tip, commit):
+        raise JjError(f"{branch} at {tip} holds commits {commit} does not")
+    return branch
+
+
+def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
+    remove_request_tree(ports, team, rec)
+    if branch := _contained_branch(ports, team, rec, commit):
+        ports.git_history.delete_branch(str(team.repo), branch)
+
+
+def _remove_records(ports: LandingPorts, team: Team, wo: str) -> None:
+    ports.files.remove(team.dir / "checks" / f"{wo}.jsonl", missing_ok=True)
+    ports.files.remove(team.wo_file(wo), missing_ok=True)
+
+
+def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> None:
+    """Remove the zone's agent copies: the unjoined requests a session's agents were cut, named agent-<id>."""
+    for _, rec in open_records(ports, team):
+        if rec.get("zone") != zone or not rec["wo"].startswith("agent-") or "joined" in rec:
+            continue
+        with _kept_on_failure(ports, partial("kept agent copy {}: {}".format, rec["wo"])):
+            if reason := _copy_in_use(ports, rec, commit):
+                raise JjError(reason)
+            _remove_request(ports, team, rec, commit)
+            _remove_records(ports, team, rec["wo"])
+
+
+def _copy_in_use(ports: LandingPorts, rec: dict, commit: str) -> str | None:
+    """Why an agent copy must stay, or None when commit holds its work and nothing runs in it."""
+    history, tree = ports.git_history, Path(rec["tree"])
+    if not own_work_tree(ports, tree):
+        return "git does not read it as its own work tree"
+    if not history.is_ancestor(str(tree), history.resolve(str(tree)), commit):
+        return f"it holds commits {commit} does not"
+    if uncommitted(ports, rec):
+        return "it has uncommitted changes"
+    try:
+        pid = live_cwd_pid(ports, tree)
+    except ProcessError as error:
+        ports.emit(f"{tree}: live processes not checked: {error}", file=ports.stderr())
+        return None
+    return f"process {pid} runs in it" if pid else None

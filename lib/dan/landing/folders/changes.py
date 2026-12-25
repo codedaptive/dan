@@ -11,28 +11,32 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def uncontained_tip(history: HistoryGit, tree: str, zone: str) -> str | None:
-    """Return a tip eligible for backup only when a known zone lacks its work."""
-    branch = f"refs/heads/zone/{zone}"
-    upstream = history.refs(tree, (branch,)).get(branch)
-    if not upstream:
-        return None
+def uncontained_tip(history: HistoryGit, tree: str, zone: str, remote: str | None) -> str | None:
+    """Compare the folder with the remote zone, or with the local zone when no remote is set."""
     tip = history.resolve(tree)
+    if remote:
+        branch = f"refs/heads/zone/2.x/{zone}"
+        upstream = history.remote_refs(tree, remote, (branch,)).get(branch)
+    else:
+        branch = f"refs/heads/zone/{zone}"
+        upstream = history.refs(tree, (branch,)).get(branch)
+    if not upstream or not history.verified_commit(tree, upstream):
+        return tip
+    return tip if _has_unique_work(history, tree, tip, upstream) else None
+
+
+def _has_unique_work(history: HistoryGit, tree: str, tip: str, upstream: str) -> bool:
     if history.is_ancestor(tree, tip, upstream):
-        return None
+        return False
     bases = history.merge_bases(tree, tip, upstream, first=True)
     if not bases:
-        return tip
-    # Compare only the request's net changes. A squash can carry them alongside unrelated edits.
+        return True
     changed = set(history.changed_paths(tree, bases[0], tip))
     if not changed or changed.isdisjoint(history.changed_paths(tree, upstream, tip)):
-        return None
-    # Git cherry compares patch IDs but omits merges, including any manual conflict resolutions.
-    if history.unmatched_commits(tree, upstream, tip) or history.log(
+        return False
+    return bool(history.unmatched_commits(tree, upstream, tip) or history.log(
         tree, (tip,), exclude=(upstream,), merges=True, limit=1
-    ):
-        return tip
-    return None
+    ))
 
 
 def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:

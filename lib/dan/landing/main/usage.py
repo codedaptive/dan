@@ -26,12 +26,12 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              exit 3 when a release conflicts: that request keeps its partners,
                                              the set still ends)
   codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   remove a request folder
-                                             and retire its record; --drop removes a folder whose work never
-                                             joined, keeping its tip under refs/wuji/dropped; --force without
-                                             --drop first saves unsaved work to <land dir>/discarded/<WO>-<time>.diff
-                                             and prints its path, then discards it and removes the folder; a folder
-                                             with unsaved work whose HEAD is not in zone/<zone> is refused first
-                                             (exit 1, nothing saved or discarded): --drop --reason removes it
+                                             and retire its record; commits the zone's ref on [land] zone_remote
+                                             does not hold are first pushed to a new checkpoint/2.x/<zone>/ ref
+                                             there and read back (exit 1, the folder kept: zone_remote not set, or
+                                             the push or its read-back failed); --drop removes a folder whose work
+                                             never joined; --force without --drop first saves uncommitted changes to
+                                             <land dir>/discarded/<WO>-<time>.diff and prints its path
   codeteam-land MANIFEST fix-folder CHANGE   Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   add to WO's request folder at PATH
                                              the zone's owned test paths, the root_files and deps entries added
@@ -49,11 +49,15 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              --all includes untracked files in zone folders
   codeteam-land MANIFEST join WO                 put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
-                                             paused, or the request or its zone is in a landing set;
-                                             6: joined, but its folder stayed (folder-remove removes it))
+                                             paused, or the request or its zone is in a landing set); a joined
+                                             folder stays until `zit <zone>` passes and its zone commit is pushed
+                                             to the remote and read back
   codeteam-land MANIFEST zit ZONE [--fresh]     the zone's integration tests under its ZIT lock
                                              (exit 2: a landing set holds the zone); --fresh: every check whose
-                                             last receipt is not proven runs fresh; a proven receipt answers
+                                             last receipt is not proven runs fresh; a proven receipt answers;
+                                             a pass pushes the zone commit to [land] zone_remote, reads it back and
+                                             then removes the zone's joined requests it holds (exit 7: not landed,
+                                             nothing removed, retried on the next pass)
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
                                              refused it; 2: conflicted, naming its files, or its zone paused,
