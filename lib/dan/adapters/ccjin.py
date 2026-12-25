@@ -66,8 +66,6 @@ class Ccjin:
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
         words = prove_words(self.binary, level, base=base, within=within)
         result = self._run(root, words, env)
-        if result.returncode == 5:
-            result = self._run(root, words, env)
         answer = self._decode(result)
         if answer is None or answer.get("exit") != result.returncode:
             raise _failure(result, f"ccjin prove exited {result.returncode}: invalid answer {_detail(result)}")
