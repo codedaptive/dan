@@ -53,10 +53,10 @@ def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
                  "main", [], [], id="declared-line-candidate-backup-differs"),
     pytest.param("/mirror", "a candidate\n", "", "b\trefs/backup/candidate\n",
                  {"branch_keep": ["candidate"]}, "main", [], ["candidate"], id="undeclared-kept-candidate-backup-differs"),
-    pytest.param("/mirror", "a main\n", "", "", {"base": "develop"}, "develop", [], [],
+    pytest.param("/mirror", "a main\n", "", "", {"base": "develop"}, "develop", ["main"], [],
                  id="default-main-stray"),
     pytest.param("/mirror", "a main\n", "", "b\trefs/backup/main\n",
-                 {"base": "develop", "branch_keep": ["main"]}, "develop", [], [],
+                 {"base": "develop", "branch_keep": ["main"]}, "develop", [], ["main"],
                  id="default-main-backup-differs"),
 ])
 def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, local, heads, backup, manifest, base, extra_local, expected):

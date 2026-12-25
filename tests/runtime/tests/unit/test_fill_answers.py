@@ -52,8 +52,13 @@ def test_fill_answers(runtime_session, record, expected):
      {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'backup'}, {}, True, None),
     ('ignored\nignored\nignored', {'exists': True}, '', {},
      {'branches': {'candidate': 'cand', 'main': 'main'}}, {}, False, '  mirror_remote = private mirror'),
+    ('ignored', {'exists': True, 'mirror_remote': 'backup'},
+     'mirror_remote = "keep-remote"\n\n[branches]\ncandidate = "keep"\nmain = ""\n',
+     {'branches': {'candidate': 'keep', 'main': ''}, 'mirror_remote': 'keep-remote'},
+     {'branches': {'candidate': 'keep', 'main': 'main'}, 'mirror_remote': 'keep-remote'},
+     {}, False, '  main = main'),
 ], ids=['typed', 'defaults', 'mirror-off', 'none-typed', 'origin', 'origin-default', 'only-missing',
-       'install-missing-terminal', 'install-existing-no-terminal'])
+       'install-missing-terminal', 'install-existing-no-terminal', 'blank-main'])
 def test_fill_answers_asks(runtime_session, capsys, answers, record, manifest, initial, expected, prompts, tty, said):
     team = SimpleNamespace(manifest=Path('/team/manifest.toml'), m=initial)
     files = runtime_session.ports.files
