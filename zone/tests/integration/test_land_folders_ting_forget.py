@@ -11,7 +11,6 @@ import pytest
 
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.remove import cmd_folder_remove
-from dan.landing.folders.ting_index import forget_folder
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 
@@ -48,14 +47,12 @@ def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsy
     team = ports.team(manifest)
     find_tool = ports.find_tool
     ports.find_tool = lambda name: (None, ()) if name == "ccting" else find_tool(name)
+    folder = wo_cut_folder(ports, team, "app", "TING", None)
     if case == "linked":
         target = tmp_path / "target"
-        target.mkdir()
-        (target / "contents").write_text("preserved")
-        folder = tmp_path / "linked"
+        os.rename(folder, target)
         folder.symlink_to(target, target_is_directory=True)
-    else:
-        folder = wo_cut_folder(ports, team, "app", "TING", None)
+        (target / "contents").write_text("preserved")
     root = {"exact": folder, "sibling": tmp_path / "sibling", "parent": folder.parent,
             "linked": tmp_path / "target"}[case].resolve()
     index = root / ".ccting/ccting.db"
@@ -73,10 +70,7 @@ def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsy
     monkeypatch.setenv("TING_LOG", str(log))
     monkeypatch.setenv("TING_PROJECTS", json.dumps({"projects": [{"root": str(root)}]}))
     ports.find_tool = lambda name: (str(stub), ()) if name == "ccting" else find_tool(name)
-    if case == "linked":
-        forget_folder(ports, folder)
-    else:
-        cmd_folder_remove(ports, team, SimpleNamespace(wo="TING", drop=True, force=True, reason="test"))
+    cmd_folder_remove(ports, team, SimpleNamespace(wo="TING", drop=True, force=True, reason="test"))
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert not any(call[0] == "uninit" for call in calls)
     assert calls[0] == ["project", "list", "--json"]
@@ -87,7 +81,6 @@ def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsy
         assert index.read_text() == "index preserved"
     if case == "linked":
         assert (target / "contents").read_text() == "preserved"
-        assert folder.is_symlink()
     else:
         assert not folder.exists()
     stderr = capsys.readouterr().err
