@@ -2268,6 +2268,19 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
      - `delivered <team> <milestone>`.
 
      It reads the team's milestone and decision facts and never changes them.
+   - **Its reports** (Bob's Director report rule, via creator #54338; live hotfix ae9be9f66; ADR 0267). A report Bob
+     or creator asks for is saved in MOOT first, and only there while MOOT works.
+     - **In MOOT.** One memory (`moot_file_memory`) holds the full Markdown, kind prose, with a descriptive subject, at
+       `directors/<team>/reports/<slug>`. The Director reads it back with `moot_memory_get` and sends the memory ID
+       with its reply. When a write's result is uncertain, it looks the report up before it writes again, so no report
+       is filed twice.
+     - **The fallback.** Only when MOOT is down or the write fails does the Director save a new Markdown file in its
+       own `ledger/reports`: `codeteam2 say <manifest> reports <Director> REPORT <YYYY-MM-DD-topic>.md '<report>'`.
+       The command sends no mail. It writes only to `<team root>/design/<Director>/ledger/reports/` and only a new
+       file, a plain basename ending `.md`. It refuses a link on the path, and it refuses any seat but the team's own
+       Director. It reads the file back before it answers. The Director then sends the path with its reply.
+     - **Everything else stays read-only.** Source, project files and every other file are not the Director's to
+       write. This rule outranks the generic memory and handoff guidance in the seat's skills.
 3. **What its tools allow.** Bob asked that the read-only limit be enforced by the seat's tools, not only by its role
    text.
    - **Allowed:**
@@ -2276,16 +2289,18 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
      - `codeteam2 say` to its team's orchestrator, its designer, Bob or creator;
      - `codeteam-question`;
      - MOOT reads, its journal, and filing and retiring facts;
+     - filing a report memory (`moot_file_memory`) and the `codeteam2 say ... reports ... REPORT` fallback, as step 2's
+       reports bullet says (ADR 0267);
      - code-index reads (Ting), which change nothing;
      - its own task list (TaskList, TaskGet, TaskCreate, TaskUpdate). The list is the seat's working checklist and
        binds no one (charter, always-true 3), so writing it changes no team state. "Changes nothing" in this section
        means no team state (hooks 2efd1b17f; Kong via Orc-Dan #37673; ADR 0170).
    - **Refused, with an error:**
      - every other shell command;
-     - editing or writing a file;
+     - editing or writing a file, except the report fallback;
      - a build, a test or a checkout;
      - starting an agent;
-     - any other MOOT write: a memory, a link or an import;
+     - any other MOOT write: a memory other than a report, a link or an import;
      - mail to anyone else.
    - **Where the refusal lives.** The agent's tool list and the zone guard refuse these, not the role text. A step
      that seems to need more is a finding for Bob, never a workaround.
@@ -2333,6 +2348,9 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
    - the Director's tools refuse every shell command step 3 does not allow, a file edit, a build, a checkout, starting
      an agent, and mail to anyone but its orchestrator, its designer, Bob or creator;
    - the orchestrator's and the designer's roles name their Director and say when to message it;
+   - the Director's role carries step 2's reports bullet through role rendering, a new seat and an upgrade. A real
+     report is filed in MOOT and read back, and a real fallback file is written and read back, with the MOOT write
+     made to fail (ADR 0267);
    - a seat with `timed_wake_min`:
      - gets one REQUEST per period;
      - never has two waiting;
