@@ -36,33 +36,7 @@ def _slot_stand_in(proc, call):
     return proc.programs[inner[0]](replace(call, argv=inner))
 
 
-def _zone_child(ports, call):
-    """The python child a fallback starts, run in this process: bin/zone-fallback runs fallback_child with its output
-    appended to the job log, as the real child's start_job log does; bin/zone-tool test runs cmd_test with its
-    output returned."""
-    from contextlib import redirect_stderr, redirect_stdout
-    from io import StringIO
-
-    from dan.model.process import Result
-    from dan.zone.cmd_test_run import cmd_test
-    from dan.zone.run_here import fallback_child
-
-    child = replace(ports, env=dict(call.env))
-    out, err = StringIO(), StringIO()
-    if call.argv[1:2] == (ports.fallback,):
-        q, ticket = Path(call.argv[2]), call.argv[3]
-        with redirect_stdout(out), redirect_stderr(out):
-            rc = fallback_child(str(q), ticket, list(call.argv[4:]), ports=child)
-        ports.files.append(q / f"{ticket}.log", out.getvalue(), mode=0o600)
-        return 0, Result(rc)
-    if call.argv[1:3] != (str(ports.root / "bin/zone-tool"), "test"):
-        return 0, Result(2, stderr=f"python: no stand-in for {call.argv[1:]}\n".encode())
-    with redirect_stdout(out), redirect_stderr(err):
-        rc = cmd_test(list(call.argv[3:]), ports=child)
-    return 0, Result(rc, out.getvalue().encode(), err.getvalue().encode())
-
-
-def fake_ports(folder, env, rules, bundle, *, shared=None):
+def fake_ports(folder, env, rules, bundle, *, shared=None, child=None):
     if shared is None:
         clock = FakeClock(1600000000)
         files = FakeFiles(folder, clock=clock)
@@ -90,7 +64,8 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         matches=lambda root, pattern: files.glob(pattern, root_dir=root),
         nonce=lambda size: "ab" * size, fallback=str(folder / "bin/zone-fallback"),
     )
-    proc.programs.setdefault(sys.executable, partial(_zone_child, ports))
+    if child is not None:
+        proc.programs.setdefault(sys.executable, partial(child, ports))
     return ports
 
 
