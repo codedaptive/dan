@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.record import own_diff_paths
+from dan.landing.folders.affected_callers import affected_callers
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -11,10 +12,10 @@ from dan.ports.team import LandingTeam as Team
 
 def require_own_paths_unmoved(
     ports: LandingPorts, team: Team, tree: Path, commit: str, new: str, owners: list[dict]
-) -> None:
+) -> int:
     moved = _zone_move(ports, tree, commit, new)
     if not moved:
-        return
+        return 0
     own: set[str] = set()
     for owner in owners:
         top = Path(owner["tree"])
@@ -22,6 +23,7 @@ def require_own_paths_unmoved(
     if touched := sorted(moved & own):
         raise RuntimeError(f"the zone move to {new[:12]} since the checked commit {commit[:12]} changed "
                            f"{', '.join(touched)} in the own diff; run tool-check again")
+    return affected_callers(ports, tree, sorted(own), sorted(moved))
 
 
 def _zone_move(ports: LandingPorts, tree: Path, commit: str, new: str) -> set[str]:
