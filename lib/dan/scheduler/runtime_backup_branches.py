@@ -2,20 +2,23 @@
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.model.errors import GitError
 
+_ZONE_PREFIXES = ("zone/", "zone-replay/", "checkpoint/")
+
 
 def backup_branches(self):
     """Branches to mirror: lane branches, exchange, integration, the landing branch for
     non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
     Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
-    exist only on landing. Under [land] v55 every zone/* branch is listed too, since the worktree
-    scan may not see them (a detached folder has no branch). Never the base (shipped by the session that owns
+    exist only on landing. Under [land] v55 every zone/*, zone-replay/* and checkpoint/* branch is listed
+    too, since the worktree scan may not see them (a detached folder has no branch). Never the base (shipped by the session that owns
     shipping), other teams' pins, codeteam-land's land/ tree branches or request leads' worktree-* branches."""
     t = self.team.mirror
     git = self.ports.session_git
     repo = str(t.repo)
     heads = _heads(git, repo, t.prefix)
     if land_v55(t):
-        heads += _heads(git, repo, "zone/")
+        for prefix in _ZONE_PREFIXES:
+            heads += _heads(git, repo, prefix)
     heads += [b for b in (t.exchange, t.integration) if b]
     if not t.lab and landing(t):
         heads.append(landing_branch(t))
