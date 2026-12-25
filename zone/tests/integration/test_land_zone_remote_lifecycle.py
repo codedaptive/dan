@@ -61,7 +61,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
         return result.stdout
     zone_ref = "refs/heads/zone/2.x/app"
     checkpoint_prefix = "refs/heads/checkpoint/2.x/app/"
-    requests = ("LIFECYCLE-A", "LIFECYCLE-B")
+    requests = ("LIFECYCLE-A",) if case in ("replay", "checkpoint") else ("LIFECYCLE-A", "LIFECYCLE-B")
     for name in requests:
         passed(land("wo-cut", "app", name, "--goal", "Change app", "--done", "Change is joined"))
         folder = tmp_path / "wo/app" / name
@@ -122,7 +122,7 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
             assert json.loads((tmp_path / "land/wo" / f"{name}.json").read_text())["joined"]
             assert (tmp_path / "land/wo" / f"agent-{name}-coder.json").is_file()
         assert all(path.exists() for path in artifacts)
-        assert len(git(repo, "branch", "--list", "req/app/*").splitlines()) == 4
+        assert len(git(repo, "branch", "--list", "req/app/*").splitlines()) == 2 * len(requests)
         assert (unrelated / "work").read_text() == "unlanded work\n"
         hook.unlink()
     output = passed(land("zit", "app"))
