@@ -37,6 +37,7 @@ from dan.model.without_credentials import without_credentials
     pytest.param("ssh://user:pa?ss@host", "ssh://user@host", id="ssh-query-mark-in-password-no-path"),
     pytest.param("https://h:8080/r@x/y", "https://x/y", id="port-then-at-then-path-over-scrubbed"),
     pytest.param("https://host:8080?x=a@b/c", "https://b/c", id="port-then-query-at-over-scrubbed"),
+    pytest.param("https://user:pa/ss@h", "https://h", id="slash-in-password-no-path"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
