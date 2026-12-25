@@ -6,19 +6,20 @@ filter with `integration::`. A root that holds no file naming the selector at a 
 filtered run of nothing passes having proved nothing, and `inherit_` must not count as `rit_`. The check reads text,
 not test names: a selector named only in a comment still makes a step that runs no test.
 """
-import re
 from pathlib import Path
+
+from dan.testsel.selector_at_word_start import selector_at_word_start
 
 TEST_SEGMENTS = {"tests", "Tests", "__tests__"}
 SKIPPED = {"target", ".build", "node_modules"}
 
 
-def _names(store, folder: Path, pattern: re.Pattern) -> bool:
+def _names(store, folder: Path, selector: str) -> bool:
     for where, dirs, files in store.walk(folder):
         dirs[:] = [d for d in dirs if d not in SKIPPED and not d.startswith(".")]
         for name in files:
             try:
-                if pattern.search(store.read_text(Path(where) / name, errors="replace")):
+                if selector_at_word_start(store.read_text(Path(where) / name, errors="replace"), selector):
                     return True
             except OSError:
                 continue
@@ -28,6 +29,5 @@ def _names(store, folder: Path, pattern: re.Pattern) -> bool:
 def rit_roots(tree, roots: list[str], selector: str, *, files) -> list[str]:
     """The roots, in their order, with a path segment `tests`, `Tests` or `__tests__` and a file under them (not in
     target/, .build/, node_modules/ or a dot folder) that holds `selector` at a word start."""
-    pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(selector))
     return [root for root in roots
-            if TEST_SEGMENTS & set(root.strip("/").split("/")) and _names(files, Path(tree) / root, pattern)]
+            if TEST_SEGMENTS & set(root.strip("/").split("/")) and _names(files, Path(tree) / root, selector)]
