@@ -13,8 +13,6 @@ before anything else, held ticket or not: exit 2 with one `ccdan slot: ` line, n
 A command that is not gated or that already holds a turn execs the real tool at once and writes nothing.
 For every gated tool, a held turn is CODETEAM_BUILDQ_TICKET or CODETEAM_SLOT_TICKET naming a running queue job
 whose process is this one or one of its ancestors, with a matching start time; CODETEAM_SLOT_HELD alone is not enough.
-If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
-running the build directly and says why on stderr; a job file it wrote still gets the tool's exit.
 With CODETEAM_SLOT_NO_FALLBACK=1 a gated command takes no fallback: on a queue fault it settles its job broken and
 exits 7 with one `ccdan slot: ` line, running nothing.
 `codeteam-slot --always [--deadline S] [--record FILE] -- ARGV` takes a ticket for any command with no twin, join
