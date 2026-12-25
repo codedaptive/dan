@@ -5,6 +5,7 @@ from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.argument_commands import argument_commands
+from dan.hooks.zone_guard.cargo_alias import cargo_alias
 from dan.hooks.zone_guard.jin_off_refusal import jin_off_refusal
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
 from dan.hooks.zone_guard.launch_folders import launch_folders
@@ -129,6 +130,8 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
                           packages_only: bool = True) -> None:
     jin_off_refusal(ctx, words, cwd)
     cmd = os.path.basename(words[0])
+    if cmd == "cargo":
+        words = cargo_alias(ctx, words, cwd, envs)
     if ((cmd == "ccjin" and _first_is(words[1:], "run"))
             or (cmd == "cargo" and cargo_subcommand(words[1:]) == "bench")):
         refuse_direct_run(ctx, cwd, words)

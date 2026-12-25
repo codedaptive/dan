@@ -56,7 +56,10 @@ def _mise(args):
         return "mise exec"
     if i == len(args) or args[i] not in ("exec", "x"):
         return None
-    return args[args.index("--", i) + 1:] if "--" in args[i:] else None
+    if "--" in args[i:]:
+        return args[args.index("--", i) + 1:]
+    j, opts = wrapper_options(args, i + 1, "CEj#", longs=_MISE_LONGS)
+    return "mise exec" if None in opts or j < len(args) else None
 
 
 def _run_words(cmd, args):
@@ -100,10 +103,10 @@ def launcher_command(cmd: str, args: list[str]) -> str | list[str] | None:
     run's options (a list, empty when none); `<cmd> run` (a str, a test run to refuse) when an option the table does
     not name comes before the first operand or among run's options, or the command word starts with `-`
     (runner_command), since the guard cannot tell what runs; None when the first operand is not run. For mise, the
-    words after the `--` of exec or x, None without one; `mise exec` (a str, refused as uv's is) for an option the
-    table does not name. For hatch `test`, hatch `run test` or `run test:<x>`, and tox or nox with any arguments but
-    --version and --help alone, the label of the test run (a str). None when cmd is no launcher (npx is read by
-    npx_command) or launches nothing to judge."""
+    words after the `--` of exec or x, None when nothing follows exec; `mise exec` (a str, refused as uv's is) for an
+    option the table does not name, and for words after exec without a `--`. For hatch `test`, hatch `run test` or
+    `run test:<x>`, and tox or nox with any arguments but --version and --help alone, the label of the test run (a
+    str). None when cmd is no launcher (npx is read by npx_command) or launches nothing to judge."""
     if cmd in _RUN_TABLES:
         return _run_words(cmd, args)
     if cmd == "mise":

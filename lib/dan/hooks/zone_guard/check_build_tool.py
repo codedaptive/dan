@@ -1,14 +1,18 @@
 import os
+from collections.abc import Mapping
 
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.cargo_alias import cargo_alias
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.resolve import resolve
 
 
-def check_build_tool(ctx, words, cwd):
-    cwd = cwd or ctx.SWT
+def check_build_tool(ctx, words: list[str], cwd: str | None, envs: Mapping[str, str] | None = None) -> None:
     tool = os.path.basename(words[0])
+    if tool == "cargo":
+        words = cargo_alias(ctx, words, cwd, envs or {})
+    cwd = cwd or ctx.SWT
     args = words[1:]
     sub = cargo_subcommand(args) if tool == "cargo" else next(
         (w for w in args if not w.startswith(("-", "+"))), ""

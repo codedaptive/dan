@@ -1,7 +1,9 @@
 import os
+from collections.abc import Mapping
 
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE, TEST_ROUTE
+from dan.hooks.zone_guard.cargo_alias import cargo_alias
 from dan.hooks.zone_guard.jin_team import PROVE, jin_team, refuse_direct_run
 from dan.hooks.zone_guard.runner_only_refusal import runner_only_refusal
 from dan.model.errors import Denied
@@ -23,8 +25,10 @@ def _make(ctx, cmd: str, args: list[str]) -> None:
     raise Denied(f"{TEST_ROUTE}{restriction}; a subagent runs only the tests its brief names, with `make zone-test-one`")
 
 
-def check_test_route(ctx, words: list[str], cwd: str | None) -> None:
+def check_test_route(ctx, words: list[str], cwd: str | None, envs: Mapping[str, str] | None = None) -> None:
     cmd = os.path.basename(words[0])
+    if cmd == "cargo":
+        words = cargo_alias(ctx, words, cwd, envs or {})
     args = words[1:]
     why = ""
     if cmd == "cargo" and cargo_subcommand(args) == "bench":
