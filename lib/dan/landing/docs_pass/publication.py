@@ -219,9 +219,8 @@ def _commit(
 
 
 def _stage(ports: LandingPorts, folder: Path, paths: set[str]) -> None:
-    """Stage paths, and nothing else in folder."""
     if paths:
-        git(ports, folder, "add", "-A", "--", *sorted(paths))
+        git(ports, folder, "add", "-A", "--", *sorted(paths), env={**ports.environment(), "GIT_LITERAL_PATHSPECS": "1"})
 
 
 def _changed(ports: LandingPorts, folder: Path) -> set[str]:
