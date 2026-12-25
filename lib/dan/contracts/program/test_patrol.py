@@ -15,7 +15,8 @@ from dan.model.patrol import BACKUP_PREFIX
 def evidence(request, tmp_path, shared_files):
     team = SimpleNamespace(base="main", lab=False, exchange="exchange", integration="integration",
                            root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}},
-                           mirror_remote="none", backup_prefix=BACKUP_PREFIX, integration_branch="integration",
+                           mirror_remote="none", heads_remote="none",
+                           backup_prefix=BACKUP_PREFIX, integration_branch="integration",
                            lane_dir=lambda n: tmp_path / "workcrews" / n,
                            ledger=lambda n: tmp_path / "workcrews" / n)
     tree = tmp_path / "wo/z/q"
