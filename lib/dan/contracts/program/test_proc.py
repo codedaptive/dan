@@ -46,6 +46,7 @@ def processes(request, tmp_path):
         case.read_log = lambda: Path(case.log).read_bytes()
         case.read_file = lambda path: Path(path).read_bytes()
         case.log_mode = lambda: Path(case.log).stat().st_mode & 0o777
+        case.written = lambda capture: dict(zip((1, 2), capture.readouterr()))
     else:
         files = FakeFiles(tmp_path, clock=case.clock)
         case.proc = FakeProc(case.clock, cwd=case.folder, files=files)
@@ -56,6 +57,10 @@ def processes(request, tmp_path):
         case.read_log = lambda: files.read_bytes(case.log)
         case.read_file = files.read_bytes
         case.log_mode = lambda: files.info(case.log).mode
+        case.written = lambda capture: {
+            channel: b"".join(data for dest, data in case.proc.forwarded if dest == channel)
+            for channel in (1, 2)
+        }
     case.children = []
     yield case
     for pid in case.children:

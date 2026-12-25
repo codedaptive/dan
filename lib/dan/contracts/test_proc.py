@@ -395,6 +395,23 @@ def test_watch_separates_streams(processes):
     assert proc.wait(pid) == 9
 
 
+def test_pump_forwards_streams(processes, capfdbinary):
+    proc = processes.proc
+    pid = proc.start_job([processes.echo, "hello", "9"], cwd=processes.folder, env={"KEY": "x"}, watch=True)
+    processes.children.append(pid)
+    try:
+        more = True
+        while more:
+            more, _ = proc.pump(pid, .1)
+    finally:
+        proc.close_output(pid)
+    assert processes.written(capfdbinary) == {
+        1: (processes.folder + "\nx\nhello\n").encode(),
+        2: b"diagnostic\n",
+    }
+    assert proc.wait(pid) == 9
+
+
 def test_supervised_log(processes):
     pid = processes.proc.start_job([processes.echo, "line", "9"], cwd=processes.folder,
                                    env={"KEY": "x"}, new_session=True, stream=False, log=processes.log)
