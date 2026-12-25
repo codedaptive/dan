@@ -4,6 +4,7 @@ import os
 from collections.abc import Callable
 
 GIT = "/opt/homebrew/bin/git"
+_KINDS = ("request", "zone", "attempt")
 
 
 def ccwuji_binary(expand: Callable[[str], str]) -> str:
@@ -19,6 +20,10 @@ def folder_record_paths(text: str) -> list[str]:
         raise ValueError("JSON is nested too deeply") from error
     if not isinstance(record, dict):
         raise ValueError("not a JSON object")
+    if record.get("kind") not in _KINDS:
+        raise ValueError(f"its kind is not one of {', '.join(_KINDS)}")
+    if not isinstance(record.get("zone"), str):
+        raise ValueError("it names no zone")
     paths = []
     for key in ("work_order_paths", "needed_paths"):
         listed = record.get(key, [])
