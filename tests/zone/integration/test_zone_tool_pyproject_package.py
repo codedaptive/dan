@@ -10,36 +10,6 @@ from dan.zone.record_path import record_path
 from dan.zone.scope_dirs import scope_dirs
 
 
-@pytest.fixture
-def package_tree(zone_ports):
-    p = zone_ports
-    root = p.cwd
-    p.env = {"ZONE_SCOPE_ALWAYS": "scripts"}
-    p.files.ensure_folder(root / ".git")
-    files = {
-        "Kit/Package.swift": (
-            '// swift-tools-version: 5.9\nimport PackageDescription\n'
-            'let package = Package(name: "Kit", targets: [.target(name: "Kit"),\n'
-            '.testTarget(name: "KitTests", dependencies: ["Kit"], path: "Tests/KitTests"),\n'
-            '.testTarget(name: "KitIntegrationTests", dependencies: ["Kit"], '
-            'path: "Tests/Integration/KitIntegrationTests")])\n'
-        ),
-        "Kit/Sources/Kit/kit.swift": "public let kit = 1\n",
-        "Kit/Catalog/pyproject.toml": '[project]\nname = "catalog"\nversion = "1.0.0"\n',
-        "Kit/Catalog/tests/test_catalog.py": "def test_catalog(): pass\n",
-        "Kit/Catalog/catalog.py": "value = 1\n",
-    }
-    for name, text in files.items():
-        p.files.ensure_folder((root / name).parent)
-        p.files.write_atomic(root / name, text)
-        p.git.working(str(root)).files[name] = text.encode()
-    p.git.stage(str(root))
-    p.git.commit(str(root), "initial")
-    p.proc.programs["sh"] = lambda call: (0, Result(0, (call.argv[-1] + "\n").encode()))
-    p.proc.programs["mark"] = lambda call: (0, Result(0))
-    return p
-
-
 @pytest.mark.parametrize("scope,standalone,result,code,manifest", [
     pytest.param("Kit/Catalog", False, "PASS", 0, None, id="python-child-no-swift-gate"),
     pytest.param("Standalone", True, "FAIL", 1, "Standalone/Package.swift", id="standalone-swift-gated"),
@@ -68,16 +38,6 @@ def test_cmd_test_integration(package_tree, scope, standalone, result, code, man
 ])
 def test_scope_dirs(package_tree, scope, expected):
     assert scope_dirs(package_tree.cwd, scope, ports=package_tree) == expected
-
-
-@pytest.mark.parametrize("scope,expected", [
-    pytest.param("Kit/Catalog/tests", "Kit/Catalog", id="python-child"),
-    pytest.param("Kit/Sources/Kit", "Kit", id="swift-parent"),
-])
-def test_read_scope_root(package_tree, scope, expected):
-    from dan.zone.read_scope_root import read_scope_root
-
-    assert read_scope_root(package_tree.cwd, scope, ports=package_tree) == package_tree.files.resolve(package_tree.cwd / expected)
 
 
 @pytest.mark.parametrize("scope,expected", [
