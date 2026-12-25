@@ -349,6 +349,25 @@ Runtime's `init` writes a team's answers into its manifest text through this one
 - It checks its own result: the new text, parsed, must equal the old values plus the new keys. Any other difference
   raises `ValueError` and nothing is returned.
 
+### The checkpoint remote and why there is none, in `dan.manifest` (shared's checkpoint-remote-reason, 09082013c)
+
+This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 name. Land's zone push and
+`checkpoint_remote`, and runtime's `mirror_target`, read the remote through it.
+
+- `checkpoint_remote_reason(manifest: dict) -> tuple[str | None, str | None]` returns the checkpoint remote and,
+  when there is none, the cause:
+  - `local_only` set: `(None, "local_only")`. This wins when `heads_remote = "none"` is set too.
+  - `heads_remote = "none"`: `(None, "heads_remote none")`.
+  - Otherwise the stripped `heads_remote` value, or `origin` when it is unset or blank, with cause `None`.
+- `checkpoint_remote(manifest: dict) -> str | None` returns the first item of that pair. Its result is unchanged.
+
+### Patrol's git ports in `dan.ports.patrol` and `dan.ports.scheduler` (shared's patrol-git-checkout, ca0589cc4)
+
+- `PatrolPorts.git` and `PatrolPorts.session_git` are `dan.ports.git.GitCheckout`, so patrol can read a tree's status,
+  untracked files included, as well as its history. Loop's patrol reads whether an agent's tree is clean through them.
+- `dan.ports.scheduler.SessionGit` is `GitCheckout`, `GitRefs` and `GitRemotes`, so `SchedulerPorts`' session git
+  stays a subtype of the patrol's. `GitAdapter` and `FakeGit` satisfy both.
+
 ### Crossing receipt paths in `dan.jin.crossing`
 
 `passing(tree, files, *, status, exists, read_text, matches, head_blobs)` returns the subset of paths
