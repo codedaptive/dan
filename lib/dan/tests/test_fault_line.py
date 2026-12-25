@@ -6,7 +6,13 @@ import pytest
 
 from dan.failures.format_fault_line import format_fault_line
 from dan.failures.parse_fault_line import parse_fault_line
+from dan.failures.read_faults import read_faults
+from dan.failures.refuse_v54 import refuse_v54
 from dan.failures.tool_owner import tool_owner
+from dan.failures.v54_refused import V54Refused
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.model.dan_version import dan_version
 from dan.model.fault_record import FaultRecord
 from dan.paths.fault_log import fault_log_path
 
@@ -70,3 +76,15 @@ def test_fault_log_path(home):
 ])
 def test_tool_owner(tool, owner):
     assert tool_owner(tool) == owner
+
+
+def test_refuse_v54():
+    clock = FakeClock(1765000000.0)
+    files = FakeFiles(clock=clock)
+    log = Path("/home/user/.local/state/code-chi/tool-faults.log")
+    line = "v5.4 landing no longer exists; remove v55 = false"
+    with pytest.raises(V54Refused) as refused:
+        refuse_v54(files, clock, log, "ccdan", Path("/t/teams/x.toml"), line)
+    assert (refused.value.code, refused.value.line) == (5, line)
+    assert read_faults(files, log, 0, float("inf")) == [
+        FaultRecord(1765000000.0, "ccdan", dan_version(), "v54-refused", "/t/teams/x.toml", 0.0)]
