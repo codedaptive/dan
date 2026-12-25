@@ -13,6 +13,7 @@ from dan.runtime.api_resume.activity import _lane_process
 from dan.runtime.api_resume.settings import (
     LAND_TMP_AGE_HOURS,
     SCRATCH_AGE_HOURS,
+    TOOL_CHECK_PREFIX,
 )
 from dan.runtime.storage import discard
 from dan.ports.files import is_file
@@ -73,7 +74,8 @@ def sweep_land_tmp(session: Session, t, dry_run: bool):
 
 def sweep_scratchpads(session: Session, t, team, dry_run: bool):
     """Empty scratchpads: all of it for a session that is asleep; for a running
-    one, only entries untouched for SCRATCH_AGE_HOURS hours."""
+    one, only entries untouched for SCRATCH_AGE_HOURS hours. The dan-tool-check
+    entries are kept in both cases."""
     ports = session.ports
     reg = Records.load_json(session, Registry.registry_file(t), {})
     sessions = Records.load_json(session, t.sessions_file, {})
@@ -82,15 +84,14 @@ def sweep_scratchpads(session: Session, t, team, dry_run: bool):
         pad = t.scratchpad(n)
         if not ports.files.is_dir(pad) or ports.files.is_link(pad):
             continue
-        # Asleep only when the registry says so and no process of the session runs: a
-        # launch whose pid was never recorded is live (2026-10-21: nine lanes at
-        # "launching" had their temp folders emptied under them).
         e = reg.get(n, {})
         sid = sessions.get(n, {}).get("id", "")
         asleep = (e.get("state") == "asleep" and not Registry._rt(session).alive(e.get("pid"))
                   and not (sid and Launch.session_live(session, sid)) and not _lane_process(ports, t, n))
         gone = 0
         for entry in ports.files.entries(pad):
+            if entry.name.startswith(TOOL_CHECK_PREFIX):
+                continue
             try:
                 if (asleep or newest_mtime(ports, entry) < cutoff) and remove_inside(ports, pad, entry, dry_run):
                     gone += 1
