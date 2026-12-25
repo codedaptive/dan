@@ -149,6 +149,49 @@ def test_branch_leftovers_lists_unmirrored_zone_heads(
     assert result[6] == behind
 
 
+@pytest.mark.parametrize("v55,copy,record,unmirrored,behind", [
+    pytest.param(True, None, True, ["integration"], [], id="v55-no-copy-success"),
+    pytest.param(True, None, False, [], [], id="v55-no-copy-no-record"),
+    pytest.param(True, "ccc", True, [], [], id="v55-rewritten-copy"),
+    pytest.param(False, None, True, ["integration"], [], id="v54-no-copy-success"),
+    pytest.param(False, None, False, [], [], id="v54-no-copy-no-record"),
+    pytest.param(False, "ccc", True, [], [], id="v54-rewritten-copy"),
+])
+def test_branch_leftovers_lists_unmirrored_integration(
+    runtime_session, tmp_path, v55, copy, record, unmirrored, behind
+):
+    manifest = {"land": {"v55": v55}}
+    if not v55:
+        manifest["branch_allow"] = ["integration"]
+    team = FakeTeam(manifest)
+    team.repo = tmp_path
+    if record:
+        path = team.home / "v2" / "mirror-success.json"
+        runtime_session.ports.files.ensure_folder(path.parent)
+        runtime_session.ports.files.write_text(path, '{"started": 1.0, "succeeded": 2.0}')
+
+    def fake_run(args, *, capture_output, text):
+        outputs = {
+            ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
+                "aaa main\nbbb integration\n",
+            ("ls-remote", "--heads", "origin"):
+                "aaa\trefs/heads/main\nbbb\trefs/heads/integration\n",
+            ("remote", "get-url", "origin"): "url\n",
+            ("ls-remote", "/mirror", "refs/backup/*"):
+                f"{copy}\trefs/backup/integration\n" if copy else "",
+            ("merge-base", "ccc", "bbb"): "ddd\n",
+        }
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
+
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
+
+    here, remote, actual_unmirrored, _, _, _, actual_behind, _ = runtime_session.branch_leftovers(team, LANES)
+    assert here == []
+    assert remote == []
+    assert actual_unmirrored == unmirrored
+    assert actual_behind == behind
+
 
 def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_session, monkeypatch, tmp_path):
     team = FakeTeam({"land": {"enabled": True}})
