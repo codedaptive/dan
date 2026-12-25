@@ -354,7 +354,7 @@ Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
   `docs` (Docs) and `docs_review` (docs-review).
 - A coordinator with a zone gets the suffix `-<zone>`. Other seats ignore the zone.
 - An unknown key raises `ValueError`. The lookup ignores `orc_name` and `guard`.
-- Loop seat-name callers use `seat_name`, which treats blank names as missing. `loop_seat_name` remains defined; the model-switch checker imports it.
+- Loop seat-name callers use `seat_name`, which treats blank names as missing.
 
 ### Crossing receipt paths in `dan.jin.crossing`
 

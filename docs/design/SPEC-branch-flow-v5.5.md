@@ -123,7 +123,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - Tests fail: back to the coders.
 3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). The join pushes nothing: the zone's push comes after its zone tests pass (§30 step 1).
    - **Nothing to join** (shared's join-no-commits-not-joined, Kong #33405, Orc-Dan #33407). A request with no commits of its own has nothing to move. The join answers `not-joined`, the zone stays where it is, and step 4 does not run: the folder and its branch are kept. The folder may hold edits the lead never saved, and removing it would lose them. The lead saves and joins again, or gives the folder up with `folder-remove --drop` (step 4).
-4. **The join removes nothing** (Bob, 2026-12-25, via creator #7646: "No early folder removal at join"; §30). The folder stays until its zone landing is read back from the remote (§30 step 1), and is then removed in full, build output, caches and scratch included (§30 step 3). This replaces the removal at join (Bob, 2026-12-15, creator #35013; Dan 1.x ADR 0158, ported by creator #2738). A request that is closed or withdrawn is retired as §30 step 5 says: work that never landed goes to the remote first. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274), after §30 step 5 has pushed its unique commits. That runs `ccwuji folder remove <path> --drop`, which also keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071). The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told.
+4. **The join removes nothing** (Bob, 2026-12-25, via creator #7646: "No early folder removal at join"; §30). Exit 0 means the request joined with its folder kept until its zone lands; exit 6 is gone. The join holds and raises the folder's security findings for the zone's publish. The folder stays until its zone landing is read back from the remote (§30 step 1), and is then removed in full, build output, caches and scratch included (§30 step 3). This replaces the removal at join (Bob, 2026-12-15, creator #35013; Dan 1.x ADR 0158, ported by creator #2738). A request that is closed or withdrawn is retired as §30 step 5 says: work that never landed goes to the remote first. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274), after §30 step 5 has pushed its unique commits. That runs `ccwuji folder remove <path> --drop`, which also keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071). The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told.
 5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925).
 
 ## 6. Stage 3: Zone integration tests
@@ -1983,6 +1983,9 @@ cutover." ADR 2040 records it.
       When it equals the commit, every request the commit holds has landed in its zone. Nothing waits for the
       squash, its review or integration (§7, §8).
    4. Then all of the request's local data is removed at once (step 3).
+
+   `zit <zone>` exits 7 when the push or its read-back fails, with nothing removed. A set run lands nothing. A pass
+   whose folder restore is refused still lands, then exits 5; a failed landing takes precedence.
 2. **The remote and its names.**
    - **The remote** is the git remote the manifest names in `[land] zone_remote`, set by creator as team setup. It is
      the team's GitHub repository. Until creator sets it, no request lands in its zone: each joined folder stays, and
@@ -1991,7 +1994,8 @@ cutover." ADR 2040 records it.
      `codedaptive/dan`, and Dan 2.x's zone refs are `zone/2.x/<zone>` there. A local origin does not count as the
      remote: a push to it lands nothing.
    - **No push is ever forced, and no remote ref is deleted** (creator #7989). A push moves a ref only forward, and
-     the SHA read back must be the exact commit the zone's tests passed on. Which ref takes the push:
+     the SHA read back must be the exact commit the zone's tests passed on. Dan tries the canonical zone ref first,
+     then the replay ref for the first merge base with the base branch, then a fresh checkpoint. Which ref takes the push:
      - **Between publications,** the zone's landings fast-forward `zone/2.x/<zone>`.
      - **After a publication** moves the zone onto the new `develop-2.x` (§9 step 3), the zone's next tip no longer
        descends from what the remote holds. `zone/2.x/<zone>` and every checkpoint already read back stay where they
@@ -2013,7 +2017,8 @@ cutover." ADR 2040 records it.
      tests through Jin, proof records live only in Jin's existing store: one machine-local database per repository,
      which every zone of it shares (creator #8468). Bob's "zone database" is that store. Dan makes no store of its
      own, and writes no evidence into a work order or its folder.
-   - **Left:** the request's line in the team's landing records, naming the zone commit, the remote ref and its SHA.
+   - **Left:** the request's `landed.log` row, naming landed, zone, commit, ref and SHA. Its work-order record and
+     tool-check rows are removed. The agent copies removed are the zone's clean, contained `agent-*` requests.
    - **No residue:** a scan of the team's folders after the removal finds nothing else of the request.
 4. **No folder is used again.** A landed request's folder is never reopened, reused or kept. Every later edit,
    including the fix for a failed zone test (§6 step 3), is a new work order cut from the zone.
@@ -2023,6 +2028,8 @@ cutover." ADR 2040 records it.
    - **The push or its read-back fails** (the network, authentication, a refusal other than a non-fast-forward, or a
      SHA that differs). Nothing is removed. The step reports git's line to the orchestrator, and to creator when the
      cause is setup, and the zone's next pass pushes again. A non-fast-forward goes to the ref step 2 names for it.
+   - **While the remote key is unset,** a joined folder or a fold's fix folder is kept. An unjoined folder whose work
+     the local zone holds is removed; unique work is checkpointed before `make clean`.
    - **Unique work that never landed is kept on the remote.** A folder retired without landing (closed, withdrawn,
      or given up with `--drop`, §5 step 4) whose commits the remote does not hold has them pushed to a checkpoint ref
      and read back before the folder is removed. When the remote cannot be reached, the folder stays and is reported.
