@@ -14,6 +14,7 @@ class MemoryCheckTable:
         "repo-orchestrator": {"repo": "read-write", "central": "read-write", "handoff": "team"},
     })
     manifest: str = "/fake/team.toml"
+    narrowing: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
     def __call__(
         self, scope: str, kind: str, action: str, *, target: str | None = None, agent: str | None = None,
@@ -25,15 +26,18 @@ class MemoryCheckTable:
         role = self.seats[self.seat]
         own = target is None or target == self.seat
         caller = f"{self.seat} ({role})"
+        narrow = {role: self.narrowing.get(self.seat, {})}
         if agent is None:
-            granted = memory_access(self.access, role, kind, scope, own=own, session=True)
+            granted = memory_access(self.access, role, kind, scope, own=own, narrow=narrow, session=True)
         else:
             caller += f" as {agent}"
             resolved = agent_role(agent, self.access)
             if resolved is None:
                 return (f"{caller}: agent {agent} has no role in {self.manifest}: "
                         f"looked for [memory-access.{agent}]")
-            granted = memory_access(self.access, resolved, kind, scope, own=own, parent=role, session=False)
+            granted = memory_access(
+                self.access, resolved, kind, scope, own=own, parent=role, narrow=narrow, session=False,
+            )
         if not allows(granted, action):
             return (f"{caller} cannot use {action} for {kind} in {scope}: "
                     f"[memory-access.{role}] in {self.manifest} grants {granted}")
