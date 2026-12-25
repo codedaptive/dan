@@ -33,8 +33,6 @@ class MemoryCheckTable:
             return f"seat {self.seat} has no role in {self.manifest}"
         if action not in ("read", "read-write"):
             return f"unknown action {action} for {kind} in {scope}"
-        if target is not None and target not in self.seats:
-            return f"{target} is not a seat in {self.manifest}"
         role = self.seats[self.seat]
         own = target is None or target == self.seat
         caller = f"{self.seat} ({role})"
@@ -48,6 +46,8 @@ class MemoryCheckTable:
             granted = memory_access(self.access, resolved, kind, scope, own=own, parent=role, session=False)
         if not allows(granted, action):
             return f"{caller} cannot use {action} for {kind} in {scope}: granted {granted}"
+        if target is not None and target not in self.seats:
+            return f"{target} is not a seat in {self.manifest}"
         return None
 
 
