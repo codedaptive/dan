@@ -48,10 +48,11 @@ def _remote_start(piece: str) -> int:
     first = colon = piece.find(":", 0, max(at, 0))
     if colon < 0:
         path = piece.find(":", at) + 1 if at >= 0 else 0
-        return _after_break(piece, at) if 0 < path < len(piece) else -1
+        return _after_break(piece, piece.find("@")) if 0 < path < len(piece) else -1
     while colon >= 0 and (colon == 0 or piece[colon - 1] in _BREAKS):
         colon = piece.find(":", colon + 1, at)
-    return first if colon < 0 else _after_break(piece, colon)
+    start = first if colon < 0 else _after_break(piece, colon)
+    return min(start, _after_break(piece, piece.find("@")))
 
 
 def _scrubbed_url(url: str) -> str:
