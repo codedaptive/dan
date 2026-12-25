@@ -25,7 +25,7 @@ class Walls:
     "_" are comments); `orchestrator_owns` is the manifest's top-level list of paths the
     orchestrator owns on every lane (S-8), matched as `owns` is; `lane_shared` is the manifest's
     top-level list of paths any lane may edit, matched as `owns` is; both empty by default.
-    Methods: others, walled, in_area, in_g1_zone (land G1's zone test), owns_doc, lockfile,
+    Methods: others, walled, winner, in_area, in_g1_zone (land G1's zone test), owns_doc, lockfile,
     orchestrator_owned (is a path one the orchestrator owns), which refused_by asks first, and
     lane_shared_path (is a path any lane may edit), which it asks next."""
     lane: str
@@ -75,6 +75,13 @@ class Walls:
         anything but those."""
         return self.zone == "." and bool(self.others())
 
+    def winner(self, rel, prefer=None) -> tuple[str, str] | None:
+        """(lane, pattern) of the other lane's longest entry matching rel case-folded that is at least as long
+        as this lane's longest matching owns entry (-1 when none), the lane named prefer first on a tie; or None."""
+        own = max((len(p) for p in self.owns if _matches(rel, p)), default=-1)
+        hits = [(n, p) for n, p in self.others() if len(p) >= own and _matches(rel.casefold(), p.casefold())]
+        return max(hits, key=lambda e: (len(e[1]), e[0] == prefer), default=None)
+
     def in_area(self, rel):
         """True when rel is in this lane's own area. A walled lane's area is everything but
         the other lanes' areas, and a case-only match of one of those is refused too (folding
@@ -82,9 +89,7 @@ class Walls:
         with no other lane's area owns the whole repo. A zoned lane's area is its zone folder
         and its `owns`, compared exactly."""
         if self.walled():
-            own = max((len(p) for p in self.owns if _matches(rel, p)), default=-1)
-            return not any(len(pat) >= own and _matches(rel.casefold(), pat.casefold())
-                           for _, pat in self.others())
+            return self.winner(rel) is None
         if self.zone == ".":
             return True
         return (rel == self.zone or rel.startswith(self.zone + "/")
