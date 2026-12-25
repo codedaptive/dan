@@ -39,6 +39,7 @@
 - A Wuji record is immutable and compares by value — tests/unit/test_dan_paths_wuji_record.py::test_wuji_record_model
 - Wuji refusals retain the parsed answer and its typed outcome — lib/dan/contracts/test_wuji.py::test_origin_moved
 - The supported Wuji version excludes obsolete and unreadable releases — lib/dan/tests/test_wuji.py::test_version_floor
+- Until the flip, NEW_STORED.session is codeteam and NEW_STORED.warm_lock is codeteam-warm.lock, the names the writers use — lib/dan/tests/test_names_table.py::test_stored_names
 
 ## ccjin
 
