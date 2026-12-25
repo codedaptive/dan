@@ -5,7 +5,8 @@ import shlex
 from dan.hooks.words.runner_command import RUNNER_COMMAND, runner_command
 from dan.hooks.words.wrapper_options import wrapper_options
 from dan.hooks.zone_guard.check_command_word import INPUT
-from dan.hooks.zone_guard.parallel_no_value import PARALLEL_NO_VALUE, PARALLEL_NO_VALUE_LETTERS
+from dan.hooks.zone_guard.parallel_no_value import PARALLEL_NO_VALUE
+from dan.hooks.zone_guard.parallel_no_value_letters import PARALLEL_NO_VALUE_LETTERS
 from dan.hooks.zone_guard.runner_input_markers import RUNNER_INPUT_MARKERS
 from dan.hooks.zone_guard.substitution_spans import substitution_spans
 
