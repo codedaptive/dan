@@ -442,7 +442,7 @@ class FakeGit:
     def stage(self, repo, paths=(), *, tracked_only=False):
         w = self.working(repo)
         for path in w.files.keys() | w.index.keys():
-            if not selected(path, paths) or (path not in w.index and (tracked_only or self.ignored(repo, path))):
+            if (paths and not at_or_under(path, paths)) or (path not in w.index and (tracked_only or self.ignored(repo, path))):
                 continue
             if path in w.files:
                 w.index[path] = w.files[path]
