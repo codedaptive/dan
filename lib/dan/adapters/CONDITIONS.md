@@ -98,7 +98,7 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[adapter]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[adapter]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[adapter]
-- Clean and restore take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path names that file or everything under that folder, and '.' is the whole tree — lib/dan/contracts/test_git_literal_paths.py::test_clean_restore_literal_paths
+- Clean, restore, remove_files and tree(paths=) take every path as written, with or without GIT_LITERAL_PATHSPECS in the caller's env: no pathspec magic, no wildcards; a path, ':'-led or bracketed included, names only that file or everything under that folder; for clean and restore '.' is the whole tree — lib/dan/contracts/test_git_literal_paths.py::test_clean_restore_literal_paths, lib/dan/contracts/test_git_literal_paths.py::test_remove_files_tree_literal_paths
 
 ## wuji
 
@@ -117,6 +117,7 @@
 - Ad hoc checks receive their own arguments after the JSON option — lib/dan/contracts/test_ccjin.py::test_command_check
 - Jin 2 refuses unrecorded projects without automatically recording them — lib/dan/contracts/test_ccjin.py::test_unrecorded
 - Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
+- Ccjin.prove runs ccjin once and returns what it says, exit 5 included; the queue job owns the repeat — lib/dan/integration/tests/test_ccjin_answer.py::test_prove_tries
 - Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
 
 ## panes
