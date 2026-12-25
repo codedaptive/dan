@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from dan.buildq.slot.always_refused import AlwaysRefused
-from dan.buildq.slot.client import GATED
+from dan.buildq.slot.gated_verbs import GATED
 
 _GATED = {*GATED, "xcodebuild"}
 _OPTIONS = ("--deadline", "--record")
@@ -13,10 +13,12 @@ def always_args(args: list[str]) -> tuple[float | None, str | None, list[str]]:
     """The deadline in seconds, the record file (None for either when not given) and the command of
     `--always [--deadline S] [--record FILE] -- ARGV`; the first `--` ends the options. AlwaysRefused(2) for any
     other shape, a relative path, or a tool with gated forms."""
-    if "--" not in args:
-        raise AlwaysRefused(2, "no -- before the command", record=_first_record(args))
-    split = args.index("--")
-    deadline, record = _options(args[:split])
+    split = args.index("--") if "--" in args else len(args)
+    deadline, record, errors = _options(args[:split])
+    if split == len(args):
+        raise AlwaysRefused(2, "no -- before the command", record=record)
+    if errors:
+        raise AlwaysRefused(2, errors[0], record=record)
     argv = args[split + 1:]
     if not argv:
         raise AlwaysRefused(2, "no command after --", record=record)
@@ -28,11 +30,7 @@ def always_args(args: list[str]) -> tuple[float | None, str | None, list[str]]:
     return deadline, record, argv
 
 
-def _first_record(args: list[str]) -> str | None:
-    return args[args.index("--record") + 1] if "--record" in args[:-1] else None
-
-
-def _options(options: list[str]) -> tuple[float | None, str | None]:
+def _options(options: list[str]) -> tuple[float | None, str | None, list[str]]:
     found: dict[str, str] = {}
     errors: list[str] = []
     tokens = iter(options)
@@ -46,9 +44,8 @@ def _options(options: list[str]) -> tuple[float | None, str | None]:
         else:
             found[flag] = value
             errors.extend(_deadline_error(value) if flag == "--deadline" else [])
-    if errors:
-        raise AlwaysRefused(2, errors[0], record=found.get("--record"))
-    return (float(found["--deadline"]) if "--deadline" in found else None), found.get("--record")
+    deadline = float(found["--deadline"]) if "--deadline" in found and not errors else None
+    return deadline, found.get("--record"), errors
 
 
 def _deadline_error(value: str) -> list[str]:

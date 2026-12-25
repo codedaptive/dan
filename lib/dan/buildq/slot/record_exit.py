@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.buildq.queue import Queue
+from dan.buildq.slot.slot_name import SLOT
 from dan.model.exit_fields import exit_fields
-from dan.paths.program_name import program_name
 
 
 def record_exit(ports, job_file: Path, code: int) -> None:
@@ -17,4 +17,4 @@ def record_exit(ports, job_file: Path, code: int) -> None:
     try:
         Queue(ports, job_file.parent).update(job_file.stem, change, expect="running", bounded=False)
     except Exception as e:
-        ports.report(f"{program_name('codeteam-slot')}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
+        ports.report(f"{SLOT}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")

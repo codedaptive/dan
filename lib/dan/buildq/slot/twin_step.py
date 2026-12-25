@@ -1,7 +1,5 @@
+from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.twin_step_result import TwinStep
-from dan.paths.program_name import program_name
-
-SLOT = program_name("codeteam-slot")
 
 
 def twin_step(job: dict, *, pid_alive: bool, runner_alive: bool, beat_age: float,

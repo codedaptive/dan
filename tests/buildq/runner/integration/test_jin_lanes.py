@@ -5,6 +5,7 @@ import pytest
 from dan.adapters.files import LocalFiles
 from dan.buildq.runner.constants import SHARES
 from dan.buildq.runner.guard import Guard
+from dan.buildq.runner.jin_lanes import JinLanes
 from dan.buildq.runner.runner import Runner
 from dan.model.queue import Config
 from dan.testing.buildq import job
@@ -45,9 +46,7 @@ def test_jin_lanes(ports, tmp_path, slots, pool_slots, cutoff, front, expected):
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     runner = Runner(ports, q, tmp_path / "queue.toml")
-    ports.files.write_text(
-        runner.conf, f"ccjin_slots = {slots}\njin_pool_slots = {pool_slots}\npool_cutoff_min = {cutoff}\n"
-    )
+    runner.jin_lanes = JinLanes.from_table({"jin_pool_slots": pool_slots, "pool_cutoff_min": cutoff})
     cfg = Config(budget=8, shares=SHARES, swap_max=0.9, retention_hours=24,
                  slot_cost=1, ccjin_slots=slots)
     common = {"kind": "slot", "tool": "ccjin", "command": ["ccjin", "prove", "--level", "zut"]}
@@ -74,3 +73,15 @@ def test_jin_lanes(ports, tmp_path, slots, pool_slots, cutoff, front, expected):
             assert saved.get("lane") == lane, ticket
         if reason is not None:
             assert saved.get("lane_reason") == reason, ticket
+
+
+def test_tick_loads_jin_lanes_from_queue_toml(ports, tmp_path):
+    ports.files = LocalFiles()
+    q = tmp_path / "queue"
+    ports.files.ensure_folder(q)
+    ports.files.write_atomic(tmp_path / "queue.toml", "jin_pool_slots = 1\npool_cutoff_min = 3\n")
+    runner = Runner(ports, q, tmp_path / "queue.toml")
+
+    runner.tick()
+
+    assert (runner.jin_lanes.pool_slots, runner.jin_lanes.cutoff_min) == (1, 3)

@@ -5,13 +5,10 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.runner.ccjin_share import CcjinShare
 from dan.buildq.runner.constants import CLASSES, QUICK_MAX
 from dan.buildq.runner.hkey import hkey
-from dan.buildq.runner.is_full_prove import is_full_prove
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
-from dan.buildq.runner.jin_lanes import JinLanes
 from dan.buildq.runner.long_lane import long_lane
 from dan.buildq.runner.median import median
 from dan.buildq.runner.pool_jobs import pool_jobs
@@ -19,6 +16,7 @@ from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.round_robin import round_robin
 from dan.buildq.runner.runner_child import RunnerChild
 from dan.buildq.runner.runner_log import runner_log
+from dan.buildq.runner.start_rules import StartRules
 from dan.buildq.warm_held import warm_held
 
 if TYPE_CHECKING:
@@ -65,53 +63,39 @@ class RunnerStart(RunnerChild):
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
         jobs = list(self.jobs.values())
         running = [j for j in jobs if j.get("state") == "running"]
-        warm = partial(warm_held, self.ports.files)
-        port = partial(self.ports.rules.job_port, files=self.ports.files)
-
-        def rules_ok(job: dict) -> bool:
-            if job.get("ting_wait"):
-                return False
-            return self.ports.rules.startable(job, jobs, guard.hold, warm, port)
-
-        share = CcjinShare(self.ports, jobs, cfg.ccjin_slots, rules_ok, self.guarded)
-
-        def startable(job: dict) -> bool:
-            if is_full_prove(job) or is_lane_job(job):
-                return False
-            if not share.admits(job):
-                return False
-            return rules_ok(job)
+        rules = StartRules(self.ports, self.head, self.guarded, jobs, cfg, guard, partial(warm_held, self.ports.files),
+                           partial(self.ports.rules.job_port, files=self.ports.files))
 
         def eligible(job: dict) -> bool:
-            return self.guarded(job, rules_ok, False)
+            return self.guarded(job, rules.own_ok, False)
 
         if (job := long_lane(jobs, eligible)) is not None:
             return job, "long"
-        if share.has_free_slot():
+        if rules.share.has_free_slot():
             for job, lane, reason in self.jin_lanes.routes(jobs, running, eligible):
                 if lane is not None:
                     return job | {"lane": lane, "lane_reason": reason}, None
                 if job.get("lane_reason") != reason:
                     self.write(job["ticket"], {"lane_reason": reason}, expect="queued")
-        return self._regular_job(cfg, jobs, running, startable)
+        return self._regular_job(cfg, jobs, running, rules)
 
     def _regular_job(self, cfg: Config, jobs: list[dict], running: list[dict],
-                     startable: Callable[[dict], bool]) -> tuple[dict, str | None] | None:
-        ok = lambda j: self.guarded(j, startable, False)  # noqa: E731
+                     rules: StartRules) -> tuple[dict, str | None] | None:
+        guaranteed = partial(self.guarded, work=rules.guaranteed, default=False)
         front = [j for j in jobs if j.get("state") == "running" or j.get("front")]
         team = self.ports.rules.team_slot
-        if (job := team(front, CLASSES, ok) or team(jobs, CLASSES, ok)) is not None:
+        if (job := team(front, CLASSES, guaranteed) or team(jobs, CLASSES, guaranteed)) is not None:
             return job, "team"
         if sum(1 for j in running if j.get("guarantee") == "quick") < QUICK_MAX:
-            quick = [j for j in jobs if j.get("state") == "queued" and ok(j)
+            quick = [j for j in jobs if j.get("state") == "queued" and guaranteed(j)
                      and self.guarded(j, lambda j: is_quick(j, self.history), False)]
             if quick:
                 return min(quick, key=lambda j: j.get("submitted") or 0), "quick"
-        job = self.ports.rules.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, pool_jobs(jobs), cfg)
+        job = self.ports.rules.class_pick(
+            {cls: self.head(cls, jobs, rules.startable) for cls in CLASSES}, pool_jobs(jobs), cfg)
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
-        self.jin_lanes = JinLanes.load(self.ports, self.conf)
         while (picked := self.next_job(cfg, guard)) is not None:
             self.guarded(picked[0], lambda j: self.start(j, picked[1]))
         self.log_holds(cfg, guard, partial(warm_held, self.ports.files), partial(self.ports.rules.job_port, files=self.ports.files))

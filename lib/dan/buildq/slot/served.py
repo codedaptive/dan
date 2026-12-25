@@ -5,12 +5,12 @@ from dan.buildq.dependencies import SlotPorts
 from dan.buildq.slot.job_log import job_log
 from dan.buildq.slot.relay_streams import relay_streams
 from dan.buildq.slot.shared_join import shared_join
+from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.take_twin_result import take_twin_result
 from dan.buildq.slot.twin_observe import twin_observe
 from dan.buildq.slot.twin_step_result import TwinStep
 from dan.buildq.twin_match import SHARED_RUNNING
 from dan.paths.env_name import env_name
-from dan.paths.program_name import program_name
 from dan.timefmt.env_seconds import env_seconds
 
 
@@ -30,7 +30,7 @@ class Served(Exception):
         shared = name in SHARED_RUNNING
         joined = not shared
         if joined:
-            job_log(ports, path, f"{program_name('codeteam-slot')}: the same {name} is {job['state']} in this tree "
+            job_log(ports, path, f"{SLOT}: the same {name} is {job['state']} in this tree "
                                  f"(job {job['ticket']}); waiting on it and taking its result")
         while True:
             if shared:

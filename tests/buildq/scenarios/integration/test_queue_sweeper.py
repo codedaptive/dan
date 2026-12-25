@@ -67,6 +67,8 @@ def test_sweep_duplicates_and_orphans(ports, tmp_path, monkeypatch, marked, unst
         assert proc.wait(old) == -signal.SIGTERM
     if unstamped:
         assert not any(line.startswith("stopped 2:") for line in lines)
+        assert "cancelled 1: queued cargo check whose process is not verified alive (a)" in lines
+    elif not marked:
         assert "cancelled 1: queued cargo check whose process is gone (a)" in lines
     assert all(proc.pid_alive(pid) for pid in (new, other, reused1, reused2, wrong))
     assert json.loads(files.read_text(tmp_path / "5.json"))["state"] == "queued"

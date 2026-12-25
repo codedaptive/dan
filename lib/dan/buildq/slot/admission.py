@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dan.buildq.launch import start_runner
 from dan.buildq.queue import queue_lock, store_job
-from dan.buildq.slot.always_refused import AlwaysRefused
+from dan.buildq.slot.always_refused import NOT_STARTED, AlwaysRefused
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.heartbeat_age import heartbeat_age
 from dan.buildq.slot.is_always import is_always
@@ -14,6 +14,8 @@ from dan.buildq.slot.queued_twin import queued_twin
 from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.join_running_twin import join_running_twin
 from dan.buildq.slot.served import Served
+from dan.buildq.slot.settle_unused import settle_unused
+from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.stamp_fingerprint import stamp_fingerprint
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
 from dan.buildq.twin_match import SHARED_RUNNING
@@ -25,8 +27,6 @@ from dan.paths.program_name import program_name
 from dan.paths.queue import queue_path
 from dan.timefmt.env_seconds import env_seconds
 from dan.timefmt.stamp import Stamp, stamp
-
-SLOT = program_name("codeteam-slot")
 
 
 def warm_lock(ports):
@@ -200,6 +200,11 @@ def wait_for_turn(ports, name, args, *, binary: str | None = None, front=False,
         raise
     except Exception as e:
         why = fault_reason(e)
+        if ports.env.get(env_name("CODETEAM_SLOT_NO_FALLBACK")) == "1":
+            reason = why + NOT_STARTED
+            if jf and not settle_unused(ports, jf, reason):
+                reason += f"; job {jf.stem} could not be withdrawn and is left for the runner to settle"
+            raise AlwaysRefused(7, reason, job_file=jf) from e
         if jf:
             try:
                 if claim_fallback(ports, q, jf, why) == "running":

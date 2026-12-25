@@ -1,7 +1,8 @@
 # codechi:test zut
 import pytest
 
-from dan.buildq.slot.client import gated, with_jobs
+from dan.buildq.slot.client import with_jobs
+from dan.buildq.slot.gated import gated
 from dan.failures.read_faults import read_faults
 from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
@@ -10,11 +11,14 @@ LEVELS = ["zut", "zit", "rit"]
 
 
 @pytest.mark.parametrize("args, levels, expected", [
+    pytest.param(["--help", "prove"], None, True, id="help-before-verb-gated"),
+    pytest.param(["-V", "tests-for", "lib/x.py"], None, True, id="version-before-verb-gated"),
     pytest.param(["prove", "--help"], None, False, id="help-ungated"),
     pytest.param(["prove", "-h"], None, False, id="short-help-ungated"),
     pytest.param(["prove", "--version"], None, False, id="prove-version-ungated"),
     pytest.param(["prove", "-V"], None, False, id="prove-short-version-ungated"),
     pytest.param(["prove", "--level", "zut", "--plan"], None, False, id="plan-ungated"),
+    pytest.param(["--plan", "prove"], None, True, id="plan-before-verb-gated"),
     pytest.param(["prove", "--level", "zut"], None, True, id="plain-prove-gated"),
     pytest.param(["prove", "--level", "zut", "--", "--plan"], None, True, id="plan-after-separator-gated"),
     pytest.param(["tests-for", "lib/x.py", "--json"], None, True, id="tests-for-json-gated"),
@@ -62,6 +66,10 @@ def test_gated_cctao(args, expected):
 
 @pytest.mark.parametrize("args, expected", [
     pytest.param(["check"], True, id="check-gated"),
+    pytest.param(["-C", "dir", "check"], True, id="valued-dir-check-gated"),
+    pytest.param(["--config", "k=v", "build"], True, id="valued-config-build-gated"),
+    pytest.param(["--color", "always", "test"], True, id="valued-color-test-gated"),
+    pytest.param(["-Z", "unstable-options", "clippy"], True, id="valued-z-clippy-gated"),
     pytest.param(["c"], True, id="c-gated"),
     pytest.param(["clippy"], True, id="clippy-gated"),
     pytest.param(["+stable", "clippy"], True, id="stable-clippy-gated"),
@@ -103,6 +111,8 @@ def test_with_jobs_env(ports, name, args, env, expected):
 
 @pytest.mark.parametrize("name,args,land,location,refused", [
     pytest.param("ccjin", ["prove"], "jin = 0", "team", True, id="prove"),
+    pytest.param("ccjin", ["--help", "prove"], "jin = 0", "team", True, id="flag-before-verb"),
+    pytest.param("ccjin", ["run", "x", "--help"], "jin = 0", "team", True, id="run-later-flag"),
     pytest.param("ccjin", ["run"], "jin = 0", "team", True, id="run"),
     pytest.param("ccjin", ["tests-for"], "jin = 0", "team", True, id="tests-for"),
     pytest.param("ccjin", ["prove", "--plan"], "jin = 0", "team", True, id="prove-plan"),
@@ -139,7 +149,7 @@ def test_with_jobs_env(ports, name, args, env, expected):
     pytest.param("ccjin", ["prove"], "jin = 0", "root-not-text", False, id="root-not-text"),
     pytest.param("ccjin", ["prove"], "jin = 0", "root-relative", False, id="root-relative"),
 ])
-def test_jin_off(ports, capsys, name, args, land, location, refused):
+def test_jin_off(ports, capsys, request, name, args, land, location, refused):
     from dan.buildq.slot.jin_off import jin_off
 
     manifest = ports.home / "example.toml"
@@ -175,7 +185,8 @@ def test_jin_off(ports, capsys, name, args, land, location, refused):
     if refused:
         assert isinstance(result, str)
         assert result.startswith("ccdan slot: ") and "jin = 0" in result
-        assert f"ccjin {args[0]} refused: [land] jin = 0" in result and str(manifest) in result
+        verb = {"flag-before-verb": "prove", "run-later-flag": "run"}.get(request.node.callspec.id, args[0])
+        assert f"ccjin {verb} refused: [land] jin = 0" in result and str(manifest) in result
         assert "\n" not in result and "\r" not in result
     else:
         assert result is None

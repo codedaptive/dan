@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from dan.buildq.slot.admission import claim_fallback, write_job
+from dan.buildq.slot.always_refused import AlwaysRefused
 from dan.buildq.slot.real_tool import real_tool
 from dan.buildq.slot.client import command
 from dan.buildq.slot.forward_signals import ForwardSignals
@@ -171,6 +172,37 @@ def test_fallback(ports, cargo, case, code, capsys):
     assert row["exit_reason"] == ("killed by SIGTERM" if code < 0 else None)
     assert ports.files.info(q).mode == 0o700 and not ports.files.exists(q.parent / "slots")
     assert not any(p.invocation.argv[0] == "tmutil" for p in ports.proc.processes.values())
+
+
+@pytest.mark.parametrize("case", ["never-alive", "stale", "unwritable"])
+def test_no_fallback_on_queue_fault(ports, cargo, case, capsys):
+    q = ports.root / "run/queue"
+    ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
+    if case == "stale":
+        ports.files.ensure_folder(q, private=True)
+        ports.files.lock(q / ".runner.lock")
+        ports.files.write_atomic(q.parent / "queue-runner.json", '{"beat":1}')
+    elif case == "never-alive":
+        ports.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "dead", env_name("CODETEAM_BUILDQ_START_WAIT"): ".3"})
+        ports.proc.programs["dead"] = lambda call: (0, Result(0))
+    else:
+        ports.files.write_atomic(ports.home / "blocked", "existing")
+        q = ports.home / "blocked/queue"
+        ports.env[env_name("CODETEAM_QUEUE_DIR")] = str(q)
+    with pytest.raises(AlwaysRefused) as refused:
+        command(ports, "cargo", ["build"])
+    assert refused.value.code == 7
+    message = str(refused.value)
+    assert len(message.splitlines()) == 1 and message.startswith("ccdan slot: ")
+    assert "ARGV did not start" in message
+    assert "running the build now" not in capsys.readouterr().err
+    if case == "unwritable":
+        assert ports.files.read_text(ports.home / "blocked") == "existing"
+        assert not ports.files.exists(q)
+    else:
+        path, = ports.files.glob(q, "*.json")
+        row = json.loads(ports.files.read_text(path))
+        assert row["state"] == "broken" and not row.get("fallback")
 
 
 def test_grant_wins_stale_heartbeat_race(ports, world, cargo):

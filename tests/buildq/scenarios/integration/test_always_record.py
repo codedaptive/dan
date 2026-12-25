@@ -23,6 +23,7 @@ from dan.paths.env_name import env_name
     pytest.param("bad-deadline", 2, True, id="bad-deadline-record"),
     pytest.param("no-separator", 2, True, id="no-separator"),
     pytest.param("deadline", 4, False, id="deadline-no-record"),
+    pytest.param("record-as-deadline-value", 2, False, id="record-as-deadline-value"),
 ])
 def test_always_exec_record_on_refusal(ports, world, tmp_path, case, code, with_record):
     from dan.buildq.slot.always_exec import always_exec
@@ -57,6 +58,7 @@ def test_always_exec_record_on_refusal(ports, world, tmp_path, case, code, with_
         "valueless-deadline": ["--record", str(record), "--deadline", "--", "custom-tool"],
         "bad-deadline": ["--record", str(record), "--deadline", "no", "--", "custom-tool"],
         "no-separator": ["--record", str(record), "custom-tool"],
+        "record-as-deadline-value": ["--deadline", "--record", str(record), "custom-tool"],
     }
     args = (["--record", str(record)] if with_record else [])
     if case in ("deadline", "late-grant"):
@@ -89,38 +91,43 @@ def test_always_exec_record_on_refusal(ports, world, tmp_path, case, code, with_
         assert saved["waited_s"] == pytest.approx(job["finished"] - job["submitted"])
 
 
-@pytest.mark.parametrize("code,reaped", [
-    pytest.param(3, False, id="child-exit-3-record"),
-    pytest.param(7, True, id="reaped-always-record"),
+@pytest.mark.parametrize("code,case", [
+    pytest.param(3, "child", id="child-exit-3-record"),
+    pytest.param(7, "reaped", id="reaped-always-record"),
+    pytest.param(7, "wall-time", id="wall-time-always-record"),
 ])
-def test_run_tool_entry_record(tmp_path, code, reaped):
+def test_run_tool_entry_record(tmp_path, code, case):
     root = Path(__file__).resolve().parents[4]
     queue = tmp_path / "queue"
     queue.mkdir()
     job = queue / "ticket-1.json"
     job.write_text(json.dumps({"ticket": "ticket-1", "kind": "slot", "state": "running", "env": {},
-                               "always": reaped, "requeued": 0,
+                               "always": case != "child", "requeued": 0,
                                "submitted": 1700000000.0, "started": 1700000006.25}))
     record = tmp_path / "record.json"
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONNOUSERSITE": "1",
            "PYTHONPATH": os.pathsep.join((str(root / "bin"), str(root / "lib"))),
            env_name("CODETEAM_QUEUE_DIR"): str(queue)}
     command = ["/bin/sh", "-c", f"exit {code}"]
-    if reaped:
+    if case != "child":
         script = tmp_path / "reap.py"
+        update = ("job.update(state='queued', started=None, first_started=1700000006.25, requeued=1)\n"
+                  if case == "reaped" else
+                  "job.update(state='broken', fault='wall-time', exit=-9, finished=1700000020.0)\n")
         script.write_text("import json, sys\nfrom pathlib import Path\n"
                           "path = Path(sys.argv[1])\njob = json.loads(path.read_text())\n"
-                          "job.update(state='queued', started=None, first_started=1700000006.25, requeued=1)\n"
-                          "path.write_text(json.dumps(job))\nsys.exit(3)\n")
+                          + update + "path.write_text(json.dumps(job))\nsys.exit(3)\n")
         command = ["/bin/sh", "-c", 'exec "$1" "$2" "$3"', "reap", sys.executable, str(script), str(job)]
     result = subprocess.run([sys.executable, str(root / "bin/buildq/slot/run_tool.py"), str(job),
                              "--record", str(record), *command],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode == code
     assert result.stdout == ""
-    if reaped:
+    if case != "child":
         assert len(result.stderr.splitlines()) == 1
         assert result.stderr.startswith("ccdan slot:")
+        if case == "wall-time":
+            assert "wall time" in result.stderr
     else:
         assert result.stderr == ""
     saved = json.loads(record.read_text())
@@ -130,6 +137,8 @@ def test_run_tool_entry_record(tmp_path, code, reaped):
     assert saved["waited_s"] == 6.25
     assert isinstance(saved["ran_s"], (int, float)) and saved["ran_s"] >= 0
     assert saved["finished"] == json.loads(job.read_text())["finished"]
+    if case == "wall-time":
+        assert saved["finished"] == 1700000020.0
     assert saved["ran_s"] == pytest.approx(saved["finished"] - 1700000006.25)
 
 

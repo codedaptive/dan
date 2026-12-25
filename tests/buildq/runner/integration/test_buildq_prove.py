@@ -28,10 +28,10 @@ def queued(world, ports):
 
 @pytest.mark.parametrize("count,passes,code,verdict", [
     pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
-    (2, True, 0, "PASS"), (2, False, 1, "FAIL"), (3, True, 0, "PASS"),
+    (2, True, 0, "PASS"), (2, False, 1, "FAIL"),
     pytest.param(0, True, 4, "REQUEUE", id="exit-4-requeues-front"),
     pytest.param(0, True, 4, "CAP", id="fourth-exit-4-settles-with-refusal"),
-    pytest.param(4, True, 5, None, id="fourth-exit-5-settles"),
+    pytest.param(2, True, 5, None, id="second-exit-5-settles"),
 ])
 def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
     if code == 4:
@@ -60,21 +60,22 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
             "queued", None, None, True, 1)
         return
     runner.reconcile_run(first, {})
-    for _ in range(count - 1):
+    for _ in range(1, count):
         second = world.read("T")
         assert second["repeated"] and second["log_offset"] > 0 and second["pid"] != first["pid"]
         assert second["state"] == "running"
         runner.reconcile_run(second, {})
     job = world.read("T")
-    assert job["exit"] == code and not job["env"] and not runner.children and not runner.exits
-    assert job.get("repeats", 0) == {0: 0, 1: 0, 2: 1, 3: 2, 4: 3}[count]
+    assert job.get("exit") == code and not job["env"] and not runner.children and not runner.exits
+    assert job.get("repeats", 0) == {0: 0, 1: 0, 2: 1}[count]
     assert len(ports.jin.calls) == max(count, 1)
     assert not ports.files.exists(world.history)
     if verdict:
         assert (job["state"], job["result"]) == ("done", verdict)
         assert job["result_ids"] == [row[0] for row in ports.jin.results.values()]
     else:
-        assert job["state"] == "broken" and job["reason"].startswith("Jin could not answer:") and "result_ids" not in job
+        assert job["state"] == "broken" and job["reason"] == f"Work remains in {queued['worktree']}"
+        assert "result_ids" not in job
 
 
 @pytest.mark.parametrize("code,refusal,reason", [
@@ -143,7 +144,10 @@ def test_offset_lock_stall(queued, world, runner, ports, retry):
     saved = world.read("T")
     assert saved["state"] == "broken" and "result_ids" not in saved
     assert len(ports.jin.calls) == int(retry)
-    assert ("Jin could not answer:" if retry else "Q/.lock") in saved["reason"]
+    if retry:
+        assert saved["reason"] == f"Work remains in {queued['worktree']}"
+    else:
+        assert "Q/.lock" in saved["reason"]
 
 
 @pytest.mark.parametrize("env,runner_path,expected", [

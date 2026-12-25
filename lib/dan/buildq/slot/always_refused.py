@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from dan.paths.program_name import program_name
+from dan.buildq.slot.slot_name import SLOT
 
-SLOT = program_name("codeteam-slot")
+NOT_STARTED = "; ARGV did not start"
 
 
 class AlwaysRefused(Exception):

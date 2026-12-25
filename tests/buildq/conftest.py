@@ -38,3 +38,15 @@ def world(ports):
 def runner(world):
     from dan.buildq.runner.runner import Runner
     return Runner(world.ports, world.q, world.conf)
+
+
+@pytest.fixture
+def broken_stderr():
+    class BrokenStderr:
+        def write(self, text):
+            raise OSError(28, "No space left on device")
+
+        def flush(self):
+            raise OSError(28, "No space left on device")
+
+    return BrokenStderr()

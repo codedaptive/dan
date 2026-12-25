@@ -1,6 +1,5 @@
 # codechi:test zit
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -11,7 +10,7 @@ from dan.paths.env_name import env_name
 @pytest.mark.parametrize("errors", [
     pytest.param(2, id="stderr-raises-keeps-looping"),
 ])
-def test_serve_loop(errors, ports, world, monkeypatch):
+def test_serve_loop(errors, ports, world, runner, broken_stderr, monkeypatch):
     calls = []
 
     def tick():
@@ -20,17 +19,11 @@ def test_serve_loop(errors, ports, world, monkeypatch):
             raise RuntimeError("tick failed")
         raise KeyboardInterrupt
 
-    class BrokenStderr:
-        def write(self, text):
-            raise OSError(28, "No space left on device")
-
-        def flush(self):
-            raise OSError(28, "No space left on device")
-
+    monkeypatch.setattr(runner, "tick", tick)
     ports.env.pop(env_name("CODETEAM_BUILDQ_IDLE_EXIT"), None)
     lock = ports.files.lock(world.q / ".runner-lock")
     with monkeypatch.context() as patch:
-        patch.setattr(sys, "stderr", BrokenStderr())
+        patch.setattr(sys, "stderr", broken_stderr)
         with pytest.raises(KeyboardInterrupt):
-            serve_loop(SimpleNamespace(ports=ports, tick=tick), world.q, lock, False)
+            serve_loop(runner, world.q, lock, False)
     assert len(calls) == errors + 1

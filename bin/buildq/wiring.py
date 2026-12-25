@@ -13,7 +13,6 @@ from dan.adapters.cpu import rusage_cpu
 from dan.buildq.rules import queue_rules
 from buildq.slot.wiring import LocalSlot
 from dan.adapters.panes import TerminalPanes
-from dan.model.errors import InstallFailed
 
 
 class LocalQueue(LocalSlot):
@@ -44,11 +43,3 @@ class LocalQueue(LocalSlot):
         return TerminalPanes(self.proc, self.files, self.clock, "codeteam", herdr="/opt/homebrew/bin/herdr",
                              tmux="tmux", socket="codeteam", env=self.env, directory=self.root,
                              use_terminal=False, launchd=self.launchd)
-
-
-def install_service(install, ports):
-    try:
-        print(install(ports))
-    except InstallFailed as error:
-        print(error, file=sys.stderr)
-        sys.exit(1)

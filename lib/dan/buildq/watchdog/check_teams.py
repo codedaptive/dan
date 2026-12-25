@@ -7,6 +7,7 @@ from dan.buildq.watchdog.runner_problems import runner_problems
 from dan.buildq.watchdog.runs_from import runs_from
 from dan.buildq.watchdog.tell_orchestrator import tell_orchestrator
 from dan.manifest import reader
+from dan.model.old_stored_names import OLD_STORED
 from dan.paths.program_name import program_name
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -36,8 +37,9 @@ def check_teams(ports):
         age = now - ports.files.info(hb).mtime if ports.files.exists(hb) else None
         if age is None or age > STALE_S:
             problems.append(f"loop heartbeat {'missing' if age is None else f'{age / 60:.0f} min old'}")
+            session = (cfg.get("v2") or {}).get("herdr_session", OLD_STORED.session)
             ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
-                           timeout=120, env=dict(ports.env, HERDR_SESSION="codeteam"))
+                           timeout=120, env=dict(ports.env, HERDR_SESSION=session))
         if (cfg.get("land") or {}).get("enabled"):
             problems.extend(runner_problems(ports, m.stem))
         for p in problems:

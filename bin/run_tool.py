@@ -6,20 +6,12 @@ from buildq.slot.wiring import LocalSlot, exit_like_tool, tool_signals
 from dan.buildq.slot.run_slot import run_slot
 
 
-def _held(ticket, record, tool, args):
-    from dan.buildq.slot.held_record import held_record
-    from dan.buildq.slot.run_tool import run_tool
-    from dan.buildq.slot.write_record import write_record
-    ports = LocalSlot(ROOT)
-    started = ports.clock.now()
-    code = run_tool(ports, tool_signals(ports), tool, args)
-    write_record(ports, record, held_record(ticket, started, ports.clock.now()), code)
-    exit_like_tool(ports, code)
-
-
 if __name__ == "__main__":
     if sys.argv[1] == "--held":
-        _held(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
+        from dan.buildq.slot.held_run import held_run
+        ticket, record, tool, *args = sys.argv[2:]
+        ports = LocalSlot(ROOT)
+        exit_like_tool(ports, held_run(ports, tool_signals(ports), ticket, record, tool, args))
     job_file, rest = Path(sys.argv[1]), sys.argv[2:]
     watch = rest[0] == "--watch"
     rest = rest[1:] if watch else rest

@@ -19,41 +19,12 @@ once.
     job is left alone. While any stays loaded it exits 1 before any plist is written (lib/dan/buildq/runner/install.py). It
     takes no runner lock.
 """
-import signal
-
-
-def _exit_on_signal(signum, frame):
-    raise SystemExit(128 + signum)
-
-
-_EXIT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-for _signum in _EXIT_SIGNALS:
-    signal.signal(_signum, _exit_on_signal)
-
-import os
 import sys
-import traceback
 from pathlib import Path
 
+from buildq.entries.buildq import buildq
+
 ROOT = Path(__file__).resolve().parents[1]
-from buildq.wiring import install_service, LocalQueue
-from dan.buildq.runner.exit_signals import EXIT_SIGNALS
-from dan.buildq.runner.final_exit_code import final_exit_code
-from dan.buildq.runner.install import install
-from dan.buildq.runner.main import main
 
 if __name__ == "__main__":
-    install_requested = sys.argv[1:] == ["install"]
-    ports = LocalQueue(ROOT)
-    if install_requested:
-        install_service(install, ports)
-    else:
-        os.chdir("/")
-        try:
-            code = main(ports, sys.argv[1:])
-        except Exception:
-            traceback.print_exc()
-            code = 1
-        signal.pthread_sigmask(signal.SIG_BLOCK, EXIT_SIGNALS)
-        pending = signal.sigpending()
-        sys.exit(final_exit_code(code, pending))
+    sys.exit(buildq(ROOT, sys.argv[1:]))

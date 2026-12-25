@@ -10,6 +10,7 @@ from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.hold_reason import hold_reason
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.lane_hold import lane_hold
+from dan.buildq.runner.start_rules import StartRules
 from dan.buildq.runner.trim_hold_log import trim_hold_log
 
 if TYPE_CHECKING:
@@ -39,22 +40,21 @@ class RunnerHoldLog:
         job file does) or whose time is within cfg.retention_hours of now. Hold lines are stamped while the job is
         queued and its file is pruned retention_hours after it finishes, so age alone would drop them first. The
         config is known only per decision, so the trim runs here rather than at start. Lane jobs report their team
-        slot holder and lane reason instead of a class hold. Each job's reason and line run through guarded."""
+        slot holder and lane reason instead of a class hold, and a job whose own holds pass but the Jin share refuses
+        reports the share. Each job's reason and line run through guarded."""
         log = self.q.parent / "buildq-holds.log"
         self._trim_hold_log(log, cfg)
         jobs = list(self.jobs.values())
-        warms: dict[object, bool] = {}
-        ports: dict[str, str | None] = {}
-        warm_now = lambda path: warms[path] if path in warms else warms.setdefault(path, warm(path))  # noqa: E731
-        port_now = lambda j: ports[t] if (t := j["ticket"]) in ports else ports.setdefault(t, port(j))  # noqa: E731
-        ok = lambda j: self.ports.rules.startable(j, jobs, guard.hold, warm_now, port_now)  # noqa: E731
-        heads = {cls: self.head(cls, jobs, ok) for cls in CLASSES}
+        rules = StartRules(self.ports, self.head, self.guarded, jobs, cfg, guard, warm, port)
+        heads = {cls: self.head(cls, jobs, rules.startable) for cls in CLASSES}
         queued = [j for j in jobs if j.get("state") == "queued" and j.get("class") in heads]
 
         def reason(j: dict) -> tuple | None:
             if is_lane_job(j):
                 return lane_hold(j, jobs)
-            return hold_reason(self.ports.rules, j, jobs, heads, cfg, guard, warm_now, port_now)
+            if rules.share_holds(j):
+                return "share", None, {"slots": rules.share.slots, "running": len(rules.share.running)}
+            return hold_reason(self.ports.rules, j, jobs, heads, cfg, guard, rules.warm, rules.port)
 
         lines = [line for job in queued if (line := self.guarded(job, lambda j: self._hold_line(j, reason(j))))]
         if lines:

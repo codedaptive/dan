@@ -65,6 +65,12 @@ def first_then(first, after):
          0.0, [("a", "lane", None, None), ("b", "budget", None, {"used": 8, "cost": 1, "budget": 8})]),
     ], None, id="regular-not-behind-lane"),
     pytest.param([
+        ([job("r", state="running", kind="slot", tool="ccjin", **{"class": "land"}),
+          job("a", kind="slot", tool="ccjin"),
+          job("b", kind="slot", tool="ccjin", **{"class": "post"})],
+         0.0, [("b", "share", None, {"slots": 2, "running": 1})]),
+    ], None, id="share-hold-line"),
+    pytest.param([
         ([job("a", team="team-a", kind="slot", tool="ccjin", command=["ccjin", "prove"],
               lane_reason="team slot busy"),
           job("r", team="team-a", state="running", lane="team", kind="slot", tool="ccjin",

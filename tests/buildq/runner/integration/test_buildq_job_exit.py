@@ -86,19 +86,22 @@ def test_tick_queued_run_submitter(world, runner, ports, submitter, expected_sta
     assert saved["reason"] == reason
 
 
-@pytest.mark.parametrize("kind, initial_state, fallback, expected_state, expected_start, reason", [
-    pytest.param("run", "running", False, "broken", 101.5, "process gone without a fresh record", id="adopted-reused"),
-    pytest.param("run", "running", True, "running", None, None, id="fallback-running"),
-    pytest.param("slot", "queued", False, "broken", 10.5, "submitter gone before start", id="submitter-reused"),
-    pytest.param("slot", "running", False, "done", 10.5, None, id="running-slot-reused"),
+@pytest.mark.parametrize("kind, initial_state, fallback, submitted, expected_state, expected_starts, reason", [
+    pytest.param("run", "running", False, 10.5, "broken", [101.5], "process gone without a fresh record", id="adopted-reused"),
+    pytest.param("run", "running", True, 10.5, "running", [None], None, id="fallback-running"),
+    pytest.param("slot", "queued", False, 10.5, "broken", [10.5], "submitter gone before start", id="submitter-reused"),
+    pytest.param("slot", "running", False, 10.5, "done", [10.5], None, id="running-slot-reused"),
+    pytest.param("slot", "queued", False, None, "broken", [], "submitter gone before start", id="submitter-no-stamp"),
 ])
-def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state, fallback,
-                              expected_state, expected_start, reason):
+def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state, fallback, submitted,
+                              expected_state, expected_starts, reason):
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "T", "kind": kind, "class": "dev", "state": initial_state, "key": "one zone/tests",
-           "command": ["swift", "test"], "submitted": 10.5, "started": 100.5, "tool": "swift",
+           "command": ["swift", "test"], "started": 100.5, "tool": "swift",
            "env": {}, "pid": 999999, "record": None, "fallback": fallback}
+    if submitted is not None:
+        job["submitted"] = submitted
     ports.files.write_atomic(q / "T.json", json.dumps(job))
     runner = Runner(ports, q, tmp_path / "queue.toml")
     runner.jobs = {"T": job}
@@ -114,7 +117,7 @@ def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state,
     runner.reconcile()
     saved = runner.queue.read("T")
     assert saved["state"] == expected_state
-    assert starts == [expected_start]
+    assert starts == expected_starts
     if reason is not None:
         assert saved["reason"] == reason
     if expected_state != "running":

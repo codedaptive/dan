@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 
 from dan.buildq.runner.constants import CLASS_NICE
-from dan.buildq.runner.job_child_env import job_child_env
+from dan.model.job_child_env import job_child_env
 from dan.buildq.runner.load_config import load_config
 from dan.buildq.runner.proof import log_offset
 from dan.buildq.runner.runner_log import runner_log

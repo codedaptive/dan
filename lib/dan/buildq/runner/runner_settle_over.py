@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.runner.runner_log import runner_log
 from dan.model.errors import LockStall
 from dan.model.exit_fields import exit_fields
 
@@ -23,3 +25,13 @@ class RunnerSettleOver:
             raise
         except Exception:
             return self.settle(job, "broken", **broken)
+
+    def run_over(self, job: dict, rc: int | None) -> None:
+        if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
+            if self.jin_repeat(job, rc):
+                return
+        else:
+            if job["ticket"] not in self.children:
+                runner_log(self.ports, self.q, f"adopt {job['ticket']}: no exit to collect, settled once")
+            self.finish_run(job, rc)
+        self.forget_child(job["ticket"])

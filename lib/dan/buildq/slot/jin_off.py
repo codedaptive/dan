@@ -1,7 +1,9 @@
 """Slot admission's refusal of a team Jin call in a team tree whose manifest turns Jin off."""
 from pathlib import Path
 
-from dan.buildq.slot.ccjin_info import CCJIN_INFO
+from dan.buildq.slot.asks_info import asks_info
+from dan.buildq.slot.slot_name import SLOT
+from dan.buildq.slot.subcommand import subcommand
 from dan.buildq.slot.worktree import build_worktree
 from dan.failures.append_unless_logged import append_unless_logged
 from dan.manifest.landing import jin_explicitly_off, jin_off_team_tree
@@ -12,7 +14,6 @@ from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
 from dan.paths.program_name import program_name
 
-SLOT = program_name("codeteam-slot")
 REFUSED = {"prove", "run", "tests-for"}
 
 
@@ -39,11 +40,10 @@ def _root_unknown(ports, path: str, named) -> None:
 def jin_off(ports, name: str, args: list[str]) -> str | None:
     """The one `ccdan slot: ` refusal line for a ccjin prove, run or tests-for in a jin = 0 team's tree, else None.
 
-    An info form (--help, -h, --version, -V before `--`) is never refused. A team root that cannot be expanded is
-    reported on stderr and logged once as a jin-off-root-unknown tool fault, and the call runs."""
-    from dan.buildq.slot.client import _flags, subcommand
+    A team root that cannot be expanded is reported on stderr and logged once as a jin-off-root-unknown tool fault,
+    and the call runs."""
     sub = subcommand(name, args)
-    if name != "ccjin" or sub not in REFUSED or CCJIN_INFO.intersection(_flags(args)):
+    if name != "ccjin" or sub not in REFUSED or asks_info(sub, args):
         return None
     path = ports.env.get(env_name("CODETEAM_MANIFEST"))
     if not path:

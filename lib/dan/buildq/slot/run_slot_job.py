@@ -8,13 +8,11 @@ from dan.buildq.slot.admission import ensure_runner, wait_in_queue
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.run_slot import run_slot
 from dan.buildq.slot.run_tool import run_tool
+from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import LockStall, QueueUnavailable
 from dan.model.exit_fields import exit_fields
-from dan.paths.program_name import program_name
-
-SLOT = program_name("codeteam-slot")
 
 
 def _end_retry(ports: SlotPorts, queue: Queue, job_file: Path, reason: Exception, *, requeued: bool) -> int:

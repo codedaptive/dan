@@ -65,6 +65,7 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
 @pytest.mark.parametrize("name,marker,owner,kind,waits", [
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "same", "run", False, id="runner-ticket-same-process"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor", "run", False, id="runner-ticket-grandchild"),
+    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "unwritten", "run", False, id="runner-ticket-child-start"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-unstamped", "run", True, id="no-start-time-not-verified"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-stamped", "run", False, id="fallback-stamped-held"),
     pytest.param("ccjin", env_name("CODETEAM_SLOT_TICKET"), "ancestor", "slot", False, id="slot-ticket-grandchild"),
@@ -103,7 +104,9 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
     else:
         assert ports.proc.pid_alive(pid, started=submitted)
     ticket = "ticket-1"
-    job = dict(state="running", kind=kind, pid=pid, submitted=submitted, started=submitted)
+    job = dict(state="running", kind=kind, pid=None if owner == "unwritten" else pid, submitted=submitted, started=submitted)
+    if owner == "unwritten":
+        ports.clock.call_later(.05, lambda: world.write(world.q / f"{ticket}.json", job | {"pid": ancestor}))
     if owner in ("fallback-unstamped", "fallback-stamped"):
         job["fallback"] = True
     if owner == "fallback-stamped":

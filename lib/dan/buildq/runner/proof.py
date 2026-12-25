@@ -64,8 +64,7 @@ def _reason(code, report, job):
     if code in (3, 4):
         return _refusal(report) or ("ccjin prove refused the run." if code == 3 else "ccjin prove reported an error.")
     if code == 5:
-        return "Jin could not answer: " + (
-            _refusal(report) or f"ccjin prove still exited 5 after {(job.get('repeats') or 0) + 1} tries.")
+        return f"Work remains in {job['worktree']}"
     if code == "unknown" and type(report.get("exit")) is int:
         return _adopted_reason(report)
     return f"ccjin prove gave no exit of its own (exit {code})."
@@ -82,11 +81,11 @@ def _adopted_reason(report):
 
 
 def proof_fields(files, log, job, code):
-    report = _last_object(files, log, job.get("log_offset") or 0) if code in (0, 1, 3, 4, 5, "unknown") else {}
+    report = _last_object(files, log, job.get("log_offset") or 0) if code in (0, 1, 3, 4, "unknown") else {}
     if code in (0, 1) and (proof := _proof(report, code)) is not None:
         if code == 0 and _proved_nothing(proof):
             return dict(state="broken", result="SKIPPED", reason=(
-                f"ccjin prove proved nothing: all {len(proof['tests'])} tests it ran were skipped."))
+                f"ccjin prove proved nothing: all {len(proof['tests'])} tests were skipped."))
         ids = [row["result_id"] for row in proof["tests"]
                if row["result_id"] is not None and row["outcome"] != "skipped"]
         return dict(state="done", result=("PASS", "FAIL")[code], result_ids=ids)

@@ -1,6 +1,8 @@
 # codechi:test zit
+import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from dan.buildq.slot.client import command
@@ -21,8 +23,15 @@ def test_landing_build_path_slot(tmp_path, monkeypatch):
     monkeypatch.chdir(repo)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv(env_name("CODETEAM_LANDING"), "1")
-    monkeypatch.setenv(env_name("CODETEAM_SLOT_HELD"), "1")
+    queue = tmp_path / "queue"
+    queue.mkdir()
+    (queue / "parent.json").write_text(json.dumps({"kind": "slot", "state": "running", "pid": os.getpid(),
+                                                   "submitted": time.time()}))
+    monkeypatch.setenv(env_name("CODETEAM_QUEUE_DIR"), str(queue))
+    monkeypatch.setenv(env_name("CODETEAM_SLOT_TICKET"), "parent")
+    monkeypatch.delenv(env_name("CODETEAM_BUILDQ_TICKET"), raising=False)
     ports = LocalSlot(root)
     argv = command(ports, "swift", ["build", "--scratch-path", "/s"])
     assert argv[argv.index("--scratch-path") + 1] == str(repo.resolve() / "DerivedData" / "landing-own")
     assert "/s" not in argv
+    assert sorted(path.name for path in queue.iterdir()) == ["parent.json"]

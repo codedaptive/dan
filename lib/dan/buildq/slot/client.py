@@ -2,73 +2,22 @@
 import os
 from pathlib import Path
 
-from dan.buildq.slot.ccjin_info import CCJIN_INFO
+from dan.buildq.slot.before_separator import before_separator
 from dan.buildq.slot.declared_levels import declared_levels
 from dan.buildq.slot.env_caps import ENV_CAPS
+from dan.buildq.slot.gated import gated
+from dan.buildq.slot.gated_verbs import GATED
 from dan.buildq.slot.jin_off import jin_off
-from dan.buildq.slot.served import Served
-from dan.buildq.slot.worktree import build_worktree
+from dan.buildq.slot.landing_build_path import landing_build_path
 from dan.buildq.slot.real_tool import real_tool
+from dan.buildq.slot.served import Served
+from dan.buildq.slot.subcommand import subcommand
+from dan.buildq.slot.worktree import build_worktree
 from dan.paths.env_name import env_name
 
 
 def jobs_per_slot(env):
     return int(env.get(env_name("CODETEAM_JOBS_PER_SLOT"), "").strip() or "4")
-
-
-GATED = {
-    "ccjin": {"prove", "tests-for"},
-    "swift": {"build", "test", "run"},
-    "cargo": {"build", "b", "test", "t", "run", "r", "bench", "check", "c", "clippy"},
-    "cctao": {"check"},
-}
-
-
-XCODEBUILD_INFO = {"-list", "-version", "-showsdks", "-showBuildSettings", "-showdestinations", "-showTestPlans",
-                   "-resolvePackageDependencies", "-help", "-usage", "-license", "-checkFirstLaunchStatus",
-                   "-runFirstLaunch", "-find-executable", "-find-library", "-showBuildTimingSummary"}
-INFO_FLAGS = {"--version", "-V", "--help"}
-
-
-def _flags(args: list[str]) -> list[str]:
-    return args[:args.index("--")] if "--" in args else args
-
-
-def gated(name, args, levels=None):
-    if name == "xcodebuild":
-        return not any(a in XCODEBUILD_INFO for a in args)
-    flags = _flags(args)
-    if name in ("cargo", "cctao") and any(a in INFO_FLAGS for a in flags):
-        return False
-    verb = subcommand(name, args)
-    if (name, verb) == ("ccjin", "tests-for") and CCJIN_INFO.intersection(flags):
-        return False
-    if name == "ccjin" and verb == "prove":
-        if CCJIN_INFO.intersection(flags) or "--plan" in flags:
-            return False
-        named = _levels(flags)
-        if levels and named and not any(level in levels for level in named):
-            return False
-    return verb in GATED.get(name, set())
-
-
-def _levels(flags):
-    named = []
-    for i, a in enumerate(flags):
-        if a.startswith("--level="):
-            named.append(a[len("--level="):])
-        elif a == "--level" and i + 1 < len(flags):
-            named.append(flags[i + 1])
-    return named
-
-
-def subcommand(name, args):
-    for a in args:
-        if a.startswith("+") and name == "cargo":     # cargo +toolchain
-            continue
-        if not a.startswith("-"):
-            return a
-    return ""
 
 
 def cargo_target(ports):
@@ -101,7 +50,7 @@ def with_jobs(ports, name, args):
 
 
 def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
-    if name != "ccjin" or subcommand(name, args) != "prove" or "--full" in _flags(args):
+    if name != "ccjin" or subcommand(name, args) != "prove" or "--full" in before_separator(args):
         return None
     from dan.buildq.slot.plan_estimate import plan_estimate
     return plan_estimate(ports, tool, args)
@@ -117,7 +66,6 @@ def command(ports, name, args):
     if name == "ccjin" and subcommand(name, args) == "prove":
         levels = declared_levels(ports)
     needs_turn = gated(name, args, levels)
-    from dan.buildq.slot.landing_build_path import landing_build_path
     args = landing_build_path(ports.env, name, args, lambda: build_worktree(ports))
     if needs_turn:
         args = with_jobs(ports, name, args)

@@ -2,6 +2,7 @@
 import copy
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -18,40 +19,57 @@ from dan.testing.buildq import child, job
         {"ANTHROPIC_AUTH_TOKEN": "sensitive-value-one", "AA_API_KEY": "sensitive-value-two", "MOOT_VM_PASS": "sensitive-value-three",
          "PATH": "/bin", "ZONE_KEY_DIRS": "dirs", "SSH_AUTH_SOCK": "sock", "GIT_AUTHOR_NAME": "name"},
         {"PATH": "/bin", "ZONE_KEY_DIRS": "dirs", "SSH_AUTH_SOCK": "sock", "GIT_AUTHOR_NAME": "name"},
-        ["AA_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MOOT_VM_PASS"], None, False, False, id="unlisted-secrets"),
+        ["AA_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MOOT_VM_PASS"], None, False, None, id="unlisted-secrets"),
     pytest.param(
         {"ZONE_TEST_KEY_VARS": "X_KEYCHAIN_LIVE MOOT_LIVE", "X_KEYCHAIN_LIVE": "private-keychain-value",
          "MOOT_LIVE": "2", "AA_API_KEY": "private-api-value"},
         {"ZONE_TEST_KEY_VARS": "X_KEYCHAIN_LIVE MOOT_LIVE", "MOOT_LIVE": "2"},
-        ["AA_API_KEY", "X_KEYCHAIN_LIVE"], None, False, False, id="listed-deny-word"),
-    pytest.param({"PATH": "/bin"}, {"PATH": "/bin"}, [], None, False, False, id="no-secrets"),
+        ["AA_API_KEY", "X_KEYCHAIN_LIVE"], None, False, None, id="listed-deny-word"),
+    pytest.param({"PATH": "/bin"}, {"PATH": "/bin"}, [], None, False, None, id="no-secrets"),
     pytest.param({"SIGNATURE_X": "hidden", "AA_TOKEN": "secret", "PATH": "/bin"},
                  {"PATH": "/bin"}, ["AA_TOKEN", "SIGNATURE_X"],
-                 '[job_env]\ndrop_affixes = ["SIG"]\n', False, False, id="config-extra-affix"),
+                 '[job_env]\ndrop_affixes = ["SIG"]\n', False, None, id="config-extra-affix"),
     pytest.param({"X_BEARER": "hidden", "X_BEARERS": "okay"}, {"X_BEARERS": "okay"}, ["X_BEARER"],
-                 '[job_env]\ndrop_parts = ["BEARER"]\n', True, False, id="config-override-extra-part"),
+                 '[job_env]\ndrop_parts = ["BEARER"]\n', True, None, id="config-override-extra-part"),
+    pytest.param({"BEARER_X": "hidden", "PATH": "/bin"}, {"PATH": "/bin"}, ["BEARER_X"],
+                 '[job_env]\ndrop_parts = [" BEARER "]\n', False, None, id="padded-part"),
     pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
-                 '[job_env\n', False, True, id="invalid-toml"),
+                 '[job_env\n', False, "not read", id="invalid-toml"),
+    pytest.param({"AA_TOKEN": "secret", "X_BEARER": "hidden", "PATH": "/bin"},
+                 {"PATH": "/bin"}, ["AA_TOKEN", "X_BEARER"],
+                 '[job_env]\ndrop_parts = ["BEARER", 1]\n', False, "1", id="invalid-pattern-list"),
+    pytest.param({"AA_TOKEN": "secret", "SIGNATURE_X": "hidden", "PATH": "/bin"},
+                 {"PATH": "/bin"}, ["AA_TOKEN", "SIGNATURE_X"],
+                 '[job_env]\ndrop_affixes = ["", "SIG"]\n', False, "''", id="empty-affix"),
+    pytest.param({"AA_TOKEN": "secret", "X_BEARER": "hidden", "PATH": "/bin"},
+                 {"PATH": "/bin"}, ["AA_TOKEN", "X_BEARER"],
+                 '[job_env]\ndrop_parts = ["  ", "BEARER"]\n', False, "'  '", id="blank-part"),
+    pytest.param({"SIGNATURE_X": "hidden", "PATH": "/bin"}, {"PATH": "/bin"}, ["SIGNATURE_X"],
+                 '[job_env]\ndrop_affixes = [" SIG "]\n', False, None, id="padded-affix"),
     pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
-                 '[job_env]\ndrop_parts = ["BEARER", 1]\n', False, True, id="invalid-pattern-list"),
-    pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
-                 '[job_env]\ndrop_affixes = [""]\n', False, True, id="empty-affix"),
-    pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
-                 '[job_env]\ndrop_parts = ["  "]\n', False, True, id="blank-part"),
-    pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
-                 None, "missing", True, id="missing-override"),
+                 None, "missing", "not read", id="missing-override"),
     pytest.param({"X_BEARER": "hidden"}, {}, ["X_BEARER"],
-                 '[job_env]\ndrop_parts = ["BEARER"]\n', "relative", False, id="relative-override"),
+                 '[job_env]\ndrop_parts = ["BEARER"]\n', "relative", None, id="relative-override"),
+    pytest.param({"AA_TOKEN": "secret", "PATH": "/bin"}, {"PATH": "/bin"}, ["AA_TOKEN"],
+                 None, "empty", None, id="empty-override"),
+    pytest.param({"X_BEARER": "hidden"}, {}, ["X_BEARER"],
+                 '[job_env]\ndrop_parts = ["BEARER"]\n', "home", None, id="home-override"),
 ])
-def test_store_job_keeps_no_secret_names(ports, tmp_path, capsys, env, expected, dropped, config, override, warning):
+def test_store_job_keeps_no_secret_names(ports, tmp_path, capsys, monkeypatch, env, expected, dropped, config, override, warning):
     ports = replace(ports, files=LocalFiles())
     q = tmp_path / "queue"
     q.mkdir()
-    path = tmp_path / ("custom.toml" if override else "queue.toml")
+    path = tmp_path / ("custom.toml" if override and override != "empty" else "queue.toml")
+    if override == "home":
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        ports = replace(ports, expand=lambda v: Path(v).expanduser())
+        path = home / "custom.toml"
     if config is not None:
         path.write_text(config)
     if override:
-        ports.env[env_name("CODETEAM_QUEUE_CONF")] = path.name if override == "relative" else str(path)
+        ports.env[env_name("CODETEAM_QUEUE_CONF")] = {"relative": path.name, "empty": "", "home": "~/custom.toml"}.get(override, str(path))
         ports = replace(ports, cwd=tmp_path)
     value = job("T", env=env.copy())
     original = copy.deepcopy(value)
@@ -65,9 +83,9 @@ def test_store_job_keeps_no_secret_names(ports, tmp_path, capsys, env, expected,
     for name in dropped:
         assert env[name].encode() not in raw
     lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == int(warning)
-    if warning:
-        assert str(path) in lines[0] and "not read" in lines[0]
+    assert len(lines) == int(warning is not None)
+    if warning is not None:
+        assert str(path) in lines[0] and warning in lines[0]
 
 
 @pytest.mark.parametrize("change, expected_env, dropped", [

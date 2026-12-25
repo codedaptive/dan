@@ -74,6 +74,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         data = queue_toml(self.ports, self.conf)
         cfg = table_config(self.ports, data)
         self.slot_limits = SlotLimits.from_table(data)
+        self.jin_lanes = JinLanes.from_table(data)
         guard = Guard(read_swap(self.ports), cfg.swap_max)
         self.waiting = (lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))) if armed else None
         self.history = History(self.ports.files, self.q.parent / "queue-history.jsonl")

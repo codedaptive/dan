@@ -7,14 +7,6 @@ from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.say import say
 
 
-class BrokenStderr:
-    def write(self, text):
-        raise OSError(28, "No space left on device")
-
-    def flush(self):
-        raise OSError(28, "No space left on device")
-
-
 @pytest.mark.parametrize("case", [
     pytest.param("primary", id="primary"),
     pytest.param("rotates", id="rotates-when-full"),
@@ -51,7 +43,7 @@ def test_runner_log(case, ports, world, tmp_path, monkeypatch, capsys):
     assert "test message" in line
 
 
-def test_say(monkeypatch):
+def test_say(monkeypatch, broken_stderr):
     with monkeypatch.context() as patch:
-        patch.setattr(sys, "stderr", BrokenStderr())
+        patch.setattr(sys, "stderr", broken_stderr)
         assert say("test message") is None

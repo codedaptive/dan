@@ -2,6 +2,7 @@ from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.read_json import read_json
+from dan.buildq.slot.runner_alive import runner_alive
 from dan.model.errors import ProcessError
 from dan.model.job_alive import job_alive
 from dan.paths.env_name import env_name
@@ -28,6 +29,17 @@ def _ancestor_holds(ports: SlotPorts, owners: dict[int, str]) -> str | None:
     return None
 
 
+def _job_past_spawn(ports: SlotPorts, queue: Path, ticket: str) -> object:
+    while True:
+        job = read_json(ports.files, queue / f"{ticket}.json")
+        if (not isinstance(job, dict) or job.get("state") != "running" or job.get("pid") is not None
+                or job.get("kind") == "slot"):
+            return job
+        if not runner_alive(ports, queue):
+            return None
+        ports.clock.sleep(0.02)
+
+
 def held_ticket(ports: SlotPorts) -> str | None:
     owners: dict[int, str] = {}
     for marker in (env_name("CODETEAM_BUILDQ_TICKET"), env_name("CODETEAM_SLOT_TICKET")):
@@ -35,7 +47,7 @@ def held_ticket(ports: SlotPorts) -> str | None:
         if not ticket or Path(ticket).name != ticket:
             continue
         queue = queue_path(ports.env, ports.expand, lambda: ports.root)
-        job = read_json(ports.files, queue / f"{ticket}.json")
+        job = _job_past_spawn(ports, queue, ticket)
         if not isinstance(job, dict) or job.get("state") != "running":
             continue
         pid = job.get("pid")

@@ -122,6 +122,26 @@ START_ROWS = {
     "long-lane-oldest-first": (
         [job("late", "team-a", submitted=9, **FULL), job("early", "team-b", submitted=2, **FULL)],
         0.0, [("early", "long")]),
+    "team-guarantee-bypasses-jin-share": (
+        [job("a", "team-a", state="running", kind="slot", tool="ccjin"),
+         job("b", "team-b", submitted=1, kind="slot", tool="ccjin"),
+         job("c", "team-c", submitted=2, kind="slot", tool="ccjin", **POST)], 0.0, [("b", "team")]),
+    "quick-lane-bypasses-jin-share": (
+        [job("a", "team-a", state="running", kind="slot", tool="ccjin"),
+         job("c", "team-c", state="running"),
+         job("q", "team-a", submitted=1, env={env_name("CODETEAM_MANIFEST"): "~/jin-team.toml"}),
+         job("p", "team-c", submitted=2, kind="slot", tool="ccjin", **POST)], 0.0, [("q", "quick")]),
+    "budget-held-dev-jin-leaves-its-share": (
+        [job("m", "team-a", state="running", cost=8),
+         job("l", "team-b", state="running", kind="slot", tool="ccjin", **{"class": "land"}),
+         job("d", "team-a", kind="slot", tool="ccjin"),
+         job("p", "team-b", kind="slot", tool="ccjin", **POST)], 0.0, [("p", None)]),
+    "ceiling-held-post-jin-leaves-its-share": (
+        [job("d1", "team-a", state="running", kind="slot", tool="ccjin"),
+         job("d2", "team-b", state="running", kind="slot", tool="ccjin"),
+         job("p1", "team-c", state="running", **POST), job("p2", "team-c", state="running", **POST),
+         job("q", "team-c", kind="slot", tool="ccjin", **POST),
+         job("d", "team-a", kind="slot", tool="ccjin")], 0.0, [("d", None)]),
     "land-fills-its-share-dev-starts-to-its-share": (
         _ccjin_jobs(10, 4), 0.0,
         [("slot-0", "team"), ("slot-1", None), ("slot-2", None), ("slot-3", None),
@@ -137,6 +157,7 @@ START_ROWS = {
 }
 
 HISTORY = {
+    "quick-lane-bypasses-jin-share": {"q": [20, 30, 40]},
     "quick-lane-run-three-history": {"q": [20, 30, 90]},
     "quick-lane-run-two-history": {"q": [20, 30]},
     "quick-lane-run-median-sixty": {"q": [20, 60, 90]},
@@ -150,7 +171,12 @@ RUNNING_BY_CLASS = {
     "dev-idle-land-takes-every-slot": {"land": 8, "dev": 0},
     "land-idle-dev-takes-every-slot": {"land": 0, "dev": 8},
 }
-CFG_OVERRIDE = {row: {"ccjin_slots": 8} for row in RUNNING_BY_CLASS}
+CFG_OVERRIDE = {row: {"ccjin_slots": 8} for row in RUNNING_BY_CLASS} | {
+    "team-guarantee-bypasses-jin-share": {"ccjin_slots": 2},
+    "quick-lane-bypasses-jin-share": {"ccjin_slots": 2},
+    "budget-held-dev-jin-leaves-its-share": {"ccjin_slots": 2},
+    "ceiling-held-post-jin-leaves-its-share": {"ccjin_slots": 3},
+}
 
 
 @pytest.mark.parametrize("row", START_ROWS)
@@ -158,6 +184,8 @@ def test_start_jobs(ports, setup_runner, row):
     jobs, swap, expected = START_ROWS[row]
     queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
     runner, cfg, guard, starts = setup_runner(jobs, swap)
+    if row == "quick-lane-bypasses-jin-share":
+        ports.files.write_text(ports.expand("~/jin-team.toml"), "[land]\njin = 2")
     cfg = replace(cfg, **CFG_OVERRIDE.get(row, {}))
     if row in HISTORY:
         rows = [{"hkey": "k-" + ticket, "class": "dev", "cpu_seconds": wall, "wall_seconds": wall, "finished": i}

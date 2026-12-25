@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.buildq.slot.is_always import is_always
 from dan.model.job_alive import job_alive
+from dan.model.pid_started import pid_started
 from dan.paths.program_name import program_name
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.cancel_job import cancel_job
@@ -15,10 +16,11 @@ from dan.timefmt.stamp import Stamp, stamp
 
 def sweep_queue(ports, q=None):
     """The build queue's duplicates and orphans (Bob, 2026-11-08: "do we have a duplicate sweeper"; four repeats of one
-    cargo check in a morning, 30 minutes apart). A queued build job whose own process is gone is cancelled
-    (zone-tool job cancel); of the same build running more than once in one tree, all but the newest are stopped.
-    Test jobs are left alone: an identical one is joined at submit, and its record answers the next run. Returns the
-    removal lines it logged; a cancel that fails is logged by cancel_job and its job is left queued."""
+    cargo check in a morning, 30 minutes apart). A queued build job whose own process is gone, or cannot be
+    verified alive for want of a start stamp, is cancelled (zone-tool job cancel); of the same build running more than
+    once in one tree, all but the newest are stopped. Test jobs are left alone: an identical one is
+    joined at submit, and its record answers the next run. Returns the removal lines it logged; a cancel that fails is
+    logged by cancel_job and its job is left queued."""
     q = Path(q) if q else queue_path(ports.env, ports.expand, lambda: ports.root)
     jobs = []
     for f in ports.files.glob(q, "*.json"):
@@ -34,8 +36,7 @@ def sweep_queue(ports, q=None):
     for j in jobs:
         if j["state"] == "queued" and not job_alive(j, ports.proc.pid_alive):
             if cancel_job(ports, j["ticket"], q):
-                done.append(f"cancelled {j['ticket']}: queued {' '.join(j.get('command') or [])} whose process is gone "
-                            f"({j.get('worktree')})")
+                done.append(_cancelled_line(j))
     for group in _running_groups(j for j in jobs if j["state"] == "running" and runs(ports, j)):
         group.sort(key=lambda x: x.get("submitted") or 0)
         newest = group[-1]
@@ -52,6 +53,12 @@ def sweep_queue(ports, q=None):
         ports.panes.notify(f"{program_name('codeteam-watchdog')}: build queue",
                            f"{len(done)} duplicate or orphaned build jobs removed; see run/watchdog.log", detached=True)
     return done
+
+
+def _cancelled_line(job):
+    process = "not verified alive" if pid_started(job) is None else "gone"
+    return (f"cancelled {job['ticket']}: queued {' '.join(job.get('command') or [])} whose process is {process} "
+            f"({job.get('worktree')})")
 
 
 def _running_groups(running):

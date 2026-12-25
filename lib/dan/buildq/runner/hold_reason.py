@@ -3,12 +3,11 @@ dan.paths.worktree.startable, then the shared pool's. This
 asks them which one held the job, with the pool counted as next_job and class_pick count it."""
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dan.buildq.runner.pool_jobs import pool_jobs
+from dan.buildq.runner.pool_totals import pool_totals
 
 if TYPE_CHECKING:
     from dan.buildq.runner.guard import Guard
@@ -21,10 +20,9 @@ def hold_reason(rules, job: dict, jobs: list[dict], heads: dict[str, dict | None
     """(hold, behind, value) for queued job: hold the kind ("swap", "unpriced", "warm", "tree", "ceiling" or
     "budget"), behind the ticket of the job it waits on (the running job holding its worktree and port, or its class
     head when that is another job), value what the hold was judged on. jobs is the whole queue, heads each class's
-    next startable job. None when no earlier hold applies and either the job's class has no head (heads not taken
-    from the same snapshot of warm and port, which log_holds never passes) or the pool would admit the class head
-    now, as when a warm lock frees between next_job and log_holds: no rule holds the job. Its class head is admitted
-    now and starts when the pool next admits it, and a job behind that head waits its turn."""
+    next startable job. None when no earlier hold applies and either the job's class has no head or the pool would admit
+    the class head now, as when a warm lock frees between next_job and log_holds: no rule holds the job. Its class
+    head is admitted now and starts when the pool next admits it, and a job behind that head waits its turn."""
     if (reason := guard.hold(job["class"])) is not None:
         return reason, None, guard.swap
     if job.get("cost") is None:
@@ -46,9 +44,7 @@ def _pool_hold(pool_admits, cls: str, job: dict, jobs: list[dict], heads: dict[s
     lifted; otherwise the budget is."""
     head = heads[cls]
     behind = head["ticket"] if head["ticket"] != job["ticket"] else None
-    pool = pool_jobs(jobs)
-    count = Counter(j.get("class") for j in pool)
-    used = sum(j.get("cost") or 0 for j in pool)
+    count, used = pool_totals(jobs)
     if pool_admits(cls, heads, count, used, cfg):
         return None
     guaranteed, ceiling = cfg.shares[cls]

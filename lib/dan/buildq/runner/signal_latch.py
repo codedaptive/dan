@@ -1,10 +1,6 @@
 from types import FrameType
 
-
-class _SignalInterrupt(KeyboardInterrupt):
-    def __init__(self, signum: int) -> None:
-        super().__init__(signum)
-        self.signum = signum
+from dan.model.signal_interrupt import SignalInterrupt
 
 
 class SignalLatch:
@@ -17,7 +13,7 @@ class SignalLatch:
             return
         self.interrupted = True
         if self.raising:
-            raise _SignalInterrupt(signum)
+            raise SignalInterrupt(signum)
         raise SystemExit(128 + signum)
 
     def settle(self) -> None:

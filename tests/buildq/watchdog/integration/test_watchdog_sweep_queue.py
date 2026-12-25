@@ -37,7 +37,7 @@ def test_sweep_queue_logs_failed_cancel_and_continues(ports, tmp_path, capsys, f
     ports.proc.programs[str(ports.root / "bin/zone-tool")] = cancel
     lines = sweep_queue(ports, tmp_path)
     assert [argv[-1] for argv in calls] == [failed, cancelled]
-    assert lines == [f"cancelled {cancelled}: queued build whose process is gone (/scratch/tree)"]
+    assert lines == [f"cancelled {cancelled}: queued build whose process is not verified alive (/scratch/tree)"]
     logged = [line for line in capsys.readouterr().out.splitlines() if failed in line]
     assert len(logged) == 1
     assert re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} queue: ", logged[0])

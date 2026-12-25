@@ -24,7 +24,7 @@ DOWN = ["landing queue runner not running", "recheck runner not running", "valid
 FULL = OSError(28, "No space left on device")
 
 
-def team_tree(ports, manifest, marked=True, fresh=True):
+def team_tree(ports, manifest, marked=True, fresh=True, extra_text=""):
     root = ports.home / "scratch-team"
     v2 = root / "team/v2"
     ports.files.ensure_folder(v2)
@@ -33,7 +33,7 @@ def team_tree(ports, manifest, marked=True, fresh=True):
         ports.files.write_atomic(v2 / "up", "")
     if fresh:
         ports.files.write_atomic(v2 / "heartbeat", "")
-    ports.files.write_atomic(manifest, f'worktree_root = "{root}"\n[land]\nenabled = true\n')
+    ports.files.write_atomic(manifest, f'worktree_root = "{root}"\n[land]\nenabled = true\n{extra_text}')
     return v2 / "heartbeat"
 
 
@@ -89,6 +89,27 @@ def test_check_teams_respects_up_marker_for_placed_manifest(ports, messages, mar
     if not marked:
         assert not ports.panes.notifications
         assert not messages
+
+
+@pytest.mark.parametrize("extra_text, expected", [
+    pytest.param('[v2]\nherdr_session = "other-session"\n', "other-session", id="v2-session"),
+    pytest.param("", "codeteam", id="no-v2-session"),
+])
+def test_check_teams_ensure_loop_session(ports, extra_text, expected):
+    manifest = ports.root / "teams/demo.toml"
+    team_tree(ports, manifest, fresh=False, extra_text=extra_text)
+    calls = []
+
+    def tool(request):
+        calls.append(request)
+        return 0, Result(0)
+
+    ports.proc.programs[str(ports.root / "v2/bin/codeteam2")] = tool
+    teams.check_teams(ports)
+    loops = [call for call in calls if call.argv[1] == "ensure-loop"]
+    assert len(loops) == 1
+    assert loops[0].argv[2] == str(manifest)
+    assert loops[0].env["HERDR_SESSION"] == expected
 
 
 def test_check_teams_uses_resolved_manifest_stem_for_runner_labels(ports, messages):

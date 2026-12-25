@@ -7,6 +7,15 @@ from dan.buildq.runner.lane_order import lane_order
 from dan.testing.buildq import job
 
 
+@pytest.mark.parametrize("data,expected", [
+    pytest.param({"jin_pool_slots": 2, "pool_cutoff_min": 7.5}, (2, 7.5), id="configured"),
+    pytest.param({}, (4, 5.0), id="missing-keys"),
+])
+def test_jin_lanes_from_table(data, expected):
+    lanes = JinLanes.from_table(data)
+    assert (lanes.pool_slots, lanes.cutoff_min) == expected
+
+
 @pytest.mark.parametrize("items,pool_slots,expected", [
     pytest.param([("R", "team-a", "running", "team", 100, 10, 1),
                   ("Q", "team-a", "queued", None, None, 10, 1)], 4, {"Q": 700}, id="team-slot-frees"),

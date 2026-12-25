@@ -7,11 +7,10 @@ from dan.buildq.slot.admission import wait_in_queue
 from dan.buildq.slot.is_always import is_always
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.settle_unused import settle_unused
+from dan.buildq.slot.slot_name import SLOT
 from dan.model.errors import QueueUnavailable
 from dan.model.exit_fields import exit_fields
-from dan.paths.program_name import program_name
 
-SLOT = program_name("codeteam-slot")
 TOOL_FAULT = 75
 QUEUE_FAULT = 7
 REAPED = "ARGV started and the runner's reap stopped it"

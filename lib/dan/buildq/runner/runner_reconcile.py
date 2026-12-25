@@ -5,24 +5,25 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.buildq.log_answered import log_answered
+from dan.model.job_alive import job_alive
 from dan.model.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.runner.missing_env_clause import missing_env_clause
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.runner_jin_repeat import RunnerJinRepeat
-from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
+from dan.buildq.slot.slot_name import SLOT
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
-from dan.paths.program_name import program_name
 
 if TYPE_CHECKING:
     from dan.model.queue import Config
 
 NEVER_STARTED = "the job never started"
-SLOT_GONE = (f"the {program_name('codeteam-slot')} process ended without recording the tool's exit "
+SLOT_GONE = (f"the {SLOT} process ended without recording the tool's exit "
              "(killed by SIGKILL, or its pid was reused)")
 
 
@@ -42,11 +43,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
         """Settle under the expected state, recording an unknown exit for a job that never ran."""
-        if state == "broken" or fields.get("result") == "FAIL":
-            current = self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job
-            if missing := fields.get("env_missing", current.get("env_missing")):
-                clause = f"missing env: {', '.join(sorted(missing))}"
-                fields["reason"] = f"{fields['reason']}; {clause}" if fields.get("reason") else clause
+        fields = missing_env_clause(state, fields, lambda: self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job)
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
@@ -67,12 +64,12 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
         state, kind = job.get("state"), job.get("kind")
         if state == "queued":
             if kind == "slot":
-                pid, stamp = job.get("pid"), pid_started(job)
+                alive = job_alive(job, self.ports.proc.pid_alive)
             elif kind == "run" and job.get("submitter") is not None:
-                pid, stamp = job["submitter"], job.get("submitted")
+                alive = self.ports.proc.pid_alive(job["submitter"], started=job.get("submitted"))
             else:
                 return
-            if not self.ports.proc.pid_alive(pid, started=stamp):
+            if not alive:
                 self.settle(job, "broken", reason="submitter gone before start")
         elif state == "running" and kind == "slot":
             self.reconcile_slot(job)
@@ -85,14 +82,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
             return
         over, rc = self.ended(job)
         if over:
-            if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
-                if self.jin_repeat(job, rc):
-                    return
-            else:
-                if job["ticket"] not in self.children:
-                    runner_log(self.ports, self.q, f"adopt {job['ticket']}: no exit to collect, settled once")
-                self.finish_run(job, rc)
-            self.forget_child(job["ticket"])
+            self.run_over(job, rc)
             return
         cpu = self.ports.rules.tree_cpu(job["pid"], table, exclude=(self.ports.pid,),
                                         sample=self.ports.proc.cpu_seconds)

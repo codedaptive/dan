@@ -2,7 +2,7 @@ import os
 from collections.abc import Callable, Iterator, Mapping
 from itertools import pairwise
 
-from dan.buildq.slot.client import gated
+from dan.buildq.slot.gated import gated
 from dan.paths.env_name import env_name
 
 

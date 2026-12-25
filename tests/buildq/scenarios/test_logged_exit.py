@@ -5,6 +5,7 @@ import pytest
 
 from dan.buildq.runner.logged_exit import logged_exit
 from dan.buildq.runner.signal_latch import SignalLatch
+from dan.model.signal_interrupt import SignalInterrupt
 
 
 SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
@@ -17,6 +18,7 @@ SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
         pytest.param(False, False, "exit 0:", 130, True, False, "exit 0: once", True, id="signal-after-exit-line"),
         pytest.param(False, False, None, 0, False, True, "exit 0: once", True, id="signal-after-return"),
         pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT", False, id="second-signal-during-signal-exit"),
+        pytest.param("catch", False, None, 0, False, False, "exit 0: caught 2", True, id="caught-signal-interrupt"),
         pytest.param(False, True, "exit: RuntimeError", 130, True, False, "exit: RuntimeError: boom", False, id="signal-after-error-line"),
     ],
 )
@@ -37,6 +39,11 @@ def test_logged_exit(
     signalled = False
 
     def body():
+        if body_signal == "catch":
+            try:
+                signal.raise_signal(signal.SIGINT)
+            except SignalInterrupt as error:
+                return f"caught {error.signum}"
         if body_signal:
             signal.raise_signal(signal.SIGINT)
         if body_error:

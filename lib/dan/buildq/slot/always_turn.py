@@ -2,13 +2,11 @@ from pathlib import Path
 
 from dan.buildq.queue import Queue
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue, write_job
-from dan.buildq.slot.always_refused import AlwaysRefused
+from dan.buildq.slot.always_refused import NOT_STARTED, AlwaysRefused
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.quiet_ports import quiet_ports
 from dan.buildq.slot.settle_unused import settle_unused
 from dan.paths.queue import queue_path
-
-NOT_STARTED = "; ARGV did not start"
 
 
 def always_turn(ports, name: str, args: list[str], *, binary: str, deadline: float | None) -> Path:

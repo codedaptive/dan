@@ -120,6 +120,24 @@ def test_always_entry_refuses(tmp_path, args, code):
         assert "ARGV did not start" in result.stderr
 
 
+def test_gated_entry_no_fallback_on_queue_fault(tmp_path):
+    root = Path(__file__).resolve().parents[4]
+    marker = tmp_path / "ran"
+    cargo = tmp_path / "cargo"
+    cargo.write_text('#!/bin/sh\n: > "$MARKER"\n')
+    cargo.chmod(0o700)
+    (tmp_path / "blocked").write_text("not a queue")
+    env = {"HOME": str(tmp_path), "PATH": f"{tmp_path}:/usr/bin:/bin", "PYTHONNOUSERSITE": "1",
+           "PYTHONPATH": str(root / "lib"), "MARKER": str(marker),
+           env_name("CODETEAM_QUEUE_DIR"): str(tmp_path / "blocked/queue"),
+           env_name("CODETEAM_SLOT_NO_FALLBACK"): "1"}
+    result = subprocess.run([sys.executable, str(root / "bin/codeteam-slot"), "cargo", "build"],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 7
+    assert len(result.stderr.splitlines()) == 1 and result.stderr.startswith("ccdan slot: ")
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize("deadline,code,late_grant", [
     pytest.param("0.5", 4, False, id="deadline"),
     pytest.param("0.5", 4, True, id="late-grant"),

@@ -1,6 +1,6 @@
 from dan.buildq.dependencies import SlotPorts
+from dan.buildq.slot.slot_name import SLOT
 from dan.paths.env_name import env_name
-from dan.paths.program_name import program_name
 from dan.policy.num import num
 
 
@@ -10,7 +10,7 @@ def wait_for_index(ports: SlotPorts, folder: str) -> None:
     reported = False
     while not ports.ting_index.ready(folder):
         if not reported:
-            ports.report(f"{program_name('codeteam-slot')}: waiting for Ting's index of {folder} before taking a ccjin slot")
+            ports.report(f"{SLOT}: waiting for Ting's index of {folder} before taking a ccjin slot")
             reported = True
         elapsed = ports.clock.monotonic() - start
         if elapsed >= limit:
