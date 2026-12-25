@@ -5,6 +5,7 @@ from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.landing.shared.tracked_output import tracked_output
+from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.ports.landing import LandingPorts
 
 from .records import tree_record
@@ -107,6 +108,5 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     if ports.clock.now() - last <= limit or not any(
             ports.files.exists(tree / d) and not tracked_output(ports, tree, d) for d in clean_dirs(ports)):
         return False
-    env = ports.child_env(MAKEFILES=str(ports.bin_dir.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(ports.bin_dir.parent))
-    ports.proc.run(["make", "--no-print-directory", "zone-clean"], cwd=str(tree), env=env, stdin=None)
+    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=ports.child_env(), stdin=None)
     return True
