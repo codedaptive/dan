@@ -6,7 +6,6 @@ from dan.hooks.zone_guard.director_seat import director_seat
 from dan.hooks.zone_guard.jin_write import jin_write
 from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
-from dan.hooks.zone_guard.moot_allowed import moot_allowed
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
@@ -15,8 +14,11 @@ from dan.hooks.zone_guard.staff_refusal import staff_refusal
 def _why(ctx, name, inp, cwd):
     if director_seat(ctx):
         why = director_refusal(ctx, name, inp, cwd)
-        if why or moot_allowed(name):
+        if why:
             return why
+        match name.split("__"):
+            case ["mcp", server, "moot_file_memory"] if "moot" in server:
+                return None
 
     if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path, how = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "", f"{name} of"
