@@ -107,6 +107,7 @@
 - Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/test_wuji.py::test_stale_index
 - Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/test_wuji.py::test_busy
 - Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/test_wuji.py::test_publication
+- A held-lock Wuji wait retries every 5 s and is never given up; Wuji takes no bound — lib/dan/contracts/test_wuji.py::test_lock_wait_unbounded
 - A moved origin retains the exit, found position and integration position — lib/dan/contracts/test_wuji.py::test_origin_moved
 
 ## ccjin

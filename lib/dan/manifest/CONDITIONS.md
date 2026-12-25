@@ -12,6 +12,8 @@
 - branches.lines must be an inline array; a [branches.lines] or [[branches.lines]] header is refused in any spelling (quoted, mixed, escaped, spaced) — lib/dan/tests/test_manifest_check_branches.py::test_check_branches
 - agent_name(product, key) drops a role suffix matching the product, compared without case or punctuation (Designer-Dan2x gives dan-2x-designer), else falls back to agent_name_legacy — tests/unit/test_dan_manifest_agent_name.py::test_agent_name
 - agent_name_legacy(product, key) strips a literal -<product> suffix and labels the result: lowercase, [a-z0-9_-], t- added when it does not start with a letter, cut to 32 characters — tests/unit/test_dan_manifest_agent_name.py::test_agent_name_legacy
+- integration_branch(m) gives land's integration branch: [land] integration, else base (default main) on a lab team, else integration (default integration) — tests/unit/test_dan_manifest_integration_branch.py::test_integration_branch
+- save_push_state(flag, remote, url=None) -> (on, reason): flag off gives off with "save_push off", no remote gives off with "no remote". A remote starting with . or /, or a file:// remote, is a path: off with "local remote <remote>: <remote>" whatever url is given. A remote holding / before any : with no url is also off with "local remote <remote>: <remote>". Otherwise, with no url it is on with "network remote <remote>". An https, http, ssh:// or scp url gives on with "network remote <remote>: <url>". Any other url (an absolute path, ../x, file://) gives off with "local remote <remote>: <url>". runtime_settings(..., checkpoint_url=None) sets RuntimeSettings.save_push from it — tests/unit/test_dan_manifest_save_push_state.py::test_save_push_state
 
 
 ## File input
