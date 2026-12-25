@@ -65,3 +65,37 @@ def _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token
     assert result.returncode == expected
     if expected == 2:
         assert token in result.stderr
+
+
+def user_ports(ctx):
+    from dan.program.hooks import LocalPorts
+    ctx.ports.is_user = LocalPorts({}).is_user
+
+
+def director_user_ports(ctx):
+    user_ports(ctx)
+    ctx.ports.memory_check = lambda *args, **kwargs: None
+
+
+def director_team(tmp_path, session):
+    home = tmp_path / "home"
+    team = home / "devlop/team-example"
+    repo = team / "workcrews/Widget/repo-Widget"
+    repo.mkdir(parents=True)
+    manifest = team / "team.toml"
+    manifest.write_text(
+        'product = "codeteam"\n'
+        '[seats]\norchestrator = "Orc-Dan"\ndesigner = "Designer-Dan"\n'
+        '[[lanes]]\nname = "Widget"\npath = "."\n'
+        '[[assistants]]\nname = "Director-Dan"\nagent = "director"\n'
+        '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
+        '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n'
+        '[[assistants]]\nname = "Peer"\nagent = "repo-designer"\nexternal = true\n'
+    )
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+    if session == "Widget":
+        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+    return repo, manifest, env

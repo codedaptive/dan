@@ -58,6 +58,13 @@ class LocalPorts(LocalGit):
         from dan.zone.workspace import generated_key
         return partial(generated_key, files=self.files)
 
+    @cached_property
+    def is_user(self) -> "Callable[[str], bool]":
+        from functools import partial
+        from dan.team.team import Team
+        return partial(Team.is_user, Team)
+
+
 def session(*, worktree=False):
     from pathlib import Path
     from dan.hooks.session import Session

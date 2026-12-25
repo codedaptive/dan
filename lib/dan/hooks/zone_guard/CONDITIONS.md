@@ -19,3 +19,4 @@
 - Herdr warns the main seat once at the threshold and records the request for turn end — zone/tests/test_zone_guard_context_turn.py::test_turn_end_warning
 - A Wuji record that is there but cannot be read refuses Edit, shell writes and a lane's Bash calls in that folder; no record means not Wuji — tests/runtime/integration/test_zone_guard_wuji_record.py::test_pretool_wuji_record
 - Moving ccwuji verbs are refused to every session and subagent; the integrator session keeps land and publish — tests/runtime/integration/test_zone_guard_ccwuji_verbs.py::test_pretool_ccwuji_staff_verbs
+- Director seat: refusals exit 2 with 'a Director seat is read-only'. Allowed tools pass to the usual staff checks; only moot_file_memory skips the memory-policy check. The guard reads user names through ports.is_user. An unreadable manifest reads as not a Director — tests/runtime/integration/test_zone_guard_director_seat.py::test_pretool_director_seat, test_pretool_director_memory_check
