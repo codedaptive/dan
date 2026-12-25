@@ -81,6 +81,7 @@ def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> 
     remove_request_tree(ports, team, rec)
     _delete_branch(ports, team, rec, commit)
     retire_request(ports, team, rec, "landed", quiet=True)
+    ports.files.remove(team.dir / "checks" / f"{rec['wo']}.jsonl", missing_ok=True)
 
 
 def _remove_output(ports: LandingPorts, tree: Path) -> None:
