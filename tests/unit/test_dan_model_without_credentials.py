@@ -10,6 +10,17 @@ from dan.model.without_credentials import without_credentials
     pytest.param("git@github.com:o/r.git", "git@github.com:o/r.git", id="scp-remote"),
     pytest.param("origin", "origin", id="remote-name"),
     pytest.param("https://host/r@x", "https://host/r@x", id="at-in-path"),
+    pytest.param("https://tok:x-oauth-basic@github.com/o/r.git", "https://github.com/o/r.git",
+                 id="https-token-oauth-basic"),
+    pytest.param("https://x-access-token:tok@github.com/o/r.git", "https://github.com/o/r.git",
+                 id="https-access-token"),
+    pytest.param("http://user:pw@host/r", "http://host/r", id="http-user-password"),
+    pytest.param("https://host/r?access_token=x", "https://host/r", id="https-query"),
+    pytest.param("https://host/r#x", "https://host/r", id="https-fragment"),
+    pytest.param("ssh://git@host/r", "ssh://git@host/r", id="ssh-lone-user"),
+    pytest.param("ssh://user:pw@host/r", "ssh://user@host/r", id="ssh-password"),
+    pytest.param("user:pw@host:o/r.git", "user@host:o/r.git", id="scp-password"),
+    pytest.param("ftp://u:p@h/r", "ftp://h/r", id="other-scheme"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
