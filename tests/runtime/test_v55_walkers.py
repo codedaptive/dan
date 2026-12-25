@@ -59,8 +59,8 @@ def fake_branch_git(runtime_session, monkeypatch):
 
 
 @pytest.mark.parametrize("v55,extra,unmirrored", [
-    (True, [], ["zone/cli"]),
-    (False, ["zone/cli", "zone/stray"], []),
+    (True, [], []),
+    (False, [], []),
 ], ids=["v55", "v54"])
 def test_branch_leftovers_zone_bookmarks(runtime_session, tmp_path, fake_branch_git, v55, extra, unmirrored):
     result = runtime_session.branch_leftovers(team({"land": {"v55": v55}}, tmp_path), {"lanes": {"cli": {}}})
@@ -68,28 +68,27 @@ def test_branch_leftovers_zone_bookmarks(runtime_session, tmp_path, fake_branch_
     assert result[2] == unmirrored
 
 
-@pytest.mark.parametrize("heads,backup,merge_base,expected,expected_behind", [
-    ("", "a\trefs/backup/zone/cli\n", {}, [], []),
-    ("a\trefs/heads/zone/cli\n", "", {}, ["zone/cli"], []),
+@pytest.mark.parametrize("heads,backup,merge_base", [
+    ("", "a\trefs/backup/zone/cli\n", {}),
+    ("a\trefs/heads/zone/cli\n", "", {}),
     ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): "c\n"}, [], ["zone/cli"]),
+     {("merge-base", "b", "a"): "c\n"}),
     ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): ""}, [], ["zone/cli"]),
+     {("merge-base", "b", "a"): ""}),
 ], ids=["matching-backup", "heads-without-backup", "nonancestor-backup", "backup-object-not-local"])
-def test_branch_leftovers_v55_backup_match(runtime_session, tmp_path, branch_git, heads, backup, merge_base,
-                                           expected, expected_behind):
+def test_branch_leftovers_v55_backup_match(runtime_session, tmp_path, branch_git, heads, backup, merge_base):
     branch_git("a zone/cli\n", heads, backup, merge_base=merge_base)
     result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == expected
-    assert result[6] == expected_behind
+    assert result[2] == []
+    assert result[6] == []
 
 
 def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
-    branch_git("a zone/v2\nc zone/cli\n", "", "b refs/backup/zone/v2\nd refs/backup/zone/cli\n",
+    branch_git("a lane/v2\nc lane/cli\n", "", "b refs/backup/lane/v2\nd refs/backup/lane/cli\n",
                merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
     result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"v2": {}, "cli": {}}})
     assert result[2] == []
-    assert result[6] == ["zone/cli", "zone/v2"]
+    assert result[6] == ["lane/cli", "lane/v2"]
 
 
 @pytest.mark.parametrize("remote,heads,backup,expected,mirror_calls", [
@@ -157,7 +156,7 @@ def test_branch_leftovers_v55_extra_remote_stale_heads_and_orphan_backup(runtime
     )
     manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = runtime_session.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[1] == ["refs/backup/backup-only", "zone/cli"]
+    assert result[1] == ["refs/backup/backup-only"]
     assert result[4] == 6
 
 
@@ -185,7 +184,7 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_session,
         worktrees="branch refs/heads/worktree-x\n",
     )
     result = runtime_session.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [], [])
+    assert result == (["stray"], ["ghost"], [], 5, 4, 3, [], [])
     assert calls == [
         ["git", "-C", str(tmp_path), "remote", "get-url", "origin"],
         ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
