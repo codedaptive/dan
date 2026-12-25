@@ -19,8 +19,9 @@ def restore_signal_handlers():
 @pytest.fixture
 def ports(tmp_path, monkeypatch):
     from dan.buildq.rules import queue_rules
+    from dan.buildq.slot.write_stream import write_stream
 
-    return Ports(**queue_services(tmp_path), rules=queue_rules(), python=sys.executable)
+    return Ports(**queue_services(tmp_path), rules=queue_rules(), python=sys.executable, write_stream=write_stream)
 
 
 @pytest.fixture

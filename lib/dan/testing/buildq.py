@@ -17,7 +17,6 @@ def queue_services(folder):
     from dan.fakes.launchd import FakeLaunchctl
     from dan.fakes.panes import FakePanes
     from dan.fakes.proc import FakeProc
-    from dan.buildq.slot.write_stream import write_stream
 
     class ReadyIndex:
         def ready(self, folder: str) -> bool:
@@ -36,7 +35,6 @@ def queue_services(folder):
                 jin=FakeJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
-                write_stream=write_stream,
                 pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")
 
 
