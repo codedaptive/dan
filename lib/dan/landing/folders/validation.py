@@ -69,12 +69,8 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 
 def zit_passes(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
-    """The zone's integration steps, run in folder through the build queue as class post: a named zone's zone_zit_steps;
-    for one the manifest does not name (orc, SPEC v5.5 §2), the tests in roots no named zone owns (_unowned_roots). No
-    step: G4 selected nothing (selected_nothing), which fails only a zone holding an integration test file. Each lack
-    (_could_not_start) prints `could not start` and fails."""
     if zone in team.zones:
-        steps = zone_zit_steps(ports, team, folder, zone)
+        steps = zone_integration_steps(ports, team, folder, zone, "post")
     else:
         steps = zone_tests(ports, team, folder, zone, "post", group="integration", roots=_unowned_roots(ports, team, folder))
     if not steps:
@@ -206,7 +202,3 @@ def _print_records(ports: LandingPorts, folder: Path, start: float) -> tuple[lis
         for line in lines:
             print(f"    {line}")
     return results, no_target
-
-
-def zone_zit_steps(ports: LandingPorts, team: Team, folder: Path, zone: str) -> list[tuple[str, str]]:
-    return zone_integration_steps(ports, team, folder, zone, "post")

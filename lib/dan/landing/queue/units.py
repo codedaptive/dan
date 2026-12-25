@@ -29,8 +29,8 @@ def unit_plan(group: str='unit', *, ports: LandingPorts) -> Callable[[Path, str]
 
 def root_run_step(team, zone: str, cls: str, *, ports: LandingPorts) -> tuple[str, str]:
     """A lane's root run at class cls: `zone-test-one DIR=.` from the team's test template, which runs every
-    owned test once in the run's group (zone-tool test-one). G4's integration steps (zone_zit_steps)
-    take it. It carries CODETEAM_KINDS_BY_NAME=1 and CODETEAM_OWNS."""
+    owned test once in the run's group (zone-tool test-one). G4's and G7's integration steps
+    (zone_integration_steps) take it. It carries CODETEAM_KINDS_BY_NAME=1 and CODETEAM_OWNS."""
     from dan.landing.landing.checks import TEST_TEMPLATE
 
     owns = shlex.quote(lane_owns_join(team, zone, ports=ports))

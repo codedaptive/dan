@@ -20,7 +20,8 @@ def g7_no_tests(ports: LandingPorts, team: Team, folder: Path, result: dict) -> 
         return
     if result["outcome"] != "PASS":
         return
-    if result.get("verdict") != "NO TESTS" and (ZONE_TEST_SUMMARY.search(text) or not _NO_TESTS_LINE.search(text)):
+    verdicts = {verdict for verdict, _ in ZONE_TEST_SUMMARY.findall(text)}
+    if verdicts - {"NO TESTS"} or not (verdicts or _NO_TESTS_LINE.search(text)):
         return
     selector = team.c("rit_selector", None) if name.startswith("rits ") else None
     cause = selected_nothing_cause(ports, team, folder, step_owner(team, name, ports=ports), selector)
