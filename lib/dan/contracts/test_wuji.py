@@ -308,15 +308,16 @@ def test_lock_notice(busy_folder, capsys):
 
 
 @pytest.mark.parametrize(
-    "bound, elapsed, message",
+    "bound, held, elapsed, message",
     [
-        pytest.param(0, 0, "gave up after the 0 s lock wait bound", id="zero"),
-        pytest.param(7, 7, "gave up after the 7 s lock wait bound", id="seven"),
-        pytest.param(30, 10, None, id="clears"),
+        pytest.param(0, 10, 0, "gave up after the 0 s lock wait bound", id="zero"),
+        pytest.param(7, 10, 7, "gave up after the 7 s lock wait bound", id="seven"),
+        pytest.param(30, 10, 10, None, id="clears"),
+        pytest.param(None, 2000, 2000, None, id="unbounded"),
     ],
 )
-def test_lock_wait_bound(bounded_busy_folder, bound, elapsed, message):
-    w, folder, clock, holder = bounded_busy_folder(bound)
+def test_lock_wait_bound(bounded_busy_folder, bound, held, elapsed, message):
+    w, folder, clock, holder = bounded_busy_folder(bound, held)
     start = clock.monotonic()
     if message is None:
         assert w.widen(folder, ("docs",))["ok"] is True
