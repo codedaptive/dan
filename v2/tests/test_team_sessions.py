@@ -5,6 +5,23 @@ from dan.model.team import Session
 from dan.team.team import Team
 
 
+@pytest.mark.parametrize("product", [
+    pytest.param(None, id="missing"),
+    pytest.param("", id="blank"),
+])
+def test_team_product_falls_back_to_manifest_stem(tmp_path, team_inputs, product):
+    manifest, settings, ports = team_inputs(
+        tmp_path, lanes=["alpha"], assistants={"Backporter": {"external": True}},
+        manifest={"product": product} if product is not None else None,
+    )
+    if product is None:
+        ports.seats.data.manifest.pop("product")
+    team = Team(manifest, settings, ports)
+
+    assert team.product == "team"
+    assert team.answering("Backporter")[0].agent == "team-backporter"
+
+
 def test_sessions(external_seat_team):
     assert [seat.key for seat in external_seat_team.sessions()] == ["orc", "Helper", "alpha"]
 
