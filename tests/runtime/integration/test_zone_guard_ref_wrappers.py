@@ -113,6 +113,7 @@ def run_hook(run_hook):
     pytest.param("exec -c git status", False, None, id="zrb3-u2-exec-flag"),
     pytest.param("cd {inside} && ln -s ../../outside/tracked", False, None, id="zrb3-u2-ln-inside"),
     pytest.param("echo x | xargs git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-update"),
+    pytest.param("echo evil.diff | xargs git ap", True, "the guard cannot read the diff", id="a1-xargs-configured-apply-alias"),
     pytest.param("xargs git branch -D", True, "$XARGS_INPUT", id="a1-xargs-stdin"),
     pytest.param("xargs -I{} git branch -D {}", True, "$XARGS_INPUT", id="a1-xargs-replacement"),
     pytest.param("echo x | xargs -i git update-ref refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="a1-xargs-optional-i"),
@@ -221,7 +222,11 @@ def run_hook(run_hook):
     pytest.param("ltrace git branch -D zone/x", True, "zone/x", id="r4-ltrace"),
     pytest.param("time -f '%e' git branch -D zone/x", True, "zone/x", id="r4-time-format"),
 ])
-def test_wrapped_commands(guard, command, refused, token):
+def test_wrapped_commands(guard, scratch, request, command, refused, token):
+    if command == "echo evil.diff | xargs git ap":
+        config = scratch.home / ".gitconfig"
+        config.write_text("[alias]\n\tap = apply\n")
+        request.addfinalizer(config.unlink)
     guard(command, refused, token)
 
 
