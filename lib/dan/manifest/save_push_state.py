@@ -7,7 +7,7 @@ def save_push_state(flag: bool, remote: str | None, url: str | None = None) -> t
         return False, "save_push off"
     if remote is None:
         return False, "no remote"
-    if remote.startswith((".", "file://")) or "/" in remote.partition(":")[0]:
+    if remote.startswith((".", "/", "file://")) or ("/" in remote.partition(":")[0] and not url):
         return False, f"local remote {remote}: {remote}"
     if not url:
         return True, f"network remote {remote}"
