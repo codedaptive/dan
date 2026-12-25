@@ -1,2 +1,2 @@
 - Review kind, verdict, findings, work order and owner are preserved, and damaged records are left untouched — tests/runtime/integration/test_zone_guard_review_record.py::test_review_record
-- An unavailable zone recorder exits silently — tests/program/test_hook_entries.py::test_broken_zone_import_is_silent
+- An unavailable zone recorder exits silently — tests/program/integration/test_hook_entries.py::test_broken_zone_import_is_silent

@@ -10,9 +10,9 @@
 - Claude settings keep their script names, arguments, output and exit codes — tests/program/test_entry_points.py::test_entry_point
 - The review entry loads the checkout’s zone recorder — tests/program/test_service_entries.py::test_review_record_loads_zone_tool
 - A warm run records its lock — zone/tests/test_warm_lock_record.py::test_warm_lock_record
-- The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/test_hook_entries.py::test_push_entry
-- The worktree entries create and remove a clean marked checkout with a private tool path — tests/program/test_hook_entries.py::test_worktree_entries
-- Metrics prints the status and appends the event with a private tool path — tests/program/test_hook_entries.py::test_metrics_entry
+- The push gate uses Homebrew Python and preserves the decision and audit on import failure — tests/program/integration/test_hook_entries.py::test_push_entry
+- The worktree entries create and remove a clean marked checkout with a private tool path — tests/program/integration/test_hook_entries.py::test_worktree_entries
+- Metrics prints the status and appends the event with a private tool path — tests/program/integration/test_hook_entries.py::test_metrics_entry
 
 ## Scheduler
 
