@@ -89,7 +89,7 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
         from unittest.mock import patch
         asked = []
 
-        def fake(files, status, st, now, land, held=frozenset(), timed=frozenset()):
+        def fake(files, status, st, now, land, held=frozenset(), timed=frozenset(), covered=None):
             asked.append((land, held, timed))
             return "TEAM IDLE WITH WORK: fake"
         with patch.object(patrol, "team_idle", fake):
