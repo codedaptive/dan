@@ -20,9 +20,10 @@ def test_pick_transport(case):
         terminals.run("orc", "/work", ["bash", "x"], labels={"dan.team": "dan-2x", "dan.seat": "orc"})
 
     record = FakeSeatRecord([SeatRun("t1", "orc", 10.0, None, "mail")])
-    pick_transport(panes, record, terminals).deliver("orc", "[codeteam] hello")
+    started = pick_transport(panes, record, terminals).deliver("orc", "[codeteam] hello")
 
     if case == "herdr":
+        assert started is True
         assert panes.prompts == [("orc", "[codeteam] hello")]
         assert sent == []
     else:
