@@ -86,5 +86,7 @@ def test_integration_zone_guard_du_df(lane_tree, run_hook, session, command, exi
     assert result.returncode == exit_code
     if command == "rm ../../../f":
         assert str(tree.repo / "f") in result.stderr
-    elif not exit_code:
+    elif exit_code == 2:
+        assert "Disk space" in result.stderr
+    else:
         assert result.stderr == ""

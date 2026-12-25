@@ -28,6 +28,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
         for name, command, refused in (
             ("order", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("bash", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; bash -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("rbash", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; rbash -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("timeout", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; timeout 5 sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("xargs", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; echo a | xargs sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("env-s", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; env -S "sh -c \'echo $X; git status\'"', "GIT_CONFIG_GLOBAL"),
@@ -263,7 +264,8 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         pytest.param(seat, f'{prefix}{interp} {flag} "{code}"', False,
                      id=f"{seat}-program-text-{interp}-{n}-{fed}")
         for seat in ("zoned", "walled", "orc-only", "packages-lane", "orc", "kong", "designer", "docs")
-        for n, code in enumerate(("print([1])", "print(a*)", "print({a,b})", "print(=git)", "print(x?y)"), 1)
+        for n, code in enumerate(("print([1])", "print(a*)", "print({a,b})", "print(=git)", "print(x?y)",
+                                  "print([x for x in a* if x < 2])", "print([x for x in {1,2} if x < 2])"), 1)
         for interp, flag in (("python3", "-c"), ("node", "-e"))
         for fed, prefix in (("bare", ""), ("fed", "echo x | "))
     ],

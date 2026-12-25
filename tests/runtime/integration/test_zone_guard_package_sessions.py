@@ -22,7 +22,7 @@ def project_tree(tmp_path_factory):
     repo = team / "workcrews/Widget/repo-Widget"
     inside = repo / "app"
     outside = home / "outside"
-    plain = home / "devlop/codeteam-team/wo/Widget/plain"
+    plain = team / "wo/Widget/plain"
     inside.mkdir(parents=True)
     outside.mkdir()
     plain.mkdir(parents=True)
@@ -31,7 +31,7 @@ def project_tree(tmp_path_factory):
     (outside / "package.json").write_text("{}")
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-    manifest = team / "team.toml"
+    manifest = team / "x.toml"
     manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "."\n')
     (repo / ".git").mkdir()
     yield SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, plain=plain, manifest=manifest)
@@ -52,7 +52,8 @@ def _env(home, manifest, session, repo):
     pytest.param("kong", "Bash", "npm install -g left-pad", "inside", 2, "global", id="kong-global"),
     pytest.param("kong", "Bash", "ls", "inside", 0, "", id="kong-ls"),
     pytest.param("kong", "Bash", "npm install", "inside", 0, "", id="kong-inside-project"),
-    pytest.param("kong", "Bash", "npm install", "plain", 2, "", id="kong-plain-no-git"),
+    pytest.param("kong", "Bash", "npm install", "plain", 2,
+                 ("would resolve the project root", "team-x/wo/Widget/plain"), id="kong-plain-no-git"),
     pytest.param("kong", "Bash", 'npm install --prefix "x\0y"', "inside", 2, "cannot read the", id="kong-prefix-nul"),
     pytest.param("kong", "Bash", "npm install", "outside", 2, "root", id="kong-outside-project"),
     pytest.param("kong", "Bash", "touch {outside}/x", "inside", 0, "", id="kong-touch-outside"),
@@ -84,6 +85,8 @@ def test_integration_package_sessions_pretool(run_hook, project_tree, session, t
     assert result.returncode == exit_code
     if exit_code:
         assert "Zone guard:" in result.stderr
-        assert (str(tree.outside) if token == "root" else token) in result.stderr
+        tokens = token if isinstance(token, tuple) else (str(tree.outside) if token == "root" else token,)
+        for part in tokens:
+            assert part in result.stderr
     else:
         assert result.stderr == ""
