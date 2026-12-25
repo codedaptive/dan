@@ -42,23 +42,30 @@ def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
     assert result[6] == ["lane/cli", "lane/v2"]
 
 
-@pytest.mark.parametrize("remote,local,heads,backup,manifest,expected", [
+@pytest.mark.parametrize("remote,local,heads,backup,manifest,base,extra_local,expected", [
     pytest.param("/mirror", "a main\nc exchange\n", "b\trefs/heads/exchange\n",
-                 "c\trefs/backup/exchange\n", {}, [], id="backup-matches-base-has-none"),
+                 "c\trefs/backup/exchange\n", {}, "main", [], [], id="backup-matches-base-has-none"),
     pytest.param("/mirror", "a main\nc exchange\n", "c\trefs/heads/exchange\n",
-                 "b\trefs/backup/exchange\n", {}, ["exchange"], id="heads-match-backup-differs"),
-    pytest.param("none", "a main\nc exchange\n", "b\trefs/heads/exchange\n", "", {}, [], id="mirror-off"),
+                 "b\trefs/backup/exchange\n", {}, "main", [], ["exchange"], id="heads-match-backup-differs"),
+    pytest.param("none", "a main\nc exchange\n", "b\trefs/heads/exchange\n", "", {}, "main", [], [], id="mirror-off"),
     pytest.param("/mirror", "a candidate-1.x\n", "", "b\trefs/backup/candidate-1.x\n",
                  {"branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}},
-                 [], id="declared-line-candidate-backup-differs"),
+                 "main", [], [], id="declared-line-candidate-backup-differs"),
     pytest.param("/mirror", "a candidate\n", "", "b\trefs/backup/candidate\n",
-                 {"branch_keep": ["candidate"]}, ["candidate"], id="undeclared-kept-candidate-backup-differs"),
+                 {"branch_keep": ["candidate"]}, "main", [], ["candidate"], id="undeclared-kept-candidate-backup-differs"),
+    pytest.param("/mirror", "a main\n", "", "", {"base": "develop"}, "develop", [], [],
+                 id="default-main-stray"),
+    pytest.param("/mirror", "a main\n", "", "b\trefs/backup/main\n",
+                 {"base": "develop", "branch_keep": ["main"]}, "develop", [], [],
+                 id="default-main-backup-differs"),
 ])
-def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, local, heads, backup, manifest, expected):
+def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, local, heads, backup, manifest, base, extra_local, expected):
     calls = branch_git(local, heads, backup)
     t = team({"land": {"v55": False}, **manifest}, Path("/fixture"))
+    t.base = base
     t.mirror_remote = remote
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
+    assert result[0] == extra_local
     assert result[2] == expected
     assert result[6] == []
     assert calls == [
@@ -91,6 +98,20 @@ LINES = {"land": {"v55": True}, "branches": {"lines": [{"develop": "develop-1.x"
                  ([], [], ["candidate"]), id="undeclared-kept-candidate-heads-differ"),
     pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": "main"}}, "develop",
                  "a\trefs/heads/main\n", ([], [], []), id="declared-flat-main"),
+    pytest.param("main", {"base": "main", "land": {"v55": True}}, "main",
+                 "b\trefs/heads/main\n", ([], [], []), id="default-main-is-base-heads-differ"),
+    pytest.param("main", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "b\trefs/heads/main\n", ([], [], []), id="default-main-develop-base-heads-differ"),
+    pytest.param("main", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "", ([], [], []), id="default-main-develop-base-stray"),
+    pytest.param("develop-1.x", {"base": "develop-1.x", "land": {"v55": True}}, "develop-1.x",
+                 "b\trefs/heads/develop-1.x\n", ([], [], ["develop-1.x"]), id="develop-base-not-main-exempt"),
+    pytest.param("trunk", {"base": "develop", "land": {"v55": True}, "branches": {"main": "trunk"}}, "develop",
+                 "b\trefs/heads/trunk\n", ([], [], []), id="declared-trunk-heads-differ"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": "trunk"}}, "develop",
+                 "", (["main"], [], []), id="trunk-declared-main-stray"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": ""}}, "develop",
+                 "b\trefs/heads/main\n", ([], [], []), id="blank-main-defaults"),
 ])
 def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch, manifest, base, heads, expected):
     branch_git(f"a {branch}\n", heads)
