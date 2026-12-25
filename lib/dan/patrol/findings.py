@@ -5,16 +5,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.lists.reports import exception_lines
+from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import landing_branch
 from dan.model.mail import FLAG_NO_WAKE
-from dan.model.patrol import PATROL_IDLE_MIN
+from dan.model.patrol import PATROL_IDLE_MIN, branch_lines
 from dan.patrol.patrol_landing import patrol_landing
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.policy.lane_session import lane_session
 from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
-from .branch_lines import branch_lines
 from .lane_lines import lane_lines
 from .open_prompts import open_prompts
 from .parked_lines import parked_lines
@@ -120,7 +120,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     try:
-        flags += branch_lines(t, ports.ledger.branch_leftovers(t, tj))
+        left = ports.ledger.branch_leftovers(t, tj)
+        if left.local or left.remote or left.unmirrored:
+            flags += branch_lines(left, heads_remote=t.m.get("heads_remote"), mirror_remote=t.m.get("mirror_remote"),
+                                  lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
+                                  integration=integration_branch(t.m))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
     try:
