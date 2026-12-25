@@ -14,6 +14,7 @@ from dan.landing.checks.g7_step import g7_step
 from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.outcomes import step_lines
+from dan.landing.landing.refusal_fault import refusal_fault
 from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import Lock, team_env
@@ -109,10 +110,14 @@ def _landing(ports: LandingPorts, team: Team, step: str | None, second: bool) ->
 
 
 def _record_failed(ports: LandingPorts, team: Team, ran: dict, results: list[dict], *, merge: bool, second: bool) -> None:
-    """Notify for newly refused steps and save results only if the same landing still waits."""
+    """Notify for newly refused steps and steps stopped before any test ran, and save results only if the same
+    landing still waits."""
     for result in results:
         if result["outcome"] == "REFUSED":
             refusal_notice(ports, team, ran["position"], result["refused"])
+        elif "pre_test_stop" in result:
+            refusal_fault(ports, team.root / INTEGRATION_FOLDER, result["pre_test_stop"], result["seconds"])
+            refusal_notice(ports, team, ran["position"], result["pre_test_stop"])
     if any("records" in result for result in results):
         results = g7_kept_records(ports, team, ran["position"], results)
     path = team.dir / LANDING_FILE
