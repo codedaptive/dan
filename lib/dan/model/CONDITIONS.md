@@ -63,7 +63,7 @@
 
 - The wait notice precedes cached answers at the configured interval — tests/zone/unit/test_single_wait.py::test_wait_for_lock_repeats_at_each_interval_until_taken
 
-- Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/test_slot_queue.py::test_no_wrapper_recursion
+- Tool lookup reports a missing executable outside wrappers — tests/buildq/scenarios/integration/test_slot_queue.py::test_no_wrapper_recursion
 
 ## net
 
