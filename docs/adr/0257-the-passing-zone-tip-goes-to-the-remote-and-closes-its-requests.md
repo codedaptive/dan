@@ -101,3 +101,16 @@
   - A closed record left at `<request>.json` would read as a live request to every reader that lists open ones.
   - A separate closed state would duplicate retire (house rule 1).
   - The earlier "keeps `<request>.json`" was loose wording, not a choice.
+
+## Amendment 4 (2026-12-25): the Jin evidence store, named plainly
+
+- **Who decided:** the designer, on creator #53199 ("Jin 12.1 uses one machine-local repository DB shared by its
+  zones, work orders retain no evidence. Confirm design uses this existing store.").
+- **What changes.** In §5 step 6, "the zone's database" now reads as what it always meant: ccjin's one
+  machine-local database for the repository, shared by all its zones and request folders, which answers `ccjin
+  proven <commit>`. Dan keeps no Jin store of its own, per zone or per request. The rule is unchanged, and the land/wo
+  record still copies no Jin result.
+- **Why.** Creator #52209's "zone DB" could be read as one database per zone, and a builder could make one. Jin
+  12.1 has a single store per repository, so the spec names that store and nothing else.
+- **Numbering.** The amendment on how `zone/<line>/<zone>` follows a replay, which waits on Bob
+  (Q-dan-zone-replay-canonical), will be amendment 5.
