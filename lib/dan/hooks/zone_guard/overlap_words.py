@@ -26,5 +26,5 @@ def overlap_words(rule: Walls, rel: str, owner: str) -> str:
                        key=lambda e: (len(e[1]), e[0] == owner), default=(None, None))
     if winner is None or len(winner) < len(own):
         return ""
-    whose = "its" if lane == owner else f"the {lane} lane's"
-    return f": {whose} entry `{winner}` wins over the {rule.lane} lane's owns entry `{own}`"
+    return (": " + ("its" if lane == owner else f"the {lane} lane's")
+            + f" entry `{winner}` wins over the {rule.lane} lane's owns entry `{own}`")

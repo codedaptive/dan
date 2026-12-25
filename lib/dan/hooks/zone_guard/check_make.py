@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
 
+from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
@@ -14,12 +15,13 @@ from dan.hooks.zone_guard.protected import protected
 from dan.hooks.zone_guard.refuses_run import refuses_run
 from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
 _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
-                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean"}
+                "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean", "tingclean"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
 _LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL", "CLEAN_DIRS"}
 
@@ -35,7 +37,8 @@ def _check_make_vars(ctx, args: list[str], vars_: dict[str, str]) -> None:
     named = make_set_names(args, vars_)
     for k in sorted(_LOCKED_VARS):
         if k in named:
-            deny(f"make with {k}= (it would let a zone target run other code)")
+            harm = "delete folders the zone did not name" if k == "CLEAN_DIRS" else "run other code"
+            deny(f"{PKG_ROUTE}make with {k}= (it would let a zone target {harm}); run make without setting {k}")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
         deny(f"make ZONE={vars_['ZONE']}")
 
@@ -81,21 +84,35 @@ def _relative_inside(ctx, root: str, rel: str) -> bool:
     return (lane_copy(ctx, real) and in_zone_rel(ctx, rel)) or guard_allowed(ctx, real, "run")
 
 
+def _check_make_folder(ctx, folder: str, what: str) -> None:
+    if protected(ctx, folder) and not lane_copy(ctx, folder) and not guard_allowed(ctx, folder, "run"):
+        deny(f"{what} (not one of this lane's worktrees)", ask=(folder, "run"))
+
+
+def _zone_makefile(ctx, path: str) -> bool:
+    """Whether the makefile path is in the lane's zone in one of its own copies; one the shell may rewrite is not."""
+    rel = repo_rel(ctx, path)
+    return not shell_rewrites(path) and lane_copy(ctx, path) and bool(rel) and in_zone_rel(ctx, rel)
+
+
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
     parsed = parse_make_args(ctx, args, cwd, envs)
     if parsed is None:
         return
-    mdir, vars_, targets = parsed
-    if not protected(ctx, mdir):
+    mdir, vars_, targets, makefiles = parsed
+    if not any(protected(ctx, p) for p in (mdir, *makefiles)):
         return
-    if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):   # a listed folder goes on through the checks below
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)", ask=(mdir, "run"))
+    _check_make_folder(ctx, mdir, f"make in `{mdir}`")
+    for path in makefiles:
+        folder = os.path.dirname(path)
+        _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
     _check_make_vars(ctx, args, vars_)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     _check_make_dir(ctx, vars_, mdir, root, rel_m)
-    if rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile'):
-        return   # the zone's own Makefile
+    if (rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile')
+            and all(_zone_makefile(ctx, path) for path in makefiles)):
+        return
     _check_make_targets(ctx, targets, vars_)
 
 

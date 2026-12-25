@@ -114,7 +114,7 @@ def test_substitution_budget(guard, monkeypatch, command):
     pytest.param("echo x > >(tee {bf})", "f", id="b-process-out"),
     pytest.param("diff {af} <(cp {af} {bf})", "f", id="b-process-in"),
     pytest.param("echo x | patch -p0", "message:patch -i", id="c-pipe-other"),
-    pytest.param("echo x | git apply", "message:git apply reading a pipe", id="c-git-apply-pipe"),
+    pytest.param("echo x | git apply", "message:git apply or git am reading a pipe", id="c-git-apply-pipe"),
 ])
 @pytest.mark.usefixtures("shallow_stack")
 def test_shell_lines(guard, command, refused):
@@ -152,7 +152,7 @@ def test_shell_lines(guard, command, refused):
     pytest.param("--- a/f\n+++ b/f\n", "cd {b} && git apply < {d}", "f", id="c-git-apply-stdin"),
     pytest.param("--- a/f\n+++ b/f\n", "git apply --directory=../../BKit/app {d}", "f", id="c-git-apply-directory"),
     pytest.param("--- a/f\n+++ b/f\n", "git -C {b} apply {d}", "f", id="c-git-apply-C"),
-    pytest.param("--- a/f\n+++ b/f\n", 'git -C "$D" apply {d}', "message:name one folder", id="c-git-apply-unknown-folder"),
+    pytest.param("--- a/f\n+++ b/f\n", 'git -C "$D" apply {d}', "message:run it from a literal folder", id="c-git-apply-unknown-folder"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "git -C '' apply -p0 {d}", "f", id="c-git-apply-empty-C"),
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "git apply -p0 {d}", "f", id="c-git-apply-p0"),
     pytest.param("--- a/f\n+++ b/f\n", "cd {b} && cat {d} | git apply", "f", id="c-git-apply-cat"),

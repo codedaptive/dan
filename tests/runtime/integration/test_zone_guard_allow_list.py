@@ -37,6 +37,7 @@ import pytest
     pytest.param("AKit", "write", "team-dir", "remove-team-dir", False, id="control-folder-remove"),
     pytest.param("AKit", "run", "r", "cargo", True, id="run-cargo-build"),
     pytest.param(None, "run", "r", "cargo", False, id="unlisted-run-cargo-build"),
+    pytest.param(None, "run", "r", "cargo-alias-build", False, id="unlisted-run-cargo-alias-build"),
     pytest.param("AKit", "run", "r", "npm", True, id="run-npm-root"),
     pytest.param(None, "run", "r", "npm", False, id="unlisted-run-npm-root"),
     pytest.param("AKit", "run", "r", "write", False, id="run-not-write"),
@@ -89,6 +90,9 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         (production / "source.txt").write_text("x")
     if operation == "link-own":
         (cwd / "a").write_text("x")
+    if operation == "cargo-alias-build":
+        (cwd / ".cargo").mkdir(exist_ok=True)
+        (cwd / ".cargo/config.toml").write_text('[alias]\nn = "build"\n')
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
     calls = {
@@ -119,6 +123,7 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         "make-relative": ("Bash", {"command": "make zone-test-one DIR=sub"}, folder),
         "make-other-worktree": ("Bash", {"command": "make zone-test-one DIR=../AKit"}, folder),
         "cargo": ("Bash", {"command": f"cargo build --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
+        "cargo-alias-build": ("Bash", {"command": f"cargo n --manifest-path {quoted_folder}/Cargo.toml"}, cwd),
         "npm": ("Bash", {"command": "npm install"}, folder),
     }
     tool, tool_input, call_cwd = calls[operation]
@@ -127,6 +132,8 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         assert result is None
     else:
         assert isinstance(result, str)
+        if operation == "cargo-alias-build":
+            assert str(folder) in result
 
 
 def test_decide_reads_allow_list_on_every_call(guard):

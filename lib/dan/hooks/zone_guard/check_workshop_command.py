@@ -5,22 +5,31 @@ from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.copy_operands import copy_operands
+from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
-from dan.hooks.zone_guard.workshop_word_paths import workshop_word_paths
-
-
-def _targets(ctx, words, cwd):
-    for word in words:
-        yield from workshop_word_paths(ctx, word, cwd, git=False, destructive=True, line=ctx.state.TOP_LEVEL_COMMAND)
+from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
+from dan.hooks.zone_guard.staff_write_paths import staff_write_paths
 
 
 def _merges(cmd, sources):
     return cmd == "ditto" or (cmd == "rsync" and any(src.endswith(("/", "/.")) for src in sources))
 
 
-def _check_copy(ctx, cmd, words, cwd):
+def _check_rsync_writes(ctx, cmd, args, cwd):
+    for option, path in split_rsync_writes(cmd, args)[0]:
+        check_staff_write(ctx, path, cwd, f"{cmd} {option} into", destructive=option.startswith("--backup-dir="))
+
+
+def _check_copy(ctx, cmd, args, cwd):
+    _judge_copy(ctx, cmd, copy_operands(cmd, args), cwd)
+    glued = [glued_operand(ctx, a) if a.startswith("-") else a for a in args]
+    if glued != args:
+        _judge_copy(ctx, cmd, copy_operands(cmd, glued), cwd)
+
+
+def _judge_copy(ctx, cmd, words, cwd):
     dest = copy_destination(cmd, words)
     if dest is None:
         return
@@ -29,7 +38,7 @@ def _check_copy(ctx, cmd, words, cwd):
         for src in sources:
             check_staff_write(ctx, src, cwd, cmd, destructive=True)
     check_staff_write(ctx, dest, cwd, f"{cmd} into", destructive=_merges(cmd, sources))
-    for folder in _targets(ctx, [dest], cwd):
+    for folder in staff_write_paths(ctx, dest, cwd):
         if ctx.isdir(Path(folder)):
             for src in sources:
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
@@ -48,11 +57,11 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         for word in sed_perl_inplace_files(cmd, args):
             check_staff_write(ctx, word, cwd, f"{cmd} -i on")
         return
-    words = copy_operands(cmd, args)
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
-        _check_copy(ctx, cmd, words, cwd)
+        _check_rsync_writes(ctx, cmd, args, cwd)
+        _check_copy(ctx, cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
-        for word in words:
+        for word in copy_operands(cmd, args):
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
         inner_git(ctx, cmd, [cmd, *args], cwd, envs or {}, workshop_only=True, stdin=stdin)

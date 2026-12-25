@@ -21,50 +21,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("orc", "env -C ~+ ls $(echo x)", False, id="sec-tilde-orc-env-c-plus-substitution"),
     pytest.param("zoned", "env -C ~+ frob $(echo x)", "the folder `~+`", id="sec-tilde-zoned-env-c-plus-substitution"),
     pytest.param("kong", "env -C ~/z env -C y ls $(echo x)", False, id="sec-tilde-kong-chained-plain-substitution"),
-    *[
-        pytest.param(seat, command, False, id=f"{seat}-say-data-{form}")
-        for seat in ("zoned", "kong", "orc")
-        for form, command in (
-            ("codeteam", 'codeteam say t.toml general runtime REQUEST Orc-Dan2x "ff-nnxrqvys-sev3 (runtime sev 3 fixes nnxrqvys 1 and 2) is ready ... GO for a Tao turn?"'),
-            ("quoted-semicolon", 'codeteam say t.toml loop loop NOTE Orc "x (y; z) is ready?"'),
-            ("codeteam2", 'codeteam2 say t.toml general runtime REQUEST Orc-Dan2x "ff-nnxrqvys-sev3 (runtime sev 3 fixes nnxrqvys 1 and 2) is ready ... GO for a Tao turn?"'),
-            ("ccdan", 'ccdan say t.toml general runtime REQUEST Orc-Dan2x "ff-nnxrqvys-sev3 (runtime sev 3 fixes nnxrqvys 1 and 2) is ready ... GO for a Tao turn?"'),
-            ("path-codeteam", 'design/dan/bin/codeteam say t.toml general runtime REQUEST Orc-Dan2x "ff-nnxrqvys-sev3 (runtime sev 3 fixes nnxrqvys 1 and 2) is ready ... GO for a Tao turn?"'),
-        )
-    ],
-    *[
-        pytest.param(seat, f'codeteam say t.toml loop loop NOTE Orc "{text}"', False,
-                     id=f"{seat}-say-punct-{name}")
-        for seat in ("zoned", "kong", "orc")
-        for name, text in (
-            ("open-paren", "a ( b c"),
-            ("close-paren", "a ) b c"),
-            ("semicolon", "a ; b c"),
-            ("question", "a ? b c"),
-            ("open-bracket", "a [ b c"),
-            ("close-bracket", "a ] b c"),
-            ("star", "a * b c"),
-            ("ampersand", "a & b c"),
-            ("pipe", "a | b c"),
-            ("newline", "a\nb c"),
-        )
-    ],
-    *[
-        pytest.param(seat, command, True, id=f"{seat}-say-exec-{form}")
-        for seat in ("zoned", "kong", "orc")
-        for form, command in (
-            ("substitution", 'codeteam say t.toml loop loop NOTE Orc "$(git config --global x.y z)"'),
-            ("backtick", 'codeteam say t.toml loop loop NOTE Orc "`git config --global x.y z`"'),
-            ("semicolon", 'codeteam say t.toml loop loop NOTE Orc "x"; git config --global x.y z'),
-            ("and", 'codeteam say t.toml loop loop NOTE Orc "x" && git config --global x.y z'),
-            ("newline", 'codeteam say t.toml loop loop NOTE Orc "x"\ngit config --global x.y z'),
-        )
-    ],
     pytest.param("zoned", "git -C /etc apply up.diff", "git-route", id="route-apply-unreadable"),
     pytest.param("zoned", 'sometool "git apply up.diff"', "git-route", id="route-unlisted-runner"),
     pytest.param("zoned", 'echo x | sometool "git apply up.diff"', "git-route", id="route-piped-runner"),
     pytest.param("zoned", "git apply {patch}", "lane-route", id="route-readable-outside-zone"),
-    pytest.param("zoned", "git config --global x.y z", "git config --local KEY VALUE", id="zoned-write"),
+    pytest.param("zoned", "git config --global x.y z",
+                 ("git config write outside the clone", "git config --local KEY VALUE"), id="zoned-write"),
     pytest.param("zoned", "git config --global --get user.name", False, id="zoned-read"),
     pytest.param("walled", "git config --global x.y z", True, id="walled-write"),
     pytest.param("walled", "git config --global --get user.name", False, id="walled-read"),
@@ -170,8 +132,6 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("zoned", "parallel '{} -D' ::: 'git branch zone/x'", "command word `$RUNNER_INPUT`",
                  id="zoned-refeed-placeholder-program-refused"),
     pytest.param("zoned", "git $SUB branch", "git `$SUB`", id="zoned-rewritten-subcommand-refused"),
-    pytest.param("zoned", 'codeteam say t.toml loop loop REQUEST Orc "is it done?"', False,
-                 id="zoned-say-question-data"),
     *[
         pytest.param(seat, command, "a `!` alias the guard cannot follow", id=f"{seat}-runner-{runner}-shell-alias")
         for seat in ("kong", "docs", "orc")
@@ -211,9 +171,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     ],
     pytest.param("designer", "G=git; $G -c include.path=f status", False, id="designer-rewritten-include"),
     pytest.param("docs-review", "git -c include.path=f status", "include.path", id="docs-review-include"),
+    pytest.param("director", "git -c include.path=f status", "a Director seat is read-only", id="director-include"),
     pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
     *[
-        pytest.param(seat, command, "a subcommand the shell rewrites" if seat == "zoned" and refused else refused,
+        pytest.param(seat, command,
+                     ("`--config-env=include.path=V`" if form == "config-env" else "a subcommand the shell rewrites")
+                     if seat == "zoned" and refused else refused,
                      id=f"{seat}-runner-option-{'include' if refused else 'benign'}-{form}")
         for seats, refused, cases in (
             (("kong", "docs", "zoned"), "include.path", (

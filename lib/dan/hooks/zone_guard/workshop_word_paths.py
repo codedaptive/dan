@@ -9,6 +9,7 @@ from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.zone_guard.manifest_table import manifest_table
+from dan.hooks.zone_guard.may_name_interface import may_name_interface
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
 
@@ -31,6 +32,7 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
                         line: str | None = None) -> list[str]:
     parts = brace_words(word)
     if parts is None:
+        _refuse_interface(ctx, word, None, cwd)
         _refuse_unresolved(ctx, word)
         return []
     paths = []
@@ -39,9 +41,16 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
         result = _read(ctx, known, cwd, git)
         if isinstance(result, list):
             paths.extend(result)
-        elif destructive or isinstance(result, str):
+            continue
+        _refuse_interface(ctx, part, known or part, cwd)
+        if destructive or isinstance(result, str):
             _refuse_unresolved(ctx, part)
     return paths
+
+
+def _refuse_interface(ctx, word, known, cwd):
+    if cwd is None and docs_seat(ctx) and (known is None or may_name_interface(known)):
+        deny(f"{PKG_ROUTE}cannot resolve {word!r} to rule out INTERFACE files; send the change to the designer")
 
 
 def _refuse_unresolved(ctx, word):

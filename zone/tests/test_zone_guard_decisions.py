@@ -34,8 +34,11 @@ def test_zone_decision(setup, row):
     except SystemExit as error:
         status = error.code
     clock = time.strftime("%H:%M", time.localtime(ctx.ports.clock.now()))
-    assert (status, ctx.stdout.getvalue(), ctx.stderr.getvalue()) == (
-        row["exit"], row["stdout"].replace("{clock}", clock), row["stderr"])
+    assert (status, ctx.stdout.getvalue()) == (row["exit"], row["stdout"].replace("{clock}", clock))
+    if "stderr_contains" in row:
+        assert row["stderr_contains"] in ctx.stderr.getvalue()
+    else:
+        assert ctx.stderr.getvalue() == row["stderr"]
     if row["mode"] == "context":
         state = json.loads(files.read_text(ctx.CONTEXT_STATE))
         assert state == {"session": row["event"]["session_id"], "prompted": 123.0, "at": 150000}

@@ -16,11 +16,13 @@ _PATCH_READERS = {"apply": git_apply_args, "am": git_am_args}
 
 def _unread_config_env(name: str, unknown: list[str]) -> None:
     deny(f"git `{name}` reading stdin with {', '.join(f'`{u}`' for u in unknown)}, "
-         "an alias the guard cannot read: use git apply FILE")
+         "an alias the guard cannot read: use git apply FILE or git am FILE")
 
 
 def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str | None,
-                *, reads_stdin: bool) -> tuple[list[str], str | None, str] | None:
+                *, reads_stdin: bool) -> tuple[str, list[str], str | None, str] | None:
+    """The subcommand `args` resolve to (`apply` or `am`), its patch files, last -p value and --directory root; None
+    when they read no patch."""
     if i >= len(args):
         return None
     aliases, unknown = option_aliases(args[:i], envs)
@@ -35,10 +37,10 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
 
     def lookup(name: str, extra: list[str]) -> str | None:
         nonlocal missing
-        if quiet and any(sets_alias(key, name) for key, _ in unknown):
+        if quiet and any(sets_alias(unread.key, name) for unread in unknown):
             return None
         if reading and unknown:
-            _unread_config_env(name, [option for _, option in unknown])
+            _unread_config_env(name, [unread.option for unread in unknown])
         if staff_lookup or lane_session(ctx) or (quiet and folder is not None):
             return config_alias(ctx, name, folder or ctx.SWT, args, envs, extra)
         missing = name
@@ -49,7 +51,8 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
     result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, envs if quiet else {})
     if missing is not None:
-        deny(f"git `{missing}` runs an alias from git config the guard cannot read: use git apply FILE")
+        deny(f"git `{missing}` runs an alias from git config the guard cannot read: "
+             "use git apply FILE or git am FILE")
     return result
 
 
@@ -62,14 +65,15 @@ def _expansion_includes(words, aliases, envs):
 
 
 def _check_unknown(name, unknown, reading, staff_envs):
-    unread = [option for key, option in unknown if sets_alias(key, name)]
+    unread = [entry for entry in unknown if sets_alias(entry.key, name)]
     if reading and unread:
-        _unread_config_env(name, unread)
-    for source in unread:
-        if source.endswith("=GIT_CONFIG_COUNT") and not source.startswith("--config-env="):
+        _unread_config_env(name, [entry.option for entry in unread])
+    for entry in unread:
+        if entry.from_environment and entry.variable == "GIT_CONFIG_COUNT":
             continue
-        if source.rpartition("=")[2] in staff_envs:
-            deny(f"git `{name}` with `{source}`: the guard cannot read the alias: use git apply FILE")
+        if entry.variable in staff_envs:
+            deny(f"git `{name}` with `{entry.option}`: the guard cannot read the alias: "
+                 "use git apply FILE or git am FILE")
 
 
 def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_envs):
@@ -78,8 +82,10 @@ def _inspect(chain, subcommand, reading, includes, unknown, refuse_shell, staff_
             _unread_config_env(words[0], includes)
         if words[0] in GIT_BUILTINS:
             reader = _PATCH_READERS.get(words[0])
-            return reader(words[1:]) if reader else None
+            parsed = reader(words[1:]) if reader else None
+            return (words[0], *parsed) if parsed else None
         _check_unknown(words[0], unknown, reading, staff_envs)
         if refuse_shell and words[0].startswith("!"):
-            deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: use git apply FILE")
+            deny(f"git `{subcommand}` runs a `!` alias the guard cannot follow: "
+                 "use git apply FILE or git am FILE")
     return None

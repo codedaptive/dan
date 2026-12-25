@@ -1,4 +1,6 @@
 # codechi:test zut
+from pathlib import Path
+
 from dan.paths.env_name import env_name
 import pytest
 
@@ -24,6 +26,10 @@ from dan.testing.hooks import hook_inputs
     pytest.param("cargo rel", "cargo publish --dry-run", '[alias]\nrel = ["publish", "--allow-dirty"]\n', id="alias-list"),
     pytest.param("CARGO_ALIAS_REL=publish cargo rel", "cargo publish --dry-run", None, id="alias-env"),
     pytest.param('cargo --config \'alias.rel="publish"\' rel', "cargo publish --dry-run", None, id="alias-option"),
+    pytest.param("cargo --config /work/repo/extra.toml rel", "cargo publish --dry-run",
+                 ("/work/repo/extra.toml", '[alias]\nrel = "publish"\n'), id="alias-config-file"),
+    pytest.param("cargo -C /work/repo/nested rel", "cargo publish --dry-run",
+                 ("/work/repo/nested/.cargo/config.toml", '[alias]\nrel = "publish"\n'), id="alias-cargo-directory"),
     pytest.param("cargo rel", None, '[alias]\nrel = "publish --dry-run"\n', id="alias-dry-run-control"),
     pytest.param("cargo build", None, '[alias]\nrel = "publish --dry-run"\n', id="alias-build-control"),
     pytest.param("cargo rel", "cargo publish --dry-run", '[alias]\nrel = "up --locked"\nup = "publish"\n', id="alias-chained"),
@@ -40,8 +46,9 @@ def test_cargo_publish(command, refusal, config, packages_only):
     ctx.ports.files.ensure_folder("/work/repo")
     ctx.ports.files.write_text(ctx.manifest, "")
     if config is not None:
-        ctx.ports.files.ensure_folder("/work/repo/.cargo")
-        ctx.ports.files.write_text("/work/repo/.cargo/config.toml", config)
+        path, text = config if isinstance(config, tuple) else ("/work/repo/.cargo/config.toml", config)
+        ctx.ports.files.ensure_folder(Path(path).parent)
+        ctx.ports.files.write_text(path, text)
     try:
         check_command(ctx, command, ctx.cwd, packages_only=packages_only)
         result = None

@@ -1,6 +1,5 @@
 # codechi:test rit
 """Remote refspecs through the zone guard's pretool interface."""
-# Over 150 lines: the case table and the module-scoped repo fixture stay with the cases they serve (small-files 3).
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 import json
@@ -11,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from zone_guard_ref_fixtures import PRIOR, ZONE, one_ref_rule
+
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-PRIOR = "The prior line is frozen"
-ZONE = "may not move its zone ref"
 
 
 @pytest.fixture(scope="module")
@@ -141,8 +140,6 @@ def test_git_remote_ref_moves(run_hook, scratch, command, fetch_map, refused, to
         parts = token if isinstance(token, tuple) else (token,)
         for part in parts:
             assert part in result.stderr
-        for shown, hidden in ((PRIOR, ZONE), (ZONE, PRIOR)):
-            if shown in parts:
-                assert hidden not in result.stderr
+        one_ref_rule(result.stderr, parts)
     else:
         assert result.stderr == ""

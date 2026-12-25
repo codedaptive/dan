@@ -42,12 +42,6 @@ _RUN_TABLES = {
 _HATCH = ("ep#", "", {"--env": "e", "--project": "p", "--config": "#", "--data-dir": "#", "--cache-dir": "#",
                        "--verbose": "v", "--quiet": "q", "--help": "h", "--version": "V",
                        **dict.fromkeys(("--color", "--no-color", "--interactive", "--no-interactive"), "!")}, "vqh")
-_NPX_LONGS = {
-    "--package": "p", "--call": "c", "--yes": "y", "--no": "!", "--no-install": "!",
-    "--quiet": "q", "--help": "h", "--version": "v", "--cache": "#", "--userconfig": "#",
-    "--registry": "#", "--workspace": "w", "--prefix": "C",
-    **dict.fromkeys(("--silent", "--prefer-offline", "--prefer-online", "--offline"), "!"),
-}
 _MISE_LONGS = {
     "--quiet": "q", "--verbose": "v", "--yes": "y", "--help": "h", "--version": "V",
     "--cd": "C", "--env": "E", "--jobs": "j", "--log-level": "#",
@@ -56,23 +50,16 @@ _MISE_LONGS = {
 _INFO = frozenset(("--version", "--help"))
 
 
-def _npx(args):
-    i, opts = wrapper_options(args, 0, "pcwC#", longs=_NPX_LONGS)
-    line = runner_command(args[i:], opts, list)
-    if line == RUNNER_COMMAND:
-        return "npx"
-    if "c" in opts:
-        return ["sh", "-c", opts["c"]]
-    return line
-
-
 def _mise(args):
     i, opts = wrapper_options(args, 0, "CEj#", longs=_MISE_LONGS)
     if None in opts:
         return "mise exec"
     if i == len(args) or args[i] not in ("exec", "x"):
         return None
-    return args[args.index("--", i) + 1:] if "--" in args[i:] else None
+    if "--" in args[i:]:
+        return args[args.index("--", i) + 1:]
+    j, opts = wrapper_options(args, i + 1, "CEj#", longs=_MISE_LONGS)
+    return "mise exec" if None in opts or j < len(args) else None
 
 
 def _run_words(cmd, args):
@@ -115,15 +102,13 @@ def launcher_command(cmd: str, args: list[str]) -> str | list[str] | None:
     options and then run's options are read through wrapper_options with a table per tool: the command words after
     run's options (a list, empty when none); `<cmd> run` (a str, a test run to refuse) when an option the table does
     not name comes before the first operand or among run's options, or the command word starts with `-`
-    (runner_command), since the guard cannot tell what runs; None when the first operand is not run. For npx, the
-    command words after its options, or its -c line under sh -c; for mise, the words after the `--` of exec or x, None
-    without one; `npx` or `mise exec` (a str, refused as uv's is) for an option the table does not name. For hatch
-    `test`, hatch `run test` or `run test:<x>`, and tox or nox with any arguments but --version and --help alone, the
-    label of the test run (a str). None when cmd is no launcher or launches nothing to judge."""
+    (runner_command), since the guard cannot tell what runs; None when the first operand is not run. For mise, the
+    words after the `--` of exec or x, None when nothing follows exec; `mise exec` (a str, refused as uv's is) for an
+    option the table does not name, and for words after exec without a `--`. For hatch `test`, hatch `run test` or
+    `run test:<x>`, and tox or nox with any arguments but --version and --help alone, the label of the test run (a
+    str). None when cmd is no launcher (npx is read by npx_command) or launches nothing to judge."""
     if cmd in _RUN_TABLES:
         return _run_words(cmd, args)
-    if cmd == "npx":
-        return _npx(args)
     if cmd == "mise":
         return _mise(args)
     if cmd == "rustup":

@@ -28,6 +28,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
         for name, command, refused in (
             ("order", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("bash", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; bash -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("rbash", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; rbash -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("timeout", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; timeout 5 sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("xargs", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; echo a | xargs sh -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("env-s", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; env -S "sh -c \'echo $X; git status\'"', "GIT_CONFIG_GLOBAL"),
@@ -35,6 +36,9 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("flock", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; flock /tmp/l -c "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("script", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; script -qc "echo $X; git status" /dev/null', "GIT_CONFIG_GLOBAL"),
             ("watch", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; watch "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("parallel", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; parallel sh -c "echo $X; git status" ::: a', "GIT_CONFIG_GLOBAL"),
+            ("frob", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("parallel-control", 'parallel sh -c "echo hi; git status" ::: a', False),
             ("control", 'sh -c "echo hi; git status"', False),
             ("flock-words-control", 'flock /tmp/l echo "$X"; git status', False),
             ("watch-exec-control", 'watch -x echo "$X"; git status', False),
@@ -108,6 +112,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("parallel-shell-operand", 'parallel sh "$SHELL" -s ::: a'),
             ("parallel-program", 'parallel "$SHELL" -s ::: a'),
             ("docker-run", 'docker run img "$SHELL" -s'),
+            ("docker-run-unknown", 'docker run --noval img chroot ls "$SHELL" -s'),
             ("docker-shell-operand", 'docker exec ctr sh "$SHELL" -s'),
             ("docker-sh-c", "docker exec ctr sh -c '$SHELL -s'"),
             ("docker-env", 'docker exec ctr env "$SHELL" -s'),
@@ -121,6 +126,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("python-argv", 'python3 t.py "$SHELL" -s'),
             ("docker-a", 'docker exec ctr a "$SHELL" -s'),
             ("docker-echo", 'docker exec ctr echo "$SHELL" -s'),
+            ("docker-rewritten-container-ls", 'docker exec "$CTR" ls'),
             ("docker-run-echo", 'docker run img echo "$SHELL" -s'),
             ("kubectl-echo", 'kubectl exec pod -- echo "$SHELL" -s'),
             ("docker-echo-sh", "docker exec ctr echo sh -s"),
@@ -132,6 +138,11 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("parallel-double-dash", 'parallel -- echo "$SHELL" -s ::: a'),
             ("python-container", 'python3 container "$SHELL" -s'),
         )
+    ],
+    *[
+        pytest.param(seat, 'echo x | docker $SUB "$CTR" -s', REMOTE,
+                     id=f"{seat}-runner-list-docker-quoted-after-rewrite")
+        for seat in ("kong", "docs", "zoned")
     ],
     *[
         pytest.param(seat, f"{feed}{command}",
@@ -164,6 +175,9 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("podman-i", 'podman exec -i ctr "$SHELL"'),
             ("podman-latest", 'podman exec --latest "$SHELL"'),
             ("podman-l", 'podman exec -l "$SHELL"'),
+            ("podman-il", 'podman exec -il "$SHELL"'),
+            ("podman-dl", 'podman exec -dl "$SHELL"'),
+            ("podman-itl", 'podman exec -itl "$SHELL"'),
             ("podman-run-label", 'podman run -l k=v img "$SHELL"'),
             ("docker-run-publish-all", 'docker run -P img "$SHELL"'),
             ("docker-run-publish-all-long", 'docker run --publish-all img "$SHELL"'),
@@ -228,7 +242,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
         for seat in ("kong", "docs")
     ],
     pytest.param("zoned", 'echo \'git config --global x.y z\' | find . -exec "$SHELL" -s {} +',
-                 "`$SHELL` is rewritten by the shell", id="zoned-round2-shell-find"),
+                 REMOTE, id="zoned-round2-shell-find"),
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
                      id=f"target-first-{seat}-{name}")
@@ -259,11 +273,14 @@ def test_config_write_round2(tmp_path, seat, command, refused):
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", 'python3 -Bc "print([1])"', False, id="kong-program-text-python-Bc"),
+    pytest.param("kong", 'python3 -uc "print([1])"', False, id="kong-program-text-python-uc"),
     *[
         pytest.param(seat, f'{prefix}{interp} {flag} "{code}"', False,
                      id=f"{seat}-program-text-{interp}-{n}-{fed}")
         for seat in ("zoned", "walled", "orc-only", "packages-lane", "orc", "kong", "designer", "docs")
-        for n, code in enumerate(("print([1])", "print(a*)", "print({a,b})", "print(=git)", "print(x?y)"), 1)
+        for n, code in enumerate(("print([1])", "print(a*)", "print({a,b})", "print(=git)", "print(x?y)",
+                                  "print([x for x in a* if x < 2])", "print([x for x in {1,2} if x < 2])"), 1)
         for interp, flag in (("python3", "-c"), ("node", "-e"))
         for fed, prefix in (("bare", ""), ("fed", "echo x | "))
     ],

@@ -21,6 +21,7 @@ from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -68,7 +69,7 @@ def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, p
     for line in (envs[" split"], envs.get(" shell")):
         if line is not None:
             check_command(ctx, joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
-                          process, passed, literal=" env_split" in envs)
+                          process, passed, literal=" env_split" in envs, rejoined=" reparsed" not in envs)
 
 
 def _folder(ctx, d, cwd, prefix):
@@ -81,7 +82,7 @@ def _folder(ctx, d, cwd, prefix):
 
 
 def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None,
-                  literal=False):
+                  literal=False, rejoined=False):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only, judge writes against workshop and request docs protections instead of lane rules.
     envs is the VAR=value environment `cmd` inherits from the segment that runs
@@ -96,7 +97,8 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     cannot know (cwd None, as after `cd $VAR`) a relative path is judged as check_write judges it: refused for a lane,
     left alone for the orchestrator's zone. How a substitution the guard cannot read, and a line with too many to judge,
     are handled: judge_substitutions; its budget counts the whole top-level call, so the outermost check_command starts
-    it at 0 and every inner command it judges, at any depth, adds to it.
+    it at 0 and every inner command it judges, at any depth, adds to it. rejoined says `cmd` was put together from the
+    words of the line that runs it, not read by a shell as text (quoted_words).
 
     A line tokens() cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside
     packages_only: with a hint to drop the comment when it holds a `#` that may start one (trailing_comment), else
@@ -112,14 +114,14 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     ctx.state.EXPORTED = {k: v for k, v in exported.items() if k not in (handed or {})}
     ctx.state._depth += 1
     try:
-        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal)
+        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined)
     finally:
         ctx.state._depth -= 1
         exported.update(ctx.state.EXPORTED)
         ctx.state.EXPORTED = exported
 
 
-def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal):
+def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined):
     try:
         toks = tokens(cmd)
     except ValueError:
@@ -144,11 +146,12 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
         judged.append((here, sin))
         return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed)
 
-    previous = ctx.state.TILDE_QUOTES
+    previous = ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS
     ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks, literal=literal)
+    ctx.state.QUOTED_WORDS = quoted_words(cmd, toks, ctx.state.QUOTED_WORDS, rejoined=rejoined)
     try:
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:
-        ctx.state.TILDE_QUOTES = previous
+        ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS = previous
     pairs = held_substitutions(cmd).pairs(stdins, [*judged, (cwd, stdin)])
     judge_substitutions(ctx, cmd, pairs, packages_only, envs, process)

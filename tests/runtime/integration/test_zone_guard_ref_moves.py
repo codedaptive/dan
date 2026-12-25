@@ -1,70 +1,9 @@
 # codechi:test rit
-from dan.paths.env_name import env_name
-from dan.testing.hooks import INHERITED_PREFIXES
-import json
-import os
-from pathlib import Path
 import shlex
-from types import SimpleNamespace
 
 import pytest
 
-
-HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-PRIOR = "The prior line is frozen"
-ZONE = "may not move its zone ref"
-
-
-@pytest.fixture(scope="module")
-def built(tmp_path_factory):
-    """The request tree and its git repo, built once for the module; the sessions differ only in env."""
-    home = tmp_path_factory.mktemp("ref-moves") / "home"
-    team = home / "devlop/team-example"
-    request = team / "wo/zone/request-one"
-    request.mkdir(parents=True)
-    (team / "team.toml").write_text("")
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), env_name('CODETEAM_MANIFEST'): str(team / "team.toml")})
-    (team / "zwt/other").mkdir(parents=True)
-    (request / "packages").mkdir()
-    (request / "packages/fixture").write_text("fixture\n")
-    (request / ".git").mkdir()
-    return SimpleNamespace(home=home, team=team, request=request, env=env)
-
-
-@pytest.fixture
-def check_pretool(run_hook, built, tmp_path):
-    # The hook writes only its audit log: remove it so each case reads its own.
-    log = built.home / ".claude/audit/hook-events.log"
-    log.unlink(missing_ok=True)
-
-    def check(session, command, refused, token, git, global_config=None):
-        env = dict(built.env, **{env_name('CODETEAM_SESSION'): session})
-        if global_config:
-            env["GIT_CONFIG_GLOBAL"] = str(global_config)
-        if session in ("lane", "foreign"):
-            env.update({env_name('CODETEAM_SWT'): str(built.team / "workcrews/zone/swt"),
-                        env_name('CODETEAM_SESSION'): "zone", env_name('CODETEAM_ZONE'): "zone", env_name('CODETEAM_OWNS'): "zone",
-                        env_name('CODETEAM_HOME'): str(built.home / "devlop/codeteam")})
-        cwd = built.team / "zwt/other" if session == "foreign" else built.request
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, extra=tmp_path)
-        assert not log.exists() or "error_fail_open" not in log.read_text()
-        assert result.returncode == (2 if refused else 0), result.stderr
-        if refused:
-            assert result.stderr.startswith("Zone guard:")
-            parts = token if isinstance(token, tuple) else (token,)
-            for part in parts:
-                assert part in result.stderr
-            for shown, hidden in ((PRIOR, ZONE), (ZONE, PRIOR)):
-                if shown in parts:
-                    assert hidden not in result.stderr
-            if git:
-                assert "outside zone" not in result.stderr
-        else:
-            assert result.stderr == ""
-    return check
+from zone_guard_ref_fixtures import PRIOR, ZONE
 
 
 @pytest.mark.parametrize("session,command,refused,token", [
@@ -73,7 +12,7 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", "git update-ref heads/prior-1.x HEAD", True, ("heads/prior-1.x", PRIOR), id="prior-update-ref-heads"),
     pytest.param("lane", "git update-ref -d refs/heads/prior-2.3.x", True, ("refs/heads/prior-2.3.x", PRIOR), id="prior-update-ref-delete"),
     pytest.param("lane", "git update-ref refs/heads/PrIoR-1.X HEAD", True, ("refs/heads/PrIoR-1.X", PRIOR), id="prior-update-ref-case"),
-    pytest.param("lane", "git update-ref refs/heads/zone/x HEAD~1", True, ("refs/heads/zone/x", "land join"), id="update-ref-full"),
+    pytest.param("lane", "git update-ref refs/heads/zone/x HEAD~1", True, ("refs/heads/zone/x", "ccdan land join"), id="update-ref-full"),
     pytest.param("lane", "git update-ref zone/x HEAD", True, "zone/x", id="update-ref-short"),
     pytest.param("lane", "git update-ref heads/zone/x HEAD", True, "heads/zone/x", id="update-ref-heads"),
     pytest.param("lane", "git update-ref -d refs/heads/zone/x", True, "refs/heads/zone/x", id="update-ref-delete"),
@@ -127,10 +66,10 @@ def check_pretool(run_hook, built, tmp_path):
     pytest.param("lane", 'git -c alias.zz="update-ref \'refs/heads/zone/x" zz', True, "", id="malformed-alias-expansion"),
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),
     pytest.param("lane", "git config set alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-set-alias"),
-    pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, ("refs/heads/zone/x", "land join"), id="config-alias-shell"),
+    pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, ("refs/heads/zone/x", "ccdan land join"), id="config-alias-shell"),
     pytest.param("lane", 'git config alias.zz \'!git update-ref refs/heads/"zone"/x HEAD\'', True, "refs/heads/zone/x", id="b1-shell-quoted-ref"),
     pytest.param("lane", r"git config alias.zz '!git update-ref refs/heads/zo\ne/x HEAD'", True, "refs/heads/zone/x", id="b1-shell-escaped-ref"),
-    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, ("$Z", "literal words"), id="b2-shell-variable-ref"),
+    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, ("$Z", "by name"), id="b2-shell-variable-ref"),
     pytest.param("lane", 'git -c \'alias.zz=!git update-ref "$1" "$2"\' zz refs/heads/zone/x HEAD', True, "refs/heads/zone/x", id="b2-shell-call-args"),
     pytest.param("lane", "git config alias.zz '!echo $HOME'", False, None, id="b2-allow-shell-echo-variable"),
     pytest.param("lane", "rm ../../../f", True, "team-example/f", id="b2-outside-control"),

@@ -117,9 +117,10 @@ def strip_prefix(words):
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\+?=(.*)$", w)
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)(\+?)=(.*)$", w)
         if m:
-            envs[m.group(1)] = m.group(2)
+            name, value = m.group(1), m.group(3)
+            envs[name] = envs[name] + value if m.group(2) and name in envs else value
             i += 1
             continue
         base = os.path.basename(w)

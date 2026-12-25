@@ -3,6 +3,7 @@ import re
 
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.zone_guard.first_operand import first_operand
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
@@ -75,7 +76,7 @@ def runs_push(cmd):
             continue
         if name == "git" and _git_subcommand(args) == "push":
             return True
-        if name in ("codeteam", "codeteam2") and next((a for a in args if not a.startswith("-")), None) == "push-up":
+        if name in ("codeteam", "codeteam2") and first_operand(args) == "push-up":
             return True
         if name == "zone-tool" and args[:2] == ["ledger", "close"]:
             return True

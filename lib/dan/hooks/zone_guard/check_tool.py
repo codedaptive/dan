@@ -39,7 +39,7 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     know is refused first (_check_wrapper_option), then a command word the shell rewrites (check_command_word), then
     the git commands another command's arguments may run (inner_git)."""
     _check_wrapper_option(ctx, envs)
-    check_command_word(ctx, words[0])
+    check_command_word(ctx, words[0], words[1:], stdin=stdin)
     inner_git(ctx, cmd, words, cwd, envs, stdin=stdin)
     args = words[1:]
     if (ctx.ORC_ZONE or walls(ctx) or orc_only(ctx)) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
@@ -48,7 +48,7 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd in ("make", "gmake"):
         check_make(ctx, args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
-        check_build_tool(ctx, words, cwd)
+        check_build_tool(ctx, words, cwd, envs)
     elif cmd == "moot-test" or words[0].endswith("/moot-test"):
         check_moot_test(ctx, words, cwd)
     elif cmd in DIR_HELPERS or (cmd.startswith("python") and any(os.path.basename(a) in DIR_HELPERS for a in args)):

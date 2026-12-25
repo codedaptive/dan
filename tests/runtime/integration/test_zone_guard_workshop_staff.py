@@ -23,6 +23,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "cp -t docs/design /tmp/a", True, 2, id="rework-cp-target-short"),
     pytest.param("Kong", "cp --target-directory=docs/design /tmp/a", True, 2, id="rework-cp-target-long"),
     pytest.param("Kong", "rsync -t /tmp/a /tmp/b", True, 0, id="rework-rsync-times"),
+    pytest.param("Kong", "rsync --log-file=docs/design/x.md a /tmp/b", True, 2, id="kong-rsync-log-file"),
     pytest.param("Kong", "sed -i --expression=s/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-long"),
     pytest.param("Kong", "sed -i -es/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-short"),
     pytest.param("Kong", "sed --in-place=.bak -e s/a/b/ docs/design/x.md", True, 2, id="rework-sed-inplace-long"),
@@ -67,6 +68,13 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "echo x >> docs/adr/0001.md", True, 2, id="kong-append-adr"),
     pytest.param("Kong", "echo x | tee docs/design/x.md", True, 2, id="kong-tee-design"),
     pytest.param("Kong", "cp /tmp/a docs/design/x.md", True, 2, id="kong-cp-destination"),
+    pytest.param("Kong", 'cp f "~/docs/design/x.md"', ["~/docs/design/x.md"], 2, id="kong-cp-quoted-tilde-workshop"),
+    pytest.param("Kong", "mv f '~/docs/design/x.md'", ["~/docs/design/x.md"], 2, id="kong-mv-quoted-tilde-workshop"),
+    pytest.param("Kong", "cp f ~/docs/design/x.md", ["~/docs/design/x.md"], 0, id="kong-cp-unquoted-tilde-home"),
+    pytest.param("Kong", 'rm -f "~/docs/design/x.md"', ["~/docs/design/x.md"], 2, id="kong-rm-quoted-tilde-workshop"),
+    pytest.param("Kong", "echo x > '~/docs/design/x.md'", ["~/docs/design/x.md"], 2,
+                 id="kong-redirect-quoted-tilde-workshop"),
+    pytest.param("Kong", 'git rm "~/docs/design/x.md"', ["~/docs/design/x.md"], 2, id="kong-git-rm-quoted-tilde-workshop"),
     pytest.param("Kong", "ln -s /tmp/a docs/design/x.md", True, 2, id="kong-ln-destination"),
     pytest.param("Kong", "truncate -s0 docs/design/x.md", True, 2, id="kong-truncate-design"),
     pytest.param("Kong", "sed -i s/a/b/ docs/design/x.md", True, 2, id="kong-sed-inplace"),
@@ -102,6 +110,9 @@ def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, 
     (repo / "docs/adr").mkdir()
     (repo / "docs/design/x.md").touch()
     (repo / "docs/adr/0001.md").touch()
+    if workshop == ["~/docs/design/x.md"]:
+        (repo / "~/docs/design").mkdir(parents=True)
+        (repo / "~/docs/design/x.md").touch()
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
     manifest = team / ("team.toml" if root == "set" else "example.toml")
@@ -151,7 +162,11 @@ def test_pretool_workshop_staff(run_hook, tmp_path, session, command, workshop, 
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     if expected == 2:
+        if command.startswith("rsync --log-file="):
+            assert "docs/design/x.md" in result.stderr
         assert "designer" in result.stderr.lower()
+        if workshop == ["~/docs/design/x.md"]:
+            assert str(repo / "~/docs/design/x.md") in result.stderr
         assert len(result.stderr.splitlines()) == 1
     else:
         assert result.stderr == ""

@@ -3,7 +3,6 @@ import re
 from dan.hooks.zone_guard.awk_loads import awk_loads
 from dan.hooks.zone_guard.awk_scan import awk_scan
 from dan.hooks.zone_guard.check_write import check_write
-from dan.hooks.zone_guard.refuse_config_write import CONFIG_WRITE_REFUSAL
 from dan.hooks.words.deny import deny
 
 _ENDS = frozenset((";", "\n", "}"))
@@ -41,15 +40,19 @@ def _judge(text, toks, a, b, judge, named=None, *, strict=True):
         literal = toks[a][1]
         if any(e not in _ESCAPES for e in _ESCAPE.findall(literal[1:-1])):
             if not strict:
-                deny(CONFIG_WRITE_REFUSAL)
+                deny(f"git config write outside the clone: awk `{literal}` holds a string escape the guard does not "
+                     f"read (an octal or \\x code, a backslash-newline), so it cannot tell whether the command changes "
+                     f"git config outside the clone (ruling R-1); write the characters out")
             deny(f"awk `{literal}`: a string escape the guard does not read (an octal or \\x code, a "
                  f"backslash-newline), so it cannot judge the text awk makes of it; write the characters out")
         judge(_ESCAPE.sub(lambda m: _ESCAPES[m[1]], literal[1:-1]))
         return
-    if not strict:
-        deny(CONFIG_WRITE_REFUSAL)
     first, last = named or (min(a, b - 1), b - 1)
     last = min(last, len(toks) - 1)
+    if not strict:
+        deny(f"git config write outside the clone: awk `{text[toks[first][2]:toks[last][3]]}` is a command awk builds "
+             f"at run time, so the guard cannot tell whether it changes git config outside the clone (ruling R-1); "
+             f"write it as one string literal")
     deny(f"awk `{text[toks[first][2]:toks[last][3]]}`: a command or path awk builds at run time, which the guard "
          f"cannot judge; write it as one string literal")
 
@@ -99,7 +102,7 @@ def _at(name, after):
     @include, which load code, or an indirect call `@f(`, which may reach system()."""
     if name[0] == "name" and (name[1] in ("load", "include") or after == "("):
         deny(f"awk `@{name[1]}`: code awk loads or calls by name, which the guard cannot judge; "
-             "write the awk program inline")
+             "drop the @load, @include or the indirect call")
 
 
 def awk_program(ctx, words: list[str], cwd: str | None, *, config_judge=None) -> None:

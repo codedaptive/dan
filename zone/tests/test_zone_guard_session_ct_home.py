@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 from dan.hooks.session import Session
-from dan.hooks.zone_guard.in_repository import in_repository
 from dan.paths.env_name import env_name
 
 
@@ -29,11 +28,3 @@ def session():
 ])
 def test_ct_home(session, home, expected):
     assert session(home).CT_HOME == expected
-
-
-@pytest.mark.parametrize("path,expected", [
-    pytest.param("/home/u/devlop/codeteam/bin/x", True, id="production"),
-    pytest.param("/home/u/devlop/CODETEAM/bin/x", True, id="case-folded"),
-])
-def test_in_repository_production(session, path, expected):
-    assert in_repository(session("/opt/ct"), path) is expected

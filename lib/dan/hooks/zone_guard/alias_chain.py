@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterator
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.config_includes import config_includes
 from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.unread_option import UnreadOption
 
 
 def _found(name, aliases, lookup, extra):
@@ -22,7 +23,7 @@ def _carry(options, envs, aliases, unknown, includes):
 
 def alias_chain(words: list[str], aliases: dict[str, str], envs: dict[str, str],
                 lookup: Callable[[str, list[str]], str | None] | None = None,
-                unknown: list[tuple[str, str]] | None = None, includes: list[str] | None = None, *,
+                unknown: list[UnreadOption] | None = None, includes: list[str] | None = None, *,
                 resolve: Callable[[list[str], list[str], dict[str, str]], str | None] | None = None,
                 ) -> Iterator[list[str]]:
     """Yield the git subcommand and arguments before and after each alias expansion.

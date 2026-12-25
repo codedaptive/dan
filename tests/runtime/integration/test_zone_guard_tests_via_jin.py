@@ -14,6 +14,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "python3 -m pytest tests/x.py", 2,
                  None, id="lane-python-pytest"),
     pytest.param("lane", "cargo test", 2, None, id="lane-cargo"),
+    pytest.param("lane", "cargo t", 2, None, id="lane-cargo-alias-test"),
     pytest.param("lane", "go test ./...", 2, None, id="lane-go"),
     pytest.param("lane", "swift test", 2, None, id="lane-swift"),
     pytest.param("lane", "npx vitest run", 2, None, id="lane-vitest"),
@@ -30,6 +31,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "parallel -j 4 pytest ::: x", 2, None, id="lane-parallel-jobs"),
     pytest.param("lane", "parallel --some-new-flag gzip ::: file", 2, "cannot tell what", id="lane-parallel-unknown-option"),
     pytest.param("lane", "rm -rf crates/other", 2, "crates/other", id="lane-rm-outside"),
+    pytest.param("lane", "cd crates/cli/a && npx -C .. rm -rf ../x", 2, "crates/x", id="lane-npx-c-rm-outside"),
+    pytest.param("lane", "cd crates/cli/a && npx --prefix .. rm -rf ../x", 2, "crates/x",
+                 id="lane-npx-prefix-rm-outside"),
+    pytest.param("lane", "cd crates/cli/a && npx -C .. rm -rf x", 0, None, id="lane-npx-c-rm-inside"),
     pytest.param("lane", "parallel rm -rf crates/other ::: 1", 2, "crates/other", id="lane-parallel-rm-outside"),
     pytest.param("lane", "parallel 'env pytest' ::: x", 2, None, id="lane-parallel-env"),
     pytest.param("lane", "parallel 'sh -c \"pytest x\"' ::: a", 2, None, id="lane-parallel-shell"),
@@ -95,6 +100,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 ])
 def test_pretool_tests_via_jin(run_hook, team_env, tmp_path, session, command, exit_code, token):
     repo, env = team_env(tmp_path, session)
+    if command == "cargo t":
+        (repo / ".cargo").mkdir(exist_ok=True)
+        (repo / ".cargo/config.toml").write_text('[alias]\nt = "test"\n')
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == exit_code

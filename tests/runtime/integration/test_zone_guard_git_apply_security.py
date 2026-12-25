@@ -27,11 +27,13 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git apply --build-fake-ancestor README.md", "b/../../BKit/app/x", "cannot read the diff", id="lane-ancestor-value"),
     pytest.param("echo patch | git -c alias.zap='!git apply' zap", None, "a `!` alias the guard cannot follow", id="lane-pipe-shell-alias"),
     pytest.param("echo patch | git --config-env=alias.zap=V zap", None, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="lane-pipe-unset-config-env"),
-    pytest.param("echo patch | git zap", "config-apply", "git apply reading a pipe the guard cannot read", id="lane-pipe-config-apply"),
+    pytest.param("echo patch | git zap", "config-apply", "git apply or git am reading a pipe the guard cannot read", id="lane-pipe-config-apply"),
     pytest.param("git zap", None, "", id="lane-no-stdin-unknown"),
     pytest.param("echo patch | git lg", "config-log", "", id="lane-pipe-config-log"),
     pytest.param("echo patch | git -c alias.a=b -c alias.b=status a", None, "", id="lane-pipe-readable-status"),
     pytest.param("git zap {diff}", "file-apply", "BKit", id="lane-config-file-apply"),
+    pytest.param("frob git apply {diff}", "file-apply", "BKit", id="lane-runner-file-apply"),
+    pytest.param("git am {diff}", "am-file", "packages/kits/BKit/app/x", id="lane-am-worktree-top"),
     pytest.param("git -c alias.zap=status -c include.path={config} zap {diff}", "file-include-apply", "BKit", id="lane-include-file-apply"),
     pytest.param("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.q GIT_CONFIG_VALUE_0='$HOME' git zap {diff}", "file-apply", "the guard cannot read the alias", id="lane-unknown-env-config-file-apply"),
     pytest.param("git -c alias.zap=status -c alias.a='-c include.path={config} zap' a {diff}", "file-include-apply", "BKit", id="lane-expansion-include-apply"),
@@ -44,7 +46,16 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
     monkeypatch.delenv("V", raising=False)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     (guard.a / "README.md").write_text("not a diff\n")
-    if name and name.startswith("config-"):
+    if name == "am-file":
+        (guard.a.parents[3] / ".git").mkdir()
+        diff = guard.home / "change.mbox"
+        diff.write_text("From 0123456789012345678901234567890123456789 Mon Sep 17 00:00:00 2001\n"
+                        "From: Test <test@example.invalid>\nSubject: [PATCH] change\n\n---\n"
+                        "diff --git a/packages/kits/BKit/app/x b/packages/kits/BKit/app/x\n"
+                        "--- a/packages/kits/BKit/app/x\n+++ b/packages/kits/BKit/app/x\n"
+                        "@@ -1 +1 @@\n-old\n+new\n")
+        command = command.format(diff=shlex.quote(str(diff)))
+    elif name and name.startswith("config-"):
         alias, target = ("zap", "apply") if name == "config-apply" else ("lg", "log")
         (guard.home / ".gitconfig").write_text(f"[alias]\n{alias} = {target}\n")
     elif name and name.startswith("file-"):
@@ -208,13 +219,20 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
                  id="kong-runner-file-workshop-patch"),
     pytest.param("Kong", 'frob "git apply change.diff"', "b/README.md", 0, "",
                  id="kong-runner-file-in-walls-patch"),
+    pytest.param("Kong", 'frob "git -c alias.zap=apply zap change.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
+                 id="kong-runner-alias-workshop-patch"),
+    pytest.param("Kong", 'frob "git -c alias.zap=status zap change.diff"', "b/docs/design/SPEC.md", 0, "",
+                 id="kong-runner-alias-status"),
+    pytest.param("Kong", 'frob "git apply missing.diff"', None, 2, "the guard cannot read the diff",
+                 id="kong-runner-missing-patch"),
+    pytest.param("Kong", 'frob "git apply"', None, 2, "the guard cannot read the diff", id="kong-runner-bare-apply"),
     pytest.param("Kong", 'frob "git status"', "b/docs/design/SPEC.md", 0, "", id="kong-runner-status"),
     pytest.param("Kong", 'frob "git status" < change.diff', "b/docs/design/SPEC.md", 0, "",
                  id="kong-runner-stdin-status"),
     pytest.param("Kong", "git apply < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-top-level-stdin-workshop-patch"),
     pytest.param("Kong", 'echo patch | frob "git apply"', None, 2,
-                 "git apply reading a pipe the guard cannot read", id="kong-runner-pipe-apply"),
+                 "git apply or git am reading a pipe the guard cannot read", id="kong-runner-pipe-apply"),
     pytest.param("Kong", "git am -p1 < change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-top-level-stdin-workshop-am"),
     pytest.param("Kong", "git am -p1 change.diff", "b/docs/design/SPEC.md", 2, "SPEC.md",
@@ -229,7 +247,8 @@ def test_lane_git_apply_tilde(guard, template, name, expected):
                  id="widget-runner-pipe-shell-alias"),
     pytest.param("Widget", 'echo x | frob "git status"', None, 0, "", id="widget-runner-pipe-status"),
     pytest.param("Widget", "echo patch | git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="widget-pipe-unset-config-env"),
-    pytest.param("Widget", "echo patch | git zap", "config-apply", 2, "git apply reading a pipe the guard cannot read", id="widget-pipe-config-apply"),
+    pytest.param("Widget", "echo patch | git zap", "config-apply", 2, "git apply or git am reading a pipe the guard cannot read", id="widget-pipe-config-apply"),
+    pytest.param("Kong", "echo evil.diff | xargs git zap", "config-apply", 2, "the guard cannot read the diff", id="kong-xargs-config-apply"),
     pytest.param("Kong", "git -c alias.zap='!git apply' zap", None, 2, "a `!` alias the guard cannot follow", id="kong-no-stdin-shell-alias"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap", None, 0, "", id="kong-no-stdin-unset-config-env"),
     pytest.param("Kong", "git zap", None, 0, "", id="kong-no-stdin-config-unknown"),
@@ -335,6 +354,6 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     if expected:
         assert token in result.stderr
         if token == "a name holding":
-            assert "name the path with literal words" in result.stderr
+            assert "write the path out with no $ or backtick" in result.stderr
     else:
         assert result.stderr == ""

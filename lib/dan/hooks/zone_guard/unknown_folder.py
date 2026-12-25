@@ -9,5 +9,5 @@ def unknown_folder(ctx, word):
     if lane_session(ctx):
         deny(f"the folder `{word}`: several folders, or more than the guard reads, so it cannot tell which folder the "
              "shell is in and cannot judge the walls or ruling R-1 (no commit or push from the lane's scratchpad) "
-             "there; name one folder")
+             "there; run it from a literal folder (cd <folder> && ..., or git -C <folder>)")
     return None
