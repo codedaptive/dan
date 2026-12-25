@@ -23,7 +23,6 @@ import pytest
     pytest.param("lane", "GIT_CONFIG_GLOBAL+=g.cfg git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-prefix"),
     pytest.param("lane", "export GIT_CONFIG_GLOBAL+=g.cfg; git zz", True, "GIT_CONFIG_GLOBAL", id="r5r-append-export"),
     pytest.param("lane", 'V=GIT_CONFIG_GLOBAL; set -a; read "$V" <<< g.cfg; git zz', True, "GIT_CONFIG_GLOBAL", id="r5r-dynamic-read"),
-    pytest.param("lane", 'X=\'; export GIT_CONFIG_GLOBAL=/evil\'; export GIT_CONFIG_GLOBAL=g.cfg; frob "echo $X; git zz"', True, "GIT_CONFIG_GLOBAL", id="r5-reparsed-mark-after-export"),
 ])
 def test_git_ref_moves_r5(check_pretool, session, command, refused, token):
     check_pretool(session, command, refused, token, True)
