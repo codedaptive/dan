@@ -22,6 +22,7 @@ from loop_support import DiskTeam, FakeHerdr, make_runtime
     pytest.param("other-address", id="row-6-other-address"),
     pytest.param("later-other-address", id="row-6-other-address-later"),
     pytest.param("restarted", id="row-7-restarted"),
+    pytest.param("error", id="status-reports-error"),
 ])
 def test_tick_seat_state(tmp_path, monkeypatch, case):
     streams, subscriptions, logs = [], [], []
@@ -53,6 +54,8 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
     if case == "first-live":
         terminals.report(address, "working")
         terminals.report(address, "idle")
+    if case == "error":
+        terminals.report(address, "error")
     stray_labels = {"dan.team": "fake", "dan.seat": "a", "dan.zone": "lane", "herdr.space": "fake", "herdr.tab": "a"}
     if case == "other-address":
         stray = terminals.run("a", str(seat.cwd), ["bash", str(seat.cwd / "launch.sh")], labels=stray_labels)
@@ -108,6 +111,8 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         assert rec["status"] == "idle"
         assert rec["first_turn_seen"] is True
         assert rec["awaiting_turn"] is False
+    elif case == "error":
+        assert team.load_state()["a"]["status"] == "error"
     elif case in ("other-address", "later-other-address"):
         assert team.load_state()["a"]["status"] == "absent"
         rt.tick()

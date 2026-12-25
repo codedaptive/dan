@@ -27,7 +27,7 @@ def timed_wake_case(tmp_path, monkeypatch):
     monkeypatch.setattr(loop.clock, "now", lambda: now[0])
     monkeypatch.setattr(loop.clock, "monotonic", lambda: now[0])
 
-    def build(assistants, external=False):
+    def build(assistants, external=False, absent=False):
         if external:
             team = Team(*make_inputs(tmp_path, assistants=assistants))
         else:
@@ -37,7 +37,7 @@ def timed_wake_case(tmp_path, monkeypatch):
         herdr = FakeHerdr({})
         store = FakeStore()
         rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
-        if not external:
+        if not external and not absent:
             rt.terminals.report(put_seat(rt, team.session("Director"), "Director"), "idle")
         return SimpleNamespace(clock=now, team=team, store=store, herdr=herdr, rt=rt)
 
@@ -53,6 +53,7 @@ def timed_wake_case(tmp_path, monkeypatch):
     pytest.param("held", id="held-seat"),
     pytest.param("unset", id="no-period"),
     pytest.param("external", id="external-not-woken"),
+    pytest.param("start", id="start-carries-wake"),
 ])
 def test_runtime_tick_timed_wake(timed_wake_case, case):
     assistants = {"Director": {"name": "Director", "timed_wake_min": 30}}
@@ -60,7 +61,7 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         assistants = {"Director": {"name": "Director"}}
     if case == "external":
         assistants = {"Backporter": {"external": True, "timed_wake_min": 30}}
-    scenario = timed_wake_case(assistants, external=case == "external")
+    scenario = timed_wake_case(assistants, external=case == "external", absent=case == "start")
     clock, team, store, rt = scenario.clock, scenario.team, scenario.store, scenario.rt
 
     if case == "halted":
@@ -96,6 +97,18 @@ def test_runtime_tick_timed_wake(timed_wake_case, case):
         clock[0] = T0 + 60 * 60
         fresh.tick()
         assert len(timed_rows(store)) == 2
+        return
+    if case == "start":
+        assert len(timed_rows(store)) == 1
+        first_id = timed_rows(store)[0]["id"]
+        clock[0] = T0 + 3600
+        rt.tick()
+        assert team.launched[0] == "Director"
+        assert f"#{first_id} REQUEST" in team.launched[1]
+        assert "Timed check (every 30 min): do your full check." in team.launched[1]
+        assert len(timed_rows(store)) == 1
+        assert team.load_state()["Director"]["timed_wake_at"] == T0 + 3600
+        assert team.load_state()["Director"]["timed_wake_mid"] == first_id
         return
     if case == "waiting":
         assert len(timed_rows(store)) == 1
