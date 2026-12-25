@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 from dan.manifest import launch
-from dan.manifest.landing import land_v55
 from dan.model.check_launch import check_launch
 
 from .claude_config_folder import claude_config_folder
@@ -46,7 +45,6 @@ class Scripts(Resources):
             t.m.get("gpt_context_tokens"),
             t.compact_window_of(name),
             self.session_path_head(t),
-            land_v55(t),
             raw_env=getattr(t, "env", None) or {},
             product=t.m.get("product"),
         )
@@ -225,9 +223,8 @@ class Scripts(Resources):
 
     def session_env(self, t) -> dict[str, str]:
         """The environment a session exports: SESSION_ENV_DEFAULTS overridden by the manifest's [env], values
-        unexpanded (the caller expands). Under v5.5 JJ_CONFIG is dropped: a manifest's JJ_CONFIG is never handed
-        to a session."""
-        return launch.session_variables(self.SESSION_ENV_DEFAULTS, t.env, land_v55(t))
+        unexpanded (the caller expands). A manifest's JJ_CONFIG is never handed to a session."""
+        return launch.session_variables(self.SESSION_ENV_DEFAULTS, t.env)
 
     def session_path_head(self, t) -> list[str]:
         """The folders a session's PATH starts with: codeteam's bin, for every team."""

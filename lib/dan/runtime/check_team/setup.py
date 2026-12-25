@@ -105,14 +105,11 @@ def check(ports: CheckPorts, team):
     say(ports, "designer" in roles, "a designer", "add an assistant with role = \"designer\"")
     say(ports, None, f"orchestrator {m.get('orc_model')}, lanes {m.get('lane_model')}")
 
-    # branch flow v5 (Bob, 2026-11-06): a team with [land] enabled lands with codeteam-land
     land = m.get("land") or {}
     if land.get("enabled"):
         hook = git(ports, repo, "config", "--get", "hook.codeteam-land.command")
-        # SPEC v5.5 §11 step 4 unsets the hook: Wuji's guard is the one guard.
         say(ports, not hook, "v5: no codeteam landing guard hook (Wuji's guard is the one guard)", "git config --unset "
             "hook.codeteam-land.event; git config --unset hook.codeteam-land.command (SPEC v5.5 §11 step 4)")
-        # Land names its runners after the manifest's stem with its link followed (teams/jin-team.toml -> jin.toml).
         for row in runner_checks(ports.files.resolve(mpath).stem, lambda label: ports.proc.capture(['launchctl', 'print', f'gui/{ports.uid}/{label}']).returncode == 0):
             say(ports, *row)
         tier = "alphallm" if land.get("alphallm") else "validate" if land.get("validate") else "default local clone"
@@ -122,7 +119,7 @@ def check(ports: CheckPorts, team):
         say(ports, all(f"worktree {repo}" in h for h in holders), f"v5: {integ} is checked out nowhere but the base checkout")
         standing = [l for l in git(ports, repo, "worktree", "list", "--porcelain").splitlines()
                     if l.startswith("branch refs/heads/" + m.get("lane_branch_prefix", "lane/"))]
-        say(ports, not standing, "v5: no standing lane worktrees", "codeteam-land <m> migrate retire")
+        say(ports, not standing, "v5: no standing lane worktrees")
     else:
         say(ports, None, "branch flow: v2 (push-up)")
 
@@ -144,12 +141,10 @@ def has_file(ports: CheckPorts, repo, name):
 def runner_checks(team: str, running: Callable[[str], bool]) -> list[tuple[bool, str, str]]:
     from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
     from dan.model.jobs import PREFIX as LABEL_PREFIX
-    # The new label is asked first: when a runner is installed under both, the com.codeteam one is the one taken
-    # (SPEC-launchd-labels §2.2); the old label is asked only when the new one is not loaded.
     return [
         (running(f"{LABEL_PREFIX}.codeteam-{runner}.{team}") or running(f"{OLD_LABEL_PREFIX}.codeteam-{runner}.{team}"),
          f"v5: {command} runs (launchd)", "codeteam-land <m> service install")
-        for runner, command in (("land", "queue-run"), ("recheck", "recheck-run"), ("validate", "validate-run"))
+        for runner, command in (("land", "queue-run"), ("validate", "validate-run"))
     ]
 
 

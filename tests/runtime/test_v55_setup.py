@@ -55,7 +55,7 @@ def test_install_catalog(runtime_session, tmp_path, shared_files, case):
 def test_add_docs_seat(runtime_session, shared_files, tmp_path, case):
     manifest = tmp_path / "t.toml"
     shared_files.write_text(manifest, 'product = "demo"\n')
-    data = {"land": {"v55": True}, "seats": {"docs": "Scribe"} if case == "configured" else {}}
+    data = {"land": {"enabled": True}, "seats": {"docs": "Scribe"} if case == "configured" else {}}
     assistants = {"Other": {"agent": "docs"}} if case == "present" else {}
     team = SimpleNamespace(manifest=manifest, m=data, assistants=assistants)
     add_docs_seat(runtime_session.ports, team, case != "existing")
@@ -71,7 +71,7 @@ def test_add_docs_seat(runtime_session, shared_files, tmp_path, case):
 @pytest.mark.parametrize("failure", ["unknown", "other", ""])
 def test_land_entry_order(runtime_session, tmp_path, failure):
     ports = runtime_session.ports
-    team = SimpleNamespace(m={"land": {"enabled": True, "v55": True}}, manifest=tmp_path / "team.toml")
+    team = SimpleNamespace(m={"land": {"enabled": True}}, manifest=tmp_path / "team.toml")
     calls = []
     def land(request):
         calls.append(" ".join(request.argv[2:]))
@@ -160,17 +160,17 @@ def test_relink_creates_managed_session_folders_only(runtime_session, team, shar
     assert not shared_files.exists(tmp_path / "exchange")
 
 
-@pytest.mark.parametrize("with_zwt, land_v55, expected", [
+@pytest.mark.parametrize("with_zwt, landing, expected", [
     pytest.param(True, True, ("standing/two/beta", "standing/one/alpha", "zwt/a", "zwt/b"), id="zone-folders"),
     pytest.param(False, True, ("standing/two/beta", "standing/one/alpha"), id="no-zone-folder"),
-    pytest.param(True, False, ("standing/two/beta", "standing/one/alpha"), id="v55-disabled"),
+    pytest.param(True, False, ("standing/two/beta", "standing/one/alpha"), id="non-landing"),
 ])
-def test_zone_folders(runtime_session, shared_files, tmp_path, with_zwt, land_v55, expected):
+def test_zone_folders(runtime_session, shared_files, tmp_path, with_zwt, landing, expected):
     if with_zwt:
         shared_files.ensure_folder(tmp_path / "zwt/b")
         shared_files.ensure_folder(tmp_path / "zwt/a")
         shared_files.touch(tmp_path / "zwt/plain-file")
-    team = SimpleNamespace(root=tmp_path, m={"land": {"v55": land_v55}})
+    team = SimpleNamespace(root=tmp_path, m={"land": {"enabled": landing}})
     runtime_session.lane_wt = lambda t, name, rec: t.root / "standing" / rec["folder"] / name
     lanes = {"beta": {"folder": "two"}, "alpha": {"folder": "one"}}
     assert runtime_session.zone_folders(team, lanes) == [tmp_path / path for path in expected]

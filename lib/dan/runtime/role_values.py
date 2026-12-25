@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.roles_landing import history_words, landing_note
 
 from .resources import Resources
@@ -12,8 +12,7 @@ class RoleValues(Resources):
     history_words = staticmethod(history_words)
 
     def branch_rows(self, t, lane_branch="Lane branches"):
-        # SPEC v5.5 §2, §5 step 3, §7 step 1: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
-        if landing(t) and land_v55(t):
+        if landing(t):
             return (
                 f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
                 f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
@@ -22,22 +21,6 @@ class RoleValues(Resources):
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
                 f"| Request folder | One request: {self.history_words(t)['request_folder_kind']} cut from its zone's "
                 "newest commit, joined with `join`. |"
-            )
-        if self.lab_lands(t):
-            # A lab lands on its base itself: codeteam-land's integration and landing are the base (Designer-Aimodel
-            # #6794 via creator #4277, 2026-11-14: aimodel's seat text named three branches it does not have).
-            return (
-                f"| `{t.base}` | The lab's one branch: work lands on it directly, one work order at a time (Stage 4); "
-                "a lab has no `integration` or `landing` branch. |\n"
-                f"| Work order tree | One work order, cut from `{t.base}`, moved by its agent. |"
-            )
-        if landing(t):
-            return (
-                f"| `{t.base}` | Proven code; moved only by Stage 7, by fast-forward. |\n"
-                f"| `{t.integration}` | A copy of `{t.base}`, fast-forwarded to it right after it moves; "
-                "every work order tree is cut from it. |\n"
-                f"| `{landing_branch(t)}` | Work that has landed and is not yet proven; moved only by Stage 4. |\n"
-                f"| Work order tree | One work order, cut from `{t.integration}`, moved by its agent. |"
             )
         if t.lab:
             return (
@@ -130,7 +113,7 @@ class RoleValues(Resources):
             "target": t.target,
             "branch_rows": self.branch_rows(t),
             "landing_note": landing_note(t),
-            "dev_target": landing_branch(t) if landing(t) else t.integration,
+            "dev_target": t.base if self.lab_lands(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
             # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
             # (process_owner). Other teams send every process request to creator, by a say line on the owner's general

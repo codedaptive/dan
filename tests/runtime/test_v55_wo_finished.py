@@ -17,7 +17,7 @@ from branch_cases import branch_team
     pytest.param({}, True, id="plain-retired"),
 ])
 def test_v55_wo_finished(runtime_session, tmp_path, extra, expected):
-    t = branch_team({"land": {"v55": True}}, tmp_path)
+    t = branch_team({"land": {"enabled": True}}, tmp_path)
     t.root = tmp_path
     wo_dir = tmp_path / "land" / "wo"
     runtime_session.ports.files.ensure_folder(wo_dir)

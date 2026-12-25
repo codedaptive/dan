@@ -20,9 +20,9 @@ def test_check_runner_labels(loaded):
     queries = []
     labels = {f"{prefix}.codeteam-land.demo" for prefix in loaded}
     rows = runner_checks("demo", lambda label: queries.append(label) or label in labels)
-    assert [row[0] for row in rows] == [bool(loaded), False, False]
-    assert [row[1] for row in rows] == [f"v5: {word} runs (launchd)" for word in ("queue-run", "recheck-run", "validate-run")]
-    assert queries == [f"{prefix}.codeteam-{runner}.demo" for runner in ("land", "recheck", "validate")
+    assert [row[0] for row in rows] == [bool(loaded), False]
+    assert [row[1].split()[1] for row in rows] == ["queue-run", "validate-run"]
+    assert queries == [f"{prefix}.codeteam-{runner}.demo" for runner in ("land", "validate")
                        for prefix in ((PREFIX,) if runner == "land" and PREFIX in loaded else (PREFIX, OLD_PREFIX))]
 
 

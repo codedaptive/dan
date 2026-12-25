@@ -19,12 +19,12 @@ def scenario(shared_files):
     from dan.runtime.init.plan import init_worktrees
     session.ports = SimpleNamespace(files=shared_files)
 
-    def plan(team, recorded, chosen, v55):
+    def plan(team, recorded, chosen, init_plan):
         for path in state.existing:
             shared_files.ensure_folder(path)
         team.m = {"land": {"enabled": state.landing}}
         team.tiers = lambda: ["design", "integration", "exchange"]
-        return init_worktrees(session, team, recorded, chosen, v55)
+        return init_worktrees(session, team, recorded, chosen, plan=init_plan)
 
     team = {"lanes": {"alpha": {}}, "pins": {"fixed": {"path": "/saved/fixed"}}}
     return state, t, team, plan
@@ -58,8 +58,8 @@ def test_existing_paths_are_skipped(scenario):
 
 def test_v55_excludes_nonstanding_lane(scenario):
     _, t, team, plan = scenario
-    v55 = SimpleNamespace(standing_worktree=lambda r: r.get("standing", False))
-    assert plan(t, team, {"beta": {"standing": True}}, v55) == [
+    init_plan = SimpleNamespace(standing_worktree=lambda r: r.get("standing", False))
+    assert plan(t, team, {"beta": {"standing": True}}, init_plan) == [
         (Path("/lanes/beta/demo-main-beta"), "lane/beta"), (Path("/saved/fixed"), "pin/current"),
         (Path("/pins/new"), "pin/current"),
     ]
@@ -67,8 +67,8 @@ def test_v55_excludes_nonstanding_lane(scenario):
 
 def test_chosen_lanes_merge_and_override_recorded(scenario):
     _, t, team, plan = scenario
-    v55 = SimpleNamespace(standing_worktree=lambda r: r.get("standing", False))
-    assert plan(t, team, {"alpha": {"standing": True}, "beta": {"standing": True}}, v55) == [
+    init_plan = SimpleNamespace(standing_worktree=lambda r: r.get("standing", False))
+    assert plan(t, team, {"alpha": {"standing": True}, "beta": {"standing": True}}, init_plan) == [
         (Path("/lanes/alpha/demo-main-alpha"), "lane/alpha"), (Path("/lanes/beta/demo-main-beta"), "lane/beta"),
         (Path("/saved/fixed"), "pin/current"), (Path("/pins/new"), "pin/current"),
     ]

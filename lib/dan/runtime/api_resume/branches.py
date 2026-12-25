@@ -12,7 +12,7 @@ import fnmatch
 from datetime import datetime
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.git import git_error_line
 
@@ -24,12 +24,12 @@ def branch_leftovers(session: Session, t, team):
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
     for merge-base, where failure means ancestry could not be established.
 
-    Under [land] v55, non-lab integration and landing branches are allowed. Work orders
+    With [land] enabled, a non-lab team's integration branch is allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
     even when checked out. Finished request backups are never remote leftovers; recent
     ones appear in sweep due. Differing zone backups and other ancestral backups count
-    as behind. Neither main nor candidate is reported as unmirrored under v55.
-    Without v55, backups behind and sweeps due are empty.
+    as behind. Neither main nor candidate is reported as unmirrored then.
+    Without [land] enabled, backups behind and sweeps due are empty.
     """
     ports = session.ports
     def lines(*args):
@@ -46,10 +46,10 @@ def branch_leftovers(session: Session, t, team):
     if getattr(t, "root", None):
         checked_out |= detached_wo_branches(ports.files, Path(t.root) / "land" / "wo", lines("worktree", "list", "--porcelain"))
 
-    v55 = land_v55(t)
-    finished = Published.v55_wo_finished(session, t) if v55 else None
-    req_finished = Published.v55_req_finished(session, t) if v55 else None
-    team_branches = {t.integration, landing_branch(t)} if v55 and not t.lab else set()
+    lands = landing(t)
+    finished = Published.v55_wo_finished(session, t) if lands else None
+    req_finished = Published.v55_req_finished(session, t) if lands else None
+    team_branches = {t.integration} if lands and not t.lab else set()
 
     def ok(b):
         if finished and b.startswith("wo/"):
@@ -62,7 +62,7 @@ def branch_leftovers(session: Session, t, team):
     extra_local = Backups.local_leftovers(session, t, local, ok)
     allowed = {b for b in local if ok(b)}
     compare = allowed - (checked_out - keep)
-    if v55:
+    if lands:
         mirror, candidates, behind = Worktrees.v55_mirror(t, remote, local, allow, lines)
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
@@ -118,39 +118,35 @@ def _sweep_due(session: Session, t, finished_backups):
 
 def kept_branches(session: Session, t, team):
     """The team's permanent branches under Bob's rule (2026-10-23): its base, exchange and
-    integration (factory teams; under [land] v55 init makes no exchange, so only an existing one is kept), landing (non-lab landing teams, v5.4), local lane branches,
-    and the manifest's `branch_keep` (moot: stable/1.0.x). Under [land] v55 also zone/<lane>
+    integration (factory teams; with [land] enabled init makes no exchange, so only an existing one is kept), local lane branches,
+    and the manifest's `branch_keep` (moot: stable/1.0.x). With [land] enabled also zone/<lane>
     for every lane, pinned ones included, and zone/orc.
-    A local landing branch whose name starts with the lane prefix also enters
-    sweep_landed_branches' squash-trailer search: work on landing has landed.
     """
     keep = {t.base, *t.m.get("branch_keep", [])}
     if not t.lab:
         keep |= {t.exchange, t.integration}
-        if landing(t):
-            keep.add(landing_branch(t))
     keep |= {Lanes.lane_branch(t, n, r) for n, r in team["lanes"].items() if not r.get("ref")}
-    if land_v55(t):
+    if landing(t):
         keep |= {f"zone/{n}" for n in [*team["lanes"], "orc"]}
     return keep
 
 
 def cmd_branch_audit(session: Session, t, args):
     """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
-    GitHub mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
+    GitHub mirrors the machine (with [land] enabled as refs/backup/<branch>, see branch_leftovers),
     and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange,
-    integration, one lane/<lane> per lane (and, under [land] v55, one zone/<zone> per lane
+    integration, one lane/<lane> per lane (and, with [land] enabled, one zone/<zone> per lane
     plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
-    manifest's `branch_allow` globs; under [land] v55 a non-lab team's integration and landing
-    branches are allowed too, and a wo/* branch is work in progress until its work order is finished by its
+    manifest's `branch_allow` globs; with [land] enabled a non-lab team's integration
+    branch is allowed too, and a wo/* branch is work in progress until its work order is finished by its
     retired record (<wo>.retired.json; not one given up: no "joined" key, removed_by abandoned or folder-remove) or
     by its name in a published row's wos (land/v55-published.jsonl), unless a live record, a held mark or an
     unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
-    Under v55, main and candidate are never reported as unmirrored. Differing zone backups
+    With [land] enabled, main and candidate are never reported as unmirrored. Differing zone backups
     and other ancestral backups are behind, not cleanup. Finished request backups are not
     cleanup either; those published within the past hour are listed as sweep due."""
     team = Records.load_team(session, t)

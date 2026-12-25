@@ -303,7 +303,7 @@ def request_tree():
 
 @pytest.fixture
 def request_sweep(runtime_session, tmp_path):
-    t = branch_team({"land": {"enabled": True, "v55": True}}, tmp_path / "repo")
+    t = branch_team({"land": {"enabled": True}}, tmp_path / "repo")
     t.root = tmp_path
     t.backup = True
     t.repo_name = "repo"

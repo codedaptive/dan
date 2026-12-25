@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.manifest.landing import land_v55
+from dan.manifest.landing import landing
 from dan.model.errors import ProcessError
 from dan.model.files import record_text
 from dan.ports.session import WorktreePorts
@@ -163,7 +163,7 @@ class Provision(Resources):
 
     def relink_claude(self, t, team):
         """Quietly provision eligible session folders so renders pick up entries added to the claude home.
-        Missing folders are skipped except v5 session folders: managed exchange- or integration-tier assistants'
+        Missing folders are skipped except session folders: managed exchange- or integration-tier assistants'
         folders on a land-enabled team. Init makes those only for the assistants it sees, so render creates one
         for an assistant added after init; it creates no worktrees.
         Print one line naming folders whose provisioning changed something, or none when nothing changed.
@@ -171,9 +171,9 @@ class Provision(Resources):
 
         Order, the first of a folder wins: tier checkouts (design, then integration and exchange for non-lab
         teams); managed assistants in manifest order, using their own homes unless those hold another product's
-        .claude, or their v5 session folders when different from their tier checkout; then lane start folders
-        (lane_cwd: on a v5.5 team, the lane's zone folder when it is ready: a .git file and codeteam's .claude);
-        then, on a v5.5 team only,
+        .claude, or their session folders when different from their tier checkout; then lane start folders
+        (lane_cwd: on a landing team, the lane's zone folder when it is ready: a .git file and codeteam's .claude);
+        then, on a landing team only,
         each lane's existing zone folder (zwt/<lane>), skipped when its .claude exists and is not codeteam's, and
         skipped for one the start-folder step already provisioned. Init's own provisioning loops skip own-home
         assistants. External assistants are never touched."""
@@ -183,9 +183,6 @@ class Provision(Resources):
             if (not create and not self.ports.files.is_dir(d)) or self.ports.files.resolve(d) in seen:
                 return
             seen.add(self.ports.files.resolve(d))
-            # A folder that cannot be created or provisioned must not abort the render: v2's scheduler reload
-            # renders through here and would drop the manifest change. Warn and go on; the folder stays in seen
-            # and is not counted as changed, even if provisioning changed something before the error.
             try:
                 if create and not self.ports.files.exists(d):
                     self.ports.mkdir(d, parents=True)
@@ -202,15 +199,12 @@ class Provision(Resources):
                 if not self.foreign_claude(home / ".claude"):
                     run(home, t.ledger(n) / "memory")
             elif t.managed(n) and t.assistant_cwd(n) != t.tier_wt(t.tier_of(n)):
-                # v5: exchange and integration staff work in their session folder (those checkouts are retired)
                 run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory", create=True)
         for n, r in team["lanes"].items():
             run(self.lane_cwd(t, n, r), t.ledger(n) / "memory")
-        if land_v55(t):
+        if landing(t):
             for n in team["lanes"]:
                 zone = t.root / "zwt" / n
-                # A lane's zone folder that checks out the repo's own tracked .claude is skipped: that .claude is the
-                # repo's, not codeteam's, and links added there could show in the folder's git status.
                 if not self.ports.files.exists(zone / ".claude") or self.ours(zone / ".claude"):
                     run(zone, t.ledger(n) / "memory")
         if changed:

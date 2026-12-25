@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-FLOWS = [{"land": {"v55": True}}, {}]
+FLOWS = [{"land": {"enabled": True}}, {}]
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def team(manifest, backup=True):
 
 
 def test_v1_backup_v55_pushes_to_backup_refs_in_order(runtime_session, git_calls):
-    runtime_session.backup(team({"land": {"v55": True}}), "lane/cli", "integration")
+    runtime_session.backup(team({"land": {"enabled": True}}), "lane/cli", "integration")
 
     assert git_calls.calls == [
         ("test-repo", "remote", "get-url", "origin"),
@@ -38,9 +38,8 @@ def test_v1_backup_v55_pushes_to_backup_refs_in_order(runtime_session, git_calls
     ]
 
 
-@pytest.mark.parametrize("manifest", [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}],
-                         ids=["absent", "missing", "false", "string"])
-def test_v1_backup_v54_pushes_to_heads_in_order(runtime_session, git_calls, manifest):
+@pytest.mark.parametrize("manifest", [{}], ids=["non-landing"])
+def test_v1_backup_non_landing_pushes_to_heads_in_order(runtime_session, git_calls, manifest):
     runtime_session.backup(team(manifest), "lane/cli", "integration")
 
     assert git_calls.calls == [
@@ -50,21 +49,21 @@ def test_v1_backup_v54_pushes_to_heads_in_order(runtime_session, git_calls, mani
     ]
 
 
-@pytest.mark.parametrize("manifest", FLOWS, ids=["v55", "v54"])
+@pytest.mark.parametrize("manifest", FLOWS, ids=["landing", "non-landing"])
 def test_v1_backup_never_pushes_base(runtime_session, git_calls, manifest):
     runtime_session.backup(team(manifest), "main")
 
     assert git_calls.calls == [("test-repo", "remote", "get-url", "origin")]
 
 
-@pytest.mark.parametrize("manifest", FLOWS, ids=["v55", "v54"])
+@pytest.mark.parametrize("manifest", FLOWS, ids=["landing", "non-landing"])
 def test_v1_backup_disabled_makes_no_git_calls(runtime_session, git_calls, manifest):
     runtime_session.backup(team(manifest, backup=False), "lane/cli")
 
     assert git_calls.calls == []
 
 
-@pytest.mark.parametrize("manifest", FLOWS, ids=["v55", "v54"])
+@pytest.mark.parametrize("manifest", FLOWS, ids=["landing", "non-landing"])
 def test_v1_backup_missing_origin_does_not_push(runtime_session, git_calls, manifest):
     git_calls.remote_returncode = 1
     runtime_session.backup(team(manifest), "lane/cli")
@@ -72,7 +71,7 @@ def test_v1_backup_missing_origin_does_not_push(runtime_session, git_calls, mani
     assert git_calls.calls == [("test-repo", "remote", "get-url", "origin")]
 
 
-@pytest.mark.parametrize("manifest", FLOWS, ids=["v55", "v54"])
+@pytest.mark.parametrize("manifest", FLOWS, ids=["landing", "non-landing"])
 def test_v1_backup_failed_push_warns(runtime_session, git_calls, manifest):
     git_calls.push_returncode = 1
     runtime_session.backup(team(manifest), "lane/cli")

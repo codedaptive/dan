@@ -7,18 +7,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
-from dan.manifest.landing import land_v55, landing
+from dan.manifest.landing import landing
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.git import (
     git,
     head_branch,
 )
-
-# init_tiers: the tiers cmd_init provisions, design first.
-#
-# A v5.4 landing team and a v5.5 team have design's checkout only: codeteam-land moves integration and the landing
-# branch itself and refuses every queue-run while a worktree other than a lab's base checkout holds one of them (v5.5
-# has no exchange either). Every other team provisions each of its tiers (Team.tiers: a lab has design only).
 
 
 class _TierTeam(Protocol):
@@ -27,18 +21,11 @@ class _TierTeam(Protocol):
     def tiers(self) -> list[str]: ...
 
 
-def init_tiers(t: _TierTeam, v55: object) -> list[str]:
-    """["design"] under [land] v55 (v55 is cmd_init's plan, truthy) or for a landing team; else t.tiers()."""
-    if v55 or landing(t):
+def init_tiers(t: _TierTeam, plan: object) -> list[str]:
+    """["design"] when cmd_init has a landing plan or [land] is enabled; else t.tiers()."""
+    if plan or landing(t):
         return ["design"]
     return t.tiers()
-
-
-# init_worktrees: the worktrees cmd_init would create, as (path, branch), for its dry run.
-#
-# In cmd_init's order: the tier checkouts after design (none for a lab), each lane's standing worktree (under [land]
-# v55 a zone-folder lane has none), then each pin (at its recorded path, else its default). A path that already exists
-# is reused, not created, so it is left out.
 
 
 class _InitTeam(Protocol):
@@ -57,14 +44,14 @@ class _InitTeam(Protocol):
     def pin_branch(self) -> str: ...
 
 
-def init_worktrees(session: Session, t: _InitTeam, team: Mapping, chosen: Mapping, v55: object) -> list[tuple[Path, str]]:
+def init_worktrees(session: Session, t: _InitTeam, team: Mapping, chosen: Mapping, plan: object) -> list[tuple[Path, str]]:
     """Each worktree cmd_init would create, with its branch; the lanes are the recorded ones with chosen merged in,
     since the dry run returns before cmd_init records them. The lane and pin lists mirror cmd_init's loops, which
     interleave other steps per worktree, so a change to which worktrees cmd_init creates changes this list too."""
     ports = session.ports
-    tiers = [(t.tier_wt(x), t.tier_branch(x)) for x in init_tiers(t, v55)[1:]]
+    tiers = [(t.tier_wt(x), t.tier_branch(x)) for x in init_tiers(t, plan)[1:]]
     lanes = [(Lanes.lane_wt(session, t, n, r), Lanes.lane_branch(t, n, r)) for n, r in {**team["lanes"], **chosen}.items()
-             if not v55 or v55.standing_worktree(r)]
+             if not plan or plan.standing_worktree(r)]
     pins = [(Path(rec["path"]) if (rec := team.get("pins", {}).get(name)) else t.pin_path(name), t.pin_branch())
             for name in t.pins]
     return [(path, branch) for path, branch in [*tiers, *lanes, *pins] if not ports.files.exists(path)]
@@ -82,22 +69,14 @@ class _LaneTeam(Protocol):
 
 
 def lane_start(t: _LaneTeam, rec: Mapping) -> str:
-    """Where cmd_init cuts a lane's worktree. A ref lane keeps its ref. Under [land] v55 the branch line has no
-    exchange, so a lane is cut from integration; a lab has no integration branch and takes its push-up
-    target, the base. Off v55 a lane is cut from its push-up target (Team.target: exchange, or a lab's base)."""
+    """Where cmd_init cuts a lane's worktree. A ref lane keeps its ref. With [land] enabled the branch line has
+    no exchange, so a lane is cut from integration; a lab has no integration branch and takes its push-up target,
+    the base. Without it a lane is cut from its push-up target (Team.target: exchange, or a lab's base)."""
     if rec.get("ref"):
         return rec["ref"]
-    if land_v55(t) and not t.lab:
+    if landing(t) and not t.lab:
         return t.integration
     return t.target
-
-
-# detached_on_base: whether a [land] v55 team's base checkout is detached on proven code, for cmd_init.
-#
-# docs/design/SPEC-branch-flow-v5.5.md line 8: "Every folder starts from proven code: origin"; line 19: origin is the
-# team's base branch; line 10: origin is never rolled back, so any ancestor of the base is proven code too. G8 publishes
-# with `git checkout --detach <base>` (§9 step 8), so a v5.5 live checkout is usually detached at the base's commit;
-# init accepts that, or a detached HEAD on an ancestor of the base, as well as the base branch checked out.
 
 
 class _RepoBase(Protocol):
@@ -145,10 +124,8 @@ def init_plan(session: Session, t, new: bool) -> list[str]:
 
 def land_entries(t) -> list[list[str]]:
     """The codeteam-land verbs init runs for docs/new-team.md step 10a, in order: none unless [land] enabled = true;
-    then ensure-ccwuji (only under [land] v55 = true), install-hook, alpha-install and service install. alpha-install
-    is listed for every landing team because land itself decides whether the team has a validation tier."""
-    land = t.m.get("land") or {}
-    if not land.get("enabled"):
+    then ensure-ccwuji, install-hook, alpha-install and service install. alpha-install is listed for every landing
+    team because land itself decides whether the team has a validation tier."""
+    if not landing(t):
         return []
-    return [*([["ensure-ccwuji"]] if land.get("v55") else []), ["install-hook"], ["alpha-install"],
-            ["service", "install"]]
+    return [["ensure-ccwuji"], ["install-hook"], ["alpha-install"], ["service", "install"]]

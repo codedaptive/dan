@@ -12,15 +12,15 @@ def team(lab=False):
                            target="main" if lab else "exchange")
 
 
-@pytest.mark.parametrize("v55,lab,lane,expected", [
+@pytest.mark.parametrize("landing,lab,lane,expected", [
     (True, False, {"ref": "feature"}, "feature"),
     (True, False, {}, "integration"),
     (True, False, {"ref": ""}, "integration"),
     (True, True, {}, "main"),
     (False, False, {}, "exchange"),
     (False, False, {"ref": "feature"}, "feature"),
-], ids=["v55-ref", "v55-integration", "v55-empty-ref", "v55-lab", "off-exchange", "off-ref"])
-def test_lane_start(v55, lab, lane, expected):
+], ids=["landing-ref", "landing-integration", "landing-empty-ref", "landing-lab", "off-exchange", "off-ref"])
+def test_lane_start(landing, lab, lane, expected):
     config = team(lab=lab)
-    config.m = {"land": {"v55": v55}}
+    config.m = {"land": {"enabled": True}} if landing else {}
     assert lane_start(config, lane) == expected
