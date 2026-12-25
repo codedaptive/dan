@@ -12,7 +12,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.model.errors import JjError
 from dan.model.process import Result
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import folder_case, literal_git_program
 from dan.testing.wujiflow import history_store
 from dan.landing.folders import remove as folders_remove
 from dan.landing.folders import reviews as folders_reviews
@@ -78,7 +78,11 @@ def test_folder_remove_clean_result(capsys, scenario, clean_exit, clean_line):
         if scenario == "detached-refused":
             history.checkout(tree, "HEAD", detached=True)
 
+    literal_git = literal_git_program(history)
+
     def git(call):
+        if "GIT_LITERAL_PATHSPECS" in call.env:
+            return literal_git(call)
         if "--show-toplevel" in call.argv:
             return 0, Result(0, f"{tree}\n".encode())
         if "--absolute-git-dir" in call.argv:

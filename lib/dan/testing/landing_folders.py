@@ -35,6 +35,28 @@ def install_make(ports):
     ports.proc.programs["make"] = make
 
 
+def literal_git_program(history):
+    """The git program behind literal_git, answered from the in-memory history. It refuses a call without
+    GIT_LITERAL_PATHSPECS=1."""
+    def git(call):
+        assert call.env.get("GIT_LITERAL_PATHSPECS") == "1", call.argv
+        _, _, tree, verb, *words = call.argv
+        paths = tuple(words[words.index("--") + 1:])
+        output = b""
+        if verb == "diff":
+            output = history.patch(tree, "HEAD", paths=paths, binary=True)
+        elif verb == "ls-files":
+            output = "".join(f"{path}\0" for path in history.files(tree, untracked=True, paths=paths)).encode()
+        elif verb == "restore":
+            history.restore(tree, paths)
+        elif verb == "clean":
+            history.clean(tree, paths)
+        else:
+            raise AssertionError(call.argv)
+        return 0, Result(0, output)
+    return git
+
+
 def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
     clock = FakeClock(100)
     files = FakeFiles(*roots, clock=clock)

@@ -9,6 +9,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import die, git
+from dan.landing.shared.literal_git import literal_git
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -38,7 +39,7 @@ def clean_integration_folder(ports: LandingPorts, team: Team, folder: Path) -> N
         )
     if tracked:
         try:
-            ports.git_index.restore(str(folder), tuple(tracked))
+            literal_git(ports, folder, "restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked)
         except GitError as error:
             die(ports, f"land-change: could not restore {', '.join(tracked)} in {folder}: {error}; nothing moved", 1)
     for path in untracked:

@@ -3,7 +3,9 @@ from collections.abc import Iterable
 from dan.landing.comment_only.lexers import code_text
 from dan.landing.reach.paths import docs_only
 from dan.landing.review.history import own_base
-from dan.landing.shared.commands import git
+from dan.landing.shared.commands import git, strict_text
+from dan.landing.shared.literal_git import literal_git
+from dan.model.errors import GitError
 from dan.paths.moves import test_moves
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -57,6 +59,14 @@ def _hunk_lines(diff: str) -> tuple[list[str], list[str]]:
     return [line[1:] for line in body if line[:1] == "+"], [line[1:] for line in body if line[:1] == "-"]
 
 
+def _file_diff(ports: LandingPorts, tree, base: str, head: str, path: str) -> str:
+    """The `git diff -U0` of one file, or "" when git fails."""
+    try:
+        return strict_text(literal_git(ports, tree, "diff", "-U0", base, head, "--", path, ok=(0, 1)))
+    except GitError:
+        return ""
+
+
 def diff_test_moves(
     ports: LandingPorts, tree, base: str, head: str, code: list[str], globs: Iterable[str]
 ) -> tuple[list[dict], list[str]] | None:
@@ -68,7 +78,7 @@ def diff_test_moves(
         return None
     return test_moves(
         raw.stdout,
-        lambda path: _hunk_lines(git(ports, tree, "diff", "-U0", base, head, "--", path, check=False).stdout),
+        lambda path: _hunk_lines(_file_diff(ports, tree, base, head, path)),
         code,
         globs,
     )
