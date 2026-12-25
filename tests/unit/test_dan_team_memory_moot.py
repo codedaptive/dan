@@ -215,7 +215,7 @@ def test_handoff():
     ("decisions", ()),
     ("set_milestone_status", (MilestoneStatus("2026-01-01", "A", "Started"),)),
     ("milestone_status", ()),
-    ("write_handoff", (Handoff("A", "2026-01-01", "First"),)),
+    ("write_handoff", (Handoff("A", "2026-01-01T00:00:00Z", "First"),)),
     ("handoff", ("A",)),
 ])
 @pytest.mark.parametrize(("failure", "reason"), [("network", "moot offline"), ("error", "moot refused")])
@@ -248,7 +248,7 @@ def test_moot_failure(method, args, failure, reason):
 def test_malformed_moot_reply(method, tool, key, field, value):
     net = MootStandIn()
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
-    memory.write_handoff(Handoff("A", "2026-01-01", "First"))
+    memory.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "First"))
     memory.decide(Decision("Plan", "2026-01-01", "A", "Old"))
     memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
 
@@ -290,7 +290,7 @@ def test_estate_id():
     memory.decisions(replaced=True)
     memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
     memory.milestone_status()
-    memory.write_handoff(Handoff("A", "2026-01-01", "First"))
+    memory.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "First"))
     memory.handoff("A")
     assert net.calls[0] == ("moot_estate_status", {})
     assert sum(tool == "moot_estate_status" for tool, _ in net.calls) == 1
