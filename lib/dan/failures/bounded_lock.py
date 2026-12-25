@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from dan.failures.append_fault import append_fault
+from dan.model.dan_version import dan_version
 from dan.model.errors import FileError
 from dan.model.files import FilePath
 from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
@@ -32,7 +33,7 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
             text = ""
         pid = _holder_pid(text)
         try:
-            append_fault(files, clock, log, tool="ccdan", version="", reason="lock-wait",
+            append_fault(files, clock, log, tool="ccdan", version=dan_version(), reason="lock-wait",
                          folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=bound / 60)
         except OSError:
             pass
