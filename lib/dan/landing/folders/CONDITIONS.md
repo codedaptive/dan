@@ -27,7 +27,8 @@
 - Save new paths only after widening succeeds — tests/unit/test_land_review_widen_request_folder.py::test_sparse_set_failure_propagates_without_saving
 - Report additions across all attempts after lock contention — tests/unit/test_land_review_widen_request_folder.py::test_widen_request_waits_for_busy_folder
 - Seeding must leave a removed worktree absent — tests/unit/test_land_review_records.py::test_seed_does_not_recreate_a_removed_worktree
-- A passing zone removes its joined folders only after pushing its commit and reading back the matching remote SHA, without waiting for integration — tests/unit/test_land_folders_zone_push.py::test_land_zone
+- A passing zone removes its joined folders only after pushing its commit and reading back the matching remote SHA, without waiting for integration — zone/tests/integration/test_land_folders_zone_push.py::test_land_zone
+- A joined request whose folder is gone or not its own work-tree top checkpoints uncontained work from the tip of `req/<zone>/<workspace>` in the team repository; a joined request with no readable tip raises — zone/tests/integration/test_land_folders_unique_work.py::test_keep_unique_work
 - Unsuccessful removal rolls back held findings — tests/unit/test_landing_request_guards.py::test_removal_holds_joined_findings_and_rolls_back_on_failure
 - A broken index symlink still selects the folder — tests/unit/test_landing_publication_inputs.py::test_index_symlink_selects_folder_even_if_broken
 - Expand only tracked check covers
