@@ -1956,7 +1956,8 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
    branches. Each one left blank gets that name.
    - **In the manifest.** `init` writes the names as `base` (develop) and `[branches] candidate` and
      `[branches] main`. `base` keeps its key because every gate already reads it.
-   - **Making them.** `init` makes each branch the repository lacks, from the repository's current branch, and sets
+   - **Making them.** `init` makes each branch the repository lacks at `HEAD`, the commit checked out (the current branch's tip, or
+     the commit itself on a detached `HEAD`), and sets
      up the guard of §12 on `candidate` and `main`.
    - **The flow.** The flow is §12's "The publisher's step is code":
      - integration (G8) publishes to `develop` and pushes it;
