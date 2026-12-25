@@ -441,11 +441,10 @@ def test_save_push(save_push, case):
     if case == "no-remote":
         answer = _refusal(Refusal.NO_REMOTE, w.save_push, folder, ("a/file",), "s")
         assert {k: answer[k] for k in ("exit", "saved", "commit", "remote", "ref", "remote_commit",
-                                       "unsaved", "kept")} == {
+                                       "unsaved", "kept", "reason")} == {
             "exit": 2, "saved": [], "commit": None, "remote": None, "ref": "refs/heads/req/a/r",
-            "remote_commit": None, "unsaved": [], "kept": None,
+            "remote_commit": None, "unsaved": [], "kept": None, "reason": None,
         }
-        assert isinstance(answer["reason"], str) and answer["reason"]
         assert rig.local_tip() == initial
         return
 
