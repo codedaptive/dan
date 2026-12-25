@@ -92,6 +92,15 @@ def test_worktree_defaults(root, landing, session):
     assert session_root(team) == session
 
 
+@pytest.mark.parametrize("team", [{}, {"repo": "~/r"}], ids=["empty", "unrelated"])
+def test_session_root_needs_a_root(team):
+    from dan.manifest.reader import session_root
+    from dan.model.errors import ManifestError
+
+    with pytest.raises(ManifestError, match=r"\Amanifest has neither worktree_root nor product: set one\Z"):
+        session_root(team)
+
+
 def test_guard_marker():
     assert uses_jin({"land": {"root_files": ["jin.toml"]}}, strict=True)
     assert not uses_jin({"land": False}, strict=True)
