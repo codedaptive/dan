@@ -26,7 +26,7 @@ def _typing(self, s: Session, rec: dict) -> bool:
         return False
     try:
         text = self.herdr.agent_screen(s.agent)
-    except (HerdrError, AttributeError):
+    except HerdrError:
         text = None
     typing = bool(text and self.ports.screen.draft(text))
     if typing and not rec.get("typing_noted"):
@@ -36,10 +36,10 @@ def _typing(self, s: Session, rec: dict) -> bool:
 
 
 def _delivered(self, rec: dict, msgs, started: bool, slash: bool):
-    """Records the delivery. A slash command leaves no last_mids, so it is never put back."""
+    """Records the delivery. slash_sent marks a slash command, which plan never redelivers."""
     command = msgs[0]["body"] if msgs[0]["kind"] == RUNTIME else ""
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started,
-                "last_mids": [] if slash else [m["id"] for m in msgs],
+                "last_mids": [m["id"] for m in msgs], "slash_sent": slash,
                 "last_mid": None, "delivered_seq": rec.get("seq"), "compacting": command.startswith("/compact")})
     if rec["compacting"] and msgs[0]["id"] in (rec.get("refresh_mids") or ()):
         rec["refreshed_at"] = rec["delivered_at"]

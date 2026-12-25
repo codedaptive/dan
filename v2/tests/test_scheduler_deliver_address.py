@@ -80,12 +80,14 @@ def test_deliver_address(tmp_path, team_inputs, case, expected):
         assert st[seat.key]["awaiting_turn"] is True
         assert st[seat.key]["last_mids"] == mids
         assert "sent_text" not in st[seat.key]
+        assert not st[seat.key].get("slash_sent")
     if case.endswith("blocked"):
         assert {store.get(mid)["note"] for mid in mids} == {"blocked"}
     if case in ("slash-no-turn", "slash-started"):
         assert store.get(mids[0])["attempts"] == 1
         assert st[seat.key]["awaiting_turn"] is (case == "slash-started")
-        assert st[seat.key]["last_mids"] == []
+        assert st[seat.key]["last_mids"] == mids
+        assert st[seat.key]["slash_sent"] is True
         assert st[seat.key]["cleared_at"] == st[seat.key]["delivered_at"] == rt.clock.now()
     if case == "no-turn":
         assert [store.get(mid)["attempts"] for mid in mids] == [1, 1]

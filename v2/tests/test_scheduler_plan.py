@@ -211,6 +211,10 @@ class PlanTests(unittest.TestCase):
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 51, "last_mids": [4]}, []),
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4]}, []),
     ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4], "compacting": True}, []),
+    pytest.param("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7], "slash_sent": True},
+                 [("deliver", "a", (9,))], id="slash-past-grace"),
+    pytest.param("idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7], "slash_sent": True},
+                 [], id="slash-within-grace"),
 ])
 def test_plan_table_redeliver(status, record, expected):
     acts = P(status={"a": status}, st={"a": record}, pending={"a": [(9, NOW - 5)]}, between_turns={"a"})

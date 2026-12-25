@@ -25,9 +25,7 @@ def between_turns(self, k, rec, now):
     state, stamp = next(((verdict, r.get("timestamp")) for r in decoded(reversed(lines))
                          if (verdict := record_state(r))), (None, None))
     ended = state == "ended"
-    mids = last_mids(rec)
-    if rec.get("refresh_mids") and rec.get("delivered_at") and (
-            not mids or any(mid in rec["refresh_mids"] for mid in mids)):
+    if rec.get("refresh_mids") and any(mid in rec["refresh_mids"] for mid in last_mids(rec)):
         if ended and (epoch(stamp) or 0) > rec["delivered_at"]:
             rec["awaiting_turn"] = False
             return True

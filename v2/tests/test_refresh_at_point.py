@@ -8,6 +8,7 @@ import pytest
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.queue_refresh import queue_compaction
+from dan.scheduler.refresh_in_progress import refresh_in_progress
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT, utc_stamp
 from dan.testing.scheduler_put_seat import put_seat
@@ -159,6 +160,19 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
     seat.rt.tick()
     assert seat.sent[-1] == (seat.address, RESUME + "\r")
+
+
+def test_slash_last_refresh_outlasts_a_turn_end_in_its_own_second(seat):
+    loop.clock.sleep(0.3)
+    record(seat, "system", subtype="turn_duration")
+    loop.clock.sleep(0.5)
+    mid = seat.store.add("runtime", "codeteam", "RUNTIME", "Coord-a", "a", COMPACT[3])
+    seat.rec["refresh_mids"] = [mid]
+    seat.rt.deliver(seat.team.session("a"), mid, seat.team.state)
+    assert seat.sent == [(seat.address, "/recover-from-compact\r")]
+    assert refresh_in_progress(seat.rt, seat.rec) is True
+    record(seat, "system", subtype="turn_duration")
+    assert refresh_in_progress(seat.rt, seat.rec) is False
 
 
 def test_start_keeps_mail_behind_queued_compaction(tmp_path):

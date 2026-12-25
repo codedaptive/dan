@@ -21,7 +21,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
          warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|error|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
-    starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view the seat shows);
+    starting_at, delivered_at, awaiting_turn, last_mids, slash_sent (never redelivered), alerted, view: the subagent whose view the seat shows);
     held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
     working whose own turn has ended (a background lead keeps herdr's status at working): they take a
@@ -46,6 +46,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     viewed = lambda k: bool(g(k, "view"))
     # A delivered /compact shows in the transcript only when the compaction ends: it gets the longer wait.
     grace = lambda k: COMPACT_GRACE_S if g(k, "compacting") else TURN_GRACE_S
+    unproven = lambda k: () if g(k, "slash_sent") else last_mids(st.get(k, {}))
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
     # Sent /exit recently (or a forced stop answered its exit question with Exit and stop tasks) and still
@@ -124,8 +125,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                 # still being detected: restart test, 2026-10-26); "a moment" idle before the turn is not that.
                 if not (now - g(k, "state_since", now) >= READY_STABLE_S and now - g(k, "starting_at") >= 2 * READY_STABLE_S):
                     continue
-            if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or last_mids(st.get(k, {}))):
-                continue        # still waiting for the turn, or the last prompt waits for it or is put back first
+            if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or unproven(k)):
+                continue
             # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
             # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
             # 2026-10-25: gathering on every hop made the run 55% slower).
@@ -134,13 +135,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             if mids:
                 acts.append(("deliver", k, mids))
 
-    # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold it and open the
-    # session's no-turn episode (its mail waits for a change in the session; one NOTE and one notice per
-    # episode). Only a session herdr shows ready: one herdr shows working, between turns or not, is never typed
-    # into again, however long its turn runs; tick counts the prompt taken at the first herdr state_change_seq
-    # move, status change or completed turn after the delivery.
     for k in kinds:
-        mids = last_mids(st.get(k, {}))
+        mids = unproven(k)
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= grace(k) \
                 and status.get(k) in AT_INPUT:
             acts.append(("redeliver", k, mids))
