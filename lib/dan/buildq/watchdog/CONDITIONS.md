@@ -6,6 +6,7 @@
 - Unknown capacity prevents emergency deletion — tests/buildq/watchdog/integration/test_disk_emergency_unknown.py::test_disk_emergency
 - An unknown free-space reading skips the disk sweep — tests/buildq/watchdog/integration/test_sweep_disk_unknown.py::test_sweep_disk
 - Incremental cleanup skips active work and preserves unrelated outputs — tests/buildq/watchdog/integration/test_clear_incremental.py::test_clear_incremental
+- A manifest whose land value is not a table is not a landing team; the teams pass continues to the next team — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_teams_continues_after_non_table_land
 - Every missing landing service is reported — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_reports_all_runner_problems_for_land_enabled_team
 - A failed check leaves subsequent checks enabled — tests/buildq/watchdog/integration/test_watchdog_check.py::test_each_part_runs_in_order_when_one_fails
 - Team failures reach the orchestrator — tests/buildq/watchdog/integration/test_watchdog_check.py::test_check_teams_tells_the_orchestrator

@@ -142,7 +142,7 @@ a Rust team is one with `[env] CODETEAM_CARGO_TARGET = "1"`. It skips any tree w
 prints the bytes freed per folder and in total.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
-  5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
+  5 runs, 1 to the budget; with no history, 4 for a `full` or `land` job and 1 for the others; `slot_cost` (1) for a slot job). The runner prices a queued job, and `build_jobs` prices a job without a cost by the same rule. Jobs started by the
   quick lane are not counted against it when the runner decides a start; the heartbeat's `used` still includes them.
   - **A slot job's own workers are capped** (creator #48162, Coord-buildq #48171; ADR 0226). Every gated tool that
     runs parallel workers of its own runs with at most `CODETEAM_JOBS_PER_SLOT` (4) of them, set through its own

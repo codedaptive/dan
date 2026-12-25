@@ -1361,7 +1361,7 @@ With no label and no `CODETEAM_BUILDQ_LAUNCH`, nothing is started; the reason na
 <agents> serves it`, and names `CODETEAM_BUILDQ_LAUNCH`. On codeteam-jj the installed job `com.codeteam.codeteam-jj-buildq`
 (`com.bob.codeteam-jj-buildq` until creator reinstalls the team's jobs under `com.codeteam.`) serves the `run/queue` of `~/devlop/team-codeteam-jj/design/codeteam-jj`, so a client run from that checkout starts it
 for that queue with no override.
-A submitter falls back to running the build or test with `build queue unavailable` on stderr; `job wait` does not run it. A zone-tool test or check never runs outside the queue: its fallback runs under `codeteam-slot --always` (`job submit`, below; ADR 0231).
+A submitter falls back to running the build or test with `build queue unavailable` on stderr; `job wait` does not run it. A `ccjin` call never falls back: when the queue cannot take it, it prints `build queue unavailable (<why>); not run` on stderr, exits 1 and runs nothing. A zone-tool test or check never runs outside the queue: its fallback runs under `codeteam-slot --always` (`job submit`, below; ADR 0231).
 
 `CODETEAM_BUILDQ_LAUNCH` selects a program in place of `/bin/launchctl` for any queue, with `CODETEAM_QUEUE_DIR` in its
 environment and the arguments `kickstart`, plus `gui/<uid>/<label>` only when a label is
@@ -1387,6 +1387,8 @@ runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted
 in every state; a slot job `tool`; and `ticket` must equal the file name) is skipped by the runner and left as it
 is. The runner lists and reads Q once per decision and keeps what it wrote in that snapshot, so a job submitted during a
 decision is seen at the next (one tick later).
+
+The runner sets `CODETEAM_BUILD_JOBS` for a run to `max(2, ceil(cost × cores / budget))`, raised to `land_jobs` for a `land` job, replacing any caller value. The shared buildq function `dan.buildq.runner.build_jobs.build_jobs(ports, q, job, cores, *, conf=None)` returns this number without starting a runner: it reads the queue configuration and prices a job without a cost as the runner does. An unticketed run (`job` is `None`) has cost 1 and no land floor; missing or zero cores uses 8.
 
 **`zone-tool job`** (run from inside a worktree):
 
