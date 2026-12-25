@@ -118,7 +118,6 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         if address is None:
             return False
         record_start(rec, address, starting_at, record.pop("start_reason", None) or reason, record.get("address"))
-        rec["deliveries"] = list(record.get("deliveries", ()))
         record_delivery(rec, rec["startup_mids"], address)
         record.update(rec)
         self.team._write_state(fresh)
