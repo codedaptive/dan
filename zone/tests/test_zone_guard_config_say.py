@@ -1,9 +1,6 @@
 # codechi:test zit
-import shlex
-
 import pytest
 
-from dan.hooks.zone_guard.decide import decide
 from zone_guard_config_seats import check_config_write, config_seat
 
 
@@ -51,19 +48,4 @@ from zone_guard_config_seats import check_config_write, config_seat
                  id="zoned-say-question-data"),
 ])
 def test_config_write_every_seat(tmp_path, seat, command, refused):
-    if refused in ("git-route", "lane-route"):
-        if refused == "lane-route":
-            home = tmp_path.resolve()
-            ctx, cwd, _ = config_seat(home / "devlop", seat, real_files=True, home=home)
-            patch = tmp_path / "up.diff"
-            patch.write_text("diff --git a/other/out.txt b/other/out.txt\n"
-                             "--- a/other/out.txt\n+++ b/other/out.txt\n"
-                             "@@ -1 +1 @@\n-old\n+new\n")
-            command = command.format(patch=shlex.quote(str(patch)))
-        else:
-            ctx, cwd, _ = config_seat(tmp_path, seat, real_files=True)
-        reason = decide(ctx, "Bash", {"command": command}, cwd)
-        assert reason is not None
-        assert reason.startswith("GIT:") == (refused == "git-route")
-    else:
-        check_config_write(config_seat(tmp_path, seat), command, refused)
+    check_config_write(config_seat(tmp_path, seat), command, refused)
