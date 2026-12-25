@@ -17,7 +17,7 @@ from dan.landing.folders.retirement import (
 from dan.landing.folders.reviews import hold_reviews, read_reviews
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
-from dan.landing.shared.commands import die
+from dan.landing.shared.commands import REFUSED, die
 from dan.landing.shared.findings import raise_security_findings
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
@@ -144,7 +144,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     folder's code lands with the zone's next squash; the failed reviews, joined or not, are carried to
     <team.dir>/reviews/<zone>.jsonl (carry_review_fails) for findings-count's G2 count. A removal that raises or dies
     takes both back out. Unless clean is False, completion_clean runs first in an existing folder, and its failure
-    dies with the folder kept. The zone tool's test records (each regular, non-symlink
+    exits REFUSED with the folder kept and no line beyond completion_clean's own. The zone tool's test records (each regular, non-symlink
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
     to the zone (a record the request's history tracks rides in the ccwuji join). A folder still there after the
     removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/ folder holding
@@ -156,7 +156,7 @@ def remove_request_tree(ports: LandingPorts, team: Team, rec: dict, *, drop: boo
     with hold_reviews(ports, team, rec, findings, fails) as states:
         if ports.files.is_dir(tree):
             if clean and not completion_clean(ports, team, rec, tree):
-                die(ports, f"kept {rec['wo']}: {tree} not removed")
+                raise SystemExit(REFUSED)
             _remove_test_records(ports, tree)
         _remove_folder(ports, team, rec, tree, force=force, drop=drop)
         if cache_shell(ports, tree) and ports.files.resolve(team.root / "wo") in ports.files.resolve(tree).parents:

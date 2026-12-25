@@ -18,7 +18,7 @@ def finish_joined_folder(ports: LandingPorts, team: Team, rec: dict) -> bool:
     try:
         if not ports.files.is_link(tree) and ports.files.is_dir(tree):
             if not completion_clean(ports, team, rec, tree):
-                return _kept(ports, rec, "make clean failed")
+                return False
             names = clean_dirs(ports)
             for entry in children(tree, ports=ports):
                 if entry.name in names and not ports.files.is_link(entry) and ports.files.is_dir(entry):

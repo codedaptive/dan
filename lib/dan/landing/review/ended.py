@@ -49,8 +49,8 @@ def finish_ended_folders(team, *, ports: LandingPorts) -> None:
             _finish_ended_folders_finish(team, rec, ports=ports)
         except (JjError, OSError, ProcessError, ports.timeout_error) as ex:
             print(f"kept {rec['wo']}: {ex}")
-        except SystemExit as ex:      # die() wrote its reason to stderr
-            print(f"kept {rec['wo']}: exit {ex.code}")
+        except SystemExit:
+            pass
 
 
 def _finish_ended_folders_record(team, f, *, ports: LandingPorts):
