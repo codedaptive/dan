@@ -94,6 +94,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://h/r,TOK_X@h2 here", "failed https://h/r,h2 here", id="joined-token-user-bare-host"),
     pytest.param("see HEAD@{1} and /srv/a@b/repo", "see HEAD@{1} and /srv/a@b/repo", id="reflog-and-local-path"),
     pytest.param("failed /user:pw@host:o here", "failed host:o here", id="slash-then-password"),
+    pytest.param("failed https://u:'x@h/r here", "failed https://h/r here", id="url-password-starting-with-quote"),
     pytest.param('set remote:"git@h:o" and Author:<bob@x> now', 'set remote:"git@h:o" and Author:<bob@x> now',
                  id="label-colon-then-quoted-remote"),
 ])
