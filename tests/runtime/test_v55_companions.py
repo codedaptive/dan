@@ -4,12 +4,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
 from dan.runtime.check_team.setup import runner_checks
 from dan.runtime.check_team.versions import tool_versions
-from dan.runtime.continue_tool import owner_refused
+from dan.runtime.continue_tool import owner_refused, teams
 from dan.runtime.own import Own
 from dan.runtime.question import Question
 from dan.runtime.type_all import TypeAll
@@ -126,13 +127,53 @@ def test_type_all_exit_dialog(runtime_session, case):
         rt.herdr.agent_send_keys.assert_not_called()
 
 
-@pytest.mark.parametrize("case", ["managed", "external", "none"])
-def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, case):
+@pytest.mark.parametrize("addressed,dry_run,refused,obs,entries,output", [
+    pytest.param(True, False, {}, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
+                 "", id="addressed"),
+    pytest.param(True, True, {}, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
+                 "would not type into demo/lane: needs m4-tools-recorded-address\n", id="addressed-dry"),
+    pytest.param(False, False, {}, {"a": ("absent", None, 0)}, {}, "", id="unaddressed"),
+    pytest.param(True, False, {("demo", "a"): "demo/lane (refused: unknown owner: 42)"}, {},
+                 {("demo", "a"): "demo/lane (refused: unknown owner: 42)"}, "", id="already-refused"),
+])
+def test_type_all_listed(runtime_session, capsys, addressed, dry_run, refused, obs, entries, output):
+    terminals = FakeTerminals()
+    term = terminals.run("a", "/", ["bash"], labels={"dan.team": "demo"})
+    terminals.report(term.address, "idle")
+    st = {"a": {"address": term.address, "started_at": 1, "previous_address": None, "reason": "mail",
+                "parent": "", "ended_at": None, "exit_code": None}} if addressed else {"a": {}}
+    team = SimpleNamespace(product="demo", sessions=lambda: [SimpleNamespace(key="a", display="lane")])
+    rt = SimpleNamespace(terminals=terminals)
+    assert TypeAll(runtime_session.ports).listed(rt, team, st, dry_run, refused) == obs
+    assert refused == entries
+    assert capsys.readouterr().out == output
+
+
+@pytest.mark.parametrize("toml_line", [pytest.param('product=""', id="empty"),
+                                       pytest.param("product=5", id="integer"),
+                                       pytest.param("", id="absent"),
+                                       pytest.param('product=["x"]', id="array"),
+                                       pytest.param('product={name="x"}', id="table")])
+def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_files, toml_line):
+    ports = runtime_session.ports
+    ports.home = tmp_path
+    shared_files.ensure_folder(tmp_path / "teams")
+    shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{toml_line}')
+    assert teams(ports) == {"b": tmp_path / "team"}
+
+
+@pytest.mark.parametrize("case,product", [
+    pytest.param("managed", "b", id="managed"),
+    pytest.param("external", "b", id="external"),
+    pytest.param("none", "b", id="none"),
+    pytest.param("managed", "", id="managed-empty-product"),
+])
+def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, case, product):
     ports = runtime_session.ports
     ports.home, ports.log = tmp_path, tmp_path / "continue.log"
     shared_files.ensure_folder(tmp_path / "teams")
-    for name in ("a", "b"):
-        shared_files.write_text(tmp_path / f"teams/{name}.toml", f'product="{name}"')
+    shared_files.write_text(tmp_path / "teams/a.toml", 'product="a"')
+    shared_files.write_text(tmp_path / "teams/b.toml", f'product="{product}"')
     record = {"identity": {"pid": 123}}
     seat = SimpleNamespace(key="cli")
     team = SimpleNamespace(session=lambda name: None if case == "none" else seat,
