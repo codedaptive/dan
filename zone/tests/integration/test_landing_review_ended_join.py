@@ -100,11 +100,12 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     ("tool", "join", 1, "head-1", "zone-1", "v2", 2),
     ("tool-check", "tool-check", 5, "head-1", "zone-1", "v1", 1),
     ("join-exit-5", "join", 5, "head-1", "zone-1", "v1", 1),
+    ("join-clean-failed", "join", 8, "head-1", "zone-1", "v1", 1),
     ("unreadable-tool", "join", 1, "head-1", "zone-1", None, 2),
     ("explicit-retry", "tool-check", 5, "head-1", "zone-1", "v1", 2),
     ("explicit-retry-join", "join", 1, "head-1", "zone-1", "v1", 2),
-], ids=["unchanged", "head", "zone-tip", "tool", "tool-check", "join-exit-5", "unreadable-tool", "explicit-retry",
-        "explicit-retry-join"])
+], ids=["unchanged", "head", "zone-tip", "tool", "tool-check", "join-exit-5", "join-clean-failed", "unreadable-tool",
+        "explicit-retry", "explicit-retry-join"])
 def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys, monkeypatch, case, step, code, head, tip, tool, calls):
     team, ports = review_case(shared_files)
     rec = dict(wo="w", workspace="rwt-w", tree=str(team.repo), zone="app", bookmark="zone/app",
@@ -123,6 +124,12 @@ def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys
 
     ended._finish_ended_folders_finish(team, rec, ports=ports)
     first = capsys.readouterr().out
+    if case == "join-clean-failed":
+        assert "known_failure" not in team.wo("w")
+        assert "finish_moved" not in team.wo("w")
+        assert "kept w" not in first
+        ports.cmd_join.assert_called_once()
+        return
     initial = {"exit": code, "step": step, "head": "head-1", "zone_tip": "zone-1",
                "tool": None if case == "unreadable-tool" else "v1"}
     assert team.wo("w")["known_failure"] == initial

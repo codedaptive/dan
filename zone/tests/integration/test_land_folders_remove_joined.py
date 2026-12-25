@@ -31,6 +31,7 @@ class TestJoinRemoval:
              ["move-warning: zone folder sync failed: sync failed; permission denied"], False),
             ("join-build", "joined", None, ("cargo-target", "DerivedData", ".build"), False, None, [], True),
             ("join-refused", "joined", None, (), True, 6, [], False),
+            ("clean-failed-refused", "joined", None, (), True, 6, [], False),
             ("join-refused-warning", "joined", WARNING, (), True, 6,
              ["join-refused-warning: zone folder sync failed: sync failed; permission denied"], False),
             ("clean-ran", "joined", None, (), False, None, [], True),
@@ -39,8 +40,8 @@ class TestJoinRemoval:
              ["clean-failed-sync-warning: zone folder sync failed: sync failed; permission denied"], True),
             ("still-there", "joined", None, (), False, 6, [], False),
         ],
-        ids=["join-warning", "join-clean", "move-warning", "join-build", "join-refused", "join-refused-warning",
-             "clean-ran", "clean-failed-still-removed", "clean-failed-sync-warning", "still-there"],
+        ids=["join-warning", "join-clean", "move-warning", "join-build", "join-refused", "clean-failed-refused",
+             "join-refused-warning", "clean-ran", "clean-failed-still-removed", "clean-failed-sync-warning", "still-there"],
     )
     def test_join_removal(self, monkeypatch, capsys, name, status, warning, entries, refuse,
                           expected_exit, expected_err, retired):
@@ -55,7 +56,7 @@ class TestJoinRemoval:
 
         def make(call):
             make_calls.append((call.argv, call.cwd, ports.files.exists(call.cwd)))
-            if name in ("clean-failed-still-removed", "clean-failed-sync-warning") and "clean" in call.argv:
+            if name in ("clean-failed-still-removed", "clean-failed-sync-warning", "clean-failed-refused") and "clean" in call.argv:
                 return 0, Result(7, b"", b"boom\nkept cargo-target\n")
             return default_make(call)
 
@@ -102,6 +103,11 @@ class TestJoinRemoval:
             assert "boom" in output.err and f"make clean exited 7 in {tree}" in output.err
             for line in expected_err:
                 assert line in output.err.splitlines()
+        elif name == "clean-failed-refused":
+            lines = output.out.splitlines()
+            assert "clean-failed-refused: kept; make clean exited 7" in lines
+            assert lines[lines.index("clean-failed-refused: kept; make clean exited 7") + 1] == "boom; kept cargo-target"
+            assert "boom" in output.err and f"make clean exited 7 in {tree}" in output.err
         elif name != "still-there":
             assert sorted(output.err.splitlines()) == sorted(expected_err)
         if refuse:
