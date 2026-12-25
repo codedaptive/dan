@@ -12,6 +12,7 @@ from dan.paths.old_stored_names import OLD_STORED
 from dan.paths.program_name import program_name
 from dan.paths.stored_names import StoredNames
 from dan.paths.team import TEAM
+from dan.paths.tool_check_prefix import TOOL_CHECK_PREFIX
 
 
 @pytest.mark.parametrize("tool,expected", [
@@ -84,6 +85,11 @@ def test_env_name(key: str, expected: str | None) -> None:
 ])
 def test_team(actual: str, expected: str) -> None:
     assert actual == expected
+
+
+@pytest.mark.parametrize("expected", [pytest.param("dan-tool-check-", id="tool-check-prefix")])
+def test_tool_check_prefix(expected: str) -> None:
+    assert TOOL_CHECK_PREFIX == expected
 
 
 @pytest.mark.parametrize("team,expected", [
