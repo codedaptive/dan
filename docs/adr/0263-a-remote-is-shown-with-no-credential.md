@@ -129,3 +129,12 @@
     in another place, and it is gone for the same reason.
 - **Options not taken.** 1b, printing a local path whole, prints `pw`. 2b, leaving free text to remote-shaped words,
   prints `/srv/r?tok=…` in a fault line. 3b, keeping a text-side exception, means two rules for one question.
+
+## Amendment 5 (2026-12-25): free-text path words as built
+
+- **Who decided:** shared, in its `Chose:` lines on remote-text-am4 (a641fd3d7), under amendment 4 rule 4. The
+  designer folds them on Orc-Dan #54738 (Coord-shared #54735).
+- **What changed (SPEC v5.5 §25 step 3).** In free text, `../` starts a path word beside `/`, `./` and `~/`. A path
+  word may also start just after a break mark inside a word: `:`, `(`, `[`, `{` or `=`.
+- **Why.** Both readings print less: `../r?tok` and `url=/srv/r?tok` would otherwise print the token. The spec says
+  what Dan does, so the built rule goes into its text.
