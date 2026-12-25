@@ -24,3 +24,18 @@
 ## Options not taken
 
 - **The Markdown file always, MOOT never.** Reports would then live only on one Mac's disk, outside the team's memory.
+
+## Amendment 1 (2026-12-25): what else the Director's guard lets through
+
+- **Who decided:** the designer, answering hooks' port-director-reports and Kong's question as Orc #9295 brought it.
+- **What changed in the spec:** herdr-core §14 "The guard" no longer reads as if the two report writes were the
+  Director's only writes. The guard also lets through what the memory verb table (§10.8.3) grants the Director
+  (`moot_write_journal`, `moot_file_fact`, `moot_retire_fact`, the `codeteam-question` writes), by the same memory
+  check as any seat, and the Director's own mail. Nothing else that writes gets through.
+- **Why:** Bob's rule keeps the Director's source and project files read-only. It never took away the Director's
+  journal, its decision facts or its questions for Bob, which §10.8.3 grants and which carry its work across
+  sessions. Two lines in one spec saying different things is a fault; the table holds.
+- **The memory check:** the two report writes are §14's own grant. The table's writes pass the memory check as any
+  seat's do, so the Director gets no memory access the table does not give it.
+- **Option not taken:** only the two report writes. The Director could then keep no journal, file no decision and
+  ask Bob nothing, and the table would be wrong.

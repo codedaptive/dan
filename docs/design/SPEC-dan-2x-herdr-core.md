@@ -1143,8 +1143,12 @@ and it may save a report it was asked for.
     (`[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.md`), and an empty report.
   The file is always new, never overwritten, with mode 0600, and no folder on its path may be a symlink. It is synced
   and read back. If the read-back differs, the file is removed and the command fails.
-- **The guard.** The Director's read-only guard lets through `moot_file_memory` and the `REPORT` command. Nothing else
-  that writes gets through.
+- **The guard.** The Director's read-only guard lets through `moot_file_memory` and the `REPORT` command for its
+  reports, as this section grants. It also lets through what the memory verb table (§10.8.3) grants the Director, by
+  the same memory check as any seat: `moot_write_journal`, `moot_file_fact`, `moot_retire_fact` and the
+  `codeteam-question` writes. It lets through the Director's own mail (`codeteam2 say`), since a reply is how its
+  answers reach anyone (hooks' port-director-reports, Kong, Orc #9295). Nothing else that writes gets through: no
+  file edit, no other write tool and no other command.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks
   the generic memory and handoff guidance. A role regenerated, a new Director seat and an upgrade all keep it. Where
   the role text comes from the agent catalog, which is creator's, creator carries it there.
