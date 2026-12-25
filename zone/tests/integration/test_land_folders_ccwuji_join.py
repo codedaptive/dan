@@ -271,7 +271,7 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
 
 
 @pytest.mark.parametrize("scenario", [pytest.param("joined", id="joined-tip-recorded"), "indexed-ancestor", "dirty", "already-gone"])
-def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
+def test_join_keeps_folder_and_tip(tmp_path, monkeypatch, scenario):
     repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
     if scenario in ("joined", "indexed-ancestor"):
         root = request if scenario == "joined" else request.parent
@@ -313,26 +313,22 @@ def test_join_removes_folder_and_keeps_tip(tmp_path, monkeypatch, scenario):
         rec["joined"] = "now"
         team.save_wo(rec)
         assert cleanup.finish_joined_folder(ports, team, rec) is True
-    else:
-        joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert not request.exists()
-    assert not live.exists()
-    assert json.loads(retired.read_text())["removed_by"] == "join"
-    if scenario in ("joined", "indexed-ancestor"):
-        calls = log.read_text().splitlines() if log.exists() else []
-        if scenario == "indexed-ancestor":
-            assert index.read_text() == "ancestor index"
-            assert not any(call.startswith("project remove ") for call in calls)
-        else:
-            assert f"project remove {request}" in calls
-            assert json.loads(retired.read_text()).get("joined_tip") == git(repo, "rev-parse", "zone/app")
-        assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
-        assert git(repo, "rev-parse", "zone/app") == tip
-        refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/dropped/app/rwt-R/").splitlines()
-        assert len(refs) == 1
-        assert len(refs[0].removeprefix("refs/wuji/dropped/app/rwt-R/").split("/")) == 2
-        assert refs[0].endswith("/branch")
-        assert git(repo, "rev-parse", refs[0]) == tip
+        assert not request.exists()
+        assert not live.exists()
+        assert json.loads(retired.read_text())["removed_by"] == "join"
+        return
+    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert request.is_dir()
+    assert live.exists() and not retired.exists()
+    record = json.loads(live.read_text())
+    assert record["joined"]
+    assert record["joined_tip"] == git(repo, "rev-parse", "zone/app") == tip
+    assert "removed_by" not in record
+    calls = log.read_text().splitlines() if log.exists() else []
+    assert not any(call.startswith("project remove ") for call in calls)
+    assert index.read_text() == ("own index" if scenario == "joined" else "ancestor index")
+    assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
+    assert not git(repo, "for-each-ref", "refs/wuji/dropped/app/rwt-R/")
 
 
 @pytest.mark.parametrize("joined,boundary,own,past,expected", [

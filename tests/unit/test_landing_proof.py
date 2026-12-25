@@ -227,7 +227,6 @@ def test_join_proves_each_moved_tree_before_join(
     monkeypatch.setattr(join, "require_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "request_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
-    monkeypatch.setattr(join, "finish_joined_folder", lambda *_: True)
     joins = []
 
     def move(*args, **kwargs):

@@ -163,13 +163,12 @@ def test_sweep_idle_other_branch(other_branch, capsys, joined):
         assert not team.wo_file("X").exists()
     output = capsys.readouterr()
     text = output.out + output.err
-    assert ("kept X:" if joined else f"kept {paths['web']}:") in text
-    assert "refs/heads/req/app/rwt-X" in text
-    assert "expected refs/heads/req/web/rwt-X" in text
     if joined:
-        kept = [line for line in output.out.splitlines() if line.startswith("kept X:")]
-        assert len(kept) == 1
-        assert "folder-remove" not in kept[0]
+        assert "kept X:" not in text
+    else:
+        assert f"kept {paths['web']}:" in text
+        assert "refs/heads/req/app/rwt-X" in text
+        assert "expected refs/heads/req/web/rwt-X" in text
 
 
 @pytest.mark.parametrize("detached, found", [
