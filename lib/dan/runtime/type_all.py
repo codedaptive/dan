@@ -97,9 +97,12 @@ class TypeAll(Resources):
         name = f"{t.product}/{seat.session.display}"
         ready = seat.status in READY or (not idle_only and seat.status == "working" and rt.between_turns(
             seat.session.key, dict(rec), self.ports.clock.now()))
-        if not ready or (text and self.screen.agent_view(text)):
+        if not ready or (text and self._screen_holds(seat, text)):
             return "left", f"{name} ({seat.status})"
         return self._type(rt, seat, rec, name, dry_run)
+
+    def _screen_holds(self, seat, text):
+        return self.screen.agent_view(text) or (seat.address is None and self.screen.draft(text))
 
     def _type(self, rt, seat, rec, name, dry_run):
         owner = None
