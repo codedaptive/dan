@@ -22,7 +22,7 @@ from dan.zone.run_slot_argv import run_slot_argv
 from dan.zone.run_not_started import run_not_started
 from dan.zone.run_slot_fault_line import run_slot_fault_line
 from dan.zone.run_slot_missing import RunSlotMissing
-from dan.zone.run_unqueued import run_unqueued
+from dan.zone.run_on_new_slot import run_on_new_slot
 from dan.zone.settle_ccjin import settle_ccjin
 from dan.zone.update_job import update_job
 
@@ -35,7 +35,7 @@ _NO_EXIT = "no exit code was collected"
 def run_here(q, ticket, why, test_args, *, ports):
     print(f"zone-tool: build queue unavailable ({why}); running the test here", file=sys.stderr, flush=True)
     if not ticket:
-        return run_unqueued(test_args, ports=ports)
+        return run_on_new_slot(test_args, ports=ports)
     try:
         child = _spawn(q, ticket, test_args, ports=ports)
     except (RunSlotMissing, ProcessError) as e:

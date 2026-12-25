@@ -8,7 +8,7 @@ from dan.zone.run_slot_fault_line import run_slot_fault_line
 from dan.zone.run_slot_missing import RunSlotMissing
 
 
-def run_unqueued(test_args, *, ports):
+def run_on_new_slot(test_args, *, ports):
     sys.stdout.flush()
     sys.stderr.flush()
     try:
