@@ -14,6 +14,7 @@ from dan.program.zone import zone_ports
 from dan.zone.cmd_backlog import cmd_backlog
 from dan.zone.cmd_changelog import cmd_changelog
 from dan.zone.cmd_check import cmd_check
+from dan.zone.cmd_clean_build import cmd_clean_build
 from dan.zone.cmd_comment_review_done import cmd_comment_review_done
 from dan.zone.cmd_comment_review_due import cmd_comment_review_due
 from dan.zone.cmd_commit_record import cmd_commit_record
@@ -59,6 +60,7 @@ COMMANDS = {
     "comment-review-due": cmd_comment_review_due,
     "comment-review-done": cmd_comment_review_done,
     "tingclean": cmd_tingclean,
+    "clean-build": cmd_clean_build,
 }
 
 if __name__ == "__main__":
