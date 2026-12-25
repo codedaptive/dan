@@ -5,7 +5,8 @@ from unittest.mock import Mock
 import pytest
 
 from dan.cli.cmd_handoff import cmd_handoff
-from dan.testing.commands import MemoryCheckTable, commands
+from dan.fakes.memory_check_table import MemoryCheckTable
+from dan.testing.commands import commands
 
 
 @pytest.mark.parametrize("name", ["orc", "Orc-Codeteam", "Twin", "Nobody"])
