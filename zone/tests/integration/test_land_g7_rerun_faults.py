@@ -97,14 +97,11 @@ def test_rerun_g7_steps(land_case, scenario, reason, code, expected):
             assert [call.argv[-1] for call in calls] == ["run-one", "bad-command"]
 
 
-@pytest.mark.parametrize("code,verdict,extra,expected", [
-    pytest.param(1, "FAIL", {}, ([], True), id="fails-on-base"),
-    pytest.param(0, "PASS", {}, ([{"step": STEP, "check": None, "tests": []}], True), id="passes-on-base"),
-    pytest.param(1, "FAIL", {"selected_nothing": True},
-                 ([{"step": STEP, "check": None, "tests": [], "selected_nothing": True}], True),
-                 id="selected-nothing-fails-on-base"),
+@pytest.mark.parametrize("code,verdict,expected", [
+    pytest.param(1, "FAIL", ([], True), id="fails-on-base"),
+    pytest.param(0, "PASS", ([{"step": STEP, "check": None, "tests": []}], True), id="passes-on-base"),
 ])
-def test_base_run(land_case, monkeypatch, code, verdict, extra, expected):
+def test_base_run(land_case, monkeypatch, code, verdict, expected):
     ports, team, folder = land_case
     record = folder / "record.json"
     ports.files.write_text(record, json.dumps({"result": verdict}))
@@ -113,7 +110,7 @@ def test_base_run(land_case, monkeypatch, code, verdict, extra, expected):
         Result(code, f"zone-test: {verdict} (exit {code}); record {record}\n".encode()))
     reset = Mock()
     monkeypatch.setattr(comparison.publication_reset, "reset_landing", reset)
-    entry = {"step": STEP, "check": None, "tests": [], **extra}
+    entry = {"step": STEP, "check": None, "tests": []}
     rec = {"change_id": "A", "g7": [{"step": STEP, "command": "run-one"}], "g7_failures": [entry]}
     assert comparison.base_run(ports, team, rec, folder) == expected
     reset.assert_called_once_with(ports, team, rec, folder)

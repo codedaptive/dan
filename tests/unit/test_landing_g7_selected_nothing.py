@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.integration.loose_owned import loose_owned_tests
 from dan.integration.rit_roots import rit_roots
 from dan.integration.serial_results import serial_results
 from dan.integration.zone_steps import zone_steps
@@ -88,23 +89,60 @@ def test_wait_for_verdict_jin_skips_step_planning(case):
     assert "g7" not in json.loads(ports.files.read_text(team.dir / LANDING_FILE))
 
 
-def test_rerun_g7_steps(case):
+@pytest.mark.parametrize("step,recorded,output,expected", [
+    pytest.param("tests app (no step)", "sh -c 'exit 1'", "pass", [], id="no-step-base-selects-and-passes"),
+    pytest.param("tests app (no step)", "sh -c 'exit 1'", "nothing",
+                 [{"step": "tests app (no step)", "check": None, "tests": [], "selected_nothing": True}],
+                 id="no-step-base-selects-nothing"),
+    pytest.param("tests app (app)", "old-run", "pass", [], id="no-tests-base-selects-and-passes"),
+    pytest.param("tests app (app)", "old-run", "nothing",
+                 [{"step": "tests app (app)", "check": None, "tests": [], "selected_nothing": True}],
+                 id="no-tests-base-selects-nothing"),
+])
+def test_rerun_g7_steps(case, step, recorded, output, expected):
     ports, team = case
-    team.m["land"].update({"jin": 0, "test_globs": ["**/test_*.py"]})
+    team.m["land"].update({"jin": 0, "check": "", "test_globs": ["**/test_*.py"]})
+    team.m["env"] = {"CODETEAM_KINDS_BY_NAME": "1"}
     team.zones = {"app": ["app"]}
     team.m["lanes"] = [{"name": "app", "path": "app"}]
     folder = team.root / INTEGRATION_FOLDER
     path = "app/tests/integration/test_app.py"
     ports.files.ensure_folder((folder / path).parent)
     ports.files.write_text(folder / path, "def test_app(): pass\n")
-    ports.tree_files = lambda team, folder: [path]
+    ports.files.write_text(folder / "app/src.py", "value = 1\n")
+    ports.tree_files = lambda team, folder: [path, "app/src.py"]
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
+    zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
+    ports.zone_ports = lambda: zone
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
+    ports.rit_roots = partial(rit_roots, files=ports.files)
+    ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
     ports.serial_results = serial_results
-    ports.proc.programs["/bin/sh"] = lambda invocation: (
-        0, Result(0) if invocation.argv[1] == "-n" else Result(0, b"test-one: app: no tests\n"))
-    step = "tests app (app)"
-    entry = {"step": step, "check": None, "tests": []}
-    assert rerun_g7_steps(ports, team, folder, {"g7": [{"step": step, "command": "run-one"}]}, [entry]) == [entry]
+    record = folder / "record.json"
+    ports.files.write_text(record, json.dumps({"result": "PASS"}))
+    calls = []
+
+    def run(invocation):
+        if invocation.argv[1] == "-n":
+            return 0, Result(0)
+        calls.append(invocation.argv[-1])
+        if invocation.argv[-1] == "sh -c 'exit 1'":
+            return 0, Result(1)
+        if invocation.argv[-1] == "old-run":
+            return 0, Result(0, b"test-one: app: no tests\n")
+        text = (f"zone-test: PASS (exit 0); record {record}\n" if output == "pass"
+                else "test-one: app: no tests\n")
+        return 0, Result(0, text.encode())
+
+    ports.proc.programs["/bin/sh"] = run
+    entry = {"step": step, "check": None, "tests": [], "selected_nothing": True}
+    rec = {"change_id": "A", "commit": "tip", "zone": "app", "base": "base",
+           "changed": ["app/src.py"], "g7": [{"step": step, "command": recorded}]}
+    result = rerun_g7_steps(ports, team, folder, rec, [entry])
+    assert recorded not in calls
+    assert any("DIR=app" in command for command in calls)
+    assert result == expected
 
 
 def test_g7_commands_loose_owned_root(case):
