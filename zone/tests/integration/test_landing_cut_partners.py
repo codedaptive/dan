@@ -8,7 +8,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders.membership import request_partners, warn_missing_partners
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
 from dan.landing.folders import join as joining, sets
-from dan.landing.folders.remove import cmd_folder_remove as folder_remove
+from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.wo_trees import cut
 from dan.testing.landing_folders import folder_case
 from real_requests import real_join_case
@@ -21,8 +21,7 @@ def test_partner_side_uses_kept_joined_tip(tmp_path, monkeypatch):
     monkeypatch.setattr(ports, "find_tool", lambda name: (None, []))
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
     assert request.is_dir()
-    (team.dir / "queue").mkdir(exist_ok=True)
-    folder_remove(ports, team, SimpleNamespace(wo="R", force=False, drop=True, reason="joined"))
+    assert finish_joined_folder(ports, team, team.wo("R")) is True
     assert not request.exists()
     ref = sets.partner_side(ports, team, "app/R")
     assert ref.startswith("refs/wuji/dropped/app/rwt-R/")
