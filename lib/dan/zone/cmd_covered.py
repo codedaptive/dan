@@ -4,11 +4,11 @@ import sys
 from pathlib import Path
 
 from dan.model.errors import JinError
+from dan.zone.ccjin_zone import ccjin_zone
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import PASSING
 from dan.zone.jin_team import jin_team
-from dan.zone.nameless_lane import nameless_lane
-from dan.zone.proof_zone import proof_zone
+from dan.zone.lane_nameless import lane_nameless
 from dan.zone.storage import matches
 
 
@@ -42,10 +42,10 @@ def cmd_covered(args, *, ports):
 
 
 def _proven(root, ports):
-    if nameless_lane(ports=ports):
+    if lane_nameless(ports=ports):
         return 2
     try:
-        answer = ports.jin.proven(root, level="zut", zone=proof_zone(ports=ports), env=ports.env)
+        answer = ports.jin.proven(root, level="zut", zone=ccjin_zone(ports=ports), env=ports.env)
     except JinError as error:
         print(error, file=sys.stderr)
         return 2
