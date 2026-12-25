@@ -9,6 +9,7 @@ from dan.contracts.program.test_files import (
     files,
     folder_link,
     make_link,
+    make_special,
     marker,
     record_folder,
     record_link,
