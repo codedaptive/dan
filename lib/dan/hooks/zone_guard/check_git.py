@@ -8,6 +8,7 @@ from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.crew_zone_folder import crew_zone_folder
 from dan.hooks.zone_guard.crew_zone_refusal import crew_zone_refusal
+from dan.hooks.zone_guard.git_c_folder import git_c_folder
 from dan.hooks.zone_guard.git_write_paths import git_write_paths
 from dan.hooks.zone_guard.holds_zone import holds_zone
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
@@ -24,27 +25,18 @@ from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.scratch_folders import scratch_folders
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
-from dan.hooks.zone_guard.unknown_folder import unknown_folder
-from dan.hooks.zone_guard.unread_tilde import unread_tilde
 from dan.hooks.zone_guard.upstream_prs_lane import upstream_prs_lane
 from dan.hooks.zone_guard.zone_ref_move import zone_ref_move
 
 
 def _options(ctx, args, cwd, envs):
-    gcwd, i, c_values = cwd, 0, []
+    gcwd, i, c_values, literal = cwd, 0, [], []
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
     while i < len(args) and args[i].startswith("-"):
         a = args[i]
         if a == "-C" and i + 1 < len(args):
-            value = args[i + 1]
-            c_values.append(value)
-            if "$" in value:
-                gcwd = None
-            elif unread_tilde(ctx, value):
-                gcwd = unknown_folder(ctx, value)
-            else:
-                gcwd = resolve(ctx, value, gcwd or ctx.SWT)
-            i += 2; continue
+            c_values.append(args[i + 1])
+            gcwd, literal = git_c_folder(ctx, args[i + 1], gcwd, literal); i += 2; continue
         if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
             others.append(args[i + 1]); i += 2; continue
         if a.startswith("--git-dir=") or a.startswith("--work-tree="):
@@ -52,7 +44,7 @@ def _options(ctx, args, cwd, envs):
         if a in ("-c", "--namespace", "--exec-path", "--config-env", "--attr-source"):
             i += 2; continue
         i += 1
-    return gcwd, i, c_values, others
+    return gcwd, i, c_values, others, literal
 
 
 def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
@@ -78,14 +70,14 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
 def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
     if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
         return
-    gcwd, i, c_values, others = _options(ctx, args, cwd, envs)
+    gcwd, i, c_values, others, literal = _options(ctx, args, cwd, envs)
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1:]
     if config_only or workshop_only or ctx.ORC_ZONE:
         refuse_config_write(sub, rest, envs)
         if not config_only:
-            _workshop_paths(ctx, sub, rest, gcwd)
+            _workshop_paths(ctx, sub, rest, [gcwd, *literal])
         if workshop_only or not ctx.ORC_ZONE:
             return
         where = [gcwd or ctx.SWT] + [resolve(ctx, o, gcwd or ctx.SWT) for o in others if "$" not in o]
@@ -93,10 +85,10 @@ def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process)
         if why:
             deny(why)
         return
-    _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs)
+    _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs, literal)
 
 
-def _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs):
+def _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs, literal):
     sub, rest = args[i], args[i + 1:]
     if lane_session(ctx):
         argv_aliases, _ = option_aliases(args[:i], envs, argv_only=True)
@@ -108,7 +100,7 @@ def _lane_git(ctx, args, i, cwd, gcwd, c_values, others, envs):
         aliases, _ = option_aliases(args[:i], envs)
         if _scratch(ctx, args, i, runs_in, folders, blind, c_values + r1, aliases, envs):
             return
-    _workshop_paths(ctx, sub, rest, gcwd)
+    _workshop_paths(ctx, sub, rest, [gcwd, *literal])
     _lane_paths(ctx, sub, rest, gcwd)
 
 
@@ -137,8 +129,9 @@ def _lane_paths(ctx, sub, rest, gcwd):
             deny(lane_refusal(ctx, f"git {sub} on `{a}`", p))
 
 
-def _workshop_paths(ctx, sub, rest, gcwd):
-    for _, p, destructive in git_write_paths(ctx, sub, rest, gcwd, workshop=True):
-        why = staff_refusal(ctx, p, destructive)
-        if why:
-            deny(f"{PKG_ROUTE}git {sub} on {why}")
+def _workshop_paths(ctx, sub, rest, folders):
+    for gcwd in dict.fromkeys(folders):
+        for _, p, destructive in git_write_paths(ctx, sub, rest, gcwd, workshop=True):
+            why = staff_refusal(ctx, p, destructive)
+            if why:
+                deny(f"{PKG_ROUTE}git {sub} on {why}")
