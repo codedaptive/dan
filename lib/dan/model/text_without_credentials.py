@@ -27,7 +27,7 @@ def _at_before_space(text: str, position: int, limit: int) -> int:
 
 def _password_url_end(text: str, starts: list[int], index: int, head: str, head_end: int) -> int:
     end = _until(text, head_end, len(text), "")
-    if "@" in text[head_end:end] or head.index(":") + 1 == end - head_end + len(head):
+    if "@" in text[head_end:end]:
         return end
     port = head.partition(":")[2].rstrip(_TRAILING)
     limit = _next_start(text, starts, index + 1, end)
