@@ -388,31 +388,38 @@ def hold_join(configured):
     release()
 
 
-@pytest.fixture
-def busy_folder(tmp_path):
+def _busy_proc(clock, held):
     from dan.fakes.proc import FakeProc
     from dan.model.process import Result
 
-    clock = FakeClock()
     proc = FakeProc(clock)
     holder = "folders.lock is held by pid 12; nothing ran"
 
     def attempt(call):
-        if clock.monotonic() < 10:
+        if clock.monotonic() < held:
             answer = {"ok": False, "verb": "folder widen", "lines": [holder], "outcome": "busy"}
             return 0, Result(4, json.dumps(answer).encode())
         return 0, Result(0, b'{"ok":true}')
 
     proc.programs["wuji"] = attempt
+    return proc, holder
+
+
+@pytest.fixture
+def busy_folder(tmp_path):
+    clock = FakeClock()
+    proc, holder = _busy_proc(clock, 10)
     return Wuji(proc, FakeFiles(tmp_path, clock=clock), clock, binary="wuji", env={}), tmp_path, holder
 
 
 @pytest.fixture
-def bounded_busy_folder(busy_folder):
-    existing, folder, holder = busy_folder
-
-    def build(bound):
-        w = Wuji(existing.proc, existing.files, existing.clock, binary="wuji", env={}, lock_wait_s=bound)
-        return w, folder, existing.clock, holder
+def bounded_busy_folder(tmp_path):
+    def build(bound, held):
+        clock = FakeClock()
+        proc, holder = _busy_proc(clock, held)
+        files = FakeFiles(tmp_path, clock=clock)
+        options = {} if bound is None else {"lock_wait_s": bound}
+        w = Wuji(proc, files, clock, binary="wuji", env={}, **options)
+        return w, tmp_path, clock, holder
 
     return build
