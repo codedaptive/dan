@@ -16,7 +16,7 @@ from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.checks.proof import gate
 from dan.landing.folders.completion_clean import completion_clean
-from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.reviews import carry_review_fails, review_fails
 from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
@@ -50,7 +50,7 @@ def cmd_fold(ports: LandingPorts, team, a):
     files, as status reads them). When the join stands but its zone folder sync failed, the fold still folds, removes
     the folder and re-records, then prints the sync error on one stderr line and exits 4. A library refusal exits 1
     (jj_failures), as does a not-joined fix, whose folder is kept without folding."""
-    require_v55(ports, "fold", team)
+    require_landing(ports, "fold", team)
     zone, fix = a.zone, a.fix
     what = f"fold {zone} --fix {fix}"
     if zone not in folders_coordinators.v55_zones(team):

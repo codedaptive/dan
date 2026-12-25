@@ -67,7 +67,7 @@ def ask_review(ports: LandingPorts, team: Team, rec: dict, base: str, target: st
 
 
 def change_reviewed(ports: LandingPorts, team: Team, a) -> None:
-    """reviewed under [land] v55: a reviewer after publish (owners) records that it has read the published change
+    """reviewed: a reviewer after publish (owners) records that it has read the published change
     a.feature (its ID or a unique prefix) as one REVIEWED_FILE row. Nothing waits for the row."""
     me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
     if me not in owners(team):

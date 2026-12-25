@@ -4,7 +4,7 @@ import re
 
 from dan.landing.owners.paths import path_owner
 from dan.landing.owners.tests_map import is_module_name, mapped_test_owner
-from dan.landing.recheck.findings import landing_fix_note, recheck_findings
+from dan.landing.recheck.findings import recheck_findings
 from dan.landing.review.findings import (
     FindingsLock,
     all_findings,
@@ -41,7 +41,7 @@ def validation_zone(ports: LandingPorts, team: Team, name: str) -> str:
 
 def open_validation_finding(ports: LandingPorts, team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
     """Allocate and route one real failure while the caller holds FindingsLock; a load failure never reaches it
-    (sort_failures; SPEC v5.5 Stage 7 step 5, creator #7311). Under [land] v55 a failure at a published
+    (sort_failures; SPEC v5.5 Stage 7 step 5, creator #7311). A failure at a published
     commit goes to the zone whose squash made it when one squash alone published that commit (§10; published_zone);
     otherwise, a batch's commit included, to the zone the test belongs to (validation_zone:
     the test owner map's zone, else the zone owning its path, the orchestrator on a tie). A bisect's blame
@@ -49,11 +49,10 @@ def open_validation_finding(ports: LandingPorts, team: Team, C: str, test: dict,
     validation_zone's zone with that note and bisect record; any other test, when the blame carries a bisect answer,
     goes to the blamed zone, or to validation_zone's when the answer names several squashes and no zone. The finding's
     `what` then ends with the blame's note and it keeps the blame's bisect. The REQUEST asks
-    for the fix in the zone's next squash (squash --fixes) under [land] v55, and for a work order landed with land
-    --fixes otherwise."""
+    for the fix in the zone's next squash (squash --fixes)."""
     items = load_findings(team, "validation", ports=ports)
     fid = f"validation#{len(items) + 1}"
-    zone = (team.v55 and published_zone(ports, team, C)) or validation_zone(ports, team, test["name"])
+    zone = published_zone(ports, team, C) or validation_zone(ports, team, test["name"])
     what = f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
     if test.get("failing"):
         what += f"; failing tests: {', '.join(test['failing'])}"
@@ -69,10 +68,8 @@ def open_validation_finding(ports: LandingPorts, team: Team, C: str, test: dict,
     save_findings(team, "validation", items, ports=ports)
     team.notify(seat_recipient(team.m, zone), "REQUEST",
                 f"FIX-FORWARD {fid} | zone {zone} | test {test['name']} | C {C[:10]} | {what}. "
-                + (f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land "
-                   f"{team.manifest} squash {zone} --fixes {fid}." if team.v55 else
-                   f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}.")
-                + landing_fix_note(team, C))
+                f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land "
+                f"{team.manifest} squash {zone} --fixes {fid}.")
 
 
 def _test_blame(blame: dict | None, name: str) -> dict | None:
@@ -99,8 +96,6 @@ def apply_validation_findings(ports: LandingPorts, team: Team, C: str, tests: li
             if C not in commits:
                 commits.append(C)
                 save_findings(team, feature, items, ports=ports)
-    # update_finding acquires its own lock. Record C so Stage 7 can recognize
-    # that this passing run closes the finding on C itself.
     for fid in changes["close"]:
         update_finding(team, fid, state="closed", closed=when, fixed_by=None, closed_at=C,
                        reason=f"passes in validation at C {C[:10]}", ports=ports)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from dan.landing.folders.guards import require_v55
+from dan.landing.folders.guards import require_landing
 from dan.landing.records.notices import finding_receipt
 from dan.landing.review.findings import (
     FindingsLock,
@@ -35,7 +35,7 @@ def append_findings(ports: LandingPorts, team: Team, f: str, build) -> list[dict
 
 
 def change_finding(ports: LandingPorts, team: Team, a) -> None:
-    """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
+    """finding: a finding on a published change (a.feature, its ID or a unique prefix), filed as
     <change ID>#<n> in findings/<change ID>.json and sent on by route_finding, which names its routes; stdout is its
     id. On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
     --same-as adds the filer to a finding already filed on the change instead."""
@@ -95,7 +95,7 @@ def rekind_finding(ports: LandingPorts, team: Team, a) -> None:
     when given), log the change in its "rekinds" list, take its id out of every fix-forward record that batched it
     under the old kind, then send it on by route_finding as the rekinder. stdout is "<id>: <old> -> <new>". A finding
     not filed on a published change (no change_id: validation, recheck, tool and rule rows) is refused, nothing saved."""
-    require_v55(ports, "finding-rekind", team)
+    require_landing(ports, "finding-rekind", team)
     me = ports.session or die(ports, "set CODETEAM_SESSION to your session name")
     if a.zone and a.zone not in team.zones and a.zone != "orc":
         die(ports, f"unknown zone {a.zone}")

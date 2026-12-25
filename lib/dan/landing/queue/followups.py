@@ -1,11 +1,11 @@
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from dan.landing.queue.timing import SLOW_TESTS_LIMIT_S, ZONE_TEST_PREFIXES, slow_tests_note, slowest_steps
-from dan.landing.reach.paths import in_zone, zone_of_file
+from dan.landing.queue.timing import SLOW_TESTS_LIMIT_S, ZONE_TEST_PREFIXES, slow_tests_note
+from dan.landing.reach.paths import zone_of_file
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
 from dan.landing.shared.seat_recipient import seat_recipient
@@ -44,31 +44,15 @@ def step_owner(team, name: str, *, ports: LandingPorts) -> str:
     return zone_of_file(team, name.split(" (", 1)[1][:-1]) or "orc"
 
 
-def followup_zone(team, step: str, own: str | None, changed: Iterable[str], *, ports: LandingPorts) -> str:
-    """The zone that gets a slow landing's follow-up (R-35): the slowest step's zone when it holds a file the landing
-    changed, or when the work order's own zone is not known; otherwise the work order's own zone, whose change made
-    the landing wide (Bob, Q-slow-owner (b), creator #4612, D548: moot's tooling change reached 39 zones and
-    GeniusLocusKit got slow#17 for its own step, which the change never touched). "orc", step_owner's zone for a
-    folder no zone owns, holds a changed file that no zone owns."""
-    slowest = step_owner(team, step, ports=ports)
-    if not own or own == slowest:
-        return slowest
-    if slowest == "orc":
-        held = any(zone_of_file(team, f) is None for f in changed)
-    else:
-        held = any(in_zone(team, f, slowest) for f in changed)
-    return slowest if held else own
-
-
-def open_slow_followup(team, flag: dict, source: dict, when: str, changed: Iterable[str], *, ports: LandingPorts) -> tuple[dict, bool]:
-    """Open a follow-up for followup_zone's zone (source's "zone" is the work order's own; changed, the files the
-    landing changed), unless that zone has one open, or one whose report on the same slowest step landed within
+def open_slow_followup(team, flag: dict, source: dict, when: str, *, ports: LandingPorts) -> tuple[dict, bool]:
+    """Open a follow-up for the zone a proof run names (source's "zone") or, for step rows, the slowest step's
+    zone (step_owner), unless that zone has one open, or one whose report on the same slowest step landed within
     REPEAT_HOURS, which records the flag under `seen_again` instead: (entry, opened) (R-26: one open follow-up per
     zone; D499, D548)."""
     from dan.landing.review.findings import FindingsLock
 
     zone = (source["zone"] if "result_ids" in flag else
-            followup_zone(team, flag["steps"][0]["step"], source.get("zone"), changed, ports=ports))
+            step_owner(team, flag["steps"][0]["step"], ports=ports))
     evidence = ({"result_ids": flag["result_ids"]} if "result_ids" in flag else {"total_s": flag["total_s"]})
     with FindingsLock(team, ports=ports):
         items = load_slow_tests(team, ports=ports)
@@ -103,35 +87,22 @@ def report_proof_time(ports, team, tests, stage, commit, zone):
 
 
 def slow_followup_request(team, entry: dict, *, ports: LandingPorts) -> str:
-    """The REQUEST that routes a slow-tests follow-up to its zone as a work order (R-26). A follow-up that went to
-    the work order's own zone, not the slowest step's, says why (D548)."""
+    """The REQUEST that routes a proof run's slow-tests follow-up to its zone (R-26)."""
     source = entry["from"]
-    if "result_ids" in entry:
-        return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | {source['stage']} "
-                f"at {source['commit'][:10]} | slowest: {entry['steps'][0]['step']} "
-                f"(result {entry['result_ids'][0]}). Investigate and report the cause to the designer.")
-    slowest = step_owner(team, entry["steps"][0]["step"], ports=ports)
-    why = ("" if slowest == entry["zone"] else
-           f" Its slowest tests are zone {slowest}'s, which holds no file this landing changed, so the follow-up is "
-           "this work order's zone's: find what in its change made the landing reach that far.")
-    return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | ran in {source['wo']} at Stage "
-            f"{source['stage']}, commit {source['commit'][:10]} | tests ran {entry['total_s'] / 60:.1f} min of run "
-            f"time (R-35 limit 15) | slowest: {slowest_steps(entry['steps'])}.{why} Route it as a work order: find "
-            "why these tests take that long and write it up in a report; the team's designer reviews it and takes it "
-            f"to Bob if it needs a rule change. Land it with codeteam-land {team.manifest} land <wo> --fixes "
-            f"{entry['id']}, which closes the follow-up. Nothing is held.")
+    return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | {source['stage']} "
+            f"at {source['commit'][:10]} | slowest: {entry['steps'][0]['step']} "
+            f"(result {entry['result_ids'][0]}). Investigate and report the cause to the designer.")
 
 
-def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, changed: Iterable[str]=(), *, request: Callable[[object, dict], str] | None=None, ports: LandingPorts) -> None:
-    """Open or find the zone's follow-up (open_slow_followup: source carries the work order's own zone, changed the
-    files the landing changed; v5.5's G4 and G7 sources carry no zone, so they pass none), tell the zone only when it
+def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, *, request: Callable[[object, dict], str] | None=None, ports: LandingPorts) -> None:
+    """Open or find the zone's follow-up (open_slow_followup), tell the zone only when it
     was opened, with request(team, entry) as the REQUEST (slow_followup_request by default; a zone's ZITs and G7 pass
     slow_squash_request), and the orchestrator either way; logs any error and never raises (R-35: a flag, never a
     hold)."""
     if flag is None:
         return
     try:
-        entry, opened = open_slow_followup(team, flag, source, now(ports), changed, ports=ports)
+        entry, opened = open_slow_followup(team, flag, source, now(ports), ports=ports)
         if opened:
             message = partial(slow_followup_request, ports=ports) if request is None else request
             team.notify(zone_session(team, entry["zone"]), "REQUEST", message(team, entry))

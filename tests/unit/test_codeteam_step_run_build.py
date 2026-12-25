@@ -1,7 +1,6 @@
 # codechi:test zut
 import pytest
 from dan.landing.queue import timing
-from dan.landing.recheck.results import integration_result
 from dan.timefmt.intervals import test_run_s as measure_test_run_s
 
 
@@ -31,17 +30,6 @@ def test_stage2_rows_carry_build_including_zero():
         {"step": "old", "result": "pass", "seconds": 3}]
 
 
-def test_integration_rows_carry_build_including_zero():
-    row = {"M": "m", "wo": "w", "overlapping": [], "zones": ["cli"]}
-    results = [{"name": "job", "outcome": "PASS", "seconds": 20, "queued": 2, "ran": 10, "build": 3},
-               {"name": "zero", "outcome": "PASS", "seconds": 2, "build": 0},
-               {"name": "old", "outcome": "PASS", "seconds": 3}]
-    assert integration_result(row, results, "now")["tests"] == [
-        {"name": "job", "result": "pass", "seconds": 20, "queued": 2, "ran": 10, "build": 3},
-        {"name": "zero", "result": "pass", "seconds": 2, "build": 0},
-        {"name": "old", "result": "pass", "seconds": 3}]
-
-
 def test_slow_flag_uses_run_less_build_for_threshold():
     rows = [{"step": "tests a (x)", "ran": 600, "build": 400, "end": 1000},
             {"step": "tests b (y)", "ran": 700, "build": 100, "end": 2000}]
@@ -59,7 +47,7 @@ def test_slow_flag_reports_build_only_when_present():
             {"step": "tests c (z)", "run_s": 20, "queued_s": 0}]}
 
 
-def test_r26_measure_excludes_build_from_stage2_and_recheck_rows():
+def test_r26_measure_excludes_build():
     rows = [{"step": "tests a (x)", "ran": 600, "build": 400, "end": 1000},
             {"name": "tests b (y)", "ran": 700, "build": 100, "end": 2000},
             {"step": "compile a (x)", "ran": 5000, "build": 0, "end": 8000}]

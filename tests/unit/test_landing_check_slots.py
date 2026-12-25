@@ -1,6 +1,6 @@
 # codechi:test zit
 import pytest
-from dan.landing.checks.slots import check_slot_steps
+from dan.landing.checks.slots import check_slot_command
 from dan.model.process import Result
 from landing_cases import case  # noqa: F401
 
@@ -15,7 +15,6 @@ from landing_cases import case  # noqa: F401
 )
 def test_check_slot_expands_only_configured_command(case, target, command, expected):
     ports, team = case
-    team.zones = {"app": ["app"]}
     team.m["env"]["ZONE_CHECK_CMD"] = command
     team.m["land"]["check"] = "ignored"
 
@@ -24,9 +23,4 @@ def test_check_slot_expands_only_configured_command(case, target, command, expec
         return 0, Result(0) if target else Result(2, stderr=b"No rule to make target 'check'")
 
     ports.proc.programs["make"] = make
-    result = check_slot_steps(ports, team, team.repo, ["app"])
-    assert result == (
-        None
-        if expected is None
-        else [("compile app (app)", f"ZONE_CHECK=1 ZONE_CHECK_CMD='{expected}' /bin/zone-tool check app")]
-    )
+    assert check_slot_command(ports, team, team.repo) == expected

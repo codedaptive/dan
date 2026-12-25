@@ -11,11 +11,10 @@ from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
 
-@pytest.mark.parametrize("v55", [False, True])
 @pytest.mark.parametrize("zone,recipient", [("app", "Coord-app"), ("orc", "Skippy")])
-def test_third_failure_requests_once_and_fourth_does_not(ports, tmp_path, v55, zone, recipient):
+def test_third_failure_requests_once_and_fourth_does_not(ports, tmp_path, zone, recipient):
     team = SimpleNamespace(
-        dir=tmp_path, v55=v55, notify=Mock(), m={"seats": {"orchestrator": "Skippy"}}
+        dir=tmp_path, notify=Mock(), m={"seats": {"orchestrator": "Skippy"}}
     )
     log = tmp_path / "load-failures.jsonl"
     with patch.object(ports, "validation_zone", return_value=zone):

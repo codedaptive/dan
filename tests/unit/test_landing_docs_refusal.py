@@ -56,6 +56,7 @@ from dan.landing.landing import documentation, membership
 )
 def test_docs_land_refusal(landing_case, monkeypatch, capsys, subjects, comment_only, clean, expected, live):
     ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     wo = "docs-follow-kzzyyomp"
     boundary = "d5d3f1de5ada0e1ab59fb9790702abe7a743d757"
     source = "fa3c78cfe58a892ca512f9ad546795286c18499a"

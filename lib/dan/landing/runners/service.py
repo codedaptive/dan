@@ -9,7 +9,7 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cmd_service(ports: LandingPorts, team: Team, a) -> None:
-    """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
+    """Install, remove or report the queue-run and validate-run launchd jobs.
 
     Install skips a job whose plist already holds the bytes it would write and which launchctl shows loaded: no
     write, no bootout, no bootstrap, no line; when every job is skipped it prints `service install: already done`.
@@ -18,8 +18,8 @@ def cmd_service(ports: LandingPorts, team: Team, a) -> None:
     removed, and one it overwrote given its old bytes back, so no new job is left. Status and remove also find a job
     still under the old label prefix; status takes the com.codeteam job when its plist is installed, else the old job
     when its plist is installed, else whichever is loaded, com.codeteam first; remove finds the old job by its plist's
-    Label as install does. All restart on exit and idle while the team is halted; Stage 7 restart requests exit
-    between whole stage jobs.
+    Label as install does. All restart on exit and idle while the team is halted; restart requests exit
+    between whole jobs.
     """
     uid = ports.uid
     failed = []

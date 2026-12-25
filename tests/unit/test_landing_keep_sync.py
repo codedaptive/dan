@@ -13,7 +13,7 @@ NEW = "2222222222222222222222222222222222222222"
 @pytest.fixture
 def unit(monkeypatch, tmp_path, ports):
     state = SimpleNamespace(invalid=False, symbolic=False, diverged=False, checked_out=False, missing=False, same=False, fetch_fails=False, events=[])
-    team = SimpleNamespace(v55=True, repo=tmp_path / "repo", dir=tmp_path,
+    team = SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, cfg={"enabled": True},
                            m={"base": "develop", "branch_keep": ["release", "integration"]},
                            landing="landing", integration="integration", lab=False,
                            c=lambda key, default: default)
@@ -73,13 +73,6 @@ def assert_refused(unit, capsys, message, *, fetch=False):
     assert not any(event[:2] == ("git", "update-ref") for event in unit.state.events)
     cl.cmd_install_hook.assert_not_called()
     assert any(event[:2] == ("git", "fetch") for event in unit.state.events) is fetch
-
-
-def test_requires_v55_before_any_git(unit, capsys):
-    unit.team.v55 = False
-    unit.state.invalid = True
-    assert_refused(unit, capsys, "keep-sync needs [land] v55")
-    assert not unit.state.events
 
 
 @pytest.mark.parametrize("branch, state, message, fetch, locked", [

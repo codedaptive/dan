@@ -7,8 +7,6 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import remove, zit
-from dan.landing.queue import commands, members
-from dan.landing.review import merge
 from dan.landing.shared import findings
 from dan.landing.wo_trees import cut
 from dan.model.process import Result
@@ -20,7 +18,9 @@ def request_case():
     ports = folder_case()
     ports.proc.programs["make"] = lambda _: (0, Result(0))
     team = RequestTeam(ports)
+    ports.here = team.root / "bin"
     team.m["seats"] = {"orchestrator": "Orc-Dan2x"}
+    team.m["land"] = {"enabled": True}
     team.zones = {"app": ["app"]}
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports
@@ -49,29 +49,6 @@ def test_orc_cut_passes_request_metadata_and_prints_only_path(request_case, monk
     assert capsys.readouterr() == (f"{folder}\n", "")
 
 
-@pytest.mark.parametrize("queued", [False, True])
-def test_orc_git_refusal_precedes_any_merge(request_case, monkeypatch, queued, capsys):
-    team, ports = request_case
-    team.v55 = False
-    team.save_wo({"wo": "w", "zone": "orc", "tree": "t"})
-    refusal = "w: use the request folder"
-    ports.v54_orc_refusal = Mock(return_value=refusal)
-    if queued:
-        path = team.dir / "queue/w.json"
-        ports.files.write_text(path, json.dumps(dict(wo="w", wos=["w"], tip="T")))
-        ports.lane_entry_refused = Mock(return_value=False)
-        aside = Mock()
-        monkeypatch.setattr(merge, "set_aside_entry", aside)
-        assert merge.land_entry(team, path, ports=ports) == 5
-        aside.assert_called_once_with(team, path, refusal, ports=ports)
-    else:
-        with pytest.raises(SystemExit) as exc:
-            members.checked_members(team, ["w"], ports=ports)
-        assert exc.value.code == 5
-    assert capsys.readouterr() == ("", refusal + "\n")
-    assert not ports.proc.processes
-
-
 FINDING = {"where": "bin/x.py:12", "severity": 2, "owner": "land", "text": "token in log", "wo": "w"}
 
 
@@ -79,6 +56,7 @@ FINDING = {"where": "bin/x.py:12", "severity": 2, "owner": "land", "text": "toke
 def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, monkeypatch, joined, fails):
     team, ports = request_case
     tree = team.root / "wo/land/w"
+    ports.proc.programs["git"] = lambda _: (0, Result(0, str(tree).encode()))
     ports.files.ensure_folder(tree)
     ports.files.write_text(tree / "Makefile", "clean:\n")
     rec = dict(wo="w", zone="land", tree=str(tree), workspace="rwt-w")
@@ -109,18 +87,6 @@ def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, m
     (to, kind, note), = team.notifications
     assert (to, kind) == ("Orc-Dan2x", "NOTE")
     assert all(part in note for part in ("sev 2", "bin/x.py:12", "owner land", "work order w"))
-
-
-def test_retire_raises_security_finding_without_holding_it(request_case, monkeypatch):
-    team, ports = request_case
-    tree = team.root / "wo/land/w"
-    ports.files.ensure_folder(tree)
-    team.save_wo(dict(wo="w", zone="land", tree=str(tree), branch="wo/land/w"))
-    monkeypatch.setattr(commands, "security_findings", Mock(return_value=[FINDING]))
-    monkeypatch.setattr(commands, "git", Mock(return_value=SimpleNamespace(stdout="")))
-    commands.cmd_wo_retire(team, SimpleNamespace(wo="w", force=True, reason=None), ports=ports)
-    assert not ports.files.exists(tree) and not ports.files.exists(team.dir / "security-held/land.jsonl")
-    assert team.notifications[0][:2] == ("Orc-Dan2x", "NOTE") and "owner land" in team.notifications[0][2]
 
 
 def test_publication_claims_each_held_finding_once(request_case, monkeypatch):
@@ -167,38 +133,12 @@ def test_recut_cannot_replace_or_move_a_folder(request_case, zone, present):
     assert refusal.value.code == 5 and team.wo("w") == rec
 
 
-@pytest.mark.parametrize("operation", ["pull", "retire", "land", "set", "land-one"])
-def test_git_operations_refuse_workspaces_before_work(request_case, operation, monkeypatch, capsys):
-    from dan.landing.recheck import commands as recheck
-    from dan.landing.wo_trees import pull
-
-    team, ports = request_case
-    rec = dict(wo="w", zone="app", workspace="rwt-w", tree="/missing")
-    team.save_wo(rec)
-    team.save_wo(dict(wo="other", zone="app", branch="wo/app/other"))
-    args = SimpleNamespace(wo="w", force=True)
-    monkeypatch.setattr(recheck, "v54_unmoved", Mock(return_value=False))
-    with pytest.raises(SystemExit) as refusal:
-        if operation == "pull":
-            pull.wo_pull(ports, team, rec)
-        elif operation == "retire":
-            commands.cmd_wo_retire(team, args, ports=ports)
-        elif operation == "land-one":
-            recheck.cmd_land_one(team, args, ports=ports)
-        else:
-            members.checked_members(team, ["other", "w"] if operation == "set" else ["w"], ports=ports)
-    assert refusal.value.code == 5 and team.wo("w") == rec and not ports.proc.processes
-    text = capsys.readouterr().err
-    assert "w is a v5.5 request folder" in text
-    assert ("folder-remove" if operation == "retire" else "git work order trees only") in text
-
-
 @pytest.mark.parametrize("jin,workspace,changed", [(False, False, ""), (False, True, " M app/a"), (True, True, "?? .test-record-unit.json")])
 def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch, capsys, jin, workspace, changed):
     from dan.landing.folders import join
 
     team, ports = request_case
-    team.m["land"] = {"root_files": ["jin.toml"] if jin else []}
+    team.m["land"] = {"enabled": True, "root_files": ["jin.toml"] if jin else []}
     rec = dict(wo="w", zone="app", tree="/tree")
     if workspace:
         rec["workspace"] = "rwt-w"
@@ -217,15 +157,15 @@ def test_join_protects_sparse_changes_and_jin_records(request_case, monkeypatch,
 
 
 @pytest.mark.parametrize("command", ["join", "zit"])
-def test_disabled_folder_commands_refuse_before_reading_request(request_case, capsys, command):
+def test_landing_off_refuses_folder_commands_before_reading_request(request_case, capsys, command):
     from dan.landing.folders import join
 
     team, ports = request_case
-    team.v55 = False
+    team.m["land"] = {}
     with pytest.raises(SystemExit) as refused:
         (join.cmd_join if command == "join" else zit.cmd_zit)(ports, team, SimpleNamespace())
     assert refused.value.code == 5 and not ports.proc.processes
-    assert capsys.readouterr() == ("", f"{command} needs [land] v55\n")
+    assert capsys.readouterr() == ("", f"{command} needs [land] enabled = true\n")
 
 
 def test_partner_conflict_names_path_and_leaves_no_request(request_case, monkeypatch, capsys):

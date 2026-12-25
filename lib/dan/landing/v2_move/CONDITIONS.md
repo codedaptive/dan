@@ -1,7 +1,0 @@
-- The base checkout is protected and landing worktrees are excluded from retirement — tests/unit/test_landing_jobs.py::test_layout_protects_base_and_ignores_landing_worktrees
-- Restoring reverted work names the original change and the responsible coordinator — tests/unit/test_landing_public_names.py::test_reland_notice_names_the_original_work_and_recipient
-- Adoption requires validation and a lossless branch update — tests/unit/test_landing_migration.py::test_adopt_requires_proof_and_a_lossless_swap
-- Register only outstanding requests and skip existing records on retry — tests/unit/test_landing_migration.py::test_registers_only_outstanding_requests_once
-- Convert only lanes with unpushed work to orders — tests/unit/test_landing_migration.py::test_only_unpushed_lanes_become_orders
-- Archive every stash in its original order — tests/unit/test_landing_migration.py::test_stashes_are_archived_in_list_order
-- Archive before retiring selected clean trees and preserve dirty trees — tests/unit/test_landing_migration.py::test_retire_archives_before_removing_only_clean_selected_trees

@@ -11,16 +11,16 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.model.errors import JjError
 from dan.testing.landing_folders import folder_case
-from dan.landing.folders import remove as folders_remove
 from dan.landing.folders import reviews as folders_reviews
 from dan.testing.landing_jobs import isolate
 
 
 class FolderRemoveTests(unittest.TestCase):
     def setUp(self):
-        self.ports = folder_case(entry_path=lambda *args: None, now=lambda: "fixed-time",
+        self.ports = folder_case(now=lambda: "fixed-time",
                                  security_findings=lambda tree: [])
         self.team = RequestTeam(self.ports)
+        self.team.m["land"] = {"enabled": True}
         self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(self.team.root / "gone"),
                            "workspace": "workspace-b"})
         self.live = self.team.wo_file("wo-b")
@@ -43,4 +43,3 @@ class FolderRemoveTests(unittest.TestCase):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, folders_reviews, "security_findings")
-    isolate(monkeypatch, folders_remove, 'entry_path')

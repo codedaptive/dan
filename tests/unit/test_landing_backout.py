@@ -11,7 +11,7 @@ from dan.testing.check_marker import check_marker
 @pytest.mark.parametrize("state,exit_code", [("live", 5), ("dead", None), ("reused", None), ("legacy", None)])
 def test_back_out_refused_only_by_live_g7(landing_case, state, exit_code):
     ports, team = landing_case
-    team.m["land"] = {"seed_index": False}
+    team.m["land"] = {"enabled": True, "seed_index": False}
     ports.files.ensure_folder(team.repo / ".git")
     ports.files.ensure_folder(team.root / INTEGRATION_FOLDER)
     team.save_record(team.dir / "ccwuji-setup.json", {})

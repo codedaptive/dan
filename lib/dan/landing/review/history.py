@@ -19,39 +19,8 @@ def landed_refs(team, cwd, *, ports: LandingPorts) -> list[str]:
     return [f"refs/heads/{team.landing}", f"refs/heads/{team.integration}", *archived]
 
 
-def own_base(team, tree, tip: str = "HEAD", *, ports: LandingPorts) -> str:
-    """The newest commit the tree shares with landed work: everything after it is the work order's own. A tree cut
-    before a team's move holds the old integration (now landing or its archive), and a fix tree may have merged
-    landing (Orc #3812): both are measured from what they hold, never from today's integration. When the tree meets
-    landed work at incomparable bases (a criss-cross: it merged work that landing then merged with integration), it
-    returns a commit merging those bases, which the tree does not hold, and records it in MERGED_BASES so
-    changed_files diffs it two-dot (D473). Bases that conflict cannot be merged; then it returns the loop's
-    answer: a base is kept only when the one held is its ancestor, so of incomparable bases the first found."""
-    best = None
-    try:
-        refs = landed_refs(team, tree, ports=ports)
-        for ref in refs:
-            found = git(ports, tree, "merge-base", tip, ref, check=False)
-            commit = (getattr(found, "stdout", "") or "").strip()
-            if found.returncode or not commit:
-                continue
-            if best is None or git(ports, tree, "merge-base", "--is-ancestor", best, commit, check=False).returncode == 0:
-                best = commit
-        merged = ports.merged_base(lambda *a, env=None: git(ports, tree, *a, check=False, env=env), tip, refs)
-        if merged:
-            ports.merged_bases.add(merged)
-    except OSError:                     # no tree to read: measure from integration
-        return team.integration
-    return merged or best or team.integration
-
-
 def review_range(team, tip: str, seen: list[str], *, ports: LandingPorts) -> list[str]:
     return out(ports, team.repo, "rev-list", "--no-merges", tip, "--not", *landed_refs(team, team.repo, ports=ports), *seen).splitlines()
-
-
-def partner_tips(rec: dict, members: list[dict] | None) -> list[str]:
-    """The tips of rec's landing-set partners: every member but rec itself."""
-    return [m["tip"] for m in members or [] if m["wo"] != rec["wo"]]
 
 
 def _first_parent_commits(team, tip: str, *, ports: LandingPorts) -> set[str]:
@@ -87,14 +56,6 @@ def own_commits(team, tip: str, partner_tips: list[str], seen: list[str], *, por
         [merge for merge in merges if merge not in theirs and
          out(ports, team.repo, "diff-tree", "-c", "--no-commit-id", "--name-only", "-r", merge) and
          not _clean_auto_merge(team, merge, ports=ports)]
-
-
-def review_files(team, commits: list[str], *, ports: LandingPorts) -> list[str]:
-    """The files the commits change; for a merge commit (-c), only those that differ from every parent, so what
-    it takes unchanged from one parent is left out."""
-    return list(dict.fromkeys(file for commit in commits for file in
-                             out(ports, team.repo, "diff-tree", "-c", "--root", "--no-commit-id", "--name-only", "-r",
-                                 commit).splitlines()))
 
 
 def commit_times(team, commits: list[str], *, ports: LandingPorts) -> dict[str, int]:

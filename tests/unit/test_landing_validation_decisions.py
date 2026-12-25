@@ -1,5 +1,5 @@
 # codechi:test zit
-"""Validation evidence stays tied to the tested commit, tier and migration boundary."""
+"""Validation evidence stays tied to the tested commit and tier."""
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,8 +8,7 @@ from unittest.mock import Mock
 import pytest
 from dan.landing.bisect import probes, search
 from dan.landing.positions import guard
-from dan.landing.shared.migration import stage_rows
-from dan.landing.validation import history, promotion, reservations, runner, target, validate
+from dan.landing.validation import history, reservations, validate
 from dan.testing.validation import validation_inputs
 
 
@@ -20,7 +19,7 @@ def ports():
 
 @pytest.fixture
 def team(ports):
-    return SimpleNamespace(v55=True, m={}, manifest=Path("demo.toml"), dir=ports.root, repo=ports.root,
+    return SimpleNamespace(m={}, manifest=Path("demo.toml"), dir=ports.root, repo=ports.root,
                            integration="integration", landing="landing", lab=False, notify=Mock(), c=lambda k, d: d)
 
 
@@ -31,7 +30,7 @@ def test_unfinished_run_retries_once_and_keeps_final_verdict(team, ports, monkey
     monkeypatch.setattr(validate, "check_at", run)
     monkeypatch.setattr(validate, "validation_test_rows", Mock(return_value=[]))
     result = validate._validate_one_row(ports, team, {"local": True}, "C")
-    assert run.call_count == 2 and result["result"] == last and result["v54"] is True
+    assert run.call_count == 2 and result["result"] == last
 
 
 @pytest.mark.parametrize("result", ["broken", "unproven", "toolchain", "error"])
@@ -149,12 +148,10 @@ def test_shared_publish_preserves_each_land_and_routes_ambiguous_blame_to_owner(
     assert search.bisect_answer(rows, "P", "C", None, "shared")["zone"] is None
 
 
-@pytest.mark.parametrize("v55,opened,passed,base", [
-    (False, False, True, set()), (True, True, True, set()), (True, False, False, set()),
-    (True, False, True, {"x"}), (True, False, True, None), (True, False, True, set()),
+@pytest.mark.parametrize("opened,passed,base", [
+    (True, True, set()), (False, False, set()), (False, True, {"x"}), (False, True, None), (False, True, set()),
 ])
-def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatch, v55, opened, passed, base):
-    team.v55 = v55
+def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatch, opened, passed, base):
     monkeypatch.setattr(search, "open_validation_tests", Mock(return_value=["x"] if opened else []))
     monkeypatch.setattr(search, "published_rows", Mock(return_value=[dict(commit="C", change_id="one", zone="A")]))
     monkeypatch.setattr(search, "_last_pass", Mock(return_value="P" if passed else None))
@@ -190,32 +187,6 @@ def test_guard_records_only_guarded_moves_and_preserves_other_ref(team, ports, m
     assert guard.recorded_positions(ports, path) == {"refs/heads/main": "new", "refs/heads/integration": "synced"}
     team.integration = "main"
     assert guard.v55_refs(team) == ["refs/heads/main"]
-
-
-def test_move_requires_completed_recheck_and_tagged_evidence(ports, team, monkeypatch):
-    team.v55 = False
-    monkeypatch.setattr(target, "move_tip", Mock(return_value="T"))
-    monkeypatch.setattr(target, "out", Mock(return_value="T\nold"))
-    for rows in ([], [{"M": "T", "move": True}]):
-        monkeypatch.setattr(target, "read_recheck", Mock(return_value=rows))
-        assert target.stage6_target(ports, team) is None
-    row = {"commit": "T", "result": "pass"}
-    assert stage_rows(team, [row], "T") == []
-    assert stage_rows(team, [row, row | {"v54": True}], "T") == [row | {"v54": True}]
-    monkeypatch.setattr(promotion, "move_tip", Mock(return_value="T"))
-    monkeypatch.setattr(promotion, "ancestry", Mock(return_value=lambda *_: False))
-    with pytest.raises(promotion.PromotionRefused, match="before the v5.4 move-over"):
-        promotion.check_promotion(ports, team, "old")
-
-
-@pytest.mark.parametrize("bad", ["pass", "fail"])
-def test_promotion_requires_passing_validation_and_reports_refusal_once(team, ports, monkeypatch, bad):
-    team.v55 = False
-    stage = Mock(side_effect=target.PromotionRefused("refusal"))
-    monkeypatch.setattr(runner, "stage7", stage)
-    ports.diagnostic = Mock()
-    runner.promote_validated(ports, team, "C", {"commit": "C", "result": bad, "tests": []})
-    assert stage.call_count == ports.diagnostic.call_count == int(bad == "pass")
 
 
 def test_reservation_rejects_excess_minutes_or_foreign_release(team, ports):

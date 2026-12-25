@@ -138,7 +138,6 @@ def test_remote_stale_install_failure_records_toolchain_without_running(ports, t
         result = check.check_at(ports, team, a, "hash", "validation")
     assert result["hash"] == "hash" and result["result"] == "toolchain" and result["time"] == "now"
     assert all(s in result["detail"] for s in ("stale", "No route to host", "alpha-install"))
-    assert not ports.files.exists(team.dir / "results.jsonl")
     assert all("land-check hash" not in c.args[2] for c in ssh.call_args_list)
 
 

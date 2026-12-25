@@ -59,8 +59,7 @@ def load_fix_request(ports: LandingPorts, team: Team, name: str, C: str, when: s
 
 def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
     """Record that C needs no validation run: nothing since the last pass P changed product code or a validation test
-    (SPEC v5.5 Stage 7 step 1, creator #7311). The passing row it appends to validation-results.jsonl, tagged v54 as
-    validate_one tags a non-lab row, lets v5.4's promote of C go ahead; a "skipped run" line goes to the load-failure
+    (SPEC v5.5 Stage 7 step 1, creator #7311). It appends a passing row to validation-results.jsonl; a "skipped run" line goes to the load-failure
     log. Nothing is sent and no finding changes. Returns the row."""
     row = {
         "time": now(ports),
@@ -71,8 +70,6 @@ def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
         "skipped": True,
         "last_pass": P,
     }
-    if not team.lab:
-        row["v54"] = True
     append_row(ports.files, team.dir / "validation-results.jsonl", row)
     append_load_log(
         ports,

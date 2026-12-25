@@ -6,7 +6,7 @@ from pathlib import Path
 
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_files
-from dan.landing.folders.guards import require_v55
+from dan.landing.folders.guards import require_landing
 from dan.landing.landing.workspace import Lock
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
@@ -143,7 +143,7 @@ def cmd_sent_back_drop(ports: LandingPorts, team, a):
     and the write run under the landing lock and, inside it, the approvals lock (landing then approvals, as in G8), the
     lock send-back writes its round under, so neither write loses the other's. Refused (die) when the change has
     no sent-back record, the file is not one, or its latest round is already dropped."""
-    require_v55(ports, "sent-back-drop", team)
+    require_landing(ports, "sent-back-drop", team)
     with Lock(ports, team), moves_locks.approvals_lock(ports, team):
         path = team.dir / "sent-back" / f"{a.change}.json"
         record = sent_back_record(ports, path) if ports.files.exists(path) else None

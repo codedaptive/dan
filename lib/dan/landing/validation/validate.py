@@ -38,8 +38,6 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         answer = prove_commit(ports, team, C)
         names = failures(answer)
         row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
-        if not team.lab:
-            row["v54"] = True
         if answer["exit"] in (0, 1):
             ports.files.append(team.dir / "validation-results.jsonl", json.dumps(row) + "\n")
         if unproven(answer, names):
@@ -95,6 +93,4 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     if broken:
         detail = res.get("detail", "the run ended broken")
         row |= {"result": "broken", "detail": detail}
-    if not team.lab:
-        row["v54"] = True
     return row

@@ -9,7 +9,7 @@ import pytest
 from dan.landing.validation.history import validate_due
 from dan.landing.validation.queue import buildq_restart_step, request_buildq_restart
 from dan.landing.validation.runner import cmd_validate_run
-from dan.landing.validation.stages import running_batch_wos, stage_admit
+from dan.landing.validation.stages import stage_admit
 from dan.model.process import Result
 from dan.landing.validation import queue as validation_queue
 from dan.landing.validation import stages as validation_stages
@@ -25,50 +25,22 @@ def ports():
     return p
 
 
-def test_admission_prunes_dead_holds_and_cleans_up_on_error(ports):
+def test_admission_prunes_dead_runs_and_cleans_up_on_error(ports):
     stages = ports.root / "run/restart/stages"
     ports.files.ensure_folder(stages)
     pid = ports.proc.spawn_detached(["land"])
-    for name, team, owner in [("foreign", "other", pid), ("dead", "ours", 900)]:
-        ports.files.write_text(stages / f"{name}.json", json.dumps(dict(pid=owner, team=team, wos=["one"])))
+    for name, owner in [("live", pid), ("dead", 900)]:
+        ports.files.write_text(stages / f"{name}.json", json.dumps(dict(pid=owner)))
     with pytest.raises(RuntimeError, match="interrupted"):
-        with stage_admit(ports, "Stage 2", "check of one", holds=("ours", ["one"])):
+        with stage_admit(ports, "Stage 6", "validation at C"):
             assert not ports.files.exists(stages / "dead.json")
             assert json.loads(ports.files.read_text(stages / "42-0.json")) == dict(
-                stage="Stage 2", name="check of one", pid=42, started="now", team="ours", wos=["one"])
+                stage="Stage 6", name="validation at C", pid=42, started="now")
             token = ports.files.lock(stages.parent / ".lock", timeout=0)
             assert token is not None
             ports.files.unlock(token)
             raise RuntimeError("interrupted")
-    assert list(ports.files.glob(stages, "*.json")) == [stages / "foreign.json"]
-
-
-def test_admission_refuses_overlap_only_while_process_lives(ports, capsys):
-    stages = ports.root / "run/restart/stages"
-    ports.files.ensure_folder(stages)
-    pid = ports.proc.spawn_detached(["land"])
-    record = dict(stage="Stage 2", name="check of a, b", pid=pid, started="earlier", team="ours", wos=["a", "b"])
-    ports.files.write_text(stages / "busy.json", json.dumps(record))
-    with pytest.raises(SystemExit) as refused, stage_admit(ports, "Stage 2", "check of b", holds=("ours", ["b"])):
-        pytest.fail("overlapping work was admitted")
-    assert refused.value.code == 5
-    assert f"b: a land of it is already running (pid {pid}," in capsys.readouterr().err
-    ports.clock.sleep(10)
-    with stage_admit(ports, "Stage 2", "check of b", holds=("ours", ["b"])):
-        assert not ports.files.exists(stages / "busy.json")
-
-
-def test_running_batches_ignore_partial_records_and_other_teams(ports):
-    stages = ports.root / "run/restart/stages"
-    ports.files.ensure_folder(stages)
-    pid = ports.proc.spawn_detached(["land"])
-    ports.files.write_text(stages / "writing.json", "{")
-    for name, extra in [("a, b", {"team": "ours"}), ("c", {}), ("d", {"team": "other"})]:
-        row = dict(pid=pid, name="integration step of " + name, **extra)
-        ports.files.write_text(stages / f"{name}.json", json.dumps(row))
-    assert running_batch_wos(ports, "ours") == {"a", "b", "c"}
-    ports.clock.sleep(10)
-    assert running_batch_wos(ports, "ours") == set()
+    assert list(ports.files.glob(stages, "*.json")) == [stages / "live.json"]
 
 
 @pytest.mark.parametrize("exit_code", [0, 2])

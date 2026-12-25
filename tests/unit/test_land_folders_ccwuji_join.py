@@ -39,6 +39,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
                          expected_exit, expected_locks, expected_with):
     ports = folder_case(now=lambda: "now")
     team = RequestTeam(ports, tmp_path)
+    team.m["land"] = {"enabled": True}
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
                   "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners})
     sets_file = team.dir / "sets.json"
@@ -236,7 +237,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
     git(repo, "push", "origin", "main")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\njin = 2\n'
+                        '[land]\nenabled = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)

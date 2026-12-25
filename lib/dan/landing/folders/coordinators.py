@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dan.landing.landing.integration as landing_integration
-from dan.landing.folders.guards import integration_builder
 from dan.landing.shared.commands import die
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
@@ -26,30 +25,3 @@ def zone_for_squash(ports: LandingPorts, team: Team, change_id: str, what: str) 
 def zone_coordinator(team: Team, zone: str) -> str:
     """Route orc to the orchestrator, docs: requests to docs and other zones to their coordinators."""
     return seat_recipient(team.m, zone)
-
-
-def v54_orc_refusal(ports: LandingPorts, team: Team, wos: list[str]) -> str | None:
-    """Under [land] v55 the git landing of an orc work order a person cut is refused: the refusal for the first such
-    work order in wos, else None. The tool's own cuts (made_by codeteam-land: docs stamps, reverts) and the
-    migration's (migrated) stay on the git landing."""
-    if getattr(team, "v55", None) is not True:  # a Team always sets v55; a test's stand-in team may not
-        return None
-    for wo in wos:
-        if not ports.files.exists(team.wo_file(wo)):
-            continue
-        rec = team.wo(wo)
-        if (
-            "workspace" not in rec
-            and rec.get("zone") == "orc"
-            and rec.get("made_by") != "codeteam-land"
-            and "migrated" not in rec
-        ):
-            integrator = integration_builder(team)
-            name = "the integrator" if integrator is None else f"the integrator ({integrator})"
-            return (
-                f"{wo}: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name> "
-                '--goal "<goal>" --done "<done>", '
-                "ccwuji save, join <name>, zit orc, squash orc, approve <change> <commit>; then "
-                f"{name} runs land-change <change> and land-verdict <change> pass|fail (SPEC v5.5 §2)"
-            )
-    return None

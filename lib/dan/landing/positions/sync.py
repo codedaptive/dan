@@ -12,16 +12,17 @@ still runs.
 
 from __future__ import annotations
 
-from dan.landing.folders.guards import require_v55
+from types import SimpleNamespace
+
+from dan.landing.folders.guards import require_landing
 from dan.landing.hook.attributes import cmd_install_hook, guarded_refs
 from dan.landing.landing.workspace import Lock
-from dan.landing.recheck.commands import argparse_ns
 from dan.landing.shared.commands import die, git
 from dan.ports.landing import LandingPorts
 
 
 def cmd_keep_sync(ports: LandingPorts, team, a):
-    require_v55(ports, "keep-sync", team)
+    require_landing(ports, "keep-sync", team)
     b = a.branch
     if git(ports, team.repo, "check-ref-format", "--branch", b, check=False).returncode:
         die(ports, f"keep-sync: {b!r} is not a branch name")
@@ -54,7 +55,7 @@ def cmd_keep_sync(ports: LandingPorts, team, a):
             return
         if git(ports, team.repo, "merge-base", "--is-ancestor", old, new, check=False).returncode:
             die(ports, f"keep-sync: origin/{b} ({new[:12]}) is not a fast-forward of {b} ({old[:12]}); {b} is unchanged")
-        cmd_install_hook(ports, team, argparse_ns())
+        cmd_install_hook(ports, team, SimpleNamespace())
         git(ports, team.repo, "update-ref", "-m", f"codeteam-land keep-sync: fast-forward to origin/{b}", ref, new, old)
     ports.output(f"{b} {old[:12]} -> {new[:12]}")
 

@@ -14,6 +14,7 @@ from dan.testing.landing_folders import folder_case
 def zone():
     ports = folder_case()
     team = RequestTeam(ports)
+    team.m["land"] = {"enabled": True}
     team.zones = {"CorpusKit": [], "ModelRuntimeKit": [], "Storage": []}
     history = ports.git_history
     history.init(str(team.repo))

@@ -76,7 +76,7 @@ def moves_after_lock(ports: LandingPorts, team: Team) -> Iterator[None]:
     block ends, normally or by an exception (KeyboardInterrupt aside), the lock is released and every queued publish's
     moves run in publish order (move_published_zones), each even when one before it raised. They run in this process,
     before the `with` statement returns or raises: the lock is free meanwhile, so another process can land, but this
-    process's next landing (its command's return, queue-run's next advance_queue pass) starts only after them. The
+    process's next landing (its command's return, queue-run's next pass) starts only after them. The
     block's own exception or non-zero exit then wins; else the first failed move's exception (its SystemExit or other
     Exception) is raised."""
     queued = team.zone_moves_after_lock = []

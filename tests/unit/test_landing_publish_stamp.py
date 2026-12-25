@@ -13,7 +13,6 @@ from dan.testing.landing_review import review_case
 @pytest.fixture
 def case(shared_files):
     team, ports = review_case(shared_files)
-    team.v55 = True
     team.cfg["docs"] = {"enabled": True}
     rec = dict(position="0123456789abcdef", base="published", change_id="fresh")
     return team, ports, rec

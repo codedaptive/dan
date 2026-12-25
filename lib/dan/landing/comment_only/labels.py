@@ -9,28 +9,3 @@
 
 def no_build_label(kind: str) -> str:
     return f"{kind}: no build, no tests"
-
-
-def moves_label(moves: list[dict]) -> str:
-    """A test-move landing's label (D576): where its moved tests next run."""
-    if any(move["group"] == "integration" for move in moves):
-        return "test-move: no build; the moved tests run in the integration step"
-    return "test-move: no build; the moved tests run at Stage 6"
-
-
-def member_label(rec: dict, kind: str) -> str:
-    """The no-build label on one member's record in a set that skipped its build."""
-    if kind == "test-move":
-        return moves_label(rec["moved_tests"])
-    return no_build_label(kind if kind == "comment-only" else "docs-only")
-
-
-def set_label(members: list[tuple[dict, str | None]]) -> str | bool:
-    """A set's label: False when any member builds, since a member built with the others says nothing (D412);
-    else test-move's when any member moved tests (D576), comment-only's when any member is, else docs-only's."""
-    kinds = [kind for _, kind in members]
-    if not all(kinds):
-        return False
-    if "test-move" in kinds:
-        return moves_label([move for rec, _ in members for move in rec.get("moved_tests", [])])
-    return no_build_label("comment-only" if "comment-only" in kinds else "docs-only")

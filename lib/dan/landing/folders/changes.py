@@ -57,7 +57,7 @@ def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
 def uncommitted(ports: LandingPorts, rec: dict, *, except_records: bool = False) -> str:
     """The `git status --porcelain` lines of a request folder's uncommitted changes inside its sparse paths; "" when it
     has none or the folder is gone. A new file never added is work too; with except_records (join and remove_joined
-    for a team without ccjin, finish_ended_folders, remove_finished_v54_trees) a test record the zone tool wrote at
+    for a team without ccjin, finish_ended_folders) a test record the zone tool wrote at
     the folder's root (an untracked root-level `.test-record*`) is not; without it (folder-remove, and join and
     remove_joined for a team that runs ccjin) such a record inside the request's paths still counts, so its folder
     stays. Git sees every file outside the sparse paths as deleted, so only changes inside them count; both status

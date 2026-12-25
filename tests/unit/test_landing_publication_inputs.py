@@ -1,11 +1,10 @@
 # codechi:test zit
-"""Committed manifests, sparse folders and the local declaration fallback."""
+"""Committed manifests and sparse folders."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
-from dan.landing.api_delta import declarations
 from dan.landing.folders import index
 from dan.landing.review import change_layers
 from dan.testing.landing_folders import folder_case
@@ -17,22 +16,6 @@ def case():
     team = RequestTeam(ports)
     team.zones = {"app": ["."]}
     return team, ports
-
-
-@pytest.mark.parametrize("enabled", [True, False])
-def test_missing_graph_uses_declaration_fallback_once(case, monkeypatch, enabled, capsys):
-    team, ports = case
-    team.m = {"land": {"codegraph": enabled}}
-    ports.graph = "graph"
-    ports.which = Mock(return_value=None)
-    monkeypatch.setattr(declarations, "own_base", Mock(return_value="base"))
-    diff = "--- a/lib.rs\n+++ b/lib.rs\n@@ -1,2 +0,0 @@\n-pub fn first() {}\n-pub fn second() {}\n"
-    monkeypatch.setattr(declarations, "out", Mock(return_value=diff))
-    monkeypatch.setattr(declarations, "git", Mock(return_value=SimpleNamespace(stdout="", returncode=1)))
-    assert declarations.api_delta(ports, team, {"tree": str(team.repo), "zone": "app"}) == {
-        "removed": ["fn first (lib.rs)", "fn second (lib.rs)"], "changed": [], "added": []}
-    assert capsys.readouterr().out == ("API delta: codegraph not installed, declarations matched by grep\n" if enabled else "")
-    assert ports.which.called == enabled
 
 
 @pytest.mark.parametrize("broken", [False, True])

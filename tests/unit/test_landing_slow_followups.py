@@ -1,8 +1,8 @@
 # codechi:test zit
-"""Only the time spent running tests counts toward follow-up, which belongs to the changed zone."""
+"""Only the time spent running tests counts toward follow-up, which goes to the slowest step's zone."""
 from types import SimpleNamespace
 
-from dan.landing.queue.followups import followup_zone, slow_followup_request, step_owner
+from dan.landing.queue.followups import slow_followup_request, step_owner
 from dan.landing.queue.timing import is_test_step, slow_tests_flag, step_run_seconds
 from dan.testing.landing_queue import queue_ports
 
@@ -65,32 +65,12 @@ def test_slow_tests_flag():
         assert slow_tests_flag(steps) == expected, row_id
 
 
-def test_followup_zone():
-    # Q-slow-owner (b): the changed work order's zone owns the follow-up when the slow zone holds no changed file.
-    cases = [
-        ("slow_zone_changed", "tests forge (forge)", "cli", ["bin/x", "forge/y"], "forge"),
-        ("own_zone", "tests cli (bin)", "cli", [], "cli"),
-        ("slow_zone_unchanged", "tests forge (forge)", "cli", ["bin/x"], "cli"),
-        ("rit_zone_unchanged", "rits forge (forge)", "cli", [], "cli"),
-        ("orc_changed", "unit tests (tests/unit)", "cli", ["tests/unit/t.py"], "orc"),
-        ("orc_unchanged", "unit tests (tests/unit)", "cli", ["bin/x"], "cli"),
-        ("no_work_order_zone", "tests forge (forge)", None, ["bin/x"], "forge"),
-    ]
-    team = SimpleNamespace(zones={"cli": ["bin"], "forge": ["forge"]}, manifest="team.toml")
-    for row_id, step, zone, files, expected in cases:
-        assert followup_zone(team, step, zone, files, ports=queue_ports()) == expected, row_id
-
-
 def test_slow_followup_request():
-    entry = {"id": "slow#3", "zone": "cli", "from": {"wo": "w1", "stage": 2, "commit": "abcdefghijk"},
-             "total_s": 960.0, "steps": [{"step": "tests forge (forge)", "run_s": 960.0, "queued_s": 0.0}]}
-    why = ("Its slowest tests are zone forge's, which holds no file this landing changed, so the follow-up is this "
-           "work order's zone's: find what in its change made the landing reach that far.")
-    cases = [("work_order_zone", entry, why, True),
-             ("slowest_zone", entry | {"zone": "forge"}, "holds no file", False)]
-    team = SimpleNamespace(zones={"cli": ["bin"], "forge": ["forge"]}, manifest="team.toml")
-    for row_id, case, text, present in cases:
-        assert (text in slow_followup_request(team, case, ports=queue_ports())) is present, row_id
+    entry = {"id": "slow#3", "zone": "cli", "from": {"zone": "cli", "stage": "G4", "commit": "abcdefghijkl"},
+             "result_ids": ["r1", "r2"], "steps": [{"step": "test_slowest"}, {"step": "test_next"}]}
+    text = slow_followup_request(None, entry, ports=queue_ports())
+    for token in ("slow#3", "zone cli", "G4 at abcdefghij ", "slowest: test_slowest", "result r1"):
+        assert token in text, token
 
 
 def test_is_test_step():

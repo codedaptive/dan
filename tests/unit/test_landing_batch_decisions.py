@@ -24,7 +24,7 @@ from dan.landing.landing import (
     placement,
 )
 from dan.landing.moves import records, report, retry
-from dan.landing.publication import backfill, reset
+from dan.landing.publication import reset
 from dan.model.errors import JjError
 from dan.testing.check_marker import check_marker
 
@@ -58,8 +58,10 @@ def test_empty_landing_exit(landing_case, monkeypatch, conflicted, code):
 
 
 def test_conflicting_batch_arguments(landing_case):
+    ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     with pytest.raises(SystemExit) as exc:
-        change.cmd_land_change(*landing_case, SimpleNamespace(change="A", all=True))
+        change.cmd_land_change(ports, team, SimpleNamespace(change="A", all=True))
     assert exc.value.code == 2
 
 
@@ -320,18 +322,13 @@ def test_move_notifications_reset(landing_case):
     ]
 
 
-def test_backfill_order():
-    row = {"zone": "app", "landed": "tip", "time": "then"}
-    filled = backfill._with_wos(row, ["one", "two"])
-    assert list(filled) == ["zone", "landed", "wos", "time"]
-    assert filled["wos"] == ["one", "two"] and "wos" not in row
-
-
 def test_drain_json(landing_case, monkeypatch, capsys):
+    ports, team = landing_case
+    team.m["land"] = {"enabled": True}
     items = [{"kind": "squash", "name": "A", "zone": "app"}]
     monkeypatch.setattr(drain, "drain_items", lambda *a: items)
     with pytest.raises(SystemExit) as exc:
-        drain.cmd_drain_check(*landing_case, SimpleNamespace(json=True))
+        drain.cmd_drain_check(ports, team, SimpleNamespace(json=True))
     assert exc.value.code == 3 and json.loads(capsys.readouterr().out) == {"open": items}
 
 

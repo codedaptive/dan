@@ -1,13 +1,10 @@
 import hashlib
-import shlex
 from pathlib import Path
 
 from dan.landing.comment_only.entries import hang_settings
-from dan.landing.positions.guard import record_positions
-from dan.landing.shared.commands import LAND_TOOL_ENV, command_text, die, git, out, run
+from dan.landing.shared.commands import command_text, die, out
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
-from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import locked
 
 
@@ -26,33 +23,6 @@ class Lock:
     def __exit__(self, *exc):
         self.files.unlock(self.token)
         self.token = None
-
-
-def integration_holders(ports: LandingPorts, team):
-    """Worktrees on landing or integration; only a lab team's base checkout may hold its single branch."""
-    paths, cur = [], None
-    refs = {f"branch refs/heads/{team.integration}", f"branch refs/heads/{team.landing}"}
-    for line in out(ports, team.repo, "worktree", "list", "--porcelain").splitlines():
-        if line.startswith("worktree "):
-            cur = line[9:]
-        elif line in refs:
-            paths.append(cur)
-    return paths
-
-
-def move_landing(ports: LandingPorts, team: Team, tip: str, old: str) -> bool:
-    """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge. Under [land] v55 a move that
-    succeeds is recorded when landing is a guarded ref (a lab team, where it is base)."""
-    env = dict(ports.environment(), **{LAND_TOOL_ENV: "1"})
-    if team.lab and any(Path(ports.files.realpath(Path(h))) == team.repo for h in integration_holders(ports, team)):
-        result = git(ports, team.repo, "merge", "--ff-only", "-q", tip, check=False, env=env)
-    else:
-        result = git(ports, team.repo, "update-ref", f"refs/heads/{team.landing}", tip, old, check=False, env=env)
-    if result.returncode:
-        ports.emit(f"{team.landing} did not move: {result.stderr.strip()}; the entry stays queued", file=ports.stderr())
-        return False
-    record_positions(ports, team, {f"refs/heads/{team.landing}": tip}, "land")
-    return True
 
 
 def prepare(ports: LandingPorts, team, tree):
@@ -126,18 +96,3 @@ def team_env(ports: LandingPorts, team, group="unit"):
             ports.proc.run(["tmutil", "addexclusion", str(tmp)], stdin=None)
         env["TMPDIR"] = f"{tmp}/"
     return env
-
-
-def default_check(ports: LandingPorts, team, lt):
-    """The tree's type check: make check, cargo check or swift build, else codeteam-land's tool-check for Python, else
-    ""."""
-    p = Path(lt)
-    if run(ports, lt, "make", "-n", "check", check=False).returncode == 0:
-        return "make --no-print-directory check"
-    if ports.files.exists(p / "Cargo.toml"):
-        return "cargo check --workspace --all-targets"
-    if ports.files.exists(p / "Package.swift"):
-        return "swift build --build-tests"
-    if ports.files.glob(p, "**/*.py"):
-        return f"{shlex.quote(str(ports.here / 'codeteam-land'))} {shlex.quote(str(team.manifest))} tool-check"
-    return ""

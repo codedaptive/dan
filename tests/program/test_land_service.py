@@ -78,12 +78,10 @@ def test_service_install(cl, tmp_path, monkeypatch, capsys, case, loaded):
         if case == "fresh":
             assert {p.name for p in agents.iterdir()} == {
                 "com.codeteam.codeteam-land.sample.plist",
-                "com.codeteam.codeteam-recheck.sample.plist",
                 "com.codeteam.codeteam-validate.sample.plist",
             }
             assert set(bootstraps) == {str(agents / name) for name in (
                 "com.codeteam.codeteam-land.sample.plist",
-                "com.codeteam.codeteam-recheck.sample.plist",
                 "com.codeteam.codeteam-validate.sample.plist")}
         else:
             assert not (agents / f"{old}.plist").exists()

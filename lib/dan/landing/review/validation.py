@@ -1,5 +1,4 @@
 """Validation for landing reviews."""
-import fnmatch
 import json
 import shlex
 import sys
@@ -11,6 +10,7 @@ from dan.landing.landing.outcomes import step_lines
 from dan.landing.landing.steps import run_steps
 from dan.landing.landing.workspace import team_env
 from dan.manifest.landing import jin2
+from dan.paths.is_test_name import is_test_name
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
 
@@ -28,7 +28,7 @@ def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingP
 
     def argv(name: str) -> list[str]:
         script = str(Path(folder) / name)
-        if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py"):
+        if is_test_name(name):
             return ["python3", "-m", "pytest", "-q", script]
         return ["python3" if name.endswith(".py") else "sh", script]
 

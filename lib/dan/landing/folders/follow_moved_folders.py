@@ -1,7 +1,7 @@
 from pathlib import Path
 
+import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.partners as folders_partners
-from dan.landing.folders.membership import set_live_records
 from dan.landing.shared.commands import git
 from dan.model.errors import FileError, ProcessError, TextError
 from dan.ports.landing import LandingPorts
@@ -13,7 +13,7 @@ def follow_moved_folders(ports: LandingPorts, team: Team, zones: set[str]) -> No
     if not zones:
         return
     try:
-        records = set_live_records(ports, team, set(zones), held=True)
+        records = folders_membership.set_live_records(ports, team, set(zones), held=True)
     except (FileError, TextError, OSError) as error:
         ports.emit(f"cannot read live requests after zone moves: {error}", file=ports.stderr())
         return

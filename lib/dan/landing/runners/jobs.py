@@ -25,7 +25,6 @@ def service_jobs(ports: LandingPorts, team: Team) -> list[tuple[str, str, Path, 
         )
         for prefix, subcommand in (
             (f"{runner_labels.PREFIX}.codeteam-land", "queue-run"),
-            (f"{runner_labels.PREFIX}.codeteam-recheck", "recheck-run"),
             (f"{runner_labels.PREFIX}.codeteam-validate", "validate-run"),
         )
     ]
