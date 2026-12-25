@@ -1,5 +1,6 @@
 # codechi:test zut
 import errno
+import json
 
 import pytest
 
@@ -117,22 +118,32 @@ def test_clean_tree_refuses(zone_ports, tmp_path, capsys, root_kind):
     candidates = {"empty": ["", None], "slash": ["/"], "subfolder": [str(folder)],
                   "symlink": [str(link)], "other": [str(root)], "nogit": [str(root)]}[root_kind]
 
-    for candidate in candidates:
-        assert clean_tree(candidate, lambda files, folders: dict.fromkeys(map(str, folders), 0), ports=zone_ports) == 2
-        output = capsys.readouterr()
-        assert "REFUSED:" in output.out + output.err
-        assert not any(line.startswith("zone-clean: held by ") for line in output.out.splitlines())
-        assert files.read_text(folder / "__pycache__" / "x") == "keep"
+    lock_path = tmp_path / "state/codeteam-zit-zone%2Fz.lock"
+    files.ensure_folder(lock_path.parent)
+    zone_ports.zit_lock = lambda resolved: ("z", lock_path)
+    holder = files.lock(lock_path, timeout=0)
+    assert holder is not None
+    try:
+        files.write_locked(holder, '{"pid": 4321, "command": "codeteam-land zit z", "since": "2026-01-01T00:00:00Z"}')
+        for candidate in candidates:
+            assert clean_tree(candidate, lambda files, folders: dict.fromkeys(map(str, folders), 0), ports=zone_ports) == 2
+            output = capsys.readouterr()
+            assert "REFUSED:" in output.out + output.err
+            assert not any(line.startswith("zone-clean: held by ") for line in output.out.splitlines())
+            assert files.read_text(folder / "__pycache__" / "x") == "keep"
+    finally:
+        files.unlock(holder)
 
 
-@pytest.mark.parametrize("case", [
-    pytest.param("free", id="lock-free"),
-    pytest.param("held", id="held-waits-bound"),
-    pytest.param("no-wait", id="held-no-wait"),
-    pytest.param("lock-error", id="lock-error"),
-    pytest.param("no-zone", id="no-zone-no-lock"),
+@pytest.mark.parametrize("case,command", [
+    pytest.param("free", "codeteam-land zit z", id="lock-free"),
+    pytest.param("held", "codeteam-land zit z", id="held-waits-bound"),
+    pytest.param("no-wait", "codeteam-land zit z", id="held-no-wait"),
+    pytest.param("no-wait", "a\r\nb\n", id="held-command-newlines"),
+    pytest.param("lock-error", "codeteam-land zit z", id="lock-error"),
+    pytest.param("no-zone", "codeteam-land zit z", id="no-zone-no-lock"),
 ])
-def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
+def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case, command):
     files = zone_ports.files
     root = tmp_path / "root"
     output = root / "pkg/__pycache__"
@@ -147,7 +158,7 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
     if case != "free":
         holder = files.lock(lock_path, timeout=0)
         assert holder is not None
-        files.write_locked(holder, '{"pid": 4321, "command": "codeteam-land zit z", "since": "2026-01-01T00:00:00Z"}')
+        files.write_locked(holder, json.dumps({"pid": 4321, "command": command, "since": "2026-01-01T00:00:00Z"}))
     observed_lock = []
     walk, remove_tree = files.walk, files.remove_tree
 
@@ -170,10 +181,11 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
     monkeypatch.setattr(files, "remove_tree", remove_with_probe)
     if case == "lock-error":
         lock = files.lock
+        lock_error = FileError(errno.EACCES, "Permission denied", str(lock_path))
 
         def lock_or_fail(path, **kwargs):
             if path == lock_path:
-                raise FileError(errno.EACCES, "Permission denied", str(lock_path))
+                raise lock_error
             return lock(path, **kwargs)
 
         monkeypatch.setattr(files, "lock", lock_or_fail)
@@ -187,12 +199,14 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
         assert zone_ports.clock.monotonic() - start == (1800.0 if case == "held" else 0)
         if case in ("held", "no-wait"):
             assert result == 2
-            assert captured.out.splitlines() == ["zone-clean: held by pid 4321 (codeteam-land zit z)"]
+            expected = "a b" if command == "a\r\nb\n" else "codeteam-land zit z"
+            assert captured.out.splitlines() == [f"zone-clean: held by pid 4321 ({expected})"]
             assert "REFUSED:" not in captured.err
             assert files.exists(output / "x")
         elif case == "lock-error":
             assert result == 2
-            assert any(line.startswith("zone-clean: REFUSED: ") for line in captured.err.splitlines())
+            assert (f"zone-clean: REFUSED: could not take the ZIT lock of zone z: {lock_error}; nothing removed"
+                    in captured.err.splitlines())
             assert not any(line.startswith("zone-clean: held by ") for line in captured.out.splitlines())
             assert "Traceback" not in captured.err
             assert files.exists(output / "x")
