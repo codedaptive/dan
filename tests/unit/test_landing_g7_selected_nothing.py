@@ -58,8 +58,10 @@ def test_cmd_g7_run(case, capsys, output, content, kind, expected):
     assert stopped.value.code == expected
     saved = json.loads(ports.files.read_text(landing))
     assert [entry["step"] for entry in saved["g7_failures"]] == ([step] if expected == 3 else [])
-    if expected == 3 and output != "missing":
-        assert path in capsys.readouterr().out
+    if expected == 3:
+        assert saved["g7_failures"][0].get("selected_nothing") is True
+        if output != "missing":
+            assert path in capsys.readouterr().out
 
 
 def test_wait_for_verdict_jin_skips_step_planning(case):
