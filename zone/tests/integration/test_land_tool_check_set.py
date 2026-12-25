@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.checks.set_check import tool_check_set
-from dan.landing.folders.checks import carry_tool_check
+from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
 from dan.paths.env_prefix import env_prefix
@@ -204,30 +204,44 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, scenario, expected):
         assert result is None
 
 
-@pytest.mark.parametrize("add_member", [
-    pytest.param(False, id="members-unchanged"),
-    pytest.param(True, id="member-added-after-check"),
+@pytest.mark.parametrize("scenario", [
+    pytest.param("unchanged", id="members-unchanged"),
+    pytest.param("no-commits", id="member-added-no-commits"),
+    pytest.param("empty-net-diff", id="member-added-empty-net-diff"),
 ])
-def test_set_tool_check_members(set_case, add_member):
+def test_set_tool_check_members(set_case, scenario):
     case = set_case("separate")
     assert tool_check_set(case.ports, case.team, "NAME") == 0
     original = json.loads(case.records["A"].read_text().splitlines()[0])
-    case.git(case.trees["A"], "merge", "--no-ff", "request/B", "-m", "compose members")
-    if add_member:
+    a = case.trees["A"]
+    case.git(a, "merge", "--no-ff", "request/B", "-m", "compose members")
+    if scenario != "unchanged":
+        tree = case.repo
+        if scenario == "empty-net-diff":
+            tree = case.repo.parent / "C"
+            case.git(case.repo, "worktree", "add", "-b", "request/C", str(tree), "main")
+            (tree / "transient.txt").write_text("temporary change\n")
+            case.git(tree, "add", "transient.txt")
+            case.git(tree, "commit", "-m", "add transient file")
+            case.git(tree, "rm", "transient.txt")
+            case.git(tree, "commit", "-m", "remove transient file")
+            before = case.git(a, "rev-parse", "HEAD^{tree}")
+            case.git(a, "merge", "--no-ff", "request/C", "-m", "compose C")
+            assert case.git(a, "rev-parse", "HEAD^{tree}") == before
         path = case.team.dir / "v55-sets.json"
         sets = json.loads(path.read_text())
         sets["NAME"]["members"].append({"zone": "c", "wo": "C"})
         path.write_text(json.dumps(sets))
-        case.team.save_wo({"zone": "c", "wo": "C", "workspace": "C", "tree": str(case.repo)})
+        case.team.save_wo({"zone": "c", "wo": "C", "workspace": "C", "tree": str(tree)})
     rec = case.team.wo("A")
-    record_set = set_source(case.ports, case.team, rec)
-    assert record_set is not None
-    result = set_tool_check(case.ports, case.team, rec, record_set)
-    if add_member:
-        assert result is None
-    else:
+    if scenario == "unchanged":
+        result = require_tool_check(case.ports, case.team, rec)
         assert result == original
         assert result["exit"] == 0
+    else:
+        with pytest.raises(SystemExit) as error:
+            require_tool_check(case.ports, case.team, rec)
+        assert error.value.code == 3
 
 
 def test_tool_check_set_shared_path_judged_per_source(set_case):
