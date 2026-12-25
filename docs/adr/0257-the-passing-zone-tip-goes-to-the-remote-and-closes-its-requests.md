@@ -45,3 +45,27 @@
 - **Fast-forward to one branch per zone only.** Each zone's remote branch would then stop at its first publish.
 - **The coordinator pushes by hand.** That means a push per coordinator and a guard exception for lanes. The tool's
   push needs neither. Until land builds step 6, each team's orchestrator pushes by hand, under this same name.
+
+## Amendment 1 (2026-12-25): the folder goes at the close; the canonical branch; protected refs
+
+- **Who decided:** Bob, through creator. #52208: "Unit pass -> immediately commit into zone -> zone tests pass ->
+  push zone to GitHub and read back SHA -> immediately close and remove checkout and all local work-order data. NEVER
+  wait for broader integration or grouping. Never discard unique work." #52217: "Merge to zone is the completed work
+  ... Use GitHub codedaptive/dan zone/1.x/<zone> to avoid 2.x collisions. Ensure branch audits and sweeps protect
+  authorized zone branches across teams." These answer Q-dan-release-point and settle the canonical name.
+- **What changed in the spec:**
+  - **§5 step 4:** the join keeps the folder. The folder, its build output, its index copy, its scratch and every
+    other local request file go at the close, in the same step. Only the record stays. This replaces ADR 0158's
+    removal in the join's own step. A failed removal exits 6 at the close, as it did at the join.
+  - **§5 step 6:** the order is written out. The canonical branch is `zone/<line>/<zone>`. When a replay refuses the
+    fast-forward, the replayed tip goes to `zone-replay/<line>/<zone>/<base>`, a ref nothing rewrites, and closes
+    requests the same way. Both prefixes are protected from Wuji's tidy-up, the cron sweep and branch audits. A
+    folder holding work the pushed tip lacks is kept and named.
+  - **§9 step 4:** a joined folder still never holds its zone's move.
+- **Still open with Bob:**
+  - Q-dan-zone-replay-canonical: how `zone/<line>/<zone>` follows a replay without a force push. Until he answers,
+    it stays at its last fast-forward tip.
+  - Q-dan-set-zit-wait: whether "no other zone wait" ends §17's partner wait. Until he answers, §17 stands.
+- **Why the base-named branch went:** creator named the canonical branch. The `zone-replay` prefix keeps
+  creator #52198's fresh immutable refs. A different prefix is needed because git cannot hold a branch and a branch
+  below it of the same name.
