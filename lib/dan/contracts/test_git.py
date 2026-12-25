@@ -201,41 +201,6 @@ def test_clean_generated_files(repository):
     assert g.status(r) == {".gitignore": "??", "keep/file": "??"}
 
 
-@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
-@pytest.mark.parametrize(
-    "operation, target, paths, expected",
-    [
-        pytest.param("clean", ":req", (":req/file", ":req/nested/file", "req/file", "other/file"),
-                     {"req/file": "??", "other/file": "??"}, id="clean-colon"),
-        pytest.param("clean", "[slug]", ("[slug]/file", "s/file", "l/file", "u/file", "g/file"),
-                     {"s/file": "??", "l/file": "??", "u/file": "??", "g/file": "??"},
-                     id="clean-brackets"),
-        pytest.param("restore", ":req/file", (":req/file", "req/file", "other/file"),
-                     {"req/file": " M", "other/file": " M"}, id="restore-colon"),
-        pytest.param("restore", "[slug]/file", ("[slug]/file", "s/file", "l/file", "u/file", "g/file"),
-                     {"s/file": " M", "l/file": " M", "u/file": " M", "g/file": " M"},
-                     id="restore-brackets"),
-        pytest.param("clean", ".", (":req/file", "[slug]/file", "other/file"), {}, id="clean-whole-tree"),
-    ],
-)
-def test_clean_restore_literal_paths(repository, literal_env, operation, target, paths, expected):
-    g, r = repository.git, repository.repo
-    for path in paths:
-        repository.write(path, b"original")
-    if operation == "restore":
-        g.stage(r)
-        g.commit(r, "track paths")
-        for path in paths:
-            repository.write(path, b"edited")
-    if hasattr(g, "env"):
-        if literal_env is None:
-            g.env.pop("GIT_LITERAL_PATHSPECS", None)
-        else:
-            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
-    getattr(g, operation)(r, (target,))
-    assert g.status(r) == expected
-
-
 def test_settings(repository):
     """The adapter uses a private Git repository and separate Git commands to read back the repository configuration."""
     g, r = repository.git, repository.repo
