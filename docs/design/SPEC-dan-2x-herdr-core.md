@@ -978,6 +978,14 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   the pid, is the identity.
 - **Runtime's tools** that type to a seat or read its screen (`codeteam-continue`, `codeteam-type-all`) take the
   seat's recorded address from its record and use the terminals port, as the loop does.
+  - **Which seats there are** (Orc #8121). A tool learns a team's seats from that team's run records (§13.7): each
+    record whose run has no `ended_at` names a seat and its address, and `get` says whether the address is live and
+    what its state is. A tool never finds a seat in hc with the panes port's `agents()`, which lists herdr panes, nor
+    by searching labels. A seat with no live run is absent, and the tool leaves it alone.
+  - **A seat still in a herdr pane.** Until step 5 moves a whole team's start into hc, a seat that a team start put
+    in a herdr pane has no run record. The tool keeps today's herdr path, `agents()` included, for such seats only,
+    and that path leaves with step 5. A herdr pane whose seat has a live run record is not that seat (the labels
+    bullet above), and the tool skips it.
 
 ### 13.4 Delivery and the holds
 
