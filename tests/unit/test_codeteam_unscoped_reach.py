@@ -166,21 +166,29 @@ def test_reach_answer(path, base, current, workspace, expected, expected_faults,
     pytest.param("nested-lock", (["rust/crates/a"], None), id="nested-lock"),
     pytest.param("no-base", (None, "no-base"), id="no-base"),
     pytest.param("root-package", (["crates/a"], "unowned-folder"), id="root-package-placed-sibling"),
+    pytest.param("root-lock", (["crates/a"], "unowned-folder"), id="root-lock-placed-sibling"),
 ])
 def test_crate_folders(case, expected, tmp_path, worktree_history):
     repo = str(tmp_path)
     files, git = worktree_history.files, worktree_history.git
     git.init(repo)
-    if case == "root-package":
+    if case in ("root-package", "root-lock"):
         files.ensure_folder(tmp_path / "crates" / "a")
         files.write(tmp_path / "crates" / "a" / "Cargo.toml",
                     '[package]\nname = "a"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n')
         root = ('[package]\nname = "root"\nversion = "1.0.0"\n[dependencies]\nserde.workspace = true\n'
                 '[workspace]\nmembers = ["crates/a"]\n[workspace.dependencies]\nserde = "{}"\n')
-        path = "Cargo.toml"
-        base = worktree_history.commit(repo, path, root.format("1.0.1"))
-        worktree_history.commit(repo, path, root.format("1.0.2"))
-        files.write(tmp_path / path, root.format("1.0.2"))
+        files.write(tmp_path / "Cargo.toml", root.format("1.0.2"))
+        if case == "root-package":
+            path = "Cargo.toml"
+            base = worktree_history.commit(repo, path, root.format("1.0.1"))
+            worktree_history.commit(repo, path, root.format("1.0.2"))
+        else:
+            path = "Cargo.lock"
+            lock = ('[[package]]\nname = "root"\nversion = "{}"\n'
+                    '[[package]]\nname = "a"\nversion = "{}"\n')
+            base = worktree_history.commit(repo, path, lock.format("1.0.0", "1.0.0"))
+            worktree_history.commit(repo, path, lock.format("1.0.1", "1.0.1"))
     else:
         entry = '[[package]]\nname = "{}"\nversion = "1.0.0"\ndependencies = [{}]\n'
 

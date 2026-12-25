@@ -30,6 +30,13 @@ def _packages(root: Path, ports) -> dict[str, str | tuple[str, ...]] | None:
     return cargo_package_folders(root, walk=files.walk, is_file=partial(is_file, ports=ports), read=files.read_text)
 
 
+def _reached_folders(root: Path, folders: dict[str, str | tuple[str, ...]],
+                     deps: set[str], fields: set[str], ports) -> list[str]:
+    return [folder for value in folders.values()
+            for folder in ((value,) if isinstance(value, str) else value)
+            if _member_reached(ports.files.read_text(root / folder / "Cargo.toml"), deps, fields)]
+
+
 def _manifest_folders(root: Path, old: str, new: str, ports) -> tuple[list[str] | None, str | None]:
     changes = manifest_changes(old, new)
     if changes is None:
@@ -43,13 +50,10 @@ def _manifest_folders(root: Path, old: str, new: str, ports) -> tuple[list[str] 
     folders = _packages(root, ports)
     if folders is None:
         return None, cause or "no-workspace-manifest"
-    reached = []
-    for value in folders.values():
-        for folder in (value,) if isinstance(value, str) else value:
-            if _member_reached(ports.files.read_text(root / folder / "Cargo.toml"), deps, fields):
-                reached.append(folder)
+    reached = _reached_folders(root, folders, deps, fields, ports)
     if "." in reached:
-        return None, cause or "unowned-folder"
+        reached.remove(".")
+        cause = cause or "unowned-folder"
     return reached, cause
 
 
