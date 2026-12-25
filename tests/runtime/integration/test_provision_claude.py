@@ -71,6 +71,7 @@ def test_provision_claude_tracked_directory(init_git_team, tmp_path, capsys, col
         assert sorted(p.name for p in folder.iterdir()) == ["settings.json"]
         assert (folder / "settings.json").read_text() == '{"untracked": true}\n'
         assert not memory.exists()
+        assert f"{folder}: neither tracked by git nor codeteam's; team links not made" in capsys.readouterr().out
         return
     if case in ("untracked-link", "untracked-dangling-link"):
         (folder / "hooks").symlink_to(old)
