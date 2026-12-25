@@ -10,8 +10,10 @@ import dan.landing.folders.partner_words as folders_partner_words
 from dan.landing.land_files import (
     SETS_FILE,
 )
+from dan.landing.folders.bound_member import bound_member
 from dan.landing.folders.head_partners import head_partners
 from dan.landing.folders.wuji_partners import wuji_partners
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -47,8 +49,9 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
 
 def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
     """The landing set (SPEC v5.5 §17) named in SETS_FILE that holds zone, as {"name", "zones": its member zones in
-    the set's landing order}; None when the file is absent, no set holds the zone, or the zone's squash out names none
-    of the set's bound requests (a squash or work orders that cannot be read keep the set). It refuses nothing, so the
+    the set's landing order}; None when the file is absent, no set holds the zone, or the zone's squash out is not
+    bound: it names no member's request, and no member of the zone is joined with its tip on zone/<zone> and not on
+    base (a squash, work orders or history that cannot be read keep the set). It refuses nothing, so the
     queue, G6 and would-merge each decide what a set means for them."""
     path = team.dir / SETS_FILE
     if not is_file(path, ports=ports):
@@ -61,10 +64,16 @@ def landing_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
 
 
 def _bound(ports: LandingPorts, team: Team, zone: str, members: list[dict]) -> bool:
-    """Whether the zone's squash out names one of the members' requests; True when it or its work orders are unread."""
+    """Whether the zone's squash out names a member's request, or a member of the zone is joined with its tip on
+    zone/<zone> and not on base; True when the squash, its work orders or the history is unread."""
     commit = landing_integration.zone_squash_commit(ports, team, zone)
     wos = None if commit is None else publication_followups.squash_wos(ports, team.repo, commit)
-    return wos is None or bool(set(wos) & {member["wo"] for member in members})
+    if wos is None:
+        return True
+    try:
+        return bound_member(ports, team, zone, set(wos), members)
+    except GitError:
+        return True
 
 
 def set_left_out(ports: LandingPorts, team: Team, name: str, why: tuple[str, str], change_id: str, zone: str) -> None:
