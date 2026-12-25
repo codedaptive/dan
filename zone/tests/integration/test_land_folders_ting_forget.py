@@ -70,7 +70,13 @@ def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsy
     monkeypatch.setenv("TING_LOG", str(log))
     monkeypatch.setenv("TING_PROJECTS", json.dumps({"projects": [{"root": str(root)}]}))
     ports.find_tool = lambda name: (str(stub), ()) if name == "ccting" else find_tool(name)
-    cmd_folder_remove(ports, team, SimpleNamespace(wo="TING", drop=True, force=True, reason="test"))
+    args = SimpleNamespace(wo="TING", drop=True, force=True, reason="test")
+    if case == "linked":
+        with pytest.raises(SystemExit) as refused:
+            cmd_folder_remove(ports, team, args)
+        assert refused.value.code == 1
+    else:
+        cmd_folder_remove(ports, team, args)
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert not any(call[0] == "uninit" for call in calls)
     assert calls[0] == ["project", "list", "--json"]
@@ -81,10 +87,13 @@ def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsy
         assert index.read_text() == "index preserved"
     if case == "linked":
         assert (target / "contents").read_text() == "preserved"
+        assert folder.is_symlink()
     else:
         assert not folder.exists()
     stderr = capsys.readouterr().err
     line = f"ccting {folder}: left {root} registered\n"
+    if case == "linked":
+        assert f"{folder} is not a folder" in stderr
     if case in ("parent", "linked"):
         assert line in stderr
     else:
