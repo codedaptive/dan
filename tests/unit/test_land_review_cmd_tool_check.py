@@ -462,25 +462,60 @@ def test_tool_check_did_not_build(setup, monkeypatch, tmp_path, capsys, stdout, 
         assert "did_not_build" not in row
 
 
-@pytest.mark.parametrize("failure", [pytest.param(SimpleNamespace(returncode=128, stdout="", stderr="bad git"), id="head-unreadable")])
-def test_tool_check_does_not_record_unreadable_head(setup, monkeypatch, tmp_path, capsys, failure):
+@pytest.mark.parametrize("case,why", [
+    pytest.param("head-unreadable", "HEAD unreadable before the check", id="head-unreadable"),
+    pytest.param("head-moved", "HEAD moved from old to new during the check", id="head-moved"),
+    pytest.param("append-fails", "disk gone", id="append-fails"),
+    pytest.param("clean", "", id="clean"),
+])
+def test_tool_check_records_or_refuses(setup, monkeypatch, tmp_path, capsys, case, why):
     team = RequestTeam(setup.ports, tmp_path)
     team.save_wo({"wo": "w", "tree": str(setup.top)})
     setup.team = team
     setup.args.wo = "w"
     setup.args.paths = []
     setup.ports.file_lock = lambda path: nullcontext()
-    setup.ports.git = Mock(side_effect=[failure] + [SimpleNamespace(returncode=0, stdout="T1", stderr="")] * 100)
+    heads = ["old", "new" if case == "head-moved" else "old"]
+
+    def git(tree, *args, **kwargs):
+        if args == ("rev-parse", "HEAD"):
+            head = heads.pop(0) if len(heads) > 1 else heads[0]
+            if case == "head-unreadable":
+                return SimpleNamespace(returncode=128, stdout="", stderr="bad git")
+            return SimpleNamespace(returncode=0, stdout=head, stderr="")
+        return SimpleNamespace(returncode=0, stdout="T1", stderr="")
+
+    setup.ports.git = Mock(side_effect=git)
     setup.ports.now = lambda: "now"
     monkeypatch.setattr(subject, "record_tool_check", checks_record.record_tool_check)
+    if case == "append-fails":
+        monkeypatch.setattr(checks_record, "append_tool_check", Mock(side_effect=OSError("disk gone")))
     setup.git.side_effect = lambda args: SimpleNamespace(
         returncode=0, stdout=str(setup.top) if "--show-toplevel" in args else "", stderr="")
+    record = team.dir / "checks/w.jsonl"
+    output = setup.ports.output
+    clean_seen = []
 
-    assert invoke(setup) == 0
-    assert not setup.ports.files.exists(team.dir / "checks/w.jsonl")
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1
-    assert lines[0].startswith("tool-check: result not recorded: HEAD unreadable before the check")
+    def output_after_record(line):
+        if line == "tool-check: clean":
+            assert setup.ports.files.exists(record)
+            assert json.loads(setup.ports.files.read_text(record).splitlines()[-1])["exit"] == 0
+            clean_seen.append(line)
+        output(line)
+
+    if case == "clean":
+        setup.ports.output = output_after_record
+    assert invoke(setup) == (0 if case == "clean" else 2)
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    lines = captured.out.splitlines()
+    if case == "clean":
+        assert clean_seen == ["tool-check: clean"]
+        assert lines[-1] == "tool-check: clean"
+    else:
+        assert not setup.ports.files.exists(record)
+        assert not any(line.startswith(("tool-check: clean", "tool-check: passes ")) for line in lines)
+        assert lines[-1].startswith("tool-check: REFUSED: the check could not run: result not recorded: " + why)
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
