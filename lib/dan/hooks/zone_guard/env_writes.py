@@ -1,3 +1,4 @@
+import os
 from collections import ChainMap
 
 from dan.hooks.words.deny import deny
@@ -19,7 +20,8 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
     environment (_line_values), the prefix's from the line's first (_prefix_readings: `export TMPDIR=/x;
     TMPDIR=$TMPDIR/y cargo build`), with the folder `cwd` as PWD. A `$(mktemp -d ...)` is read as the folder it makes
     (mktemp_value). Only _WRITE_VARIABLES are judged. For make, each ZONE_ROOT on its own command line is judged
-    too (_make_root_values). A relative ZONE_ROOT is read from make's folder (make_root)."""
+    too (_make_root_values), and an empty ZONE_ROOT, there or in the environment, is refused to a lane
+    (_refuse_empty_root). A relative ZONE_ROOT is read from make's folder (make_root)."""
     typed = ctx.state.TOP_LEVEL_COMMAND or ""
     session = ChainMap({"PWD": cwd or ctx.SWT}, ctx.env)
     line = _line_values(line_env or {}, session, typed)
@@ -29,6 +31,7 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
     for root, is_command in make_roots:
         readings.setdefault("ZONE_ROOT", []).extend(
             _make_root_values(ctx, words, root, is_command, ChainMap(line, session), typed))
+    _refuse_empty_root(ctx, words, readings)
     for name in _WRITE_VARIABLES:
         for value in readings.get(name, []):
             if name == "GOPATH":
@@ -39,23 +42,27 @@ def env_writes(ctx, words: list[str], cwd: str | None, line_env: dict[str, str] 
                             "scratchpad):")
 
 
+def _refuse_empty_root(ctx, words, readings):
+    """In a lane session, refuses the command `words` when it is make, or its environment sets MAKEFLAGS, and a value
+    `readings` gives ZONE_ROOT is empty: make would cd to HOME."""
+    for_make = os.path.basename(words[0]) in ("make", "gmake") or "MAKEFLAGS" in readings
+    if for_make and lane_session(ctx) and not all(value.strip() for value in readings.get("ZONE_ROOT", [])):
+        deny(f"`{' '.join(words[:2])}` with an empty ZONE_ROOT= (make would cd to HOME; drop ZONE_ROOT= or point it "
+             "inside your zone or scratchpad)")
+
+
 def _make_root_values(ctx, words, root, is_command, before, typed):
     """The values the ZONE_ROOT `root` on the command line of the make command `words` may have, expanded from
     `before`. A `!=` one (`is_command`) with no `$`, which make would expand its own way, is read as `$(root)`: the
-    folder a `mktemp -d` makes (mktemp_value). In a lane
-    session any other `!=` one is refused, and so is an empty value, with which make would cd to HOME; in any other
-    session a `!=` one that cannot be read has no values."""
+    folder a `mktemp -d` makes (mktemp_value). Any other `!=` one is refused in a lane session and has no values in
+    any other. An empty value is returned as it is, for _refuse_empty_root."""
     if is_command:
         folder = None if "$" in root else mktemp_value("ZONE_ROOT", f"$({root})", typed, before)
         if folder is None and lane_session(ctx):
             deny(f"`{' '.join(words[:2])}` with ZONE_ROOT!= (a `!=` value is a command whose output the guard cannot "
                  "read; write the folder out)")
         return [] if folder is None else [folder]
-    values = _prefix_readings({"ZONE_ROOT": root}, before, typed)["ZONE_ROOT"]
-    if lane_session(ctx) and not all(value.strip() for value in values):
-        deny(f"`{' '.join(words[:2])}` with an empty ZONE_ROOT= (make would cd to HOME; drop ZONE_ROOT= or point it "
-             "inside your zone or scratchpad)")
-    return values
+    return _prefix_readings({"ZONE_ROOT": root}, before, typed)["ZONE_ROOT"]
 
 
 def _known(name, value, variables, typed):
