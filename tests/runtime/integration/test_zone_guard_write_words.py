@@ -85,6 +85,15 @@ def test_recursive_glob_cap(tmp_path, shared_files, monkeypatch):
     pytest.param("recursive-folder-under-cap", "no-grant", True, id="recursive-folder-under-cap"),
     pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
     pytest.param("recursive-glob-symlink-loop", "no-grant", True, id="recursive-glob-symlink-loop"),
+    pytest.param("rsync-log-file-tilde-twice", "no-grant", False, id="rsync-log-file-tilde-twice"),
+    pytest.param("rsync-temp-dir-short", "no-grant", False, id="rsync-temp-dir-short"),
+    pytest.param("rsync-temp-dir-glued", "no-grant", False, id="rsync-temp-dir-glued"),
+    pytest.param("rsync-write-batch", "no-grant", False, id="rsync-write-batch"),
+    pytest.param("rsync-only-write-batch", "no-grant", False, id="rsync-only-write-batch"),
+    pytest.param("rsync-temp-dir-cluster", "no-grant", False, id="rsync-temp-dir-cluster"),
+    pytest.param("rsync-temp-dir-cluster-glued", "no-grant", False, id="rsync-temp-dir-cluster-glued"),
+    pytest.param("rsync-write-batch-space", "no-grant", False, id="rsync-write-batch-space"),
+    pytest.param("rsync-temp-dir-inside", "no-grant", True, id="rsync-temp-dir-inside"),
 ])
 def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, grant, allowed):
     decide, home, allow_file = guard.decide, guard.home, guard.allow_file
@@ -131,12 +140,24 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         nested.mkdir(parents=True)
         (nested / "g").touch()
         (nested / "back").symlink_to(nested.parent, target_is_directory=True)
+    if operation == "rsync-log-file-tilde-twice":
+        (other / "~").mkdir()
+        (other / "~/x").touch()
     production = guard.make_production()
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
     other_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/app"
     calls = {
+        "rsync-log-file-tilde-twice": (f"rsync --log-file=~/x ~/x {shlex.quote(str(cwd / 'dest'))}", other),
+        "rsync-temp-dir-short": (f"rsync -T {shlex.quote(str(other))} a b", cwd),
+        "rsync-temp-dir-glued": (f"rsync -T{shlex.quote(str(other))} a b", cwd),
+        "rsync-write-batch": (f"rsync --write-batch={shlex.quote(str(other / 'b'))} a b", cwd),
+        "rsync-only-write-batch": (f"rsync --only-write-batch={shlex.quote(str(other / 'b'))} a b", cwd),
+        "rsync-temp-dir-cluster": (f"rsync -avT {shlex.quote(str(other))} a b", cwd),
+        "rsync-temp-dir-cluster-glued": (f"rsync -avT{shlex.quote(str(other))} a b", cwd),
+        "rsync-write-batch-space": (f"rsync --write-batch {shlex.quote(str(other / 'b'))} a b", cwd),
+        "rsync-temp-dir-inside": (f"rsync -T {shlex.quote(str(cwd))} a b", cwd),
         "quoted-parens-subshell-write": (f"(echo x > {shlex.quote(str(other / 'f'))})", cwd),
         "quoted-parens-substitution-target": (f'echo x > "$(echo {shlex.quote(str(other / "f"))})"', cwd),
         "substitution-rm-other": (f"rm $(echo {shlex.quote(str(other / 'f'))})", cwd),

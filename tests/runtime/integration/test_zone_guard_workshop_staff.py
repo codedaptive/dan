@@ -24,6 +24,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "cp --target-directory=docs/design /tmp/a", True, 2, id="rework-cp-target-long"),
     pytest.param("Kong", "rsync -t /tmp/a /tmp/b", True, 0, id="rework-rsync-times"),
     pytest.param("Kong", "rsync --log-file=docs/design/x.md a /tmp/b", True, 2, id="kong-rsync-log-file"),
+    pytest.param("Kong", "rsync --log-file=~/docs/design/x.md ~/docs/design/x.md /tmp/b",
+                 ["~/docs/design/x.md"], 2, id="kong-rsync-log-file-tilde-twice"),
     pytest.param("Kong", "sed -i --expression=s/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-long"),
     pytest.param("Kong", "sed -i -es/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-short"),
     pytest.param("Kong", "sed --in-place=.bak -e s/a/b/ docs/design/x.md", True, 2, id="rework-sed-inplace-long"),
