@@ -164,8 +164,9 @@ def test_sweep_idle_other_branch(other_branch, capsys, joined):
     assert "refs/heads/req/app/rwt-X" in text
     assert "expected refs/heads/req/web/rwt-X" in text
     if joined:
-        kept = next(line for line in output.err.splitlines() if line.startswith("kept X:"))
-        assert "folder-remove" not in kept
+        kept = [line for line in output.out.splitlines() if line.startswith("kept X:")]
+        assert len(kept) == 1
+        assert "folder-remove" not in kept[0]
 
 
 @pytest.mark.parametrize("detached, found", [
@@ -202,7 +203,7 @@ def test_finish_joined_other_branch(other_branch, capsys, detached, found):
     assert (target / "build-output").is_file()
     assert (target / "build-output").read_text() == "keep"
     assert git("for-each-ref", "refs/wuji/dropped/") == dropped
-    kept = capsys.readouterr().err
+    kept = capsys.readouterr().out
     assert kept.startswith("kept X:")
     assert found in kept
     assert "expected refs/heads/req/web/rwt-X" in kept
