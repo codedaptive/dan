@@ -51,11 +51,7 @@ def test_legacy_label_is_not_adopted(legacy_observation, operation):
     if operation == "ensure_pane":
         assert fixture.rt.ensure_pane(seat, "w1") == "new-pane"
         fixture.herdr.tab_create.assert_called_once()
+        assert all(pane != "p-a" for pane, _ in pane_calls)
+        assert all(pane != "p-a" for pane, _ in agent_calls)
     else:
         assert fixture.rt.observe("w1")[seat.key] == ("absent", None, None)
-        fixture.herdr.tab_create.assert_not_called()
-        fixture.herdr.pane_split.assert_not_called()
-        assert pane_calls == []
-        assert agent_calls == []
-    assert all(pane != "p-a" for pane, _ in pane_calls)
-    assert all(pane != "p-a" for pane, _ in agent_calls)

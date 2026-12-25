@@ -43,9 +43,9 @@ def test_cmd_halt(halt_teams, capsys, case, v55):
         out = capsys.readouterr().out.splitlines()
         held = [line for line in out if "held by pid 4242 (zone-tool test loop)" in line]
         failed = [line for line in out if "make zone-clean failed in" in line]
-        assert [any(str(zone) in line for line in (held if case == "held" else failed)) for zone in zones[0]] == [True] * 2
+        assert [sum(str(zone) in line for line in (held if case == "held" else failed)) for zone in zones[0]] == [1, 1]
         assert (held if case == "exit-2" else failed) == []
-        assert [files.exists(zone / "target" / "artifact") for zone in zones[0]] == [True] * 2
+        assert sorted(run.cwd for run in setup.runs) == sorted(str(zone) for zone in zones[0])
     elif case == "halted-build-output":
         assert [str(zone / output) for zone in zones[0] for output in ("cargo-target", "target", ".build")
                 if files.exists(zone / output)] == []
