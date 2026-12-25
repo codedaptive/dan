@@ -48,3 +48,15 @@
   first match is a guess.
 - **Move the seat starts and stops in step 5.** Until then the scheduler would read events from seats that do not
   run in hc.
+
+## Amendment 1 (2026-12-25): a seat in error, and a start for a due wake
+
+- **Who decided:** the designer, answering loop's B-3 review as Orc #8672 brought it.
+- **What changed in the spec:** herdr-core §13.4 gains "A seat in `error` takes mail": `error` stays its own state and
+  is never mapped to `idle`, and the delivery rule takes mail for it as for `idle`. herdr-core §12.2's "Never more than
+  one waiting" adds that a due wake is one REQUEST, so a start that carries it in the first prompt files no second one
+  in the same tick.
+- **Why:** §13.1 lists `error` as a state, and §13.5's API-error watcher and `status` need to see it; mapping it to
+  `idle` to get mail delivered hides it from them. A turn that ended on an error leaves the program at its input box,
+  so the mail is safe to deliver. §12.2 already says one REQUEST every `timed_wake_min` minutes; a second row in the
+  start's tick breaks that, and the text now says so where the start is.
