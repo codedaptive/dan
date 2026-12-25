@@ -1,6 +1,8 @@
 # codechi:test zit
+import json
 from contextlib import nullcontext
 from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,9 +10,12 @@ import pytest
 from dan.landing.approval.storage import approved_commit, save_approval
 from dan.landing.approval.verify import standing_approval
 from dan.landing.documents.squash import cmd_docs_land
+from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing import documentation, membership
+from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.integration import zone_squash_commit
 from tests.unit.landing_cases import landing_case  # noqa: F401
+from test_landing_sets_held import make_held_set_case
 
 KEY = "docs:docs-follow-107"
 SQUASH = ["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]
@@ -76,3 +81,23 @@ def test_docs_land_approves_only_the_current_squash(
     assert (landable or {}).get("commit_id") == approved
     if refusal:
         assert refusal in capsys.readouterr().err
+
+
+def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
+    ports, team, git, repo, app, _, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin"
+    )
+    team.m["land"]["jin"] = 2
+    git(app, "commit", "--amend", "-m", "docs request\n\nWuji-Change-Id: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
+    commit = git(app, "rev-parse", "HEAD")
+    git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", commit)
+    assert git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/squash/") == ""
+    save_approval(ports, team, "docs:docs-follow-107", commit, "review", None)
+
+    cmd_land_change(ports, team, SimpleNamespace(change="kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"))
+
+    record = json.loads(ports.files.read_text(team.dir / LANDING_FILE))
+    assert record["zone"] == "docs:docs-follow-107"
+    assert record["commit"] == commit
+    assert record["change_id"] == "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    assert git(repo, "show", "refs/heads/integration:app/file") == "app"
