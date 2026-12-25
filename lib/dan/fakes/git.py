@@ -283,11 +283,12 @@ class FakeGit:
             rows.append(Change(path, status, old.get(moves.get(path, path)), new.get(path), moves.get(path)))
         return rows
 
-    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False):
+    def patch(self, repo, base, head=None, *, paths=(), context=3, binary=False, literal=False):
         old = self._contents(repo, base)
         new = self._contents(repo, head) if head else self._tracked(repo)
+        chosen = (lambda p: not paths or at_or_under(p, paths)) if literal else (lambda p: selected(p, paths))
         return b"".join(file_patch(p, old.get(p), new.get(p), context, binary)
-                        for p in _delta(old, new) if selected(p, paths))
+                        for p in _delta(old, new) if chosen(p))
 
     def untracked_patch(self, repo, path):
         if path not in self.working(repo).files:
