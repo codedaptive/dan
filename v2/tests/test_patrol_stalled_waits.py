@@ -7,10 +7,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from dan.patrol import findings as patrol
+from dan.patrol.ledger_rows import ledger_rows
 from dan.patrol.own_work_time import commit_time
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.patrol.review_waits import review_rows
-from dan.patrol.staged_trees import ledger_rows
 from dan.testing.patrol import wait_evidence
 from dan.testing.patrol_records import work_tree
 

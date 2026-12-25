@@ -16,9 +16,9 @@ from dan.policy.stalled_waits import stalled_waits
 from dan.team.entries import directory
 from dan.timefmt.epoch import iso_epoch
 
+from .ledger_rows import ledger_rows
 from .own_work_time import commit_time
 from .review_waits import review_rows
-from .staged_trees import ledger_rows
 
 if TYPE_CHECKING:
     from dan.ports.patrol import PatrolTeam
