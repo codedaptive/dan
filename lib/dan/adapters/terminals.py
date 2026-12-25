@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import json
+import select
 import socket
+from collections import deque
+from collections.abc import Iterator
 from contextlib import contextmanager
+from time import monotonic
 
+from dan.adapters.hc.decode_lines import decode_lines
 from dan.adapters.hc.decode_reply import decode_reply
 from dan.adapters.hc.decode_terminal import decode_terminal
-from dan.adapters.socket_event_stream import SocketEventStream
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
+from dan.model.terminal_event import TerminalEvent
 from dan.model.terminal_sent import TerminalSent
 from dan.model.terminal_wait import TerminalWait
 from dan.ports.event_stream import EventStream
@@ -21,6 +26,68 @@ def _rpc(stream, method, **params):
     stream.write((json.dumps(request) + "\n").encode())
     stream.flush()
     return decode_reply(stream.readline())
+
+
+class _SocketEventStream(EventStream):
+    def __init__(self, socket_path: str, labels: dict[str, str] | None, machine: str | None, idle: float | None):
+        self.ended = False
+        self._machine, self._idle = machine, idle
+        self._buffer = b""
+        self._events: deque[TerminalEvent] = deque()
+        self._sock = socket.socket(socket.AF_UNIX)
+        try:
+            self._sock.connect(socket_path)
+            self._subscribe({} if labels is None else {"labels": labels})
+        except BaseException:
+            self.close()
+            raise
+
+    def _subscribe(self, params):
+        request = {"jsonrpc": "2.0", "id": 1, "method": "events.subscribe", "params": params}
+        self._sock.sendall((json.dumps(request) + "\n").encode())
+        while b"\n" not in self._buffer:
+            if not self._receive(None):
+                raise ConnectionError("the core closed the socket before answering events.subscribe")
+        line, _, self._buffer = self._buffer.partition(b"\n")
+        decode_reply(line)
+        self._decode()
+
+    def _receive(self, timeout):
+        if self._sock.fileno() < 0 or not select.select([self._sock], [], [], timeout)[0]:
+            return False
+        chunk = self._sock.recv(65536)
+        if not chunk:
+            self.ended = True
+            self.close()
+        self._buffer += chunk
+        return bool(chunk)
+
+    def _decode(self):
+        events, self._buffer = decode_lines(self._buffer, self._machine)
+        self._events.extend(events)
+
+    def take(self, timeout: float = 0.0) -> list[TerminalEvent]:
+        deadline = monotonic() + timeout
+        while self._receive(0 if self._events else max(0, deadline - monotonic())):
+            self._decode()
+        events = list(self._events)
+        self._events.clear()
+        return events
+
+    def close(self) -> None:
+        self._sock.close()
+
+    def __iter__(self) -> Iterator[TerminalEvent]:
+        return self
+
+    def __next__(self) -> TerminalEvent:
+        deadline = None if self._idle is None else monotonic() + self._idle
+        while not self._events:
+            if not self._receive(None if deadline is None else max(0, deadline - monotonic())):
+                self.close()
+                raise StopIteration
+            self._decode()
+        return self._events.popleft()
 
 
 class SocketTerminals(Terminals):
@@ -92,4 +159,4 @@ class SocketTerminals(Terminals):
     def events(self, labels: dict[str, str] | None = None, machine: str | None = None,
                idle: float | None = None) -> EventStream:
         self.version()
-        return SocketEventStream(self._path, labels, machine, idle)
+        return _SocketEventStream(self._path, labels, machine, idle)
