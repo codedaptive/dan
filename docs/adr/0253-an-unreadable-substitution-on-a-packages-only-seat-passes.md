@@ -23,3 +23,20 @@ names. It is a documented limit. The line is not refused because it mentions `ap
 ## Options not taken
 
 - **Fold the branch into the spec** (hooks' pick). It adds a word test against a case nobody has met in ordinary work.
+
+## Amendment 1 (2026-12-24): a folder the guard cannot place, on staff seats
+
+- **Who decided:** the designer, on hooks #51800 (ff-tilde-quoted-chain, joined 54123c6e1), under Bob's guardrails
+  ruling (creator #50151). This differs from hooks' pick.
+- **What changed in the spec:** zone/docs/SPEC.md, the same paragraph. Take an `env -C` or `sudo -D` folder ahead of a
+  `$( )` command that is a quoted `~` or a `~+`, `~-` or `~N`. The guard cannot place it, because strip_prefix
+  collapses the `env -C` chain. A lane is refused the line. In the package-managers-only check (Kong and the docs
+  seat) and on the orchestrator's seat, the line passes unjudged. That is a documented limit beside `cd $VAR`.
+- **Why:**
+  - **The guard SPEC gives those seats a short list.** The designer and guard sessions get the package-manager
+    checks alone, and the orchestrator gets only package-folder writes (zone_guard SPEC.md:118-125), as Kong read it.
+    A line that writes nothing and runs no package manager is outside that list.
+  - **Only a line built on purpose names a literal `~` folder.** Bob's ruling makes that a documented limit, sev 3.
+  - **The earlier reading was a bug.** It judged the line at HOME, which is not the folder the shell runs it in.
+- **Option not taken:** keep the refusal on staff seats as a narrow rule, with one spec line (hooks' pick). It is a
+  new control with no recorded case that recurs, and it refuses lines those seats are not judged for.
