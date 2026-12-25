@@ -49,6 +49,7 @@ def test_git_lfs_missing(tmp_path, monkeypatch, filtered, installed, large, expe
     pytest.param("zone-moved-other-file", True, id="zone-moved-other-file"),
     pytest.param("own-change-differs", False, id="own-change-differs"),
     pytest.param("no-zone-move", True, id="no-zone-move"),
+    pytest.param("no-own-diff", True, id="no-own-diff"),
     pytest.param("reach-from-move", False, id="reach-from-move"),
     pytest.param("reach-into-move", False, id="reach-into-move"),
     pytest.param("nonzero-exit", False, id="nonzero-exit"),
@@ -57,6 +58,9 @@ def test_git_lfs_missing(tmp_path, monkeypatch, filtered, installed, large, expe
     pytest.param("affected-not-list", False, id="affected-not-list"),
     pytest.param("stale-index", False, id="stale-index"),
     pytest.param("not-indexed", False, id="not-indexed"),
+    pytest.param("not-indexed-count", False, id="not-indexed-count"),
+    pytest.param("unresolved-cut", False, id="unresolved-cut"),
+    pytest.param("unresolved-bare-module", False, id="unresolved-bare-module"),
     pytest.param("unresolved-in-repo", False, id="unresolved-in-repo"),
     pytest.param("unresolved-repo-path", False, id="unresolved-repo-path"),
     pytest.param("unresolved-repo-basename", False, id="unresolved-repo-basename"),
@@ -66,13 +70,18 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
     ports, team, git, _, app, _, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "lone_shared", Path(__file__).resolve().parents[3] / "bin")
     git(app, "rm", "app/file")
-    if case in ("unresolved-in-repo", "unresolved-repo-path", "unresolved-repo-basename"):
+    if case in ("unresolved-in-repo", "unresolved-repo-path", "unresolved-repo-basename", "unresolved-bare-module"):
         (app / "app/pkg").mkdir(parents=True)
         (app / "app/pkg/mod.py").write_text("value = 1\n")
         git(app, "add", "app/pkg/mod.py")
-    git(app, "commit", "--amend", "--no-edit")
+    if case == "no-own-diff":
+        git(app, "checkout", "HEAD^", "--", "shared")
+    git(app, "commit", "--amend", "--no-edit", "--allow-empty")
     reason = {
         "not-indexed": {"kind": "not-indexed", "detail": "1 files not in the index: shared"},
+        "not-indexed-count": {"kind": "not-indexed", "detail": "4 files not in the index"},
+        "unresolved-cut": {"kind": "unresolved", "detail": "5 unresolved references named pathlib, os, +3 more"},
+        "unresolved-bare-module": {"kind": "unresolved", "detail": "1 unresolved references named mod"},
         "unresolved-in-repo": {"kind": "unresolved", "detail": "1 unresolved references named pkg.mod"},
         "unresolved-repo-path": {"kind": "unresolved", "detail": "1 unresolved references named app/pkg/mod.py"},
         "unresolved-repo-basename": {"kind": "unresolved", "detail": "1 unresolved references named mod.py"},
@@ -114,8 +123,12 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
         assert "tool-check not carried:" in captured.err
         if case in ("zone-moved-same-file", "reach-from-move", "reach-into-move"):
             assert ("other" if case == "reach-into-move" else "shared") in captured.err
+        if case in ("not-indexed-count", "unresolved-cut", "unresolved-bare-module"):
+            file = "app/pkg/mod.py" if case == "unresolved-bare-module" else "shared"
+            assert f"join {wo}: tool-check not carried: {file} (own diff to zone move): ccting affected " in captured.err
+            assert ": unreadable: " in captured.err
     observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
-    if case in ("zone-moved-same-file", "own-change-differs", "no-zone-move"):
+    if case in ("zone-moved-same-file", "own-change-differs", "no-zone-move", "no-own-diff"):
         assert observed == []
     elif expected:
         assert {tuple(call["argv"]) for call in observed} == {
@@ -131,8 +144,18 @@ def test_carry_tool_check_own_patch(tmp_path, monkeypatch, capsys, case, expecte
             assert ["affected", "-j", "-d", "5", "-f", target, source] in [call["argv"] for call in observed]
     assert all(call["cwd"] == str(app) for call in observed)
     if expected:
-        count = 0 if case == "no-zone-move" else 2
-        assert f"join {wo}: tool-check carried; ccting affected calls: {count}" in captured.out
+        lines = [line for line in captured.out.splitlines() if line.startswith(f"join {wo}: tool-check carried;")]
+        if case == "no-zone-move":
+            assert lines == [f"join {wo}: tool-check carried; no zone move since the checked commit; no ccting affected call"]
+        elif case == "no-own-diff":
+            assert lines == [f"join {wo}: tool-check carried; no own diff paths; no ccting affected call"]
+        else:
+            assert len(lines) == 2
+            assert set(lines) == {
+                f"join {wo}: tool-check carried; shared (own diff to zone move): ccting affected -j -d 5 -f shared other: no reach",
+                f"join {wo}: tool-check carried; other (zone move to own diff): ccting affected -j -d 5 -f other shared: no reach",
+            }
+        assert "ccting affected calls" not in captured.out
     rows = [json.loads(line) for line in record.read_text().splitlines()]
     assert original.get("own_patch")
     if expected:
