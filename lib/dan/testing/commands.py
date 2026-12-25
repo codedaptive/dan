@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
+from dan.model.agent_role import agent_role
 from dan.model.allows import allows
 from dan.model.memory_access import memory_access
 from dan.ports.cli import CommandPorts
@@ -40,10 +41,11 @@ class MemoryCheckTable:
         if agent is None:
             granted = memory_access(self.access, role, kind, scope, own=own, session=True)
         else:
-            if agent not in self.access:
-                return f"no memory access for agent {agent} in {self.manifest}"
             caller += f" as {agent}"
-            granted = memory_access(self.access, agent, kind, scope, own=own, parent=role, session=False)
+            resolved = agent_role(agent, self.access)
+            if resolved is None:
+                return f"{caller}: agent {agent} has no role in {self.manifest}: looked for [memory-access.{agent}]"
+            granted = memory_access(self.access, resolved, kind, scope, own=own, parent=role, session=False)
         if not allows(granted, action):
             return f"{caller} cannot use {action} for {kind} in {scope}: granted {granted}"
         return None
