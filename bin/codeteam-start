@@ -9,7 +9,7 @@ M=~/devlop/team-$team/team/manifest/$team.toml
 export PATH=~/.local/bin:/opt/homebrew/bin:$PATH
 LAND=~/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land
 U=$(id -u)
-for kind in land validate recheck; do
+for kind in land validate; do
   for pre in bob codeteam; do launchctl enable "gui/$U/com.$pre.codeteam-$kind.$team" 2>/dev/null || true; done
 done
 codeteam2 unhalt "$M"

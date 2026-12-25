@@ -43,9 +43,8 @@ from dan.runtime.init.provision import (
 def cmd_init(session: Session, t, args):
     ports = session.ports
     git(ports, t.repo, "rev-parse", "--git-dir")
-    v55 = Worktrees.v55_provision(session, t)     # [land] v55's checkout plan; else None
-    # G8 leaves a v5.5 live checkout detached at the base (git checkout --detach), which init accepts too.
-    if head_branch(ports, t.repo) != t.base and not (v55 and detached_on_base(ports, t)):
+    plan = Worktrees.v55_provision(session, t)
+    if head_branch(ports, t.repo) != t.base and not (plan and detached_on_base(ports, t)):
         sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{head_branch(ports, t.repo) or 'no branch'}'")
     Packages.refuse_unowned_packages(session, t)     # a code package under no lane refuses init, --dry-run too, before any write
@@ -68,14 +67,14 @@ def cmd_init(session: Session, t, args):
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    print(f"codeteam init {t.product} ({'v5.5' if v55 else t.mode}): repo {t.repo_name}, base {base_ref}", file=session.ports.stdout())
+    print(f"codeteam init {t.product} ({'v5.5' if plan else t.mode}): repo {t.repo_name}, base {base_ref}", file=session.ports.stdout())
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}", file=session.ports.stdout())
     print(f"  team folder: {t.root}", file=session.ports.stdout())
     new = not ports.files.exists(t.sessions_file)     # a new team has no sessions file yet; read before anything is written
     stop = hand_step_missing(ports, t)        # steps 1, 2 and 9 (new-team.md): done by hand, checked before any write
     if args.dry_run:
-        for path, branch in init_worktrees(session, t, team, chosen, v55):
+        for path, branch in init_worktrees(session, t, team, chosen, plan):
             print(f"  would create worktree {path} on {branch}", file=session.ports.stdout())
         for line in init_plan(session, t, new):
             print(line, file=session.ports.stdout())
@@ -96,20 +95,16 @@ def cmd_init(session: Session, t, args):
     team["updated"] = datetime.fromtimestamp(ports.clock.now()).isoformat(timespec="seconds")
     Records.save_json(session, t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only), with a checkout of each for a factory team that
-    # does not land with codeteam-land (init_tiers: a v5.4 landing team keeps the branches but has no checkouts).
-    if v55:
-        v55.branch_line(team)
+    if plan:
+        plan.branch_line(team)
     elif not t.lab:
         Worktrees.ensure_branch(session, t, team, t.integration, t.base)
         Worktrees.ensure_branch(session, t, team, t.exchange, t.integration)
-        for tier in init_tiers(t, v55)[1:]:
+        for tier in init_tiers(t, plan)[1:]:
             Worktrees.ensure_worktree(session, t, team, t.tier_wt(tier), branch=t.tier_branch(tier))
         Worktrees.backup(session, t, t.integration, t.exchange)
 
-    # Tiers with a checkout (init_tiers: design only for a lab, a landing team or under [land] v55); each staff
-    # session gets its records folder there.
-    for tier in init_tiers(t, v55):
+    for tier in init_tiers(t, plan):
         Provision.provision_claude(session, t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         Worktrees.make_session_folders(session, t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
@@ -124,7 +119,7 @@ def cmd_init(session: Session, t, args):
     # workcrews/
     for n, r in team["lanes"].items():
         wt = Lanes.lane_wt(session, t, n, r)
-        if not v55 or v55.standing_worktree(r):
+        if not plan or plan.standing_worktree(r):
             Worktrees.ensure_worktree(session, t, team, wt, branch=Lanes.lane_branch(t, n, r),
                                  start=lane_start(t, r), repo=Lanes.lane_repo(session, t, r))
         cwd = Lanes.lane_cwd(session, t, n, r)
@@ -143,10 +138,7 @@ def cmd_init(session: Session, t, args):
         Provision.link(session, t.pin_dir(name) / "current", path)
         Output.say_line(session, f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
-    # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
-    # and beside every other worktree codeteam makes: exchange and integration (none for a lab, a landing team or
-    # under [land] v55), each lane's worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
-    beside = [t.repo.parent, *(t.tier_wt(x).parent for x in init_tiers(t, v55)[1:])]
+    beside = [t.repo.parent, *(t.tier_wt(x).parent for x in init_tiers(t, plan)[1:])]
     for n, r in team["lanes"].items():
         beside += [Lanes.lane_wt(session, t, n, r).parent, Lanes.lane_wt(session, t, n, r).parent / "requests"]
     for lname, target in t.root_links.items():
@@ -181,5 +173,5 @@ def cmd_init(session: Session, t, args):
     run_check_team(ports, t)
     if new:
         print(f"Next: after one throwaway work order passes (docs/new-team.md step 11), remove {t.home / 'HALTED'}", file=session.ports.stdout())
-    print(f"done. Next: {ports.checkout / 'v2' / 'bin' / 'codeteam2'} up {t.manifest}" if v55
+    print(f"done. Next: {ports.checkout / 'v2' / 'bin' / 'codeteam2'} up {t.manifest}" if plan
           else f"done. Next: codeteam launch {t.manifest} all", file=session.ports.stdout())
