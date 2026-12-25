@@ -197,6 +197,25 @@ def test_files_ignores_pathspec_environment(repository, monkeypatch, name):
     assert g.files(r, paths=("BYTES",)) == []
 
 
+def test_snapshot_tree_ignores_literal_pathspec_environment(repository, monkeypatch):
+    if not hasattr(repository.git, "env"):
+        pytest.skip("the stand-in has no inherited environment")
+    monkeypatch.setitem(repository.git.env, "GIT_LITERAL_PATHSPECS", "1")
+    g, r = repository.git, repository.repo
+    repository.write("dir/file", b"dirty")
+    tree = g.snapshot_tree(r, keep_head=(":(glob)**/file",))
+    assert g.blob(r, tree + ":dir/file") == b"first\n"
+
+
+def test_changed_paths_ignores_literal_pathspec_environment(repository, monkeypatch):
+    if not hasattr(repository.git, "env"):
+        pytest.skip("the stand-in has no inherited environment")
+    monkeypatch.setitem(repository.git.env, "GIT_LITERAL_PATHSPECS", "1")
+    g, r = repository.git, repository.repo
+    repository.write("dir/file", b"dirty")
+    assert g.changed_paths(r, paths=(":(glob)**/file",)) == ["dir/file"]
+
+
 def test_clean_generated_files(repository):
     g, r = repository.git, repository.repo
     repository.write(".gitignore", b".jin/\nkeep/\n")
