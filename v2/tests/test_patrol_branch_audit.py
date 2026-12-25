@@ -31,13 +31,36 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
         assert not any(line.startswith("BRANCHES") or "branch audit skipped" in line for line in flags)
 
 
-def test_branch_groups_keep_order_and_limit(patrol_inputs):
+@pytest.mark.parametrize("manifest, local, remote, unmirrored, expected", [
+    pytest.param({}, ["l1", "l2"], ["r1", "r2", "r3"], ["u1", "u2"], [
+        "BRANCHES: 2 here and 3 on GitHub outside the rule, 2 not mirrored "
+        "(codeteam branch-audit lists them): l1, l2, r1, r2, r3, u1",
+    ], id="outside-order-limit"),
+    pytest.param({}, [], [
+        "refs/backup/lane/a", "refs/backup/lane/b", "refs/backup/lane/c", "refs/backup/lane/d",
+        "refs/backup/lane/e", "refs/backup/lane/f", "refs/backup/lane/g", "integration",
+    ], [], [
+        "BRANCHES (legacy lane mirrors): 7 refs/backup/lane/* copies from before v5.5, "
+        "kept apart from outside the rule: refs/backup/lane/a, refs/backup/lane/b, refs/backup/lane/c, "
+        "refs/backup/lane/d, refs/backup/lane/e, refs/backup/lane/f",
+        "BRANCHES (integration): 1 kept apart from outside the rule: integration",
+    ], id="legacy-and-integration-limit"),
+    pytest.param({"lane_branch_prefix": "crew/", "integration": "int2"}, ["l1", "int2"], [
+        "refs/backup/crew/x", "refs/backup/lane/y", "refs/backup/int2", "r1",
+    ], [], [
+        "BRANCHES: 1 here and 2 on GitHub outside the rule, 0 not mirrored "
+        "(codeteam branch-audit lists them): l1, refs/backup/lane/y, r1",
+        "BRANCHES (legacy lane mirrors): 1 refs/backup/crew/* copies from before v5.5, "
+        "kept apart from outside the rule: refs/backup/crew/x",
+        "BRANCHES (integration): 2 kept apart from outside the rule: int2, refs/backup/int2",
+    ], id="custom-prefix-and-integration"),
+])
+def test_branch_groups_keep_order_and_limit(patrol_inputs, manifest, local, remote, unmirrored, expected):
     ports = patrol_inputs("/team")
-    ports.ledger.local.extend(["l1", "l2"])
-    ports.ledger.remote.extend(["r1", "r2", "r3"])
-    ports.ledger.unmirrored.extend(["u1", "u2"])
-    team = SimpleNamespace(t=SimpleNamespace(root=Path("/team"), m={}), dir=Path("/team/v2"),
+    ports.ledger.local.extend(local)
+    ports.ledger.remote.extend(remote)
+    ports.ledger.unmirrored.extend(unmirrored)
+    team = SimpleNamespace(t=SimpleNamespace(root=Path("/team"), m=manifest), dir=Path("/team/v2"),
                            manifest="fake.toml", team_json=lambda: {"lanes": {}})
     lines = patrol.findings(ports, team, {}, {}, SimpleNamespace(pending=lambda held: []))
-    assert lines == ["BRANCHES: 2 here and 3 on GitHub outside the rule, 2 not mirrored "
-                     "(codeteam branch-audit lists them): l1, l2, r1, r2, r3, u1"]
+    assert lines == expected
