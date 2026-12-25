@@ -23,6 +23,8 @@ from dan.runtime.sweep_plan import sweep_plan
                  ["bbb\trefs/backup/zone-replay/1.x/cli/base"], ([], {}), id="replay-matching"),
     pytest.param(["bbb\trefs/backup/zone-replay/1.x/cli/base"], [], ([], {}), id="replay-missing"),
     pytest.param(["ccc\trefs/backup/checkpoint/a"], [], ([], {}), id="checkpoint-missing"),
+    pytest.param(["ddd\trefs/backup/zone-replay/gitio/bc8e7d632"],
+                 ["ddd\trefs/backup/zone-replay/gitio/bc8e7d632"], ([], {}), id="wuji-replay-matching"),
     pytest.param(["aaa\trefs/backup/zone/1.x/cli", "bbb\trefs/backup/zone-replay/1.x/cli/base",
                   "ccc\trefs/backup/ordinary"],
                  ["aaa\trefs/backup/zone/1.x/cli", "ccc\trefs/backup/ordinary"],
