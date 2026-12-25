@@ -12,8 +12,8 @@ ZONE_MK_LOADED := 1
 # zone.mk's test-one below runs, and the $(ZONE)/rust leg usually finds no folder and
 # prints "no tests".
 ZONE        ?= $(CODETEAM_ZONE)
-# Every target runs from the worktree root, so it works from any folder in it.
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
+$(if $(strip $(ZONE_ROOT)),,$(error zone.mk: ZONE_ROOT is empty; nothing run))
 ZONE_MK_HOME := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
 ZONE_TOOL   ?= $(or $(CODETEAM_HOME),$(ZONE_MK_HOME))/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
@@ -211,26 +211,13 @@ WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
-zone_remove_build = cd "$(ZONE_ROOT)" || exit 1; \
-	for d in $(CLEAN_DIRS); do \
-	  [ -d "$$d" ] || continue; \
-	  tracked=$$(git -C "$(ZONE_ROOT)" ls-files -- "$$d") || { \
-	    echo "$@: refused, nothing removed: git cannot list the tracked files of $$d in $(ZONE_ROOT)" >&2; exit 1; }; \
-	  if [ -n "$$tracked" ]; then \
-	    echo "kept $$d: $$(($$(printf '%s\n' "$$tracked" | wc -l))) tracked files"; \
-	  else set -- "$$@" "$$d"; fi; \
-	done; \
-	for d in "$$@"; do \
-	  du -sh "$$d" | sed 's/^/removing /'; \
-	  rm -rf "$$d" || exit 1; \
-	done
 zone-clean:
-	@$(zone_remove_build); echo "zone-clean: done"
+	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build $(CLEAN_DIRS)
 
 ifeq ($(ZONE_ROOT_MAKEFILE),)
 .PHONY: clean
 clean:
-	@$(zone_remove_build); echo "clean: done"
+	@cd "$(ZONE_ROOT)" && "$(ZONE_TOOL)" clean-build $(CLEAN_DIRS)
 endif
 
 .PHONY: tingclean
