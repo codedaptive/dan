@@ -9,7 +9,7 @@ from dan.runtime.records import Records
 
 from pathlib import Path
 
-from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.landing import landing, landing_branch
 from dan.runtime.api_resume.branches import (
     kept_branches,
 )
@@ -28,11 +28,11 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
     unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
     changed (a squash). Its GitHub copy goes too when
-    that copy has landed as well, and under [land] v55 so does its refs/backup/<branch> copy, by the same test,
+    that copy has landed as well, and with [land] enabled so does its refs/backup/<branch> copy, by the same test,
     also when the branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
     branch: a moot sweep over 228 such GitHub copies took over ten minutes that way.
-    Under v55 a refs/backup/branches/<b> copy goes from GitHub alone (not as a SWEEP_BRANCH_KINDS branch) when <b>
+    With [land] enabled a refs/backup/branches/<b> copy goes from GitHub alone (not as a SWEEP_BRANCH_KINDS branch) when <b>
     is not a branch here and its tip is in the base, and a refs/backup/req/<zone>/rwt-<request> copy goes from GitHub
     alone when its request is finished (v55_req_finished: named in a published row of its zone, with no live record
     and no folder). A req/ branch is never deleted here, nor its refs/heads copy on GitHub: a squash never holds its
@@ -107,7 +107,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on landing. A copy
         that predates a rewrite with no archive kept walks the whole old chain in `git cherry` (moot, 11-11: about 17 s
         each), once: it goes on its first sweep.
-        Retired (<wo>.retired.json): wo-retire kept the tip under refs/archive/wo/<wo>, and this tip is that or an older
+        Retired (<wo>.retired.json): the record's tip is kept under refs/archive/wo/<wo>, and this tip is that or an older
         state of it. No record: the generic test."""
         wo = name.rsplit("/", 1)[-1]
         if not ok("cat-file", "-e", f"{sha}^{{commit}}"):
@@ -163,7 +163,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     legacy = lambda b: (b.startswith("branches/") and b in backups and b.removeprefix("branches/") not in local
                         and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
                         and ok("merge-base", "--is-ancestor", backups[b], t.base))
-    req_finished = Published.v55_req_finished(session, t) if land_v55(t) else None
+    req_finished = Published.v55_req_finished(session, t) if landing(t) else None
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
         if legacy(b) or swept_request_backup(b, backups, req_finished):
@@ -175,12 +175,10 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
             go_remote = b in remote and landed(b, remote[b])
             go_backup = b in backups and landed(b, backups[b])
         if b in local and not go_local and not swept_request_backup(b, backups, req_finished):
-            continue           # not landed here: the work stays, and so do its GitHub copies
+            continue
         if not (go_local or go_remote or go_backup):
             continue
         if (go_remote or go_backup) and b in retired and not dry_run:
-            # The backup mirrors branches only, so a retired work order's GitHub copies are its only copies off this
-            # machine: its archive ref goes to GitHub first, and the copies stay there if that push fails.
             if not ok("push", "-q", "origin", f"{retired[b]}:{retired[b]}"):
                 Output.say_line(session, f"kept {b} on GitHub: pushing {retired[b]} there failed")
                 if not go_local:
@@ -201,7 +199,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
 
 def swept_request_backup(b: str, backups: dict, req_finished) -> bool:
     """Whether branch b is a request's refs/backup/req/... copy that goes from GitHub alone: its request is finished.
-    req_finished is None outside [land] v55, where no request copy goes."""
+    req_finished is None without [land] enabled, where no request copy goes."""
     return req_finished is not None and b.startswith("req/") and b in backups and req_finished(b)
 
 

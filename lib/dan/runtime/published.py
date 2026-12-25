@@ -69,7 +69,7 @@ class Published(Resources):
 
     def v55_req_finished(self, t):
         """finished(ref) for branch_leftovers, drop_request_branches, sweep_closed_requests and sweep_landed_branches
-        under [land] v55: whether the request a req/<zone>/rwt-<request> ref names
+        with [land] enabled: whether the request a req/<zone>/rwt-<request> ref names
         is finished. zone is everything between req/ and the last /, request the last part without its rwt- prefix. A
         live record <root>/land/wo/<request>.json or the request's folder <root>/wo/<zone>/<request> -> not finished;
         otherwise finished exactly when request is one of the names in the wos of a published row of the ref's zone
@@ -95,20 +95,19 @@ class Published(Resources):
         return finished
 
     def v55_wo_finished(self, t):
-        """finished(ref) for branch_leftovers under [land] v55: whether the work order a wo ref names (its last path part)
+        """finished(ref) for branch_leftovers with [land] enabled: whether the work order a wo ref names (its last path part)
         is finished by the landing tool's records of it, never by git. In order: a live record <root>/land/wo/<wo>.json
         -> not finished; a truthy "held" on <wo>.landed.json or <wo>.retired.json -> not finished; a landed or retired
         record that exists but cannot be read, is not valid JSON or does not hold a dict -> not finished: a record we
         cannot read keeps the branch. Otherwise it is finished when its name is exactly one of the names in a published
-        row's wos (published_wos, read once per call of this function), or when its retired record (written by wo-retire
-        and by retire_request's callers: folder-remove, join, zit) says its work joined onto its zone: a retired record
+        row's wos (published_wos, read once per call of this function), or when its retired record (written by
+        retire_request's callers: folder-remove, join, zit) says its work joined onto its zone: a retired record
         with no "joined" key and removed_by "abandoned" or "folder-remove" was given up, its work never joined onto its
         zone, and finishes nothing; else (landed only, no record, or a team with no root) not finished. Gaps: a work
-        order whose commits went out under its feature's name (v5.4's accept path, `Request: <feature>`, which the code
-        does not gate under v5.5) is not matched; a feature or fixes tag on a work order's record (tag_wo, set by land
-        and wo-tag) finishes nothing; a published row with no wos key or an empty list finishes nothing; an unreadable
+        order whose commits went out under its feature's name (`Request: <feature>`) is not matched; a feature or
+        fixes tag on a work order's record finishes nothing; a published row with no wos key or an empty list finishes nothing; an unreadable
         published file or line finishes nothing; a kept gone-workspace folder's retired record (retire_gone_workspace:
-        retired_reason, no removed_by) and wo-retire's record carry no marker, so they finish even when given up."""
+        retired_reason, no removed_by) carries no marker, so it finishes even when given up."""
         root = getattr(t, "root", None)
         if not root:
             return lambda ref: False

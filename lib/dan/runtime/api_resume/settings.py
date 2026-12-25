@@ -11,15 +11,6 @@ API_RESUME_LINE = ("codeteam: your last request was refused by the API ({err}), 
                    "Carry on with the work in progress where it stopped. If it is refused again, end your turn; "
                    "codeteam tries again later.")
 
-# Branch kinds codeteam itself makes, and so may delete once their work has landed:
-# a request lead's worktree-<name> (the WorktreeCreate hook), a feature's unit/<lane>/<f>, and a v5.4 work order's
-# wo/<zone>/<wo> (codeteam-land cuts it, and the loop's backup mirrors it to GitHub; landing and wo-retire delete only
-# the local branch: Orc-Moot #3867, #3992). Under [land] v55 the sweep also deletes a landed branch of these
-# kinds from GitHub's refs/backup/<branch> (Orc #5083), and a leftover refs/backup/branches/<b> whose branch is gone
-# here and whose tip is in the base, and the refs/backup/req/<zone>/rwt-<name> copy of a finished ccwuji request (a
-# req/ branch is no kind above and is never deleted by the sweep, here or as refs/heads on GitHub).
-# Every other branch outside the rule (release lines, snap/*, pin/*, hand-made ones) is only
-# reported (patrol, branch-audit); a person decides.
 SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*", "wo/*")
 CRON_JOBS = ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate")
 
