@@ -408,6 +408,14 @@ def test_hook_config_and_tracked_names(repository):
     assert alias.returncode == 0 and alias.text() == "commit\n"
 
 
+def test_tracks_top_root(empty_repository):
+    g, r = empty_repository.git, empty_repository.repo
+    assert not g.tracks_top(r, ".")
+    empty_repository.write("dir/file", b"x")
+    g.stage(r)
+    assert g.tracks_top(r, ".")
+
+
 def test_verified_commit(repository):
     """The adapter uses a private Git repository and separate Git commands to distinguish commits from other object types."""
     git, repo = repository.git, repository.repo

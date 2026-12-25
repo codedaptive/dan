@@ -11,6 +11,7 @@ import pytest
     pytest.param("lead", "read", "peer", None, False, (), id="own-other"),
     pytest.param("runner", "read", None, None, False, (), id="none-self"),
     pytest.param("runner", "read", "lead", None, False, (), id="none-other"),
+    pytest.param("runner", "read", "ghost", None, False, ("[memory-access.test-runner]",), id="refused-before-unknown-target"),
     pytest.param("orc", "read", "ghost", None, False, ("ghost", "/scratch/team.toml"), id="unknown-target"),
     pytest.param("orc", "read", None, "test-writer", False, (), id="agent-narrower"),
     pytest.param("lead", "read", "peer", "repo-designer", False, (), id="agent-wider"),
