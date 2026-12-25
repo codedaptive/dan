@@ -49,6 +49,28 @@ external = true
         assert session.home == (None if home is None else Path(home))
 
 
+@pytest.mark.parametrize("product_line", [
+    pytest.param("", id="missing"),
+    pytest.param('product = ""\n', id="blank"),
+])
+def test_team_hook_falls_back_to_manifest_stem(product_line):
+    files = FakeFiles("/home/user/base/team", clock=FakeClock())
+    files.write_text("/home/user/acme.toml", product_line + '''\
+worktree_root = "~/base"
+repo = "~/repo"
+[[assistants]]
+name = "Backporter"
+external = true
+home = "~/backporter"
+''')
+    files.write_text("/home/user/base/team/team.json", '{"lanes": {"alpha": {"path": "pkg/alpha"}}}')
+
+    team = team_hook(files, "~/acme.toml")
+
+    assert team.session("orc").agent == "acme-orc"
+    assert team.session("Backporter").agent == "acme-backporter"
+
+
 @pytest.mark.parametrize(("team_json", "error", "match"), [
     (None, FileError, None),
     ("{}", ValueError, "lanes"),
