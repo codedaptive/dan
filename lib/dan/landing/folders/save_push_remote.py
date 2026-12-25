@@ -1,0 +1,17 @@
+from dan.failures.append_fault import append_fault
+from dan.landing.folders.checkpoint_remote import LocalRemote, checkpoint_remote
+from dan.paths.fault_log import fault_log_path
+from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
+
+
+def save_push_remote(ports: LandingPorts, team: Team) -> str | None:
+    """The checkpoint remote while v2.save_push is on. A local remote writes one fault line and counts as none."""
+    if team.m.get("v2", {}).get("save_push") is not True:
+        return None
+    try:
+        return checkpoint_remote(ports, team)
+    except LocalRemote as error:
+        append_fault(ports.files, ports.clock, fault_log_path(ports.home), tool="ccdan", version="unknown",
+                     reason=f"save-push-local-remote {error}", folder=str(team.repo), minutes_lost=0)
+        return None

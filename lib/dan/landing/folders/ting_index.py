@@ -58,6 +58,17 @@ def forget_folder(ports: LandingPorts, folder: Path) -> None:
         print(f"ccting {folder}: left {root} registered", file=sys.stderr)
 
 
+def forget_gone_folder(ports: LandingPorts, clone: Path, folder: Path) -> None:
+    """Unregister a folder that no longer exists, running ccting in the clone."""
+    ccting = _ccting(ports)
+    if not ccting:
+        return
+    real = ports.files.realpath(folder)
+    for root in _registered_roots(ports, ccting, clone):
+        if ports.files.realpath(root) == real:
+            _ting(ports, [ccting, "project", "remove", root], clone)
+
+
 def _registered_roots(ports: LandingPorts, ccting: str, folder: Path) -> list[str]:
     try:
         result = ports.proc.run([ccting, "project", "list", "--json"], cwd=str(folder), stdin=None)

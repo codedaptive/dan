@@ -1,0 +1,10 @@
+from dan.failures.append_fault import append_fault
+from dan.paths.fault_log import fault_log_path
+from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
+
+
+def zone_push_fault(ports: LandingPorts, team: Team, owner: str, reason: str) -> None:
+    """Write one fault line of the zone push, with the owner of the fix as its tool."""
+    append_fault(ports.files, ports.clock, fault_log_path(ports.home), tool=owner, version="unknown",
+                 reason=reason, folder=str(team.repo), minutes_lost=0)

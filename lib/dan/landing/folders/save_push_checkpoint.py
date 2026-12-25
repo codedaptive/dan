@@ -2,7 +2,7 @@ from pathlib import Path
 
 from dan.failures.append_fault import append_fault
 from dan.landing.folders.changes import own_work_tree, uncommitted, uncontained_tip
-from dan.landing.folders.checkpoint_remote import checkpoint_remote
+from dan.landing.folders.save_push_remote import save_push_remote
 from dan.manifest.reader import runs_ccjin
 from dan.model.errors import JjError, WujiRefused
 from dan.paths.fault_log import fault_log_path
@@ -35,7 +35,7 @@ def _failure(ports: LandingPorts, tree: Path, label: str, error: JjError) -> int
 
 
 def save_push_checkpoint(ports: LandingPorts, team: Team, rec: dict, step: str, *, removal: bool = False) -> int:
-    if checkpoint_remote(ports, team) is None:
+    if save_push_remote(ports, team) is None:
         return 0
     tree = Path(rec["tree"])
     if removal and not (ports.files.is_dir(tree) and own_work_tree(ports, tree)):

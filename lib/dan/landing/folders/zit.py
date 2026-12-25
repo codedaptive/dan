@@ -17,9 +17,10 @@ from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.refused_cause import refused_cause
 from dan.landing.folders.set_member import set_member
 from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
-from dan.landing.folders.validation import plain_zit_run, zone_run_tip
+from dan.landing.folders.validation import plain_zit_run, standing_zit_pass, zone_run_tip
 from dan.landing.folders.zit_partners import zit_partners
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
+from dan.landing.folders.zone_push import zone_push
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
 from dan.landing.shared.commands import GATE, REFUSED, git, now
 from dan.manifest.landing import jin2
@@ -54,6 +55,15 @@ def cmd_zit(ports: LandingPorts, team, a):
         print(f"zit {a.zone}: REFUSED: {fault}")
         sys.exit(REFUSED)
     print(f"zit {a.zone}: PASS")
+    _push_passed(ports, team, folder, a.zone)
+
+
+def _push_passed(ports: LandingPorts, team: Team, folder: Path, zone: str) -> None:
+    """Push the zone's tip when the pass stands for the zone alone; a set run's pass does not."""
+    tip = zone_run_tip(ports, folder, zone)
+    zit_commit = standing_zit_pass(ports, team, zone, tip)
+    if zit_commit is not None and (code := zone_push(ports, team, zone, zit_commit, tip)):
+        sys.exit(code)
 
 
 def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, partners: list[str]) -> tuple:

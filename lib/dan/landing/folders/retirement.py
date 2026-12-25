@@ -9,9 +9,11 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet: bool = False) -> None:
+def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet: bool = False,
+                   kept: bool = False) -> None:
     """Keep a removed request folder's record as <wo>.retired.json, naming the command that removed it, and print
-    "removed request folder ..." unless quiet (join's output is its own one line).
+    "removed request folder ..." unless quiet (the zone push prints its own lines). With kept the
+    folder is still there: the record names no remover, so folder-remove can still remove the folder.
 
     A live record always replaces an existing <wo>.retired.json, since it is the request's current state.
     With no live record and a <wo>.retired.json already there, the request was retired before: nothing is
@@ -20,13 +22,12 @@ def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet
     """
     live = team.wo_file(rec["wo"])
     retired = live.with_suffix(".retired.json")
-    # Not atomic: a retire that lands between this check and save_record still writes, and the last
-    # writer's retired and removed_by stand.
     if not ports.files.exists(live) and ports.files.exists(retired):
         print(f"request folder {rec['wo']} already retired: kept {retired.name}")
         return
     rec["retired"] = now(ports)
-    rec["removed_by"] = by
+    if not kept:
+        rec["removed_by"] = by
     save_record(ports, retired, rec)
     ports.files.remove(live, missing_ok=True)
     if not quiet:
