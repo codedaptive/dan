@@ -15,6 +15,10 @@ import pytest
     pytest.param("tilde", 'patch -p0 -i "~/x/f" {af}', "BKit/app/~/x", id="quoted-tilde-input"),
     pytest.param("tilde", "patch -d ~/x -p0 < {d}", None, id="unquoted-tilde-directory"),
     pytest.param("tilde", 'rm -f "~/x/f"', "BKit/app/~/x", id="quoted-tilde-rm"),
+    pytest.param("git-tilde", 'git add "~/x"', None, id="git-add-quoted-tilde"),
+    pytest.param("git-c", 'git -C ../../BKit/app add "~/x"', None, id="git-c-add-quoted-tilde"),
+    pytest.param("git-tilde", 'git rm "~/x"', None, id="git-rm-quoted-tilde"),
+    pytest.param("git-tilde", 'git mv "~/x" {d}', None, id="git-mv-quoted-tilde"),
     pytest.param("tilde", "env -S 'rm -f ~/x/f'", "BKit/app/~/x", id="env-split-tilde-rm"),
     pytest.param("tilde", "env -S 'patch -d ~/x -p0' < {d}", "BKit/app/~/x", id="env-split-tilde-patch"),
     pytest.param("tilde", "rm -f ~/x/f", None, id="unquoted-tilde-rm"),
@@ -105,6 +109,12 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     (b / "~" / "x" / "f").write_text(absolute)
     paths = {"d": a / "d", "e": a / "e", "x": a / "x", "af": a / "f"}
     command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
+    if seat in ("git-tilde", "git-c"):
+        with pytest.raises(SystemExit) as stopped:
+            guard.mode_pretool({"tool_name": "Bash", "tool_input": {"command": command},
+                                "cwd": str(b if seat == "git-tilde" else a)})
+        assert stopped.value.code == 2
+        return
     if seat in ("staff", "staff-workshop"):
         manifest = guard.home / "devlop/team-x/team.toml"
         if seat == "staff-workshop":
