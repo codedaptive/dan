@@ -7,6 +7,7 @@ from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
+from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
@@ -38,7 +39,15 @@ def _judge_copy(ctx, cmd, words, cwd):
         for src in sources:
             check_staff_write(ctx, src, cwd, cmd, destructive=True)
     check_staff_write(ctx, dest, cwd, f"{cmd} into", destructive=_merges(cmd, sources))
-    for folder in staff_write_paths(ctx, dest, cwd):
+    _judge_landings(ctx, cmd, sources, dest, cwd)
+
+
+def _judge_landings(ctx, cmd, sources, dest, cwd):
+    folders = list(staff_write_paths(ctx, dest, cwd))
+    if not folders:
+        for src in sources:
+            refuse_unplaced_interface(ctx, Path(src).name)
+    for folder in folders:
         if ctx.isdir(Path(folder)):
             for src in sources:
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
