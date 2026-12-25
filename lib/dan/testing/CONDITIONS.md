@@ -26,7 +26,7 @@
 
 - Hook fixtures isolate event state and fake storage — tests/runtime/integration/test_zone_guard_hook_wiring.py::test_run_hook_matches_subprocess
 - A linked request fixture carries separate base, index, working contents and receipts — tests/runtime/integration/test_zone_guard_shell_writes.py::test_shell_writes
-- Guard decisions use a common table of inputs and expectations — zone/tests/test_zone_guard_decisions.py::test_zone_decision
+- Guard decisions use a common table of inputs and expectations — tests/runtime/integration/test_zone_guard_decisions.py::test_zone_decision
 
 ## Scheduler
 
