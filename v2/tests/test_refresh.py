@@ -24,7 +24,7 @@ class RefreshHarness:
             loop.files.ensure_folder(path.parent)
             loop.write(path, "")
         self.rt = make_runtime(SimpleNamespace())
-        self.rt.team = SimpleNamespace(cfg={})
+        self.rt.team = SimpleNamespace(cfg={}, data=SimpleNamespace(manifest={}))
         self.logs = []
         self.rt.log = self.logs.append
         self.paths = {}
@@ -49,23 +49,29 @@ class RefreshHarness:
         return self.rt.refresh_idle({"Coord-A": status}, pending or {}, self.st, NOW, set(held), self.sessions)
 
 
-@pytest.mark.parametrize("idle_min, ctx, status, pending, held, state, held_mail, cfg, expected", [
-    pytest.param(30, 300_000, "idle", {}, (), {}, {}, {}, [], id="before-50"),
-    pytest.param(70, 300_000, "idle", {}, (), {}, {}, {}, [], id="cold"),
-    pytest.param(52, 90_000, "idle", {}, (), {}, {}, {}, [], id="small-context"),
-    pytest.param(52, 300_000, "working", {}, (), {}, {}, {}, [], id="working"),
-    pytest.param(52, 300_000, "idle", {"Coord-A": [(1, NOW, "NOTE", 0)]}, (), {}, {}, {}, [], id="queued-mail"),
-    pytest.param(52, 300_000, "idle", {}, (), {}, {"Coord-A": [{"id": 2}]}, {}, [], id="held-mail"),
-    pytest.param(52, 300_000, "idle", {}, {"Coord-A"}, {}, {}, {}, [], id="held-session"),
-    pytest.param(52, 300_000, "idle", {}, (), {"view": "subagent"}, {}, {}, [], id="view"),
-    pytest.param(52, 300_000, "idle", {}, (), {"view": None, "draft_since": NOW - 5}, {}, {}, [], id="draft"),
-    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_skip": ["Coord-A"]}, [], id="skip-setting"),
-    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_idle_min": 0}, [], id="disabled"),
-    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_min_tokens": 400_000}, [], id="minimum-setting"),
-    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {}, ["Coord-A"], id="queues-in-order"),
+@pytest.mark.parametrize("idle_min, ctx, status, pending, held, state, held_mail, cfg, expected, expected_names", [
+    pytest.param(30, 300_000, "idle", {}, (), {}, {}, {}, [], [], id="before-50"),
+    pytest.param(70, 300_000, "idle", {}, (), {}, {}, {}, [], [], id="cold"),
+    pytest.param(52, 90_000, "idle", {}, (), {}, {}, {}, [], [], id="small-context"),
+    pytest.param(52, 300_000, "working", {}, (), {}, {}, {}, [], [], id="working"),
+    pytest.param(52, 300_000, "idle", {"Coord-A": [(1, NOW, "NOTE", 0)]}, (), {}, {}, {}, [], [], id="queued-mail"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {"Coord-A": [{"id": 2}]}, {}, [], [], id="held-mail"),
+    pytest.param(52, 300_000, "idle", {}, {"Coord-A"}, {}, {}, {}, [], [], id="held-session"),
+    pytest.param(52, 300_000, "idle", {}, (), {"view": "subagent"}, {}, {}, [], [], id="view"),
+    pytest.param(52, 300_000, "idle", {}, (), {"view": None, "draft_since": NOW - 5}, {}, {}, [], [], id="draft"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_skip": ["Coord-A"]}, [], [], id="skip-setting"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_idle_min": 0}, [], [], id="disabled"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_min_tokens": 400_000}, [], [], id="minimum-setting"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {}, {}, ["Coord-A"],
+                 ["/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"], id="queues-in-order"),
+    pytest.param(52, 300_000, "idle", {}, (), {}, {},
+                 {"refresh_commands": ["/team-only", "/compact", "/refocus"]}, ["Coord-A"],
+                 ["/team-only", "/compact", "/refocus"], id="team-commands-in-order"),
 ])
-def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, held, state, held_mail, cfg, expected):
+def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, held, state, held_mail, cfg, expected,
+                      expected_names):
     harness = RefreshHarness(tmp_path, monkeypatch)
+    loop.write(tmp_path / "proj/.claude/commands/team-only.md", "")
     harness.transcript(idle_min, ctx)
     harness.st["Coord-A"].update(state)
     for target, rows in held_mail.items():
@@ -75,8 +81,7 @@ def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, hel
     harness.rt.team.cfg = cfg
     assert harness.run(status=status, pending=pending, held=held) == expected
     if expected:
-        assert [row["body"].split()[0] for row in harness.rt.store.pending()] == [
-            "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
+        assert [row["body"].split()[0] for row in harness.rt.store.pending()] == expected_names
         assert all(row["kind"] == RUNTIME for row in harness.rt.store.pending())
 
 

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from dan.model.records import Request
-from dan.patrol.joined import joined
+from dan.policy.joined import joined
 from dan.team.entries import entries
 
 

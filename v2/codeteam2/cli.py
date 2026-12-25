@@ -62,7 +62,8 @@ def main(argv=None):
                                     "or an external assistant's name")
     sp.add_argument("sender", help="who sends it: in a session, that session, or codeteam for tools")
     sp.add_argument("type", help="the message type: " + ", ".join(TYPES))
-    sp.add_argument("to", help="the session it is for, several with commas; all, from the orchestrator, is "
+    sp.add_argument("to", help="for Director REPORT on reports, a new local filename.md. Otherwise the session "
+                                 "it is for, several with commas; all, from the orchestrator, is "
                                  "queued for every other session without waking one, and from anyone else goes "
                                  "to the orchestrator alone")
     sp.add_argument("text", nargs="+", help="the message")

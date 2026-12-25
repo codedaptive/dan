@@ -16,7 +16,7 @@ def cmd_halt(ports, team, rt, a):
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
     --grace seconds interrupt a session still mid-turn (Esc, then /exit). Every one of those keys goes only to a
     session whose process is the one its start recorded (identity_refused); to any other, none, and its record
-    names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`, without waiting for the zone's ZIT lock) of each zone folder no process is working in, and names each folder whose lock was held as skipped.
     cmd_down saves its forced stops, so the loop may answer the same question too, by its stop_reason "asked":
     both answer "Exit and stop tasks".
     `codeteam2 unhalt` undoes the halt."""
@@ -102,13 +102,16 @@ def _interrupt(ports, rt, s):
 
 
 def _clean_build_output(ports, team):
-    """Run land's `make zone-clean` in each zone folder of the team: each lane's standing worktree and, under
-    branch flow v5.5, each folder in zwt/. zone.mk's CLEAN_DIRS says which folders are build output, so v2 keeps
-    no list. A folder that is not its own git work tree is skipped, and so is one a process is working in (the
-    sweep's check), since the timeout exit gets here with sessions still running."""
+    """Run land's `make zone-clean` with ZONE_CLEAN_NO_WAIT=1 in each zone folder of the team: each lane's
+    standing worktree and, under branch flow v5.5, each folder in zwt/. zone.mk's CLEAN_DIRS says which folders
+    are build output, so v2 keeps no list. A folder that is not its own git work tree is skipped, and so is one a
+    process is working in (the sweep's check), since the timeout exit gets here with sessions still running.
+    A run whose output has a line starting "zone-clean: held by " found the zone's ZIT lock held: the folder is
+    reported skipped with that line. Any other non-zero exit is reported failed."""
     folders = ports.zone_folders(team, team.team_json()["lanes"])
     env = dict(ports.env, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"))
     env[env_name("CODETEAM_HOME")] = str(CT_HOME)
+    env[env_name("ZONE_CLEAN_NO_WAIT")] = "1"
     for folder in folders:
         if not own_work_tree(ports.git, ports.files, folder):
             continue
@@ -116,5 +119,10 @@ def _clean_build_output(ports, team):
             ports.out(f"{team.product}: left build output in {folder} (a process is working there)")
             continue
         done = ports.proc.run(["make", "--no-print-directory", "zone-clean"], cwd=str(folder), env=env, stdin=None)
-        ports.out(f"{team.product}: build output cleaned in {folder}" if done.returncode == 0
-              else f"{team.product}: make zone-clean failed in {folder}")
+        held = next((line for line in done.text().splitlines() if line.startswith("zone-clean: held by ")), None)
+        if done.returncode == 0:
+            ports.out(f"{team.product}: build output cleaned in {folder}")
+        elif held:
+            ports.out(f"{team.product}: zone-clean skipped in {folder} ({held})")
+        else:
+            ports.out(f"{team.product}: make zone-clean failed in {folder}")

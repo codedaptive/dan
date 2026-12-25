@@ -1,6 +1,7 @@
 # codechi:test rit
 """Live settings and concurrent state through in-memory ports."""
 import datetime as dt
+import re
 
 import pytest
 
@@ -44,7 +45,7 @@ def test_save_push_switch(tmp_path, team_inputs, manifest, expected):
 ])
 def test_disk_budget_at_open(tmp_path, team_inputs, manifest, expected):
     if expected is ManifestError:
-        with pytest.raises(ManifestError):
+        with pytest.raises(ManifestError, match=re.escape("[disk] budget_gb")):
             Team(*team_inputs(tmp_path, manifest=manifest))
         return
     team = Team(*team_inputs(tmp_path, manifest=manifest))

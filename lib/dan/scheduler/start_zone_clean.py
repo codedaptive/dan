@@ -9,5 +9,6 @@ def start_zone_clean(ports, folder: Path, home: Path) -> bool:
         return False
     env = dict(ports.child_env(), MAKEFILES=str(home / "zone" / "zone.mk"))
     env[env_name("CODETEAM_HOME")] = str(home)
+    env[env_name("ZONE_CLEAN_NO_WAIT")] = "1"
     ports.proc.spawn_detached(["make", "--no-print-directory", "zone-clean"], cwd=str(folder), env=env)
     return True
