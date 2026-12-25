@@ -42,20 +42,21 @@ def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
     assert result[6] == ["lane/cli", "lane/v2"]
 
 
-@pytest.mark.parametrize("remote,heads,backup,expected,mirror_calls", [
-    ("/mirror", "b\trefs/heads/exchange\n", "c\trefs/backup/exchange\n", [], [
-        ["git", "-C", "/fixture", "remote", "get-url", "origin"],
-        ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"],
-    ]),
-    ("/mirror", "c\trefs/heads/exchange\n", "b\trefs/backup/exchange\n", ["exchange"], [
-        ["git", "-C", "/fixture", "remote", "get-url", "origin"],
-        ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"],
-    ]),
-    ("none", "b\trefs/heads/exchange\n", "", [], []),
-], ids=["backup-matches-base-has-none", "heads-match-backup-differs", "mirror-off"])
-def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads, backup, expected, mirror_calls):
-    calls = branch_git("a main\nc exchange\n", heads, backup)
-    t = team({"land": {"v55": False}}, Path("/fixture"))
+@pytest.mark.parametrize("remote,local,heads,backup,manifest,expected", [
+    pytest.param("/mirror", "a main\nc exchange\n", "b\trefs/heads/exchange\n",
+                 "c\trefs/backup/exchange\n", {}, [], id="backup-matches-base-has-none"),
+    pytest.param("/mirror", "a main\nc exchange\n", "c\trefs/heads/exchange\n",
+                 "b\trefs/backup/exchange\n", {}, ["exchange"], id="heads-match-backup-differs"),
+    pytest.param("none", "a main\nc exchange\n", "b\trefs/heads/exchange\n", "", {}, [], id="mirror-off"),
+    pytest.param("/mirror", "a candidate-1.x\n", "", "b\trefs/backup/candidate-1.x\n",
+                 {"branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}},
+                 [], id="declared-line-candidate-backup-differs"),
+    pytest.param("/mirror", "a candidate\n", "", "b\trefs/backup/candidate\n",
+                 {"branch_keep": ["candidate"]}, ["candidate"], id="undeclared-kept-candidate-backup-differs"),
+])
+def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, local, heads, backup, manifest, expected):
+    calls = branch_git(local, heads, backup)
+    t = team({"land": {"v55": False}, **manifest}, Path("/fixture"))
     t.mirror_remote = remote
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[2] == expected
@@ -65,7 +66,8 @@ def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads,
         ["git", "-C", "/fixture", "worktree", "list", "--porcelain"],
         ["git", "-C", "/fixture", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
         ["git", "-C", "/fixture", "ls-remote", "--heads", "origin"],
-        *mirror_calls,
+        *([["git", "-C", "/fixture", "remote", "get-url", "origin"],
+           ["git", "-C", "/fixture", "ls-remote", "/mirror", "refs/backup/*"]] if remote != "none" else []),
     ]
 
 
@@ -74,14 +76,28 @@ FLAT_CANDIDATE = {"land": {"v55": True}, "branches": {"candidate": "candidate"}}
 LINES = {"land": {"v55": True}, "branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}}
 
 
-@pytest.mark.parametrize("branch,manifest", [
-    ("main", HEADS_NAMES), ("stable/1.0.x", HEADS_NAMES), ("pin/tool", HEADS_NAMES), ("release/next", HEADS_NAMES),
-    ("candidate", FLAT_CANDIDATE), ("develop-1.x", LINES), ("candidate-1.x", LINES),
-], ids=["base", "kept", "pin", "allow-glob", "declared-candidate", "declared-line-develop", "declared-line-candidate"])
-def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch, manifest):
-    branch_git(f"a {branch}\n", f"a\trefs/heads/{branch}\n")
-    result = runtime_session.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[:3] == ([], [], [])
+@pytest.mark.parametrize("branch,manifest,base,heads,expected", [
+    pytest.param("main", HEADS_NAMES, "main", "a\trefs/heads/main\n", ([], [], []), id="base"),
+    pytest.param("stable/1.0.x", HEADS_NAMES, "main", "a\trefs/heads/stable/1.0.x\n", ([], [], []), id="kept"),
+    pytest.param("pin/tool", HEADS_NAMES, "main", "a\trefs/heads/pin/tool\n", ([], [], []), id="pin"),
+    pytest.param("release/next", HEADS_NAMES, "main", "a\trefs/heads/release/next\n", ([], [], []), id="allow-glob"),
+    pytest.param("candidate", FLAT_CANDIDATE, "main", "a\trefs/heads/candidate\n", ([], [], []), id="declared-candidate"),
+    pytest.param("develop-1.x", LINES, "main", "a\trefs/heads/develop-1.x\n", ([], [], []), id="declared-line-develop"),
+    pytest.param("candidate-1.x", LINES, "main", "a\trefs/heads/candidate-1.x\n", ([], [], []), id="declared-line-candidate"),
+    pytest.param("candidate-1.x", LINES, "main", "b\trefs/heads/candidate-1.x\n", ([], [], []), id="line-candidate-heads-differ"),
+    pytest.param("candidate-1.x", LINES, "main", "", ([], [], []), id="line-candidate-heads-missing"),
+    pytest.param("candidate", LINES, "main", "", (["candidate"], [], []), id="undeclared-candidate"),
+    pytest.param("candidate", {**LINES, "branch_keep": ["candidate"]}, "main", "b\trefs/heads/candidate\n",
+                 ([], [], ["candidate"]), id="undeclared-kept-candidate-heads-differ"),
+    pytest.param("main", {"base": "develop", "land": {"v55": True}, "branches": {"main": "main"}}, "develop",
+                 "a\trefs/heads/main\n", ([], [], []), id="declared-flat-main"),
+])
+def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch, manifest, base, heads, expected):
+    branch_git(f"a {branch}\n", heads)
+    t = team(manifest, tmp_path)
+    t.base = base
+    result = runtime_session.branch_leftovers(t, {"lanes": {"cli": {}}})
+    assert result[:3] == expected
 
 
 def test_branch_leftovers_v55_heads_remote_equal_is_not_differs(runtime_session, tmp_path, branch_git):
@@ -110,7 +126,7 @@ def test_branch_leftovers_v55_heads_remote_equal_is_not_differs(runtime_session,
         "develop-base-candidate-missing", "develop-base-candidate-different"])
 def test_branch_leftovers_v55_main_and_candidate(runtime_session, tmp_path, branch_git, base, branch, heads):
     branch_git(f"a {branch}\n", heads)
-    t = team({"land": {"v55": True}, "branch_keep": ["main", "candidate"]}, tmp_path)
+    t = team({"base": base, "land": {"v55": True}, "branches": {"main": "main", "candidate": "candidate"}}, tmp_path)
     t.base = base
     result = runtime_session.branch_leftovers(t, {"lanes": {}})
     assert result[0] == []
