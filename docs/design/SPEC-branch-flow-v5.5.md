@@ -1673,13 +1673,19 @@ has since retired it (creator #8969; ADR 2045). Where this preamble and the step
    checkpointed there before its folder goes.
    - **The sweep stays.** Once an hour the loop runs the sweep of landed branches. It pushes nothing. It never
      deletes §30's `zone/2.x/<zone>`, `zone-replay/2.x/<zone>/*` or `checkpoint/2.x/<zone>/*` refs (creator #7989).
+     It deletes a landed branch's GitHub copy too, as before, unless the team has `local_only = true`, which is now
+     the one switch that keeps Dan from changing anything on `origin`.
    - **The audit** (`branch-audit` and the patrol) checks the zone's GitHub copy against §30's refs: the last landing
      §30 read back must be in the ref it names. A local zone tip ahead of that is normal, since joins the ZIT has not
-     yet passed are not pushed, and it is not listed. It never reads `refs/backup` or `origin refs/heads/zone/*`. With
-     no `zone_remote` set it says so once, as §30 does. A git read that fails ends `branch-audit` with exit 2, naming
+     yet passed are not pushed, and it is not listed. It never reads `refs/backup`, and never takes
+     `origin refs/heads/zone/*` as a zone's copy: a `zone/<lane>` or `zone/orc` branch there is neither required nor
+     listed. A `zone/<name>` branch there for a zone that is neither a lane nor orc is a stray copy, and it is listed
+     under "on GitHub, not allowed", as any branch on GitHub that Bob's rule (2026-10-23) does not allow. With no
+     `zone_remote` set it says so once, as §30 does. A git read that fails ends `branch-audit` with exit 2, naming
      the git command, and is never read as an empty answer.
    - **Old keys and commands.** `mirror_remote`, `mirror_min`, `backup` and `backup_min` are read no more, and the
-     installer asks no mirror question. `codeteam backup` and teardown's backup warning are gone, the v1
+     installer asks no mirror question. `mirror_remote = ""` no longer turns off the sweep's GitHub deletions; a team
+     that set it to keep Dan off `origin` gets `local_only = true` from creator instead. `codeteam backup` and teardown's backup warning are gone, the v1
      `refs/heads` path included. `refs/backup/*` refs already on a remote stay where they are; nothing deletes them.
 4. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today,
    Claude Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan

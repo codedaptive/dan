@@ -12,6 +12,14 @@
   `mirror_remote`, `mirror_min`, `backup` and `backup_min` are read no more. The hourly sweep of landed branches stays,
   pushes nothing, and never deletes §30's refs. The audit checks the zone's GitHub copy against §30's refs.
   `codeteam backup` and teardown's backup warning are gone.
+- **The off switch for `origin`** (Coord-runtime #9169). The sweep's deletions on GitHub used to stop under
+  `local_only = true` or `mirror_remote = ""`. With `mirror_remote` read no more, `local_only` is the one switch. Forge,
+  the one team that sets `mirror_remote = ""` (no pushes to its origin until Bob says), gets `local_only = true` from
+  creator when it moves to this code.
+- **Stray zone copies** (Kong's question 7, Coord-runtime #9169). The audit does not use `origin refs/heads/zone/*` as
+  a zone's copy, but it still lists a `zone/<name>` there for a zone that is neither a lane nor orc under "on GitHub,
+  not allowed": Bob's rule (2026-10-23) allows no leftover branch on GitHub, and the check costs one `ls-remote` the
+  audit already makes.
 - **§25 step 1:** the installer record has no `[mirror]` table. **§25 preamble:** names the retirement.
 - **ADR 0131** step 3 is marked superseded by this ADR.
 
