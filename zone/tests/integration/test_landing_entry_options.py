@@ -1,6 +1,5 @@
 # codechi:test zit
 """The packaged parser and manifest reader own argument and default handling."""
-import sys
 from types import SimpleNamespace
 from contextlib import nullcontext
 from unittest.mock import Mock
@@ -72,12 +71,17 @@ def test_removed_options_fail_before_team_lookup(argv):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("land,expected", [
-    ("", False), ("enabled = true", True),
-    ("v55 = 1", False), ('v55 = "yes"', False), ("v55 = true", True),
+@pytest.mark.parametrize("land,expected,override", [
+    ("", False, False), ("enabled = true", True, False),
+    ("v55 = 1", False, False), ('v55 = "yes"', False, False), ("v55 = true", True, False),
+    pytest.param("v55 = 1", True, True, id="uses-v55-reader"),
 ])
-def test_team_home_and_switch(land, expected, monkeypatch):
-    monkeypatch.setitem(sys.modules, "dan.manifest.v54_refusal", SimpleNamespace(v54_refusal=lambda m: None))
+def test_team_home_and_switch(land, expected, override, monkeypatch):
+    if override:
+        from dan.landing.shared import records
+
+        uses_v55 = Mock(return_value=True)
+        monkeypatch.setattr(records, "uses_v55", uses_v55)
     ports = memory()
     home = ports.files.home
     ports.files.ensure_folder(home)
@@ -85,6 +89,8 @@ def test_team_home_and_switch(land, expected, monkeypatch):
     team = team_type(ports)("~/m.toml", create=False)
     assert (team.repo, team.root, team.manifest) == (home / "repo", home / "worktrees", home / "m.toml")
     assert team.v55 is expected and team.landing == "landing"
+    if override:
+        uses_v55.assert_called_once_with({"repo": "~/repo", "worktree_root": "~/worktrees", "land": {"v55": 1}})
 
 
 def test_disabled_guard_has_no_effects():
