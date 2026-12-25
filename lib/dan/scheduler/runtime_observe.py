@@ -30,10 +30,6 @@ def observe(self, ws: str) -> dict[str, tuple]:
     self.obs_at = self.clock.monotonic()
     panes = self.panes_by_label(ws)
     sessions = self.team.sessions()
-    adopted = {}
-    for s in sessions:
-        if s.agent not in panes and (legacy := self.legacy_pane(s, panes)) is not None:
-            adopted[s.agent] = legacy
     out, rename = self._read_observation(panes, sessions)
     if rename is not None:
         s, pane = rename
@@ -41,7 +37,7 @@ def observe(self, ws: str) -> dict[str, tuple]:
             self.herdr.agent_rename(pane, s.agent)
         except HerdrError as e:
             self.log(f"rename {s.key}: {e}")
-    if rename is not None or adopted:
+    if rename is not None:
         self.obs_at = self.clock.monotonic()
-        out, _ = self._read_observation(adopted | self.panes_by_label(ws), sessions)
+        out, _ = self._read_observation(self.panes_by_label(ws), sessions)
     return out

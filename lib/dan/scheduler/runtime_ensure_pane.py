@@ -6,9 +6,6 @@ def ensure_pane(self, s: Session, ws=None):
     panes = self.panes_by_label(ws)
     if s.agent in panes:
         return panes[s.agent]["pane_id"]
-    legacy = self.legacy_pane(s, panes)
-    if legacy is not None:
-        return legacy["pane_id"]
     if s.kind == "lane":
         res = self.herdr.tab_create(ws, str(s.cwd), s.key)
         pane = res["root_pane"]["pane_id"]
