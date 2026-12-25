@@ -64,7 +64,9 @@ def _record_step_failures(ports: LandingPorts, team: Team, rec: dict, folder: Pa
         if not step_failed(result["outcome"]):
             continue
         entry = {"step": result["name"], "check": None, "tests": []}
-        if not result.get("selected_nothing") and (reason := step_fault(ports, folder, result)):
+        if result.get("selected_nothing"):
+            entry["selected_nothing"] = True
+        elif reason := step_fault(ports, folder, result):
             entry["fault"] = reason
             faults.append((f"G7 step {result['name']}: {reason}", result["seconds"] / 60))
         failures.append(entry)
