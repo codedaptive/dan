@@ -17,7 +17,7 @@ from branch_cases import branch_team as team
     ("no-record", "wo/z/item", False, [], []),
     ("retired", "wo/z/item", False, ["wo/z/item"], ["refs/backup/wo/z/orphan", "wo/z/item"]),
     ("integration", "integration", False, [], []),
-    ("landing", "landing", False, [], []),
+    ("landing", "landing", False, ["landing"], ["landing"]),
     ("lab-integration", "integration", True, ["integration"], ["integration"]),
     ("lab-landing", "landing", True, ["landing"], ["landing"]),
     ("malformed-retired", "wo/z/item", False, [], []),

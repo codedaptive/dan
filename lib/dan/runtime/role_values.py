@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.manifest.landing import landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.roles_landing import history_words, landing_note
 
 from .resources import Resources
@@ -113,7 +113,7 @@ class RoleValues(Resources):
             "target": t.target,
             "branch_rows": self.branch_rows(t),
             "landing_note": landing_note(t),
-            "dev_target": landing_branch(t) if landing(t) else t.integration,
+            "dev_target": t.base if self.lab_lands(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
             # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
             # (process_owner). Other teams send every process request to creator, by a say line on the owner's general

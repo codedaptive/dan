@@ -1,7 +1,7 @@
 from functools import partial
 from threading import Lock
 
-from dan.manifest.landing import landing, landing_branch
+from dan.manifest.landing import landing
 from dan.manifest.launch import SESSION_ENV_DEFAULTS, auto_mode_environment
 from dan.model.patrol import PATROL_DEAD_MIN, PATROL_IDLE_MIN, WAIT_STAGE
 from dan.runtime import exclusions as _backups_jobs
@@ -191,7 +191,7 @@ class Session(
         run_land_entries,
         trust_step,
     )
-    from dan.runtime.roles_landing import designer_landing, landing_promotion_v55
+    from dan.runtime.roles_landing import designer_landing
 
     _unit_open = staticmethod(_unit_open)
     swept_request_backup = staticmethod(swept_request_backup)
@@ -214,7 +214,6 @@ class Session(
     landing_note = staticmethod(landing_note)
 
     landing = staticmethod(landing)
-    landing_branch = staticmethod(landing_branch)
     SESSION_ENV_DEFAULTS = SESSION_ENV_DEFAULTS
     _TeamSessions = _TeamSessions
     _TeamPaths = _TeamPaths

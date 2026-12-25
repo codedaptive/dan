@@ -10,7 +10,7 @@ LANES = {"lanes": {"cli": {}, "v2": {}, "pinned": {"ref": "abc"}}}
 def test_kept_branches_v55_on_keeps_zone_branches_including_pinned(runtime_session, tmp_path):
     manifest = {"branch_keep": ["stable/1.0.x"], "land": {"enabled": True}}
     assert runtime_session.kept_branches(team(manifest, tmp_path), LANES) == {
-        "main", "stable/1.0.x", "exchange", "integration", "landing", "lane/cli", "lane/v2",
+        "main", "stable/1.0.x", "exchange", "integration", "lane/cli", "lane/v2",
         "zone/cli", "zone/v2", "zone/pinned", "zone/orc",
     }
 

@@ -17,10 +17,8 @@ def module():
     return roles_landing
 
 
-@pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
 @pytest.mark.parametrize("review", [pytest.param("send-back", id="send-back"), pytest.param("fix-forward", id="fix-forward")])
-def test_v55_landing_note(module, team, review, lab):
-    team.lab = lab
+def test_v55_landing_note(module, team, review):
     team.m["review"] = review
     note = module.landing_note(team)
     assert all(token in note for token in ("v5.5", "`main`", "`integration`", "`validate-run`"))

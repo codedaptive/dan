@@ -26,9 +26,9 @@ LANES = {"lanes": {"cli": {}, "docs": {}, "external": {"ref": "other/main"}}}
 
 @pytest.mark.parametrize("manifest,lab,expected", [
     ({"branch_keep": ["stable/1"], "land": {"enabled": True}}, False,
-     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "landing", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
     ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, False,
-     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "land/main", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
+     {"main", "stable/1", "exchange", "integration", "lane/cli", "lane/docs", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
     ({"branch_keep": ["stable/1"], "land": {"enabled": True, "landing": "land/main"}}, True,
      {"main", "stable/1", "lane/cli", "lane/docs", "zone/cli", "zone/docs", "zone/external", "zone/orc"}),
     ({"branch_keep": ["stable/1"]}, False,
@@ -41,7 +41,7 @@ def test_kept_branches(runtime_session, manifest, lab, expected):
 
 
 @pytest.mark.parametrize("extra_index", [0, 1], ids=["local", "remote"])
-def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, monkeypatch, extra_index):
+def test_branch_leftovers_reports_landing_and_stray(runtime_session, monkeypatch, extra_index):
     team = FakeTeam({"land": {"enabled": True, "landing": "land/main"}})
 
     def fake_run(args, *, capture_output, text):
@@ -63,7 +63,7 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, mo
     runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
     result = runtime_session.branch_leftovers(team, LANES)
-    assert result[extra_index] == ["scratch/x"]
+    assert result[extra_index] == ["land/main", "scratch/x"]
 
 
 def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_session, monkeypatch,

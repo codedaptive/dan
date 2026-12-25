@@ -1,5 +1,6 @@
 # codechi:test zut
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -15,13 +16,19 @@ class FakeTeam:
 
 
 def test_promote_refuses_land_team_before_loading():
-    session = SimpleNamespace(ports=None)
+    calls = []
+    files = SimpleNamespace(exists=lambda path: calls.append(path))
+    session = SimpleNamespace(ports=SimpleNamespace(files=files), _TEAM_LOCK=None)
+    team = FakeTeam({"land": {"enabled": True}})
+    team.team_file = Path("/x/team/team.json")
 
     with pytest.raises(SystemExit) as exc:
-        integration.cmd_promote(session, FakeTeam({"land": {"enabled": True}}), None)
+        integration.cmd_promote(session, team, None)
 
+    assert calls == []
     message = str(exc.value)
-    assert "join" in message and "squash" in message
+    assert "codeteam-land /x/team.toml join <name>" in message
+    assert "codeteam-land /x/team.toml squash <zone>" in message
     assert "land <work order>" not in message
     assert not re.search(r"codeteam-land[^\n`]*\bpromote\b", message)
 
@@ -36,6 +43,7 @@ def test_refuse_push_up_names_landing_commands():
         refuse_if_landing(FakeTeam({"land": {"enabled": True}}), "push-up")
 
     message = str(exc.value)
-    assert "join" in message and "squash" in message
+    assert "codeteam-land /x/team.toml join <name>" in message
+    assert "codeteam-land /x/team.toml squash <zone>" in message
     assert "land <work order>" not in message
     assert not re.search(r"codeteam-land[^\n`]*\bpromote\b", message)

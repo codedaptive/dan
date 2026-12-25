@@ -6,9 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 
-@pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
-def test_landing_promotion_action_fields(lab, lab_roles):
-    text = lab_roles.cl.landing_promotion(lab_roles.team(lab))
+def test_landing_promotion_action_fields(lab_roles):
+    text = lab_roles.cl.landing_promotion(lab_roles.team(False))
     assert "codeteam-land example.toml validate-run" in text
     assert "codeteam-land example.toml join <name>" in text
     assert "codeteam-land example.toml squash orc" in text
@@ -16,16 +15,14 @@ def test_landing_promotion_action_fields(lab, lab_roles):
     assert "codeteam-land example.toml land <name>" not in text
 
 
-@pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
-def test_landing_branch_rows(lab, lab_roles):
-    rows = lab_roles.cl.branch_rows(lab_roles.team(lab))
+def test_landing_branch_rows(lab_roles):
+    rows = lab_roles.cl.branch_rows(lab_roles.team(False))
     assert all(token in rows for token in ("`main`", "`integration`", "`zone/<zone>`", "`join`", "`squash`"))
     assert "Stage 4" not in rows and "Stage 7" not in rows
 
 
-@pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
-def test_land_role_values(lab, lab_roles):
-    values = lab_roles.cl.land_role_values(lab_roles.team(lab))
+def test_land_role_values(lab_roles):
+    values = lab_roles.cl.land_role_values(lab_roles.team(False))
     assert "zone_kong_review" in values
     assert not {"land_branches", "kong_move_over", "land_onto", "rounds_hold", "promotion_bullet",
                 "changelogs", "kong_changelog_step"} & values.keys()
@@ -127,24 +124,42 @@ def test_zone_squash_findings(lab_roles, approval, review, lab):
     pytest.param({"enabled": True, "approval": "kong"}, "zone", id="kong"),
     pytest.param({"enabled": True, "approval": "scripted"}, "none", id="scripted"),
 ])
-def test_all_role_templates_render_without_placeholders(runtime_session, shared_files, render_team, lab, land, selected):
+def test_all_role_templates_render_without_placeholders(runtime_session, shared_files, render_team, monkeypatch, lab, land, selected):
     roles = Path(__file__).resolve().parents[2] / "roles"
     templates = {runtime_session.ROLES_DIR / path.relative_to(roles) for path in roles.rglob("*.md")}
     for path in templates:
         shared_files.ensure_folder(path.parent)
         shared_files.write_text(path, (roles / path.relative_to(runtime_session.ROLES_DIR)).read_text())
 
+    read = shared_files.read_text
+    seen = set()
+
+    def track(path, **kwargs):
+        seen.add(Path(path))
+        return read(path, **kwargs)
+
+    monkeypatch.setattr(shared_files, "read_text", track)
     lanes = {
         name: {"role": name, "path": name, "job": "", "guide": "guide"}
         for name in ("zone", "owner", "verifier")
     }
+    for other_land, other_selected in [({}, "all"),
+                                       ({"enabled": True, "approval": "kong"}, "zone"),
+                                       ({"enabled": True, "approval": "scripted"}, "none")]:
+        if other_selected == selected:
+            continue
+        other = render_team(other_land)
+        other.lab = lab
+        other_lanes = lanes if other_selected == "all" else {"zone": lanes["zone"]} if other_selected == "zone" else {}
+        runtime_session.render_roles(other, {"lanes": other_lanes})
     selected_lanes = lanes if selected == "all" else {"zone": lanes["zone"]} if selected == "zone" else {}
     t = render_team(land)
     t.lab = lab
     runtime_session.render_roles(t, {"lanes": selected_lanes})
     if land.get("enabled"):
         orc = shared_files.read_text(t.home / "roles/orc.md")
-        assert "join" in orc and "squash" in orc
+        assert "codeteam-land example.toml join <name>" in orc
+        assert "codeteam-land example.toml squash orc" in orc
         assert "migrate-v54" not in orc
     if "zone" in selected_lanes:
         assert "Coordinator-zone" in shared_files.read_text(t.home / "roles/zone.md")
@@ -157,3 +172,4 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
         assert f"`{handoff}`" in text, str(path)
         assert "handoff file" not in text, str(path)
         assert "handoff.md" not in text, str(path)
+    assert templates <= seen, sorted(templates - seen)

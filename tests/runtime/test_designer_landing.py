@@ -18,12 +18,11 @@ def module(runtime_session, monkeypatch):
 
 
 @pytest.mark.parametrize("history", [pytest.param(None, id="absent"), pytest.param("ccwuji", id="ccwuji")])
-@pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
-def test_designer_landing_v55_text(module, team, history, lab):
-    team.lab = lab
+def test_designer_landing_v55_text(module, team, history):
     if history:
         team.m["land"]["history"] = history
     text = module.designer_landing(team)
     assert 'ccwuji save "<sentence>"' in text
-    assert "join <name>" in text and "squash" in text
+    assert "codeteam-land /fixture/team.toml wo-cut orc <name>" in text
+    assert "codeteam-land /fixture/team.toml join <name>" in text
     assert "jj commit" not in text and "land <name>" not in text

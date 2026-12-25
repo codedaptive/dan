@@ -9,7 +9,7 @@ from dan.runtime.records import Records
 
 from pathlib import Path
 
-from dan.manifest.landing import landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.api_resume.branches import (
     kept_branches,
 )
@@ -83,7 +83,6 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         return content_matches(base, sha, k, names)
 
     wo_dir = Path(t.root) / "land" / "wo" if landing(t) and getattr(t, "root", None) else None
-    landing_ref = landing_branch(t) if landing(t) and landing_branch(t) in local else t.base
 
     def ok(*a):
         return ports.proc.run(['git', '-C', repo, *a], stdin=None).returncode == 0
@@ -102,29 +101,26 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     def wo_landed(name, sha):
         """A work order branch has landed or been retired, by the landing tool's own record of it. Landed
         (<wo>.landed.json): the tip is the recorded tip, an older state of it, or on an archived landing (a copy made
-        before a rewrite of the landing chain); or every commit outside the tip, landing and the archives is a clean
+        before a rewrite of the landed history); or every commit outside the tip, the base and the archives is a clean
         merge (integration merged in after it landed); or, for a copy rebased since, every commit of its own has its
-        patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on landing. A copy
+        patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on the base. A copy
         that predates a rewrite with no archive kept walks the whole old chain in `git cherry` (moot, 11-11: about 17 s
         each), once: it goes on its first sweep.
         Retired (<wo>.retired.json): the record's tip is kept under refs/archive/wo/<wo>, and this tip is that or an older
         state of it. No record: the generic test."""
         wo = name.rsplit("/", 1)[-1]
         if not ok("cat-file", "-e", f"{sha}^{{commit}}"):
-            return False       # GitHub holds a commit this repo lacks: never delete it unseen
+            return False
         rec = Records.load_json(session, wo_dir / f"{wo}.landed.json", None)
         if isinstance(rec, dict) and rec.get("tip"):
             if sha == rec["tip"] or any(ok("merge-base", "--is-ancestor", sha, k) for k in (rec["tip"], *archives)):
                 return True
-            # Integration merged in after it landed: every commit outside the recorded tip, landing and the archived
-            # landings is a merge whose tree is git's own merge of its parents, so it holds nothing of its own. Landing
-            # squashes a work order, so `git cherry landing` never matches its commits one by one (moot #3996).
-            own = git_lines("rev-list", sha, "--not", rec["tip"], landing_ref, *archives)
+            own = git_lines("rev-list", sha, "--not", rec["tip"], t.base, *archives)
             if own and len(own) <= 50 and all(clean_merge(c) for c in own):
                 return True
             return any(r.returncode == 0 and not any(l.startswith("+") for l in r.stdout.splitlines())
                        for r in (ports.proc.capture(['git', '-C', repo, 'cherry', up, sha])
-                                 for up in (rec["tip"], landing_ref)))
+                                 for up in (rec["tip"], t.base)))
         if ports.files.exists(wo_dir / f'{wo}.retired.json'):
             archive = f"refs/archive/wo/{wo}"
             if not ok("merge-base", "--is-ancestor", sha, archive):

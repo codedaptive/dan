@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Protocol
 
-from dan.manifest.landing import landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
 
 from .resources import Resources
@@ -53,12 +53,9 @@ class _Plan:
 class Worktrees(Resources):
 
     def refuse_landing_checkout(self, t: _LandingTeam, branch: str, repo: Path) -> None:
-        """Exit when a landing team's worktree of its own repository would be on integration or the landing branch."""
-        if landing(t) and repo == t.repo and branch in (t.integration, landing_branch(t)):
-            sys.exit(
-                f"refusing a worktree on '{branch}': codeteam-land moves that branch and refuses every "
-                "queue-run while a worktree holds it"
-            )
+        """Exit when a landing team's worktree of its own repository would be on integration."""
+        if landing(t) and repo == t.repo and branch == t.integration:
+            sys.exit(f"refusing a worktree on '{branch}': codeteam-land moves that branch")
 
     @staticmethod
     def v55_mirror(t, remote, local, allow, lines):
@@ -143,9 +140,9 @@ class Worktrees(Resources):
         exact path -- other worktrees in flight are left alone.
 
         Every worktree is on a branch. An existing branch is checked out; a new
-        one is cut from `start`. A landing team's integration or landing branch
+        one is cut from `start`. A landing team's integration branch
         in its own repository is refused before anything is touched
-        (refuse_landing_checkout): codeteam-land moves those branches."""
+        (refuse_landing_checkout): codeteam-land moves that branch."""
         repo = repo or t.repo
         self.refuse_landing_checkout(t, branch, repo)
         if self.ports.files.exists(path):

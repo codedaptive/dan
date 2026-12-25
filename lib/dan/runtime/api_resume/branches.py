@@ -12,7 +12,7 @@ import fnmatch
 from datetime import datetime
 from pathlib import Path
 
-from dan.manifest.landing import landing, landing_branch
+from dan.manifest.landing import landing
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.git import git_error_line
 
@@ -24,7 +24,7 @@ def branch_leftovers(session: Session, t, team):
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
     for merge-base, where failure means ancestry could not be established.
 
-    With [land] enabled, non-lab integration and landing branches are allowed. Work orders
+    With [land] enabled, a non-lab team's integration branch is allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
     even when checked out. Finished request backups are never remote leftovers; recent
     ones appear in sweep due. Differing zone backups and other ancestral backups count
@@ -49,7 +49,7 @@ def branch_leftovers(session: Session, t, team):
     lands = landing(t)
     finished = Published.v55_wo_finished(session, t) if lands else None
     req_finished = Published.v55_req_finished(session, t) if lands else None
-    team_branches = {t.integration, landing_branch(t)} if lands and not t.lab else set()
+    team_branches = {t.integration} if lands and not t.lab else set()
 
     def ok(b):
         if finished and b.startswith("wo/"):
@@ -118,18 +118,13 @@ def _sweep_due(session: Session, t, finished_backups):
 
 def kept_branches(session: Session, t, team):
     """The team's permanent branches under Bob's rule (2026-10-23): its base, exchange and
-    integration (factory teams; with [land] enabled init makes no exchange, so only an existing one is kept), landing
-    (non-lab landing teams), local lane branches,
+    integration (factory teams; with [land] enabled init makes no exchange, so only an existing one is kept), local lane branches,
     and the manifest's `branch_keep` (moot: stable/1.0.x). With [land] enabled also zone/<lane>
     for every lane, pinned ones included, and zone/orc.
-    A local landing branch whose name starts with the lane prefix also enters
-    sweep_landed_branches' squash-trailer search: work on landing has landed.
     """
     keep = {t.base, *t.m.get("branch_keep", [])}
     if not t.lab:
         keep |= {t.exchange, t.integration}
-        if landing(t):
-            keep.add(landing_branch(t))
     keep |= {Lanes.lane_branch(t, n, r) for n, r in team["lanes"].items() if not r.get("ref")}
     if landing(t):
         keep |= {f"zone/{n}" for n in [*team["lanes"], "orc"]}
@@ -143,8 +138,8 @@ def cmd_branch_audit(session: Session, t, args):
     integration, one lane/<lane> per lane (and, with [land] enabled, one zone/<zone> per lane
     plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
-    manifest's `branch_allow` globs; with [land] enabled a non-lab team's integration and landing
-    branches are allowed too, and a wo/* branch is work in progress until its work order is finished by its
+    manifest's `branch_allow` globs; with [land] enabled a non-lab team's integration
+    branch is allowed too, and a wo/* branch is work in progress until its work order is finished by its
     retired record (<wo>.retired.json; not one given up: no "joined" key, removed_by abandoned or folder-remove) or
     by its name in a published row's wos (land/v55-published.jsonl), unless a live record, a held mark or an
     unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
