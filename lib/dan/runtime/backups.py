@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-from dan.manifest.landing import land_v55
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git, git_error_line
+from dan.runtime.is_zone_head import is_zone_head
 
 from .resources import Resources
 
 
 class Backups(Resources):
     def local_leftovers(self, t, local, ok):
-        v55 = land_v55(t)
-        return sorted(b for b in local if not ok(b) and not (v55 and b.startswith("zone/")))
+        return sorted(b for b in local if not ok(b) and not is_zone_head(b))
 
     def remote_backup_warning(self, t, repo, name):
         heads = mirror_target(self.ports, t)

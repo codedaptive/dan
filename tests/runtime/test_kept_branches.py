@@ -72,8 +72,8 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, mo
 
 
 @pytest.mark.parametrize("v55", [False, True], ids=["v54", "v55"])
-@pytest.mark.parametrize("branch", ["zone/cli", "zone/1.x/cli", "zone-replay/1.x/cli/base"],
-                         ids=["zone", "versioned-zone", "zone-replay"])
+@pytest.mark.parametrize("branch", ["zone/cli", "zone/1.x/cli", "zone-replay/1.x/cli/base", "checkpoint/a"],
+                         ids=["zone", "versioned-zone", "zone-replay", "checkpoint"])
 @pytest.mark.parametrize("location", ["local", "github", "orphan-backup"])
 def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, branch, location):
     team = FakeTeam({"land": {"v55": v55}})
