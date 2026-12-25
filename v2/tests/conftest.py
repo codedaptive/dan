@@ -186,12 +186,15 @@ def halt_teams(tmp_path, monkeypatch):
     """Team records are scoped to tmp_path. Git, processes, store and clock share the loop machine."""
     from dan.testing.commands import commands
     from dan.model.process import Result
+    from dan.team.constants import CT_HOME
 
     files = None
 
     def clean(request):
-        assert request.argv == ("make", "--no-print-directory", "zone-clean")
-        assert request.env["MAKEFILES"].endswith("/zone/zone.mk")
+        assert request.argv == ("make", "--no-print-directory", "-C", request.cwd, "-f", str(CT_HOME / "zone" / "zone.mk"),
+                                "zone-clean")
+        assert "MAKEFILES" not in request.env
+        assert request.env["CODETEAM_HOME"] == str(CT_HOME)
         for name in ("cargo-target", "target", ".build"):
             artifact = Path(request.cwd) / name / "artifact"
             assert artifact.is_relative_to(tmp_path)

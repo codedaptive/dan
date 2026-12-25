@@ -4,6 +4,7 @@ import importlib
 import tomllib
 
 import pytest
+from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.team import team_inputs
@@ -75,7 +76,10 @@ def test_clean_idle_lane_folder(tmp_path, manifest, relative):
     module.clean_idle_lane(rt.ports, team, team.session("alpha"), lambda *_: None)
     assert len(jobs) == 1
     assert jobs[0].cwd == str(folder)
-    assert jobs[0].argv == ("make", "--no-print-directory", "zone-clean")
+    assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(CT_HOME / "zone" / "zone.mk"),
+                            "zone-clean")
+    assert "MAKEFILES" not in jobs[0].env
+    assert jobs[0].env["CODETEAM_HOME"] == str(CT_HOME)
 
 
 @pytest.mark.parametrize("exists", [True, False], ids=["detached-clean", "missing-folder"])
@@ -92,9 +96,9 @@ def test_start_zone_clean(tmp_path, monkeypatch, exists):
     assert len(calls) == int(exists)
     if exists:
         job, = calls
-        assert job.argv == ("make", "--no-print-directory", "zone-clean")
+        assert job.argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(home / "zone" / "zone.mk"), "zone-clean")
         assert job.cwd == str(folder)
-        assert job.env["MAKEFILES"] == str(home / "zone" / "zone.mk")
+        assert "MAKEFILES" not in job.env
         assert job.env["CODETEAM_HOME"] == str(home)
         assert job.new_session and not job.stdin
         assert rt.ports.proc.pid_alive(next(iter(rt.ports.proc.processes)))
