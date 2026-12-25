@@ -24,6 +24,8 @@ from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.scratch_folders import scratch_folders
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
+from dan.hooks.zone_guard.unknown_folder import unknown_folder
+from dan.hooks.zone_guard.unread_tilde import unread_tilde
 from dan.hooks.zone_guard.upstream_prs_lane import upstream_prs_lane
 from dan.hooks.zone_guard.zone_ref_move import zone_ref_move
 
@@ -34,8 +36,15 @@ def _options(ctx, args, cwd, envs):
     while i < len(args) and args[i].startswith("-"):
         a = args[i]
         if a == "-C" and i + 1 < len(args):
-            c_values.append(args[i + 1])
-            gcwd = None if "$" in args[i + 1] else resolve(ctx, args[i + 1], gcwd or ctx.SWT); i += 2; continue
+            value = args[i + 1]
+            c_values.append(value)
+            if "$" in value:
+                gcwd = None
+            elif unread_tilde(ctx, value):
+                gcwd = unknown_folder(ctx, value)
+            else:
+                gcwd = resolve(ctx, value, gcwd or ctx.SWT)
+            i += 2; continue
         if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
             others.append(args[i + 1]); i += 2; continue
         if a.startswith("--git-dir=") or a.startswith("--work-tree="):
