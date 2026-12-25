@@ -65,6 +65,8 @@ def test_case_patterns(line, expected):
     pytest.param("python3", ["python3", "-cCODE", "x"], [("x", [])], id="python-attached-code"),
     pytest.param("perl", ["perl", "-ne", "CODE", "f"], [("-ne", ["CODE", "f"]), ("f", [])], id="perl-cluster"),
     pytest.param("bash", ["bash", "-c", "CODE"], [("-c", ["CODE"]), ("CODE", [])], id="bash-script"),
+    pytest.param("sed", ["sed", "1d;$d", "file"], [("file", [])], id="sed-script-data"),
+    pytest.param("sed", ["sed", "1e rm x", "file"], [("1e rm x", ["file"]), ("file", [])], id="sed-execute-script"),
 ])
 def test_runner_arguments(cmd, words, expected):
     assert runner_arguments(cmd, words) == expected

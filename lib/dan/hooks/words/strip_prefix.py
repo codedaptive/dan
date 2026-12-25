@@ -4,6 +4,7 @@ import shlex
 
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.runner_line import runner_line
+from dan.hooks.words.shell_value import shell_value
 from dan.hooks.words.skip_wrapper_options import skip_wrapper_options
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command", "builtin",
@@ -38,12 +39,12 @@ def _sudo_cwd(seen, letter, val, envs, start):
     is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
     with a usage error, so judging the last one can only over-refuse. -i (the login shell starts in $HOME) and -R/--chroot put a
     value holding `$` there instead, a folder the guard cannot know; it is returned as the new start, so no later -D
-    replaces it, nor any -D when start already holds `$`."""
+    replaces it, nor any -D when start already holds a `$` shell_value cannot read."""
     if "i" in seen:
         start = envs[" cwd"] = "$HOME"
     if letter == "R":
         start = envs[" cwd"] = "$CHROOT"
-    if letter == "D" and val and "$" not in start:
+    if letter == "D" and val and shell_value(start, {}) is not None:
         envs[" cwd"] = os.path.join(start, val)
     return start
 

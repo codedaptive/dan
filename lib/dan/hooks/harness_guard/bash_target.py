@@ -51,7 +51,7 @@ def bash_target(ctx, command, cwd, roots, start=None):
                                                   partial(_repeated, ctx) if any(loops) else partial(resolve, ctx),
                                                   ChainMap(view, ctx.env))
             judged.append((folder, view))
-            if hit := part_target(ctx, words, folder, roots, view):
+            if hit := part_target(ctx, words, folder, roots, view, piped=sep in ("|", "|&")):
                 return hit
         before, readings = len(readings), loop_readings(words, readings, variables)
         loops = _open(words, loops, len(readings) > before)

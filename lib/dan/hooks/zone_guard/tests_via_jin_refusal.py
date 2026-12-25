@@ -3,6 +3,10 @@ import shlex
 
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.argument_commands import argument_commands
+from dan.hooks.zone_guard.check_command_word import INPUT
+from dan.hooks.zone_guard.env_writes import env_writes
+from dan.hooks.zone_guard.inner_git import FILLED
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
 from dan.hooks.zone_guard.launcher_command import launcher_command
 from dan.hooks.zone_guard.package_script import package_script
@@ -100,6 +104,15 @@ def _refuse(ctx, label, cwd, words):
         deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
+def _parallel_writes(ctx, words, line, cwd, envs):
+    """Judges (env_writes) the VAR= prefix that starts the line `line` the parallel command `words` runs, each
+    `{...}` placeholder in a value made INPUT: a value parallel's inputs or its shell fill is unknown, so refused to a
+    lane."""
+    for _, own, _ in argument_commands(line)[0][:1]:
+        prefix = {name: FILLED.sub(INPUT, value) for name, value in own.items() if name.isidentifier()}
+        env_writes(ctx, words, cwd, envs, prefix)
+
+
 def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str, str],
                           packages_only: bool = True) -> None:
     check_command = ctx.check_command
@@ -115,6 +128,8 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
             return None
         for line in lines:
             check_command(ctx, line, cwd, True, envs)
+        if lines and not packages_only:
+            _parallel_writes(ctx, words, lines[0], cwd, envs)
         return None
     launched = launcher_command(cmd, words[1:])
     if isinstance(launched, list):

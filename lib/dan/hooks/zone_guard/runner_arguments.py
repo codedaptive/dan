@@ -1,5 +1,8 @@
 import re
 
+from dan.hooks.harness_guard.edit_script import edit_script
+
+_SED_OPTION = re.compile(r"^(?:--expression=|-[^-efi]*e)")
 _OPTION = re.compile(r"-(?!-?$)")
 _LANGUAGES = tuple((re.compile(name), re.compile(option), valued, ends) for name, option, valued, ends in (
     (r"python(3(\.\d+)?)?|pypy.*", r"-[bBdEiIOPqsSuvx]*[cm]", {"-W", "-X"}, True),
@@ -45,6 +48,16 @@ def _code_words(cmd, words):
     return found
 
 
+def _sed_scripts(cmd, words):
+    """The indexes in `words` of the script words (edit_script) of a sed `cmd` that hold no `e` past the option they
+    are glued to: sed's `e` command and flag run a command, and any `e` letter counts, since sed's commands are not
+    parsed. Empty for any other command."""
+    if cmd not in ("sed", "gsed"):
+        return set()
+    _, scripts = edit_script(["sed", *words[1:]])
+    return {k for k in scripts if k < len(words) and "e" not in _SED_OPTION.sub("", words[k], count=1)}
+
+
 def _closing(words, k):
     """The index of the last word of the backtick span opened in words[k] (an odd number of backticks in it): the
     next word with an odd number, which closes it; k when words[k] opens none or none closes it."""
@@ -57,13 +70,13 @@ def runner_arguments(cmd, words):
     """The (argument, words after it) pairs of the command `words` (its basename `cmd`) that it may run, for
     inner_git. rg runs only its --pre value (`--pre X` or `--pre=X`); --pre-glob's value names files. The code
     argument of another language's interpreter (_code_words: `python3 -c CODE`, `perl -e CODE`) is data and is left
-    out; its other arguments are not. Any other command may run each of its arguments, a backtick span the tokenizer
-    split across words (`` `which git` ``) taken as one argument, its words joined, with the words after its closing
-    backtick."""
+    out; its other arguments are not. So is a sed script that runs no command (_sed_scripts). Any other command may
+    run each of its arguments, a backtick span the tokenizer split across words (`` `which git` ``) taken as one
+    argument, its words joined, with the words after its closing backtick."""
     if cmd == "rg":
         pairs = [(words[k + 1], words[k + 2:]) for k in range(len(words) - 1) if words[k] == "--pre"]
         return pairs + [(w.removeprefix("--pre="), words[k + 1:]) for k, w in enumerate(words) if w.startswith("--pre=")]
-    code, pairs, k = _code_words(cmd, words), [], 1
+    code, pairs, k = _code_words(cmd, words) | _sed_scripts(cmd, words), [], 1
     while k < len(words):
         if k in code:
             k += 1

@@ -41,6 +41,10 @@ def guard(monkeypatch, request, tmp_path, session_for_guard):
     pytest.param("cp -t ../../BKit/app source.txt", 2, id="rework-lane-cp-target"),
     pytest.param("install -gstaff source.txt ../../BKit/app/out.txt", 2, id="r3-lane-install-group"),
     pytest.param("sed -i --expression=s/a/b/ ../../BKit/app/out.txt", 2, id="rework-lane-sed-expression"),
+    pytest.param("sed '1d;$d' source.txt", 0, id="sed-delete-script-data"),
+    pytest.param("sed -n '1,$p' source.txt", 0, id="sed-print-script-data"),
+    pytest.param("sed -i '1d;$d' ../../BKit/app/out.txt", 2, id="sed-delete-outside"),
+    pytest.param("sed '1e git branch -D zone/x' source.txt", 2, id="sed-execute-git"),
 ])
 def test_pretool_lane_write_words(guard, command, expected):
     _, mode_pretool, _, allow_file, cwd, _, _ = guard

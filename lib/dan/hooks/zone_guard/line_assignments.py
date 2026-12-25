@@ -16,11 +16,11 @@ _DECLARERS = frozenset({"export", "declare", "typeset", "readonly", "local"})
 _KEYWORDS = frozenset({"then", "do", "else", "elif", "if", "while", "until", "!"})
 
 
-def line_assignments(line: str, depth: int = 0) -> list[tuple[str, str]]:
+def line_assignments(line: str) -> list[tuple[str, str]]:
     """The (name, value) pairs `line` assigns, in order: each command's VAR=value prefixes (wrappers and env read as
     strip_prefix reads them) and the operands of export and its kin, then those of each line a command runs (a
-    shell's script, a runner's line, eval's words, parallel's command); [] for a line tokens() cannot read (the
-    guard refuses such a line on its own)."""
+    shell's script, a runner's line, eval's words, parallel's command), at every depth; [] for a line tokens()
+    cannot read (the guard refuses such a line on its own)."""
     try:
         words = tokens(line)
     except ValueError:
@@ -38,10 +38,9 @@ def line_assignments(line: str, depth: int = 0) -> list[tuple[str, str]]:
             lines.append(" ".join(rest[1:]))
         elif name == "parallel":
             lines += parallel_command(rest[1:], placeholder_refused=False) or []
-        if depth < 4:
-            for inner in lines:
-                if inner and inner not in (RUNNER_COMMAND, SHELL_STDIN):
-                    found += line_assignments(inner, depth + 1)
+        for inner in lines:
+            if inner and inner not in (RUNNER_COMMAND, SHELL_STDIN):
+                found += line_assignments(inner)
     return found
 
 

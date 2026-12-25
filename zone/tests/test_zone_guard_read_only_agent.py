@@ -1,4 +1,6 @@
 # codechi:test zut
+import shlex
+
 import pytest
 
 from dan.hooks.session import Session
@@ -100,6 +102,14 @@ FORMS = [
         ("export-backslash", 'export \\GIT_PAGER=x; git log', "`git log` with `GIT_PAGER` can write a file or run a program"),
         ("export-split-name", 'export GIT_EXT""ERNAL_DIFF=x; git diff', "`git diff` with `GIT_EXTERNAL_DIFF` can write a file or run a program"),
         ("shell-export", "sh -c 'export GIT_EXTERNAL_DIFF=x; git diff'", "`git diff` with `GIT_EXTERNAL_DIFF` can write a file or run a program"),
+        ("shell-export-five-deep", "sh -c " + shlex.quote("sh -c " + shlex.quote("sh -c " + shlex.quote(
+            "sh -c " + shlex.quote("sh -c 'export GIT_EXTERNAL_DIFF=x'")))) + "; git diff",
+         "`git diff` with `GIT_EXTERNAL_DIFF` can write a file or run a program"),
+        ("shell-export-five-deep-harmless", "sh -c " + shlex.quote("sh -c " + shlex.quote("sh -c " + shlex.quote(
+            "sh -c " + shlex.quote("sh -c 'export FOO=x'")))) + "; git diff", ""),
+        ("shell-export-four-deep", "sh -c " + shlex.quote("sh -c " + shlex.quote(
+            "sh -c " + shlex.quote("sh -c 'export GIT_EXTERNAL_DIFF=x'"))) + "; git diff",
+         "`git diff` with `GIT_EXTERNAL_DIFF` can write a file or run a program"),
         ("bash-export", "bash -c 'export GIT_PAGER=vim; git log'", "`git log` with `GIT_PAGER` can write a file or run a program"),
         ("shell-export-double-quoted", 'sh -c \'export "GIT_EXTERNAL_DIFF=x"; git diff\'', "`git diff` with `GIT_EXTERNAL_DIFF` can write a file or run a program"),
         ("shell-export-escaped-quotes", 'sh -c "export \\"GIT_PAGER=vim\\"; git log"', "`git log` with `GIT_PAGER` can write a file or run a program"),

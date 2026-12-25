@@ -30,6 +30,7 @@ def _build_tree(base, nested):
     if nested:
         (zone / "a").mkdir()
         (zone / "a/f").write_text("old\n")
+        (zone / "dir$x").mkdir()
     manifest = team / "team/team.json"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(json.dumps({"lanes": {
@@ -104,6 +105,13 @@ def test_diff_header_names(flat_tree, command, old, new, expected, expected_mess
     pytest.param("Edit", "file_path", "{other}/f", 2, False, id="edit-outside"),
     pytest.param("Bash", "command", 'cd "{zone}/a\0b" && echo x > f', 2, True, id="cd-nul"),
     pytest.param("Bash", "command", 'cd "{zone}/a" && echo x > f', 0, False, id="cd-inside"),
+    pytest.param("Bash", "command", r'cd "{zone}/dir\$x" && echo x > f', 0, False, id="cd-escaped-dollar"),
+    pytest.param("Bash", "command", r'env -C "{zone}/dir\$x" touch f', 0, False, id="env-c-escaped-dollar"),
+    pytest.param("Bash", "command", r'cd "{other}/a\$b"; touch f',
+                 2, False, id="cd-escaped-dollar-outside-new"),
+    pytest.param("Bash", "command", r'env -C "{zone}/dir\$x" env -C ../../../BKit/app touch f',
+                 2, False, id="env-c-escaped-dollar-then-outside"),
+    pytest.param("Bash", "command", 'X="{other}"; cd "$X/.." && echo x > f', 2, False, id="cd-expanded-outside"),
     pytest.param("Bash", "command", 'cd "{other}" && echo x > f', 2, False, id="cd-outside"),
     pytest.param("Bash", "command", 'cd "$X" && echo x > "~a\0b"', 2, True, id="redirect-tilde-nul"),
     pytest.param("Bash", "command", "make DIR=x\0y help", 2, True, id="make-dir-nul"),

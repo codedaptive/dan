@@ -1,7 +1,9 @@
+from collections import ChainMap
 from functools import partial
 import os
 import re
 
+from dan.hooks.words.exports import exports
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.carried_exports import CarriedExports
@@ -15,6 +17,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.handed_prefix import handed_prefix
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
+from dan.hooks.zone_guard.literal_folder import literal_folder
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.read_only_unreadable import read_only_unreadable
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -30,6 +33,15 @@ def _shell_vars(envs):
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
+def _expanded(ctx, own, outer, cwd):
+    """strip_prefix's reading `own` with each VAR= value expanded where the outer shell expands it, in the folder `cwd`,
+    from the ones before it, then `outer`, then the hook's environment (exports): what an inner command inherits. A
+    value that cannot be known stays as written, and a literal `$` stays escaped for the readers that expand again."""
+    words = [f"{name}={value}" for name, value in own.items() if not name.startswith(" ")]
+    variables = ChainMap(outer, {"PWD": cwd or ctx.SWT}, ctx.env)
+    return {**own, **exports(words, variables, lambda value: value.replace("$", r"\$"))}
+
+
 def _check_segment(ctx, seg, cwd, packages_only, outer, stdin=None, process=False, handed=None):
     stdin, process = stdin_file(ctx, seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
@@ -38,31 +50,34 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, stdin=None, process=Fals
     check_memory_reads(ctx, [seg[i + 1] for i in range(len(seg) - 1) if seg[i] == "<"], cwd)
     own, words = strip_prefix(raw)
     prefix = raw[:len(raw) - len(words)]
-    envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
+    given = _expanded(ctx, own, outer, cwd)
+    envs, inherited = {**outer, **own}, _shell_vars({**outer, **given})
+    passed = {**(handed or {}), **handed_prefix(given)}
     if " split" in envs:
         here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
         for line in (envs[" split"], envs.get(" shell")):
             if line is not None:
-                check_command(ctx, joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
-                              process, passed)
+                check_command(ctx, joined_line(line, words), here, packages_only, inherited, stdin, process, passed)
         return cwd
     if not words:
         return cwd
     if " cwd" in envs:
-        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only, _shell_vars(envs), stdin, process,
-                       passed)
+        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only, inherited, stdin, process, passed)
         return cwd
-    return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
+    return check_program(ctx, words, cwd, packages_only, prefix, envs, inherited, passed, stdin, process,
                          {**(handed or {}), **own}, line_env=outer, own=own)
 
 
 def _folder(ctx, d, cwd, prefix):
     """The folder an env -C or sudo -D folder `d` (None when there is none: `cwd`) runs its command in, from `cwd`:
-    None when it holds `$` (sudo -i's `$HOME`, sudo -R's `$CHROOT`) or a backtick, else cd_folder's, globbing off
-    behind noglob."""
-    if d is None or "$" in d or "`" in d:
-        return cwd if d is None else None
-    return cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
+    None when literal_folder cannot know it (sudo -i's `$HOME`, sudo -R's `$CHROOT`, a backtick), else cd_folder's,
+    globbing off behind noglob."""
+    if d is None:
+        return cwd
+    folder = literal_folder(d)
+    if folder is None:
+        return None
+    return cd_folder(ctx, folder, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
 
 
 def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):

@@ -16,10 +16,7 @@ from dan.hooks.words.substitutions import substitutions
 
 from dan.hooks.zone_guard.check_command_word import INPUT
 
-# A `{...}` placeholder (`{}`, `{1}`, `{.}`): the runner puts its input there.
-_FILLED = re.compile(r"\{[^{}]*\}")
-# A `{...}` the shell runs commands in: a brace group (`{` is a group only as its own word, so followed by a blank),
-# or a `{...}` holding a separator or a substitution (`{a;git ...}`, `{a $(git ...)}`). _FILLED makes each INPUT.
+FILLED = re.compile(r"\{[^{}]*\}")
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 # Commands that print, search, compare, copy, describe, make or change the files their arguments name and never run
 # them: lanes search and print prose about git all the time (`echo git branch -D x`), so their arguments are not
@@ -46,7 +43,7 @@ def _judge(ctx, program, rest, cwd, envs):
     read-only is judged first (read_only_agent_refusal, dashed git programs included)."""
     if not rest:
         return
-    filled = [*(_FILLED.sub(INPUT, w) for w in rest), INPUT]
+    filled = [*(FILLED.sub(INPUT, w) for w in rest), INPUT]
     name = os.path.basename(program)
     guessed = shell_rewrites(program)
     if guessed and all(w.startswith("-") for w in rest):
@@ -73,8 +70,8 @@ def _line_runs(ctx, commands, cwd, envs):
 def _refeed(ctx, line, raw, cwd):
     """Judges the re-fed `line` by check_command, with ctx.state.REFEED raised for the call so check_command_word does
     not refuse INPUT as a command word there, but inner_git refuses a segment INPUT leads with any other word after
-    it (placeholder_program). Not raised when the argument `raw` it came from (before _FILLED) holds a `{...}` the
-    shell runs commands in (_GROUP): _FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
+    it (placeholder_program). Not raised when the argument `raw` it came from (before FILLED) holds a `{...}` the
+    shell runs commands in (_GROUP): FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
     commands inside it (`parallel '{ git branch -D zone/x; }' ::: a`, `'{a;git branch -D zone/x}'`)."""
     check_command = ctx.check_command
     if _GROUP.search(raw):
@@ -130,7 +127,7 @@ def inner_git(ctx, cmd, words, cwd, envs):
     (sh do.sh, source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
     `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
     option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
-    argument, _FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
+    argument, FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
     so that program is judged as INPUT, not as awk."""
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
@@ -145,9 +142,9 @@ def inner_git(ctx, cmd, words, cwd, envs):
             _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):
-                    _refeed(ctx, _FILLED.sub(INPUT, inner), inner, cwd)
+                    _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
         elif _line_runs(ctx, commands + inside, cwd, envs):
             raw = ESCAPE.sub("", word)
-            line = judged_part(f"{_FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
+            line = judged_part(f"{FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
             if line is not None:
                 _refeed(ctx, line, raw, cwd)

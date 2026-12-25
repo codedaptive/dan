@@ -22,9 +22,11 @@ def line_target(ctx, lines, folder, roots, envs, part_target):
     for line in lines:
         masked, inners = masked_substitutions(literal_text(line))
         judged = [(folder, envs)]
-        for _, words, where in part_folders(segments(line_literal(masked)), folder, str(ctx.HOME), partial(resolve, ctx), variables):
+        parts = segments(line_literal(masked))
+        folders = part_folders(parts, folder, str(ctx.HOME), partial(resolve, ctx), variables)
+        for (_, words, sep), (_, _, where) in zip(parts, folders, strict=True):
             judged.append((where, envs))
-            if t := part_target(words, where, roots, envs):
+            if t := part_target(words, where, roots, envs, piped=sep in ("|", "|&")):
                 return t
         if t := inner_target(ctx, inners, judged, roots):
             return t

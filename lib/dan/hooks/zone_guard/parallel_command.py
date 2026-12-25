@@ -2,6 +2,7 @@ import itertools
 import re
 
 from dan.hooks.words.runner_command import RUNNER_COMMAND, runner_command
+from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.substitution_spans import substitution_spans
 from dan.hooks.words.wrapper_options import wrapper_options
 
@@ -49,7 +50,8 @@ def parallel_command(args: list[str], placeholder_refused: bool = True) -> list[
     a substitution is judged as a line of its own and never as part of the line around it; [] for --version or
     --help alone. None when the guard cannot tell what runs, since parallel's inputs supply it: an option the table
     does not name or a command word starting with `-` (runner_command), no command words, or, with
-    placeholder_refused, a first word of the line that holds a replacement string; without it such a line gives [],
+    placeholder_refused, a command word (the line's first word after its VAR= and wrappers, strip_prefix) that holds a
+    replacement string; without it such a line gives [],
     left to the lane's placeholder check (placeholder_program)."""
     i, opts = wrapper_options(args, 0, _VALUED, _OPTIONAL, _LONGS, _FLAGS)
     words = list(itertools.takewhile(lambda w: w not in _INPUTS, args[i:]))
@@ -59,6 +61,10 @@ def parallel_command(args: list[str], placeholder_refused: bool = True) -> list[
     first = line.split()[:1]
     if line == RUNNER_COMMAND or not first:
         return None
+    try:
+        first = strip_prefix(line.split())[1][:1] or first
+    except ValueError:
+        pass
     if _holds_input(first[0], opts):
         return None if placeholder_refused else []
     text, inners = substitution_spans(line)

@@ -3,6 +3,7 @@ import os
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.words.long_option import long_option
+from dan.hooks.words.shell_value import shell_value
 
 # env's short options that take a value (-C dir, -S line, -u name, -P path, GNU's -a argv0), attached (-Cdir) or as
 # the next word, and the long ones env reads the same way.
@@ -28,9 +29,9 @@ def _long_name(long):
 def _chdir(envs, new):
     """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
     from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
-    holding `$` is never replaced."""
+    shell_value cannot read is never replaced (an escaped dollar is a literal `$`)."""
     prev = envs.get(" cwd", "")
-    if "$" not in prev:
+    if shell_value(prev, {}) is not None:
         envs[" cwd"] = os.path.join(prev, new)
 
 

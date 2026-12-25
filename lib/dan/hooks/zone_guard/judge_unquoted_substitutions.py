@@ -4,6 +4,7 @@ import re
 from dan.hooks.words.strip_prefix import strip_prefix
 
 from dan.hooks.zone_guard.inner_git import inner_git
+from dan.hooks.zone_guard.literal_folder import literal_folder
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -58,5 +59,6 @@ def judge_unquoted_substitutions(ctx, toks, starts):
             continue
         cwd = starts[n]
         if " cwd" in own:
-            cwd = None if "$" in own[" cwd"] else resolve(ctx, own[" cwd"], cwd or ctx.SWT)
+            folder = literal_folder(own[" cwd"])
+            cwd = None if folder is None else resolve(ctx, folder, cwd or ctx.SWT)
         inner_git(ctx, os.path.basename(words[0]), words, cwd, {k: v for k, v in own.items() if not k.startswith(" ")})
