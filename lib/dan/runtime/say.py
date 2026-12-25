@@ -9,6 +9,7 @@ from dan.paths.env_name import env_name
 
 from .resources import Resources
 from .link_log import link_log
+from .say_report import say_report
 from .team import Team
 
 
@@ -36,7 +37,7 @@ class Say(Resources):
 
         kind = args.type.upper()
         if kind == self.REPORT_TYPE:
-            self._say_report(t, args)
+            say_report(self, t, args)
             return
         if self.ports.route_away(str(t.manifest), str(self.TOOL_DIR / "bin" / "codeteam"), self.ports.arguments()):
             return
@@ -67,27 +68,6 @@ class Say(Resources):
             end="",
             file=self.ports.stdout(),
         )
-
-    def _say_report(self, t: Team, args):
-        if args.channel != self.REPORT_CHANNEL:
-            sys.exit(f"{self.REPORT_TYPE} is accepted only on the {self.REPORT_CHANNEL} channel")
-        r = self.ports.run(
-            [
-                str(self.TOOL_DIR / "v2" / "bin" / "codeteam2"),
-                "say",
-                str(t.manifest),
-                self.REPORT_CHANNEL,
-                args.sender,
-                self.REPORT_TYPE,
-                args.to,
-                " ".join(args.text),
-            ],
-            capture_output=True,
-            text=True,
-        )
-        if r.returncode != 0:
-            sys.exit((r.stderr or r.stdout).strip())
-        print(r.stdout, end="", file=self.ports.stdout())
 
     def deliver(self, t, team, chan, sender, kind, to, text):
         """Copy a message into the inbox of each session it concerns.
@@ -153,29 +133,31 @@ class Say(Resources):
             f"{self.TOOL_DIR / 'teams'}; nothing was sent"
         )
 
-    def _run_loop(self, other, argv):
+    def run_loop(self, argv, failed="", env=None):
+        if env is None:
+            env = {k: v for k, v in self.ports.env.items() if k != env_name("CODETEAM_SESSION")}
         r = self.ports.run(
             [str(self.TOOL_DIR / "v2" / "bin" / "codeteam2"), *argv],
             capture_output=True,
             text=True,
-            env={k: v for k, v in self.ports.env.items() if k != env_name("CODETEAM_SESSION")},
+            env=env,
         )
         if r.returncode != 0:
-            sys.exit(f"link:{other}: codeteam2 say failed: {(r.stderr or r.stdout).strip()}")
+            sys.exit(f"{failed}{(r.stderr or r.stdout).strip()}")
         return r.stdout
 
     def forward_link(self, t, a, kind, text, channel_path: Path):
         """Send a link:<team> message from cmd_say's args `a` to the other team and print what was posted."""
         other = a.channel[5:]
+        failed = f"link:{other}: codeteam2 say failed: "
         if other not in t.assistant_links(a.sender):
             print(
-                self._run_loop(other, ["say", str(t.manifest), a.channel, a.sender, kind, a.to, text]),
+                self.run_loop(["say", str(t.manifest), a.channel, a.sender, kind, a.to, text], failed=failed),
                 end="",
                 file=self.ports.stdout(),
             )
             return
-        out = self._run_loop(
-            other,
+        out = self.run_loop(
             [
                 "say",
                 str(self._peer_manifest(t, other)),
@@ -185,6 +167,7 @@ class Say(Resources):
                 "orc",
                 f"[from team {t.product}] {text}",
             ],
+            failed=failed,
         )
         if re.search(r"^[\d-]+ [\d:]+ \| queued for \S+ \|", out or "", re.M):
             print(out, end="", file=self.ports.stdout())
