@@ -170,6 +170,8 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
     pytest.param("partner-joined-replayed", True, id="partner-joined-replayed"),
     pytest.param("partner-joined-not-held", False, id="partner-joined-not-held"),
     pytest.param("partner-holds-old-copy", False, id="partner-holds-old-copy"),
+    pytest.param("member-added-after-check", False, id="member-added-after-check"),
+    pytest.param("member-removed-from-set", False, id="member-removed-from-set"),
 ])
 def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
     case = set_case("separate")
@@ -200,6 +202,15 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
         (case.trees["B"] / "b.txt").write_text("changed B\n")
         case.git(case.trees["B"], "add", "b.txt")
         case.git(case.trees["B"], "commit", "--amend", "--no-edit")
+    if scenario in ("member-added-after-check", "member-removed-from-set"):
+        path = case.team.dir / "v55-sets.json"
+        sets = json.loads(path.read_text())
+        if scenario == "member-added-after-check":
+            sets["NAME"]["members"].append({"zone": "c", "wo": "C"})
+            case.team.save_wo({"zone": "c", "wo": "C", "workspace": "C", "tree": str(case.repo)})
+        else:
+            sets["NAME"]["members"] = [{"zone": "a", "wo": "A"}]
+        path.write_text(json.dumps(sets))
     rec = case.team.wo("A")
     assert carry_tool_check(case.ports, case.team, rec, original) is expected
     rows = [json.loads(line) for line in case.records["A"].read_text().splitlines()]
