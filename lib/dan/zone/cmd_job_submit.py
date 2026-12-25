@@ -126,6 +126,8 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
         why = f"the queue failed: {type(e).__name__}: {e}"
     if why and (not use_jin or ticket is None):
         here = run_fallback(q, ticket, why, record, test_args, o["wait"], deadline=deadline, ports=ports)
+        if here == 4 and ticket is not None:
+            _clear_submitter(q, ticket, ports=ports)
         if here is not None:
             return here
     if o["wait"] is None:
@@ -145,11 +147,11 @@ def _clear_submitter(q, ticket, *, ports):
 def _wait_for_submission(q, ticket, wait, record, test_args, deadline, use_jin, *, ports):
     while True:
         code, job = wait_job(q, ticket, wait, runs_here=not use_jin, deadline=deadline, ports=ports)
-        if code == 4:
+        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, wait,
+                            deadline=deadline, ports=ports) if code is None else None
+        if 4 in (code, here):
             _clear_submitter(q, ticket, ports=ports)
         if code is not None:
             return submit_exit(code, job, ports.env, ports=ports)
-        here = run_fallback(q, ticket, "the runner is not responding", record, test_args, wait,
-                            deadline=deadline, ports=ports)
         if here is not None:
             return here
