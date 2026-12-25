@@ -1,7 +1,8 @@
 from dan.hooks.words.shell_text import code_only
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.moot_allowed import moot_allowed
-from dan.hooks.zone_guard.read_tools import READ_TOOLS, ting_tool
+from dan.hooks.zone_guard.read_tools import READ_TOOLS
+from dan.hooks.zone_guard.ting_tool import ting_tool
 
 DIRECTOR_REFUSAL = (
     "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "

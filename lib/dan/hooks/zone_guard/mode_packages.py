@@ -8,7 +8,8 @@ from dan.hooks.zone_guard.lead_beat import lead_beat
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.manifest_fault import ManifestFault
 from dan.hooks.zone_guard.memory_tool import memory_tool
-from dan.hooks.zone_guard.read_tools import READ_TOOLS, ting_tool
+from dan.hooks.zone_guard.read_tools import READ_TOOLS
+from dan.hooks.zone_guard.ting_tool import ting_tool
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.unreadable_input import unreadable_input
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
