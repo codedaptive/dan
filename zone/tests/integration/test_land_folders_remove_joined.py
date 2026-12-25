@@ -104,6 +104,7 @@ class TestJoinRemoval:
         if warning:
             assert f"{name}: zone folder sync failed: sync failed; permission denied" in output.err.splitlines()
         if name == "clean-failed-refused":
+            ports.files.ensure_folder(team.dir / "queue")
             with pytest.raises(SystemExit) as stopped:
                 remove.cmd_folder_remove(ports, team, SimpleNamespace(wo=name, force=False, drop=False, reason=None))
             assert stopped.value.code == 1
