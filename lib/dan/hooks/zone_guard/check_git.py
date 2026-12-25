@@ -69,10 +69,9 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
     sub, rest = args[i], args[i + 1:]
     if config_only or workshop_only or ctx.ORC_ZONE:
         refuse_config_write(sub, rest, envs)
-        if config_only:
-            return
-        _workshop_paths(ctx, sub, rest, gcwd)
-        if workshop_only:
+        if not config_only:
+            _workshop_paths(ctx, sub, rest, gcwd)
+        if workshop_only or not ctx.ORC_ZONE:
             return
         where = [gcwd or ctx.SWT] + [resolve(ctx, o, gcwd or ctx.SWT) for o in others if "$" not in o]
         why = orc_git_refusal(ctx, sub, rest, gcwd, where, ctx.manifest, str(ctx.CT_HOME))

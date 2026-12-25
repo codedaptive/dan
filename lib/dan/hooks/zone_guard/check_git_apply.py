@@ -9,6 +9,7 @@ from dan.hooks.zone_guard.diff_folder_strict import diff_folder_strict
 from dan.hooks.words.deny import deny
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.git_options import git_options
+from dan.hooks.words.git_top import git_top
 from dan.hooks.words.glued_tilde import glued_tilde
 from dan.hooks.zone_guard.git_diff_names import git_diff_names
 from dan.hooks.zone_guard.patch_readings import patch_readings
@@ -115,18 +116,23 @@ def _targets(writes, folder, strict, guarded):
 
 
 def check_git_apply(ctx, args, cwd, stdin=None, process=False, *, judge=None, strict: bool = True,
-                    envs=None) -> None:
+                    envs=None, files_only: bool = False) -> None:
+    """Judges what the git apply or git am in `args` writes; with files_only, only from the patch files it names."""
     for reading in patch_readings(ctx, args):
-        _judge_git(ctx, reading, cwd, stdin, process, judge, strict, envs or {})
+        _judge_git(ctx, reading, cwd, stdin, process, judge, strict, envs or {}, files_only)
 
 
-def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs):
+def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs, files_only):
     folder, i, hidden_c, trees, work = _git_folder(ctx, args, cwd, envs)
     parsed = apply_alias(ctx, args, i, envs, folder, reads_stdin=stdin is not None)
     if parsed is None:
         return
-    files, p, root = parsed
-    targets = _folders(ctx, [folder, *trees], root)
+    sub, files, p, root = parsed
+    if files_only and not (files := [f for f in files if f != "-"]):
+        return
+    from_top = sub == "am" and folder is not None and not trees
+    top = git_top(ctx, ctx.ports.files.realpath(folder)) if from_top else folder
+    targets = _folders(ctx, [top, *trees], root)
     guarded = unread_diff_refused(ctx)
     if guarded and ctx.state._judging and stdin is not None and ("-" in files or all(f == "-" for f in files)):
         deny(UNREAD_DIFF)
@@ -142,6 +148,6 @@ def _judge_git(ctx, args, cwd, stdin, process, judge, strict, envs):
     writes = _writes(ctx, files, folder, stdin, root, strip, strict, guarded)
     if judge is None:
         judge = partial(check_write, ctx)
-    for base in [folder, *(t for t in work if t is not None)]:
+    for base in [top, *(t for t in work if t is not None)]:
         for w in _targets(writes, base, strict, guarded):
             judge(w, base, "git apply", literal=True)

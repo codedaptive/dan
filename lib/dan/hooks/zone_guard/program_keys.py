@@ -5,7 +5,8 @@ from dan.hooks.words.git_options import git_options
 from dan.hooks.zone_guard.read_config import read_config
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 
-_KEYS = (r"^(core\.(hookspath|fsmonitor|editor|sshcommand|askpass|gitproxy|alternaterefscommand)|"
+_KEYS = (r"^(core\.(hookspath|fsmonitor|editor|sshcommand|askpass|gitproxy|alternaterefscommand|pager)|"
+         r"pager\..*|man\.(viewer|.*\.(cmd|path))|help\.browser|"
          r"sequence\.editor|ssh\.variant|gpg\..*|(commit|push)\.gpgsign|filter\..*\.(clean|smudge|process)|"
          r"diff\.(external|.*\.(textconv|command))|credential\.(.*\.)?helper|protocol\..*\.allow|"
          r"trailer\..*\.(command|cmd)|push\.recursesubmodules|remote\..*\.(uploadpack|receivepack)|"
