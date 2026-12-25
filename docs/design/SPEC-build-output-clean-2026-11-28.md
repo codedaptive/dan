@@ -39,3 +39,7 @@ cleans a team's build output, and what removing a request folder takes with it.
 4. A request folder's idleness is read from jj and git. A record with no workspace, which is a v5.4 tree, is judged
    by git alone. A tree git cannot read is skipped, and the orchestrator is told once.
 5. A one-shot `queue-run` (`once`) never runs the idle clean.
+6. A request folder that is not its own work tree top gets no make run: the idle clean skips it, prints one line
+   naming it, and records nothing (land's ff-unique-work-top, Orc #9392; ADR 2046). The refusal record of SPEC v5.5
+   §28 step 1 belongs to the clean at a zone landing or a retirement, which removes the folder; an idle folder stays
+   open, so there is nothing to record.

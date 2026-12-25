@@ -630,6 +630,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     cannot be read or parsed, the guard fails closed: a write in that folder is refused with one line naming the file
     and saying the folder needs cutting again. The end-of-turn snapshot reports that fault instead of skipping
     quietly. A read never turns snapshots, shell-write records or docs protection off without saying so.
+    - **Every reader, not only the guard** (Coord-shared #9475, Kong). Dan's own reads of the record follow the same
+      rule, shared's `wujiflow` coverage read (the folder's paths, for widening) included. A record that is there but
+      is not valid JSON, has an unknown kind, a zone that is not a string, or a path list that is not a list of strings
+      raises a fault naming the file. It is never read as no record, which would treat a Wuji folder as a plain one.
   - **Only the integrator lands and publishes** (Bob, 2026-12-10, via creator #30157, decision 2 of the Dan gap list;
     the charter's always-true 4; Orc-Codeteam-jj #30207). `ccwuji land`, `ccwuji publish` and `ccwuji publish-hotfix`
     are refused to every session but the integrator's: the manifest assistant whose agent is `integration-builder`.
@@ -1775,6 +1779,17 @@ at promote or publish (step 5).
      - **A job that needs no docs change** closes with `docs-done` alone. It makes no commit and runs no
        `docs-land`, since `docs-land` has nothing to land. Its folder is cleaned (§28) and retired (Orc #6660, docs
        job 125).
+     - **A closed job's folder goes once its work is on the remote** (creator #9446; land's ff-docs-done-cleanup;
+       ADR 2047). Each `docs-done`, and the publish of a direct docs follow-up, walks every closed docs job whose
+       folder is still on disk. A folder goes only when three things hold:
+       - zone/orc's newest passing ZIT holds the docs commit;
+       - that tested commit is pushed to the remote and read back, as §30 step 2 does for any request;
+       - the folder has no uncommitted change.
+
+       Then, as §30 step 3 does, any unique work is checkpointed first, the folder is cleaned (§28) and removed, the
+       request branch is deleted when the tested commit holds its tip, and the record is retired. Otherwise the
+       folder stays with one kept line naming why, and the next `docs-done` tries again. The branch is deleted before
+       the record is retired, so a failed delete leaves the record live and its kept line true.
      - Exit 5: refused. The folder is not a staff-as-orc cut, or there is nothing to land, or the rule refused the
        squash. A squash is refused when a commit is not `docs: follow squash …`, or it is not comment-only, or it
        does not merge onto integration cleanly; that squash is withdrawn (`ccwuji withdraw orc --only <wo>`).

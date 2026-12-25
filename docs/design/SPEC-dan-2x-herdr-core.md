@@ -1013,8 +1013,13 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   `_by_intensity`), the typing hold and the draft alert retire for a seat in hc. `_input_line` stays while
   `agent_view` does, since that reader finds the agent list from the input box. Loop's question 1.
   - **A seat still in a herdr pane keeps the draft hold until step 5** (Coord-runtime #8972). No hc `send` waits for
-    its person's draft, so the herdr path it keeps (§13.3) includes the draft read and the typing hold, in the loop's
-    delivery and in `codeteam-type-all` and `codeteam-continue`. They retire with that path at step 5.
+    its person's draft, so the herdr path that `codeteam-type-all` and `codeteam-continue` keep (§13.3) includes the
+    draft read and the typing hold. They retire with that path at step 5.
+  - **The loop never sends to a herdr pane** (loop's m4-delivery-holds-2, Orc #9444). The 2.x loop delivers only
+    through the terminals port to a seat's recorded address (§13.3). A seat with no live run record gets no mail from
+    it: the mail stays queued and is held, never typed into a herdr pane. No team runs its seats in herdr panes under
+    the 2.x loop, because teams move to hc whole at the switch (§8), so this costs no delivery. A sending herdr path
+    would need the identity checks that §13.3 retires.
 - **The Enter.** hc presses Enter itself. A `send` that answers `started: true` delivered the message; the turn's end
   comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
   delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
@@ -1026,6 +1031,10 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
     because typing `/clear` or `/compact` again repeats its effect. A `send` that fails (a `TerminalError`) is a
     failure as for any message. Where the loop needs the command's effect, it reads it from what follows, as the
     `finished` event after `/exit`. The no-turn path is for mail, which must start a turn.
+  - **`/compact` starts the compaction grace when it is delivered** (Orc #9444). The grace that keeps the next mail
+    from being typed into a compacting session starts when the `send` of `/compact` returns, whether it answered
+    `started` true or false. With `started: false` no turn event follows, so the grace is the only thing that waits
+    out the compaction.
 - **A seat in `error` takes mail.** `error` stays its own state (§13.1), so `status`, the watchers and the run record
   can name it, and no code maps it to `idle`. A turn that ended on an error leaves the program at its input box, so
   the delivery rule takes mail for a seat in `error` as it does for one in `idle` (Orc #8672).
@@ -1155,6 +1164,13 @@ and it may save a report it was asked for.
   port-director-reports, Kong, Orc #9295), and the session's own task list (`TaskCreate`, `TaskUpdate`), which every
   seat keeps and which writes nothing outside the session (Orc #9362). Nothing else that writes gets through: no
   file edit, no other write tool and no other command.
+- **The Director's folder and its includes** (as Dan 1.x's Director seat, `e1c24cd97`; loop and runtime, Orc #9425).
+  Claude Code's approval of a folder's external `CLAUDE.md` includes (`hasClaudeMdExternalIncludesApproved`) is given
+  to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's
+  `<root>/team/claude/rules`. Otherwise the approval is withheld, and cleared if it was set, and one line names the
+  Director and the import that is outside. So a read-only seat loads only the team's own rules. Runtime's Director
+  seat sets or clears that flag, and is the only code that does. Every other writer of trust entries (`approve_dirs`
+  in `team up`, `init`) gives a Director's folder the trust entry alone and leaves the includes flag as it is.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks
   the generic memory and handoff guidance. A role regenerated, a new Director seat and an upgrade all keep it. Where
   the role text comes from the agent catalog, which is creator's, creator carries it there.

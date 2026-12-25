@@ -105,3 +105,18 @@
   had met first. "No longer working" was written for herdr's two states. Under hc it would also count `blocked`, and
   the resume line typed into a permission question answers the question. `idle` and `error` are the states §13.4
   already takes mail at, so the text narrows to the code.
+
+## Amendment 5 (2026-12-25): no send to a herdr pane, and the compaction grace
+
+- **Who decided:** the designer, answering loop's m4-delivery-holds-2 rework as Orc #9444 brought it.
+- **What changed in the spec:** herdr-core §13.4's herdr-pane bullet no longer says "in the loop's delivery": the draft
+  hold it keeps is the tools' (`codeteam-type-all`, `codeteam-continue`). A new bullet says the 2.x loop never sends
+  to a herdr pane; a seat with no live run record gets no mail from it. Under the slash-command bullet, a `/compact`
+  delivery starts the compaction grace whether `send` answered `started` true or false.
+- **Why:** teams move from the TUI to hc whole at the switch (§8), so the 2.x loop never runs a team whose seats are in
+  herdr panes. A sending herdr path would need the identity checks §13.3 retires, which reopens Kong's severity 1 on
+  that work. Amendment 3 made a slash command delivered when `send` returns. With `started: false` no turn end comes,
+  so without the grace the next mail would be typed into a compacting session.
+- **The agents check's moment** (loop's ff-plan-one-timed-row, Orc #9508). SPEC-agent-check §1.1 said "once the
+  session is ready", herdr's word. Under hc it reads "at its input": state `idle`, `done` or `error`, the states
+  §13.4 delivers at, as loop's check now does.

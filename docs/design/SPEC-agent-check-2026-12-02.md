@@ -22,8 +22,8 @@ prefix. A resume reads the folder again, so each start and each resume is a new 
   short of `request-lead` has only the further resumes of point 1.3.
 
 ## 1. The check
-1. **When.** After a start's first turn, once the session is ready, not held, and past any hold for its background
-   work.
+1. **When.** After a start's first turn, once the session is at its input (its state `idle`, `done` or `error`,
+   herdr-core §13.4), not held, and past any hold for its background work (loop's ff-plan-one-timed-row, Orc #9508).
 2. **What it compares.** The types the session's transcript lists with those its agent file allows that have an agent
    file beside it. A type allowed but not listed is missing.
 3. **The resume.** A start missing a type is stopped and started again as a resume of its conversation, except as
