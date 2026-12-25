@@ -40,7 +40,7 @@ def test_deliver_sends_to_recorded_address(started):
         pytest.param("unsupported-core", "unsupported_core", id="unsupported-core"),
     ],
 )
-def test_deliver_refuses_absent_seat(case, code):
+def test_deliver_refuses_with_kind(case, code):
     received = []
     core = TerminalCore("0.1.22" if case == "unsupported-core" else "0.1.23", 1)
     terminals = FakeTerminals(core=core, on_input=lambda address, text: received.append((address, text)))
