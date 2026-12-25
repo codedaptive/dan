@@ -949,6 +949,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **A stop does not wait** (Coord-shared #7431). `stop_seat` sends `/exit` and returns. The loop learns that the seat
   ended from the `finished` event in its own stream (§13.1), as it does for any seat. Step 4 has no separate wait
   call. Step 5 writes one when its one-shot commands (`down`, `sleep`, `halt`) need it.
+- **`halt` on a seat in hc, until step 5** (loop #8623, Orc #8626). `halt` stays step 5's, but step 4 already puts
+  seats in hc, and a halt that cannot end them fails. Until step 5, `halt` ends a seat that has a live run record
+  (§13.3) through the terminals port: `Terminals.interrupt` at the recorded address, then `stop_seat`. With `--wait`
+  it reads `get` for that address until it is no longer live, as a one-shot command reads (§13.1), within halt's
+  existing wait. A seat still in a herdr pane keeps today's halt path. The forced stop and the kill after a wait stay
+  step 5's.
 
 ### 13.2.1 Finding hc
 
