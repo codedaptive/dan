@@ -68,6 +68,7 @@ class Ports(ZoneContext):
     request_base: Callable[[Path], str | None] | None = None
     job_pid_alive: Callable[[dict], bool] | None = None
     held_ticket: Callable[[dict[str, str]], bool] | None = None
+    zit_lock: Callable[[Path], tuple[str, Path] | None] | None = None
 
 
 def local_time(clock: Clock) -> datetime:
