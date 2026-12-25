@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test rit
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
