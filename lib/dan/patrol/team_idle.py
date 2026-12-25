@@ -13,7 +13,7 @@ from dan.team.entries import entries
 from dan.timefmt.stamp import Stamp, stamp
 
 IDLE_MIN = 60                   # Bob's (a): no session of the team has worked for this long
-QUIET = ("idle", "done", "absent")
+QUIET = ("idle", "done", "error", "absent")
 
 
 def _open_work(files, land_dir, held=frozenset()):
@@ -49,7 +49,7 @@ def _object(data):
 
 def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset(), timed=frozenset()):
     """The TEAM IDLE WITH WORK line, or None. status: session key -> herdr state; st: the loop's record per session.
-    Idle means every session is idle, done or asleep, and the newest work of any of them (worked_at, which the loop
+    Idle means every session is idle, done, in error or asleep, and the newest work of any of them (worked_at, which the loop
     sets while a session works or completes a turn; state_since for a session not seen working since that was added)
     is idle_min or more ago. Session keys in `timed` (seats with a timed wake) are left out: neither their state nor
     their worked_at/state_since counts. Work means a work order open, not queued and not held with wo-hold, whose zone

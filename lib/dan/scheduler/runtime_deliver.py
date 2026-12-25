@@ -7,8 +7,8 @@ sent_text, so screen_hold can tell the loop's own paste left unsent in the box f
 deliver's screen_hold sends that paste Enter under the same typing_refused check, since mail is typed next."""
 from dan.model.errors import Refused
 from dan.model.mail import RUNTIME
-from dan.model.scheduler import READY
 from dan.model.team import Session
+from dan.policy.at_input import AT_INPUT
 
 from .transcript_state import transcript_state
 from .typing_refused import typing_refused
@@ -28,7 +28,7 @@ def deliver(self, s: Session, mids, st):
     if not msgs:
         return
     rec = st.setdefault(s.key, {})
-    if rec.get("refresh_mids") and rec.get("status") in READY:
+    if rec.get("refresh_mids") and rec.get("status") in AT_INPUT:
         # A ready observation can be stale by the time the loop reaches this seat.
         path = self.transcript(rec)
         if path and transcript_state(self.files, path)[0] == "in-turn":

@@ -1,5 +1,6 @@
 """The scheduling rules as a pure function: one tick's actions from the sessions' states."""
 from dan.model.scheduler import READY, START_GRACE_S
+from dan.policy.at_input import AT_INPUT
 from dan.policy.staff_starts import staff_starts
 from dan.policy.starving_lane import starving_lane
 
@@ -18,7 +19,7 @@ from .real import real
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
          warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
-    """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
+    """sessions: [(key, kind)]; status: key -> absent|idle|done|error|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
     shows, draft_since: since when its input box has held unsent text, all set by Runtime.screen_hold;
@@ -133,7 +134,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # the smoke run, 2026-10-24).
     for k in kinds:
         s = status.get(k)
-        if (s in READY or k in between_turns) and pending.get(k) and k not in leaving:
+        if (s in AT_INPUT or k in between_turns) and pending.get(k) and k not in leaving:
             if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
                 # Not proven yet. A session ready and quiet for READY_STABLE_S, well after its start, has run
                 # its first turn too (a resumed session's short turn can pass uncounted by herdr while it is
@@ -158,7 +159,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     for k in kinds:
         mids = last_mids(st.get(k, {}))
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= grace(k) \
-                and status.get(k) in READY:
+                and status.get(k) in AT_INPUT:
             acts.append(("redeliver", k, mids))
 
     # Blocked too long: say so once.

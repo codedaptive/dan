@@ -1,9 +1,9 @@
 """The patrol's lines for one lane, from v1's reading of its ledger (`lane_states`), the lane's open work-order trees,
 the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
 (lead_state, SPEC-api-retry-wait-2026-12-02 §4.6)."""
-from dan.model.scheduler import READY
 from dan.patrol.judged_rows import judged_rows
 from dan.patrol.lead_state import ALIVE, lead_state, open_work_order_leads
+from dan.policy.at_input import AT_INPUT
 from dan.policy.lane_session import lane_session
 from dan.policy.ledger import tree_tokens
 from dan.policy.wait_rows import wait_rows
@@ -103,7 +103,7 @@ def _hm(epoch) -> str:
 
 def _state(n, status, st, now) -> tuple[bool, float]:
     s = status.get(n, "absent")
-    quiet = (now - (st.get(n, {}).get("state_since") or now)) / 60 if s in READY else 0
+    quiet = (now - (st.get(n, {}).get("state_since") or now)) / 60 if s in AT_INPUT else 0
     return s != "absent", quiet
 
 
