@@ -1,6 +1,5 @@
 # codechi:test zut
 import errno
-import re
 
 import pytest
 
@@ -122,6 +121,7 @@ def test_clean_tree_refuses(zone_ports, tmp_path, capsys, root_kind):
         assert clean_tree(candidate, lambda files, folders: dict.fromkeys(map(str, folders), 0), ports=zone_ports) == 2
         output = capsys.readouterr()
         assert "REFUSED:" in output.out + output.err
+        assert not any(line.startswith("zone-clean: held by ") for line in output.out.splitlines())
         assert files.read_text(folder / "__pycache__" / "x") == "keep"
 
 
@@ -129,6 +129,7 @@ def test_clean_tree_refuses(zone_ports, tmp_path, capsys, root_kind):
     pytest.param("free", id="lock-free"),
     pytest.param("held", id="held-waits-bound"),
     pytest.param("no-wait", id="held-no-wait"),
+    pytest.param("lock-error", id="lock-error"),
     pytest.param("no-zone", id="no-zone-no-lock"),
 ])
 def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
@@ -167,6 +168,15 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
 
     monkeypatch.setattr(files, "walk", walk_with_probe)
     monkeypatch.setattr(files, "remove_tree", remove_with_probe)
+    if case == "lock-error":
+        lock = files.lock
+
+        def lock_or_fail(path, **kwargs):
+            if path == lock_path:
+                raise FileError(errno.EACCES, "Permission denied", str(lock_path))
+            return lock(path, **kwargs)
+
+        monkeypatch.setattr(files, "lock", lock_or_fail)
     start = zone_ports.clock.monotonic()
     try:
         if case == "no-wait":
@@ -177,12 +187,15 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case):
         assert zone_ports.clock.monotonic() - start == (1800.0 if case == "held" else 0)
         if case in ("held", "no-wait"):
             assert result == 2
-            assert "REFUSED:" in captured.err
-            assert re.search(r"\bz\b", captured.err)
-            if case == "held":
-                assert "4321" in captured.err
+            assert captured.out.splitlines() == ["zone-clean: held by pid 4321 (codeteam-land zit z)"]
+            assert "REFUSED:" not in captured.err
             assert files.exists(output / "x")
-            assert "removed" not in captured.out
+        elif case == "lock-error":
+            assert result == 2
+            assert any(line.startswith("zone-clean: REFUSED: ") for line in captured.err.splitlines())
+            assert not any(line.startswith("zone-clean: held by ") for line in captured.out.splitlines())
+            assert "Traceback" not in captured.err
+            assert files.exists(output / "x")
         else:
             assert result == 0
             assert "zone-clean: removed pkg/__pycache__ (3 bytes)" in captured.out.splitlines()
