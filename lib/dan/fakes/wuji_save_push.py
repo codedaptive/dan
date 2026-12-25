@@ -101,7 +101,8 @@ class Checkpoint:
         branch = f"req/{f.zone}/{f.request}" if f.request else f"zone/{f.zone}"
         ref, remote = f"refs/heads/{branch}", w.checkpoint_remote
         if not remote or (w.git and not w.git.has_remote(w.config[0], remote)):
-            _refuse(dict(fields, ref=ref), Refusal.NO_REMOTE, 2)
+            raise WujiRefused(dict(fields, ref=ref, ok=False, exit=2, outcome=Refusal.NO_REMOTE.value,
+                                   lines=[Refusal.NO_REMOTE.value]))
         if sentence is not None:
             try:
                 fields["saved"] = w.save(folder, paths, sentence)["saved"]
