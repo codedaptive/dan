@@ -31,3 +31,36 @@ SPEC v5.5 gains §31, "Which harness may run which model":
   rules would drift, and the first drift is a silent wrong route.
 - **No substitution.** Designer-Model asked that an assignment whose harness is missing stop and be reported, not
   run on something else. A substitute model does different work under the same seat's name, and nobody sees it.
+
+## Amendment 1 (2026-12-25): how hooks calls the resolver
+
+- **Who decided:** the designer, on Orc-Dan's decision needed 082a72b8 (hooks-harness-resolver-wiring, #54057), from
+  hooks' red preflight of harness-resolver-callers. It takes hooks' pick, with one change: the fault line goes to the
+  shared log.
+- **What changed in the spec (§31 steps 3 and 4).**
+  - The agent-effort guard makes new resolver calls. There was no local resolution to replace.
+    `effort_mode/family.py` reads effort-ladder keys, not vendors, so it stays, and `family_of` does not replace it.
+  - The call's harness is the one the hook event comes from (`Agent` is Claude Code, `spawn_agent` is Codex).
+    `available` is that harness alone.
+  - `narrow` is empty until shared reads the manifest's narrowing for every caller.
+  - On a `BrokenRule`: refuse with exit 2 and the rule's text. Write one line to the shared fault log through
+    `dan.failures.append_fault` at `dan.paths.fault_log_path`, as tool `hooks`. Write nothing extra to
+    `hook-events.log`.
+  - A hook sends no NOTE. The caller reports the refusal: a session with one NOTE, a subagent in its hand-back.
+    §28 step 5's alert carries a repeat.
+- **Why.**
+  - *Available is the calling harness.* A subagent always runs inside its caller's harness. Step 8 sends a helper on
+    another vendor to a peer seat, never a subagent. So a subagent selection that needs another harness is exactly
+    what step 3 must stop.
+  - *The shared log, not the hook's own.* §28 step 5 keeps one log for every code-chi tool, so that the hourly alert
+    and the daily table see every fault. Its writer and its path already live in shared, the lowest kit hooks
+    reaches. A line only in `hook-events.log` would be invisible to both.
+  - *No mail from a hook.* A PreToolUse hook runs inline in the agent's turn. Giving it a mail port would add a send,
+    and its deadline, to every refused call. The caller already holds the refusal text, and the rules already make a
+    blocked session send one NOTE and a subagent hand back. The orchestrator hears of it either way.
+  - *Narrow empty for now.* No manifest key exists yet, and a reader per caller would break house rule 1. The
+    resolver's default narrowing still applies.
+- **Options not taken.**
+  - *Every harness the machine has, as `available`.* That would let a subagent "resolve" to a harness it cannot run
+    in.
+  - *A mail port for hooks.* It would cost every refused tool call a send, for a report the caller already makes.

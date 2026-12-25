@@ -182,7 +182,7 @@ for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's
 changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, ccwuji's landing verbs, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`), the workshop-file refusal (a write, `git add`, `git rm` or `git mv` of a path under the manifest's `workshop_files`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
 write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, ccwuji's landing verbs, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal and the workshop-file refusal on the four edit tools; other tools pass.
 The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read, is too deeply nested to parse, or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
-In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside the package-managers-only check (with a hint to drop the comment when it holds a `#` that may start one), after its substitutions are judged; in the package-managers-only check its substitutions are judged and the rest of the line passes. Pretool's stdin JSON nested too deep to parse refuses the call (`the guard cannot read the input`); other hook events let it run. A line whose command substitutions (counting eval, `bash -c`, `env -C`/`-S` and `sudo -s` inner commands, each under every folder its line runs in) would be judged more than 1024 times is refused (`the guard cannot judge this many command substitutions`; `judge_substitutions.py`). The harness guard refuses the same two inputs (`harness_guard/main.py`, `inner_target.py`), with a limit of 256 judgements.
+In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside the package-managers-only check (with a hint to drop the comment when it holds a `#` that may start one), after its substitutions are judged; in the package-managers-only check its substitutions are judged and the rest of the line passes. A substitution there that the guard cannot read passes with the rest of the line, whatever it names: a documented limit, since only a line built on purpose hides a command that way (hooks #51080, tptsnkur#123; ADR 0253). The same holds for a folder the guard cannot place: an `env -C` or `sudo -D` folder ahead of a `$( )` command that is a quoted `~` or a `~+`, `~-` or `~N` (`unread_tilde.py`). A lane is refused the line. Every other seat (Kong, the docs and docs-review seats, the integrator, the designer and the orchestrator) leaves the folder unplaced, a documented limit beside `cd $VAR`, and judges the rest of the line by its own checks (`unknown_folder.py`; hooks #51800 and #52001; ADR 0253 amendment 1). Pretool's stdin JSON nested too deep to parse refuses the call (`the guard cannot read the input`); other hook events let it run. A line whose command substitutions (counting eval, `bash -c`, `env -C`/`-S` and `sudo -s` inner commands, each under every folder its line runs in) would be judged more than 1024 times is refused (`the guard cannot judge this many command substitutions`; `judge_substitutions.py`). The harness guard refuses the same two inputs (`harness_guard/main.py`, `inner_target.py`), with a limit of 256 judgements.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
@@ -335,6 +335,19 @@ Runtime code, hooks and zone tests import `seat_name` from `dan.manifest.seats`.
 - An unknown key raises `ValueError`. The lookup ignores `orc_name` and `guard`.
 - The loop uses `loop_seat_name` to treat blank names as missing. Its separate `docs_review_seat_name`
   lookup defaults to `docs-review`.
+
+### Manifest answers written in place by `dan.manifest.with_keys` (shared's manifest-blank-key-in-place, a868ee73e)
+
+Runtime's `init` writes a team's answers into its manifest text through this one function.
+
+- `with_keys(text: str, top: dict[str, str], branches: dict[str, str]) -> str` returns the manifest text with the
+  `top` keys added before the first table and the `branches` keys set under `[branches]`. It adds that table at the
+  end when it is missing.
+- A `[branches]` key whose value is blank or whitespace only, such as `main = ""`, is replaced on its own line where
+  it stands. A key that already holds a non-blank value is not overwritten: the result would change another value,
+  so the call raises `ValueError`.
+- It checks its own result: the new text, parsed, must equal the old values plus the new keys. Any other difference
+  raises `ValueError` and nothing is returned.
 
 ### Crossing receipt paths in `dan.jin.crossing`
 
@@ -1202,7 +1215,7 @@ git, raises), returns `[]`, as does one with no guard file or whose guard file h
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
 UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
 `findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
-to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the join, `folder-remove` and the cleanup of a folder whose lead ended without joining (a folder still there after the removal, or made again since, that is a real directory inside `wo/` holding only generated entries is deleted by it; any other leftover is kept and the call dies); `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
+to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the close, `folder-remove` and the cleanup of a folder whose lead ended without joining (a folder still there after the removal, or made again since, that is a real directory inside `wo/` holding only generated entries is deleted by it; any other leftover is kept and the call dies); `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ### The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
@@ -1457,6 +1470,12 @@ fails the check skips nothing; a Wuji request folder (one with a land record) is
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts). When zone-tool returns its no-check code on a ccjin team, `make zone-test-one` ends zone-tool's output with the line `zone-test: SKIPPED (no check at this level)` (printed by `zone-tool job submit`, not by zone.mk; see `job submit` above) and keeps zone-tool's exit, so make reports Error 8 and exits 2.
+When `make zone-test-one` fans out over a kit's crates (`zone-tool kit-crates`; no `ZONE_TEST_ONE_NO_FANOUT`,
+`SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS` or `PYTEST_ARGS`), its exit comes from the parent's job and each crate's, in that
+order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a job still waiting: make takes the
+first settled non-zero exit in order, and only when none settled non-zero does a waiting job's 4 become make's exit
+(ADR 0265). A settled parent's verdict is its own exit. Every `WAITING: zone-tool job wait <ticket>` line still
+prints, after all settled output, so the caller can wait for those jobs.
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
 submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
@@ -2214,6 +2233,18 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
   RITs (`share/codeteam_rit_steps.py`).
+  - **A reached by-name lane with loose tests runs its root run** (ADR 0264). G4 and G7 plan a zone's integration
+    steps with the same `zone_integration_steps`. With the kinds switch on, a lane with no `test` command whose owned
+    tests lie in none of its integration roots has no root for a changed file to reach, so when its zone is reached
+    it gets the one root run G4 gives it (`root_run_step`, class post), never a step over a fixture folder alone.
+    Narrowing is still by zone: a lane that is not reached runs nothing.
+  - **A reached zone that selects nothing** follows G4's whole rule (SPEC v5.5 §6 step 2; G4's
+    `selected_nothing_cause`; ADR 0264 amendment 1). It has selected nothing when G7 builds no step for it, or when
+    every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_no_tests`). Then it fails G7 when it holds a
+    test file of the kind G7 asked of it, and passes when it holds none. That kind is its integration tests, or only
+    its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them. This holds for a team whose
+    gates have not switched to Jin 2.0. On a `jin = 2` team, G7 is one `ccjin prove` with no steps, and its exit 0
+    passes even when nothing needed to run (SPEC v5.5 §1 principle 8, "The exits"; ADR 0264 amendment 2).
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
@@ -2627,11 +2658,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     root_files` lists `jin.toml`), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
     uncommitted, and a refused save fails the join (exit 1). Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
-    zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
-    `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the ccwuji request folder, and keeps the record as `WO.retired.json` with `removed_by` "join". A removal that fails prints `kept WO: <reason>`
-    (the library's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and still exits
-    0; zit's next pass removes the folder. A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
-    request again from the zone's newest commit.
+    zone/ZONE` and exits 0, or 4 when the zone folder's sync failed. The request folder stays: the join removes
+    nothing, writes no `removed_by`, and keeps the record live, marked "joined". The folder goes at the request's
+    close (SPEC v5.5 §5 steps 4 and 6): the tool removes it after the zone's passing `zit` and the zone push's
+    read-back, with no `folder-remove` by hand, and the join's keep ships only together with that close (ADR 0262
+    amendment 1). A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, the fix is a new request
+    cut under its own name from the zone's newest commit; `wo-cut ZONE WO` of the failed request is refused
+    (`work order WO exists`) while its folder is there.
     A set member whose folder no longer holds a partner's side (as ccwuji resolve leaves it) and whose join then
     conflicts is refused, exit 3, with nothing moved, naming the partner: `refused <wo>: partner <zone>/<wo>
     conflicts and <folder> is off its side; nothing moved; resolve with the partner, then join again`. A member
@@ -2647,20 +2680,23 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past the deadline succeeds. A shorter wait writes no line. A lasting refusal that is not about a lock, after
   green tests, is a tool fault: one fault line, `zit <zone>: REFUSED: zone folder not brought back to its zone:
   ...`, exit 5.
-- **zit's removals (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
-  <zone>`. On a pass it removes the zone's joined request folders still left (a removal at
-  join that failed), each by the same removal join uses. A removal that fails with a library error (`JjError`) or an OS error (such as a permission refusal) does not end zit: it prints `kept WO: REASON`, and a refusal that dies prints `kept WO: TREE not removed` with its reason on stderr; the folder and its record stay, the pass goes on to `zit ZONE: PASS`, and the next pass tries again. A folder with uncommitted changes other
-  than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
-  with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it` (or `... folder-remove WO retires it` when the folder has no `.git` entry). Both keep their records live.
-  The ones removed are retired with `removed_by` "zit".
+- **zit removes no request folder before the read-back.** A joined request's folder goes at its close, which follows
+  the passing run's zone push and its read-back, automatically and in the same step (SPEC v5.5 §5 step 6; ADR 0262
+  amendment 1).
+  The idle sweep (`review/idle_sweep.py`) leaves alone every folder whose record is open.
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, in the folders `test_folders` lists (Coord-land #47634, land's
   kit-swift-children 62f8945b8, creator #47376, Orc-Dan #47407; ADR 0220). Those are each zone root that holds a
-  `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every direct child folder of it that holds a
-  git-tracked one of those files, in name order, each folder once. So zit runs every package of a kit, such as a
-  two-port kit's Swift root and its `rust/` crate, or a Swift kit's child packages, as Moot's
-  `scripts/zone-test-dirs` does. Only direct children count, and an untracked build file adds nothing. This holds for a zone the manifest
+  `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every folder beneath it, at any depth, that holds a
+  git-tracked one of those files, parents first, each folder once (ADR 0220 amendment 1). A folder whose path below
+  the zone root has a `vendor` component, or a `Tests/Fixtures` pair, is left out. Only the part below the root is
+  read: a root the manifest names under `vendor/` still lists its packages, since where the root sits is the
+  manifest's choice. So zit runs every package of a kit: a
+  two-port kit's Swift root and its `rust/` crate, a Swift kit's child packages, and a crate nested deeper, such as
+  Moot's `<kit>/rust/schema-migrations`. An untracked build file adds nothing. One reader in shared,
+  `dan.paths.kit_crates`, lists these folders for zit and for every other caller (house rule 1), and it covers all
+  three build file names. This holds for a zone the manifest
   names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`; on a ccjin team G9 runs ccjin, `ccjin_validate`, not `validate-suite`): the repo's `tests/integration` in group integration and `tests/validation` in group

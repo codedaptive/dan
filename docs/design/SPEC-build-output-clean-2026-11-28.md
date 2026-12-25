@@ -1,4 +1,4 @@
-# Cleaning build output: the tools clean, lanes never do
+# Cleaning build output: the tools clean, and a lane cleans only its own finished folder
 
 Designer-CodeteamJJ, 2026-11-28 (Bob, through creator). Disk is the tools' job. This file says when the landing tool
 cleans a team's build output, and what removing a request folder takes with it.
@@ -13,11 +13,15 @@ file agrees with it, and §29 governs anything this file does not say (ADR 0198)
    - **the landing tool, after each zone integration test run (ZIT) and each combined integration test run.** It
      runs `make zone-clean` in the zone folders (§29 step 5);
    - **the queue runner's idle clean** (section 4).
-2. A lane, a coordinator or a lead never runs a clean target for disk's sake. There is one exception, §29's gate
-   (step 3). When it refuses a cut, a landing or a lead's start because an earlier request's folder is dirty, the
-   seat it refused does one of two things:
-   - runs the `make zone-clean` command the refusal prints;
-   - writes a kept-on-purpose line (§29 step 4).
+2. A lane, a coordinator or a lead never runs a clean target for disk's sake. There are two exceptions:
+   - **§29's gate (step 3).** When it refuses a cut, a landing or a lead's start because an earlier request's folder
+     is dirty, the seat it refused does one of two things:
+     - runs the `make zone-clean` command the refusal prints;
+     - writes a kept-on-purpose line (§29 step 4).
+   - **The completion clean** (Bob, 2026-12-24, creator general.log:30947 and :30950; §29 step 1; ADR 0260). In its
+     own finished folder, before the folder is removed, a lane runs `make clean` and then, separately, `make
+     tingclean`, until land's completion step runs them. The zone guard allows a lane `clean`, `zone-clean` and
+     `tingclean` only in its own worktrees; a make that reaches another folder is refused as before.
 
 ## 2. After each publish
 1. A publish cleans nothing (Bob, 2026-12-01, creator hotfix 5). The landing tool runs no `make clean` and no
