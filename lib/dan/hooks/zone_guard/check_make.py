@@ -100,6 +100,8 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
     if parsed is None:
         return
     mdir, line_vars, targets = parsed
+    if mdir is None:
+        deny(f"{RUN_ROUTE}make -C in a folder the guard cannot know (after a cd it cannot read); write the folder out")
     if not protected(ctx, mdir):
         return
     if not lane_copy(ctx, mdir) and not guard_allowed(ctx, mdir, "run"):

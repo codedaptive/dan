@@ -54,6 +54,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  False, None, id="make-root-relative-dir-allowed"),
     pytest.param("cd $X; ZONE_ROOT=packages/Widget make -C {repo} zone-test-one DIR=packages/Widget",
                  False, None, id="make-root-unknown-shell-dir-absolute-C"),
+    pytest.param("cd $X; make -C packages/Widget zone-test-one DIR=packages/Widget",
+                 True, "a folder the guard cannot know", id="make-unknown-dir-relative-C"),
     pytest.param("cd {inside}; make -C ../.. zone-test-one DIR=packages/Widget ZONE_ROOT=outside",
                  True, "{repo}/outside", id="make-root-line-relative-dir"),
     pytest.param("ZONE_TEST={other_command} make zone-test-one DIR=packages/Widget", True, "{other}/f", id="make-test-write"),
