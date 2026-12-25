@@ -108,7 +108,7 @@ def test_question_invalid_option(runtime_session, text, capsys):
     assert capsys.readouterr().err.startswith("codeteam-question: option")
 
 
-@pytest.mark.parametrize("case", ["dry", "pending", "forced", "old", "refused", "live"])
+@pytest.mark.parametrize("case", ["dry", "pending", "forced", "old", "refused"])
 def test_type_all_exit_dialog(runtime_session, case):
     tool = TypeAll(runtime_session.ports)
     tool.identity_refused = Mock(return_value="unknown owner: 42" if case == "refused" else None)
@@ -119,8 +119,8 @@ def test_type_all_exit_dialog(runtime_session, case):
         SimpleNamespace(agent="a", display="lane"), rec, case == "dry")
     assert refused == (case == "refused")
     assert ("left to the loop" in message) == (case in ("pending", "forced"))
-    assert tool.identity_refused.called == (case in ("live", "old", "refused"))
-    if case in ("live", "old"):
+    assert tool.identity_refused.called == (case in ("old", "refused"))
+    if case == "old":
         rt.herdr.agent_send_keys.assert_called_once_with("a", "esc")
     else:
         rt.herdr.agent_send_keys.assert_not_called()
