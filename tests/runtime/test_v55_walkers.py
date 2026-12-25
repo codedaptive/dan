@@ -69,12 +69,19 @@ def test_branch_leftovers_v54_mirror(runtime_session, branch_git, remote, heads,
     ]
 
 
-@pytest.mark.parametrize("branch", ["main", "stable/1.0.x", "pin/tool", "release/next"])
-def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch):
+HEADS_NAMES = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
+FLAT_CANDIDATE = {"land": {"v55": True}, "branches": {"candidate": "candidate"}}
+LINES = {"land": {"v55": True}, "branches": {"lines": [{"develop": "develop-1.x", "candidate": "candidate-1.x"}]}}
+
+
+@pytest.mark.parametrize("branch,manifest", [
+    ("main", HEADS_NAMES), ("stable/1.0.x", HEADS_NAMES), ("pin/tool", HEADS_NAMES), ("release/next", HEADS_NAMES),
+    ("candidate", FLAT_CANDIDATE), ("develop-1.x", LINES), ("candidate-1.x", LINES),
+], ids=["base", "kept", "pin", "allow-glob", "declared-candidate", "declared-line-develop", "declared-line-candidate"])
+def test_branch_leftovers_v55_heads_names_use_heads(runtime_session, tmp_path, branch_git, branch, manifest):
     branch_git(f"a {branch}\n", f"a\trefs/heads/{branch}\n")
-    manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = runtime_session.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == []
+    assert result[:3] == ([], [], [])
 
 
 @pytest.mark.parametrize("base,branch,heads", [
