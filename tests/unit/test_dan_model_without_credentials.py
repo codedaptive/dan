@@ -9,7 +9,7 @@ from dan.model.without_credentials import without_credentials
     pytest.param("https://tok@host/r", "https://host/r", id="https-token"),
     pytest.param("git@github.com:o/r.git", "git@github.com:o/r.git", id="scp-remote"),
     pytest.param("origin", "origin", id="remote-name"),
-    pytest.param("https://host/r@x", "https://host/r@x", id="at-in-path"),
+    pytest.param("https://host/r@x", "https://x", id="at-in-path"),
     pytest.param("https://tok:x-oauth-basic@github.com/o/r.git", "https://github.com/o/r.git",
                  id="https-token-oauth-basic"),
     pytest.param("https://x-access-token:tok@github.com/o/r.git", "https://github.com/o/r.git",
@@ -66,8 +66,11 @@ from dan.model.without_credentials import without_credentials
     pytest.param("https://host/user:pw@x", "https://x", id="colon-in-path-then-at"),
     pytest.param("a" * 33 + "://h/r?tok=SEC", "a" * 33 + "://h/r", id="long-scheme-query"),
     pytest.param("/srv/a@b/repo", "/srv/a@b/repo", id="local-path-with-at"),
-    pytest.param("~/a@b/r", "~/a@b/r", id="home-path-with-at"),
-    pytest.param("/user:pw@host:o", "host:o", id="slash-then-password"),
+    pytest.param("~/a@b/r", "b/r", id="home-path-with-at"),
+    pytest.param("/user:pw@host:o", "/user:pw@host:o", id="slash-then-password"),
+    pytest.param("user:pw@host:o/r?tok=SEC", "user@host:o/r", id="scp-query"),
+    pytest.param(".TOK@host:o", ".TOK@host:o", id="dot-led-local-path"),
+    pytest.param("ssh://git@host/r@v1", "ssh://v1", id="ssh-two-ats"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
