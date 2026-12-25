@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.land_files import LANDING_FILE
@@ -8,7 +9,7 @@ from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
 
 
-def remove_detached(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> bool:
+def remove_detached(ports: LandingPorts, team: Team, rec: dict, tree: Path, clean: Callable[[], None]) -> bool:
     history = ports.git_history
     folder = str(tree)
     try:
@@ -27,5 +28,6 @@ def remove_detached(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> b
     changed = history.status(folder)
     if changed:
         die(ports, f"{rec['wo']}: {tree} has no branch and uncommitted files: {', '.join(sorted(changed))}", 1)
+    clean()
     history.remove_worktree(str(team.repo), folder, force=2)
     return True

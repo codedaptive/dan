@@ -38,7 +38,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              and prints its path, then discards it and removes the folder; a folder
                                              with unsaved work whose HEAD is not in zone/<zone> is refused first
                                              (exit 1, nothing saved or discarded): --force --drop --reason saves
-                                             it and removes it
+                                             it and removes it (exit 8: removed, but its make clean failed)
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO [PATH...] --tree FOLDER [--check]   [land] v55
                                              Add the given repo-relative paths with ccwuji need, or widen to
@@ -58,7 +58,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
                                              paused, or the request or its zone is in a landing set;
-                                             6: joined, but its folder stayed (folder-remove removes it))
+                                             6: joined, but its folder stayed (folder-remove removes it);
+                                             8: joined and its folder removed, but its make clean failed)
   codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock
                                              (exit 2: a landing set holds the zone); --fresh: every check whose
                                              last receipt is not proven runs fresh; a proven receipt answers
