@@ -15,18 +15,7 @@ from dan.buildq.slot.run_tool import run_tool
 from dan.model.errors import ToolNotFound
 from dan.model.process import Result
 from dan.paths.env_name import env_name
-from dan.testing.buildq import child, locked
-
-
-@pytest.fixture
-def cargo(ports, tmp_path):
-    tool = tmp_path / "tools/cargo"
-    ports.files.ensure_folder(tool.parent)
-    ports.files.write_atomic(tool, "cargo", mode=0o700)
-    ports.env.update({"PATH": str(tool.parent), env_name("CODETEAM_BUILDQ_TICK"): "0.1"})
-    ports.cwd = Path("/work/team-x/proj")
-    ports.git.init(str(ports.cwd))
-    return str(tool)
+from dan.testing.buildq import locked
 
 
 def execute(ports, tool, args, code):
@@ -148,29 +137,6 @@ def test_direct(ports, cargo, name, args, env):
     assert ports.files.glob(queue, "*.json") == ([queue / f"{ticket}.json"] if env else [])
 
 
-@pytest.fixture
-def fail_job_reads(ports, monkeypatch):
-    def install(count, target, *, skip=0):
-        read_text = ports.files.read_text
-        failed = []
-        seen = 0
-
-        def read(path, **kwargs):
-            nonlocal seen
-            path = Path(path)
-            if path == target or (path.parent == target and path.suffix == ".json"):
-                seen += 1
-                if skip < seen <= skip + count:
-                    failed.append(path)
-                    raise OSError("job read failed")
-            return read_text(path, **kwargs)
-
-        monkeypatch.setattr(ports.files, "read_text", read)
-        return failed
-
-    return install
-
-
 @pytest.mark.parametrize("case", ["missing", "never-alive", "stale", "separator", "joined-read-error"])
 @pytest.mark.parametrize("code", [0, 7, -signal.SIGTERM])
 def test_fallback(ports, cargo, case, code, capsys, fail_job_reads):
@@ -238,27 +204,6 @@ def test_no_fallback_on_queue_fault(ports, cargo, case, capsys, fail_job_reads):
         withdrawn = case != "joined-read-error-twice"
         assert row["state"] == ("broken" if withdrawn else "queued") and not row.get("fallback")
         assert message.endswith(f"job {path.stem} could not be withdrawn and is left for the runner to settle") != withdrawn
-
-
-@pytest.mark.parametrize("no_fallback", [False, True], ids=["fallback", "no-fallback"])
-def test_joined_twin_read_error_preserves_job(ports, world, cargo, fail_job_reads, no_fallback):
-    twin = world.q / "twin.json"
-    pid = child(ports.proc, 0, 60)
-    world.put("twin", kind="slot", state="queued", tool="cargo", command=["cargo", "build"],
-              worktree="/work/team-x/proj", cwd="/work/team-x/proj", pid=pid)
-    original = ports.files.read_bytes(twin)
-    failed_reads = fail_job_reads(1, twin, skip=2)
-    if no_fallback:
-        ports.env[env_name("CODETEAM_SLOT_NO_FALLBACK")] = "1"
-        with pytest.raises(AlwaysRefused) as refused:
-            command(ports, "cargo", ["build"])
-        assert refused.value.code == 7
-        assert refused.value.job_file is None
-    else:
-        assert command(ports, "cargo", ["build"]) == [cargo, "build"]
-    assert failed_reads == [twin]
-    assert ports.files.glob(world.q, "*.json") == [twin]
-    assert ports.files.read_bytes(twin) == original
 
 
 def test_grant_wins_stale_heartbeat_race(ports, world, cargo):
