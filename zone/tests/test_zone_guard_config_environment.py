@@ -50,7 +50,20 @@ from test_zone_guard_config_every_seat import check_config_write, config_seat
     pytest.param("kong", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", "GIT_CONFIG_GLOBAL", id="r5-kong-function-prefix"),
     pytest.param("kong", 'trap \'git zz\' EXIT; eval "export GIT_CONFIG_GLOBAL=g.cfg"', "GIT_CONFIG_GLOBAL", id="r5-kong-trap-eval-export"),
     pytest.param("kong", 'V=GIT_CONFIG_GLOBAL; export "$V=g.cfg"; git zz', "GIT_CONFIG_GLOBAL", id="r5-kong-dynamic-export"),
-    pytest.param("kong", ". ./pre.sh; git zz", "GIT_CONFIG_GLOBAL", id="r5-kong-source-unknown"),
+    pytest.param("kong", ". ./pre.sh; git zz", False, id="r5-kong-source-unknown"),
+    *[
+        pytest.param("kong", command, refused, id=f"venv-source-{name}")
+        for name, command, refused in (
+            ("source", "source .venv/bin/activate; git status", False),
+            ("dot", ". .venv/bin/activate; git status", False),
+            ("environment-include", "source .venv/bin/activate; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", "include.path"),
+            ("home", "source .venv/bin/activate; HOME=/tmp/x; git status", "HOME"),
+            ("global", "source .venv/bin/activate; GIT_CONFIG_GLOBAL=g.cfg git status", "GIT_CONFIG_GLOBAL"),
+            ("include", "source .venv/bin/activate; git -c include.path=f status", "include.path"),
+            ("path-lookup", "source pre.sh; git status", "GIT_CONFIG_GLOBAL"),
+            ("stdin", "echo x | source /dev/stdin; git status", "GIT_CONFIG_GLOBAL"),
+        )
+    ],
     pytest.param("kong", "HOME=/tmp/x; git status", "HOME", id="r5-kong-home-assignment"),
     pytest.param("kong", "read HOME < f; git status", "HOME", id="r5-kong-home-read"),
     *[
