@@ -107,7 +107,8 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path |
         kind = _repo_script_kind(path, ports=ports) if folder_group else None
         if kind:
             script(rel, kind, folder_group, gate=owned)
-        elif path.suffix == ".py" and not owned and (py_kind := _repo_script_kind(path, ports=ports)):
+        elif (path.suffix == ".py" and (py_kind := _repo_script_kind(path, ports=ports))
+              and (not owned or py_kind == "helper")):
             script(rel, py_kind, folder_group, gate=False)
         elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
             runs.append(("py", rel))
