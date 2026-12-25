@@ -36,17 +36,12 @@ def _sudo_long(name):
 
 
 def _sudo_cwd(seen, letter, val, envs, start):
-    """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. The last -D
-    is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
-    with a usage error, so judging the last one can only over-refuse. -i (the login shell starts in $HOME) and -R/--chroot put a
-    value holding `$` there instead, a folder the guard cannot know; it is returned as the new start, so no later -D
-    replaces it, nor any -D when start already holds `$`."""
     if "i" in seen:
         start = envs[" cwd"] = "$HOME"
     if letter == "R":
         start = envs[" cwd"] = "$CHROOT"
     if letter == "D" and val and "$" not in start:
-        envs[" cwd"] = os.path.join(start, val)
+        envs[" cwd"] = val if val.startswith("~") else os.path.join(start, val)
     return start
 
 

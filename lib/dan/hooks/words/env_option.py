@@ -27,12 +27,9 @@ def _long_name(long):
 
 
 def _chdir(envs, new):
-    """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
-    from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
-    holding `$` is never replaced."""
     prev = envs.get(" cwd", "")
     if "$" not in prev:
-        envs[" cwd"] = os.path.join(prev, new)
+        envs[" cwd"] = new if new.startswith("~") else os.path.join(prev, new)
 
 
 def env_option(opt, words, i, envs):
