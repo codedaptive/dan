@@ -57,7 +57,7 @@ class TestJoinRemoval:
         monkeypatch.setattr(join, "carry_tool_check", Mock(return_value=None))
         ports.request_partners = Mock(return_value=[])
         ports.git = Mock(return_value=SimpleNamespace(stdout="boundary\n"))
-        ports.proc.programs["git"] = lambda _: (0, Result(0))
+        ports.proc.programs["git"] = lambda inv: (0, Result(0, str(tree).encode() if "--show-toplevel" in inv.argv else b""))
         ports.join_base = Mock(return_value={})
         ports.not_joined = Mock(return_value=False)
         ports.history.zit_lock = Mock(return_value=nullcontext())

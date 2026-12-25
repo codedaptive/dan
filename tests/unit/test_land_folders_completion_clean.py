@@ -10,6 +10,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.approval.fold import cmd_fold
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.remove import cmd_folder_remove
+from dan.landing.review.ended import finish_ended_folders
 from dan.model.process import Result
 from dan.testing.landing_folders import disposal_case, folder_case
 
@@ -30,7 +31,10 @@ from dan.testing.landing_folders import disposal_case, folder_case
     ("missing-zone-mk", {"ran": False, "exit": None, "bytes": 0, "absent": True,
                          "command": ["make", "-C", "/team/wo/app/work", "-f", "/tool/zone/zone.mk", "zone-clean"]},
      False, []),
-], ids=["pass", "clean-fails", "clean-absent", "no-make", "zone-clean", "missing-zone-mk"])
+    ("not-own-top", {"ran": False, "exit": None, "bytes": 0,
+                     "refused": "/team/wo/app/work is not its own work tree top", "command": ["make", "clean"]},
+     False, []),
+], ids=["pass", "clean-fails", "clean-absent", "no-make", "zone-clean", "missing-zone-mk", "not-own-top"])
 @pytest.mark.parametrize("record", ["live", "retired"])
 def test_completion_clean(case, clean, ok, calls, record, capsys):
     from dan.landing.folders.completion_clean import completion_clean
@@ -50,6 +54,7 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
     path = live if record == "live" else live.with_suffix(".retired.json")
     team.save_record(path, rec)
     ports.proc.run = Mock(wraps=ports.proc.run)
+    ports.proc.programs["git"] = lambda _: (0, Result(0, str(team.root if case == "not-own-top" else tree).encode()))
     if case == "no-make":
         ports.proc.programs.pop("make", None)
     else:
@@ -63,18 +68,17 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
     assert rec["make_clean"] == clean
     saved = json.loads(ports.files.read_text(path))
     assert saved["make_clean"] == clean
-    assert [(tuple(c.args[0]), c.kwargs["cwd"]) for c in ports.proc.run.call_args_list] == [
-        (call, str(tree)) for call in calls
-    ]
-    lines = capsys.readouterr().err.splitlines()
-    if case == "no-make":
-        assert len(lines) == 1
-        assert lines[0].startswith("kept work: make clean could not run: ")
-    else:
-        expected = {"pass": [], "zone-clean": [], "clean-fails": ["kept work: make clean exited 2"],
-                    "clean-absent": ["kept work: make clean absent"],
-                    "missing-zone-mk": ["kept work: make clean absent"]}
-        assert lines == expected[case]
+    assert [(tuple(c.args[0]), c.kwargs["cwd"]) for c in ports.proc.run.call_args_list
+            if c.args[0][0] == "make"] == [(call, str(tree)) for call in calls]
+    output = capsys.readouterr()
+    assert output.out == ""
+    expected = {"pass": [], "zone-clean": [],
+                "clean-fails": ["kept work: make clean exited 2; folder-remove work removes it"],
+                "clean-absent": ["kept work: make clean absent; folder-remove work removes it"],
+                "missing-zone-mk": ["kept work: make clean absent; folder-remove work removes it"],
+                "no-make": ["kept work: make clean could not run: cannot start ['make', '-n', 'clean']; folder-remove work removes it"],
+                "not-own-top": ["kept work: make clean refused: /team/wo/app/work is not its own work tree top; folder-remove work removes it"]}
+    assert output.err.splitlines() == expected[case]
 
 
 @pytest.fixture(name="disposal_case")
@@ -123,10 +127,9 @@ def test_folder_remove(disposal_case, drop, rc, clean, capsys):
     assert saved["make_clean"] == clean
     assert saved.get("drop_reason") == ("give up" if drop and rc == 0 else None)
     if rc:
-        lines = capsys.readouterr().err.splitlines()
-        if isinstance(exit_code, str):
-            lines.append(exit_code)
-        assert f"kept work: {tree} not removed" in lines
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
 
 
 @pytest.mark.parametrize("rc,clean", [
@@ -156,7 +159,9 @@ def test_finish_joined_folder(disposal_case, rc, clean, capsys):
     saved = json.loads(ports.files.read_text(live if rc else retired))
     assert saved["make_clean"] == clean
     if rc:
-        assert "kept work: make clean failed; folder-remove work removes it" in capsys.readouterr().err.splitlines()
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
 
 
 @pytest.mark.parametrize("rc,clean", [
@@ -169,10 +174,32 @@ def test_fold(disposal_case, rc, clean, capsys):
     ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
                                                Result(rc if inv.argv == ("make", "clean") else 0))
     cmd_fold(ports, team, SimpleNamespace(zone="app", fix="work"))
-    assert "fold app change new" in capsys.readouterr().out
+    output = capsys.readouterr()
+    assert "fold app change new" in output.out
+    if rc:
+        assert output.err.splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]
     assert events == [(('make', '-n', 'clean'), str(tree)), (('make', 'clean'), str(tree))] + (
         [("remove", str(tree))] if rc == 0 else [])
     assert ports.files.is_dir(tree) == (rc != 0)
     assert ports.history.remove_folder.called == (rc == 0)
     saved = team.wo("work")
     assert saved["make_clean"] == clean
+
+
+def test_ended_sweep(disposal_case, capsys):
+    ports, team, tree, events = disposal_case
+    team.m["land"] = {"idle_hours": 0}
+    team.save_wo({"wo": "work", "zone": "app", "tree": str(tree), "workspace": "work", "bookmark": "zone/app"})
+    ports.request_partners = lambda *args: []
+    ports.timeout_error = TimeoutError
+    ports.proc.programs["lsof"] = lambda _: (0, Result(0))
+    ports.proc.programs["make"] = lambda inv: (events.append((inv.argv, inv.cwd)) or 0,
+                                               Result(2 if inv.argv == ("make", "clean") else 0))
+    finish_ended_folders(team, ports=ports)
+    assert events == [(('make', '-n', 'clean'), str(tree)), (('make', 'clean'), str(tree))]
+    assert ports.files.is_dir(tree)
+    assert ports.files.exists(team.wo_file("work"))
+    assert not ports.files.exists(team.wo_file("work").with_suffix(".retired.json"))
+    assert team.wo("work")["make_clean"] == {"ran": True, "exit": 2, "bytes": 0, "command": ["make", "clean"]}
+    output = capsys.readouterr()
+    assert (output.out + output.err).splitlines() == ["kept work: make clean exited 2; folder-remove work removes it"]

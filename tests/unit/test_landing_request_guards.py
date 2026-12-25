@@ -79,6 +79,7 @@ FINDING = {"where": "bin/x.py:12", "severity": 2, "owner": "land", "text": "toke
 def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, monkeypatch, joined, fails):
     team, ports = request_case
     tree = team.root / "wo/land/w"
+    ports.proc.programs["git"] = lambda _: (0, Result(0, str(tree).encode()))
     ports.files.ensure_folder(tree)
     ports.files.write_text(tree / "Makefile", "clean:\n")
     rec = dict(wo="w", zone="land", tree=str(tree), workspace="rwt-w")
