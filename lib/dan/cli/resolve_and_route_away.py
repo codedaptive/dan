@@ -19,4 +19,6 @@ def resolve_and_route_away(ports, a: Namespace, tool: Path, args: list[str]) -> 
             a.manifest = str(named)
     if a.cmd not in ("say", "nudge"):
         return False
+    if a.cmd == "say" and getattr(a, "type", "").upper() == "REPORT":
+        return False
     return ports.route_away(tool, a.manifest, args)

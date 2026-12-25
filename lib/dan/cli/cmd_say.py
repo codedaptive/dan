@@ -7,6 +7,7 @@ from dan.team.sender_refusal import sender_refusal
 from dan.team.tool_senders import TOOL_SENDERS
 from dan.timefmt.stamp import Stamp, stamp
 
+from .director_report import director_report
 from .for_creator import for_creator
 from .forward import forward
 from .link_log import link_log
@@ -14,7 +15,7 @@ from .link_target import link_target
 from .other_team import other_team
 from .say_hint import say_hint
 
-TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
+TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY", "REPORT")
 
 
 def cmd_say(ports, team, rt, a):
@@ -23,10 +24,16 @@ def cmd_say(ports, team, rt, a):
         raise SystemExit(f"type must be one of {', '.join(TYPES)}")
     text = " ".join(a.text)
     t = ports.channels(team)
-    no_wake = getattr(a, "no_wake", False)     # nudge's namespace has no --no-wake
+    no_wake = getattr(a, "no_wake", False)
     why = sender_refusal(ports.files, ports.open_team, team, a, kind, text, ports.env)
     if why:
         raise SystemExit(why)
+    if kind == "REPORT":
+        try:
+            ports.out(str(director_report(team, a, ports.env, text)))
+        except OSError as exc:
+            raise SystemExit(f"Cannot save Director report: {exc}") from exc
+        return
     ext = a.channel in t.assistants and not t.managed(a.channel)
     if a.channel.startswith("link:") or ext:
         _say_link(ports, team, rt, a, kind, text, ext, no_wake)
