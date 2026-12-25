@@ -1779,6 +1779,17 @@ at promote or publish (step 5).
      - **A job that needs no docs change** closes with `docs-done` alone. It makes no commit and runs no
        `docs-land`, since `docs-land` has nothing to land. Its folder is cleaned (§28) and retired (Orc #6660, docs
        job 125).
+     - **A closed job's folder goes once its work is on the remote** (creator #9446; land's ff-docs-done-cleanup;
+       ADR 2047). Each `docs-done`, and the publish of a direct docs follow-up, walks every closed docs job whose
+       folder is still on disk. A folder goes only when three things hold:
+       - zone/orc's newest passing ZIT holds the docs commit;
+       - that tested commit is pushed to the remote and read back, as §30 step 2 does for any request;
+       - the folder has no uncommitted change.
+
+       Then, as §30 step 3 does, any unique work is checkpointed first, the folder is cleaned (§28) and removed, the
+       request branch is deleted when the tested commit holds its tip, and the record is retired. Otherwise the
+       folder stays with one kept line naming why, and the next `docs-done` tries again. The branch is deleted before
+       the record is retired, so a failed delete leaves the record live and its kept line true.
      - Exit 5: refused. The folder is not a staff-as-orc cut, or there is nothing to land, or the rule refused the
        squash. A squash is refused when a commit is not `docs: follow squash …`, or it is not comment-only, or it
        does not merge onto integration cleanly; that squash is withdrawn (`ccwuji withdraw orc --only <wo>`).
