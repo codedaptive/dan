@@ -45,7 +45,7 @@ def test_launch_target_docs(runtime_session, team, model, expected):
     assert target == (team.root, "Docs", "docs", team.home / "roles/Docs.md", "auto", expected)
 
 
-@pytest.mark.parametrize("local", ["absent", "team-link", "repo-file"])
+@pytest.mark.parametrize("local", ["absent", "team-link", "repo-file", "other-link"])
 def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team, local):
     team.product, team.assistants = "demo", {}
     role = team.home / "roles/orc.md"
@@ -64,6 +64,9 @@ def test_seat_files_split_restart_and_reread(runtime_session, shared_files, team
         shared_files.symlink(claude / "settings.local.json", team.home / "claude/settings.json")
     elif local == "repo-file":
         shared_files.write_text(claude / "settings.local.json", "{}")
+    elif local == "other-link":
+        shared_files.write_text(team.root / "other-settings.json", "{}")
+        shared_files.symlink(claude / "settings.local.json", team.root / "other-settings.json")
     seat = session.seat_files(team, {"lanes": {}})["seats"]["orc"]
     assert seat["reread"] == {"role": [str(role)], "rules": [str(claude / "rules/one.md")], "commands": [], "skills": []}
     settings = [str(claude / "settings.json")]
