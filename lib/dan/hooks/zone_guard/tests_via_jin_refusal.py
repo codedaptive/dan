@@ -4,11 +4,17 @@ import shlex
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.argument_commands import argument_commands
 from dan.hooks.zone_guard.jin_off_refusal import jin_off_refusal
 from dan.hooks.zone_guard.jin_team import refuse_direct_run
+from dan.hooks.zone_guard.launch_folders import launch_folders
 from dan.hooks.zone_guard.launcher_command import launcher_command
+from dan.hooks.zone_guard.npx_command import npx_command
 from dan.hooks.zone_guard.package_script import package_script
 from dan.hooks.zone_guard.parallel_command import parallel_command
+from dan.hooks.zone_guard.reparsed_config import reparsed_config
+from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.hooks.zone_guard.substitution_spans import substitution_spans
 
 _GO_VALUED = {"-C"}
 _SWIFT_VALUED = {"--package-path", "--scratch-path", "--build-path", "-c", "--configuration"}
@@ -101,13 +107,22 @@ def _refuse(ctx, label, cwd, words):
         deny(f"{PKG_ROUTE}`{label}` runs tests outside ccjin; run `make zone-test-one DIR=<package>`")
 
 
+def _rewritten_alone(line):
+    """Whether `line` is one command whose program word the shell rewrites: the checks of parallel's own words
+    (inner_git) judge what that word may run, stdin included, so their refusal is the one given."""
+    commands, _ = argument_commands(line)
+    return len(commands) == 1 and bool(commands[0][2]) and shell_rewrites(commands[0][2][0])
+
+
 def _parallel(ctx, words, cwd, envs, packages_only):
     lines = parallel_command(words[1:], packages_only)
     if lines is None:
         deny(f"{PKG_ROUTE}The guard cannot tell what `parallel` runs; run the command directly "
              "or give `parallel` an explicit command and only options the guard recognizes.")
+    _, inners = substitution_spans(" ".join(words[1:]))
     for line in lines:
-        ctx.check_command(ctx, line, cwd, packages_only, envs)
+        with reparsed_config(ctx, "" if line in inners or _rewritten_alone(line) else line):
+            ctx.check_command(ctx, line, cwd, packages_only, envs)
 
 
 def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str, str],
@@ -120,9 +135,11 @@ def tests_via_jin_refusal(ctx, words: list[str], cwd: str | None, envs: dict[str
         return None
     if cmd == "parallel":
         return _parallel(ctx, words, cwd, envs, packages_only)
-    launched = launcher_command(cmd, words[1:])
+    launched, folder = npx_command(words[1:]) if cmd == "npx" else (launcher_command(cmd, words[1:]), None)
     if isinstance(launched, list):
-        return ctx.check_command(ctx, shlex.join(launched), cwd, packages_only, envs) if launched else None
+        for here in launch_folders(ctx, folder, cwd) if launched else ():
+            ctx.check_command(ctx, shlex.join(launched), here, packages_only, envs)
+        return None
     runner = _RUNNERS.get(cmd) or (_python if cmd.startswith("python") else None)
     label = launched or (runner(cmd, words[1:]) if runner else None)
     if label:

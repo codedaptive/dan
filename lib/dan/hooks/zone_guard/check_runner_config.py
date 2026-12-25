@@ -8,6 +8,7 @@ from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
+from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
@@ -18,6 +19,7 @@ from dan.hooks.zone_guard.ssh_local_command import ssh_local_command
 from dan.hooks.zone_guard.ssh_local_refusal import SSH_LOCAL_REFUSAL
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
+from dan.hooks.zone_guard.unknown_config import unknown_config
 
 
 def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
@@ -34,7 +36,11 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
         check_git(ctx, words[1:], cwd, envs, config_only=True, stdin=None if unread else stdin)
 
 
-def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False):
+def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False, reparsed=False):
+    """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. When a
+    shell parses it again (`reparsed`, or an argument of more than one word, a substitution being one), its commands
+    outside substitutions are judged a second time under unknown_config's mark; second, so a refusal that names more
+    than the mark comes first."""
     if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
     readable = judged_part(line.replace("\n", " ; "), "")
@@ -45,9 +51,13 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
         inherited = envs | own
         for key in (" split", " shell"):
             if own.get(key) and not (remote and key == " split" and own[key] == SHELL_STDIN):
-                _judge_config(ctx, own[key], cwd, inherited, remote=remote, stdin=stdin)
+                _judge_config(ctx, own[key], cwd, inherited, remote=remote, stdin=stdin,
+                              reparsed=" reparsed" in own)
         if command:
             _check_program(ctx, command, cwd, inherited, stdin, named, remote=remote)
+    outside, mark = outside_substitutions(line), unknown_config(line)
+    if mark and not mark.keys() <= envs.keys() and (reparsed or (after is not None and len(outside.split()) > 1)):
+        _judge_config(ctx, outside, cwd, envs | mark, after, remote)
 
 
 def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, awk: bool,
