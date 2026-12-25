@@ -43,3 +43,11 @@ names. It is a documented limit. The line is not refused because it mentions `ap
   - **The earlier reading was a bug.** It judged the line at HOME, which is not the folder the shell runs it in.
 - **Option not taken:** keep the refusal on staff seats as a narrow rule, with one spec line (hooks' pick). It is a
   new control with no recorded case that recurs, and it refuses lines those seats are not judged for.
+
+## Amendment 2 (2026-12-25): `git -C` is a folder word too
+
+- **Who decided:** hooks, in its `Chose:` line on wlqrnwxs#29, folded by the designer on Orc-Dan #55022.
+- **What changed (zone guard SPEC, "Shell words and runners").** `git -C` joins `cd`, `pushd`, `env -C` and `sudo -D`:
+  a quoted tilde as its folder leaves the folder unknown, and a lane is refused an unknown folder.
+- **Why.** `git -C '~'` moves git's folder as `cd '~'` moves the shell's. One rule for every word that sets a
+  folder keeps the quoted-tilde reading in one place (house rule 1).
