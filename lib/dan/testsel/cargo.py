@@ -56,8 +56,8 @@ def _reaches(start: Key, targets: set[Key], packages: dict[Key, dict]) -> bool:
 def lock_changed_folders(old_text: str, new_text: str,
                          package_folders: Mapping[str, str | tuple[str, ...] | None]) -> list[str] | None:
     """Sorted unique folders reached by the lock change, including every folder in a reached name's tuple.
-    Return [] for unchanged packages and None for an unreadable lock or package, a missing or None mapping
-    for a reached name, or any reached folder equal to "." or ""."""
+    Return [] for unchanged packages and None for an unreadable lock or package, or a missing or None mapping
+    for a reached name."""
     old, new = _packages(old_text), _packages(new_text)
     if old is None or new is None:
         return None
@@ -76,4 +76,4 @@ def _reached_folders(names: set[str], package_folders: Mapping[str, str | tuple[
         if paths is None:
             return None
         folders.update((paths,) if isinstance(paths, str) else paths)
-    return None if folders & {".", ""} else sorted(folders)
+    return sorted(folders)
