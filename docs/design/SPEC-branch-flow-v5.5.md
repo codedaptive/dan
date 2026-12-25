@@ -638,8 +638,11 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     rights come from the manifest: who is the Director, the designer, the docs seat, the integrator. When the team
     manifest is missing or cannot be read or parsed, the guard cannot tell them apart. So it fails closed for every
     staff session (`CODETEAM_SESSION` set, outside the full lane check) except the orchestrator's, which the guard
-    knows from its zone without the manifest. Each write and each Bash command is refused with one line naming the
-    manifest file and saying that team setup is creator's to fix. `Read`, `Glob` and `Grep` still pass. The
+    knows from its zone without the manifest. The rule is an allow-list. `Read`, `Glob` and `Grep` pass, and so
+    does the session's own task list (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`), which writes nothing outside
+    the session. Every other tool is refused with one line naming the manifest file and saying that team setup is
+    creator's to fix: each write, each Bash command, `Agent` and `Task` (a subagent would meet the same refusals), and
+    any tool the guard does not know (Orc #10161). The
     orchestrator stays open so it can send creator the request (its creator line names team codeteam's manifest,
     not this one). A manifest that cannot be read is never read as an empty table that grants the wider rights of
     an ordinary seat.

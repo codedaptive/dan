@@ -28,3 +28,16 @@
 - **Fail closed for the Director alone.** The guard cannot tell which session is the Director without the manifest.
 - **Keep Bash's read commands open.** Telling a Bash read from a write takes the same checks that read the manifest's
   settings. Refusing Bash while `Read`, `Glob` and `Grep` stay open is simpler, and those three cover reading.
+
+## Amendment 1 (2026-12-25): an allow-list, not a list of refusals
+
+- **Who decided:** the designer, on hooks' ff-director-fail-closed (694e79de5) as Orc #10161 brought it. Hooks also
+  refused `Agent`, `Task` and unknown tools, which the first text did not name.
+- **What changed in the spec:** SPEC v5.5 §8 states the rule as an allow-list. `Read`, `Glob`, `Grep` and the
+  session's own task list pass. Every other tool is refused, `Agent`, `Task` and unknown tools included.
+- **Why:** failing closed means passing only what is known to be safe. A list of refusals leaves open every tool it
+  forgot, and a new tool would arrive unguarded. A subagent started under the fault would meet the same refusals, so
+  refusing `Agent` and `Task` costs nothing that works. The task list stays open as §14 keeps it open for the
+  Director: it writes nothing outside the session.
+- **Option not taken:** refuse only writes and Bash, and let other tools through. That fails open for any tool the
+  guard does not know.
