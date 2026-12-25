@@ -8,6 +8,8 @@
 - The default warm interval follows the session cache lifetime — v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
 - Landing defaults by filename and sessions by product, with different empty-root behavior — tests/unit/test_dan_manifest.py::test_worktree_defaults
 - The guard propagates a malformed nonempty land table — tests/unit/test_dan_manifest.py::test_guard_marker
+- CCJIN_INFO in dan.manifest.ccjin_info is the one ccjin info-form set — tests/unit/test_dan_manifest_jin2.py::test_ccjin_info
+- branches.lines must be an inline array; a [branches.lines] or [[branches.lines]] header is refused in any spelling (quoted, mixed, escaped, spaced) — lib/dan/tests/test_manifest_check_branches.py::test_check_branches
 
 
 ## File input
