@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 import os
 import shutil
 import subprocess
@@ -8,13 +9,18 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.folders import join, setup, zones
+from dan.landing.land_files import SETS_FILE
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 
 
-@pytest.mark.parametrize("ahead", [False, True], ids=["on-base", "not-on-base"])
-def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead):
+@pytest.mark.parametrize(
+    "ahead,in_set,advised",
+    [(False, False, False), (True, False, True), (True, True, False)],
+    ids=["on-base", "not-on-base", "in-set"],
+)
+def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead, in_set, advised):
     binary = shutil.which(ccwuji_binary(os.path.expanduser))
     if binary is None:
         pytest.fail("ccwuji is unavailable at the path used by the Wuji port")
@@ -62,13 +68,18 @@ def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead):
     capsys.readouterr()
 
     wo = "dep-advisory"
+    if in_set:
+        (team.dir / SETS_FILE).write_text(json.dumps({
+            "pair": {"members": [{"zone": "app", "wo": wo}, {"zone": "web", "wo": "web-order"}],
+                     "named": "now", "squashed": {}, "g4": {}}
+        }))
     cmd_wo_cut(ports, team, SimpleNamespace(zone="app", wo=wo, goal="goal", done="done", with_=["web"], paths=None))
     captured = capsys.readouterr()
     folder = tmp_path / "wo" / "app" / wo
     assert captured.out == f"{folder}\n"
     assert folder.is_dir()
     record = team.wo(wo)
-    if not ahead:
+    if not advised:
         assert captured.err == ""
         assert "partner_advisories" not in record
         return
@@ -77,7 +88,7 @@ def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead):
     assert len(lines) == 1
     prefix = f"wo-cut {wo}: "
     assert lines[0].startswith(prefix)
-    for token in ("web", tip, f"set NAME app:{wo}", "SPEC v5.5 §17"):
+    for token in (f"partner web at {tip} ", "land web's zone first", f"set NAME app:{wo}", "SPEC v5.5 §17"):
         assert token in lines[0]
     advisory = lines[0][len(prefix):]
     assert record["partner_advisories"] == [advisory]
