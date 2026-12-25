@@ -39,6 +39,7 @@ def test_clean_tracked_target(tingclean, target, case):
     result = tingclean.make(checkout, target)
     if case == "outside-git":
         assert result.returncode != 0
+        assert "refused, nothing removed" in result.stderr
         assert folder.is_dir()
         assert untracked.read_text(encoding="utf-8") == "build output"
     elif case == "tracked":
