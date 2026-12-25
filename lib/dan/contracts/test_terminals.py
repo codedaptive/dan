@@ -1,8 +1,11 @@
 # codechi:test zit
+from uuid import uuid4
+
 import pytest
 
 from dan.model.errors import TerminalError
 from dan.model.terminal_core import TerminalCore
+from dan.model.terminal_event import TerminalEvent
 from dan.ports.terminals import Terminals
 
 
@@ -199,3 +202,24 @@ def test_stand_in(hc_core: Terminals, hc_spawn, tmp_path, args, task, seats, sen
     for term, seat, expected_prompt in zip(terms, seats, expected_prompts):
         assert hc_core.get(term.address).state == "live"
         assert (tmp_path / "tmp" / f"{seat}-prompt-1").read_text(encoding="utf-8") == expected_prompt
+
+
+def test_take(hc_core: Terminals, hc_spawn):
+    labels = {"dan.take": uuid4().hex[:12]}
+    stream = hc_core.events(labels=labels)
+    try:
+        assert stream.take(0) == []
+        term = hc_spawn(labels=labels)
+        hc_core.send(term.address, "working")
+        collected = []
+        for _ in range(50):
+            events = stream.take(1)
+            collected.extend(events)
+            if any(event.terminal == term.address and event.type == "status"
+                   and event.status is not None and event.status.state == "working" for event in events):
+                break
+        else:
+            pytest.fail("working status event was not received")
+        assert all(isinstance(event, TerminalEvent) for event in collected)
+    finally:
+        stream.close()
