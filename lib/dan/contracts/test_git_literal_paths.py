@@ -44,7 +44,7 @@ def test_clean_restore_literal_paths(repository, literal_env, operation, target,
     "target, paths, expected",
     [
         pytest.param(":req", (":req/file", ":reqx/file", "req/file", "other/file"), {":req/file"}, id="colon"),
-        pytest.param("[slug]", ("[slug]/file", "[slug]x/file", "s/file", "l/file", "u/file", "g/file"),
+        pytest.param("[slug]", ("[slug]/file", "[slug]x/file", "s", "l/file", "u/file", "g/file"),
                      {"[slug]/file"}, id="brackets"),
     ],
 )
