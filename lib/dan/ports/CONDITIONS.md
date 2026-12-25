@@ -253,6 +253,7 @@
 
 - The deck opens the terminals port from its environment: a working Terminals when HC_SESSION is set, none otherwise — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 - An opener built from a configured environment gives a working core of generation 1, and gives none without HC_SESSION — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- On the socket adapter, a dead core raises TerminalError `core_unreachable`, and a non-JSON reply to `version` or event subscription raises `bad_reply` — lib/dan/contracts/test_terminals.py::test_socket_failures
 
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
 - The task is the final argument, and terminal labels survive lookup, filtering and changes to other labels — lib/dan/contracts/test_terminals.py::test_run_labels
