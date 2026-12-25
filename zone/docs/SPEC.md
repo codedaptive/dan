@@ -744,8 +744,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
   in it. A folder with no `.git` entry goes to folder-remove's gone-workspace
   route, with or without `--force`. It is deleted only when its top level holds just generated entries: `.pytest_cache`,
-  `__pycache__`, `.codegraph`, a folder named by one of the `CLEAN_DIRS` words in
-  `zone/zone.mk` (the build output `make zone-clean` removes when it holds no git-tracked file), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
+  `__pycache__`, `.codegraph`, a folder named in shared's build output list
+  (`dan.paths.build_output_dirs`, the build output `make zone-clean` removes when it holds no git-tracked file), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
@@ -956,12 +956,23 @@ The landing planner picks a folder's pytest files with `dan.paths.is_test_name`,
 
 ### zone/zone.mk: clean, zone-clean and tingclean (SPEC v5.5 §28)
 
-- `make zone-clean` removes the `CLEAN_DIRS` folders at the worktree root (the current folder outside git). zone.mk
+- `make zone-clean` runs `zone-tool clean-build` from the worktree root (the current folder outside git). zone.mk
   defines `make clean`, which does the same, only when the root has no Makefile of its own. Neither needs MAKEFILES:
-  `make -C <folder> -f <codeteam>/zone/zone.mk zone-clean`.
-- Both keep a whole `CLEAN_DIRS` folder that holds a git-tracked file, untracked files in it too, and print
-  `kept <d>: N tracked files`. When git cannot list the tracked files of a folder that is present, they print
-  `<target>: refused, nothing removed: ...` on stderr, remove nothing and exit non-zero.
+  `make -C <folder> -f <codeteam>/zone/zone.mk zone-clean`. zone.mk stops at parse time, running nothing, when
+  `ZONE_ROOT` is empty.
+- `zone-tool clean-build` takes no arguments. It looks at any depth below the git root for folders named in shared's
+  build output list (`dan.paths.build_output_dirs.BUILD_OUTPUT_DIRS`), including a folder in another letter case that
+  the disk opens by one of those names. It does not enter `.git`, a symlinked folder, another checkout (a folder with
+  its own `.git`) or a folder it has matched.
+- It keeps a whole matched folder that holds a git-tracked file, untracked files in it too, and prints
+  `kept <folder>: N tracked files`, with the folder's path from the root. `dan.paths.tracked_output` makes that
+  decision from `git ls-files` with `:(icase,literal)` pathspecs, so a tracked `Target/` is kept on a case-insensitive
+  disk. zone-tool's git calls drop the inherited `GIT_*_PATHSPECS` variables, so the pathspec magic is always read.
+- It lists every matched folder before removing any. When there is no git root or git cannot list any one of them, it
+  prints `clean-build: refused, nothing removed: <reason>` on stderr, removes nothing and exits 1.
+- It removes the other matched folders, prints `clean-build: N bytes freed` (the sizes of the files in them) and exits
+  0. When a removal fails, it prints `clean-build: <folder>: <error>` on stderr and exits 1; folders already removed
+  stay removed.
 - `make tingclean` (`zone-tool tingclean`) is manual only: `clean` and it never call each other. It deletes only
   `ccting.db`, `ccting.db-shm`, `ccting.db-wal` and `writer.pid`, as regular files directly in `<root>/.ccting`.
   With none of them there, it reports 0 bytes and exits 0.
