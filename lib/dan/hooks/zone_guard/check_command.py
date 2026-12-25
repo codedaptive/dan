@@ -4,6 +4,7 @@ import re
 
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.zone_guard.carried_exports import CarriedExports
 from dan.hooks.zone_guard.cd_folder import cd_folder
 from dan.hooks.zone_guard.check_memory_reads import check_memory_reads
 from dan.hooks.zone_guard.check_program import check_program
@@ -52,7 +53,7 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, stdin=None, process=Fals
                        passed)
         return cwd
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
-                         {**(handed or {}), **own})
+                         {**(handed or {}), **own}, line_env=outer, own=own)
 
 
 def _folder(ctx, d, cwd, prefix):
@@ -73,6 +74,8 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     it runs through env -S, sudo/doas -s, sudo -i, a shell's -c or a runner, or an eval): every other check sees it
     under each segment's own prefix (which wins). stdin and process are what patch and git apply read from the segment
     that runs `cmd` (_check_segment); judge_segments gives each segment the stdins it may have and its other readings.
+    What a segment exports or assigns is carried to every later segment and to the line's substitutions, each judged
+    under every reading CarriedExports gives, in envs and handed alike.
     The inner command of each command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is
     judged as a line of its own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and
     `stdin`; that over-judges a substitution against the other segments' folders and stdins. After a folder the guard
@@ -104,7 +107,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
             log(ctx, "parse_refused_comment", cmd[:200].replace("\n", " "))
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
-        judge_substitutions(ctx, cmd, [(cwd, stdin)], packages_only, envs, process)
+        judge_substitutions(ctx, cmd, [(cwd, stdin)], packages_only, envs, process, handed)
         if packages_only:
             if reason := read_only_unreadable(ctx) or unreadable_staff_line(ctx, cmd, cwd):
                 deny(PKG_ROUTE + reason)
@@ -114,10 +117,16 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed):
         deny("the guard could not read this command line (an unclosed quote, or a $'...' holding an escaped quote); "
              "quote it with '...' or \"...\", or put the text in a file")
     judged = []
+    envs, handed = envs or {}, handed or {}
+    carried = CarriedExports(envs, ctx.env)
 
     def judge(seg, here, sin):
         judged.append((here, sin))
-        return _check_segment(ctx, seg, here, packages_only, envs or {}, sin, process, handed)
+        folders = [_check_segment(ctx, seg, here, packages_only, {**envs, **variant}, sin, process,
+                                  {**handed, **variant}) for variant in carried.variants()]
+        return folders[0]
 
-    judge_segments(ctx, toks, cwd, stdin, judge)
-    judge_substitutions(ctx, cmd, [*judged, (cwd, stdin)], packages_only, envs, process)
+    judge_segments(ctx, toks, cwd, stdin, judge, carried.carry)
+    for variant in carried.variants():
+        judge_substitutions(ctx, cmd, [*judged, (cwd, stdin)], packages_only, {**envs, **variant}, process,
+                            {**handed, **variant})

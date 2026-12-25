@@ -19,27 +19,28 @@ def _set_alias(rest, aliases):
 
 
 def _unread_alias(sub):
-    """Refuses (deny) the name `sub` unless it is one of git's builtins (GIT_BUILTINS), which git runs before it looks
-    for an alias: with a folder word the shell rewrites, the guard cannot read the config the alias would come from."""
-    if sub not in GIT_BUILTINS:
-        deny(f"git `{sub}` with a -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, "
-             "GIT_OBJECT_DIRECTORY or GIT_INDEX_FILE the shell rewrites (a brace pair, a glob, `$` or a backtick), on "
-             "a repository in the lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit "
-             "or push from there)")
+    """Refuses (deny) the name `sub`, which is no builtin: with a folder word the shell rewrites, the guard cannot read
+    the config the alias would come from."""
+    deny(f"git `{sub}` with a -C, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, "
+         "GIT_OBJECT_DIRECTORY or GIT_INDEX_FILE the shell rewrites (a brace pair, a glob, `$` or a backtick), on "
+         "a repository in the lane's scratchpad or ledger: the guard cannot read the alias (ruling R-1: no commit "
+         "or push from there)")
 
 
 def _follow(ctx, args, i, sub, folder, aliases, envs, readable):
     """Refuses (deny) `sub` when it is commit or push, or an alias chain that reaches one or runs a shell command (`!`),
-    as git runs the command `args` in `folder`: each name looked up in `aliases`, else, when `readable`, in git's
-    config as the command reads it (config_alias, with the -c options and other global options the expansions before
-    it carried); when not, a name that is not a builtin is refused unread (_unread_alias). The next name is the
-    expansion's subcommand past its own global options, whose -c aliases join `aliases`. Five lookups at most: an
-    alias may name another alias."""
+    as git runs the command `args` in `folder`: another builtin (GIT_BUILTINS) is left alone, since git runs it before
+    it looks for an alias; any other name is looked up in `aliases`, else, when `readable`, in git's config as
+    the command reads it (config_alias, with the -c options and other global options the expansions before it
+    carried); when not, it is refused unread (_unread_alias). The next name is the expansion's subcommand past its
+    own global options, whose -c aliases join `aliases`. Five lookups at most: an alias may name another alias."""
     extra = []
     for _ in range(5):
         if sub in ("commit", "push"):
             deny(f"git {args[i]} from a repository in the lane's scratchpad or ledger (ruling R-1: "
                  "work reaches exchange only from the lane's worktree, through push-up)")
+        if sub in GIT_BUILTINS:
+            return
         if sub.lower() in aliases:
             exp = aliases[sub.lower()]
         elif readable:

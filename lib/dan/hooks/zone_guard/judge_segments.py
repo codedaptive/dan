@@ -19,7 +19,7 @@ def _stdins(stdin, group, fed, direct, extra):
     return list(dict.fromkeys(own + fed + extra))
 
 
-def judge_segments(ctx, toks, cwd, stdin, judge):
+def judge_segments(ctx, toks, cwd, stdin, judge, carry):
     """Judges each segment of the command line `toks`, run from `cwd` with stdin `stdin` (stdin_file's answer), in
     order, through `judge(segment, cwd, stdin)`, which raises on a refusal and returns the folder the shell is in
     after the segment. Each segment is judged with its leading shell keywords stripped, except noglob, which
@@ -45,6 +45,8 @@ def judge_segments(ctx, toks, cwd, stdin, judge):
     - and, from the line's first shell function definition to its end (function_bodies), PIPED: the shell runs a
       function's body with whatever stdin each call gets, which the guard cannot read. Brackets are not matched
       there either, which over-judges only a patch or git apply with no stdin redirect of its own after the body.
+    `carry(segment, folder)` receives each segment, its keywords stripped, and the folder it starts in, once all its
+    readings have been judged, so what it exports reaches only later segments.
     After all the segments, each command holding an unquoted `$( )` span, whose words after the `)` segments() splits
     into a segment of their own, is judged once more through inner_git with those words
     (judge_unquoted_substitutions), from the folder it starts in."""
@@ -70,5 +72,6 @@ def judge_segments(ctx, toks, cwd, stdin, judge):
             for other in other_readings(seg):
                 judge(other, cwd, sin)
             here = judge(seg, cwd, sin)
+        carry(seg, cwd)
         cwd = here
     judge_unquoted_substitutions(ctx, toks, starts)
