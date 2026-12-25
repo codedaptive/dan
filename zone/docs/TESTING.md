@@ -15,17 +15,21 @@ A planned pytest file whose tests a `-k` or `-m` filter in `PYTEST_ARGS` deselec
 `test-one` prints `FAIL <files> (exit <rc>, ran no test, <s> s)` and exits 6 (2 under make), and the record is FAIL,
 exit 1, reason `ran no test: <files>`.
 With zone.mk's `test-one`, run a group with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=<path>`; the group
-reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one.
+reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one,
+except a folder DIR under the repo's top-level `tests/` named `integration` or `validation` (or under one), which unset runs
+in that group and records it.
 With `CODETEAM_KINDS_BY_NAME=1` (separate records), `test-one` runs only the tests named the group: under a folder
 named `unit`, `integration` or `validation`. An unnamed test runs only in the unit run, unless its own markers keep
 it out of a unit run (pytest) or it reads `$CODETEAM_TEST_GROUP` or `$GROUP` (shell). A pytest file under another kind's
 folder does not run, nor does a `.sh` whose `shell_test_kind` is another kind (one that reads the group runs in every
-group; but `make zone-test-one DIR=<that .py or .sh file>` with zone.mk's own test-one runs it as its kind, `CODETEAM_TEST_GROUP=<kind>`, and is refused with `CODETEAM_TEST_GROUP` on make's command line), nor a script or `.sh` directly in a repo test folder of another kind unless it is given as DIR (the run lists
+group, though on a team without Jin a `.sh` or `.py` file given as DIR under an `integration` or `validation` folder takes
+that folder's group, and a different group set on it is refused; but `make zone-test-one DIR=<that .py or .sh file>` with zone.mk's own test-one runs it as its kind, `CODETEAM_TEST_GROUP=<kind>`, and is refused with `CODETEAM_TEST_GROUP` on make's command line), nor a script or `.sh` directly in a repo test folder of another kind unless it is given as DIR (the run lists
 each in a `skipped N test file(s) in <folder>` line), and a folder
 below DIR that starts another kind's tests gets `--ignore`, so pytest never collects it; `INTERFACE.md` (zone.mk) has
 the legs a non-unit run splits into.
 Every pytest command `test-one` runs carries `--durations=0 --durations-min=0 --rootdir=.`; the record's `file_seconds` gives
-each test file's seconds, and those durations lines go to the record's `.log` only.
+each test file's seconds and `test_seconds` each test's (pytest node id), and those durations lines go to the record's
+`.log` only.
 The record key includes `SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS`, `PYTEST_ARGS` and `PYTEST_ADDOPTS`, and a `cmd=` word when `ZONE_TEST_ONE_CMD` is not the default; see
 `INTERFACE.md` for collision limits and which arguments reach the tests.
 A `PYTEST_ARGS` that names pytest files runs only those files, one pytest process per folder's files as planned files
@@ -114,7 +118,7 @@ The zone-tool package tests live under `tests/zone/`. Run pytest on `tests/zone/
 Set `CODETEAM_TEST_GROUP=integration` for `tests/zone/integration` or `CODETEAM_TEST_GROUP=validation` for `tests/zone/validation`.
 zone-tool test-one picks the group by the deepest kind folder (`CODETEAM_KINDS_BY_NAME=1`); `tests/zone/conftest.py` holds fixtures only.
 The shell budget cases live in `tests/zone/integration/test_wait_defaults.py`, group selection in `test_guard_commands.py`,
-and hang precedence in `test_hang.py`. Make argument and key checks live in `tests/zone/integration/test_make_arguments.py`. Other team scripts still live in `zone/tests/`.
+and hang precedence in `test_hang.py`. zone-tool's clean tests live in `tests/zone/unit/test_clean_tree.py`. Make argument and key checks live in `tests/zone/integration/test_make_arguments.py`. Other team scripts still live in `zone/tests/`.
 The `*real.py` files drive real ccwuji and Git, most of them through the `ccwuji_sandbox` fixture of `zone/tests/integration/conftest.py`; the landing tool's integration step runs them (`codeteam-land` check_integration, the zone with `CODETEAM_TEST_GROUP=integration`). Validation: the gated cases of `zone/tests/*.sh` listed below; `make zone-test-one DIR=zone` with `CODETEAM_TEST_GROUP=validation` runs them. The zone tool's real-tool tests (real ccjin and ccwuji, and the v5.5 zone test step with vitest output) live in `tests/zone/validation/` and run in the `zone-tool-tests-validation` check (level validation, `CODETEAM_TEST_GROUP=validation`). They never run in the unit or integration checks. Stage 6's `codeteam-land validate-suite` does not: it runs only the repo's `tests/integration` and `tests/validation` folders (`cmd_validate_suite`, `folder_at_once`). Each `zone/tests/*.sh` runs in every group and gates its own cases (with `CODETEAM_KINDS_BY_NAME=1`, `shell_skip_kind` skips it outside the unit group unless it expands `$CODETEAM_TEST_GROUP` or `$GROUP`, which `shell_test_kind` otherwise reads as kind unit); a `.sh` or non-test `.py` script in `zone/tests/integration` or `zone/tests/validation` runs only in that folder's group (`_test_one_plan`, `_kind_folder_group`). The gated shell scripts stay in `zone/tests/` because each gates its own cases (some keep ungated cases for the unit group), not because zone-tool looks only there.
 
 Validation group. A validation test is a measurement against a threshold and nothing else; Stage 6 runs `tests/validation` (the team's `validation_tests`). The following cases run only with `CODETEAM_TEST_GROUP=validation`, because they are full drives of a real runner, process or git (R-29, R-33 item 1): they wait on a runner, process, clock or detached warm, or depend on a case that does: `buildq-e2e.sh` cases 1-6, `slot-record.sh` (all 14 checks), `slot-queue.sh` cases 1-7, 10-16 and 18, `slot-wrapper-loop.sh` (both cases), `buildq-restart.sh` (all 19 checks), `warm-lock-record.sh` checks 1-3, `buildq-sched.sh` checks 1-11, 14-17, 19-20, 22-32, 36-46, 48-50, 52-55 and 57-64 (all 54 of them: every scenario runs a real runner), and both `tests/zone/validation/test_make_records.py` and `tests/zone/validation/test_make_job.py` (real nested make and zone-tool commands), `zone-guard-lane-folders.sh` and `zone-guard-wo-trees.sh` (each runs the real zone-guard hook on real git fixtures). The unit run prints a `skip` line for each listed case or check, except those four whole files, which print one each. `buildq-restart.sh`, `slot-record.sh`, `slot-queue.sh`, `slot-wrapper-loop.sh` and `buildq-e2e.sh` are validation-only: the unit and integration runs skip them (one `skip` line per case or check in a unit or integration run). Run one file with `CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/<file>`.
@@ -140,6 +144,9 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 - Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite. On a team without Jin, `test-one`
   runs a crate's `tests/<stem>.rs` as `cargo test -p <package> --test <stem>` in the unit group, whether the lane owns
   the crate as a folder or file by file; a landing's unit plan runs no cargo. Rust tests run only in the unit group.
+  In a repo with its own test-one, a Rust integration target runs as `make zone-test-one DIR=<crate>/tests/<target>`
+  outside a request folder (it records `integration`), or by file with `GROUP=integration`; `zone-tool test-one` refuses
+  a Rust target outside unit.
   Outside unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
   The refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run,
   joining multiple commands with `; ` and never using `DIR=.`. At landing (`CODETEAM_LANDING=1`), a crate folder
