@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from dan.landing.folders.partner_advisories import partner_advisories
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
@@ -49,6 +50,8 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
            "cut": now(ports), "base": base, "zone_boundary": base}
     if partners:
         rec["partners"] = partners
+        if advisories := partner_advisories(ports, team, zone, wo, partners):
+            rec["partner_advisories"] = advisories
     rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})
     record = team.wo_file(wo)
     prior = ports.files.read_bytes(record) if ports.files.exists(record) else None
@@ -68,6 +71,8 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         if not ports.files.exists(path):
             _put_back(ports, record, prior)
         raise
+    for line in rec.get("partner_advisories", []):
+        ports.emit(f"wo-cut {wo}: {line}", file=ports.stderr())
     if partners and (merge := ports.wuji_base(path)):
         rec["base"] = rec["zone_boundary"] = merge
         team.save_wo(rec)

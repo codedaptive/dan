@@ -44,7 +44,7 @@ def test_idle_zone_skips_locked_tree_and_checks_next(shared_files, monkeypatch):
 
 def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys):
     team, ports = review_case(shared_files)
-    rec = {"wo": "work", "tree": str(team.root / "work"), "bookmark": "zone/a", "zone_boundary": "old"}
+    rec = {"wo": "work", "tree": str(team.root / "work"), "bookmark": "zone/a", "zone": "a", "zone_boundary": "old"}
     team.save_wo(rec)
 
     def join(team, args):
@@ -107,14 +107,19 @@ def test_idle_checks_only_paths_reported_by_git(shared_files, monkeypatch):
 @pytest.mark.parametrize("reason", ["locked", "failed", "conflict", "pass"])
 def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reason, capsys):
     team, ports = review_case(shared_files)
-    rec = dict(wo="w", tree=str(team.repo), bookmark="zone/app")
+    rec = dict(wo="w", tree=str(team.repo), bookmark="zone/app", zone="app")
     team.save_wo(rec)
-    ports.try_exclusive = Mock()
-    ports.zit_lock = Mock(return_value=nullcontext(), side_effect=BlockingIOError if reason == "locked" else None)
+    ports.zit_lock = Mock(return_value=nullcontext())
     ports.tool_check = Mock(return_value=2 if reason == "failed" else 0)
     ports.cmd_join = Mock(side_effect=SystemExit(2) if reason == "conflict" else None)
-    ended._finish_ended_folders_join(team, rec, ports=ports)
-    ports.zit_lock.assert_called_once_with(team.repo, "zone/app", lock=ports.try_exclusive)
+    path = team.dir / "v55-change-app.lock"
+    token = shared_files.lock(path, mode=0o666) if reason == "locked" else None
+    try:
+        ended._finish_ended_folders_join(team, rec, ports=ports)
+    finally:
+        if token is not None:
+            shared_files.unlock(token)
+    ports.zit_lock.assert_not_called()
     assert team.wo("w") == rec
     assert ports.tool_check.called == (reason != "locked")
     assert ports.cmd_join.called == (reason in ("conflict", "pass"))

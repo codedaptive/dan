@@ -11,31 +11,31 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def uncontained_tip(history: HistoryGit, tree: str, zone: str, remote: str | None) -> str | None:
-    """Compare the folder with the remote zone, or with the local zone when no remote is set."""
-    tip = history.resolve(tree)
+def uncontained_tip(history: HistoryGit, repo: str, tip: str, zone: str, remote: str | None) -> str | None:
+    """Compare tip with the remote zone, or with the local zone when no remote is set, in repo. Return tip when that
+    zone does not contain its work, else None."""
     if remote:
         branch = f"refs/heads/zone/2.x/{zone}"
-        upstream = history.remote_refs(tree, remote, (branch,)).get(branch)
+        upstream = history.remote_refs(repo, remote, (branch,)).get(branch)
     else:
         branch = f"refs/heads/zone/{zone}"
-        upstream = history.refs(tree, (branch,)).get(branch)
-    if not upstream or not history.verified_commit(tree, upstream):
+        upstream = history.refs(repo, (branch,)).get(branch)
+    if not upstream or not history.verified_commit(repo, upstream):
         return tip
-    return tip if _has_unique_work(history, tree, tip, upstream) else None
+    return tip if _has_unique_work(history, repo, tip, upstream) else None
 
 
-def _has_unique_work(history: HistoryGit, tree: str, tip: str, upstream: str) -> bool:
-    if history.is_ancestor(tree, tip, upstream):
+def _has_unique_work(history: HistoryGit, repo: str, tip: str, upstream: str) -> bool:
+    if history.is_ancestor(repo, tip, upstream):
         return False
-    bases = history.merge_bases(tree, tip, upstream, first=True)
+    bases = history.merge_bases(repo, tip, upstream, first=True)
     if not bases:
         return True
-    changed = set(history.changed_paths(tree, bases[0], tip))
-    if not changed or changed.isdisjoint(history.changed_paths(tree, upstream, tip)):
+    changed = set(history.changed_paths(repo, bases[0], tip))
+    if not changed or changed.isdisjoint(history.changed_paths(repo, upstream, tip)):
         return False
-    return bool(history.unmatched_commits(tree, upstream, tip) or history.log(
-        tree, (tip,), exclude=(upstream,), merges=True, limit=1
+    return bool(history.unmatched_commits(repo, upstream, tip) or history.log(
+        repo, (tip,), exclude=(upstream,), merges=True, limit=1
     ))
 
 

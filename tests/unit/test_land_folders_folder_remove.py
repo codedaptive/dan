@@ -21,6 +21,7 @@ class FolderRemoveTests(unittest.TestCase):
                                  security_findings=lambda tree: [])
         self.team = RequestTeam(self.ports)
         self.team.m["land"] = {"enabled": True}
+        self.ports.git_history.init(str(self.team.repo))
         self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(self.team.root / "gone"),
                            "workspace": "workspace-b"})
         self.live = self.team.wo_file("wo-b")
@@ -36,6 +37,7 @@ class FolderRemoveTests(unittest.TestCase):
                 cmd_folder_remove(self.ports, self.team, SimpleNamespace(wo="wo-b", force=True, drop=False, reason=None))
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("wo-b", self.errors.getvalue())
+        self.assertIn("Permission denied", self.errors.getvalue())
         self.assertTrue(self.ports.files.exists(self.live))
         self.assertFalse(self.ports.files.exists(self.retired))
 

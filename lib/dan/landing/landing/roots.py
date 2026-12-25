@@ -7,6 +7,7 @@ from dan.landing.landing.kit_crates import MANIFESTS, kit_crates
 from dan.landing.landing.roots_of_group import roots_of_group
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.testsel.kinds import kinds_by_name
 from dan.testsel.scope import doc_entries, reached_roots
 from dan.zone.storage import is_file
 
@@ -20,7 +21,7 @@ def lane_rec(team, zone):
 
 def test_folder(ports: LandingPorts, tree: str | Path, folder: str, path_lane: bool) -> bool:
     if folder.strip("/") in ("", "."):
-        return False  # a whole-repo lane has no test folder of its own
+        return False
     p = Path(tree) / folder
     if not ports.files.is_dir(p):
         return False
@@ -116,17 +117,8 @@ def _reached(ports: LandingPorts, team, tree, roots, files):
 def test_folders(
     ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()
 ) -> list[str]:
-    """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
-    tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
-    Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
-    rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
-    followed by every child package of its package root (kit_crates). With files, only the roots whose dependency scope
-    (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
-    folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files
-    (G4's zone_tests, unit_folders' loose-test check), every root."""
     skip = team.c("skip_tests", []) if group == "unit" else []
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
-    roots = roots_of_group(roots, group)
+    roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
     return _reached(ports, team, tree, roots, files) if files else roots

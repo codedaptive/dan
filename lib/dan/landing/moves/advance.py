@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -19,6 +19,7 @@ from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
 )
+from dan.landing.moves.change_lock import change_lock
 from dan.landing.review.fixes import carry_fixes
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
@@ -35,9 +36,10 @@ def move_zones_onto(ports: LandingPorts, team: Team, base: str, zones: list[str]
     moves as any other zone); the main call holds every other zone that moves, except a held or backed-off one (next). A zone whose squash a
     running landing holds (held_zones) is in no call and not widened: it is kept as "later", with PUBLISHED_MARK when it
     is `published` or marked, and printed and told once, until the landing lets it go. Every call passes
-    move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
-    landing record again, and puts the zone off when a running landing now holds its squash; such a zone is kept and
-    printed as a held one is. The hold lock is held until move_zones returns; the folder widen, report_moved_zone and
+    move_zones a try_lock (hold_checked): after a zone's ZIT lock it tries the zone's change lock (held: the zone
+    is busy), then takes the zone's landing-hold lock and reads the landing record again, and puts the zone off when a
+    running landing now holds its squash; such a zone is kept and printed as a held one is. These locks are held until
+    move_zones returns; the folder widen, report_moved_zone and
     the messages come after it returns. Zones the library puts off (busy, kept as "later"), zones whose move the library
     left conflicted (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as "refused@<key>:
     <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE; a conflicted move of a zone
@@ -299,10 +301,12 @@ _NOT_MOVED = {
 
 def hold_checked(ports: LandingPorts, team: Team, keys: list, stopped: set):
     """move_zones's try_lock for the zones keyed in keys ("zone/<z>", None skipped). It takes the zone's ZIT lock
-    without waiting, as the library's own does, and yields False when that is held. Else, inside it, it takes the
-    zone's landing-hold lock and reads the landing record again (held_zones): a zone whose squash a running landing
-    holds goes into stopped and yields False, any other yields True. The hold lock is held until move_zones returns.
-    The zone is read from the lock file's name, the ZIT lock prefix and the quoted key, as the library names it."""
+    without waiting, as the library's own does, and yields False when that is held. Inside it, it tries the zone's
+    change lock and yields False when a join or another step that rewrites the zone holds it. Else it takes the zone's
+    landing-hold lock and reads the landing record again (held_zones): a zone whose squash a running landing
+    holds goes into stopped and yields False, any other yields True. The three locks are held until move_zones
+    returns. The zone is read from the lock file's name, the ZIT lock prefix and the quoted key, as the library names
+    it."""
 
     @contextmanager
     def try_lock(path: Path) -> Iterator[bool]:
@@ -314,7 +318,13 @@ def hold_checked(ports: LandingPorts, team: Team, keys: list, stopped: set):
             zone = {f"{seam.ZIT_LOCK_PREFIX}{quote(key, safe='')}.lock": key for key in keys if key}[
                 path.name
             ].removeprefix("zone/")
-            with moves_locks.landing_hold_lock(ports, team, zone):
+            with ExitStack() as locks:
+                try:
+                    locks.enter_context(change_lock(ports, team, zone, wait=False))
+                except BlockingIOError:
+                    yield False
+                    return
+                locks.enter_context(moves_locks.landing_hold_lock(ports, team, zone))
                 held = zone in moves_records.held_zones(ports, team)
                 if held:
                     stopped.add(zone)

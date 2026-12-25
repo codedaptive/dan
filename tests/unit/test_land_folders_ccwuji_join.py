@@ -57,8 +57,9 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     held_at_join = []
 
     @contextmanager
-    def zit_lock(repo, key):
-        assert repo == team.repo
+    def change_lock(bundle, owner, zone):
+        assert (bundle, owner) == (ports, team)
+        key = f"zone/{zone}"
         events.append(("enter", key))
         held.append(key)
         if len(events) == 1:
@@ -86,7 +87,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
                                   "nothing was squashed and no ref moved"],
                         "owner": "the zone's coordinator", "paused_folder": "/x/zwt/b"}
         join_mock.side_effect = error
-    ports.history.zit_lock = zit_lock
+    monkeypatch.setattr(joining, "change_lock", change_lock)
     ports.history.join = join_mock
     ports.request_partners = lambda team, zone, wo: team.wo(wo)["partners"]
     ports.zone_set = lambda *_: next((dict(value, name=name) for name, value in
@@ -108,10 +109,10 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     except SystemExit as exc:
         exit_code = exc.code
     assert exit_code == expected_exit
+    assert [key for event, key in events if event == "enter"] == expected_locks
     if changed == "paused":
         ports.exit_on_paused.assert_called_once_with("join wo1", error)
         return
-    assert [key for event, key in events if event == "enter"] == expected_locks
     if expected_with is None:
         join_mock.assert_not_called()
     else:
