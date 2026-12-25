@@ -10,6 +10,7 @@ from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.expand_target import expand_target
 from dan.hooks.zone_guard.manifest_table import manifest_table
 from dan.hooks.zone_guard.may_name_interface import may_name_interface
+from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.session_value import session_value
 
@@ -49,8 +50,10 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
 
 
 def _refuse_interface(ctx, word, known, cwd):
-    if cwd is None and docs_seat(ctx) and (known is None or may_name_interface(known)):
-        deny(f"{PKG_ROUTE}cannot resolve {word!r} to rule out INTERFACE files; send the change to the designer")
+    if cwd is not None:
+        refuse_unplaced_interface(ctx, word)
+    elif known is None or may_name_interface(known):
+        refuse_unplaced_interface(ctx, word, may_name=True)
 
 
 def _refuse_unresolved(ctx, word):
