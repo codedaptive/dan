@@ -1506,6 +1506,15 @@ and `zone-tool job submit` collapses whitespace in `--key`, so values differing 
 Either variable with a non-whitespace value makes the key a filtered run for zone-tool's whole-run guard: `_key_parts` treats any word
 after `one DIR` other than `owns=`, `group=`, `test-group=`, `cmd=` or `env:` metadata as a filter.
 
+The leg plan is `plan_legs(path, rel, owned, group, kinds, *, ports) -> (runs, skipped, words)` in
+`dan.zone.plan_legs`, for one path per call. It calls `plan_tests`, then splits by kind, skipping individually named
+files by group when `kinds` or `owned` is true. `zone-tool test-one` calls it once per DIR path and deduplicates
+runs and ignore words across paths. Land binds the ports in `dan.program.zone.land_zone` and takes the runs.
+
+`dan.zone.pytest_walk.pytest_walk(folder, *, skip_dirs, ports)` yields each visited folder's path relative to
+`folder` and its sorted pytest test names. It visits subfolders in sorted order, skipping dot folders and names in
+`skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`.
+
 **zone-check.** `make zone-check DIR=<path>` runs `zone-tool check --all-groups <DIR>` when neither `GROUP` nor
 `TARGET` is on make's command line, else `zone-tool check <DIR>`. It is the type-check also used by the test
 submission guard. The guard skips it for joined jobs, verified held build-queue or slot tickets, and landings, as well as recorded answers. An unverified ticket does not skip the guard.
@@ -1514,7 +1523,10 @@ It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `che
 it is honoured only when `ZONE_CHECK_CMD` is set and no `TARGET` is given.
 `ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
 and 7 (COULD_NOT_RUN) when the check command exits 5 (it could not run); it then prints the verdict lines and
-`zone-check: could not run (<command>)`.
+`zone-check: could not run (<command>)`. It exits 5 (REFUSED) when the folder's Wuji record
+(`wuji-folder.json` in its git dir) exists but cannot be read, is not UTF-8, is not JSON or is not a JSON object.
+It prints one line to stderr naming the file and saying the folder needs cutting again. A missing record means the
+folder is not a Wuji request folder.
 
 A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
 with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
