@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 import pytest
 from dan.adapters.terminals import SocketTerminals
+from dan.contracts.program.start_hc_core import start_hc_core
 from dan.fakes.terminals import FakeTerminals
 from dan.model.terminal_core import TerminalCore
 
@@ -31,12 +32,7 @@ def hc_live():
         env["XDG_RUNTIME_DIR" if key == "RUNTIME" else f"XDG_{key}_HOME"] = str(folder)
     path = root / "runtime" / "herdr-core" / (env["HC_SESSION"] + ".sock")
     try:
-        subprocess.run([binary, "server", "start"], env=env, check=True, capture_output=True, timeout=30)
-        for _ in range(200):
-            if path.exists():
-                break
-            time.sleep(0.05)
-        assert path.exists(), f"hc socket not created: {path}"
+        start_hc_core(binary, env, path)
         yield path, binary, env
     finally:
         assert env["HC_SESSION"].startswith("dan-")
@@ -75,24 +71,6 @@ def hc_core(request, hc_memory):
     if request.param == "memory":
         return hc_memory
     return SocketTerminals(str(request.getfixturevalue("hc_live")[0]))
-
-
-@pytest.fixture
-def hc_restart(hc_core, request):
-    if isinstance(hc_core, FakeTerminals):
-        return hc_core.restart
-    _, binary, env = request.getfixturevalue("hc_live")
-    def restart():
-        assert env["HC_SESSION"].startswith("dan-")
-        subprocess.run([binary, "server", "stop"], env=env, check=True, capture_output=True, timeout=30)
-        subprocess.run([binary, "server", "start"], env=env, check=True, capture_output=True, timeout=30)
-        path = request.getfixturevalue("hc_live")[0]
-        for _ in range(200):
-            if path.exists():
-                break
-            time.sleep(0.05)
-        assert path.exists(), f"hc socket not created: {path}"
-    return restart
 
 
 @pytest.fixture

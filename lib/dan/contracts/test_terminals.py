@@ -144,8 +144,10 @@ def test_address_not_reused(hc_core: Terminals, hc_spawn, hc_restart):
     hc_core.send(term.address, "exit 0")
     _event(stream, term.address, lambda event: event.type == "finished")
     hc_core.rm(term.address)
-    earlier = [term.address]
+    survivor = hc_spawn()
+    earlier = [term.address, survivor.address]
     hc_restart()
+    assert survivor.address not in {t.address for t in hc_core.list() if t.state == "live"}
     assert hc_spawn().address not in earlier
 
 
