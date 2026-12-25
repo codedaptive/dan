@@ -1,3 +1,4 @@
+import os
 import re
 
 
@@ -5,7 +6,7 @@ from dan.hooks.zone_guard.resolve import resolve
 
 _MAKE_PRINT_ONLY = {"-n", "--dry-run", "--just-print", "--recon", "-q", "--question"}
 _MAKE_ARG_OPTIONS = {"-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir"}
-_MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$")
+MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\+|\?|!|:{1,3})?=(.*)$")
 
 
 def _make_start_dir(ctx, args: list[str], cwd: str | None) -> str | None:
@@ -42,20 +43,23 @@ def _make_option_width(args: list[str], i: int) -> int:
 def parse_make_args(ctx, args: list[str], cwd: str | None) -> tuple[str | None, dict[str, str], list[str]] | None:
     """Return directory, command-line variables and targets, or None for a recognized print-only flag.
 
-    Resolve successive directory options against the directory reached so far.
+    Resolve successive directory options against the directory reached so far; a relative one read from an unknown
+    directory leaves it unknown (None).
     """
     mdir, vars_, targets, i = _make_start_dir(ctx, args, cwd), {}, [], 0
     while i < len(args):
         a = args[i]
         folder, taken = _make_dir_arg(args, i)
         if taken:
-            mdir = resolve(ctx, folder, mdir); i += taken; continue
+            known = mdir is not None or os.path.isabs(ctx.expand(folder))
+            mdir = resolve(ctx, folder, mdir) if known else None
+            i += taken; continue
         if a in _MAKE_PRINT_ONLY:
             return None
         width = _make_option_width(args, i)
         if width:
             i += width; continue
-        m = _MAKE_VAR_RE.match(a)
+        m = MAKE_VAR_RE.match(a)
         if m:
             vars_[m.group(1)] = m.group(2); i += 1; continue
         targets.append(a); i += 1

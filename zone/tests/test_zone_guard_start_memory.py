@@ -41,6 +41,7 @@ def test_seat_key(env):
 def test_mode_start_memory(case):
     env = {
         "HOME": "/home/test", "CODETEAM_HOME": "/tools",
+        "CODETEAM_BIN": "/opt/dan/v2/bin/codeteam2",
         "CODETEAM_MANIFEST": "/config/example.toml", "CODETEAM_SESSION": "widget",
         "CODETEAM_ZONE": "packages/widget", "CODETEAM_SWT": "/team-x/workcrews/widget/repo",
     }
@@ -86,7 +87,7 @@ def test_mode_start_memory(case):
         assert active(ctx) is False
     result = mode_start(ctx, {"source": "compact" if case.startswith("compact") else "startup"})
     text = inputs["stdout"].getvalue()
-    handoff = "codeteam2 handoff /config/example.toml --read"
+    handoff = "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
     assert result is None
     assert "reports/handoff.md" not in text
     if case in ("whole-repo", "compact-whole-repo"):
@@ -112,7 +113,7 @@ def test_mode_start_memory(case):
         assert "codeteam-question" not in text
     if case in ("decisions", "ordered"):
         assert "Team decisions: 1" in text
-        assert "codeteam2 decisions /config/example.toml" in text
+        assert "/opt/dan/v2/bin/codeteam2 decisions /config/example.toml" in text
     if case == "zero":
         assert "Open questions for Bob:" not in text
         assert "Team decisions:" not in text
