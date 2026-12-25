@@ -5,13 +5,15 @@ import shlex
 from dan.hooks.words.runner_command import RUNNER_COMMAND, runner_command
 from dan.hooks.words.wrapper_options import wrapper_options
 from dan.hooks.zone_guard.check_command_word import INPUT
+from dan.hooks.zone_guard.parallel_no_value import PARALLEL_NO_VALUE, PARALLEL_NO_VALUE_LETTERS
 from dan.hooks.zone_guard.runner_input_markers import RUNNER_INPUT_MARKERS
 from dan.hooks.zone_guard.substitution_spans import substitution_spans
 
 _VALUED = "jSaIdnNLPsECJ#"
 _OPTIONAL = "eil"
-_FLAGS = "0kquvtrxXmpghV"
+_FLAGS = PARALLEL_NO_VALUE_LETTERS
 _LONGS = {
+    **dict.fromkeys(PARALLEL_NO_VALUE, "!"),
     **dict.fromkeys((
         "--joblog", "--results", "--timeout", "--halt", "--halt-on-error", "--workdir", "--wd", "--block",
         "--block-size", "--rpl", "--tmpdir", "--retries", "--env", "--nice", "--delay", "--load", "--sshloginfile",
@@ -21,14 +23,6 @@ _LONGS = {
         "--arg-file-sep", "--limit", "--process-slot-var",
     ), "#"),
     **dict.fromkeys(("--pipe", "--pipepart", "--pipe-part"), "|"),
-    **dict.fromkeys((
-        "--tag", "--dry-run", "--dryrun", "--progress", "--bar", "--eta",
-        "--line-buffer", "--linebuffer", "--lb", "--shuf", "--will-cite", "--citation", "--files", "--nonall",
-        "--onall", "--plus", "--cleanup", "--transfer", "--semaphore", "--fg", "--bg", "--round-robin", "--regexp",
-        "--remove-rec-sep", "--skip-first-line", "--keep", "--compress", "--tty", "--silent", "--resume",
-        "--resume-failed", "--retry-failed", "--joblog-append", "--no-notice", "--ctag", "--tee",
-        "--number-of-cpus", "--number-of-cores", "--number-of-threads", "--number-of-sockets",
-    ), "!"),
     "--jobs": "j", "--max-procs": "P", "--sshlogin": "S", "--arg-file": "a", "--delimiter": "d", "--max-args": "n",
     "--max-replace-args": "N", "--max-lines": "L", "--max-chars": "s", "--colsep": "C", "--profile": "J",
     "--eof": "e", "--replace": "i", "--null": "0", "--keep-order": "k", "--quote": "q", "--ungroup": "u",

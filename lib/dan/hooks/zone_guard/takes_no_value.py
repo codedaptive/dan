@@ -1,17 +1,12 @@
+from dan.hooks.zone_guard.parallel_no_value import PARALLEL_NO_VALUE
 from dan.hooks.zone_guard.runner_flag_letters import RUNNER_FLAG_LETTERS
 
 _CONTAINER = frozenset(("--interactive", "--tty", "--detach", "--privileged", "--rm", "--init", "--stdin", "--quiet"))
 _LONG_FLAGS = {
-    "docker": _CONTAINER | {"--read-only"},
+    "docker": _CONTAINER | {"--publish-all", "--read-only"},
     "podman": _CONTAINER | {"--latest"},
     "kubectl": _CONTAINER,
-    "parallel": frozenset("""
-        --bar --bg --cat --cleanup --compress --ctag --dry-run --dryrun --eta --exit --fg --fifo --files --group
-        --interactive --keep-order --lb --line-buffer --linebuffer --link --no-notice --no-run-if-empty --nonall
-        --null --onall --pipe --pipe-part --pipepart --plain --plus --progress --quote --regexp --resume
-        --resume-failed --retry-failed --round-robin --semaphore --shuf --silent --tag --tee --tmux --transfer --tty
-        --ungroup --verbose --will-cite --xapply --xargs
-    """.split()),
+    "parallel": PARALLEL_NO_VALUE,
 }
 
 
