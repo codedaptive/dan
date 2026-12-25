@@ -5,11 +5,6 @@ from collections.abc import Callable
 from dan.integration.crate_folders import crate_folders
 
 
-def _owned_zones(changed: list[str], owners: Callable[[str], set[str]]) -> set[str] | None:
-    zones = [owners(folder) for folder in changed]
-    return set().union(*zones) if all(zones) else None
-
-
 def _missing_side(tree, path: str, base: str, cause: str,
                   owners: Callable[[str], set[str]], ports) -> tuple[set[str] | None, str | None]:
     where = os.path.dirname(path)
@@ -37,7 +32,9 @@ def reach_answer(tree, path: str, base: str | None, docs: tuple[str, ...],
         return _missing_side(tree, path, base, reason, owners, ports)
     if changed is None:
         return None, reason
-    zones = _owned_zones(changed, owners)
-    if zones is None:
-        return None, reason or "unowned-folder"
-    return zones, reason
+    owned = [owners(folder) for folder in changed]
+    cause = reason if all(owned) else reason or "unowned-folder"
+    zones = set().union(*owned)
+    if cause and not zones:
+        return None, cause
+    return zones, cause
