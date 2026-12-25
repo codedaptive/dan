@@ -38,6 +38,9 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("watch", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; watch "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
             ("parallel", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; parallel sh -c "echo $X; git status" ::: a', "GIT_CONFIG_GLOBAL"),
             ("frob", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; git status"', "GIT_CONFIG_GLOBAL"),
+            ("frob-escaped", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; echo \\$(git status)"', "GIT_CONFIG_GLOBAL"),
+            ("frob-escaped-backtick", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; echo \\`git status\\`"', "GIT_CONFIG_GLOBAL"),
+            ("frob-outer-control", 'frob "echo hi; echo $(git status)"', False),
             ("parallel-control", 'parallel sh -c "echo hi; git status" ::: a', False),
             ("control", 'sh -c "echo hi; git status"', False),
             ("flock-words-control", 'flock /tmp/l echo "$X"; git status', False),
@@ -142,6 +145,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *[
         pytest.param(seat, 'echo x | docker $SUB "$CTR" -s', REMOTE,
                      id=f"{seat}-runner-list-docker-quoted-after-rewrite")
+        for seat in ("kong", "docs", "zoned")
+    ],
+    *[
+        pytest.param(seat, 'echo x | docker $SUB exec -e "$SHELL" -s',
+                     REMOTE if seat == "zoned" else "runs an alias from git config",
+                     id=f"{seat}-runner-list-docker-rewritten-option-value")
         for seat in ("kong", "docs", "zoned")
     ],
     *[
