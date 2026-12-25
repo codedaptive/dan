@@ -60,6 +60,8 @@ from dan.model.without_credentials import without_credentials
     pytest.param("_svc-1.x@host:o", "_svc-1.x@host:o", id="scp-plain-user"),
     pytest.param("ssh://" + "a" * 32 + "@h/r", "ssh://" + "a" * 32 + "@h/r", id="ssh-user-32"),
     pytest.param("ssh://" + "a" * 33 + "@h/r", "ssh://h/r", id="ssh-user-33"),
+    pytest.param("user:pw@h?token=x", "user@h", id="non-url-query"),
+    pytest.param("user:pw@h#tok", "user@h", id="non-url-fragment"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
