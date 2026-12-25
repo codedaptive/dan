@@ -2657,10 +2657,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, in the folders `test_folders` lists (Coord-land #47634, land's
   kit-swift-children 62f8945b8, creator #47376, Orc-Dan #47407; ADR 0220). Those are each zone root that holds a
-  `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every direct child folder of it that holds a
-  git-tracked one of those files, in name order, each folder once. So zit runs every package of a kit, such as a
-  two-port kit's Swift root and its `rust/` crate, or a Swift kit's child packages, as Moot's
-  `scripts/zone-test-dirs` does. Only direct children count, and an untracked build file adds nothing. This holds for a zone the manifest
+  `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every folder beneath it, at any depth, that holds a
+  git-tracked one of those files, parents first, each folder once (ADR 0220 amendment 1). A folder at or below a
+  `vendor` path component, or below a `Tests/Fixtures` pair, is left out. So zit runs every package of a kit: a
+  two-port kit's Swift root and its `rust/` crate, a Swift kit's child packages, and a crate nested deeper, such as
+  Moot's `<kit>/rust/schema-migrations`. An untracked build file adds nothing. One reader in shared,
+  `dan.paths.kit_crates`, lists these folders for zit and for every other caller (house rule 1), and it covers all
+  three build file names. This holds for a zone the manifest
   names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`; on a ccjin team G9 runs ccjin, `ccjin_validate`, not `validate-suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
