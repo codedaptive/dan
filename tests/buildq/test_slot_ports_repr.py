@@ -19,4 +19,4 @@ def test_repr_names_no_env(cls, fields):
     assert "SECRET_X" not in text
     assert "synthetic-value-123" not in text
     assert "python='py'" in text
-    assert cls(**fields) == cls(**fields)
+    assert cls(**fields) != cls(**dict(fields, env={"OTHER": "x"}))
