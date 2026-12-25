@@ -1,6 +1,7 @@
 """findings: the patrol lines for a v2 team."""
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -70,10 +71,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         pass
     landing = patrol_landing(ports, t, team.manifest)
     ledgered = ledgered_trees(ports, t, tj["lanes"])
-
-    def covered(rec):
-        return covered_tree(ports, rec, ledgered)
-
+    covered = partial(covered_tree, ports, ledgered=ledgered)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
@@ -152,7 +150,8 @@ def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, or
     orc_names, orc_rows = orc
     rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
     has_work = ports.ledger.has_rows(ports.ledger.patrol_team(team), n, r, now, lane_session(st, n)) \
-        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) and not covered(rec) for rec in records)
+        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"]))
+               and (rec.get("queued") or rec.get("held") or not covered(rec)) for rec in records)
     return unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
                                        st.get(n, {}).get("state_since"), has_work, now, idle_min,
                                        orc_names=orc_names, commits=commits)
