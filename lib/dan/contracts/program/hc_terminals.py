@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 import pytest
-from dan.adapters.hc.socket_path import hc_socket_path
+from dan.adapters.hc.hc_socket_path import hc_socket_path
 from dan.adapters.terminals import SocketTerminals
 from dan.contracts.program.start_hc_core import start_hc_core
 from dan.fakes.terminals import FakeTerminals
@@ -145,10 +145,3 @@ def hc_floor(hc_core):
         server.close()
     for root in roots:
         shutil.rmtree(root)
-
-
-@pytest.fixture
-def hc_opener(hc_core, request):
-    if isinstance(hc_core, FakeTerminals):
-        return (lambda environ: hc_core if environ.get("HC_SESSION") else None), {"HC_SESSION": "dan-fake"}
-    return SocketTerminals.from_environ, request.getfixturevalue("hc_live")[2]

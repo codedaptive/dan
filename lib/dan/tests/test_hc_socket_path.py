@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from dan.adapters.hc.socket_path import hc_socket_path
+from dan.adapters.hc.hc_socket_path import hc_socket_path
 
 
 @pytest.mark.parametrize("environ,dirs,expected", [
@@ -14,6 +14,10 @@ from dan.adapters.hc.socket_path import hc_socket_path
                  set(), Path("/x/core.sock"), id="hc-socket"),
     pytest.param({"HC_SESSION": "s", "HC_SOCKET": "", "XDG_RUNTIME_DIR": "/run/u"},
                  set(), Path("/run/u/herdr-core/s.sock"), id="runtime-dir"),
+    pytest.param({"HC_SESSION": "s", "XDG_RUNTIME_DIR": "/run/u"}, {Path("/run/user/501")},
+                 Path("/run/u/herdr-core/s.sock"), id="runtime-dir-over-run-user"),
+    pytest.param({"HC_SESSION": "s", "HC_SOCKET": "/x/core.sock"}, {Path("/run/user/501")},
+                 Path("/x/core.sock"), id="hc-socket-over-run-user"),
     pytest.param({"HC_SESSION": "s", "XDG_RUNTIME_DIR": ""}, {Path("/run/user/501")},
                  Path("/run/user/501/herdr-core/s.sock"), id="run-user"),
     pytest.param({"HC_SESSION": "s", "XDG_STATE_HOME": "/st"}, {Path("/run/user/501/herdr-core")},

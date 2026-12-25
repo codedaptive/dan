@@ -13,7 +13,7 @@ from time import monotonic
 from dan.adapters.hc.decode_lines import decode_lines
 from dan.adapters.hc.decode_reply import decode_reply
 from dan.adapters.hc.decode_terminal import decode_terminal
-from dan.adapters.hc.socket_path import hc_socket_path
+from dan.adapters.hc.hc_socket_path import hc_socket_path
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
 from dan.model.terminal_event import TerminalEvent
