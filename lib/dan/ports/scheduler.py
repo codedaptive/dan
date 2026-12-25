@@ -28,7 +28,7 @@ class Screen(Protocol):
 
 
 class Transport(Protocol):
-    def deliver(self, agent_name: str, text: str) -> None: ...
+    def deliver(self, agent_name: str, text: str) -> bool: ...
 
 
 class DocsQueue(Protocol):
