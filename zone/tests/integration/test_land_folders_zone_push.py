@@ -12,7 +12,7 @@ from dan.testing.landing_folders import folder_case
 
 
 @pytest.mark.parametrize("case", [
-    "landed", "uncontained", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
+    "landed", "uncontained", "unmatched", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
     "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch",
     "Authentication failed", "could not read from remote",
@@ -31,11 +31,12 @@ def test_land_zone(case, capsys):
     git.init("/remote")
     base = git.commit(repo, "base", allow_empty=True)
     commit = git.commit(repo, "zone tip", allow_empty=True)
-    if case == "replayed":
+    if case in ("replayed", "unmatched"):
         git.working(repo).files["change"] = b"joined work"
         git.stage(repo, ("change",))
-        replayed_tip = git.commit_tree(repo, git.write_tree(repo), (base,), "request change")
-        commit = git.commit(repo, "replayed change")
+        request_tip = git.commit_tree(repo, git.write_tree(repo), (base,), "request change")
+        if case == "replayed":
+            commit = git.commit(repo, "replayed change")
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
     ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
@@ -85,7 +86,7 @@ def test_land_zone(case, capsys):
         if joined:
             rec["joined"] = "joined"
             tip = (git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique"
-                   else replayed_tip if case == "replayed" and wo == "one" else base)
+                   else request_tip if case in ("replayed", "unmatched") and wo == "one" else base)
             git.update_ref(repo, f"refs/heads/req/{zone}/{wo}", tip)
             if wo == "unique":
                 unique_tip = tip
@@ -130,11 +131,11 @@ def test_land_zone(case, capsys):
             return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
 
         git.remote_refs = remote_refs
-    elif case not in ("landed", "uncontained", "replayed", "findings-held", "remove-fails") and not case.startswith("agent-"):
+    elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
-    landed = case in ("landed", "uncontained", "replayed", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
+    landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
     assert land_zone(ports, team, "app", commit) == (0 if landed else 7)
-    removed = {"two"} if case == "remove-fails" else {"one", "two"} if landed and case != "unset" else set()
+    removed = {"two"} if case in ("remove-fails", "unmatched") else {"one", "two"} if landed and case != "unset" else set()
     if case.startswith("agent-"):
         live = team.wo_file(case)
         retired = live.with_suffix(".retired.json")
@@ -166,6 +167,10 @@ def test_land_zone(case, capsys):
                 "app", commit, "refs/heads/zone/2.x/app", commit)
     if case == "replayed":
         assert not git.refs(repo, ("refs/heads/req/app/one",))
+    if case == "unmatched":
+        assert git.refs(repo, ("refs/heads/req/app/one",)) == {"refs/heads/req/app/one": request_tip}
+        assert any(line.startswith("kept one:") and "req/app/one" in line
+                   for line in capsys.readouterr().err.splitlines())
     if case == "uncontained":
         assert git.refs(repo, ("refs/heads/req/app/unique",)) == {"refs/heads/req/app/unique": unique_tip}
         assert all(call.args[1] != "unique" for call in ports.history.remove_folder.call_args_list)
