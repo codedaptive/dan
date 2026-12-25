@@ -53,7 +53,8 @@ class FolderRemoveTests(unittest.TestCase):
     ("clean-failed-exit-2", 2, "wo-b: removed; make clean exited 2"),
     ("force-unsaved", 0, ""),
     ("detached-refused", 0, ""),
-], ids=["clean-failed", "clean-failed-exit-2", "force-unsaved", "detached-refused"])
+    ("not-contained-refused", 0, ""),
+], ids=["clean-failed", "clean-failed-exit-2", "force-unsaved", "detached-refused", "not-contained-refused"])
 def test_folder_remove_clean_result(capsys, scenario, clean_exit, clean_line):
     ports = folder_case(entry_path=lambda *args: None, now=lambda: "fixed-time",
                         security_findings=lambda tree: [])
@@ -70,11 +71,12 @@ def test_folder_remove_clean_result(capsys, scenario, clean_exit, clean_line):
                   "workspace": "workspace-b", "paths": ["app"]})
     if scenario == "force-unsaved":
         history.working(tree).files["app/a"] = b"unsaved edit"
-    if scenario == "detached-refused":
+    if scenario in ("detached-refused", "not-contained-refused"):
         history.working(tree).files["app/a"] = b"unjoined commit"
         history.stage(tree)
         history.commit(tree, "unjoined")
-        history.checkout(tree, "HEAD", detached=True)
+        if scenario == "detached-refused":
+            history.checkout(tree, "HEAD", detached=True)
 
     def git(call):
         if "--show-toplevel" in call.argv:
@@ -126,7 +128,10 @@ def test_folder_remove_clean_result(capsys, scenario, clean_exit, clean_line):
         assert not ports.files.exists(tree) and ports.files.exists(retired)
     else:
         assert exit_code == 1
-        assert "no branch" in output.err
+        if scenario == "not-contained-refused":
+            assert "not contained" in output.err
+        else:
+            assert "no branch" in output.err
         assert events == []
         assert ports.files.exists(tree) and ports.files.exists(live) and not ports.files.exists(retired)
 
