@@ -22,9 +22,7 @@ def run_unqueued(test_args, *, ports):
     try:
         while more:
             more, chunks = ports.proc.pump(child, 0.5)
-            errors += b"".join(data for stream, data in chunks if stream == 2)
-            print(b"".join(data for stream, data in chunks if stream == 1).decode(), end="", flush=True)
-    finally:
+            errors += b"".join(data for stream, data in chunks if stream == 2)    finally:
         ports.proc.close_output(child)
     rc = ports.proc.wait(child)
     if fault := run_slot_fault_line(rc, errors.decode("utf-8", "replace")):
