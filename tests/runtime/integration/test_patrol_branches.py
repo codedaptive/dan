@@ -39,6 +39,22 @@ def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch
     assert posted[0][-1] == expected
 
 
+@pytest.mark.parametrize("error", [
+    pytest.param("git ls-remote --heads https://user:s3cr3t@host/o/r.git: fatal: unable to access "
+                 "'https://user:s3cr3t@host/o/r.git/'", id="credentials"),
+])
+def test_patrol_branch_error_scrubs_credentials(runtime_session, monkeypatch, patrol_setup, capsys, error):
+    def fail(session, t, lanes):
+        raise RuntimeError(error)
+
+    monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", fail)
+    runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=True))
+    output = capsys.readouterr().out
+    assert "patrol: branch audit skipped" in output
+    assert "s3cr3t" not in output
+    assert "https://host/o/r.git" in output
+
+
 def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_setup, tmp_path, branch_git):
     runtime_session.ports.clock.sleep(datetime.fromisoformat("2026-12-10T10:00:00-06:00").timestamp())
     patrol_setup.__dict__.update(vars(branch_team({"land": {"v55": True}}, tmp_path)))

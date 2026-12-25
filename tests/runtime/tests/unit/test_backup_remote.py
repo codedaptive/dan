@@ -39,3 +39,21 @@ def test_backup_remote_default(mirror_remote, host, expected, shared_files):
     team = SimpleNamespace(repo=Path("/repo"), mirror_remote=mirror_remote)
 
     assert backup_remote(ports, team, create=False) == (expected, "")
+
+
+@pytest.mark.parametrize("stderr", [
+    pytest.param(b"fatal: unable to access 'https://user:s3cr3t@host/o/r.git/': denied",
+                 id="init-failure-credentials"),
+])
+def test_backup_remote_init_failure(stderr, shared_files):
+    ports = runtime_ports(shared_files)
+    ports.proc.programs["git"] = lambda request: (
+        0, Result(1, stderr=stderr) if request.argv[3] == "init"
+        else Result(0, b"git@github.com:o/ting.git\n")
+    )
+    ports.proc.programs["hostname"] = lambda request: (0, Result(0, b"omega.local\n"))
+    team = SimpleNamespace(repo=Path("/repo"), mirror_remote=None)
+    target, reason = backup_remote(ports, team)
+    assert target == ""
+    assert "s3cr3t" not in reason
+    assert "https://host/o/r.git" in reason

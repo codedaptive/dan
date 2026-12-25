@@ -397,6 +397,44 @@ def test_sweep_keeps_checked_out_backup(runtime_session, backup_sweep):
     assert [line.strip() for line in messages.getvalue().splitlines()] == []
 
 
+@pytest.mark.parametrize("case,token", [
+    pytest.param("listing", "Cannot list backups", id="listing-credentials"),
+    pytest.param("relist", "could not re-list origin", id="delete-relist-credentials"),
+    pytest.param("delete", "deleting it failed", id="delete-failure-credentials"),
+])
+def test_backup_sweep_errors_redact_credentials(runtime_session, case, token):
+    messages = StringIO()
+    origin_reads = []
+    remote = "https://user:s3cr3t@host/o/r.git"
+    ref = "aaa refs/backup/ordinary\n"
+
+    def run(argv, **kwargs):
+        args = argv[3:]
+        if args[:2] == ["remote", "get-url"]:
+            return SimpleNamespace(returncode=0, stdout="/public/team.git", stderr="")
+        if args[0] == "push":
+            return SimpleNamespace(returncode=1, stdout="", stderr=f"fatal: unable to access '{remote}/': denied")
+        if args[0] == "ls-remote":
+            if args[1] == "origin":
+                origin_reads.append(1)
+                if case == "relist" and len(origin_reads) == 2:
+                    return SimpleNamespace(returncode=1, stdout="", stderr="fatal: offline")
+            if case == "listing" and args[1] == remote:
+                return SimpleNamespace(returncode=1, stdout="", stderr=f"fatal: unable to access '{remote}/': denied")
+            return SimpleNamespace(returncode=0, stdout=ref, stderr="")
+        raise AssertionError(args)
+
+    runtime_session.ports.proc.programs["git"] = git_program(run)
+    runtime_session.ports.stdout = lambda: messages
+    t = team({}, Path("/fixture"))
+    t.mirror_remote = remote if case == "listing" else "/mirror"
+    with pytest.raises(SystemExit):
+        cmd_backup_sweep(runtime_session, t, Namespace(dry_run=case == "listing"))
+    assert token in messages.getvalue()
+    assert "s3cr3t" not in messages.getvalue()
+    assert "https://host/o/r.git" in messages.getvalue()
+
+
 @pytest.mark.parametrize("mirror,expected", [
     pytest.param("/mirror", ["would copy refs/backup/ordinary to /mirror, then delete it from origin",
                              "would copy refs/backup/zone/1.x/cli to /mirror; kept on origin"], id="mirror"),
