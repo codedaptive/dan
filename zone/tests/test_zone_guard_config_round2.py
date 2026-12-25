@@ -122,6 +122,7 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
         for seat in ("kong", "docs", "zoned")
         for name, command, feed in (
             ("container", "docker exec $X echo sh -s", "echo x | "),
+            ("nested-container", "docker exec $X docker exec ctr echo sh -s", "echo x | "),
             ("option-value", "docker exec -e $E ctr echo sh -s", "echo x | " if seat == "zoned" else ""),
         )
     ],
@@ -144,6 +145,8 @@ from test_zone_guard_config_every_seat import REMOTE, _check_config_write, _seat
             ("docker-i", 'docker exec -i ctr "$SHELL"'),
             ("podman-i", 'podman exec -i ctr "$SHELL"'),
             ("podman-latest", 'podman exec --latest "$SHELL"'),
+            ("podman-l", 'podman exec -l "$SHELL"'),
+            ("podman-run-label", 'podman run -l k=v img "$SHELL"'),
             ("docker-run-publish-all", 'docker run -P img "$SHELL"'),
             ("docker-run-publish-all-long", 'docker run --publish-all img "$SHELL"'),
             ("docker-run-quiet", 'docker run -q img "$SHELL"'),
