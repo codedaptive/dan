@@ -1,6 +1,6 @@
 """Zone dependencies supplied once per invocation."""
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -25,7 +25,7 @@ class ZoneContext:
     files: Files
     clock: Clock
     rules: ZoneRules
-    env: dict[str, str]
+    env: dict[str, str] = field(repr=False)
     cwd: Path
     root: Path
     home: Path
