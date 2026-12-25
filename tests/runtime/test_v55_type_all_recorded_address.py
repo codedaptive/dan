@@ -16,7 +16,7 @@ from dan.screen import reader
     "recorded_idle", "recorded_identity_ignored", "ended", "working", "between_turns",
     "between_turns_idle_only", "error_status", "agent_view", "dry_run", "herdr_idle",
     "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
-    "exit_still_working", "exit_unknown", "herdr_exit_dialog",
+    "exit_still_working", "exit_unknown", "herdr_exit_dialog", "herdr_draft", "recorded_draft",
 ])
 def test_type_pass(runtime_session, capsys, case):
     sent = []
@@ -34,14 +34,17 @@ def test_type_pass(runtime_session, capsys, case):
     if case != "exit_unknown":
         terminals.report(recorded.address, "working" if case in working else "error" if case == "error_status" else "idle")
     dialog = "Background work is running\n1. Exit and stop tasks\nEsc to cancel\n"
+    draft = "────────────────\n❯ unsent message\n────────────────\n"
     if case.startswith("exit_"):
         terminals.write(recorded.address, dialog)
     if case == "agent_view":
         terminals.write(recorded.address, "❯ \n────────────────\n  ◯ main\n  ⏺ request-lead\n")
+    if case == "recorded_draft":
+        terminals.write(recorded.address, draft)
 
     ended_at = 2.0 if case == "ended" else None
     run = SeatRun(recorded.address, "demo-cli", 1.0, None, "start", ended_at=ended_at)
-    herdr = case in ("herdr_idle", "identity_refused", "herdr_absent", "herdr_exit_dialog")
+    herdr = case in ("herdr_idle", "identity_refused", "herdr_absent", "herdr_exit_dialog", "herdr_draft")
     rec = {} if herdr else {"address": recorded.address, "started_at": 1.0, "previous_address": None,
                             "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
     seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
@@ -49,7 +52,7 @@ def test_type_pass(runtime_session, capsys, case):
     rt = SimpleNamespace(terminals=terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
                          between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"),
-                         screen=lambda s: dialog if case == "herdr_exit_dialog" else "plain screen")
+                         screen=lambda s: dialog if case == "herdr_exit_dialog" else draft if case == "herdr_draft" else "plain screen")
     rt.herdr.agents.return_value = [] if case == "herdr_absent" else [
         {"name": "demo-cli", "agent_status": "idle"}]
     tool = TypeAll(runtime_session.ports)
@@ -67,7 +70,7 @@ def test_type_pass(runtime_session, capsys, case):
     left = tool.type_pass([team], "/hello", dry_run=case == "dry_run",
                           idle_only=case == "between_turns_idle_only", done=done, refused=refused)
 
-    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "error_status")
+    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "error_status", "recorded_draft")
     if typed:
         assert sent == [(recorded.address, "/hello\r")]
         assert done == {("demo", "cli")}
@@ -84,7 +87,7 @@ def test_type_pass(runtime_session, capsys, case):
     if case in ("working", "between_turns_idle_only", "recorded_status_over_herdr"):
         assert left == ["demo/cli (working)"]
         assert done == set()
-    if case == "agent_view":
+    if case in ("agent_view", "herdr_draft"):
         assert left == ["demo/cli (idle)"]
         assert done == set()
     if case in ("ended", "herdr_absent"):
