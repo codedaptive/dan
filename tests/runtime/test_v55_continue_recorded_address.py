@@ -54,12 +54,12 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     terminals.report(address, "working")
     terminals.report(address, "idle")
     draft_screen = f"{continue_tool.ERROR}\n────────────────\n❯ unsent message\n────────────────\n"
-    terminals.write(address, draft_screen if case == "recorded-draft" else f"{continue_tool.ERROR}\n────\n❯ \n────\n")
+    terminals.write(address, draft_screen if case == "recorded-draft" else f"{continue_tool.ERROR}\n────────────────\n❯ \n────────────────\n")
     if case == "decoy":
         decoy = terminals.run("a-cli", "/tmp", ["agent"], labels={"dan.team": "a", "seat": "a-cli"},
                               machine="other").address
         terminals.report(decoy, "idle")
-        terminals.write(decoy, f"{continue_tool.ERROR}\n────\n❯ \n────\n")
+        terminals.write(decoy, f"{continue_tool.ERROR}\n────────────────\n❯ \n────────────────\n")
     if case == "working":
         terminals.report(address, "working")
     ended_at = 20 if case == "ended" else None
@@ -78,7 +78,7 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
                             ("ended", "unrecorded-herdr", "herdr-identity-refused", "recorded-herdr-pane",
                              "no-terminal-socket", "herdr-draft") else []),
                             agent_screen=Mock(return_value=draft_screen if case == "herdr-draft" else
-                                              f"{continue_tool.ERROR}\n────\n❯ \n────\n"),
+                                              f"{continue_tool.ERROR}\n────────────────\n❯ \n────────────────\n"),
                             agent_prompt=Mock(), notify=Mock())
     ports.open_panes = Mock(return_value=panes)
     ports.open_terminals = lambda environ: None if case == "no-terminal-socket" else terminals
