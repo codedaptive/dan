@@ -1,0 +1,165 @@
+# codechi:test zit
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from dan.fakes.seat_record import FakeSeatRecord
+from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
+from dan.model.seat_run import SeatRun
+from dan.runtime.type_all import TypeAll
+from dan.seat.terminals_transport import TerminalsTransport
+
+
+@pytest.mark.parametrize("case", [
+    "recorded_idle", "recorded_identity_ignored", "ended", "working", "between_turns",
+    "between_turns_idle_only", "terminal_error", "agent_view", "dry_run", "herdr_idle",
+    "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
+    "exit_still_working", "exit_unknown", "herdr_exit_dialog",
+])
+def test_type_pass(runtime_session, capsys, case):
+    sent = []
+
+    def on_input(address, text):
+        sent.append((address, text))
+        if text != "\x1b":
+            terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input, machines={"elsewhere"})
+    recorded = terminals.run("demo-cli", "/", [], labels={"dan.team": "demo"})
+    decoy = terminals.run("demo-cli", "/", [], labels={"dan.team": "demo"}, machine="elsewhere")
+    working = ("working", "between_turns", "between_turns_idle_only", "recorded_status_over_herdr",
+               "exit_still_working")
+    if case != "exit_unknown":
+        terminals.report(recorded.address, "working" if case in working else "error" if case == "terminal_error" else "idle")
+    dialog = "Background work is running\n1. Exit and stop tasks\nEsc to cancel\n"
+    if case.startswith("exit_"):
+        terminals.write(recorded.address, dialog)
+    if case == "agent_view":
+        terminals.write(recorded.address, "❯ \n────────────────\n  ◯ main\n  ⏺ request-lead\n")
+
+    ended_at = 2.0 if case == "ended" else None
+    run = SeatRun(recorded.address, "demo-cli", 1.0, None, "start", ended_at=ended_at)
+    herdr = case in ("herdr_idle", "identity_refused", "herdr_absent", "herdr_exit_dialog")
+    rec = {} if herdr else {"address": recorded.address, "started_at": 1.0, "previous_address": None,
+                            "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
+    seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
+    team = SimpleNamespace(product="demo", sessions=lambda: [seat], load_state=lambda: {"cli": rec})
+    rt = SimpleNamespace(terminals=terminals, transport=TerminalsTransport(terminals, FakeSeatRecord([run])),
+                         herdr=Mock(), clock=runtime_session.ports.clock,
+                         between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"),
+                         screen=lambda s: dialog if case == "herdr_exit_dialog" else "plain screen")
+    rt.herdr.agents.return_value = [] if case == "herdr_absent" else [
+        {"name": "demo-cli", "agent_status": "idle"}]
+    tool = TypeAll(runtime_session.ports)
+    tool.Runtime = lambda team, log: rt
+    tool.identity_refused = Mock(return_value="unknown owner: 42" if case in
+                                 ("identity_refused", "recorded_identity_ignored", "dry_run") else None)
+    calls = Mock()
+    calls.attach_mock(tool.identity_refused, "identity")
+    calls.attach_mock(rt.herdr.agent_prompt, "prompt")
+    calls.attach_mock(rt.herdr.agent_send_keys, "keys")
+    done, refused = set(), {}
+
+    left = tool.type_pass([team], "/hello", dry_run=case == "dry_run",
+                          idle_only=case == "between_turns_idle_only", done=done, refused=refused)
+
+    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "terminal_error")
+    if typed:
+        assert sent == [(recorded.address, "/hello\r")]
+        assert done == {("demo", "cli")}
+        assert left == []
+    elif case in ("exit_stopped", "exit_still_working"):
+        assert sent == [(recorded.address, "\x1b")]
+    else:
+        assert sent == []
+    assert all(address != decoy.address for address, _ in sent)
+    if case in ("herdr_idle", "identity_refused", "herdr_exit_dialog"):
+        tool.identity_refused.assert_called_once()
+    else:
+        tool.identity_refused.assert_not_called()
+    if case in ("working", "between_turns_idle_only", "recorded_status_over_herdr"):
+        assert left == ["demo/cli (working)"]
+        assert done == set()
+    if case == "agent_view":
+        assert left == ["demo/cli (idle)"]
+        assert done == set()
+    if case in ("ended", "herdr_absent"):
+        assert left == []
+        assert done == set()
+    if case in ("exit_stopped", "exit_still_working", "exit_unknown", "herdr_exit_dialog"):
+        assert left == ["demo/cli (exit dialog)"]
+        assert done == set()
+    output = capsys.readouterr().out
+    if case == "exit_stopped":
+        assert "pressed Esc (Stay) on demo/cli's exit dialog" in output
+    if case in ("exit_still_working", "exit_unknown"):
+        assert "pressed Esc" not in output
+        assert ("still_working" if case == "exit_still_working" else "unknown") in output
+    if case == "dry_run":
+        assert "would type into demo/cli" in output
+    if case == "identity_refused":
+        assert refused == {("demo", "cli"): "demo/cli (refused: unknown owner: 42)"}
+        assert done == set()
+    else:
+        assert refused == {}
+    if case in ("herdr_idle", "herdr_exit_dialog"):
+        assert [call[0] for call in calls.mock_calls] == ["identity", "prompt" if case == "herdr_idle" else "keys"]
+    if case == "herdr_idle":
+        rt.herdr.agent_prompt.assert_called_once_with("demo-cli", "/hello")
+        assert done == {("demo", "cli")}
+        assert left == []
+    else:
+        rt.herdr.agent_prompt.assert_not_called()
+    if case == "herdr_exit_dialog":
+        rt.herdr.agent_send_keys.assert_called_once_with("demo-cli", "esc")
+    else:
+        rt.herdr.agent_send_keys.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["refused_then_wait", "all_typed"])
+def test_run(runtime_session, capsys, case):
+    attempts = []
+
+    def on_input(address, text):
+        attempts.append((address, text))
+        if case == "refused_then_wait" and address == first.address:
+            raise TerminalError("blocked", address)
+        terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input)
+    first = terminals.run("demo-cli", "/", [], labels={"dan.team": "demo"})
+    second = terminals.run("demo-busy", "/", [], labels={"dan.team": "demo"})
+    terminals.report(first.address, "idle")
+    terminals.report(second.address, "working" if case == "refused_then_wait" else "idle")
+    seats = [SimpleNamespace(key="cli", agent="demo-cli", display="cli"),
+             SimpleNamespace(key="busy", agent="demo-busy", display="busy")]
+    state = {seat.key: {"address": term.address, "started_at": 1.0, "previous_address": None,
+                        "reason": "start", "parent": "", "ended_at": None, "exit_code": None}
+             for seat, term in zip(seats, (first, second))}
+    team = SimpleNamespace(product="demo", sessions=lambda: seats, load_state=lambda: state)
+    runs = [SeatRun(term.address, seat.agent, 1.0, None, "start") for seat, term in zip(seats, (first, second))]
+    rt = SimpleNamespace(terminals=terminals, transport=TerminalsTransport(terminals, FakeSeatRecord(runs)),
+                         herdr=Mock(), clock=runtime_session.ports.clock,
+                         between_turns=lambda key, rec, now: False, screen=lambda s: "plain screen")
+    rt.herdr.agents.return_value = []
+    tool = TypeAll(runtime_session.ports)
+    tool.Runtime = lambda team, log: rt
+    tool.identity_refused = Mock(return_value=None)
+    start = runtime_session.ports.clock.monotonic()
+
+    result = tool.run([team], "/hello", wait=1, dry_run=False, idle_only=False)
+
+    output = capsys.readouterr().out
+    if case == "refused_then_wait":
+        assert result == 1
+        assert attempts == [(first.address, "/hello\r")]
+        assert runtime_session.ports.clock.monotonic() - start >= 20
+        assert "waiting on 1 busy session(s): demo/busy (working)" in output
+        assert "done: 0 session(s); not reached:" in output
+        assert "demo/cli (refused:" in output.splitlines()[-1]
+    else:
+        assert result == 0
+        assert attempts == [(first.address, "/hello\r"), (second.address, "/hello\r")]
+        assert "done: 2 session(s)" in output
