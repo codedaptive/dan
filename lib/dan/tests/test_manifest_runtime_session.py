@@ -14,18 +14,25 @@ def test_runtime_settings_herdr_session(cfg, expected):
     assert runtime_settings(cfg, "1h")["herdr_session"] == expected
 
 
-@pytest.mark.parametrize("cfg,checkpoint_remote,expected", [
-    pytest.param({"save_push": True}, "origin", True, id="save-push-set-remote"),
-    pytest.param({"save_push": True}, None, False, id="save-push-set-no-remote"),
-    pytest.param({}, "origin", False, id="save-push-unset"),
-    pytest.param({"save_push": "yes"}, "origin", ManifestError, id="save-push-bad"),
+@pytest.mark.parametrize("cfg,checkpoint_remote,checkpoint_url,expected", [
+    pytest.param({"save_push": True}, "origin", None, True, id="save-push-set-remote"),
+    pytest.param({"save_push": True}, None, None, False, id="save-push-set-no-remote"),
+    pytest.param({}, "origin", None, False, id="save-push-unset"),
+    pytest.param({"save_push": "yes"}, "origin", None, ManifestError, id="save-push-bad"),
+    pytest.param({"save_push": True}, "https://example.com/x.git", None, True, id="https-remote"),
+    pytest.param({"save_push": True}, "ssh://example.com/x.git", None, True, id="ssh-remote"),
+    pytest.param({"save_push": True}, "/srv/repos/x.git", None, False, id="absolute-remote"),
+    pytest.param({"save_push": True}, "file:///srv/repos/x.git", None, False, id="file-remote"),
+    pytest.param({"save_push": False}, "https://example.com/x.git", None, False, id="flag-off-https"),
+    pytest.param({"save_push": True}, "origin", "/srv/repos/x.git", False, id="absolute-url"),
+    pytest.param({"save_push": True}, "origin", "https://example.com/x.git", True, id="https-url"),
 ])
-def test_runtime_settings_save_push(cfg, checkpoint_remote, expected):
+def test_runtime_settings_save_push(cfg, checkpoint_remote, checkpoint_url, expected):
     if expected is ManifestError:
         with pytest.raises(ManifestError):
-            runtime_settings(cfg, "1h", checkpoint_remote=checkpoint_remote)
+            runtime_settings(cfg, "1h", checkpoint_remote=checkpoint_remote, checkpoint_url=checkpoint_url)
     else:
-        assert runtime_settings(cfg, "1h", checkpoint_remote=checkpoint_remote)["save_push"] is expected
+        assert runtime_settings(cfg, "1h", checkpoint_remote=checkpoint_remote, checkpoint_url=checkpoint_url)["save_push"] is expected
 
 
 @pytest.mark.parametrize("cfg", [
