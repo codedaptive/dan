@@ -85,7 +85,11 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
         assert zone_log.read_text() == f"clean {repo}\n"
 
 
-def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path):
+@pytest.mark.parametrize("record, held", [
+    pytest.param({"kind": "zone", "zone": "z"}, True, id="held-zit-lock"),
+    pytest.param({"kind": "zone"}, False, id="zone-without-zone"),
+])
+def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held):
     main = (tmp_path / "main").resolve()
     worktree = (tmp_path / "worktree").resolve()
     main.mkdir()
@@ -103,20 +107,27 @@ def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path):
     subprocess.run(["git", "worktree", "add", "--detach", str(worktree)],
                    cwd=main, env=env, check=True, capture_output=True, text=True)
     gitdir = Path((worktree / ".git").read_text().strip().removeprefix("gitdir: "))
-    (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": "zone", "zone": "z"}))
+    (gitdir / "wuji-folder.json").write_text(json.dumps(record))
     output = worktree / "pkg/__pycache__/x"
     output.parent.mkdir(parents=True)
     output.write_text("keep")
     files = LocalFiles()
-    holder = files.lock(main / ".git/codeteam-zit-zone%2Fz.lock", timeout=0)
-    assert holder is not None
+    holder = files.lock(main / ".git/codeteam-zit-zone%2Fz.lock", timeout=0) if held else None
+    if held:
+        assert holder is not None
     try:
         result = subprocess.run(["/usr/bin/make", "zone-clean", "ZONE_CLEAN_NO_WAIT=1",
                                  f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"],
                                 cwd=worktree, env=env, capture_output=True, text=True)
-        assert result.returncode == 2
-        assert "zone-clean: held by an unrecorded holder" in result.stdout.splitlines()
-        assert "REFUSED:" not in result.stderr
+        if held:
+            assert result.returncode == 2
+            assert "zone-clean: held by an unrecorded holder" in result.stdout.splitlines()
+            assert "REFUSED:" not in result.stderr
+        else:
+            assert result.returncode != 0
+            assert (f"zone-clean: REFUSED: {worktree} is a zone folder whose Wuji record names no zone; "
+                    "nothing removed") in result.stderr.splitlines()
         assert output.exists()
     finally:
-        files.unlock(holder)
+        if holder is not None:
+            files.unlock(holder)
