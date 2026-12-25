@@ -8,18 +8,18 @@ from dan.timefmt.stamp import Stamp, stamp
 
 from .memory_access_check import memory_access_check
 from .memory_caller import memory_caller
+from .name_seats import name_seats
 from .named_seat import named_seat
 from .shared_seat_name import SharedSeatName
 
 
 def _gate_target(team: Team, key: str, caller: str | None) -> str:
-    seat = team.session(key)
-    if seat is None:
+    seats = name_seats(team, key)
+    if not seats:
         return key
-    seats = [seat] if seat.key == key else team.answering(key)
     if len(seats) > 1:
-        return next(other.key for other in seats if other.key != caller)
-    return seat.key
+        return next(seat.key for seat in seats if seat.key != caller)
+    return seats[0].key
 
 
 def cmd_handoff(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> None:

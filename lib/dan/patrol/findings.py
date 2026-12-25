@@ -34,7 +34,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
     records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
-    branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
+    and integration branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives
+    none.
 
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
     they ride along once when first seen and never wake (patrol_wakes)."""
@@ -114,7 +115,7 @@ def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, or
     sender in any case, so the rows are fetched under each name the lane sends as, joined by id, and the
     orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
     row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
-    base branch commits, from _commits."""
+    base and integration branch commits, from _commits."""
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
@@ -138,11 +139,12 @@ def _orchestrator(team, store) -> tuple[frozenset, dict]:
 
 
 def _commits(ports, t, now) -> tuple:
-    """The last day's commits on the team's base branch, as (epoch seconds, full message), read once a pass through
-    the Git history port; a failed read gives none. The read touches t.repo and t.base inside the try, so a team
-    without them gives none too."""
+    """The last day's commits on the team's base and integration branches, as (epoch seconds, full message), read
+    once a pass through the Git history port; a failed read gives none. The read touches t.repo, t.base and
+    t.integration inside the try, so a team without them gives none too."""
     try:
-        rows = ports.session_git.log(str(t.repo), (t.base,), since=int(now - DAY_S), ignore_missing=True)
+        rows = ports.session_git.log(str(t.repo), (t.base, t.integration), since=int(now - DAY_S),
+                                     ignore_missing=True)
         return tuple((row.timestamp, row.message) for row in rows)
     except Exception:
         return ()
