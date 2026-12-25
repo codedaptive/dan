@@ -17,6 +17,7 @@ def detached_tree(
     scratch = Path(ports.files.temporary_folder(prefix=prefix))
     tree = scratch / "tree"
     try:
+        ports.files.ensure_folder(tree)
         ports.git_history.clone_for_checks(str(team.repo), str(tree))
         ports.git_history.checkout(str(tree), commit, detached=True, force=True)
         yield tree
