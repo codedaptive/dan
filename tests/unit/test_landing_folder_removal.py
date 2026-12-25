@@ -216,7 +216,7 @@ def test_folder_remove_remote_checkpoint(request_tree, monkeypatch, capsys, mode
 
     monkeypatch.setattr(history, "remote_refs", observe_remote)
     ports.history = Workflow(history, history, ports.history.wuji, ports.files, ports.clock, ports.proc,
-                             lambda: "", lambda: (1, "test"), team.root)
+                             lambda: "", lambda: (1, "test"), team.root, {})
     ports.here = team.root / "tool/bin"
     ports.zone_tool = lambda: SimpleNamespace(review_findings=lambda _: [])
     ports.files.write_text(tree / "Makefile", "clean:\n")
