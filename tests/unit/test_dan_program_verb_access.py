@@ -10,72 +10,7 @@ from dan.fakes.files import FakeFiles
 from dan.program.verb_access import verb_access
 
 
-@pytest.mark.parametrize("seat,scope,kind,action,repo,config,tokens,bound,target", [
-    pytest.param("seat", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
-                 id="decision-repo-write"),
-    pytest.param("seat", "repo", "questions", "read", "read", "valid", None, False, None,
-                 id="questions-list-read"),
-    pytest.param("seat", "repo", "questions", "read", "read-write", "valid", None, False, None,
-                 id="questions-list-write-grant"),
-    pytest.param("seat", "repo", "questions", "read-write", "read-write", "valid", None, True, None,
-                 id="questions-ask-write-partial"),
-    pytest.param("seat", "repo", "questions", "read-write", "read", "valid",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "[memory-access.spec-guard]"), False, None,
-                 id="questions-write-refused"),
-    pytest.param("seat", "central", "questions", "read", "read-write", "valid",
-                 ("for questions in central", "[memory-access.spec-guard]", "grants none"), False, None,
-                 id="questions-central-refused"),
-    pytest.param("seat", "central", "decision", "read", "read-write", "valid",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "[memory-access.spec-guard]"), False, None,
-                 id="decision-central-refused"),
-    pytest.param("seat", "repo", "decision", "delete", "read-write", "valid", ("unknown action", "delete"), False, None,
-                 id="unknown-action"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "machine-missing",
-                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="machine-missing"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "section-missing",
-                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="policy-section-missing"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "catalog-missing",
-                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="catalog-missing"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "policy-missing",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "missing"), False, None, id="policy-missing"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "policy-directory",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "unreadable"), False, None,
-                 id="policy-unreadable"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "policy-bad-toml",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "malformed"), False, None,
-                 id="policy-bad-toml"),
-    pytest.param("seat", "repo", "decision", "read", "read-write", "policy-no-table",
-                 ("/scratch/catalog/products/sample/memory-access.toml", "malformed"), False, None,
-                 id="policy-no-table"),
-    pytest.param(None, "repo", "decision", "read", "read-write", "valid", ("CODETEAM_SESSION",), False, None,
-                 id="seat-unset"),
-    pytest.param("", "repo", "decision", "read", "read-write", "valid", ("CODETEAM_SESSION",), False, None,
-                 id="seat-empty"),
-    pytest.param("unknown", "repo", "decision", "read", "read-write", "valid",
-                 ("CODETEAM_SESSION", "unknown", "[[assistants]]", "/scratch/team.toml"), False, None,
-                 id="seat-unknown"),
-    pytest.param("Orc-X", "repo", "decision", "read", "read-write", "valid",
-                 ("CODETEAM_SESSION", "Orc-X", "[[assistants]]", "/scratch/team.toml"), False, None,
-                 id="display-alias-not-seat"),
-    pytest.param("shared", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
-                 id="lane-default-agent"),
-    pytest.param("design", "repo", "decision", "read", "read-write", "valid", ("[memory-access.docs]",), False, None,
-                 id="lane-explicit-agent"),
-    pytest.param("orc", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
-                 id="orc-agent"),
-    pytest.param("seat", "repo", "handoff", "read", "read-write", "valid", None, False, None, id="own-self"),
-    pytest.param("seat", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "shared",
-                 id="own-other"),
-    pytest.param("team", "repo", "handoff", "read", "read-write", "valid", None, False, None, id="team-self"),
-    pytest.param("team", "repo", "handoff", "read", "read-write", "valid", None, False, "seat", id="team-other"),
-    pytest.param("design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, None,
-                 id="none-self"),
-    pytest.param("design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "seat",
-                 id="none-other"),
-    pytest.param("team", "repo", "handoff", "read", "read-write", "valid", ("ghost", "/scratch/team.toml"),
-                 False, "ghost", id="unknown-target"),
-])
-def test_verb_access(seat, scope, kind, action, repo, config, tokens, bound, target):
+def _access_setup(config, repo):
     files = FakeFiles("/scratch/catalog/products/sample", clock=FakeClock())
     machine = Path("/scratch/machine.toml")
     policy = Path("/scratch/catalog/products/sample/memory-access.toml")
@@ -105,7 +40,85 @@ def test_verb_access(seat, scope, kind, action, repo, config, tokens, bound, tar
                       '[memory-access.repo-orchestrator]\nrepo = "read-write"\ncentral = "read-write"\n'
                       'handoff = "team"\n')
         files.write_text(policy, policy_text)
+    return files, machine, manifest
+
+
+@pytest.mark.parametrize("caller,seat,scope,kind,action,repo,config,tokens,bound,target", [
+    pytest.param("sample", "seat", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
+                 id="decision-repo-write"),
+    pytest.param("other", "seat", "repo", "decision", "read-write", "read-write", "valid",
+                 ("CODETEAM_TEAM=other is not team sample of /scratch/team.toml",), False, None, id="other-team"),
+    pytest.param(None, "seat", "repo", "decision", "read-write", "read-write", "valid",
+                 ("CODETEAM_TEAM is unset or empty: /scratch/team.toml is team sample",), False, None, id="team-unset"),
+    pytest.param("", "seat", "repo", "decision", "read-write", "read-write", "valid",
+                 ("CODETEAM_TEAM is unset or empty: /scratch/team.toml is team sample",), False, None, id="team-empty"),
+    pytest.param("sample", "seat", "repo", "questions", "read", "read", "valid", None, False, None,
+                 id="questions-list-read"),
+    pytest.param("sample", "seat", "repo", "questions", "read", "read-write", "valid", None, False, None,
+                 id="questions-list-write-grant"),
+    pytest.param("sample", "seat", "repo", "questions", "read-write", "read-write", "valid", None, True, None,
+                 id="questions-ask-write-partial"),
+    pytest.param("sample", "seat", "repo", "questions", "read-write", "read", "valid",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "[memory-access.spec-guard]"), False, None,
+                 id="questions-write-refused"),
+    pytest.param("sample", "seat", "central", "questions", "read", "read-write", "valid",
+                 ("for questions in central", "[memory-access.spec-guard]", "grants none"), False, None,
+                 id="questions-central-refused"),
+    pytest.param("sample", "seat", "central", "decision", "read", "read-write", "valid",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "[memory-access.spec-guard]"), False, None,
+                 id="decision-central-refused"),
+    pytest.param("sample", "seat", "repo", "decision", "delete", "read-write", "valid", ("unknown action", "delete"), False, None,
+                 id="unknown-action"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "machine-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="machine-missing"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "section-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="policy-section-missing"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "catalog-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="catalog-missing"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "policy-missing",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "missing"), False, None, id="policy-missing"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "policy-directory",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "unreadable"), False, None,
+                 id="policy-unreadable"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "policy-bad-toml",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "malformed"), False, None,
+                 id="policy-bad-toml"),
+    pytest.param("sample", "seat", "repo", "decision", "read", "read-write", "policy-no-table",
+                 ("/scratch/catalog/products/sample/memory-access.toml", "malformed"), False, None,
+                 id="policy-no-table"),
+    pytest.param("sample", None, "repo", "decision", "read", "read-write", "valid", ("CODETEAM_SESSION",), False, None,
+                 id="seat-unset"),
+    pytest.param("sample", "", "repo", "decision", "read", "read-write", "valid", ("CODETEAM_SESSION",), False, None,
+                 id="seat-empty"),
+    pytest.param("sample", "unknown", "repo", "decision", "read", "read-write", "valid",
+                 ("CODETEAM_SESSION", "unknown", "[[assistants]]", "/scratch/team.toml"), False, None,
+                 id="seat-unknown"),
+    pytest.param("sample", "Orc-X", "repo", "decision", "read", "read-write", "valid",
+                 ("CODETEAM_SESSION", "Orc-X", "[[assistants]]", "/scratch/team.toml"), False, None,
+                 id="display-alias-not-seat"),
+    pytest.param("sample", "shared", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
+                 id="lane-default-agent"),
+    pytest.param("sample", "design", "repo", "decision", "read", "read-write", "valid", ("[memory-access.docs]",), False, None,
+                 id="lane-explicit-agent"),
+    pytest.param("sample", "orc", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
+                 id="orc-agent"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "valid", None, False, None, id="own-self"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "shared",
+                 id="own-other"),
+    pytest.param("sample", "team", "repo", "handoff", "read", "read-write", "valid", None, False, None, id="team-self"),
+    pytest.param("sample", "team", "repo", "handoff", "read", "read-write", "valid", None, False, "seat", id="team-other"),
+    pytest.param("sample", "design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, None,
+                 id="none-self"),
+    pytest.param("sample", "design", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "seat",
+                 id="none-other"),
+    pytest.param("sample", "team", "repo", "handoff", "read", "read-write", "valid", ("ghost", "/scratch/team.toml"),
+                 False, "ghost", id="unknown-target"),
+])
+def test_verb_access(caller, seat, scope, kind, action, repo, config, tokens, bound, target):
+    files, machine, manifest = _access_setup(config, repo)
     environ = {} if seat is None else {"CODETEAM_SESSION": seat}
+    if caller is not None:
+        environ["CODETEAM_TEAM"] = caller
     with patch.object(files, "read_text", wraps=files.read_text) as read_text, \
             patch.object(files, "read_bytes", wraps=files.read_bytes) as read_bytes:
         if bound:
@@ -124,3 +137,35 @@ def test_verb_access(seat, scope, kind, action, repo, config, tokens, bound, tar
         assert isinstance(result, str) and result
         for token in tokens:
             assert token in result
+
+
+@pytest.mark.parametrize("seats", [
+    pytest.param({"orchestrator": "Orc-Y", "coordinator": "Coord-X"}, id="seats-renamed"),
+    pytest.param(None, id="seats-removed"),
+])
+def test_verb_access_reads_no_alias(seats):
+    files, machine, manifest = _access_setup("valid", "read-write")
+    changed = dict(manifest)
+    if seats is None:
+        del changed["seats"]
+    else:
+        changed["seats"] = seats
+    queries = [
+        ("repo", "decision", "read-write", None),
+        ("central", "decision", "read", None),
+        ("repo", "handoff", "read", None),
+        ("repo", "handoff", "read", "seat"),
+    ]
+    non_seats = ("Orc-X", "Orc-Y", "spec-guard", "repo-orchestrator", "docs")
+    for seat in ("orc", "seat", "team", "shared", "design", *non_seats):
+        for scope, kind, action, target in queries:
+            answers = [verb_access(current, {"CODETEAM_SESSION": seat, "CODETEAM_TEAM": "sample"},
+                                   scope, kind, action,
+                                   machine_toml=machine, manifest_path=Path("/scratch/team.toml"),
+                                   files=files, target=target)
+                       for current in (manifest, changed)]
+            assert answers[0] == answers[1]
+            if seat in non_seats:
+                assert all(isinstance(answer, str) and answer for answer in answers)
+            if seat == "orc" and (scope, kind, action) == ("repo", "decision", "read-write"):
+                assert answers == [None, None]

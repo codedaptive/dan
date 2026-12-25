@@ -54,6 +54,7 @@ class FakeTeamMemory:
         return self._handoffs.get(seat)
 
     def decide(self, decision: Decision) -> None:
+        decision.check()
         self._decisions.append(decision)
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:

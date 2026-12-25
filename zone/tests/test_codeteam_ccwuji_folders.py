@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from dan.model.errors import JjError
 from dan.paths.wuji import GIT
+from dan.team.constants import CT_HOME
 from dan.testing.wujiflow import observed_lock
 
 CCWUJI = str(Path.home() / ".local/bin/ccwuji")
@@ -31,7 +32,6 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     wire.files.ensure_folder(tmp_path / ".jj")
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
-    # Each long path costs 61 argv bytes; 1,074 fit in 65,536 bytes, but 1,075 do not.
     paths = (["src", "lib"] if scenario == "under-budget" else
              [f"{i:04d}-" + "x" * 55 for i in range(1077)])
     first, remaining = (paths, []) if scenario == "under-budget" else (paths[:1074], paths[1074:])
@@ -47,6 +47,8 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
+        if argv[0] == "make":
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         if argv[1] == "ls-tree":
             return SimpleNamespace(returncode=0, stdout="\0".join(paths) + "\0", stderr="")
         if "--version" in argv:
@@ -88,8 +90,10 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
         needed = remaining[:1] * 2
     expected += [([CCWUJI, "need", path, "--json"], str(folder)) for path in needed]
     if scenario in ("git-twice-removed", "git-twice-remove-fails"):
-        expected.append(([CCWUJI, "folder", "remove", str(folder), "--drop", "--json", "--actor", "codeteam-land"],
-                         str(tmp_path)))
+        expected.extend([(["make", "-C", str(folder), "-f", str(CT_HOME / "zone" / "zone.mk"), "zone-clean"],
+                          str(folder)),
+                         ([CCWUJI, "folder", "remove", str(folder), "--drop", "--json", "--actor", "codeteam-land"],
+                          str(tmp_path))])
     assert events == expected
     assert sleeps == ([5] if scenario == "default-waits" else [])
     if scenario in ("refused-need", "no-wait", "git-twice-removed", "git-twice-remove-fails"):
@@ -98,8 +102,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
             assert remaining[1] in str(error)
             assert str(folder) in str(error)
         elif scenario.startswith("git-"):
-            assert remaining[0] in str(error)
-            assert "git could not be run" in str(error)
+            assert str(error).startswith(f"ccwuji need {remaining[0]} failed twice because git could not be run")
             assert error.answer == git_refused
             if scenario == "git-twice-removed":
                 assert "was removed" in str(error)

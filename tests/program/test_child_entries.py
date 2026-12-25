@@ -97,7 +97,7 @@ def test_read_manifest(tmp_path, launch, entry, args, expected):
         policy = tmp_path / "catalog/products/sample/memory-access.toml"
         policy.parent.mkdir(parents=True)
         policy.write_text('[memory-access.repo-designer]\nrepo = "read-write"\n')
-    result = launch(ROOT / entry, *args, env={"CODETEAM_SESSION": "seat"})
+    result = launch(ROOT / entry, *args, env={"CODETEAM_SESSION": "seat", "CODETEAM_TEAM": "sample"})
     assert result.returncode == 0 and expected in result.stdout, result.stdout + result.stderr
 
 

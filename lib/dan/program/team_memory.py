@@ -10,6 +10,7 @@ from dan.adapters.team_memory_moot import MootTeamMemory
 from dan.manifest.memory_backend import MemoryBackend
 from dan.model.team import Team
 from dan.model.team_memory_error import TeamMemoryError
+from dan.model.team_name import team_name
 from dan.ports.files import Files
 from dan.ports.net import Net
 from dan.ports.team_memory import TeamMemory
@@ -48,10 +49,6 @@ def _create(files: Files, path: Path, backend: str) -> str:
         files.unlock(token)
 
 
-def _team_name(manifest: Team, manifest_path: str) -> str:
-    return manifest.get("product") or Path(manifest_path).stem
-
-
 def _url(value: object, key: str, path: str | Path) -> str:
     if not isinstance(value, str) or not value.strip():
         raise TeamMemoryError(f"{key} in {path} must be a non-empty string")
@@ -75,7 +72,8 @@ def team_memory(manifest: Team, manifest_path: str, team_home: Path, user_home: 
     if backend == "files":
         return TeamMemoryFiles(files, team_home)
     url = _url(repo_url, "[memory] repo_url", manifest_path)
-    return MootTeamMemory(HttpNet() if net is None else net, _team_name(manifest, manifest_path),
+    return MootTeamMemory(HttpNet() if net is None else net,
+                          team_name(manifest.get("product"), Path(manifest_path).stem),
                           manifest.get("product", ""), TeamMemoryFiles(files, team_home), url=url)
 
 

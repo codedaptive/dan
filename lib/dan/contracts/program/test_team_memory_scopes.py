@@ -1,10 +1,14 @@
+from functools import partial
 from pathlib import Path
 
 import pytest
 
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
 from dan.fakes.team_memory import FakeTeamMemory
 from dan.ports.team_memory import TeamMemory
 from dan.program.team_memory import team_memory as build_repo
+from dan.program.verb_access import verb_access
 
 
 _Stores = tuple[TeamMemory, TeamMemory, TeamMemory, TeamMemory]
@@ -43,3 +47,16 @@ def other_team_central(scope_stores: _Stores) -> TeamMemory:
 @pytest.fixture
 def other_team_repo(scope_stores: _Stores) -> TeamMemory:
     return scope_stores[3]
+
+
+@pytest.fixture
+def other_team_access():
+    files = FakeFiles("/scratch/catalog/products/team-b", clock=FakeClock())
+    machine = Path("/scratch/machine.toml")
+    files.write_text(machine, '[memory.policy]\ncatalog = "/scratch/catalog"\n')
+    files.write_text(Path("/scratch/catalog/products/team-b/memory-access.toml"),
+                     '[memory-access.repo-orchestrator]\nrepo = "read-write"\n'
+                     'central = "read-write"\nhandoff = "team"\n')
+    manifest = {"product": "team-b", "assistants": [{"name": "lead", "agent": "repo-orchestrator"}]}
+    return partial(verb_access, manifest, {"CODETEAM_SESSION": "lead", "CODETEAM_TEAM": "team-a"},
+                   machine_toml=machine, manifest_path=Path("/scratch/team.toml"), files=files)

@@ -35,10 +35,10 @@ def test_scope_isolation(repo_memory: TeamMemory, central_memory: TeamMemory, fi
 
 @pytest.mark.parametrize("operation", ["write", "read"])
 def test_central_refuses_handoff(repo_memory: TeamMemory, central_memory: TeamMemory, operation: str) -> None:
-    repo_memory.write_handoff(Handoff("A", "2026-01-01", "Private"))
+    repo_memory.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "Private"))
     with pytest.raises(TeamMemoryError):
         if operation == "write":
-            central_memory.write_handoff(Handoff("A", "2026-01-02", "Central"))
+            central_memory.write_handoff(Handoff("A", "2026-01-02T00:00:00Z", "Central"))
         else:
             central_memory.handoff("A")
     handoff = repo_memory.handoff("A")
@@ -77,7 +77,7 @@ def test_repo_teams_apart(repo_memory: TeamMemory, other_team_repo: TeamMemory) 
     for memory, decision, status, text in teams:
         memory.decide(decision)
         memory.set_milestone_status(status)
-        memory.write_handoff(Handoff("lead", "2026-01-01", text))
+        memory.write_handoff(Handoff("lead", "2026-01-01T00:00:00Z", text))
     for memory, decision, status, text in teams:
         assert memory.decisions() == [decision]
         actual_status = memory.milestone_status()
@@ -110,3 +110,31 @@ def test_central_teams_apart(central_memory: TeamMemory, other_team_central: Tea
     status = other_team_central.milestone_status()
     assert status is not None
     assert (status.date, status.text) == (other_status.date, other_status.text)
+
+
+@pytest.mark.parametrize("scope,kind,action", [
+    ("repo", "decision", "read"), ("repo", "decision", "read-write"),
+    ("repo", "milestone_status", "read"), ("repo", "milestone_status", "read-write"),
+    ("central", "decision", "read"), ("central", "decision", "read-write"),
+    ("central", "milestone_status", "read"), ("central", "milestone_status", "read-write"),
+    ("repo", "handoff", "read"), ("repo", "handoff", "read-write"),
+])
+def test_other_team_refused(other_team_repo, other_team_central, other_team_access, scope, kind, action):
+    store = other_team_repo if scope == "repo" else other_team_central
+    store.decide(Decision("Plan", "2026-01-02", "B", "Other"))
+    store.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
+    if scope == "repo":
+        store.write_handoff(Handoff("lead", "2026-01-02T00:00:00Z", "Beta"))
+    refusal = other_team_access(scope, kind, action)
+    if refusal is None:
+        store.decide(Decision("Plan", "2026-01-03", "A", "Intruder"))
+        store.set_milestone_status(MilestoneStatus("2026-01-03", "A", "Intruder"))
+        if scope == "repo":
+            store.write_handoff(Handoff("lead", "2026-01-03T00:00:00Z", "Intruder"))
+    assert refusal == "CODETEAM_TEAM=team-a is not team team-b of /scratch/team.toml"
+    assert store.decisions() == [Decision("Plan", "2026-01-02", "B", "Other")]
+    status = store.milestone_status()
+    assert status is not None and (status.date, status.text) == ("2026-01-02", "Finished")
+    if scope == "repo":
+        handoff = store.handoff("lead")
+        assert handoff is not None and (handoff.seat, handoff.text) == ("lead", "Beta")

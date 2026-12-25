@@ -11,6 +11,7 @@ from dan.adapters.proc import ProcAdapter
 from dan.adapters.wuji import Wuji
 from dan.model import errors, history, wuji
 from dan.paths.wuji import GIT, ccwuji_binary
+from dan.team.constants import CT_HOME
 from dan.wujiflow.api import Workflow
 
 
@@ -31,7 +32,7 @@ class LandingHistory(Workflow):
     _try_exclusive = Workflow.try_exclusive
 
 
-def workflow(*, proc=None, files=None, clock=None, binary=None):
+def workflow(*, proc=None, files=None, clock=None, binary=None, codeteam_home=None):
     files = files or LocalFiles()
     clock = clock or SystemClock()
     proc = proc or ProcAdapter()
@@ -45,8 +46,10 @@ def workflow(*, proc=None, files=None, clock=None, binary=None):
         commands,
         files,
         clock,
+        proc,
         lambda: os.environ.get("CODETEAM_MANIFEST", ""),
         lambda: (os.getpid(), shlex.join(sys.argv)),
+        codeteam_home or CT_HOME,
     )
 
     flow._git = git.report

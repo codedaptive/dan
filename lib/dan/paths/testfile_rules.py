@@ -9,6 +9,8 @@ path's folders and file name, adds `__tests__` folders, pytest's `test_*.py` and
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
+from dan.paths.is_test_name import is_test_name
+
 TEST_MARKS = ("/tests/", "/Tests/", "_tests.", "_test.", "Tests.swift", "/test/")
 TEST_FOLDERS = {"tests", "Tests", "__tests__", "test"}
 
@@ -31,5 +33,5 @@ def is_test_file(path: str, globs: Iterable[str] = (), *, include_folders: bool 
     *folders, name = path.split("/")
     return ((include_folders and any(folder in TEST_FOLDERS for folder in folders))
             or "_test." in name or "_tests." in name or name.endswith("Tests.swift")
-            or fnmatchcase(name, "test_*.py") or name == "tests.rs"
+            or is_test_name(name) or name == "tests.rs"
             or any(fnmatchcase(path, glob) for glob in globs))

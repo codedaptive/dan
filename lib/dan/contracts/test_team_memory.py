@@ -91,8 +91,12 @@ def test_handoff(team_memory: TeamMemory):
     assert team_memory.handoff("B") == other
 
 
-def test_handoff_date_only(dated_handoff_memory: TeamMemory):
-    assert dated_handoff_memory.handoff("A") == Handoff("A", "2026-01-01T00:00:00Z", "Old")
+@pytest.mark.parametrize("first_line", ["2026-01-01", "not a time"], ids=["bare-date", "free-text"])
+def test_handoff_invalid_first_line(raw_handoff_memory, first_line: str) -> None:
+    memory, path = raw_handoff_memory("A", first_line + "\nOld")
+    with pytest.raises(TeamMemoryError) as error:
+        memory.handoff("A")
+    assert str(path) in str(error.value)
 
 
 @pytest.mark.parametrize(
@@ -132,6 +136,36 @@ def test_decisions(team_memory: TeamMemory, words: str, replaced: bool, expected
         Decision("Release Plan", "2026-01-03", "E", "Latest"),
         Decision("Other", "2026-01-02", "B", "Untouched"),
     ])
+
+
+@pytest.mark.parametrize(
+    ("decision", "error"),
+    [
+        (Decision("Release\nPlan", "2026-01-01", "A", "Old"), "decision subject holds a line break"),
+        (Decision("Release | Plan", "2026-01-01", "A", "Old"), 'decision subject holds " | "'),
+        (Decision("Release Plan |", "2026-01-01", "A", "Old"), 'decision subject holds " | "'),
+        (Decision("Release Plan", "2026\n01", "A", "Old"), "decision date holds a line break"),
+        (Decision("Release Plan", "2026 | 01", "A", "Old"), 'decision date holds " | "'),
+        (Decision("Release Plan", "2026-01-01", "A\nB", "Old"), "decision who holds a line break"),
+        (Decision("Release Plan", "2026-01-01", "A | B", "Old"), 'decision who holds " | "'),
+        (Decision("Release Plan", "2026-01-01", "A", "Old\nnew"), "decision text holds a line break"),
+    ],
+)
+def test_decide_refused(team_memory: TeamMemory, store_state: Callable[[], object],
+                        decision: Decision, error: str) -> None:
+    before = store_state()
+    with pytest.raises(TeamMemoryError) as caught:
+        team_memory.decide(decision)
+    assert str(caught.value) == error
+    assert store_state() == before
+
+    team_memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old"))
+    team_memory.decide(Decision("Release Plan", "2026-01-03", "C", "New"))
+    before = store_state()
+    with pytest.raises(TeamMemoryError) as caught:
+        team_memory.decide(decision)
+    assert str(caught.value) == error
+    assert store_state() == before
 
 
 def test_milestone_status(team_memory: TeamMemory, blank_who: bool) -> None:

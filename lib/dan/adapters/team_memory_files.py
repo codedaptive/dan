@@ -17,6 +17,7 @@ from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.files import Files
 from dan.timefmt.stamp import Stamp, stamp
+from dan.timefmt.utc import utc_epoch
 
 
 class TeamMemoryFiles:
@@ -102,6 +103,7 @@ class TeamMemoryFiles:
                 if line.startswith("- ") and not QuestionLine.FORM.match(line)]
 
     def decide(self, decision: Decision) -> None:
+        decision.check()
         with self._locked(self._current):
             current, archived = self._decision_lines.update(self._lines(self._current), decision)
             for line in archived:
@@ -119,11 +121,15 @@ class TeamMemoryFiles:
             self._files.write_atomic(path, f"{stamp(self._now(), Stamp.UTC)}\n{handoff.text}")
 
     def handoff(self, seat: str) -> Handoff | None:
-        data = self._read(handoff_path(self._ledger, seat))
+        path = handoff_path(self._ledger, seat)
+        data = self._read(path)
         if data is None:
             return None
-        written_at, _, text = data.partition("\n")
-        return Handoff(seat, written_at, text)
+        first, _, text = data.partition("\n")
+        epoch = utc_epoch(first)
+        if epoch is None or stamp(epoch, Stamp.UTC) != first:
+            raise TeamMemoryError(f"{path}: first line is not the UTC time YYYY-MM-DDTHH:MM:SSZ")
+        return Handoff(seat, first, text)
 
     def set_milestone_status(self, status: MilestoneStatus) -> None:
         with self._locked(self._status):

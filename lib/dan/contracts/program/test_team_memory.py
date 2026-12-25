@@ -1,9 +1,11 @@
+from collections.abc import Callable
+from pathlib import Path
+
 import pytest
 
 from dan.adapters.files import LocalFiles
 from dan.adapters.team_memory_files import TeamMemoryFiles
 from dan.fakes.team_memory import FakeTeamMemory
-from dan.model.handoff import Handoff
 from dan.ports.team_memory import TeamMemory
 
 
@@ -12,6 +14,19 @@ def team_memory(request: pytest.FixtureRequest, tmp_path) -> TeamMemory:
     if request.param == "memory":
         return FakeTeamMemory()
     return TeamMemoryFiles(LocalFiles(), tmp_path)
+
+
+@pytest.fixture
+def store_state(team_memory: TeamMemory, tmp_path: Path) -> Callable[[], object]:
+    def snapshot() -> object:
+        records = (team_memory.decisions(), team_memory.decisions(replaced=True))
+        if isinstance(team_memory, FakeTeamMemory):
+            return records
+        ledger = tmp_path / "ledger"
+        paths = (ledger / "decisions.md", ledger / "decisions-replaced.md")
+        return records, ledger.exists(), tuple(path.read_bytes() if path.exists() else None for path in paths)
+
+    return snapshot
 
 
 @pytest.fixture
@@ -35,13 +50,13 @@ def stray_memory(request: pytest.FixtureRequest, tmp_path) -> TeamMemory:
     return TeamMemoryFiles(local, tmp_path)
 
 
-@pytest.fixture(params=["memory", "files"])
-def dated_handoff_memory(request: pytest.FixtureRequest, tmp_path) -> TeamMemory:
-    if request.param == "memory":
-        memory = FakeTeamMemory()
-        memory.write_handoff(Handoff("A", "2026-01-01", "Old"))
-        return memory
-    local = LocalFiles()
-    local.ensure_folder(tmp_path / "ledger" / "handoffs")
-    local.write_atomic(tmp_path / "ledger" / "handoffs" / "A.md", "2026-01-01\nOld")
-    return TeamMemoryFiles(local, tmp_path)
+@pytest.fixture
+def raw_handoff_memory(tmp_path):
+    def store(seat: str, text: str):
+        local = LocalFiles()
+        path = tmp_path / "ledger" / "handoffs" / f"{seat}.md"
+        local.ensure_folder(path.parent)
+        local.write_atomic(path, text)
+        return TeamMemoryFiles(local, tmp_path), path
+
+    return store
