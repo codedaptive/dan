@@ -29,9 +29,10 @@ def retire_gone_workspace(ports: LandingPorts, team: Team, rec: dict, retired: P
     if readers := folder_readers(ports, team, rec, tree):
         die(ports, f"{rec['wo']}: {tree} kept, nothing recorded; still read by {', '.join(readers)}")
     rec["findings"] = land_findings(ports, team, rec, unreadable)
-    unique = unique_files(ports, team, rec, tree)
+    has_tip, unique = unique_files(ports, team, rec, tree)
     request = f"retired request {rec['wo']} ({rec['workspace']}): {tree}"
-    if unique == []:
+    if has_tip and not unique:
+        save_record(ports, retired or team.wo_file(rec["wo"]), rec)
         forget_folder(ports, tree)
         ports.files.remove_tree(tree)
         if retired is None:
@@ -40,8 +41,9 @@ def retire_gone_workspace(ports: LandingPorts, team: Team, rec: dict, retired: P
             mark_removed(ports, rec, retired)
         print(f"{request} deleted: {unreadable}, and a request tip holds every file")
         return
-    kept = ("no request branch and no dropped tip to compare" if unique is None
-            else f"{len(unique)} paths no request tip holds: {', '.join(unique[:10])}")
+    named = f"{len(unique)} paths: {', '.join(unique[:10])}"
+    kept = (f"{len(unique)} paths no request tip holds: {', '.join(unique[:10])}" if has_tip
+            else f"no request branch and no dropped tip to compare, {named}")
     _retire_kept(ports, team, rec, retired, f"folder {tree} kept: {kept}")
     print(f"{request} kept: {kept}")
     owner = folders_coordinators.zone_coordinator(team, rec["zone"])

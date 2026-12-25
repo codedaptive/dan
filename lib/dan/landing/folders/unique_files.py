@@ -9,16 +9,18 @@ from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import children
 
 
-def unique_files(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> list[str] | None:
-    """The paths in tree that the request's branch tip does not hold or, with no branch, that the closest of its
-    dropped tips does not hold. None when there is no tip to compare."""
+def unique_files(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> tuple[bool, list[str]]:
+    """Whether the request has a tip to compare, and the paths in tree that its branch tip does not hold or, with no
+    branch, that the closest of its dropped tips does not hold; with no tip, every path."""
     history, repo = ports.git_history, str(team.repo)
     request = f"{rec['zone']}/{rec['workspace']}"
     branch = f"refs/heads/req/{request}"
     tips = history.refs(repo, (branch,)).get(branch)
     tips = [tips] if tips else list(history.refs(repo, (f"refs/wuji/dropped/{request}/",)).values())
-    files = dict(_contents(ports, tree, tree)) if tips else {}
-    return min((differing_paths(files, history.tree(repo, tip)) for tip in tips), key=len, default=None)
+    files = dict(_contents(ports, tree, tree))
+    if not tips:
+        return False, differing_paths(files, {})
+    return True, min((differing_paths(files, history.tree(repo, tip)) for tip in tips), key=len)
 
 
 def _contents(ports: LandingPorts, tree: Path, folder: Path) -> Iterator[tuple[str, bytes]]:

@@ -36,4 +36,6 @@ def _processes(ports: LandingPorts, root: Path) -> list[str]:
             descriptor = value
         elif kind == "n" and pid != ports.pid and Path(value).is_relative_to(root):
             found.setdefault(pid, "cwd" if descriptor == "cwd" else f"open file {value}")
+    if listed.returncode and not listed.stdout:
+        raise OSError(f"lsof exited {listed.returncode}")
     return [f"pid {pid} ({use})" for pid, use in found.items()]
