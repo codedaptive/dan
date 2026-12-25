@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -58,7 +58,7 @@ class SlotPorts:
     root: Path
     home: Path
     cwd: Path
-    env: dict[str, str]
+    env: dict[str, str] = field(repr=False)
     pid: int
     uid: int
     python: str
