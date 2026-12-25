@@ -11,6 +11,8 @@ def test_lane_evidence(evidence):
     ledger, team, tree, _ = evidence
     runtime = SimpleNamespace(t=team, ports=SimpleNamespace(seats=SimpleNamespace(session=team)))
     assert ledger.patrol_team(runtime) is team
+    assert ledger.patrol_team(runtime).backup_prefix == "refs/backup/"
+    assert ledger.patrol_team(runtime).integration_branch == "integration"
     assert ledger.ledger_dir(team, "z", {}) == team.root / "workcrews/z"
     assert ledger.lane_states(team, "z", {}, 1000, "") == LaneStates([["q", "queued", "-"]], [], [], 0, ["q"], {})
     assert ledger.has_rows(team, "z", {}, 1000, "")
