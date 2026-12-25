@@ -21,9 +21,12 @@ def test_provision_claude(runtime_session, shared_files, tmp_path, present):
         assert shared_files.resolve(folder / "agent-memory") == memory
 
 
-@pytest.mark.parametrize("collisions", [False, True], ids=["free-names", "tracked-settings-and-rules"])
-def test_provision_claude_tracked_directory(init_git_team, tmp_path, collisions):
-    _, git, make = init_git_team
+@pytest.mark.parametrize("collisions,local", [(False, False), (True, False), (True, True)],
+                         ids=["free-names", "tracked-settings-and-rules", "tracked-settings-and-local"])
+def test_provision_claude_tracked_directory(init_git_team, tmp_path, collisions, local):
+    from dan.failures.parse_fault_line import parse_fault_line
+
+    home, git, make = init_git_team
     session, team = make()
     tracked = team.repo / ".claude"
     tracked.mkdir()
@@ -32,6 +35,8 @@ def test_provision_claude_tracked_directory(init_git_team, tmp_path, collisions)
         (tracked / "settings.json").write_text('{"local": true}\n')
         (tracked / "rules").mkdir()
         (tracked / "rules/local.md").write_text("local rules\n")
+    if local:
+        (tracked / "settings.local.json").write_text('{"repo": true}\n')
     git("add", ".claude")
     git("commit", "-qm", "tracked claude")
     launch, memory = tmp_path / "launch", tmp_path / "memory"
@@ -50,15 +55,36 @@ def test_provision_claude_tracked_directory(init_git_team, tmp_path, collisions)
         assert (folder / "settings.json").read_text() == '{"local": true}\n'
         assert not (folder / "rules").is_symlink()
         assert (folder / "rules/local.md").read_text() == "local rules\n"
+        if local:
+            assert not (folder / "settings.local.json").is_symlink()
+            assert (folder / "settings.local.json").read_text() == '{"repo": true}\n'
+        else:
+            assert (folder / "settings.local.json").is_symlink()
+            assert (folder / "settings.local.json").resolve() == (team.home / "claude/settings.json").resolve()
     else:
         for name in ("settings.json", "rules"):
             assert (folder / name).is_symlink()
             assert (folder / name).resolve() == (team.home / "claude" / name).resolve()
+        assert not (folder / "settings.local.json").exists()
+        assert not (folder / "settings.local.json").is_symlink()
     assert (folder / "agent-memory").is_symlink()
     assert (folder / "agent-memory").resolve() == memory.resolve()
     assert not (folder / ".gitignore").exists()
     assert git("-C", str(launch), "status", "--porcelain") == ""
-    assert session.provision_claude(team, launch, memory) is False
+    if local:
+        log = home / ".local/state/code-chi/tool-faults.log"
+        assert log.is_file()
+        lines = log.read_text().splitlines()
+        assert len(lines) == 1
+        fault = parse_fault_line(lines[0])
+        assert fault is not None
+        assert launch.name in fault.reason
+        assert str(folder / "settings.json") in fault.folder
+        assert str(folder / "settings.local.json") in fault.folder
+    assert session.provision_claude(team, launch, memory, quiet=local) is False
+    if local:
+        assert log.read_text().splitlines() == lines
+        assert git("-C", str(launch), "status", "--porcelain") == ""
 
 
 @pytest.mark.parametrize("ignored", [set(), {"refocus"}, {"refocus", "zone-tests"}],
