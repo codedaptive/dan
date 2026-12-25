@@ -3,6 +3,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
 from dan.fakes.patrol import FakeLedger
+from dan.fakes.proc import FakeProc
 from dan.ports.patrol import PatrolPorts
 from dan.testing.patrol_records import work_tree
 
@@ -16,7 +17,7 @@ def patrol_inputs(*folders, now=1_800_000_000):
 def patrol_ports(files, clock):
     """Share the same storage and observation time with a team's existing ports."""
     git = FakeGit(clock)
-    return PatrolPorts(files, clock, git, git, FakeLedger(files))
+    return PatrolPorts(files, clock, git, git, FakeProc(clock), FakeLedger(files))
 
 
 def wait_evidence(records, texts, now, activity, commits=None):
