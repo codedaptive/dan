@@ -1,6 +1,7 @@
 from dan.hooks.words.git_options import git_options
 from dan.hooks.zone_guard.apply_alias import apply_alias
 from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
+from dan.hooks.zone_guard.refuse_ssh_command import refuse_ssh_command
 from dan.hooks.zone_guard.refuse_staff_include import refuse_staff_include
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.orc_git_refusal import orc_git_refusal
@@ -68,9 +69,11 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
 
 
 def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
+    gcwd, i, c_values, others, literal = _options(ctx, args, cwd, envs)
+    refuse_ssh_command(ctx, args[:git_options(["git", *args])[1] - 1], gcwd, envs,
+                       packages_only=workshop_only or (config_only and not ctx.ORC_ZONE))
     if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
         return
-    gcwd, i, c_values, others, literal = _options(ctx, args, cwd, envs)
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1:]
