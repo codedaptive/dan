@@ -89,6 +89,7 @@ def test_completion_clean(case, clean, ok, calls, record, capsys):
 @pytest.fixture(name="disposal_case")
 def disposal_fixture():
     ports, team, tree, events = disposal_case()
+    team.m["land"] = {"enabled": True}
     ports.files.write_text(tree / "Makefile", "clean:\n")
     return ports, team, tree, events
 
