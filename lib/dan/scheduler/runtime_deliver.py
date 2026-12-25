@@ -9,6 +9,7 @@ from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
 
 from .recorded_address import recorded_address
+from .timed_wake_sent import timed_wake_sent
 from .transcript_state import transcript_state
 
 
@@ -42,8 +43,7 @@ def _delivered(self, rec: dict, msgs, started: bool, slash: bool):
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started or compacting,
                 "last_mids": [m["id"] for m in msgs], "slash_sent": slash,
                 "last_mid": None, "delivered_seq": rec.get("seq"), "compacting": compacting})
-    if rec.get("timed_wake_mid") in rec["last_mids"]:
-        rec["timed_wake_at"] = rec["delivered_at"]
+    rec.update(timed_wake_sent(rec, rec["last_mids"], rec["delivered_at"]))
     if rec["compacting"] and msgs[0]["id"] in (rec.get("refresh_mids") or ()):
         rec["refreshed_at"] = rec["delivered_at"]
     if command == "/clear":

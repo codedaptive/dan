@@ -13,6 +13,7 @@ from .orchestrator_display import orchestrator_display
 from .recorded_address import recorded_address
 from .run_record import record_end, record_start
 from .runtime_refuse_launch import refuse_launch
+from .timed_wake_sent import timed_wake_sent
 
 
 def _last_run_over(rt, s, rec):
@@ -110,8 +111,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
                "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
                "startup_mids": [m["id"] for m in mail]}
         record = fresh[s.key]
-        if record.get("timed_wake_mid") in rec["startup_mids"]:
-            rec["timed_wake_at"] = starting_at
+        rec.update(timed_wake_sent(record, rec["startup_mids"], starting_at))
         record.update(rec)
         self.team._write_state(fresh)
         address = _run(self, s, script)

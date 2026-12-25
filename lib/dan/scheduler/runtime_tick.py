@@ -24,6 +24,7 @@ from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
+from .timed_wake_sent import timed_wake_sent
 from .transcript_scan import _transcript_scan
 
 
@@ -75,6 +76,7 @@ def tick(self):
                          if m["state"] == "held" and prompt_names(prompt_text, m)]
                 if named:
                     settled = self.store.settle_held(k, named, "delivered: its prompt ran in the transcript")
+                    rec.update(timed_wake_sent(rec, settled, now))
                     self.log(f"{k}: {', '.join('#%d' % m for m in settled)} delivered by the prompt that ran "
                              "in its transcript")
             back = self.store.release(k, f"released: {why}")
