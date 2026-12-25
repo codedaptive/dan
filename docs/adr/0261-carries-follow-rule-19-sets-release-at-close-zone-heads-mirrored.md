@@ -61,3 +61,22 @@
   requests through integration, which creator #53107 forbids explicitly.
 - **Narrow loop's mirror back** (c78e0636 option b). That would drop recovery copies of work Bob's lifecycle has
   just made permanent on the remote.
+
+## Amendment 1 (2026-12-25): what a ccting answer can be trusted for, and the integration branch in the mirror
+
+- **Who decided:** the designer, taking land's pick on Coord-land #53134 with one rider, and loop's pick on
+  Coord-loop #53178 (creator #53155: "Classify separately in patrol, no legacy pushes").
+- **Readable ccting answers (§5 step 1).**
+  - An answer is unreadable when any of these hold: a nonzero exit, unparsable JSON, a stale index, a call file
+    that is not indexed, or an unresolved reference naming a module or path inside the repository.
+  - `complete: false` because of references outside the repository alone is readable.
+  - *Why:* ccting reports `complete: false` on nearly every Python answer, from stdlib and third-party imports.
+    Treating that as unreadable would rerun the check on every join, which is the rerun-always rule 19 removed. An
+    outside name cannot hide a reach between two repository files. An unresolved name inside the repository can, so
+    land's pick gains that rider.
+- **The mirror under v5.5 (§25 step 3).**
+  - It copies `integration`, and it pushes no `lane/*` and no `exchange`.
+  - The existing `refs/backup/lane/*` copies stay, listed apart by patrol as legacy, and Dan deletes none.
+  - *Why:* a landing in flight exists only on `integration` until G8, so its copy is recovery data. Lane and
+    exchange heads are v5.4's and carry no live work under v5.5. Deleting the old copies is not authorized:
+    creator's no-backward-compatibility wording preserves data.
