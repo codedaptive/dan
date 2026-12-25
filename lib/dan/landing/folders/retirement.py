@@ -15,7 +15,7 @@ from dan.zone.storage import children
 
 def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet: bool = False) -> None:
     """Keep a removed request folder's record as <wo>.retired.json, naming the command that removed it, and print
-    "removed request folder ..." unless quiet (join's output is its own one line).
+    "removed request folder ..." unless quiet (the caller prints its own line).
 
     A live record always replaces an existing <wo>.retired.json, since it is the request's current state.
     With no live record and a <wo>.retired.json already there, the request was retired before: nothing is
@@ -24,8 +24,6 @@ def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet
     """
     live = team.wo_file(rec["wo"])
     retired = live.with_suffix(".retired.json")
-    # Not atomic: a retire that lands between this check and save_record still writes, and the last
-    # writer's retired and removed_by stand.
     if not ports.files.exists(live) and ports.files.exists(retired):
         print(f"request folder {rec['wo']} already retired: kept {retired.name}")
         return
@@ -72,8 +70,8 @@ def retire_gone_workspace(ports: LandingPorts, team: Team, rec: dict, retired: P
     folder_removed. A kept folder's live record becomes <wo>.retired.json with retired and a retired_reason naming the
     folder and its other entries, and no removed_by, so a folder-remove once the folder is cleared deletes it through
     the retired record; a kept folder's retired record is left as it is. A joined record's findings are held for the
-    zone's next publish (hold_security_findings) around the delete and the record step; an unjoined record's are
-    raised only, each NOTE saying it was retired without a join and whether its folder was deleted or kept. The
+    zone's next publish (hold_security_findings) when its request is removed, around the delete and the record step;
+    an unjoined record's are raised only, each NOTE saying it was retired without a join and whether its folder was deleted or kept. The
     failed reviews, joined or not, are carried to <team.dir>/reviews/<zone>.jsonl (carry_review_fails) around the same
     steps, for findings-count's G2 count; a step that raises or dies takes back both. It prints
     one line saying whether the folder was deleted or kept, and why, then raises the findings

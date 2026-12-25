@@ -18,8 +18,8 @@ def security_findings(ports: LandingPorts, folder):
 
 @contextmanager
 def hold_security_findings(ports: LandingPorts, team, rec, findings):
-    """Hold `findings` (security_findings of request rec's folder, which is joined) for the zone's next publish
-    while the folder is removed in the `with` body: each is appended as one JSON line {where, severity, owner, text,
+    """Hold `findings` (security_findings of joined request rec's folder) for the zone's next publish while the
+    landed request is removed in the `with` body: each is appended as one JSON line {where, severity, owner, text,
     wo, time} to <team.dir>/SECURITY_HELD_DIR/<zone>.jsonl under FindingsLock before the body runs, so a kill during
     the removal loses none, and the publish files them (file_held_findings). Yields one sentence per finding, in
     order, for its NOTE (raise_security_findings). An OSError on a finding's write is one stderr line, and its

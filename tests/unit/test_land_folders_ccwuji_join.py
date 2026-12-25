@@ -12,7 +12,6 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.record import record_tool_check
-from dan.landing.folders import cleanup
 from dan.landing.folders import join as joining
 from dan.model.errors import JjError
 from dan.program.landing import open_landing
@@ -99,7 +98,6 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     ports.not_joined = Mock(return_value=False)
     monkeypatch.setattr(joining, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64,
                                                                          "exit": 0}))
-    monkeypatch.setattr(cleanup, "remove_request_tree", Mock())
     if changed == "paused":
         ports.exit_on_paused = Mock(side_effect=SystemExit(ports.CONFLICT))
 

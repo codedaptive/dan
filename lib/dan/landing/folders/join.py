@@ -7,7 +7,6 @@ from pathlib import Path
 from dan.landing.checks.proof import request_gate
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.rebase import pass_stands
@@ -19,12 +18,12 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 SYNC_FAILED = 4
-KEPT = 6
 
 
 def cmd_join(ports: LandingPorts, team, a):
-    """Join checked work under the zone locks (SPEC v5.5 §5 and §17).
-    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 6: joined, folder kept."""
+    """Join checked work under the zone locks (SPEC v5.5 §5 and §17). The joined folder and its live record stay
+    until the zone commit holding them lands on the remote (§30).
+    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed."""
     require_landing(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -39,11 +38,7 @@ def cmd_join(ports: LandingPorts, team, a):
     team.save_wo(rec)
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
-        removed = finish_joined_folder(ports, team, rec)
-        warned = _sync_warning(a.wo, result)
-        if not removed:
-            sys.exit(KEPT)
-        if warned:
+        if _sync_warning(a.wo, result):
             sys.exit(SYNC_FAILED)
         return
     _sync_warning(a.wo, result)
