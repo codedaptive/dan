@@ -37,7 +37,8 @@ zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set $(call zone_env_name,CODETEAM_ZONE)"; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
-ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)
+zone_quote = '$(subst ','\'',$(1))'
+ZONE_ROOT_MAKEFILE := $(shell cd $(call zone_quote,$(ZONE_ROOT)) 2>/dev/null && for f in GNUmakefile makefile Makefile; do if test -e $$f; then echo $$f; break; fi; done)
 ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
 ZONE_TEST_RUN_GROUP = $(or $(strip $(call zone_env,CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
 ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
@@ -90,10 +91,12 @@ CLEAN_DIRS ?= cargo-target target .build DerivedData
 zone-clean:
 	@$(ZONE_TOOL) clean "$(ZONE_ROOT)"
 zone_hash := \#
-ZONE_ROOT_CLEAN := $(shell $(MAKE) -C "$(ZONE_ROOT)" -pnq ZONE_MK_LOADED=1 . 2>/dev/null | awk '/^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^clean::?([^=]|$$)/ && files && !skip {f=1} {skip=0} END{if(f)print 1}')
-ifeq ($(ZONE_ROOT_CLEAN),)
+ZONE_ROOT_CLEAN := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^clean::?([^=]|$$)/ && files && !skip {f=1} {skip=0} END{if(!answered || !files)print "failed"; else if(f)print "repo"; else print "absent"}')
+ifeq ($(ZONE_ROOT_CLEAN),absent)
 .PHONY: clean
 clean: zone-clean
+else ifneq ($(ZONE_ROOT_CLEAN),repo)
+$(warning warning: the clean query failed in $(ZONE_ROOT); zone-clean is not added to clean)
 endif
 warm:
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
