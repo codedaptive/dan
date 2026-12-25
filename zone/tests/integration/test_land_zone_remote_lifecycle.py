@@ -40,7 +40,8 @@ def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
     (repo / "app/file").write_text("base\n")
-    for args in (("init", "-b", "main"), ("add", "."), ("commit", "-m", "base"),
+    for args in (("init", "-b", "main"), ("config", "user.name", "Test"),
+                 ("config", "user.email", "test@example.invalid"), ("add", "."), ("commit", "-m", "base"),
                  ("branch", "integration")):
         git(repo, *args)
     remote = tmp_path / "remote.git"
