@@ -27,16 +27,6 @@ def test_unknown_level(project):
     assert refusal["exit"] == 4 and "unknown" in refusal["refusal"]
 
 
-@pytest.mark.parametrize("scripted_jin,exit_code", [
-    pytest.param((5, 4), 4, id="second-terminal"),
-    pytest.param((5, 5, 4), 5, id="second-continue"),
-], indirect=["scripted_jin"])
-def test_prove_at_most_two_tries(scripted_jin, exit_code, tmp_path):
-    jin, calls = scripted_jin
-    assert jin.prove(tmp_path, level="rit", base="main", within="10m")["exit"] == exit_code
-    assert calls == [("ccjin", "prove", "--level", "rit", "--base", "main", "--within", "10m", "--json")] * 2
-
-
 @pytest.mark.parametrize("text,expected", [
     pytest.param('levels = ["zut", "zit", "rit"]\n[[zone]]\nname = "x"\n', ["zut", "zit", "rit"], id="declared"),
     pytest.param(None, None, id="missing"),

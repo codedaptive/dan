@@ -50,8 +50,7 @@ def _proof(code):
 
 
 @pytest.mark.parametrize("exits,expected", [
-    pytest.param([5, 5, 0], 5, id="exit-5-twice"),
-    pytest.param([5, 0, 5], 0, id="exit-5-then-0"),
+    pytest.param([5, 0], 5, id="exit-5-once"),
 ])
 def test_prove_tries(tmp_path, exits, expected):
     proc, calls = FakeProc(FakeClock()), []
@@ -62,7 +61,7 @@ def test_prove_tries(tmp_path, exits, expected):
         return 0, Result(code, _proof(code))
     proc.programs["ccjin"] = ccjin
     assert Ccjin(proc, "ccjin").prove(tmp_path, level="zut")["exit"] == expected
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("code,body,zone,expected", [
