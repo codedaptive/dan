@@ -115,3 +115,25 @@
   12.1 has a single store per repository, so the spec names that store and nothing else.
 - **Numbering.** The amendment on how `zone/<line>/<zone>` follows a replay, which waits on Bob
   (Q-dan-zone-replay-canonical), will be amendment 5.
+
+## Amendment 5 (2026-12-25): the zone branch stays fast-forward, and four closure boundaries
+
+- **Who decided:** Bob, relayed by creator #54966 ("Bob already settled closure"), on Kong's four boundary questions
+  about land's hotfix-cleanup-deployed (f0b33c404) through Orc-Dan #54969. It answers Q-dan-zone-replay-canonical
+  with option (c), not the designer's pick (a).
+- **What changed in §5 steps 5 and 6:**
+  1. `zone/<line>/<zone>` does not follow a replay. It stays at its last fast-forward tip, and replayed tips live only
+     under `zone-replay/` refs. No force push, no lease.
+  2. A request closes only when its joined commit is in the pushed tip's history. A patch-equal commit does not
+     close it.
+  3. A passing ZIT record stays a pass when the push, read-back, close or removal after it fails. That failure is
+     reported on its own, with a nonzero exit and the next step, and the folders stay until verified.
+  4. A folder is removed only when its checkout is clean and its HEAD is in the tip's history. An ended folder whose
+     commits are only patch-equal elsewhere (step 5) is removed only when its checkout is clean and the carrying ref
+     holds every path the commits change.
+- **Why.** Bob's words: "Preserve current fast-forward zone and separate replay refs, no force", "A passing test
+  result stays a pass", and "Patch equivalence alone cannot demonstrate the complete work survived: verify full
+  landed changes including paths and a clean checkout". The close was already immediate on a passing ZIT and a
+  verified push, with no integration wait, so that part needed no change.
+- **Options not taken.** (a) moving the zone branch with a lease after keeping the old tip is a force push, which Bob
+  rules out. (b) merging develop into zones changes every zone move and squash.
