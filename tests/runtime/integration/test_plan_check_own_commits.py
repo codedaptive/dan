@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -22,6 +23,10 @@ from dan.runtime.planning import Planning
     pytest.param("outside-change", ["other/x"], None, [("other/x", None)], 1, ["other/x"], id="outside-change"),
     pytest.param("rename-out", ["cli/a", "other/a"], "cli/a", [("cli/a", "other/a")], 1, ["other/a"], id="rename-out"),
     pytest.param("rename-in", ["cli/b", "other/b"], "other/b", [("other/b", "cli/b")], 1, ["other/b"], id="rename-in"),
+    pytest.param("deleted-inside-paths", ["cli/old.py"], "cli/old.py", [("cli/old.py", "DELETE")],
+                 0, [], id="deleted-inside-paths"),
+    pytest.param("deleted-outside-paths", ["other/old.py"], "other/old.py", [("other/old.py", "DELETE")],
+                 1, ["other/old.py"], id="deleted-outside-paths"),
 ])
 def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, base_file, moves, exit_code, outside):
     _, git, make = init_git_team
@@ -54,6 +59,8 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
                 (tree / source).parent.mkdir(parents=True, exist_ok=True)
                 (tree / source).write_text("content")
                 git("add", source)
+            elif destination == "DELETE":
+                git("rm", source)
             else:
                 (tree / destination).parent.mkdir(parents=True, exist_ok=True)
                 git("mv", source, destination)
@@ -66,12 +73,19 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
         git("merge", "--no-ff", "partner", "-m", "merge partner")
     record = tmp_path / "land/wo/job.json"
     record.parent.mkdir(parents=True)
-    record.write_text(json.dumps({"tree": str(tree), "zone": "cli", "base": base}))
+    record_data = {"tree": str(tree), "zone": "cli", "base": base}
+    if case.startswith("deleted-"):
+        record_data["paths"] = ["cli/"]
+    record.write_text(json.dumps(record_data))
     out = io.StringIO()
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
                             stdout=lambda: out, stderr=io.StringIO)
     module = Planning(ports)
-    module.plan_findings = Mock(return_value=[])
+    if case.startswith("deleted-"):
+        Path(Planning.plan_record_path(str(tree))).write_text(json.dumps({"time": "2026-01-01", "files": []}) + "\n")
+        module.plan_findings = Mock(wraps=module.plan_findings)
+    else:
+        module.plan_findings = Mock(return_value=[])
     if moves is None:
         module.plan_walls = Mock(return_value=[])
     else:
@@ -85,6 +99,10 @@ def test_plan_check_own_commits_only(init_git_team, tmp_path, case, expected, ba
     assert module.plan_findings.call_args.args[0] == expected
     assert module.plan_walls.call_args.args[2] == expected
     assert result == exit_code
+    if case.startswith("deleted-"):
+        assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("unplanned-file ")] == [
+            ("unplanned-file", path + ":") for path in outside
+        ]
     if moves is not None:
         assert [tuple(line.split()[:2]) for line in out.getvalue().splitlines() if line.startswith("outside-walls ")] == [
             ("outside-walls", path + ":") for path in outside
