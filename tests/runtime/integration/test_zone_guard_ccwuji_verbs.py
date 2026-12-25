@@ -243,5 +243,6 @@ def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, e
     pytest.param("ccwuji log --actor me", 0, id="log-actor"),
 ])
 def test_pretool_ccwuji_staff_verbs(tmp_path, session, agent_id, command, expected):
-    token = "--actor" if "--actor" in command and expected == 2 else "codeteam-land"
+    token = "--actor" if command in ("ccwuji save --actor me", "ccwuji absorb --actor=me",
+                                     "ccwuji resolve --actor me", "ccwuji --actor me save") else "codeteam-land"
     _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token)
