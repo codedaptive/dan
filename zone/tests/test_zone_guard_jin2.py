@@ -240,14 +240,16 @@ def test_hand_step_record_write(tmp_path, seat, tool):
         assert "hand-step record" in refusal
 
 
-@pytest.mark.parametrize("jin,variant,denied,relative", [
-    pytest.param(True, False, True, False, id="staff-record"),
-    pytest.param(True, True, True, False, id="review-staff-case-variant"),
-    pytest.param(False, False, False, False, id="review-staff-non-jin"),
-    pytest.param(True, False, True, True, id="relative-root-staff-record"),
+@pytest.mark.parametrize("jin,variant,denied,relative,workshop", [
+    pytest.param(True, False, True, False, False, id="staff-record"),
+    pytest.param(True, True, True, False, False, id="review-staff-case-variant"),
+    pytest.param(False, False, False, False, False, id="review-staff-non-jin"),
+    pytest.param(True, False, True, True, False, id="relative-root-staff-record"),
+    pytest.param(False, False, True, True, True, id="relative-root-staff-workshop"),
+    pytest.param(False, False, True, False, True, id="absolute-root-staff-workshop"),
 ])
-def test_hand_step_staff_record_write(tmp_path, jin, variant, denied, relative):
-    home = tmp_path / ("rel" if relative else "home")
+def test_hand_step_staff_record_write(tmp_path, jin, variant, denied, relative, workshop):
+    home = tmp_path / ("rel" if relative else "abs" if workshop else "home")
     manifest = tmp_path / "team.toml"
     env = dict(**{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): "Kong-X"})
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
@@ -256,15 +258,20 @@ def test_hand_step_staff_record_write(tmp_path, jin, variant, denied, relative):
         real = ctx.ports.files.realpath
         ctx.ports.files.realpath = lambda p: real(p if os.path.isabs(p) else os.path.join(ctx.cwd, p))
     root = "rel" if relative else str(home)
-    ctx.ports.files.write_text(manifest, f'worktree_root = "{root}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    ctx.ports.files.write_text(manifest, f'worktree_root = "{root}"\n'
+                              + ('workshop_files = ["SPEC.md"]\n' if workshop else "")
+                              + ("[land]\njin = 2\n" if jin else ""))
     records = home / "team" / "hand-steps"
     ctx.ports.files.ensure_folder(records)
-    record = home / ("Team" if variant else "team") / ("Hand-Steps" if variant else "hand-steps") / "x.toml"
+    record = (home / "wo" / "hooks" / "req" / "SPEC.md" if workshop else
+              home / ("Team" if variant else "team") / ("Hand-Steps" if variant else "hand-steps") / "x.toml")
     inp = {"tool_name": "Write", "tool_input": {"file_path": str(record)}, "cwd": str(tmp_path)}
     if denied:
         with pytest.raises(SystemExit) as stopped:
             mode_packages(ctx, inp)
         assert stopped.value.code == 2
+        if workshop:
+            assert "workshop file" in ctx.stderr.getvalue()
     else:
         assert mode_packages(ctx, inp) is None
 
