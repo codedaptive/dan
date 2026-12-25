@@ -649,6 +649,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
         command line are refused. A `ZONE_ROOT!=` assignment is refused unless it runs a plain `mktemp -d` without
         `$`; that case is judged as the folder `mktemp` makes. Relative `ZONE_ROOT` values are read from make's
         folder, including its `-C` option.
+      - **Make's `DIR`** (hooks #8954, Orc #8958). In lane sessions `DIR` is judged as the folder it names, read as
+        the guard reads any value: the variables it knows from the line are expanded. A `DIR` given by a command
+        substitution the guard cannot read is refused, as `DIR!=` is. A `DIR` naming a variable the guard does not
+        know is left to make, and the target and own-Makefile checks still apply to it.
     - **A virtualenv.** Activating one inside a folder the agent may use (`source .venv/bin/activate`,
       `. <folder>/.venv/bin/activate`) is never refused.
     - **What it cannot read.** The guard reads the command line, not the inside of a script file the command runs. A
@@ -661,9 +665,12 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       - Inside quotes, `#` starts no comment, and an escaped character such as `\$` is just that character.
       - Only a word in command position is a command word. A `case` pattern such as `*/validation/*` is not one, and
         neither is an argument.
-      - In a GNU `parallel` line whose program is `make` or `gmake`, the guard applies the full make checks, including
-        `ZONE_ROOT`; other lines retain their package checks. The guard reads make's `-C` wherever it occurs in a
-        short-option cluster, subject to an earlier option taking the rest as its value.
+      - **Make at any command head** (hooks #8954, Orc #8958). Wherever `make` or `gmake` is the program of a command,
+        after its `VAR=` prefixes and wrappers, the guard applies the full make checks: make's folder, `DIR`, the
+        target and `ZONE_ROOT`. That holds for a command typed alone, one in a compound line or a substitution, and
+        the program of a GNU `parallel` line, where each `{...}` placeholder counts as an input the guard cannot know.
+        A `parallel` line running anything else keeps its package checks. The guard reads make's `-C` wherever it
+        occurs in a short-option cluster, subject to an earlier option taking the rest as its value.
     - **Each refusal is actionable and short.** It says what to run instead, or names the setting that lifts it.
       - A line the guard cannot read is refused with one reason, naming the part it could not read.
       - A refusal never prints the walls or any lane's `owns` list, and never names a lane's folder when the command
