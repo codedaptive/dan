@@ -1,6 +1,7 @@
 # codechi:test zit
 """Run against a fresh temporary folder and the same namespace in memory."""
 import errno
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
@@ -16,7 +17,7 @@ from dan.model.errors import (
     TextError,
 )
 from dan.model.files import FileInfo
-from dan.ports.files import Files
+from dan.ports.files import Files, is_file
 
 
 def test_set_times_ns(files: Files, record_folder):
@@ -540,3 +541,25 @@ def test_backup_exclusions(marker):
     assert marker(False, [])(paths) == paths
     assert marker(True, ["/a", "/z"])(paths) == ["/z", "/a", "/z"]
     assert marker(True, [])(paths) == []
+
+
+@pytest.mark.parametrize("kind,linked,expected,entry_type", [
+    pytest.param("regular", False, True, stat.S_IFREG, id="regular"),
+    pytest.param("regular", True, True, stat.S_IFLNK, id="link-to-regular"),
+    pytest.param("fifo", False, False, stat.S_IFIFO, id="fifo"),
+    pytest.param("socket", False, False, stat.S_IFSOCK, id="socket"),
+    pytest.param("fifo", True, False, stat.S_IFLNK, id="link-to-fifo"),
+])
+def test_regular_file_kind(files: Files, record_folder, make_link, make_special, kind, linked, expected, entry_type):
+    target = record_folder / "target"
+    if kind == "regular":
+        files.write_text(target, "data")
+    else:
+        make_special(target, kind)
+    path = record_folder / "link" if linked else target
+    if linked:
+        make_link(path, target)
+    assert files.exists(path)
+    assert not files.info(path).is_dir
+    assert is_file(files, path) is expected
+    assert stat.S_IFMT(files.link_mode(path)) == entry_type
