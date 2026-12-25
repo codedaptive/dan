@@ -65,7 +65,8 @@ def test_clean_only_past_idle_limit(shared_files, tracked):
                                          "KEEP": "1", **changes}
     shared_files.ensure_folder(team.repo / "target")
     shared_files.write_text(team.repo / "target/source", "source")
-    ports.proc.programs["git"] = lambda job: (0, Result(0, b"target/source\n" if tracked and "ls-files" in job.argv else b""))
+    ports.proc.programs["git"] = lambda job: (0, Result(0, b"Target/source\0" if tracked and
+        "ls-files" in job.argv and "-z" in job.argv and job.argv[-1] == ":(icase)target" else b""))
     jobs = []
     ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, Result(1))
     ports.clock.sleep(60)

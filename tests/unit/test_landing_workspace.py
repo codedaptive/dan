@@ -9,8 +9,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.testing.landing_folders import folder_case
 from dan.landing.landing import workspace
-from dan.landing.shared.cache import clean_dirs
-from dan.landing.shared.commands import BUILD_OUTPUT_DIRS
+from dan.landing.shared.cache import generated_cache
 from dan.model.process import Result
 from landing_cases import memory
 
@@ -125,10 +124,17 @@ def test_lock_closes(raises):
     ports.files.unlock(token)
 
 
-def test_clean_dirs_reads_zone_makefile():
+@pytest.mark.parametrize("name,expected", [
+    ("target", True),
+    ("node_modules", True),
+    ("src", False),
+])
+def test_generated_cache(name, expected):
     ports = memory()
-    ports.files.write_text("/repo/zone/zone.mk", "OTHER = ignored\nCLEAN_DIRS ?= dist cargo-target\nMORE = ignored\n")
-    assert clean_dirs(ports) == ("dist", "cargo-target")
+    ports.files.write_text("/repo/zone/zone.mk", "OTHER = ignored\n")
+    entry = TREE / name
+    ports.files.ensure_folder(entry)
+    assert generated_cache(ports, entry) is expected
 
 
 def test_team_environment():
@@ -143,10 +149,6 @@ def test_team_environment():
     assert env["CARGO_INCREMENTAL"] == "0"
     assert [env[k] for k in "ABC"] == ["/tree/moot/current", "/tree/team/x", "/home/user/y"]
     assert not ports.files.exists("/tree/tmp") and not ports.proc.processes
-
-
-def test_an_idle_tree_with_only_target_still_counts_as_build_output():
-    assert "target" in BUILD_OUTPUT_DIRS
 
 
 @pytest.mark.parametrize("explicit,cfg,window", [({}, {}, "600"), ({}, {"hang_min": 7}, "420"),

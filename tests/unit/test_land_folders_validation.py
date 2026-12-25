@@ -13,8 +13,7 @@ from dan.testing.landing_jobs import isolate
 
 @pytest.fixture
 def ports():
-    return folder_case(no_check_judge=lambda team, zone, files, then: then,
-                       BUILD_OUTPUT_DIRS=("cargo-target", "target", ".build", "DerivedData", "node_modules"))
+    return folder_case(no_check_judge=lambda team, zone, files, then: then)
 
 
 def _team(ports, tmp_path, zones, root_files=()):
