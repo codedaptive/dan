@@ -45,7 +45,7 @@ _HATCH = ("ep#", "", {"--env": "e", "--project": "p", "--config": "#", "--data-d
 _NPX_LONGS = {
     "--package": "p", "--call": "c", "--yes": "y", "--no": "!", "--no-install": "!",
     "--quiet": "q", "--help": "h", "--version": "v", "--cache": "#", "--userconfig": "#",
-    "--registry": "#", "--workspace": "w",
+    "--registry": "#", "--workspace": "w", "--prefix": "C",
     **dict.fromkeys(("--silent", "--prefer-offline", "--prefer-online", "--offline"), "!"),
 }
 _MISE_LONGS = {
@@ -57,7 +57,7 @@ _INFO = frozenset(("--version", "--help"))
 
 
 def _npx(args):
-    i, opts = wrapper_options(args, 0, "pcw#", longs=_NPX_LONGS)
+    i, opts = wrapper_options(args, 0, "pcwC#", longs=_NPX_LONGS)
     line = runner_command(args[i:], opts, list)
     if line == RUNNER_COMMAND:
         return "npx"
