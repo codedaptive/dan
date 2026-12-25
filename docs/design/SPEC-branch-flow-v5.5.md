@@ -172,7 +172,13 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
      - **no touched path:** the zone's new commits change no path in the own diff of the request, or of any member of its set not yet joined. The old base is every merge base of the checked commit;
      - **no affected caller:** `ccting affected` finds no file the request changed that the zone's new commits reach, and no file they changed that the request's changes reach.
 
-     Otherwise tool-check runs again on the new tree. When the join cannot read an answer, whether from a git error or because Ting gives none, it keeps nothing and the check runs again: missing evidence never carries (§28 step 1). Land built the touched-path half (set-carry-refuses-moved-path); the affected-caller half is its next order. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
+     Otherwise tool-check runs again on the new tree. When the join cannot read an answer, whether from a git error or because Ting gives none, it keeps nothing and the check runs again: missing evidence never carries (§28 step 1). A `ccting affected` answer is unreadable when any of these hold (Coord-land #53134; ADR 0261 amendment 1):
+     - its exit is not 0, or its JSON does not parse;
+     - the index is not fresh;
+     - a file of the call, from the own diff or a move path, is listed as not indexed;
+     - it names an unresolved reference to a module or path inside the repository.
+
+     `complete: false` from unresolved references to code outside the repository alone is readable, since an outside name cannot hide a reach between two repository files. The join asks per file (`-f FILE`), once per file in each direction, and its carry line names the calls. Land built the touched-path half (set-carry-refuses-moved-path); the affected-caller half is its next order. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
      - **A record under today's rules** (Coord-land #47459; ADR 0210 amendment 1). On the `cctao` path, the join
        takes a passing record only when its rule-file digest and `cctao --version` match the ones in force at the
        join. A record made under another rule file or another `cctao` version judged other rules, so it is not a pass
@@ -1959,6 +1965,10 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
    its local `zone-replay/` and `checkpoint/` refs, to the remote named by `mirror_remote`, under
    `refs/backup/<branch>` (loop's backup-mirror-replay, zone/loop 72ef59356; ADR 0261). Each of those is work a
    recovery may need.
+   - **The integration branch too, and no legacy heads** (creator #53155, Coord-loop #53178; ADR 0261 amendment 1).
+     Under v5.5 the mirror also copies `integration`: a landing in flight lives only there until G8. It pushes no
+     `lane/*` head and no `exchange`, which are v5.4's and have no live work under v5.5. The `refs/backup/lane/*`
+     copies already on a mirror are left where they are; patrol lists them apart as legacy, and Dan deletes none.
    - **One zone-head test** (house rule 1). A ref is a zone head when its name starts with `zone/`, `zone-replay/`
      or `checkpoint/`. That is one predicate, in shared, the lowest kit every reader reaches, and the mirror, the
      audit, the sweeps, the zone guard and Wuji's flow read it there. Today runtime (`dan.runtime.is_zone_head`) and
