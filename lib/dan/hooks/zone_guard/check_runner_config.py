@@ -35,11 +35,12 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
         check_git(ctx, words[1:], cwd, envs, config_only=True, stdin=None if unread else stdin)
 
 
-def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False, reparsed=False):
+def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False, reparsed=False,
+                  marked=False):
     """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. When a
     shell parses it again (`reparsed`, or an argument of more than one word, a substitution being one), its commands
-    outside substitutions are judged a second time under unknown_config's mark; second, so a refusal that names more
-    than the mark comes first."""
+    outside substitutions are judged a second time under unknown_config's mark, unless `line` is itself judged under
+    it (`marked`); second, so a refusal that names more than the mark comes first."""
     if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
     readable = judged_part(line.replace("\n", " ; "), "")
@@ -51,12 +52,12 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
         for key in (" split", " shell"):
             if own.get(key) and not (remote and key == " split" and own[key] == SHELL_STDIN):
                 _judge_config(ctx, own[key], cwd, inherited, remote=remote, stdin=stdin,
-                              reparsed=" reparsed" in own)
+                              reparsed=" reparsed" in own, marked=marked)
         if command:
             _check_program(ctx, command, cwd, inherited, stdin, named, remote=remote)
     outside, mark = outside_substitutions(line), unknown_config(line)
-    if mark and not mark.keys() <= envs.keys() and (reparsed or (after is not None and len(outside.split()) > 1)):
-        _judge_config(ctx, outside, cwd, envs | mark, after, remote)
+    if mark and not marked and (reparsed or (after is not None and len(outside.split()) > 1)):
+        _judge_config(ctx, outside, cwd, envs | mark, after, remote, marked=True)
 
 
 def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, awk: bool,
