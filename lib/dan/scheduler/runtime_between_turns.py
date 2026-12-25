@@ -30,7 +30,6 @@ def between_turns(self, k, rec, now):
             rec["awaiting_turn"] = False
             return True
         if rec.get("compacting"):
-            # A sequence change can precede /compact's output while the old turn end is still visible.
             return False
     self.prompt_ran(rec, p)
     return ended

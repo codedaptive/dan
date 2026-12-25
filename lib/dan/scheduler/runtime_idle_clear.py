@@ -1,8 +1,8 @@
 """Clear an idle seat only if team memory returns a handoff written at or after the clear began."""
 import math
 
-from dan.model.scheduler import READY
 from dan.model.team_memory_error import TeamMemoryError
+from dan.policy.at_input import AT_INPUT
 from dan.timefmt.utc import utc_epoch
 
 from .background_tasks import background_tasks
@@ -32,7 +32,7 @@ def idle_clear(self, status, pending, st, now, held, sessions):
     acted = []
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if status.get(k) not in READY or k in held or self.store.pending(k, held=True):
+        if status.get(k) not in AT_INPUT or k in held or self.store.pending(k, held=True):
             continue
         p = self.transcript(rec)
         if not p:
@@ -94,11 +94,11 @@ def _no_clear(self, s, st, now, ctx, why):
 
 def _quiet(self, s, rec, now, pending):
     """Nothing in the session's record stands in the way: not in refresh_skip, no mail queued, no background hold,
-    subagent view, draft, awaited turn, no-turn episode or pending stop."""
+    subagent view, awaited turn, no-turn episode or pending stop."""
     skip = set(self.team.cfg.get("refresh_skip", []))
     if s.key in skip or s.display in skip or pending.get(s.key) or (rec.get("bg_until") or 0) > now:
         return False
-    return not any(rec.get(f) for f in ("view", "draft_since", "awaiting_turn", "no_turn", "stopping_at"))
+    return not any(rec.get(f) for f in ("view", "awaiting_turn", "no_turn", "stopping_at"))
 
 
 def _read_back(memory, key, started_at):

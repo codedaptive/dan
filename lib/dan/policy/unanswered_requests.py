@@ -8,7 +8,7 @@ work shows only in a landing, a publish or a later message."""
 import re
 from datetime import datetime
 
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 
 DAY_S = 24 * 3600
 
@@ -53,7 +53,7 @@ def unanswered_requests(lane, names, rows, state, state_since, has_work, now, id
 def _quiet(state, state_since, now, idle_min) -> bool:
     if state == "absent":
         return True
-    return state in READY and state_since is not None and now - state_since >= idle_min * 60
+    return state in AT_INPUT and state_since is not None and now - state_since >= idle_min * 60
 
 
 def _waiting(r, lane, now, idle_min) -> bool:

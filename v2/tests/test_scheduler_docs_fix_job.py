@@ -14,7 +14,7 @@ from loop_support import (
     FakeHerdr,
     FakeStore,
     make_runtime,
-    owned,
+    starts_turns,
 )
 
 
@@ -27,11 +27,12 @@ def _build(tmp_path, monkeypatch):
     clock = Clock()
     monkeypatch.setattr(loop.clock, "now", clock.now)
     rt = make_runtime(team, log=print, herdr=herdr, store=FakeStore())
-    return rt, herdr, clock
+    return rt, clock
 
 
 def test_docs_fix_job_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    rt, herdr, clock = _build(tmp_path, monkeypatch)
+    rt, clock = _build(tmp_path, monkeypatch)
+    sent = starts_turns(rt.terminals)
     row = {"id": 4, "kind": "fix", "commit": "9f8e7d6c", "report": "/tmp/team/land/docs-review/4.md"}
     reader = Mock(return_value={**row, "squash": [], "requests": [], "files": [], "jobs": [row]})
     done = Mock()
@@ -44,7 +45,6 @@ def test_docs_fix_job_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert not rt.store.rows
     done.assert_not_called()
 
-    owned(herdr, st, "writer")
     status["writer"] = "idle"
     st["writer"]["first_turn_seen"] = True
     clock.sleep(1)
@@ -56,8 +56,8 @@ def test_docs_fix_job_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "docs fix job 4" in message["body"]
     assert "9f8e7d6c" in message["body"]
     assert "/tmp/team/land/docs-review/4.md" in message["body"]
-    assert [target for target, _ in herdr.prompts] == ["writer"]
-    assert message["body"] in herdr.prompts[0][1]
+    assert [address for address, _ in sent] == [st["writer"]["address"]]
+    assert message["body"] in sent[0][1]
     done.assert_not_called()
 
     reader.return_value = None
@@ -69,4 +69,4 @@ def test_docs_fix_job_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     rt.docs(status, st, clock.now())
     done.assert_not_called()
     assert len(rt.store.rows) == 1
-    assert len(herdr.prompts) == 1
+    assert len(sent) == 1

@@ -20,9 +20,10 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
 from dan.testing.scheduler_idle_clear import idle_scenario
 from dan.testing.scheduler_idle_transcript import write_transcript
+from dan.testing.scheduler_put_seat import put_seat
 from dan.timefmt.stamp import Stamp, stamp
 
-from loop_support import make_runtime, owned
+from loop_support import make_runtime, starts_turns
 
 
 @pytest.mark.parametrize("case,expected", [
@@ -31,7 +32,7 @@ from loop_support import make_runtime, owned
 ])
 def test_idle_clear_moot(tmp_path, monkeypatch, moot_server, moot_url, case, expected):
     assert moot_url != MOOT_URL
-    team, rt, herdr, store, logs, path = idle_scenario(tmp_path, monkeypatch, make_runtime)
+    team, rt, _, store, logs, path = idle_scenario(tmp_path, monkeypatch, make_runtime)
     name, product = f"dan-idle-{uuid4().hex}", f"p{uuid4().hex}"
     questions = TeamMemoryFiles(LocalFiles(), tmp_path)
     team.memory = MootTeamMemory(BoundNet(moot_server), name, product, questions, url=moot_url)
@@ -42,8 +43,8 @@ def test_idle_clear_moot(tmp_path, monkeypatch, moot_server, moot_url, case, exp
     now = time.time()
     monkeypatch.setattr(loop.clock, "now", lambda: now + 60)
     write_transcript(path, 50_000, now=now)
-    herdr.births["a"] = now - 3600
-    owned(herdr, team.state, "a")
+    put_seat(rt, team.session("a"), "a")
+    sent = starts_turns(rt.terminals)
     sessions = {s.key: s for s in team.sessions()}
     status = {"a": "idle", "other": "working"}
     assert rt.idle_clear(status, {}, team.state, now, set(), sessions) == ["a"]
@@ -65,7 +66,7 @@ def test_idle_clear_moot(tmp_path, monkeypatch, moot_server, moot_url, case, exp
     write_transcript(path, 50_000, ended=True, now=now)
     assert rt.idle_clear(status, {}, team.state, time.time(), set(), sessions) == ["a"]
     assert [row["body"] for row in store.pending(held=True)] == expected
-    assert herdr.prompts == []
+    assert sent == []
     assert rt.ports.net.requests == []
     if case == "failed-save":
         assert len(logs) == 1

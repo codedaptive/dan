@@ -1,7 +1,7 @@
 """Runtime.stop: send /exit to the seat's recorded terminal without waiting for it to exit."""
 from dan.model.errors import TerminalError
-from dan.model.scheduler import READY
 from dan.model.team import Session
+from dan.policy.at_input import AT_INPUT
 from dan.seat.stop_seat import stop_seat
 
 from .background_tasks import background_tasks
@@ -29,8 +29,7 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
         return False
     saved = _force(self, st, s) if reason == "asked" else None
     try:
-        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in READY,
-                                own_paste="key" if reason == "asked" else None)
+        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in AT_INPUT)
     except Exception:
         _restore(st, s, saved)
         raise

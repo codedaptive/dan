@@ -2,6 +2,9 @@
 from pathlib import Path
 
 import pytest
+from dan.testing.scheduler_put_seat import put_seat
+
+from loop_support import docs_review_steps
 
 
 def started(st):
@@ -18,13 +21,12 @@ def started(st):
     pytest.param("reader-missing", {"docs_review": True}, id="reader-missing"),
     pytest.param("reader-missing-off", {"docs_review": False}, id="reader-missing-off"),
 ])
-def test_docs_review(tmp_path, docs_review_scenario, case, land):
-    steps = docs_review_scenario(case, land)
-    ctx = next(steps)
-    herdr, store, st, record, key = ctx.herdr, ctx.store, ctx.st, ctx.record, ctx.key
+def test_docs_review(tmp_path, monkeypatch, case, land):
+    steps, ctx = docs_review_steps(tmp_path, monkeypatch, case, land)
+    sent, store, st, record, key = ctx.sent, ctx.store, ctx.st, ctx.record, ctx.key
     if case in ("setting-off", "reader-missing", "reader-missing-off"):
         assert started(st) == []
-        assert herdr.prompts == []
+        assert sent == []
         assert store.rows == {}
         record.assert_not_called()
         if case == "reader-missing":
@@ -35,35 +37,35 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
 
     if case == "history-skipped":
         assert started(st) == []
-        assert herdr.prompts == [] and store.rows == {}
+        assert sent == [] and store.rows == {}
         record.assert_not_called()
         next(steps)
         assert started(st) == []
-        assert herdr.prompts == [] and store.rows == {}
+        assert sent == [] and store.rows == {}
         record.assert_not_called()
+        address = put_seat(ctx.rt, ctx.rt.team.session(key), key)
         next(steps)
-        assert len(store.rows) == 1 and len(herdr.prompts) == 1
+        assert len(store.rows) == 1 and [to for to, _ in sent] == [address]
         assert store.rows[1]["kind"] == "REQUEST" and store.rows[1]["target"] == "docs-review"
         assert "c0ffee3" in store.rows[1]["body"]
         return
 
-    assert started(st) == [] and herdr.prompts == [] and store.rows == {}
+    assert started(st) == [] and sent == [] and store.rows == {}
     next(steps)
     assert started(st) == [("reviewer-b" if case == "custom-seat" else "docs-review", None)]
-    assert herdr.prompts == []
+    assert sent == []
     next(steps)
     assert len(store.rows) == 1
     first = store.rows[1]
     assert (first["kind"], first["target"], first["state"]) == ("REQUEST", key, "delivered")
     report = tmp_path / "land" / "docs-review" / "c0ffee1.md"
     assert all(token in first["body"] for token in ("c0ffee1", "sq1", str(report)))
-    assert len(herdr.prompts) == 1 and herdr.prompts[0][0] == key
-    assert all(token in herdr.prompts[0][1] for token in ("c0ffee1", "sq1", str(report)))
+    assert [address for address, _ in sent] == [st[key]["address"]]
+    assert all(token in sent[0][1] for token in ("c0ffee1", "sq1", str(report)))
     if case == "custom-seat":
-        assert all(target != "docs-review" for target, _ in herdr.prompts)
         assert all(row["target"] != "docs-review" for row in store.rows.values())
     next(steps)
-    assert len(store.rows) == 1 and len(herdr.prompts) == 1
+    assert len(store.rows) == 1 and len(sent) == 1
     record.assert_not_called()
     next(steps)
     record.assert_called_once()
@@ -76,11 +78,11 @@ def test_docs_review(tmp_path, docs_review_scenario, case, land):
     assert st["_docs"] == {"sentinel": "untouched"}
     record.assert_called_once()
     if case in ("one-commit", "custom-seat"):
-        assert len(store.rows) == 1 and len(herdr.prompts) == 1
+        assert len(store.rows) == 1 and len(sent) == 1
     else:
-        assert len(store.rows) == 2 and len(herdr.prompts) == 2
+        assert len(store.rows) == 2 and len(sent) == 2
         second = store.rows[2]
         assert (second["kind"], second["target"], second["state"]) == ("REQUEST", "docs-review", "delivered")
         second_report = tmp_path / "land" / "docs-review" / "c0ffee2.md"
         assert all(token in second["body"] for token in ("c0ffee2", "sq2", str(second_report)))
-        assert herdr.prompts[1][0] == "docs-review"
+        assert sent[1][0] == st["docs-review"]["address"]

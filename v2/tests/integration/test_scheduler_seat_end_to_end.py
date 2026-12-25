@@ -15,7 +15,7 @@ from dan.seat.seat_labels import seat_labels
 from dan.seat.start_seat import start_seat
 from dan.seat.stop_seat import stop_seat
 from dan.seat.turn_end import TurnEnd
-from dan.testing.scheduler_panes import FakeHerdr, owned
+from dan.testing.scheduler_panes import FakeHerdr
 
 
 def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stand_in_prompt):
@@ -68,12 +68,9 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
                    and e.state == "done" for e in observed)
         assert stand_in_prompt(tmp_path, 1) == b"First prompt"
 
-        herdr = FakeHerdr({session.agent: "idle"})
-        herdr.screen = "❯ "
-        herdr.births[session.agent] = 1000.0
-        state = {session.key: {"first_turn_seen": True}}
-        owned(herdr, {session.agent: state[session.key]}, session.agent)
-        runtime = open_runtime(team, herdr=herdr, terminals=terminals)
+        state = team.load_state()
+        state[session.key]["first_turn_seen"] = True
+        runtime = open_runtime(team, herdr=FakeHerdr({session.agent: "idle"}), terminals=terminals)
         try:
             mid = runtime.store.add("general", "sender", "MESSAGE", "orc", "orc", "Hello\nsecond line")
             message = runtime.store.get(mid)

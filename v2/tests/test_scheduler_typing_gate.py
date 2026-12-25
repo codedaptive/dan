@@ -4,6 +4,8 @@ import pytest
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 
+from loop_support import starts_turns
+
 
 @pytest.mark.parametrize("phase", ["working", "idle"])
 def test_tick_completion_takes_delivered_batch(exit_dialog_setup, monkeypatch, phase):
@@ -23,7 +25,8 @@ def test_tick_completion_takes_delivered_batch(exit_dialog_setup, monkeypatch, p
         assert setup.team.load_state()["extract"]["awaiting_turn"] is False
     else:
         setup.rt.terminals.report(address, "idle")
+        sent = starts_turns(setup.rt.terminals)
         clock[0] = 1100.0
         setup.rt.tick()
         assert setup.store.get(mid)["state"] == "delivered"
-        assert setup.herdr.prompts == []
+        assert sent == []

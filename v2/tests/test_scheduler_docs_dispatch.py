@@ -7,6 +7,8 @@ import pytest
 from dan.model.scheduler import START_GRACE_S
 from dan.scheduler import runtime_tick
 
+from loop_support import starts_turns
+
 
 @pytest.mark.parametrize("case,mode,missing_seat", [
     pytest.param("empty", None, False, id="empty-queue"),
@@ -261,7 +263,8 @@ def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode, missing_seat):
 ])
 def test_tick_docs_dispatch(docs_dispatch, tmp_path, monkeypatch, mode, halted):
     dispatch = docs_dispatch(real=True, halted=halted)
-    team, store, herdr = dispatch.team, dispatch.store, dispatch.herdr
+    team, store = dispatch.team, dispatch.store
+    sent = starts_turns(dispatch.rt.terminals)
     if mode == "down":
         dispatch.rt.files.write(tmp_path / "down", "")
     monkeypatch.setattr(runtime_tick, "plan", lambda *a, **kw: [])
@@ -276,7 +279,7 @@ def test_tick_docs_dispatch(docs_dispatch, tmp_path, monkeypatch, mode, halted):
         row = store.rows[1]
         assert row["target"] == "writer" and row["state"] == "delivered"
         assert all(token in row["body"] for token in ("job 1", "abc123", "alpha", "a.py"))
-        assert len(herdr.prompts) == 1 and herdr.prompts[0][0] == "writer"
+        assert [address for address, _ in sent] == [team.state["writer"]["address"]]
     else:
         reader.assert_not_called()
-        assert store.rows == {} and herdr.prompts == []
+        assert store.rows == {} and sent == []

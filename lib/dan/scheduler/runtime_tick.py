@@ -6,7 +6,8 @@ import datetime as dt
 
 from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE
-from dan.model.scheduler import READY, START_GRACE_S
+from dan.model.scheduler import START_GRACE_S
+from dan.policy.at_input import AT_INPUT
 from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
@@ -23,6 +24,7 @@ from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
+from .timed_wake_sent import timed_wake_sent
 from .transcript_scan import _transcript_scan
 
 
@@ -74,6 +76,7 @@ def tick(self):
                          if m["state"] == "held" and prompt_names(prompt_text, m)]
                 if named:
                     settled = self.store.settle_held(k, named, "delivered: its prompt ran in the transcript")
+                    rec.update(timed_wake_sent(rec, settled, now))
                     self.log(f"{k}: {', '.join('#%d' % m for m in settled)} delivered by the prompt that ran "
                              "in its transcript")
             back = self.store.release(k, f"released: {why}")
@@ -84,7 +87,7 @@ def tick(self):
                 self.log(f"{k}: no-turn episode over: {why}")
         self.seen.add(k)
         if s == "working" or turned:
-            rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK
+            rec["worked_at"] = now
         if was != s:
             rec.update({"status": s, "state_since": now})
             if s in TURN_STATUSES:
@@ -96,13 +99,14 @@ def tick(self):
                 rec["alerted"] = False
             if s == "absent":
                 rec["stopping_at"] = None
-        if turned or was == "working" and s in READY:
+        if turned or was == "working" and s in AT_INPUT:
             self.record_turn(k, rec)
             ended.add(k)
         if s == "absent":
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
-                        "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False,
-                        "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
+                        "walk_keys": 0, "walk_capped": False})
+        if s == "absent" or (was != s and s != "blocked"):
+            rec.update({"prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
     self.ingest_v1_inboxes()
@@ -116,23 +120,9 @@ def tick(self):
         if k in sessions:
             clean_idle_lane(self.ports, self.team, sessions[k], self.log)
         st[k]["clean_on_exit"] = None
-    # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
-    # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
-    # so the record follows the screen and clears when someone goes back to its main conversation or sends
-    # or clears the text. A session with a pending stop (its /exit not yet confirmed) is read
-    # too: herdr can show it working rather than blocked, and then plan never schedules confirm_exit, so its
-    # exit dialog is answered by this read (screen_hold). A session herdr shows blocked, or recorded at a
-    # permission prompt, is read too: a blocked session with no mail is never delivered to, so its permission
-    # question is seen, timed and answered No by this read (screen_hold, Runtime.permission_no), unless the
-    # identity check refuses the No (identity_refused): then it is timed again. When plan
-    # delivers to it, deliver reads the screen again in the same tick. A session in an API retry episode, or one
-    # herdr shows working whose transcript ends on an unanswered api-request, has its pane read by api_retry
-    # (SPEC-api-retry-wait-2026-12-02 §1.2); an open stall (api_stall) and helpers (hung_helpers) read transcripts.
     for k, s in sessions.items():
-        rec = st.get(k, {})
-        if status.get(k) != "absent" and (status.get(k) == "blocked" or rec.get("prompt_since")
-                                          or rec.get("view") or rec.get("draft_since")
-                                          or rec.get("stopping_at") and not rec.get("exit_confirmed")):
+        here = status.get(k, "absent")
+        if here != "absent" and (here == "blocked" or st.get(k, {}).get("view")):
             try:
                 self.screen_hold(s, st)
             except HerdrError as e:
@@ -157,7 +147,7 @@ def tick(self):
         rec = st.get(k, {})
         if status.get(k) == "working" and k not in held and self.between_turns(k, rec, now):
             between.add(k)
-        elif status.get(k) in READY and rec.get("awaiting_turn"):
+        elif status.get(k) in AT_INPUT and rec.get("awaiting_turn"):
             self.prompt_ran(rec)
         if rec.get("refresh_mids") and not refresh_in_progress(self, rec):
             rec.pop("refresh_mids")

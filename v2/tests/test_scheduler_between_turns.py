@@ -5,6 +5,8 @@ import json
 import unittest
 from pathlib import Path
 
+import pytest
+
 from dan.testing import scheduler as loop
 
 from loop_support import (  # noqa: E402
@@ -214,3 +216,24 @@ class BetweenTurnsTests(unittest.TestCase):
         ], mode="a")
         self.assertTrue(rt.between_turns("a", rec, NOW))
         self.assertFalse(rec["awaiting_turn"])
+
+
+@pytest.mark.parametrize("later, awaiting", [
+    pytest.param([("user", "2026-11-06T10:00:01Z", "[codeteam] #1 NOTE from Orc to a:\nnew"),
+                  ("system", "2026-11-06T10:00:09Z", None)], False, id="mail-turn-ended"),
+    pytest.param([], True, id="only-older-turn-end"),
+    pytest.param([("user", "2026-11-06T10:00:01Z", "<task-notification>lead done</task-notification>"),
+                  ("system", "2026-11-06T10:00:09Z", None)], True, id="other-turn-ended"),
+])
+def test_between_turns_awaits_mail_ahead_of_a_queued_refresh(later, awaiting):
+    path = Path("/transcripts/s-a.jsonl")
+    rows = [("user", "2026-11-06T09:00:00Z", "[codeteam] #9 NOTE from Orc to a:\nold"),
+            ("system", "2026-11-06T09:59:00Z", None), *later]
+    _jsonl(path, [_record(kind, stamp, text, **({} if text else {"subtype": "turn_duration"}))
+                  for kind, stamp, text in rows])
+    rt = make_runtime(FakeTeam("/transcripts", ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}))
+    delivered_at = dt.datetime(2026, 11, 6, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+    rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": True, "delivered_at": delivered_at,
+           "last_mids": [1], "refresh_mids": [2], "compacting": False}
+    assert rt.between_turns("a", rec, NOW) is True
+    assert rec["awaiting_turn"] is awaiting

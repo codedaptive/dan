@@ -8,8 +8,7 @@ if TYPE_CHECKING:
 
 
 def seat_status(status: TerminalStatus | None) -> str:
-    """The reported state; "unknown" when none is reported. A turn that ended on an error leaves the seat at its
-    input box, so `error` is "idle"."""
+    """The reported state; "unknown" when none is reported."""
     if status is None:
         return "unknown"
-    return "idle" if status.state == "error" else status.state
+    return status.state

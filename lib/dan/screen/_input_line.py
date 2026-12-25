@@ -1,4 +1,4 @@
-"""_input_line: where the input box's ❯ line is (draft, agent_view)."""
+"""_input_line: where the input box's ❯ line is (draft, _agent_rows)."""
 from .constants import PROMPT, TASK_ROW_SELECTED
 
 

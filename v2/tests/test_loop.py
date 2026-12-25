@@ -1,6 +1,7 @@
 # codechi:test rit
 """Scheduler ticks, sleep and exit dialogs with scripted panes and in-memory mail and state."""
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -17,9 +18,8 @@ from loop_support import (  # noqa: E402
     NOW,
     SCREEN_DRAFTED_SUBAGENT_VIEW,
     SCREEN_MAIN_VIEW,
+    SCREEN_PERMISSION,
     SCREEN_SUBAGENT_VIEW,
-    SCREEN_SUGGESTION,
-    SCREEN_TYPED,
     WRAPPED_PROMPT,
     AgentListPane,
     ExitDialogPane,
@@ -32,6 +32,13 @@ from loop_support import (  # noqa: E402
     owned,
     seed_owned,
 )
+
+KEYS = {"down": "down", "up": "up", "\r": "enter", "\x1b": "esc"}
+
+
+def show(terminals, address, screen):
+    terminals._screens[address] = ""
+    terminals.write(address, screen)
 
 
 @pytest.mark.parametrize("source, stopped, ended_at", [
@@ -100,7 +107,8 @@ class LoopTests(unittest.TestCase):
         self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
         self.terminals = self.rt.terminals
         self.sent = []
-        self.terminals._input = lambda *sent: self.sent.append(sent)
+        self.starts_turns = True
+        self.terminals._input = self.on_input
         self.address = {s.key: put_seat(self.rt, s, s.key) for s in self.team.sessions()}
         self.report("a", "idle")
         self.report("b", "working")
@@ -108,21 +116,35 @@ class LoopTests(unittest.TestCase):
     def report(self, key, state):
         self.terminals.report(self.address[key], state)
 
+    def on_input(self, address, text):
+        self.sent.append((address, text))
+        if self.starts_turns:
+            self.terminals.report(address, "working")
+
+    @property
+    def prompts(self):
+        return [(address, text.removesuffix("\r")) for address, text in self.sent]
+
+    def answer_started_without_status(self):
+        """Each send answers that a turn started, and no status event of that turn follows."""
+        self.starts_turns = False
+        send = self.terminals.send
+        self.terminals.send = lambda *args, **kwargs: replace(send(*args, **kwargs), started=True)
+
     def test_burst_is_one_prompt(self):
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first thing")
         m2 = self.store.add("a", "Kong", "NOTE", "Coord-a", "a", "second thing")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
-        agent, text = self.herdr.prompts[0]
-        self.assertEqual(agent, "a")
+        self.assertEqual(len(self.prompts), 1)
+        address, text = self.prompts[0]
+        self.assertEqual(address, self.address["a"])
         self.assertTrue(text.startswith("[codeteam] 2 messages"), text)
         self.assertIn("first thing", text)
         self.assertIn("second thing", text)
         self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"delivered"})
         self.assertEqual(self.team.state["a"]["last_mids"], [m1, m2])
-        # nothing more until the turn shows
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(len(self.prompts), 1)
 
     def test_nothing_started_or_typed_while_halted(self):
         self.team.halted = lambda: True
@@ -130,45 +152,33 @@ class LoopTests(unittest.TestCase):
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "waits")
         self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "waits too")
         self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.prompts, [])
         self.assertIsNone(self.team.launched)
         self.assertEqual(self.store.get(m1)["state"], "queued")
-        self.team.halted = lambda: False                     # the user lifts it
+        self.team.halted = lambda: False
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(len(self.prompts), 1)
 
     def test_nothing_typed_while_going_down(self):
         loop.write(loop.root / "down", "now\n")
         self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "too late")
         self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.prompts, [])
 
     def test_working_session_waits(self):
         self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "later")
         self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
-
-    def test_mail_held_while_someone_types(self):
-        self.herdr.screen = SCREEN_TYPED
-        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
-        self.assertEqual(self.store.get(m)["state"], "queued")
-        self.assertTrue(self.team.state["a"]["draft_since"])
-        self.herdr.screen = SCREEN_SUGGESTION                  # sent or cleared: only the suggestion is left
-        self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
-        self.assertFalse(self.team.state["a"]["draft_since"])
+        self.assertEqual(self.prompts, [])
 
     def test_ride_along_waits_for_real_mail(self):
         r = self.store.add("general", "codeteam", "REQUEST", "Coord-a", "a", "patrol lines", ride=True)
         self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])               # never alone
+        self.assertEqual(self.prompts, [])
         m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "real work")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
-        text = self.herdr.prompts[0][1]
-        self.assertLess(text.index("real work"), text.index("patrol lines"))   # the reason for the wake first
+        self.assertEqual(len(self.prompts), 1)
+        text = self.prompts[0][1]
+        self.assertLess(text.index("real work"), text.index("patrol lines"))
         self.assertEqual({self.store.get(x)["state"] for x in (r, m)}, {"delivered"})
 
     def test_first_turn_seen_from_completed_turns(self):
@@ -201,16 +211,20 @@ class LoopTests(unittest.TestCase):
 
 
     def test_refused_prompt_holds_every_message(self):
-        self.herdr.refuse = "agent_blocked"
+        def refuse(*_args, **_kwargs):
+            raise TerminalError("blocked")
+
+        self.terminals.send = refuse
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
         m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "y")
         self.rt.tick()
-        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"held"})
+        self.assertEqual({(self.store.get(m)["state"], self.store.get(m)["note"]) for m in (m1, m2)},
+                         {("held", "blocked")})
 
     def test_single_message_reply_names_its_sender(self):
         self.store.add("general", "Kong", "REQUEST", "Coord-a", "a", "look")
         self.rt.tick()
-        text = self.herdr.prompts[0][1]
+        text = self.prompts[0][1]
         self.assertTrue(text.startswith("[codeteam] #"), text)
         self.assertIn("ANSWER Kong", text)
 
@@ -221,103 +235,54 @@ class LoopTests(unittest.TestCase):
         in_list = SCREEN_MAIN_VIEW.replace("  ⏺ main", "❯ ⏺ main")
         rows = [("subagent view", SCREEN_SUBAGENT_VIEW, "idle", []),
                 ("main in the list, working", in_list, "working", []),
-                ("main in the list, idle", in_list, "idle", ["esc"])]
+                ("main in the list, idle", in_list, "idle", ["\x1b"])]
         record = self.team.state["a"]
         for name, text, status, keys in rows:
             with self.subTest(name):
-                self.herdr.keys.clear()
-                self.herdr.screen = text
+                self.sent.clear()
+                show(self.terminals, self.address["a"], text)
                 self.team.state = {"a": {**record, "status": status}}
                 self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
-                self.assertEqual(self.herdr.keys, [("a", k) for k in keys])
-                self.assertEqual(self.sent, [])
+                self.assertEqual(self.sent, [(self.address["a"], k) for k in keys])
+                self.assertEqual(self.herdr.keys, [])
 
     def test_hold_notifies_bob_only_with_mail_waiting(self):
-        """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
+        """A view hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
         self.team.draft_alert_min = 0
-        a, b = self.team._sessions
-        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        a = self.team._sessions[0]
+        show(self.terminals, self.address["a"], SCREEN_SUBAGENT_VIEW)
         self.assertFalse(self.rt.stop(a, self.team.state))
-        self.assertEqual(self.herdr.notified, [])              # no mail: nothing to tell Bob
+        self.assertEqual(self.herdr.notified, [])
         self.store.add("general", "codeteam", "NOTE", "Coord-a", "a", "patrol lines", ride=True)
         self.assertFalse(self.rt.stop(a, self.team.state))
-        self.assertEqual(self.herdr.notified, [])              # a ride-along alone is not mail waiting
+        self.assertEqual(self.herdr.notified, [])
         m = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "held one")
         self.store.mark(m, "held", "agent_blocked")
         self.assertFalse(self.rt.stop(a, self.team.state))
-        self.assertEqual(self.herdr.notified, [])              # held mail: leaving the view does not release it
+        self.assertEqual(self.herdr.notified, [])
         self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
         self.assertFalse(self.rt.stop(a, self.team.state))
         self.assertFalse(self.rt.stop(a, self.team.state))
-        self.assertEqual(len(self.herdr.notified), 1)          # once per episode
-        self.assertIn("Coord-a", " ".join(self.herdr.notified[0]))
-        # a draft: a fresh episode on b, which has no mail
-        self.herdr.screen = SCREEN_TYPED
-        self.assertFalse(self.rt.stop(b, self.team.state))
         self.assertEqual(len(self.herdr.notified), 1)
-        # real mail for b arrives while its draft holds: Bob is told once
-        self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "y")
-        self.assertFalse(self.rt.stop(b, self.team.state))
-        self.assertEqual(len(self.herdr.notified), 2)
-        draft_note = " ".join(self.herdr.notified[1])
-        self.assertIn("Coord-b", draft_note)
-        self.assertIn("unsent text", draft_note)
+        self.assertIn("Coord-a", " ".join(self.herdr.notified[0]))
 
     def test_a_held_view_is_read_again_each_tick(self):
         """A lane recorded as held in a subagent's view has its screen read each tick, mail or not, so the record clears."""
         self.team.state["a"].update(view="request-lead", view_since=loop.clock.now() - 60)
-        self.herdr.screen = SCREEN_MAIN_VIEW
+        show(self.terminals, self.address["a"], SCREEN_MAIN_VIEW)
         self.rt.tick()
         self.assertIsNone(self.team.state["a"].get("view"))
 
-    def test_a_held_draft_is_read_again_each_tick(self):
-        """A lane recorded with a draft has its screen read each tick, mail or not, so the record clears when the draft goes."""
-        self.team.state["a"]["draft_since"] = loop.clock.now() - 60
-        self.herdr.screen = SCREEN_MAIN_VIEW
-        self.rt.tick()
-        self.assertFalse(self.team.state["a"].get("draft_since"))
-
-    def test_pending_stop_screen_is_read_when_working(self):
-        dialog = (
-            "  Background work is running\n"
-            "  The following will stop when you exit:\n\n"
-            "  agent · request-lead …\n\n"
-            "  ❯ 1. Exit and stop tasks\n"
-            "    2. Move to background and exit\n"
-            "    3. Stay\n\n"
-            "  Enter to confirm · Esc to cancel\n"
-        )
-        self.report("a", "working")
-        record = dict(self.team.state["a"])
-        for name, screen in (("dialog", dialog), ("no dialog", SCREEN_MAIN_VIEW)):
-            with self.subTest(name=name):
-                now = loop.clock.now()
-                self.team.state = {"a": {**record, "stopping_at": now - 5, "exit_confirmed": False,
-                                         "stop_reason": "sleep", "state_since": now - 60}}
-                self.herdr.keys.clear()
-                self.herdr.screen = screen
-                self.rt.tick()
-                keys = [key for agent, key in self.herdr.keys if agent == "a"]
-                rec = self.team.state["a"]
-                if name == "dialog":
-                    self.assertTrue(keys and keys[0] == "3", keys)
-                    self.assertGreater(rec["bg_until"], now)
-                    self.assertIsNone(rec["stopping_at"])
-                    self.assertFalse(rec.get("draft_since"))
-                else:
-                    self.assertEqual(keys, [])
-                    self.assertEqual(rec["stopping_at"], now - 5)
-
     def test_hold_clears_when_the_session_exits(self):
-        """A session not running holds nothing: its view and draft records clear on every tick (a state file that
-        already says absent too)."""
+        """A session not running holds nothing: its view record clears on every tick (a state file that already
+        says absent too)."""
         t = loop.clock.now()
         self.terminals.exit(self.address["a"], 0)
         self.team.state["a"].update(status="absent", view="request-lead", view_since=t - 60,
-                                    view_alerted=True, draft_since=t - 60, draft_alerted=True)
+                                    view_alerted=True)
         self.rt.tick()
         rec = self.team.state["a"]
-        for f in ("view", "view_since", "view_alerted", "draft_since", "draft_alerted"):
+        for f in ("view", "view_since", "view_alerted"):
             self.assertFalse(rec.get(f), f)
 
     def test_held_mail_waits_for_a_change(self):
@@ -328,13 +293,13 @@ class LoopTests(unittest.TestCase):
         self.store.mark(m, "held", "agent_blocked")
         self.rt.tick()
         self.rt.tick()
-        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.prompts, [])
         self.assertEqual(self.store.get(m)["state"], "held")
         self.report("a", "working")
         self.rt.tick()
         self.report("a", "idle")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(len(self.prompts), 1)
         self.assertEqual(self.store.get(m)["state"], "delivered")
 
     def episode_notes(self):
@@ -356,13 +321,14 @@ class LoopTests(unittest.TestCase):
         return clock
 
     def stuck_bundle(self, clock, n=3):
-        """n messages to a, delivered as one prompt that starts no turn (the fake herdr runs none) three times:
-        the third no-turn prompt holds them and starts the episode. Returns their ids."""
+        """n messages to a, sent as one prompt that starts no turn on three ticks: the third holds them and starts
+        the episode. Later sends start turns. Returns their ids."""
         mids = [self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"task {i}") for i in range(n)]
+        self.starts_turns = False
         for _ in range(3):
-            self.rt.tick()                                  # the bundle is prompted
+            self.rt.tick()
             clock[0] += TURN_GRACE_S
-            self.rt.tick()                                  # no turn after the grace: put back, or held
+        self.starts_turns = True
         return mids
 
     def test_three_prompts_start_one_episode_with_one_note_and_one_notice(self):
@@ -463,7 +429,7 @@ class LoopTests(unittest.TestCase):
         for _ in range(3):
             clock[0] += 60
             self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
         self.assertEqual({self.store.get(m)["state"] for m in new}, {"queued"})
         self.assertEqual({m["id"] for m in self.store.pending("a", held=True)}, set(mids + new))
@@ -488,9 +454,9 @@ class LoopTests(unittest.TestCase):
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         Runtime(self.team, self.rt.ports, log=lambda *_: None).tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(len(self.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
         self.assertFalse(self.team.state["a"].get("no_turn"))
 
@@ -501,13 +467,13 @@ class LoopTests(unittest.TestCase):
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.report("a", "working")
         self.rt.tick()
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
         self.report("a", "idle")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(len(self.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_episode_ends_on_a_completed_turn(self):
@@ -516,11 +482,11 @@ class LoopTests(unittest.TestCase):
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.report("a", "working")
         self.report("a", "idle")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(len(self.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_episode_ends_when_the_status_seq_moves(self):
@@ -531,10 +497,10 @@ class LoopTests(unittest.TestCase):
         mids = self.stuck_bundle(clock)
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.report("a", "idle")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(len(self.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_a_seq_unknown_at_the_start_does_not_end_the_episode(self):
@@ -546,7 +512,7 @@ class LoopTests(unittest.TestCase):
         self.report("a", "idle")
         self.rt.tick()
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
         self.assertEqual(self.store.get(new)["state"], "queued")
 
@@ -558,15 +524,15 @@ class LoopTests(unittest.TestCase):
         path = self.episode_transcript()
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
-        self.assertEqual(mids, [1, 2, 3])                   # WRAPPED_PROMPT contains headers for ids 1 and 2
+        self.assertEqual(mids, [1, 2, 3])
         new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         attempts = self.store.get(mids[0])["attempts"]
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", WRAPPED_PROMPT)], mode="a")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
-        self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), [mids[1], mids[2], new])
+        self.assertEqual(len(self.prompts), 4)
+        self.assertEqual(self.prompt_ids(self.prompts[3][1]), [mids[1], mids[2], new])
         self.assertEqual(self.store.get(mids[0])["attempts"], attempts)
         self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
@@ -579,82 +545,94 @@ class LoopTests(unittest.TestCase):
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
         later = loop.utc_stamp(clock[0] + 5)
         _jsonl(path, [_record("user", later, "<task-notification> lead done"),
                       _record("system", later, subtype="turn_duration")], mode="a")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(len(self.prompts), 4)
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"delivered"})
         self.assertFalse(self.team.state["a"].get("no_turn"))
 
     def test_a_delivered_compact_is_not_typed_again_within_its_grace(self):
-        """deliver marks a /compact runtime command as compacting: it is not put back after TURN_GRACE_S, so it
-        is typed once, and the resume line queued behind it waits; other mail is not compacting."""
+        """deliver marks a /compact runtime command as compacting: it is never put back, so it is typed once, and
+        the resume line queued behind it waits out COMPACT_GRACE_S; the resume line is not compacting."""
         clock = self.patch_clock()
+        self.answer_started_without_status()
         c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a",
                            "/compact Keep the Refocus report and the handoff above verbatim as the working state.")
         resume = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "Compaction done. Carry on.")
         self.rt.tick()
-        self.assertEqual([t for _, t in self.herdr.prompts], [self.store.get(c)["body"]])
+        self.assertEqual([t for _, t in self.prompts], [self.store.get(c)["body"]])
         self.assertTrue(self.team.state["a"]["compacting"])
         clock[0] += TURN_GRACE_S
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(len(self.prompts), 1)
         self.assertEqual(self.store.get(c)["state"], "delivered")
         self.assertEqual(self.store.get(resume)["state"], "queued")
         clock[0] += COMPACT_GRACE_S
         self.rt.tick()
-        self.assertEqual(self.store.get(c)["state"], "queued")    # no compaction seen in all that time: put back
-        mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        self.store.mark(c, "dropped")
-        self.store.mark(resume, "dropped")
-        self.rt.tick()
-        self.assertEqual(self.store.get(mail)["state"], "delivered")
+        self.assertEqual([t for _, t in self.prompts], [self.store.get(m)["body"] for m in (c, resume)])
+        self.assertEqual({self.store.get(m)["state"] for m in (c, resume)}, {"delivered"})
         self.assertFalse(self.team.state["a"]["compacting"])
 
-    def test_a_slash_command_typed_into_an_idle_session_ran_when_its_transcript_says_so(self):
+    def test_a_slash_command_typed_into_an_idle_or_error_session_ran_when_its_transcript_says_so(self):
         """A runtime slash command such as /mcp reconnect starts no turn: the session stays idle and its
         status seq still, and Claude Code writes the command and its output to the transcript at once. A
         typed record after the delivery is the command running: the message stays delivered, is not typed again,
         opens no no-turn episode and the session's next mail is prompted (Orc-Moot #4385, Orc-Codeteam-jj #4384:
         the /mcp reconnect broadcast of 2026-11-14 held the mail of 58 sessions in five teams at 21:4x; DECISIONS 493)."""
-        path = self.episode_transcript()
+        for status in ("idle", "error"):
+            with self.subTest(status=status):
+                if status == "error":
+                    self.doCleanups()
+                    self.setUp()
+                self.report("a", status)
+                path = self.episode_transcript()
+                clock = self.patch_clock()
+                self.answer_started_without_status()
+                cmd = "/mcp reconnect plugin:mootx01:memory"
+                c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", cmd)
+                self.rt.tick()
+                self.assertEqual([t for _, t in self.prompts], [cmd])
+                self.assertIs(self.team.state["a"]["awaiting_turn"], True)
+                ran = loop.utc_stamp(clock[0] + 1)
+                _jsonl(path, [_record("user", ran, "<local-command-caveat>The command below was run directly in Claude "
+                                      "Code</local-command-caveat>", isMeta=True),
+                              _record("user", ran, "<command-name>/mcp</command-name>\n<command-message>mcp</command-message>"
+                                      "\n<command-args>reconnect plugin:mootx01:memory</command-args>"),
+                              _record("user", ran, "<local-command-stdout>Successfully reconnected to plugin:mootx01:memory"
+                                      "</local-command-stdout>")], mode="a")
+                for _ in range(3):
+                    clock[0] += TURN_GRACE_S
+                    self.rt.tick()
+                self.assertEqual(len(self.prompts), 1)
+                self.assertEqual(self.store.get(c)["state"], "delivered")
+                self.assertFalse(self.team.state["a"].get("awaiting_turn"))
+                self.assertFalse(self.team.state["a"].get("no_turn"))
+                self.assertEqual(self.episode_notes(), [])
+                mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+                self.rt.tick()
+                self.assertEqual(self.store.get(mail)["state"], "delivered")
+
+    def test_a_slash_command_with_nothing_in_the_idle_transcript_stays_delivered(self):
+        """The same command with no typed record after its delivery (only the earlier prompt's) was delivered when
+        its send returned: it is never put back or typed again, and the next mail goes after the grace."""
+        self.episode_transcript()
         clock = self.patch_clock()
-        cmd = "/mcp reconnect plugin:mootx01:memory"
-        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", cmd)
+        self.answer_started_without_status()
+        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/mcp reconnect plugin:mootx01:memory")
         self.rt.tick()
-        self.assertEqual([t for _, t in self.herdr.prompts], [cmd])
-        ran = loop.utc_stamp(clock[0] + 1)
-        _jsonl(path, [_record("user", ran, "<local-command-caveat>The command below was run directly in Claude "
-                              "Code</local-command-caveat>", isMeta=True),
-                      _record("user", ran, "<command-name>/mcp</command-name>\n<command-message>mcp</command-message>"
-                              "\n<command-args>reconnect plugin:mootx01:memory</command-args>"),
-                      _record("user", ran, "<local-command-stdout>Successfully reconnected to plugin:mootx01:memory"
-                              "</local-command-stdout>")], mode="a")
         for _ in range(3):
             clock[0] += TURN_GRACE_S
             self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(len(self.prompts), 1)
         self.assertEqual(self.store.get(c)["state"], "delivered")
-        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
         self.assertFalse(self.team.state["a"].get("no_turn"))
-        self.assertEqual(self.episode_notes(), [])
         mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
         self.rt.tick()
         self.assertEqual(self.store.get(mail)["state"], "delivered")
-
-    def test_a_slash_command_with_nothing_in_the_idle_transcript_is_put_back(self):
-        """The same command with no typed record after its delivery (only the earlier prompt's) did not run: it
-        is put back after the grace, as any prompt that started no turn."""
-        self.episode_transcript()
-        clock = self.patch_clock()
-        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/mcp reconnect plugin:mootx01:memory")
-        self.rt.tick()
-        clock[0] += TURN_GRACE_S
-        self.rt.tick()
-        self.assertEqual(self.store.get(c)["state"], "queued")
 
     def episode_transcript(self):
         """A transcript for session a whose last [codeteam] prompt ran before the episode; its path."""
@@ -678,18 +656,18 @@ class LoopTests(unittest.TestCase):
         path = self.episode_transcript()
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
-        ran = self.herdr.prompts[-1][1]
+        ran = self.prompts[-1][1]
         extra = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "not in that prompt")
         self.store.mark(extra, "held", "agent_blocked")
         attempts = {m: self.store.get(m)["attempts"] for m in mids}
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
-        n = len(self.herdr.prompts)
+        n = len(self.prompts)
         self.rt.tick()
         clock[0] += TURN_GRACE_S
         self.rt.tick()
         self.assertEqual({m: self.store.get(m)["state"] for m in mids}, {m: "delivered" for m in mids})
         self.assertEqual({m: self.store.get(m)["attempts"] for m in mids}, attempts)
-        later = [i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)]
+        later = [i for _, text in self.prompts[n:] for i in self.prompt_ids(text)]
         self.assertFalse(set(mids) & set(later), later)
         self.assertIn(extra, later)
         self.assertFalse(self.team.state["a"].get("no_turn"))
@@ -699,7 +677,7 @@ class LoopTests(unittest.TestCase):
         held Y's header mid-line leaves Y to be released and prompted, while X is settled."""
         path = self.episode_transcript()
         s = self.team._sessions[0]
-        self.rt.tick()                                      # a is seen: the next tick is no loop start
+        self.rt.tick()
         y = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "the earlier ask")
         x = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a",
                            f"re #{y} REQUEST from Orc to Coord-a: done as asked")
@@ -711,11 +689,11 @@ class LoopTests(unittest.TestCase):
         attempts = self.store.get(x)["attempts"]
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.rt.message_text(s, self.store.get(x)))],
                mode="a")
-        n = len(self.herdr.prompts)
+        n = len(self.prompts)
         self.rt.tick()
         self.assertEqual(self.store.get(x)["state"], "delivered")
         self.assertEqual(self.store.get(x)["attempts"], attempts)
-        self.assertEqual([i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)], [y])
+        self.assertEqual([i for _, text in self.prompts[n:] for i in self.prompt_ids(text)], [y])
         self.assertEqual(self.store.get(y)["state"], "delivered")
 
     def test_a_header_with_another_kind_or_sender_is_not_settled(self):
@@ -725,16 +703,16 @@ class LoopTests(unittest.TestCase):
         path = self.episode_transcript()
         clock = self.patch_clock()
         m1, m2, m3 = self.stuck_bundle(clock)
-        ran = (self.herdr.prompts[-1][1]
+        ran = (self.prompts[-1][1]
                .replace(f"#{m2} REQUEST from Orc to Coord-a:", f"#{m2} NOTE from Orc to Coord-a:")
                .replace(f"#{m3} REQUEST from Orc to Coord-a:", f"#{m3} REQUEST from Kong to Coord-a:"))
         self.assertEqual(self.prompt_ids(ran), [m1, m2, m3])
         attempts = self.store.get(m1)["attempts"]
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
-        n = len(self.herdr.prompts)
+        n = len(self.prompts)
         self.rt.tick()
         self.assertEqual(self.store.get(m1)["attempts"], attempts)
-        self.assertEqual([i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)], [m2, m3])
+        self.assertEqual([i for _, text in self.prompts[n:] for i in self.prompt_ids(text)], [m2, m3])
         self.assertEqual({self.store.get(m)["state"] for m in (m1, m2, m3)}, {"delivered"})
 
     def test_a_single_message_prompt_that_ran_settles_it(self):
@@ -743,12 +721,12 @@ class LoopTests(unittest.TestCase):
         path = self.episode_transcript()
         clock = self.patch_clock()
         (m,) = self.stuck_bundle(clock, n=1)
-        ran = self.herdr.prompts[-1][1]
+        ran = self.prompts[-1][1]
         self.assertTrue(ran.startswith(f"[codeteam] #{m} REQUEST from Orc to Coord-a:\n"), ran)
         attempts = self.store.get(m)["attempts"]
         _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual(len(self.prompts), 3)
         self.assertEqual(self.store.get(m)["state"], "delivered")
         self.assertEqual(self.store.get(m)["attempts"], attempts)
         self.assertFalse(self.team.state["a"].get("no_turn"))
@@ -759,14 +737,14 @@ class LoopTests(unittest.TestCase):
         path = self.episode_transcript()
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
-        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.herdr.prompts[-1][1])], mode="a")
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.prompts[-1][1])], mode="a")
         self.report("a", "working")
         self.rt.tick()
         self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
         self.report("a", "idle")
         self.rt.tick()
-        self.assertEqual(len(self.herdr.prompts), 4)
-        self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), mids)
+        self.assertEqual(len(self.prompts), 4)
+        self.assertEqual(self.prompt_ids(self.prompts[3][1]), mids)
 
     def test_redeliver_does_not_resurrect_a_drop_after_its_read(self):
         """redeliver reads the row as delivered, then another process drops it before redeliver writes:
@@ -823,27 +801,22 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(m)["state"], "delivered")
 
 
-@pytest.mark.parametrize("main, ended, draft, pills, guard, clear_draft_at, keys, delivered, raised", [
-    ("idle", False, False, 0, True, None, ["down", "up", "enter", "esc"], True, False),
-    ("working", True, False, 0, True, None, ["down", "up", "enter", "esc"], True, False),
-    ("working", False, False, 0, True, None, [], False, False),
-    ("idle", False, True, 0, True, None, [], False, False),
-    ("idle", False, False, 99, True, None, ["down"] * 8, False, True),
-    ("idle", False, False, 1, True, None, ["down", "down", "enter", "esc"], True, False),
-    ("idle", False, True, 0, True, 3, ["down", "up", "enter", "esc"], True, False),
-    ("idle", False, True, 0, False, None, [], False, False),
+@pytest.mark.parametrize("main, ended, draft, pills, keys, delivered, raised", [
+    ("idle", False, False, 0, ["down", "up", "enter", "esc"], True, False),
+    ("working", True, False, 0, ["down", "up", "enter", "esc"], True, False),
+    ("working", False, False, 0, [], False, False),
+    ("idle", False, True, 0, ["down", "up", "enter", "esc"], True, False),
+    ("idle", False, False, 99, ["down"] * 8, False, True),
+    ("idle", False, False, 1, ["down", "down", "enter", "esc"], True, False),
 ], ids=["idle-main-gets-its-mail", "main-between-turns-gets-its-mail", "busy-main-holds-it",
-        "drafted-view-holds-its-mail", "walk-cap-raises-once", "one-pill-delivers",
-        "cleared-draft-resumes", "draft-holds-with-guard-disabled"])
-def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pills, guard, clear_draft_at,
-                                                 keys, delivered, raised):
+        "drafted-view-gets-its-mail", "walk-cap-raises-once", "one-pill-delivers"])
+def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pills, keys, delivered, raised):
     """Walk an idle or between-turns main out of a subagent view before delivering its mail.
 
-    A busy main or drafted view holds; clearing a draft resumes the walk. Footer pills add steps, and a walk
-    that cannot reach main stops at eight keys and raises one NOTE to the orchestrator, even on later ticks.
+    A busy main holds it; unsent text in the view's input box does not stop the walk. Footer pills add steps, and a
+    walk that cannot reach main stops at eight keys and raises one NOTE to the orchestrator, even on later ticks.
     """
     team = FakeTeam(tmp_path, ["a"])
-    team.typing_guard = guard
     if ended:
         path = tmp_path / "s-a.jsonl"
         _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "look at this"),
@@ -851,38 +824,63 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
         team.state["a"] = {"sid": "s-a", "transcript": str(path)}
     herdr = FakeHerdr({"a": main})
-    seed_owned(herdr, team)
-    herdr.pane = AgentListPane(pills=pills)
+    pane = AgentListPane(pills=pills)
     if draft:
-        herdr.pane.base = SCREEN_DRAFTED_SUBAGENT_VIEW
-    herdr.screen = herdr.pane.screen()
+        pane.base = SCREEN_DRAFTED_SUBAGENT_VIEW
+    pressed, prompts = [], []
+
+    def on_input(address, text):
+        if text in KEYS:
+            pressed.append(KEYS[text])
+            show(terminals, address, pane.press(KEYS[text]))
+        else:
+            prompts.append((address, text))
+            terminals.report(address, "working")
+
+    terminals = FakeTerminals(on_input=on_input)
     store = loop.FakeMailStore(loop.clock)
-    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
-    rt.terminals.report(put_seat(rt, team.sessions()[0], "a"), main)
+    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store, terminals=terminals)
+    seat = put_seat(rt, team.sessions()[0], "a")
+    terminals.report(seat, main)
+    show(terminals, seat, pane.screen())
     m = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
-    for tick in range(12):
-        if tick == clear_draft_at:
-            assert herdr.keys == []
-            assert herdr.prompts == []
-            assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
-            herdr.pane.base = SCREEN_SUBAGENT_VIEW
-            herdr.screen = herdr.pane.screen()
-        in_view = herdr.pane.base in (SCREEN_SUBAGENT_VIEW, SCREEN_DRAFTED_SUBAGENT_VIEW)
+    for _ in range(12):
+        in_view = pane.base in (SCREEN_SUBAGENT_VIEW, SCREEN_DRAFTED_SUBAGENT_VIEW)
         rt.tick()
         if in_view:
-            assert herdr.prompts == []
+            assert prompts == []
     notices = [(r["channel"], r["sender"], r["kind"], r["recipient"], r["target"])
                for r in store.recent() if r["target"] == "orc"]
-    assert (herdr.keys, notices) == (
-        [("a", k) for k in keys],
-        [("general", "codeteam", "NOTE", team.t.orc_name(), "orc")] if raised else [],
-    )
+    assert (pressed, notices) == (
+        keys, [("general", "codeteam", "NOTE", team.t.orc_name(), "orc")] if raised else [])
+    assert herdr.keys == herdr.prompts == []
     if delivered:
-        assert [(agent, "for the session, not its lead" in text) for agent, text in herdr.prompts] == [("a", True)]
+        assert [(address, "for the session, not its lead" in text) for address, text in prompts] == [(seat, True)]
         assert store.get(m)["state"] == "delivered"
     else:
-        assert herdr.prompts == []
+        assert prompts == []
         assert (store.get(m)["state"], store.get(m)["attempts"]) == ("queued", 0)
+
+
+@pytest.mark.parametrize("call, screen, options, hold, logged", [
+    pytest.param("read", SCREEN_PERMISSION, {}, None, False, id="read"),
+    pytest.param("keys", SCREEN_MAIN_VIEW.replace("  ⏺ main", "❯ ⏺ main"), {"esc_ok": True}, "task list", True,
+                 id="esc-out-of-task-list"),
+    pytest.param("keys", SCREEN_SUBAGENT_VIEW, {"leave_view": True}, "agent view", True, id="walk-key-not-counted"),
+])
+def test_screen_hold_when_the_terminal_refuses(exit_dialog_setup, call, screen, options, hold, logged):
+    setup = exit_dialog_setup
+    terminals = setup.rt.terminals
+    terminals.write(put_seat(setup.rt, setup.session, "extract"), screen)
+
+    def refuse(*_args, **_kwargs):
+        raise TerminalError("finished", "gone")
+
+    setattr(terminals, call, refuse)
+    st = setup.team.load_state()
+    assert setup.rt.screen_hold(setup.session, st, **options) == hold
+    assert not st["extract"].get("walk_keys")
+    assert any("finished: gone" in line for line in setup.logs) is logged
 
 
 _CANCELLED = "exit cancelled, left for a person"
@@ -899,8 +897,6 @@ _UNSTOPPED = {"stopping_at": None, "stop_reason": None, "exit_confirmed": None}
                  id="read-after-exit-fails-dropped"),
     pytest.param(1, "unchanged", "enter", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
                  id="enter-after-exit-fails-dropped"),
-    # screen_hold's read shows the dialog, confirm_exit's read right after does not: no /exit stands behind
-    # the forced record, so the stop fields go back as they were.
     pytest.param(1, "close", None, ["❯ "], False, [], _UNSTOPPED, "left for a person",
                  id="dialog-gone-on-confirm-restored"),
 ])
@@ -908,7 +904,8 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
                           log):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
-    setup.rt.terminals.report(put_seat(setup.rt, setup.session, "extract"), "idle")
+    address = put_seat(setup.rt, setup.session, "extract")
+    setup.rt.terminals.report(address, "idle")
     st = setup.team.load_state()
     setup.herdr.births["extract"] = NOW - 120
     owned(setup.herdr, st, "extract")
@@ -916,6 +913,7 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
     setup.rt.terminals._input = lambda *text: sent.append(text)
     setup.herdr.pane = ExitDialogPane(selected, mode)
     setup.herdr.screen = setup.herdr.pane.screen()
+    setup.rt.terminals.write(address, setup.herdr.screen)
     setup.herdr.fail_after_1 = fails
     setup.herdr.reads = list(reads)
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
@@ -937,9 +935,8 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
 def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, mode, reason, reads, holds, keys, bg):
     setup = exit_dialog_setup
     rec = {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False, "state_since": NOW - 120}
-    setup.herdr.births["extract"] = NOW - 120
-    owned(setup.herdr, {"extract": rec}, "extract")         # its stop passed the identity check
     setup.team._write_state({"extract": rec})
+    address = put_seat(setup.rt, setup.session, "extract")
     st = setup.team.load_state()
     if selected:
         setup.herdr.pane = ExitDialogPane(selected, mode)
@@ -949,6 +946,7 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
                               "❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n```\n"
                               "That was a quote, not a live dialog.\n────────────────────────────────\n"
                               "❯\n────────────────────────────────\n")
+    setup.rt.terminals.write(address, setup.herdr.screen)
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert [setup.rt.screen_hold(setup.session, st) for _ in range(reads)] == holds
     assert setup.herdr.keys == [("extract", key) for key in keys]
@@ -959,7 +957,6 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
     else:
         assert "bg_until" not in rec
         assert not any("cancelled" in line for line in setup.logs)
-    assert not rec.get("draft_since")
 
 
 @pytest.mark.parametrize("mode, reason, late, keys, fields", [
@@ -975,8 +972,9 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     state = {"extract": {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False,
                          "state_since": NOW - 120}}
     setup.herdr.births["extract"] = NOW - 120
-    owned(setup.herdr, state, "extract")                    # its stop passed the identity check
+    owned(setup.herdr, state, "extract")
     setup.team._write_state(state)
+    address = put_seat(setup.rt, setup.session, "extract") if late else None
     st = setup.team.load_state()
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     pane = ExitDialogPane(1, mode)
@@ -986,6 +984,7 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     if late:
         assert setup.herdr.keys == []
         setup.herdr.pane, setup.herdr.screen = pane, pane.screen()
+        setup.rt.terminals.write(address, pane.screen())
         assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
     assert setup.herdr.keys == [("extract", key) for key in keys]
     assert {k: st["extract"].get(k) for k in fields} == fields

@@ -4,11 +4,14 @@ import pytest
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.team.team import Team
+from dan.testing.scheduler_put_seat import put_seat
 from dan.testing.team import patrol_manifest, write_tasks
 
-from loop_support import make_runtime
+from loop_support import make_runtime, starts_turns
 
 
+def seats_running(rt):
+    return [put_seat(rt, seat, seat.key) for seat in rt.team.sessions()]
 
 
 @pytest.fixture
@@ -41,11 +44,12 @@ def test_integration_patrol_task_list_exceptions(list_patrol, enabled, subject, 
     herdr = FakePanes(team.ports.clock)
     logs = []
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+    seats, sent = seats_running(rt), starts_turns(rt.terminals)
     rt.patrol({"core": "working"}, {}, now)
 
     assert not [line for line in logs if line.startswith("patrol skipped:")]
-    assert rt.terminals.list() == []
-    assert herdr.prompts == [] and herdr.keys == [] and herdr.notifications == []
+    assert [terminal.address for terminal in rt.terminals.list()] == seats
+    assert sent == [] and herdr.keys == [] and herdr.notifications == []
     rows = store.pending(target="orc")
     lines = [row for row in rows if "LISTS: " in row["body"]]
     assert not [row for row in lines if not row["ride"]]
@@ -89,6 +93,7 @@ def test_integration_patrol_task_list_designer_summary_changes_only(list_patrol)
     herdr = FakePanes(team.ports.clock)
     logs = []
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
+    seats, sent = seats_running(rt), starts_turns(rt.terminals)
     state = {}
     status = {"core": "working"}
 
@@ -101,8 +106,8 @@ def test_integration_patrol_task_list_designer_summary_changes_only(list_patrol)
     third = store.pending(target="Designer-Demo")
 
     assert not [line for line in logs if line.startswith("patrol skipped:")]
-    assert rt.terminals.list() == []
-    assert herdr.prompts == [] and herdr.keys == [] and herdr.notifications == []
+    assert [terminal.address for terminal in rt.terminals.list()] == seats
+    assert sent == [] and herdr.keys == [] and herdr.notifications == []
     assert len(first) == 1 and first[0]["ride"]
     assert "M3: 0 open, 1 in progress, 1 done, 0 stalled" in first[0]["body"]
     assert [row["id"] for row in second] == [row["id"] for row in first]

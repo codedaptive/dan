@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest.reader import session_root
 from dan.model.team import Session
+from dan.model.team_name import team_name
 from dan.ports.files import Files
 from dan.ports.hook_team import HookTeam
 from dan.manifest.seat_display import seat_display
@@ -24,6 +25,7 @@ class _HookTeam:
 
 def team_hook(files: Files, manifest: str | os.PathLike) -> HookTeam:
     m = files.read_manifest(files.expanduser(str(manifest), strict=True))
+    product = team_name(m.get("product"), Path(str(manifest)).stem)
     root = Path(files.expanduser(session_root(m), strict=True))
     path = root / "team" / "team.json"
     team = json.loads(files.read_text(path))
@@ -35,9 +37,9 @@ def team_hook(files: Files, manifest: str | os.PathLike) -> HookTeam:
     lanes = list(team["lanes"])
     expand = partial(files.expanduser, strict=True)
     return _HookTeam(tuple(
-        external_seat(m, root, key, assistants[key], lanes, expand)
+        external_seat(m, product, root, key, assistants[key], lanes, expand)
         if kind == "staff" and assistants.get(key, {}).get("external") else Session(
-            key, seat_display(m, key, lanes), kind, agent_name(m["product"], key),
+            key, seat_display(m, key, lanes), kind, agent_name(product, key),
             cwd=Path(files.expanduser(m["repo"], strict=True))
             if key == "orc" and "repo" in m else root,
             home=seat_home(m, root, key, expand),

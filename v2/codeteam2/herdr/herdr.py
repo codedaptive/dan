@@ -85,7 +85,7 @@ class Herdr:
         return self.run("agent", "read", target, "--source", "recent-unwrapped", "--lines", lines, raw=True)
 
     def agent_screen(self, target, lines=40):
-        """What is on the agent's screen now, with its colours (screen.draft reads the input box from it)."""
+        """What is on the agent's screen now, with its colours."""
         return self.run("agent", "read", target, "--source", "visible", "--lines", lines, "--format", "ansi",
                         raw=True)
 

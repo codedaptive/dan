@@ -7,7 +7,7 @@ from dan.model.team import Session, Team
 from .agent_name import agent_name
 
 
-def external_seat(manifest: Team, root: Path, key: str, assistant: Mapping[str, object],
+def external_seat(manifest: Team, product: str, root: Path, key: str, assistant: Mapping[str, object],
                   lanes: Collection[str], expand: Callable[[str], str | Path]) -> Session:
     home = seat_home(manifest, root, key, expand) if assistant.get("home") or assistant.get("worktree") else None
-    return Session(key, seat_display(manifest, key, lanes), "staff", agent_name(manifest["product"], key), root, home)
+    return Session(key, seat_display(manifest, key, lanes), "staff", agent_name(product, key), root, home)

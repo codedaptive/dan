@@ -334,24 +334,25 @@ class CheckAgentsTests(unittest.TestCase):
                 self.assertEqual(st["a"]["agents_checked"], S0)
 
     # ---------------------------------------------------------------- who is checked
-    def test_only_a_ready_unheld_unchecked_start_after_its_first_turn_is_checked(self):
+    def test_only_an_at_input_unheld_unchecked_start_after_its_first_turn_is_checked(self):
         cases = [("no start", {"starting_at": None}, "idle", False),
                  ("first turn not seen", {"first_turn_seen": False}, "idle", False),
                  ("working", {}, "working", False),
                  ("absent", {}, "absent", False),
                  ("held", {}, "idle", True),
                  ("checked", {"agents_checked": S0}, "idle", False),
-                 ("background hold", {"bg_until": NOW + 60}, "idle", False)]
+                 ("background hold", {"bg_until": NOW + 60}, "idle", False),
+                 ("error", {}, "error", False)]
         for why, fields, status, held in cases:
             with self.subTest(why=why):
-                rec = self.started("a", ["request-lead"])
+                rec = self.started("a", ALLOWED)
                 rec.update(fields)
                 st = {"a": rec}
                 self.reads.clear()
                 self.run_check(st, status={"a": status}, held={"a"} if held else set())
                 self.assertQuiet()
-                self.assertEqual(self.reads, [])
-                self.assertEqual(st["a"].get("agents_checked"), fields.get("agents_checked"))
+                self.assertEqual(st["a"].get("agents_checked"), S0 if status == "error" else fields.get("agents_checked"))
+                self.assertEqual(self.reads, ["/t/a.jsonl"] if status == "error" else [])
 
     def test_done_is_ready(self):
         st = {"a": self.started("a", ["change-reviewer"])}

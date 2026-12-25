@@ -1,6 +1,6 @@
 import copy
 
-from dan.model.scheduler import READY
+from dan.policy.at_input import AT_INPUT
 from dan.scheduler.listed_seats import listed_seats
 
 RESTART_GRACE_S = 300
@@ -19,7 +19,7 @@ def cmd_sleep(ports, team, rt, a):
     elif restarted_ago < RESTART_GRACE_S:
         ports.out(f"{s.display}: the loop restarted it {int(restarted_ago)} s ago, so it is not ended now; "
               f"run sleep again after {RESTART_GRACE_S // 60} minutes")
-    elif status in READY or a.force:
+    elif status in AT_INPUT or a.force:
         if not rt.stop(s, st, "asked" if a.force else "sleep"):
             ports.out(_left_running_line(ports, s, st, base, a.force))
         elif a.force:
