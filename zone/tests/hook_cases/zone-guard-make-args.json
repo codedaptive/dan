@@ -489,13 +489,13 @@
         "event": {
           "tool_name": "Bash",
           "tool_input": {
-            "command": "make zone-test-one ZONE_ROOT:=x"
+            "command": "make zone-test-one ZONE_ROOT:=packages/kits/BKit"
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
         "exit": 2,
         "stdout": "",
-        "stderr": "Zone guard: `make zone-test-one` with ZONE_ROOT= (drop ZONE_ROOT= or point it inside your zone or scratchpad): `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/x` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
+        "stderr": "Zone guard: `make zone-test-one` with ZONE_ROOT= (drop ZONE_ROOT= or point it inside your zone or scratchpad): `/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit` is outside zone `packages/kits/AKit` (AKit lane). A change there goes to Orchestrator as a NOTE naming the file and what it needs.\n"
       },
       {
         "mode": "pretool",

@@ -5,7 +5,7 @@ from dan.hooks.zone_guard.resolve import resolve
 
 _MAKE_PRINT_ONLY = {"-n", "--dry-run", "--just-print", "--recon", "-q", "--question"}
 _MAKE_ARG_OPTIONS = {"-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir"}
-_MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$")
+MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$")
 
 
 def _make_start_dir(ctx, args: list[str], cwd: str | None) -> str | None:
@@ -55,7 +55,7 @@ def parse_make_args(ctx, args: list[str], cwd: str | None) -> tuple[str | None, 
         width = _make_option_width(args, i)
         if width:
             i += width; continue
-        m = _MAKE_VAR_RE.match(a)
+        m = MAKE_VAR_RE.match(a)
         if m:
             vars_[m.group(1)] = m.group(2); i += 1; continue
         targets.append(a); i += 1
