@@ -37,7 +37,8 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
     ports = bundle(
         files=files, clock=clock, proc=proc, git=git, wuji_git=git, jin=FakeJin(clock, {}, proc=proc), wuji=FakeWuji(clock),
         launchd=shared.launchd if shared is not None else FakeLaunchctl(clock),
-        rules=rules(files), tree_cpu=tree_cpu, env=env, cwd=folder, root=folder, home=folder,
+        rules=rules(files), tree_cpu=tree_cpu, read_table=lambda: {},
+        env=env, cwd=folder, root=folder, home=folder,
         uid=501, pid=42, cpu_count=4, system="Darwin", load=lambda: 1,
         usage=lambda: SimpleNamespace(ru_utime=0, ru_stime=0), expand=expand,
         which=lambda name, path=None: None, matches=lambda root, pattern: files.glob(pattern, root_dir=root),

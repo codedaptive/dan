@@ -66,10 +66,8 @@ def observe_land(p, root, manifest, *, check=1, result=Result(0)):
     (FOLDER, {}),
     (FOLDER, {"CODETEAM_MANIFEST": ""}),
     (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"}),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}),
     (Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}),
-], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket", "non-jj-folder"])
+], ids=["missing-manifest", "empty-manifest", "landing", "non-jj-folder"])
 def test_skipped_roots_and_environments_do_not_run(root, environ, zone_ports):
     fake_tree(zone_ports.files, Path("/virtual"), {"team.toml": "", "request-42/.git": ""})
     zone_ports.proc.run = pytest.fail

@@ -1,16 +1,20 @@
 # codechi:test zit
 """Record answers, fallback ownership and runner transitions."""
 import json
+import sys
+from dataclasses import replace
 
 import pytest
 from dan.model.process import Result
+from dan.paths.pid_started import pid_started
 from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.job_held import job_held
 
 
-@pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8), ("nested", 6)])
+@pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8)])
 def test_fallback_ownership(runner, mode, code, monkeypatch):
     p = runner.p
     claimed = []
@@ -20,9 +24,7 @@ def test_fallback_ownership(runner, mode, code, monkeypatch):
         return 0, Result(int(call.argv[1]), b"here\n")
 
     p.proc.programs["child"] = child
-    if mode == "nested":
-        p.env["CODETEAM_BUILDQ_TICKET"] = "20990101-000000-abcdef"
-    elif mode == "missing":
+    if mode == "missing":
         p.env["CODETEAM_BUILDQ_LAUNCH"] = "/nonexistent"
     elif mode == "hang":
         read = p.files.read_text
@@ -45,9 +47,6 @@ def test_fallback_ownership(runner, mode, code, monkeypatch):
     result = runner.repo.run(cmd_job_submit, *args, "--", "child", str(code))
     assert result.returncode == code and "here" in result.stdout.splitlines()
     assert "Traceback" not in result.stderr and p.files.exists(p.cwd / ".test-record.json")
-    if mode == "nested":
-        assert claimed == [{}] and not runner.jobs() and runner.starts == 0
-        return
     assert "build queue unavailable" in result.stderr
     if mode == "hang":
         assert beats[0] > beats[1]
@@ -100,6 +99,51 @@ def test_fallback_previous_mtime(runner):
     assert isinstance(job["started"], float) and abs(job["record_mtime"] - mtime) < 0.001
 
 
+def test_fallback_started_at_spawn(runner):
+    p = runner.p
+    p.files.ensure_folder(p.queue)
+    p.files.lock(p.queue / ".runner.lock")
+    runner.beat(1000)
+    start_job = p.proc.start_job
+    claimed, spawned, children, running, alive, held = [], [], [], [], [], []
+
+    def child(call):
+        ticket = call.env["CODETEAM_BUILDQ_TICKET"]
+
+        def inspect():
+            job = runner.jobs()[ticket]
+            running.append(job)
+            alive.append(p.proc.pid_alive(job["pid"], started=pid_started(job)))
+            table = lambda: {900: (job["pid"], 0.0), job["pid"]: (1, 0.0)}
+            held.append(job_held({"CODETEAM_BUILDQ_TICKET": ticket},
+                                 ports=replace(p, pid=900, read_table=table)))
+
+        p.clock.call_later(0, inspect)
+        return 10, Result(0)
+
+    p.proc.programs[sys.executable] = child
+
+    def delayed_start(argv, **kwargs):
+        job, = runner.jobs().values()
+        claimed.append(job["started"])
+        p.clock.sleep(5)
+        pid = start_job(argv, **kwargs)
+        children.append(pid)
+        spawned.append(p.clock.now())
+        return pid
+
+    p.proc.start_job = delayed_start
+    result = runner.repo.run(cmd_job_submit, "--", "true")
+    job, = runner.jobs().values()
+    assert result.returncode == 0 and job["state"] == "done" and job["fallback"] is True
+    assert spawned[0] == claimed[0] + 5
+    assert job["started"] == spawned[0]
+    assert job["started"] != claimed[0]
+    assert len(running) == 1 and running[0]["state"] == "running" and running[0]["pid"] == children[0]
+    assert alive == [True]
+    assert held == running
+
+
 @pytest.mark.parametrize("scope", [False, True])
 def test_cached_does_not_submit(runner, scope):
     calls = []
@@ -136,7 +180,6 @@ def test_cached_wait(runner, command, code):
 
 def test_fallback_child_killed_records_signal(runner):
     import signal
-    import sys
 
     p = runner.p
     p.files.ensure_folder(p.queue)

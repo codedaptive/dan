@@ -29,6 +29,7 @@ from dan.zone.cmd_ledger import cmd_ledger
 from dan.zone.cmd_test_one import cmd_test_one
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.cmd_test_status import cmd_test_status
+from dan.zone.cmd_tingclean import cmd_tingclean
 from dan.zone.cmd_warm import cmd_warm
 from dan.zone.usage_error import usage_error
 JOB_VERBS = {"submit": cmd_job_submit, "wait": cmd_job_wait, "status": cmd_job_status, "cancel": cmd_job_cancel}
@@ -57,6 +58,7 @@ COMMANDS = {
     "backlog": cmd_backlog,
     "comment-review-due": cmd_comment_review_due,
     "comment-review-done": cmd_comment_review_done,
+    "tingclean": cmd_tingclean,
 }
 
 if __name__ == "__main__":
