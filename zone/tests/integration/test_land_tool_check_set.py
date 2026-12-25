@@ -167,8 +167,9 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
     pytest.param("identical-replay", True, id="identical-replay"),
     pytest.param("member-patch-changed", False, id="member-patch-changed"),
     pytest.param("member-joined", False, id="member-joined"),
+    pytest.param("partner-holds-old-copy", False, id="partner-holds-old-copy"),
 ])
-def test_carry_tool_check_set_row(set_case, monkeypatch, scenario, expected):
+def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
     case = set_case("separate")
     assert tool_check_set(case.ports, case.team, "NAME") == 0
     original = json.loads(case.records["A"].read_text().splitlines()[0])
@@ -176,7 +177,10 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, scenario, expected):
     case.git(case.repo, "add", "unrelated.txt")
     case.git(case.repo, "commit", "-m", "move base")
     case.git(case.trees["A"], "rebase", "main")
+    case.git(case.trees["A"], "merge", "--no-ff", "request/B", "-m", "compose members")
     monkeypatch.setattr(case.ports, "wuji_base", lambda tree: case.git(tree, "merge-base", "HEAD", "main"))
+    if scenario == "partner-holds-old-copy":
+        case.git(case.trees["B"], "commit", "--amend", "-m", "reworded B")
     if scenario == "member-patch-changed":
         (case.trees["B"] / "b.txt").write_text("changed B\n")
         case.git(case.trees["B"], "add", "b.txt")
@@ -200,6 +204,11 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, scenario, expected):
         assert carried["composed_tree"] == case.git(case.trees["A"], "rev-parse", "HEAD^{tree}")
         assert result == carried
         assert result["exit"] == 0
+    elif scenario == "partner-holds-old-copy":
+        stderr = capsys.readouterr().err
+        assert "tool-check not carried:" in stderr
+        assert "b:B" in stderr
+        assert next(pin.split("@", 1)[1] for pin in original["pins"] if pin.startswith("b:B@")) in stderr
     else:
         assert result is None
 
