@@ -71,28 +71,35 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_session, mo
     assert result[extra_index] == ["scratch/x"]
 
 
-def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_session, monkeypatch,
-                                                                                           tmp_path):
-    team = FakeTeam({"land": {"enabled": True}})
+@pytest.mark.parametrize("v55", [False, True], ids=["v54", "v55"])
+@pytest.mark.parametrize("branch", ["zone/cli", "zone/1.x/cli", "zone-replay/1.x/cli/base"],
+                         ids=["zone", "versioned-zone", "zone-replay"])
+@pytest.mark.parametrize("location", ["local", "github", "orphan-backup"])
+def test_branch_leftovers_excludes_zone_heads(runtime_session, tmp_path, v55, branch, location):
+    team = FakeTeam({"land": {"v55": v55}})
     team.repo = tmp_path
 
     def fake_run(args, *, capture_output, text):
         outputs = {
             ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
-                "aaa main\nbbb zone/gitio\nccc zone/orc\nddd scratch/x\n",
-            ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/zone/gitio\n",
+                "aaa main\nddd scratch/x\n" + (f"bbb {branch}\n" if location == "local" else ""),
+            ("ls-remote", "--heads", "origin"):
+                "aaa\trefs/heads/main\nddd\trefs/heads/scratch/x\n"
+                + (f"bbb\trefs/heads/{branch}\n" if location == "github" else ""),
             ("remote", "get-url", "origin"): "url\n",
-            ("ls-remote", "/mirror", "refs/backup/*"): "ccc\trefs/backup/zone/orc\n",
+            ("ls-remote", "/mirror", "refs/backup/*"):
+                f"bbb\trefs/backup/{branch}\n" if location == "orphan-backup" else "",
         }
         return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
     runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
-    here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
+    here, github, unmirrored, _, _, _, behind, _ = runtime_session.branch_leftovers(team, LANES)
     assert here == ["scratch/x"]
-    assert github == ["zone/gitio"]
+    assert github == ["scratch/x"]
     assert unmirrored == []
+    assert behind == []
 
 
 

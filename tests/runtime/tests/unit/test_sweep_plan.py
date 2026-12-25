@@ -16,6 +16,16 @@ from dan.runtime.sweep_plan import sweep_plan
                  ["aaa\trefs/backup/a", "ccc\trefs/backup/a^{}"],
                  (["refs/backup/a"], {}), id="peel-ignored"),
     pytest.param([], ["aaa\trefs/backup/a"], ([], {}), id="empty-origin"),
+    pytest.param(["aaa\trefs/backup/zone/1.x/cli"],
+                 ["aaa\trefs/backup/zone/1.x/cli"], ([], {}), id="zone-matching"),
+    pytest.param(["aaa\trefs/backup/zone/1.x/cli"], [], ([], {}), id="zone-missing"),
+    pytest.param(["bbb\trefs/backup/zone-replay/1.x/cli/base"],
+                 ["bbb\trefs/backup/zone-replay/1.x/cli/base"], ([], {}), id="replay-matching"),
+    pytest.param(["bbb\trefs/backup/zone-replay/1.x/cli/base"], [], ([], {}), id="replay-missing"),
+    pytest.param(["aaa\trefs/backup/zone/1.x/cli", "bbb\trefs/backup/zone-replay/1.x/cli/base",
+                  "ccc\trefs/backup/ordinary"],
+                 ["aaa\trefs/backup/zone/1.x/cli", "ccc\trefs/backup/ordinary"],
+                 (["refs/backup/ordinary"], {}), id="mixed-ordinary"),
 ])
 def test_sweep_plan(origin, private, expected):
     assert sweep_plan(origin, private) == expected
