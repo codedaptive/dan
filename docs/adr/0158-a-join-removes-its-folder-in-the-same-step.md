@@ -1,7 +1,8 @@
 # 0158: a join removes its folder in the same step, and a cut builds from the zone's warm build
 
-- **Status:** accepted. Join half built on zone/land (`6a77ce143`, request join-removes-folder), not yet landed. Cut
-  half partly built before this ADR: `wo-cut` clones the zone folder's `DerivedData` and `cargo-target`.
+- **Status:** join half superseded by ADR 0257 amendment 1 (the join keeps the folder and the close removes it) and
+  ADR 0262. Cut half accepted and partly built before this ADR: `wo-cut` clones the zone folder's `DerivedData` and
+  `cargo-target`.
 - **Date:** 2026-12-15
 - **Who decided:** Bob, 2026-12-15 07:58, through creator #35013 (2): "Disk is workflow, not a sweeper: when a request
   joins, its folder and its build output are removed in the same step; builds start from the shared cache by APFS

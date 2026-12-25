@@ -1202,7 +1202,7 @@ git, raises), returns `[]`, as does one with no guard file or whose guard file h
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
 UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
 `findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
-to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the join, `folder-remove` and the cleanup of a folder whose lead ended without joining (a folder still there after the removal, or made again since, that is a real directory inside `wo/` holding only generated entries is deleted by it; any other leftover is kept and the call dies); `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
+to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the close, `folder-remove` and the cleanup of a folder whose lead ended without joining (a folder still there after the removal, or made again since, that is a real directory inside `wo/` holding only generated entries is deleted by it; any other leftover is kept and the call dies); `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ### The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
@@ -2621,11 +2621,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     root_files` lists `jin.toml`), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
     uncommitted, and a refused save fails the join (exit 1). Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
-    zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
-    `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the ccwuji request folder, and keeps the record as `WO.retired.json` with `removed_by` "join". A removal that fails prints `kept WO: <reason>`
-    (the library's or the file system's error, or `<tree> not removed`), keeps the record live with "joined", and still exits
-    0; zit's next pass removes the folder. A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
-    request again from the zone's newest commit.
+    zone/ZONE` and exits 0, or 4 when the zone folder's sync failed. The request folder stays: the join removes
+    nothing, writes no `removed_by`, and keeps the record live, marked "joined". The folder goes at the request's
+    close (SPEC v5.5 §5 steps 4 and 6). Until land builds the close, `folder-remove WO` removes it, run only after
+    the zone's `zit` has passed on a tip holding the request's joined commit and the remote's read-back holds that
+    tip (ADR 0262). A request rebased onto a moved zone exits 3 (`moved WO: rebased onto zone/ZONE; run the request's tests again, then join again`; its tests run again first), a conflicted one exits 2 (`conflicted WO: resolve, test, join again`, or `moved WO: rebased onto zone/ZONE with conflicts; resolve, test, join again`, then each conflicted commit with its paths); both keep the folder. After a failed G4, the fix is a new request
+    cut under its own name from the zone's newest commit; `wo-cut ZONE WO` of the failed request is refused
+    (`work order WO exists`) while its folder is there.
     A set member whose folder no longer holds a partner's side (as ccwuji resolve leaves it) and whose join then
     conflicts is refused, exit 3, with nothing moved, naming the partner: `refused <wo>: partner <zone>/<wo>
     conflicts and <folder> is off its side; nothing moved; resolve with the partner, then join again`. A member
@@ -2641,12 +2643,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past the deadline succeeds. A shorter wait writes no line. A lasting refusal that is not about a lock, after
   green tests, is a tool fault: one fault line, `zit <zone>: REFUSED: zone folder not brought back to its zone:
   ...`, exit 5.
-- **zit's removals (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
-  <zone>`. On a pass it removes the zone's joined request folders still left (a removal at
-  join that failed), each by the same removal join uses. A removal that fails with a library error (`JjError`) or an OS error (such as a permission refusal) does not end zit: it prints `kept WO: REASON`, and a refusal that dies prints `kept WO: TREE not removed` with its reason on stderr; the folder and its record stay, the pass goes on to `zit ZONE: PASS`, and the next pass tries again. A folder with uncommitted changes other
-  than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
-  with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it` (or `... folder-remove WO retires it` when the folder has no `.git` entry). Both keep their records live.
-  The ones removed are retired with `removed_by` "zit".
+- **zit removes no request folder.** A pass removes nothing: a joined request's folder goes at its close, after the
+  zone push's read-back (SPEC v5.5 §5 step 6), and until land builds the close, by `folder-remove WO` (ADR 0262).
+  The idle sweep (`review/idle_sweep.py`) leaves alone every folder whose record is open.
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, in the folders `test_folders` lists (Coord-land #47634, land's

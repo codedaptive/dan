@@ -1,7 +1,8 @@
 # 0257: The passing zone tip goes to the remote, then its requests close
 
-- **Status:** accepted. When the folder goes is still open with Bob (Q-dan-release-point), so §5 step 4 is unchanged.
-  The remote branch name is interim until the canonical one is settled.
+- **Status:** accepted. Amendment 1 settled when the folder goes (the close) and the canonical branch name
+  (`zone/<line>/<zone>`). Land's hotfix-join-keeps-folder (f75501ed1) makes the 1.x join keep the folder; ADR 0262
+  brings the rest of the spec in line.
 - **Date:** 2026-12-25
 - **Who decided:** Bob, through creator: "Bob's immediate directive for every lane: commit completed work into its
   zone, push the zone commit to the project's GitHub zone branch, verify the remote commit and zone tests ... Never
