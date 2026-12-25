@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dan.landing.folders.checkpoint_remote import LocalRemote, checkpoint_remote
+from dan.landing.folders.checkpoint_remote import checkpoint_remote
+from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.folders.cleanup import close_joined_requests
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push_fault import zone_push_fault

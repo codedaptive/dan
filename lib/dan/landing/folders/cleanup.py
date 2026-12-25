@@ -74,7 +74,7 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
             return f"cannot check for changes in {tree}"
         if dirty := uncommitted(ports, rec, except_records=True):
             return f"unsaved changes: {dirty}"
-        if ports.git_history.ahead(str(tree), tip, "HEAD"):
+        if not _contained(ports, team, rec, git(ports, tree, "rev-parse", "HEAD").stdout.strip(), tip):
             return f"it holds a commit {tip} lacks"
         keep_joined_tip(ports, team, rec)
         remove_request_tree(ports, team, rec, drop=True)

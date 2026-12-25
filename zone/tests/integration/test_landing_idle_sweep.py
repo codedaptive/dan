@@ -9,7 +9,7 @@ from dan.fakes.clock import FakeClock
 from real_requests import real_request
 
 
-@pytest.mark.parametrize("scenario", ["idle", "configured", "agent", "open", "joined"])
+@pytest.mark.parametrize("scenario", ["idle", "configured", "agent", "open", "joined", "kept-closed"])
 def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
     from dan.landing.review.idle_sweep import sweep_idle_folders
 
@@ -35,6 +35,11 @@ def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
         wuji.join(request)
         record["joined"] = "2026-01-01T00:00:00Z"
         team.save_wo(record)
+    elif scenario == "kept-closed":
+        record["closed"] = {"joined": tip, "branch": "zone/1.x/app"}
+        team.save_wo(record)
+        team.wo_file("R").rename(team.wo_file("R").with_suffix(".retired.json"))
+        assert not team.wo_file("R").exists()
     if scenario == "configured":
         team.cfg.update(idle_hours=2, folder_report=str(team.dir / "custom-report.json"))
     ports.clock = FakeClock(time.time() + (3 if scenario == "configured" else 7) * 3600)
@@ -56,3 +61,6 @@ def test_sweep_idle_folders(tmp_path, monkeypatch, scenario):
     if scenario == "joined":
         assert team.wo("R") == record
         assert not team.wo_file("R").with_suffix(".retired.json").exists()
+    if scenario == "kept-closed":
+        assert not team.wo_file("R").exists()
+        assert json.loads(team.wo_file("R").with_suffix(".retired.json").read_text()) == record

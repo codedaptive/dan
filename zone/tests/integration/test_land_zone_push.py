@@ -14,7 +14,7 @@ from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
-from dan.landing.moves.zone_base import record_zone_base
+from dan.landing.moves.record_zone_base import record_zone_base
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.program.landing import open_landing
@@ -155,7 +155,9 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
             return
         faults = _faults(c)
         assert len(faults) == 1
-        assert faults[0].reason.startswith("zone-push-no-remote" if case in ("local-path", "file-url") else "zone-push-")
+        reason = {"refused-retry": "zone-push-refused ", "unreachable": "zone-push-unreachable ",
+                  "local-path": "zone-push-no-remote", "file-url": "zone-push-no-remote"}[case]
+        assert faults[0].reason.startswith(reason)
         assert faults[0].tool == "creator"
         assert "backup" in faults[0].reason
         if case in ("local-path", "file-url"):
@@ -207,6 +209,9 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
         assert not c.tree.exists()
         assert str(c.tree) not in c.git(c.repo, "worktree", "list", "--porcelain")
         assert not c.git(c.repo, "for-each-ref", "refs/heads/req/app/rwt-APP")
+        if case == "push":
+            kept = c.git(c.repo, "for-each-ref", "--format=%(objectname)", "refs/wuji/dropped/app/rwt-APP/")
+            assert request_tip in kept.splitlines()
 
 
 def test_cmd_zone_push_replayed_tip(zone_push_case):
@@ -216,18 +221,36 @@ def test_cmd_zone_push_replayed_tip(zone_push_case):
     original = c.git(c.repo, "rev-parse", "zone/app")
     c.team.log({"zit": "zone/app", "commit": original, "tip": original, "passed": True})
     assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
+    other_tree = c.tree.parent / "OTHER"
+    c.ports.history.wuji.request_folder(c.repo, "app", "rwt-OTHER", other_tree, ("app",))
+    (other_tree / "app/other").write_text("other work\n")
+    c.ports.history.wuji.save(other_tree, ("app/other",), "other work")
+    c.team.save_wo({"wo": "OTHER", "zone": "app", "workspace": "rwt-OTHER", "bookmark": "zone/app",
+                    "tree": str(other_tree), "paths": ["app"]})
+    assert tool_check(c.ports, c.team, other_tree, "OTHER", []) == 0
+    assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo="OTHER")) == 0
+    other = c.git(c.repo, "rev-parse", "zone/app")
+    assert other == c.git(other_tree, "rev-parse", "HEAD")
     base = c.git(c.repo, "rev-parse", "develop-1.x")
     tree = c.git(c.repo, "rev-parse", original + "^{tree}")
+    other_content = c.git(c.repo, "rev-parse", other + "^{tree}")
     new_base = c.git(c.repo, "commit-tree", tree, "-p", base, "-m", "new develop")
     c.git(c.repo, "update-ref", "refs/heads/develop-1.x", new_base)
+    replay1 = c.git(c.repo, "commit-tree", tree, "-p", new_base, "-m", "replayed zone")
+    replay2 = c.git(c.repo, "commit-tree", other_content, "-p", replay1, "-m", "replayed other")
+    assert c.git(c.repo, "cherry", replay2, other, original) == f"- {other}"
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", replay2)
     record_zone_base(c.ports, c.team, "app", new_base)
-    replay = c.git(c.repo, "commit-tree", tree, "-p", new_base, "-m", "replayed zone")
-    c.git(c.repo, "update-ref", "refs/heads/zone/app", replay)
-    c.team.log({"zit": "zone/app", "commit": replay, "tip": replay, "passed": True})
+    c.team.log({"zit": "zone/app", "commit": replay2, "tip": replay2, "passed": True})
     assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
     branch = "refs/heads/zone-replay/1.x/app/" + new_base[:12]
-    assert _refs(c) == {"refs/heads/zone/1.x/app": original, branch: replay}
-    later = c.git(c.repo, "commit-tree", tree, "-p", replay, "-m", "later zone work")
+    assert _refs(c) == {"refs/heads/zone/1.x/app": original, branch: replay2}
+    assert not c.team.wo_file("OTHER").exists()
+    retired = json.loads(c.team.wo_file("OTHER").with_suffix(".retired.json").read_text())
+    assert retired["closed"]["branch"] == branch.removeprefix("refs/heads/")
+    assert retired["removed_by"] == "zone-push"
+    assert not other_tree.exists()
+    later = c.git(c.repo, "commit-tree", other_content, "-p", replay2, "-m", "later zone work")
     c.git(c.repo, "update-ref", "refs/heads/zone/app", later)
     c.team.log({"zit": "zone/app", "commit": later, "tip": later, "passed": True})
     assert _exit(cmd_zone_push, c.ports, c.team, args) == 0

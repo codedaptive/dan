@@ -22,7 +22,7 @@ from dan.landing.moves.move_decision import move_decision
 from dan.landing.moves.owed_published import owed_published
 from dan.landing.moves.running import mark_running
 from dan.landing.moves.save_call_record import save_call_record
-from dan.landing.moves.zone_base import record_zone_base
+from dan.landing.moves.record_zone_base import record_zone_base
 from dan.landing.review.fixes import carry_fixes
 from dan.landing.shared.commands import git
 from dan.model.history import ZoneMove
