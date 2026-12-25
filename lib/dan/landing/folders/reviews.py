@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+from dan.landing.folders.unheld_findings import unheld_findings
 from dan.landing.review.findings import FindingsLock
 from dan.landing.shared.commands import die, now, run
 from dan.landing.shared.findings import hold_security_findings, security_findings
@@ -81,10 +82,10 @@ def _back_out(ports: LandingPorts, team: Team, carried: Path, added: list[str]) 
 
 
 def read_reviews(ports: LandingPorts, rec: dict, tree: Path) -> tuple[list, list]:
-    """Read both kinds before changing the folder or carrying any rows. A record with "findings_held" gives no security
-    findings: its join held and raised them."""
+    """Read both kinds before changing the folder or carrying any rows: the security findings that no join held and
+    raised (unheld_findings), and the failed reviews (review_fails). Either that cannot be read dies, folder kept."""
     try:
-        return [] if "findings_held" in rec else security_findings(ports, tree), review_fails(ports, tree)
+        return unheld_findings(rec, security_findings(ports, tree)), review_fails(ports, tree)
     except Exception as e:
         die(ports, f"{rec['wo']}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
 
