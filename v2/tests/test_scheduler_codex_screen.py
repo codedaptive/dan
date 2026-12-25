@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.manifest.seat_harness import seat_harness
 from dan.scheduler.screen_for_seat import screen_for_seat
 from dan.screen.codex_screen import CodexScreen
 from dan.testing.scheduler_codex import seat_harness_stand_in
@@ -94,6 +95,7 @@ def test_screen_for_seat(harness, expected_codex):
         team=SimpleNamespace(data=SimpleNamespace(manifest={})),
         ports=SimpleNamespace(screen=object()),
         codex_screen=object(),
+        seat_harness=seat_harness,
     )
     if harness is not None:
         rt.seat_harness = seat_harness_stand_in({"a": harness})
