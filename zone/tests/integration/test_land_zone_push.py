@@ -1,0 +1,234 @@
+# codechi:test zit
+import json
+import os
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.landing.checks.command import tool_check
+from dan.landing.folders.join import cmd_join
+from dan.landing.folders.remove import cmd_folder_remove
+from dan.landing.folders.zone_push_command import cmd_zone_push
+from dan.landing.folders.zit import cmd_zit
+from dan.landing.moves.zone_base import record_zone_base
+from dan.paths.env_prefix import env_prefix
+from dan.paths.fault_log import fault_log_path
+from dan.program.landing import open_landing
+
+
+@pytest.fixture
+def zone_push_case(tmp_path, monkeypatch):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
+            monkeypatch.delenv(key)
+    for key, value in {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                       "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+                       "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}.items():
+        monkeypatch.setenv(key, value)
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *map(str, args)], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-b", "develop-1.x")
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    (repo / "app").mkdir()
+    (repo / "app/base").write_text("base\n")
+    git(repo, "add", "app/base")
+    git(repo, "commit", "-m", "base")
+    remote = tmp_path / "remote.git"
+    git(tmp_path, "init", "--bare", remote)
+    git(repo, "remote", "add", "backup", "ssh://checkpoints.invalid/backup.git")
+    git(repo, "config", f"url.{remote}.insteadOf", "ssh://checkpoints.invalid/backup.git")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "develop-1.x"\n'
+                        'heads_remote = "backup"\n[land]\nenabled = true\nv55 = true\n'
+                        'jin = 0\n[[lanes]]\nname = "app"\npath = "app"\n')
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    ports.home = tmp_path / "home"
+    team = ports.team(manifest)
+    team.m["land"]["check_command"] = ["sh", "-c", "printf '%s' '{\"exit\":0,\"findings\":[]}'"]
+    ports.history.wuji.initialize(repo, "develop-1.x", "integration", team.zones)
+    ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
+    tree = tmp_path / "wo/app/APP"
+    ports.history.wuji.request_folder(repo, "app", "rwt-APP", tree, ("app",))
+    (tree / "app/file").write_text("work\n")
+    ports.history.wuji.save(tree, ("app/file",), "request work")
+    team.save_wo({"wo": "APP", "zone": "app", "workspace": "rwt-APP", "bookmark": "zone/app",
+                  "tree": str(tree), "paths": ["app"]})
+    assert tool_check(ports, team, tree, "APP", []) == 0
+    return SimpleNamespace(ports=ports, team=team, git=git, repo=repo, tree=tree, remote=remote)
+
+
+def _exit(call, *args):
+    try:
+        result = call(*args)
+    except SystemExit as exc:
+        return exc.code
+    return result or 0
+
+
+def _faults(c):
+    path = fault_log_path(c.ports.home)
+    return [parse_fault_line(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def _refs(c):
+    rows = c.git(c.remote, "for-each-ref", "--format=%(refname) %(objectname)").splitlines()
+    return dict(row.split() for row in rows)
+
+
+@pytest.mark.parametrize("case", ["push", "refused-retry", "unreachable", "local-only", "none", "local-path",
+                                   "file-url", "no-pass", "dirty", "extra-commit", "uncontained-request"])
+def test_cmd_zone_push(zone_push_case, capsys, case):
+    c = zone_push_case
+    request_tip = c.git(c.tree, "rev-parse", "HEAD")
+    assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
+    output = capsys.readouterr().out
+    assert "joined APP: zone/app" in output
+    tip = c.git(c.repo, "rev-parse", "zone/app")
+    assert tip == request_tip
+    assert c.tree.exists() and c.team.wo_file("APP").exists()
+    assert c.team.wo("APP")["joined_tip"] == tip
+    assert "joined" in c.team.wo("APP")
+    retired = c.team.wo_file("APP").with_suffix(".retired.json")
+    assert not retired.exists()
+    if case != "no-pass":
+        c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    if case == "local-only":
+        c.team.m["local_only"] = True
+    if case == "none":
+        c.team.m["heads_remote"] = "none"
+    if case in ("local-path", "file-url"):
+        url = c.remote if case == "local-path" else c.remote.as_uri()
+        c.git(c.repo, "remote", "set-url", "backup", url)
+    if case == "unreachable":
+        c.remote.rename(c.remote.with_name("away.git"))
+    if case == "uncontained-request":
+        other_tree = c.tree.parent / "OTHER"
+        c.ports.history.wuji.request_folder(c.repo, "app", "rwt-OTHER", other_tree, ("app",))
+        (other_tree / "app/other").write_text("other work")
+        c.ports.history.wuji.save(other_tree, ("app/other",), "other work")
+        other = c.git(other_tree, "rev-parse", "HEAD")
+        c.team.save_wo({"wo": "OTHER", "zone": "app", "workspace": "rwt-OTHER",
+                        "bookmark": "zone/app", "tree": str(other_tree),
+                        "joined": "now", "joined_tip": other})
+    if case == "push":
+        (c.repo / ".git/info/exclude").write_text("target/\n.ccting/\nscratch/\n")
+        for name in ("target", ".ccting", "scratch"):
+            (c.tree / name).mkdir()
+            (c.tree / name / "data").write_text("local data")
+    if case == "refused-retry":
+        hook = c.remote / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+    if case == "dirty":
+        (c.tree / "app/unsaved").write_text("unsaved")
+    if case == "extra-commit":
+        (c.tree / "app/extra").write_text("extra")
+        c.git(c.tree, "add", "app/extra")
+        c.git(c.tree, "commit", "-m", "extra")
+        extra = c.git(c.tree, "rev-parse", "HEAD")
+    args = SimpleNamespace(zone="app")
+    result = _exit(cmd_zone_push, c.ports, c.team, args)
+    output = capsys.readouterr().out
+    if case in ("refused-retry", "unreachable", "local-path", "file-url", "no-pass"):
+        assert result == (3 if case == "no-pass" else 7)
+        assert c.tree.exists() and c.team.wo_file("APP").exists() and not retired.exists()
+        if case != "unreachable":
+            assert not _refs(c)
+        if case == "no-pass":
+            assert "zone-push app: REFUSED" in output
+            assert not _faults(c)
+            return
+        faults = _faults(c)
+        assert len(faults) == 1
+        assert faults[0].reason.startswith("zone-push-no-remote" if case in ("local-path", "file-url") else "zone-push-")
+        assert faults[0].tool == "creator"
+        assert "backup" in faults[0].reason
+        if case in ("local-path", "file-url"):
+            return
+        assert "zone/1.x/app" in faults[0].reason and tip in faults[0].reason
+        if case == "unreachable":
+            c.remote.with_name("away.git").rename(c.remote)
+        else:
+            hook.unlink()
+        assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
+        output = capsys.readouterr().out
+    else:
+        assert result == (6 if case in ("dirty", "extra-commit") else 0)
+    assert not c.team.wo_file("APP").exists()
+    record = json.loads(retired.read_text())
+    assert record["closed"]["joined"] == tip
+    assert record["closed"]["zit"] == tip
+    assert "closed APP:" in output
+    if case == "uncontained-request":
+        assert other_tree.exists() and c.team.wo_file("OTHER").exists()
+        assert not c.team.wo_file("OTHER").with_suffix(".retired.json").exists()
+    if case not in ("local-only", "none"):
+        assert _refs(c)["refs/heads/zone/1.x/app"] == tip
+        assert record["closed"] == {"joined": tip, "zit": tip, "remote": "backup", "branch": "zone/1.x/app",
+                                    "pushed": tip, "read_back": tip}
+        assert f"zone-push app: pushed {tip} to backup zone/1.x/app" in output
+    else:
+        assert not _refs(c) and not _faults(c)
+    if case in ("dirty", "extra-commit"):
+        assert c.tree.exists() and "removed_by" not in record
+        assert "kept APP:" in output and "folder-remove APP removes it" in output
+        assert len(_faults(c)) == 1
+        if case == "dirty":
+            assert (c.tree / "app/unsaved").read_text() == "unsaved"
+        else:
+            assert c.git(c.tree, "rev-parse", "HEAD") == extra
+        assert _exit(cmd_folder_remove, c.ports, c.team,
+                     SimpleNamespace(wo="APP", force=True, drop=True, reason="discard extra")) == 0
+        assert not c.tree.exists()
+    else:
+        assert record["removed_by"] == "zone-push"
+        assert not c.tree.exists()
+        assert str(c.tree) not in c.git(c.repo, "worktree", "list", "--porcelain")
+        assert not c.git(c.repo, "for-each-ref", "refs/heads/req/app/rwt-APP")
+
+
+def test_cmd_zone_push_replayed_tip(zone_push_case):
+    c = zone_push_case
+    args = SimpleNamespace(zone="app")
+    assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
+    original = c.git(c.repo, "rev-parse", "zone/app")
+    c.team.log({"zit": "zone/app", "commit": original, "tip": original, "passed": True})
+    assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
+    base = c.git(c.repo, "rev-parse", "develop-1.x")
+    tree = c.git(c.repo, "rev-parse", original + "^{tree}")
+    new_base = c.git(c.repo, "commit-tree", tree, "-p", base, "-m", "new develop")
+    c.git(c.repo, "update-ref", "refs/heads/develop-1.x", new_base)
+    record_zone_base(c.ports, c.team, "app", new_base)
+    replay = c.git(c.repo, "commit-tree", tree, "-p", new_base, "-m", "replayed zone")
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", replay)
+    c.team.log({"zit": "zone/app", "commit": replay, "tip": replay, "passed": True})
+    assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
+    branch = "refs/heads/zone-replay/1.x/app/" + new_base[:12]
+    assert _refs(c) == {"refs/heads/zone/1.x/app": original, branch: replay}
+    later = c.git(c.repo, "commit-tree", tree, "-p", replay, "-m", "later zone work")
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", later)
+    c.team.log({"zit": "zone/app", "commit": later, "tip": later, "passed": True})
+    assert _exit(cmd_zone_push, c.ports, c.team, args) == 0
+    assert _refs(c) == {"refs/heads/zone/1.x/app": original, branch: later}
+
+
+def test_cmd_zit_pushes_on_pass(zone_push_case, capsys):
+    c = zone_push_case
+    assert _exit(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
+    tip = c.git(c.repo, "rev-parse", "zone/app")
+    c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    assert _exit(cmd_zit, c.ports, c.team, SimpleNamespace(zone="app")) == 0
+    output = capsys.readouterr().out
+    assert output.index("zit app: PASS") < output.index("zone-push app: pushed")
+    assert _refs(c)["refs/heads/zone/1.x/app"] == tip
+    assert not c.tree.exists()
+    assert c.team.wo_file("APP").with_suffix(".retired.json").exists()

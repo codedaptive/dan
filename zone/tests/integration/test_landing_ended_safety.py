@@ -214,8 +214,7 @@ def test_ended_pass_retries_a_join_the_zone_pause_refused(tmp_path, monkeypatch,
     assert lifted != zone_tip
     assert git(tree, "merge-base", "HEAD", "zone/app") == lifted, capsys.readouterr().out
     assert ended.tool_check(ports, team, tree, "R", []) == 0
-    try:
-        ended.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    except SystemExit as kept:
-        assert kept.code == 6
+    ended.cmd_join(ports, team, SimpleNamespace(wo="R"))
+    assert tree.exists()
+    assert team.wo_file("R").exists()
     assert git(repo, "show", "zone/app:app/zone.txt") == "request change"
