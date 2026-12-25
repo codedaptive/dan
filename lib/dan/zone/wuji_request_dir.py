@@ -1,7 +1,10 @@
 """Reads a folder's .git file and the wuji-folder.json record in the git dir it names."""
 import errno
 import json
+import sys
 from pathlib import Path
+
+from dan.zone.constants import REFUSED
 
 _GITDIR = "gitdir: "
 
@@ -9,7 +12,7 @@ _GITDIR = "gitdir: "
 def wuji_request_dir(folder: Path, *, ports) -> Path | None:
     """The git dir of a Wuji request folder, or None when folder has no Wuji record or one of another kind.
 
-    Raises SystemExit with one line when the record is there but cannot be read or parsed."""
+    Prints one line to stderr and exits REFUSED when the record is there but cannot be read or parsed."""
     try:
         line = ports.files.read_text(folder / ".git").partition("\n")[0].rstrip("\r")
         if not line.startswith(_GITDIR):
@@ -26,6 +29,7 @@ def wuji_request_dir(folder: Path, *, ports) -> Path | None:
         if isinstance(error, OSError) and error.errno in (errno.ENOENT, errno.ENOTDIR):
             return None
         reason = " ".join(str(error).split())
-        raise SystemExit(f"zone-tool: the Wuji folder record {path} cannot be read ({reason}); "
-                         "the folder needs cutting again") from error
+        print(f"zone-tool: the Wuji folder record {path} cannot be read ({reason}); "
+              "the folder needs cutting again", file=sys.stderr)
+        raise SystemExit(REFUSED) from error
     return git_dir if record.get("kind") == "request" else None

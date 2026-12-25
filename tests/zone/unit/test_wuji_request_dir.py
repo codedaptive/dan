@@ -12,10 +12,11 @@ from dan.zone.wuji_request_dir import wuji_request_dir
 @pytest.mark.parametrize("content,unreadable,expected", [
     pytest.param(None, False, None, id="missing"),
     pytest.param('{"kind": ', False, SystemExit, id="corrupt"),
+    pytest.param('[]', False, SystemExit, id="not-object"),
     pytest.param(b'\xff\xfe{}', False, SystemExit, id="not-utf8"),
     pytest.param('{"kind": "request"}', True, SystemExit, id="unreadable"),
 ])
-def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, content, unreadable, expected):
+def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, capsys, content, unreadable, expected):
     folder = tmp_path / "request"
     git_dir = tmp_path / "gitdir"
     record = git_dir / "wuji-folder.json"
@@ -37,7 +38,9 @@ def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, content, unreadable
         return
     with pytest.raises(expected) as excinfo:
         wuji_request_dir(folder, ports=zone_ports)
-    message = str(excinfo.value)
-    assert "\n" not in message
-    assert str(record) in message
-    assert "needs cutting again" in message
+    assert excinfo.value.code == 5
+    stderr = capsys.readouterr().err.strip()
+    assert stderr
+    assert "\n" not in stderr
+    assert str(record) in stderr
+    assert "needs cutting again" in stderr
