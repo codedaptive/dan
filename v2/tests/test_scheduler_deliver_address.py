@@ -23,6 +23,7 @@ from loop_support import SCREEN_EMPTY, SCREEN_TYPED, make_runtime
     pytest.param("no-turn", "queued", 1, id="no-turn"),
     pytest.param("no-turn-redelivered", "queued", 2, id="no-turn-redelivered"),
     pytest.param("no-turn-new-address", "queued", 2, id="no-turn-new-address"),
+    pytest.param("no-turn-interleaved", "queued", 2, id="no-turn-interleaved"),
     pytest.param("no-run-draft", "queued", 0, id="herdr-draft"),
     pytest.param("slash-no-turn", "delivered", 1, id="slash-no-turn"),
     pytest.param("slash-started", "delivered", 1, id="slash-started"),
@@ -58,10 +59,14 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
     if case.startswith("slash"):
         mids = [store.add("runtime", "codeteam", "RUNTIME", seat.display, seat.key, "/clear")]
     else:
-        mids = [store.add("general", "Orc", "REQUEST", seat.display, seat.key, body)
-                for body in ("first message", "second message")]
+        bodies = ("first message",) if case == "no-turn-interleaved" else ("first message", "second message")
+        mids = [store.add("general", "Orc", "REQUEST", seat.display, seat.key, body) for body in bodies]
     st = team.load_state()
     rt.deliver(seat, mids, st)
+    if case == "no-turn-interleaved":
+        mids.append(store.add("general", "Orc", "REQUEST", seat.display, seat.key, "second message"))
+        rt.deliver(seat, [mids[1]], st)
+        rt.deliver(seat, [mids[0]], st)
     if case in ("no-turn-redelivered", "no-turn-new-address"):
         if case == "no-turn-new-address":
             team.save_state(st)
@@ -76,10 +81,22 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         rt.deliver(seat, mids, st)
 
     assert [store.get(mid)["state"] for mid in mids] == [expected] * len(mids)
-    expected_deliveries = [{"mid": mid, "address": address, "attempt": attempt} for mid in mids] if attempt else []
-    assert st[seat.key].get("deliveries", []) == expected_deliveries
+    if case == "no-turn-interleaved":
+        assert sorted(st[seat.key].get("deliveries", []), key=lambda entry: entry["mid"]) == [
+            {"mid": mids[0], "address": address, "attempt": 2},
+            {"mid": mids[1], "address": address, "attempt": 1},
+        ]
+    else:
+        expected_deliveries = [{"mid": mid, "address": address, "attempt": attempt} for mid in mids] if attempt else []
+        assert st[seat.key].get("deliveries", []) == expected_deliveries
     assert panes.prompts == []
-    if case == "started" or case.startswith("no-turn"):
+    if case == "no-turn-interleaved":
+        assert len(inputs) == 3
+        assert [item[0] for item in inputs] == [address, address, address]
+        assert "first message" in inputs[0][1]
+        assert "second message" in inputs[1][1]
+        assert "first message" in inputs[2][1]
+    elif case == "started" or case.startswith("no-turn"):
         assert len(inputs) == attempt
         assert inputs[-1][0] == address
         assert all("first message" in text and "second message" in text for _, text in inputs)
