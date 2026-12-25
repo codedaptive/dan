@@ -221,6 +221,8 @@ class Session(
     TMUX_START_WAIT_S = 60  # 10 seconds missed at load 54.6.
     CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
     MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
+    REPORT_TYPE = "REPORT"
+    REPORT_CHANNEL = "reports"
     TERMINAL_APP = "Terminal"
     _TEAM_LOCK = None
     _RT = None
