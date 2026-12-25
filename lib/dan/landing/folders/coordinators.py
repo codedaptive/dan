@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dan.landing.folders.squash_keys as folders_squash_keys
 import dan.landing.landing.integration as landing_integration
 from dan.landing.folders.guards import integration_builder
 from dan.landing.shared.commands import die
@@ -15,9 +16,10 @@ def v55_zones(team: Team) -> list[str]:
 
 
 def zone_for_squash(ports: LandingPorts, team: Team, change_id: str, what: str) -> str:
-    """The first of v55_zones whose squash out is change_id; else die (exit 5) with
+    """The first of squash_keys whose squash out is change_id; else die (exit 5) with
     `<what>: no zone's squash record holds <change_id>`."""
-    zone = next((z for z in v55_zones(team) if landing_integration.zone_squash(ports, team, z) == change_id), None)
+    keys = folders_squash_keys.squash_keys(ports, team)
+    zone = next((key for key in keys if landing_integration.zone_squash(ports, team, key) == change_id), None)
     if zone is None:
         die(ports, f"{what}: no zone's squash record holds {change_id}")
     return zone
