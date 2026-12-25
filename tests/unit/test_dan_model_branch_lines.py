@@ -21,6 +21,20 @@ from dan.model.patrol import BranchLeftovers, branch_lines
             id="heads-local-unmirrored",
         ),
         pytest.param(
+            BranchLeftovers([], ["remote-a"], []),
+            dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
+            ["BRANCHES: 0 here and 1 on origin outside the rule, 0 not mirrored "
+             "(codeteam branch-audit lists them): remote-a"],
+            id="heads-alone",
+        ),
+        pytest.param(
+            BranchLeftovers(["refs/backup/integration", "local-a"], ["integration", "remote-a"], []),
+            dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
+            ["BRANCHES: 1 here and 1 on origin outside the rule, 0 not mirrored "
+             "(codeteam branch-audit lists them): local-a, remote-a"],
+            id="integration-swapped-omitted",
+        ),
+        pytest.param(
             BranchLeftovers([], ["refs/backup/other"], []),
             dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
             ["BRANCHES: 1 on mirror outside the rule (codeteam branch-audit lists them): refs/backup/other"],
