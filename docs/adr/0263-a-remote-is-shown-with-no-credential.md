@@ -106,3 +106,26 @@
     local path holding a `?` is rare enough that dropping its tail costs nothing.
 - **Options not taken.** 1b, keeping the `.` rule and scrubbing any `@` before a `:`, is a second rule beside git's
   for the same question. 2b, showing local paths whole, prints a token in `/srv/r?tok=…`.
+
+## Amendment 4 (2026-12-25): one rule for every shape, and an unsettled shape prints less
+
+- **Who decided:** the designer, on Orc-Dan's decision needed remote-text-am3-gaps (66509928, #54693), from Kong and
+  the reviewer via Coord-shared #54691 on shared 309c0c8bc. It takes 1a, 2a and 3a, and adds a rule for later shapes.
+- **What changed (SPEC v5.5 §25 step 3).**
+  1. A local path by git's rule still drops everything up to its last `@`, so `ZQ/x:pw@host:o` prints `host:o`.
+  2. In free text, a word that starts with `/`, `./` or `~/` drops everything from its first `?` or `#`. Words with
+     no `@` and no scheme stay whole, so `C#` and `#12` are untouched.
+  3. The free-text side uses the same git rule as remotes and keeps no slice rule of its own.
+  4. A shape the list does not settle is read the way that prints less. The owner records the call in a `Chose:`
+     line and adds a row, with no designer turn.
+- **Why.**
+  - *The promise outranks the shape.* "No password or token reaches any of them" is the rule, and each round of
+    shapes asked only which reading keeps it. Every answer in amendments 1 to 3 was the reading that prints less, so
+    that is now the rule, and the owner applies it without a designer turn.
+  - *Four rounds in one afternoon are ceremony.* Each sent a sev 2 or a latent sev 1 through Orc and the designer
+    for a call the principle already made. Rule 4 removes that round trip. Kong and the reviewer still check each
+    `Chose:` line.
+  - *One rule on both sides* (house rule 1). A second slice rule on the free-text side was amendment 3's option 1b
+    in another place, and it is gone for the same reason.
+- **Options not taken.** 1b, printing a local path whole, prints `pw`. 2b, leaving free text to remote-shaped words,
+  prints `/srv/r?tok=…` in a fault line. 3b, keeping a text-side exception, means two rules for one question.
