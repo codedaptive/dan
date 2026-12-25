@@ -7,6 +7,7 @@ from dan.landing.checks.composition_id import composition_id
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.folders.require_own_paths_unmoved import require_own_paths_unmoved
 from dan.landing.folders.set_patches_unchanged import set_patches_unchanged
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
@@ -64,6 +65,7 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
             append_tool_check(ports, team, rec["wo"], _carried_set_row(ports, tree, row))
             return True
         base = tool_check_base(ports, team, tree)
+        require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
         if "own_patch" in row:
             if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
                 return False
