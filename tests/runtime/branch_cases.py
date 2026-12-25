@@ -1,10 +1,11 @@
 """Branch records and FakeProc programs used across runtime tests."""
+from pathlib import Path
 from types import SimpleNamespace
 
 
 def branch_team(manifest, repo):
     return SimpleNamespace(
-        m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
+        m=manifest, repo=repo, home=Path(repo) / "team", base="main", lab=False, exchange="exchange",
         integration="integration", prefix="lane/", product="codeteam",
         mirror_remote="/mirror", target="exchange",
     )
