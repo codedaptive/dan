@@ -1,5 +1,5 @@
 from dan.paths.folder_bytes import folder_bytes
-from dan.zone.cmd_clean_tree import clean_tree
+from dan.zone.clean_tree import clean_tree
 from dan.zone.ports import Ports
 from dan.zone.usage_error import usage_error
 
