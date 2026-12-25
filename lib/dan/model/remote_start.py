@@ -16,5 +16,7 @@ def remote_start(piece: str) -> int:
     user, host = piece[start:at], piece[at + 1:]
     if any(mark in host[:-1] for mark in ":?#"):
         return start
+    if is_local_slice(piece[start:]) and any(mark in piece[start:-1] for mark in "?#"):
+        return start
     dropped = user and host and host[0] != "{" and not kept_user(user) and not is_local_slice(piece[start:])
     return start if dropped else -1
