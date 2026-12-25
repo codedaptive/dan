@@ -3,7 +3,6 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
 from dan.fakes.patrol import FakeLedger
-from dan.fakes.proc import FakeProc
 from dan.ports.patrol import PatrolPorts
 from dan.testing.patrol_records import work_tree
 
@@ -17,23 +16,20 @@ def patrol_inputs(*folders, now=1_800_000_000):
 def patrol_ports(files, clock):
     """Share the same storage and observation time with a team's existing ports."""
     git = FakeGit(clock)
-    return PatrolPorts(files, clock, git, git, FakeProc(clock), FakeLedger(files))
+    return PatrolPorts(files, clock, git, git, FakeLedger(files))
 
 
-def wait_evidence(records, texts, rows, now, activity, commits=None):
-    """Seed independent lane ledgers, review requests and worktree histories."""
-    import json
+def wait_evidence(records, texts, now, activity, commits=None):
+    """Seed independent lane ledgers and worktree histories."""
     from pathlib import Path
     from types import SimpleNamespace
 
     root = Path("/team")
-    ports = patrol_inputs(root / "land/wo", root / "land/reviews", now=now)
+    ports = patrol_inputs(root / "land/wo", now=now)
     for lane, text in texts.items():
         directory = root / "workcrews" / lane
         ports.files.ensure_folder(directory)
         ports.files.write_text(directory / ".ledger.md", text)
-    for i, row in enumerate(rows):
-        ports.files.write_text(root / "land/reviews" / f"{i}.json", json.dumps(row))
     for record in records:
         tree = Path(record["tree"])
         ports.files.ensure_folder(tree)
@@ -41,4 +37,4 @@ def wait_evidence(records, texts, rows, now, activity, commits=None):
         when = commits[tree] if commits is not None else now - 12 * 3600
         if when is not None:
             work_tree(ports, tree, when)
-    return ports, SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}})
+    return ports, SimpleNamespace(root=root, m={"land": {"enabled": True}})

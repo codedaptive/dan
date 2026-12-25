@@ -1,10 +1,12 @@
 """Shared in-memory machine for one scheduler scenario."""
 import datetime as dt
 from pathlib import Path
+from types import SimpleNamespace
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.mailstore import FakeMailStore
+from dan.fakes.proc import FakeProc
 from dan.model.process import Result
 from dan.ports.scheduler import SchedulerPorts
 from dan.testing.patrol import patrol_ports
@@ -35,7 +37,7 @@ def reset(folder):
     context = {}
     clock = FakeClock(1_800_000_000)
     files = FakeFiles(root, clock=clock, home=root / "home")
-    machine = patrol_ports(files, clock)
+    machine = SimpleNamespace(**vars(patrol_ports(files, clock)), proc=FakeProc(clock))
 
 
 def write(path, data, *, mtime=None):

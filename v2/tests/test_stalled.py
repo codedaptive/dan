@@ -6,9 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
 from dan.patrol.stalled_work_orders import stalled_work_orders
-from dan.policy.landing_work_orders import landing_work_orders
 from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
 from dan.testing.patrol_records import work_tree
@@ -28,15 +26,15 @@ class StalledTest(unittest.TestCase):
         base = work_tree(self.ports, tr, int(self.now - age_min * 60), commits)
         if dirty:
             self.ports.git.working(str(tr)).files["edit.txt"] = b"x"
-        rec = {"wo": name, "zone": zone, "tree": str(tr), "base": base}
+        rec = {"wo": name, "zone": zone, "tree": str(tr), "bookmark": base}
         if queued:
             rec["queued"] = "2026-11-09T07:00:00-06:00"
         if held:
             rec["held"] = {"because": "R-340 item 2", "at": "2026-11-12T01:20:00-06:00"}
         self.ports.files.write_text(self.land / "wo" / f"{name}.json", json.dumps(rec))
 
-    def lines(self, status=None, st=None, pending=None, landing=frozenset()):
-        return stalled_work_orders(self.ports, self.land, status or {}, st or {}, pending or {}, self.now, landing=landing)
+    def lines(self, status=None, st=None, pending=None):
+        return stalled_work_orders(self.ports, self.land, status or {}, st or {}, pending or {}, self.now)
 
     def test_work_untouched_with_coordinator_asleep_is_flagged(self):
         self.tree("rework")
@@ -62,13 +60,6 @@ class StalledTest(unittest.TestCase):
         self.tree("rework")
         self.assertEqual(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 300}}), [])
         self.assertEqual(len(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 3600}})), 1)
-
-    def test_a_work_order_whose_land_is_running_is_not_stalled(self):
-        """Orc-Moot #4070 (D387): Stage 2 changes nothing in the tree for its whole run (70 min for tooling's land
-        tonight), so a work order a live land names is not stalled, and is judged as before once the land ends."""
-        self.tree("landing")
-        self.assertEqual(self.lines(landing={"landing", "other"}), [])
-        self.assertEqual(len(self.lines(landing={"other"})), 1)
 
     def bounce(self, name, minutes_ago):
         p = self.land / "wo" / f"{name}.bounce.txt"
@@ -119,24 +110,19 @@ class StalledRangeUnitTest(unittest.TestCase):
             lines = stalled_work_orders(ports, land, {}, {}, {}, 1000000)
         return lines, query.call_args_list
 
-    def test_v55_range_contract_unjoined_commits_are_stalled(self):
+    def test_commits_past_the_record_bookmark_are_stalled(self):
         lines, _ = self.patrol_record(
-            {"v55": True, "bookmark": "zone/custom"},
+            {"bookmark": "zone/custom"},
             {"zone/custom..HEAD": "1", "base-commit..HEAD": "0"},
         )
         self.assertEqual(len(lines), 1)
         self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
 
-    def test_v55_range_contract_legacy_own_commit_is_stalled(self):
-        lines, calls = self.patrol_record({}, {"base-commit..HEAD": "1"})
+    def test_commits_past_the_zone_branch_are_stalled_without_a_bookmark(self):
+        lines, calls = self.patrol_record({}, {"zone/eventlog..HEAD": "1", "base-commit..HEAD": "0"})
         self.assertEqual(len(lines), 1)
         self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
-        self.assertEqual(calls[0].args, ("/tree", "base-commit"))
-
-
-MOOT = "/Users/someone/devlop/codeteam/teams/moot.toml"
-PY = "/opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python"
-LAND = "/Users/someone/devlop/codeteam/bin/codeteam-land"
+        self.assertEqual(calls[0].args, ("/tree", "zone/eventlog"))
 
 
 class PatrolHeldStalledTest(unittest.TestCase):
@@ -145,38 +131,9 @@ class PatrolHeldStalledTest(unittest.TestCase):
         ports = patrol_inputs(land / "wo")
         base = work_tree(ports, tree, 1000000)
         ports.files.write_text(land / "wo/rework.json", json.dumps({
-            "wo": "rework", "zone": "eventlog", "tree": str(tree), "base": base}))
+            "wo": "rework", "zone": "eventlog", "tree": str(tree), "bookmark": base}))
         lines = stalled_work_orders(ports, land, {}, {}, {}, 2_000_000_000.0)
         self.assertEqual(len(lines), 1)
         self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
         self.assertEqual(stalled_work_orders(ports, land, {}, {}, {}, 2_000_000_000.0,
                                              held=frozenset({"eventlog"})), [])
-
-
-@pytest.mark.parametrize("listing, expected", [
-    pytest.param(f"{PY} {LAND} {MOOT} land agent-a1\n", {"agent-a1"}, id="python"),
-    pytest.param(f"{PY} {LAND} {MOOT} land agent-a1 --with agent-a2 --with=agent-a3 --fixes agent-a9#1\n",
-                 {"agent-a1", "agent-a2", "agent-a3", "agent-a9#1"}, id="set"),
-    pytest.param(f"{LAND} {MOOT} land agent-a1\n", {"agent-a1"}, id="direct"),
-    pytest.param("", set(), id="empty"),
-])
-def test_landing_work_order_names(listing, expected):
-    assert landing_work_orders(listing, MOOT) == expected
-
-
-class LandingWorkOrdersTest(unittest.TestCase):
-    """Which work orders a live `codeteam-land <manifest> land` names, read from a process listing (Orc-Moot #4070)."""
-
-    def names(self, *lines, manifest=MOOT):
-        return landing_work_orders("\n".join(lines) + "\n", manifest)
-
-    def test_another_team_another_command_or_no_land_names_nothing(self):
-        self.assertEqual(self.names(f"{PY} {LAND} /Users/someone/devlop/codeteam/teams/tessera.toml land agent-a1"), set())
-        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} queue-run", f"{PY} {LAND} {MOOT} land-hold agent-a1"), set())
-        self.assertEqual(self.names(f"{PY} /Users/someone/devlop/codeteam/bin/zone-tool job submit --key agent-a1"), set())
-
-    def test_a_command_line_that_only_mentions_a_land_names_nothing(self):
-        # A shell wrapper or a session whose prompt quotes the command is not the land itself.
-        self.assertEqual(self.names(f"/bin/zsh -c source x.sh && {LAND} {MOOT} land agent-a1",
-                                    f"/Users/someone/.local/bin/claude --agent zone-coordinator run {LAND} {MOOT} land agent-a2"),
-                         set())

@@ -8,7 +8,6 @@ from dan.lists.reports import exception_lines
 from dan.manifest.landing import landing_branch
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.patrol import PATROL_IDLE_MIN
-from dan.patrol.patrol_landing import patrol_landing
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.policy.lane_session import lane_session
 from dan.policy.unanswered_requests import DAY_S, unanswered_requests
@@ -16,13 +15,11 @@ from dan.team.entries import directory
 
 from .lane_lines import lane_lines
 from .patrol_squash_held import patrol_squash_held
-from .queue_refusals import queue_refusals
 from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
 from .team_idle import team_idle
 from .timed_wake_seats import timed_wake_seats
-from .waiting_reviews import waiting_reviews
 from .work_order_records import work_order_records
 
 if TYPE_CHECKING:
@@ -64,7 +61,6 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             retired = retired_work_orders(ports.files, t.root / "land")
     except Exception:
         pass
-    landing = patrol_landing(ports, t, team.manifest)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
@@ -82,19 +78,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     try:
         if directory(ports.files, t.root / "land" / "wo"):
             flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
-                                                 landing=landing, held=held, records=records,
+                                                 held=held, records=records,
                                                  staged=staged_trees(ports, t, tj["lanes"], held))
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
-    flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
-    try:
-        flags += waiting_reviews(ports.files, t.root / "land", now, team.manifest)
-    except Exception:      # a patrol never fails on one check
-        pass
-    try:
-        flags += queue_refusals(ports.files, t.root / "land", now)
-    except Exception:      # a patrol never fails on one check
-        pass
+    flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, now, st, log=log)
     try:
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
                 and not ports.files.exists(team.dir / "down"):

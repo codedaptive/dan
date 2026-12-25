@@ -202,15 +202,6 @@ class KilledStartSetup:
         self.rt.workspace = lambda create=True: "w1"
 
 
-def review_patrol_team(tmp_path):
-    """A one-session team (kong, shown as Kong) set up for patrol's review requests."""
-    team = DiskTeam(tmp_path, ["kong"])
-    team.patrol_min = 30
-    team.manifest = team.t.manifest = "/m/team.toml"
-    team.t.m = {}
-    team.session("kong").display = "Kong"
-    return team
-
 # Modelled, not captured: Claude Code 2.1.328's component line order, with ANSI SGR and CRLF as herdr sends them.
 PERMISSION_COMMAND = "bash -c 'rm -rf /tmp/scratch'"
 SCREEN_PERMISSION = (

@@ -155,10 +155,10 @@ def exit_dialog_setup(tmp_path):
                            session=team.sessions()[0])
 
 
-def _halt_team(root, v55):
+def _halt_team(root, enabled):
     """A team at root with lanes alpha and beta and each lane's ledger file; returns it and its zone folders."""
     team = Team(*make_inputs(root, product="fake", lanes=["alpha", "beta"],
-                             manifest={"repo_name": "fixture", "land": {"v55": v55}}))
+                             manifest={"repo_name": "fixture", "land": {"enabled": enabled}}))
     team.poll_s = 0
     files = team.ports.files
     for lane in ("alpha", "beta"):
@@ -166,7 +166,7 @@ def _halt_team(root, v55):
         files.ensure_folder(ledger.parent)
         files.write_text(ledger, "ledger contents\n")
     return team, ([root / "workcrews" / lane / f"fixture-exchange-{lane}" for lane in ("alpha", "beta")]
-                  + ([root / "zwt" / lane for lane in ("alpha", "beta")] if v55 else []))
+                  + ([root / "zwt" / lane for lane in ("alpha", "beta")] if enabled else []))
 
 
 def _halt_zone(files, zone, enclosed):
@@ -186,12 +186,15 @@ def halt_teams(tmp_path, monkeypatch):
     """Team records are scoped to tmp_path. Git, processes, store and clock share the loop machine."""
     from dan.testing.commands import commands
     from dan.model.process import Result
+    from dan.team.constants import CT_HOME
 
     files = None
 
     def clean(request):
-        assert request.argv == ("make", "--no-print-directory", "zone-clean")
-        assert request.env["MAKEFILES"].endswith("/zone/zone.mk")
+        assert request.argv == ("make", "--no-print-directory", "-C", request.cwd, "-f", str(CT_HOME / "zone" / "zone.mk"),
+                                "zone-clean")
+        assert "MAKEFILES" not in request.env
+        assert request.env["CODETEAM_HOME"] == str(CT_HOME)
         for name in ("cargo-target", "target", ".build"):
             artifact = Path(request.cwd) / name / "artifact"
             assert artifact.is_relative_to(tmp_path)
@@ -199,11 +202,11 @@ def halt_teams(tmp_path, monkeypatch):
         return 0, Result(0)
 
     loop.machine.proc.programs["make"] = clean
-    def build(case, v55):
+    def build(case, enabled):
         nonlocal files
         roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
         for root in roots:
-            team, team_zones = _halt_team(root, v55)
+            team, team_zones = _halt_team(root, enabled)
             teams.append(team)
             zones.append(team_zones)
             for zone in team_zones:

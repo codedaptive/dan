@@ -1,6 +1,7 @@
 import copy
 import datetime as dt
 
+from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.identity_refused import identity_refused
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
@@ -84,13 +85,13 @@ def _clean_build_output(ports, team):
     no list. A folder that is not its own git work tree is skipped, and so is one a process is working in (the
     sweep's check), since the timeout exit gets here with sessions still running."""
     folders = ports.zone_folders(team, team.team_json()["lanes"])
-    env = dict(ports.env, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"), CODETEAM_HOME=str(CT_HOME))
+    env = dict(ports.env, CODETEAM_HOME=str(CT_HOME))
     for folder in folders:
         if not own_work_tree(ports.git, ports.files, folder):
             continue
         if ports.someone_inside(folder):
             ports.out(f"{team.product}: left build output in {folder} (a process is working there)")
             continue
-        done = ports.proc.run(["make", "--no-print-directory", "zone-clean"], cwd=str(folder), env=env, stdin=None)
+        done = ports.proc.run(zone_clean_argv(folder, CT_HOME), cwd=str(folder), env=env, stdin=None)
         ports.out(f"{team.product}: build output cleaned in {folder}" if done.returncode == 0
               else f"{team.product}: make zone-clean failed in {folder}")

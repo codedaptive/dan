@@ -5,7 +5,7 @@ from dan.team.team import Team
 
 
 def script_lines(team_inputs, root, *, remove=True):
-    manifest = {"land": {"v55": True}, "env": {"BASE_ONLY": "/x/base.toml", "JJ_CONFIG": "/x/jj.toml",
+    manifest = {"land": {"enabled": True}, "env": {"BASE_ONLY": "/x/base.toml", "JJ_CONFIG": "/x/jj.toml",
                                                "FAKE_ONLY": "{root}/from-session"}}
     cfg = {"session_env": {"orc": {"BASE_ONLY": ""}}} if remove else {}
     team = Team(*team_inputs(root, product="Test", manifest=manifest, cfg=cfg))

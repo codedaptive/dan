@@ -26,7 +26,7 @@ def test_patrol_stalled_waits_uses_lead_state(patrol_inputs, tmp_path, monkeypat
     ledger = root / "workcrews" / "alpha"
     ports.files.ensure_folder(ledger)
     ports.files.write_text((ledger / ".ledger.md"), "waiter · waits for target · -\n")
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
                            lane_dir=lambda lane: root / "workcrews" / lane)
     transcript = tmp_path / "session.jsonl"
     folder = tmp_path / "session" / "subagents"
@@ -46,7 +46,7 @@ def test_patrol_stalled_waits_uses_lead_state(patrol_inputs, tmp_path, monkeypat
     if inside:
         ports.ledger.occupied.add(tree)
     records = [{"wo": "target", "zone": "alpha", "tree": str(tree)}]
-    lines = patrol_stalled_waits(ports, team, {"alpha": {}}, records, frozenset(), frozenset(), 1_800_000_000,
+    lines = patrol_stalled_waits(ports, team, {"alpha": {}}, records, frozenset(), 1_800_000_000,
                                  {"alpha": {"transcript": str(transcript)}})
     if expected:
         assert lines == [f"alpha: STALLED WAIT on target: waiter wait for it, and it has had no lead and no "

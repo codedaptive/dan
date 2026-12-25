@@ -1,7 +1,8 @@
 """clean_idle_lane: the build output of a lane's zone folder removed after the lane was ended for idleness."""
 from pathlib import Path
+from types import SimpleNamespace
 
-from dan.manifest.landing import uses_v55
+from dan.manifest.landing import landing
 from dan.model.team import Session
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
@@ -10,10 +11,10 @@ from .start_zone_clean import start_zone_clean
 
 
 def clean_idle_lane(ports, team, session: Session, log) -> None:
-    """Starts zone-clean in the lane's zone folder: under branch flow v5.5 `<root>/zwt/<key>`, else the lane's
-    standing worktree (work order folders are never this lane's). A staff session is left alone. A folder that does
-    not exist, is not its own work tree's top level, or has a process working in it is skipped with one log line.
-    Nothing raises: an error is logged, so the tick goes on."""
+    """Starts zone-clean in the lane's zone folder: `<root>/zwt/<key>` when the team lands ([land] enabled), else the
+    lane's standing worktree (work order folders are never this lane's). A staff session is left alone. A folder
+    that does not exist, is not its own work tree's top level, or has a process working in it is skipped with one
+    log line. Nothing raises: an error is logged, so the tick goes on."""
     if session.kind != "lane":
         return
     try:
@@ -28,7 +29,7 @@ def clean_idle_lane(ports, team, session: Session, log) -> None:
 
 
 def _zone_folder(team, key: str) -> Path:
-    if uses_v55(team.data.manifest):
+    if landing(SimpleNamespace(m=team.data.manifest)):
         return team.data.root / "zwt" / key
     return team.ports.seats.lane_paths(key, team.team_json()["lanes"][key]).worktree
 

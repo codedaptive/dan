@@ -69,14 +69,3 @@ def quiet_judge_transcript(files, tmp_path):
         return {"transcript": str(tmp_path / "session.jsonl"), "state_since": 998200}
 
     return write
-
-
-def write_review(files, land, wo, reviewers, requested, stage=3, state="pending"):
-    import json
-
-    row = {"wo": wo, "zone": "eventlog", "reviewers": reviewers, "requested": requested,
-           "state": state}
-    if stage is not None:
-        row["stage"] = stage
-    files.ensure_folder(land / "reviews")
-    files.write_text(land / "reviews" / f"{wo}.json", json.dumps(row))

@@ -51,13 +51,11 @@ def test_worktree_must_be_its_own_root(patrol_inputs):
 def test_landing_settings():
     from types import SimpleNamespace
 
-    from dan.manifest.landing import land_v55, landing, landing_branch
+    from dan.manifest.landing import landing, landing_branch
 
     team = SimpleNamespace(m={})
-    assert not landing(team) and not land_v55(team)
+    assert not landing(team)
     assert landing_branch(team) == "landing"
-    team.m["land"] = {"enabled": True, "v55": "true", "landing": "staging"}
-    assert landing(team) and not land_v55(team)
+    team.m["land"] = {"enabled": True, "landing": "staging"}
+    assert landing(team)
     assert landing_branch(team) == "staging"
-    team.m["land"]["v55"] = True
-    assert land_v55(team)
