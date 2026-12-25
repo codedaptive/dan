@@ -5,7 +5,7 @@ def g7_record(rec: dict, results: list[dict], merge: bool) -> None:
     steps = []
     for result in results:
         entry = {"step": result["name"], "outcome": result["outcome"]}
-        for key in ("records", "records_missing", "records_error", "refused"):
+        for key in ("records", "records_missing", "records_error", "refused", "pre_test_stop"):
             if key in result:
                 entry[key] = result[key]
         steps.append(entry)
@@ -27,6 +27,8 @@ def _summarize(rec: dict, steps: list[dict]) -> None:
         failed.append(name)
         if step["outcome"] == "REFUSED":
             rec.setdefault("g7_refused", []).append({"step": name, "reason": step.pop("refused", reasons.get(name))})
+        elif "pre_test_stop" in step:
+            rec.setdefault("g7_refused", []).append({"step": name, "reason": step["pre_test_stop"]})
         else:
             failures.append({"step": name, "check": None, "tests": []})
     rec["g7_result"] = {"steps": steps, "passed": sum(s["outcome"] == "PASS" for s in steps),

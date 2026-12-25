@@ -13,6 +13,7 @@ from dan.landing.landing.outcomes import (
     step_outcome,
     stopped_by,
 )
+from dan.landing.landing.pre_test_stop import pre_test_stop
 from dan.landing.landing.refusal import refusal
 from dan.landing.landing.refusal_fault import refusal_fault
 from dan.landing.shared.commands import strict_text
@@ -72,6 +73,8 @@ def step_results(
             assert reason is not None
             result["refused"] = reason
             refusal_fault(ports, tree, reason, result["seconds"])
+        if reason := pre_test_stop(outcome, code, text):
+            result["pre_test_stop"] = reason
         if paths := record_paths(text):
             result["records"] = paths
         if answered := answered_records(text):
