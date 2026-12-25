@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from dan.contracts.program.repo import git, isolate
-from dan.landing.docs_pass.publication import _put_back
+from dan.landing.docs_pass.publication import _put_back, _stage
 from dan.landing.landing.prepare import clean_integration_folder
 from dan.landing.shared.records import team_type
 from dan.program.landing import landing_ports
@@ -70,3 +70,21 @@ def test_put_back_restores_literal_paths_only(literal_repo, monkeypatch, literal
     for path in sorted(siblings):
         assert (repo / path).read_text() == "edited\n"
     assert ports.git_index.status(str(repo)) == {"req/f": "MM", "s/f": "MM"}
+
+
+@pytest.mark.parametrize(
+    "target,sibling,expected",
+    [
+        pytest.param(":req/f", "req/f", {":req/f": "M ", "req/f": " M"}, id="colon"),
+        pytest.param("[slug]/f", "s/f", {"[slug]/f": "M ", "s/f": " M"}, id="brackets"),
+    ],
+)
+def test_stage_stages_literal_paths_only(literal_repo, monkeypatch, target, sibling, expected):
+    repo, ports, _ = literal_repo
+    for path in (target, sibling):
+        (repo / path).write_text("edited\n")
+    monkeypatch.delenv("GIT_LITERAL_PATHSPECS", raising=False)
+
+    _stage(ports, repo, {target})
+
+    assert ports.git_index.status(str(repo)) == expected
