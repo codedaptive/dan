@@ -2,6 +2,7 @@ from pathlib import Path
 
 from dan.landing.folders.changes import save_unsaved_diff
 from dan.landing.shared.commands import die
+from dan.landing.shared.literal_git import literal_git
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -38,4 +39,4 @@ def check_dirty_removal(ports: LandingPorts, team: Team, rec: dict, dirty: str, 
                    f"before removal (--force --drop --reason when its work never joined):\n{dirty[:800]}")
     saved = save_unsaved_diff(ports, team, rec)
     ports.emit(f"{wo}: Cargo.lock change saved to {saved}")
-    ports.git_history.restore(tree, paths)
+    literal_git(ports, tree, "restore", "--source=HEAD", "--staged", "--worktree", "--", *paths)

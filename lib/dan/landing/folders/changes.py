@@ -4,6 +4,7 @@ import datetime as dt
 from pathlib import Path
 
 from dan.landing.shared.commands import git
+from dan.landing.shared.literal_git import literal_git
 from dan.model.files import record_text
 from dan.paths.sparse import in_sparse
 from dan.ports.git import HistoryGit
@@ -43,10 +44,11 @@ def save_unsaved_diff(ports: LandingPorts, team: Team, rec: dict) -> Path:
     place, so the diff is whole or absent."""
     tree = rec["tree"]
     paths = tuple(rec.get("paths") or ["."])
-    history = ports.git_history
-    patch = history.patch(tree, "HEAD", paths=paths, binary=True)
-    untracked = history.files(tree, untracked=True, paths=paths)
-    patch += b"".join(history.untracked_patch(tree, name) for name in untracked)
+    patch = literal_git(ports, tree, "diff", "--no-ext-diff", "--no-color", "--no-relative", "-U3", "--binary",
+                        "--no-textconv", "HEAD", "--", *paths)
+    untracked = literal_git(ports, tree, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
+    patch += b"".join(ports.git_history.untracked_patch(tree, name)
+                      for name in untracked.decode(errors="surrogateescape").split("\0")[:-1])
     stamp = dt.datetime.fromtimestamp(ports.clock.now(), dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = team.dir / "discarded" / f"{rec['wo']}-{stamp}.diff"
     ports.files.ensure_folder(path.parent)

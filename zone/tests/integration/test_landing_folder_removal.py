@@ -11,7 +11,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, remove
 from dan.model.errors import GitError, JjError, WujiRefused
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import folder_case, literal_git_program
 from dan.testing.wujiflow import history_store
 from real_requests import real_request
 
@@ -201,6 +201,7 @@ def test_containment_requires_all_work(request_tree, change):
 def test_force_saves_before_cleaning(request_tree, fail, monkeypatch, capsys):
     team, ports, tree = request_tree
     history = ports.git_history
+    ports.proc.programs["git"] = literal_git_program(history)
     work = history.working(tree)
     work.files.update({"app/a": b"edit", "app/new": b"new", "other": b"outside"})
     monkeypatch.setattr(remove, "uncommitted", lambda *a, **kw: history.status(tree))

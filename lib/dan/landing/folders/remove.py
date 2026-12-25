@@ -31,6 +31,7 @@ from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
 from dan.landing.shared.commands import die
 from dan.landing.shared.findings import raise_security_findings
+from dan.landing.shared.literal_git import literal_git
 from dan.landing.shared.make_output import make_output
 from dan.model.errors import JjError
 from dan.model.process import Result
@@ -116,8 +117,8 @@ def _save_and_discard(ports: LandingPorts, team: Team, tree: Path, rec: dict) ->
     tracked = history.status(str(tree), untracked="no")
     held = tuple(p for p in paths if any(in_sparse(path, (p,)) for path in tracked))
     if held:
-        history.restore(str(tree), held)
-    history.clean(str(tree), paths)
+        literal_git(ports, tree, "restore", "--source=HEAD", "--staged", "--worktree", "--", *held)
+    literal_git(ports, tree, "clean", "-fd", "--", *paths)
     return saved
 
 
