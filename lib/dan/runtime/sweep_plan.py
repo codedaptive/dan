@@ -15,10 +15,9 @@ def sweep_plan(origin_lines: list[str], private_lines: list[str]) -> tuple[list[
     delete = []
     kept = {}
     for ref, sha in sorted(_refs(origin_lines).items()):
-        if is_zone_head(ref.removeprefix("refs/backup/")):
-            continue
         if private.get(ref) == sha:
-            delete.append(ref)
+            if not is_zone_head(ref.removeprefix("refs/backup/")):
+                delete.append(ref)
         else:
             kept[ref] = "differs" if ref in private else "missing"
     return delete, kept
