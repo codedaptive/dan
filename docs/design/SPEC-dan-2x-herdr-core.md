@@ -997,7 +997,8 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   (hc's schema, `terminal.read`). The draft reader needed faint text, and it retires. A reader that needs more than
   plain text is reported to the designer rather than kept on herdr (shared's question 1).
 - **The `Screen` protocol** keeps only the readers that stay: `permission_prompt` and `plain`, and, until §13.6's
-  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. The rest leave it.
+  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. `exit_dialog` stays until
+  step 5, which owns the exit dialog and `confirm_exit` (Coord-shared #7542). The rest leave it.
 
 ### 13.5 The watchers
 
