@@ -268,8 +268,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
         exit_code = error.code
 
     assert exit_code == (2 if scenario == "old-base-conflict" else None)
-    saved = (team.wo("R") if scenario == "old-base-conflict" else
-             json.loads(team.wo_file("R").with_suffix(".retired.json").read_text()))
+    saved = team.wo("R")
     assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
     assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
     joined = git(repo, "rev-parse", "zone/app")
