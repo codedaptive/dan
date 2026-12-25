@@ -13,7 +13,6 @@ from dan.fakes.clock import FakeClock
 from dan.landing.release.promote import promote
 from dan.landing.release.promote_result import PromoteResult
 from dan.landing.validation.target import PromotionRefused
-from dan.paths.landing import PUBLISHED_FILE
 from dan.testing.validation import HotfixTestedStandIn
 
 
@@ -72,14 +71,6 @@ class ReleaseRepo:
 
     def validation(self, *rows: dict) -> None:
         (self.land / "validation-results.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
-
-    def published(self, *rows: dict) -> None:
-        (self.land / PUBLISHED_FILE).write_text("".join(json.dumps(row) + "\n" for row in rows))
-
-    def findings(self, feature: str, *rows: dict) -> None:
-        path = self.land / "findings" / f"{feature}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(rows))
 
     def pending_docs_jobs(self, root: Path) -> list[dict]:
         assert root == self.root
