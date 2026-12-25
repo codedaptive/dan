@@ -7,7 +7,9 @@ from dan.adapters.wuji import Wuji
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
+from dan.model.errors import JjError
 from dan.model.process import Result
+from dan.program.wujiflow import workflow
 
 
 @pytest.mark.parametrize(
@@ -36,3 +38,30 @@ def test_command_bounds_stale_lock_check(case, duration, expected_exists, expect
     output = capsys.readouterr().err.splitlines()
     assert len(output) == 1
     assert output[0] == expected_stderr.format(lock=lock) if case == "answered" else output[0].startswith(expected_stderr.format(lock=lock))
+
+
+@pytest.mark.parametrize(
+    "checked, output, expected",
+    [
+        pytest.param(True, b'{"ok":true,"lines":"x"}', None, id="workflow-lines-string"),
+        pytest.param(True, b'{"ok":true,"lines":[3]}', None, id="workflow-lines-item"),
+        pytest.param(True, b'{"ok":true,"outcome":3}', None, id="workflow-outcome"),
+        pytest.param(False, b'{"ok":true,"lines":"x"}', {"ok": True, "lines": "x"}, id="codeteam-lines-string"),
+        pytest.param(False, b'{"ok":true,"lines":[3]}', {"ok": True, "lines": [3]}, id="codeteam-lines-item"),
+        pytest.param(False, b'{"ok":true,"outcome":3}', {"ok": True, "outcome": 3}, id="codeteam-outcome"),
+    ],
+)
+def test_workflow_wuji_answer_checks(checked, output, expected):
+    clock = FakeClock()
+    folder = Path("/request")
+    files = FakeFiles(folder, clock=clock)
+    proc = FakeProc(clock)
+    proc.programs["/fake/ccwuji"] = lambda call: (0, Result(0, output))
+    flow = workflow(proc=proc, files=files, clock=clock, binary="/fake/ccwuji", codeteam_home=Path("/home"))
+
+    if checked:
+        with pytest.raises(JjError, match="exited") as error:
+            flow.wuji.command(["status"], folder)
+        assert error.value.answer is None
+    else:
+        assert flow.codeteam_ccwuji(["status"], folder) == expected
