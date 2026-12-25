@@ -7,5 +7,4 @@ if TYPE_CHECKING:
 
 
 def codex_seat(rt: Runtime, key: str) -> bool:
-    harness_of = getattr(rt, "seat_harness", None)
-    return harness_of is not None and harness_of(rt.team.data.manifest, key) == "codex"
+    return rt.seat_harness(rt.team.data.manifest, key) == "codex"
