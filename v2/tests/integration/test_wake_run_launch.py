@@ -18,7 +18,7 @@ AGENT = "target"
 
 def test_wake_launch_survives_five_consecutive_held_starts():
     clock = Clock()
-    from dan.scheduler.run_record import record_start
+    from dan.scheduler.record_start import record_start
 
     holders = [f"holder-{i}" for i in range(5)]
     team = FakeTeam([AGENT, *holders], {})

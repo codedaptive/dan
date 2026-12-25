@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_start
+from dan.scheduler.record_start import record_start
 from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
 from dan.cli.cmd_halt import cmd_halt

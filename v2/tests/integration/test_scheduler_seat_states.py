@@ -1,10 +1,10 @@
-# codechi:test rit
+# codechi:test zit
 from types import SimpleNamespace
 
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_end
+from dan.scheduler.record_end import record_end
 from dan.testing.scheduler_team import FakeTeam
 from dan.testing.scheduler_missed_event_stream import MissedEventStream
 from dan.testing.scheduler_put_seat import put_seat

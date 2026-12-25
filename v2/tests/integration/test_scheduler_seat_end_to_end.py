@@ -10,7 +10,7 @@ from dan.contracts.program.hc_terminals import hc_live
 from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.scheduler.orchestrator_display import orchestrator_display
-from dan.scheduler.run_record import record_start
+from dan.scheduler.record_start import record_start
 from dan.seat.seat_labels import seat_labels
 from dan.seat.start_seat import start_seat
 from dan.seat.stop_seat import stop_seat

@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import pytest
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_start, record_end
+from dan.scheduler.record_end import record_end
+from dan.scheduler.record_start import record_start
 from dan.scheduler.runtime import Runtime
 from dan.testing.scheduler_panes import FakeHerdr
 from dan.testing import scheduler as loop

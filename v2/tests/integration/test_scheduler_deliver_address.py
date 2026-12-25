@@ -1,11 +1,11 @@
-# codechi:test rit
+# codechi:test zit
 from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_end
+from dan.scheduler.record_end import record_end
 from dan.scheduler.runtime import Runtime
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore

@@ -195,7 +195,8 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 def test_runtime_start_records_terminal(case, expected_reason):
     from copy import deepcopy
     from dataclasses import replace
-    from dan.scheduler.run_record import record_end, record_start
+    from dan.scheduler.record_end import record_end
+    from dan.scheduler.record_start import record_start
     from dan.scheduler.runtime import Runtime
 
     setup = KilledStartSetup()

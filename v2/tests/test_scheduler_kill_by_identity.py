@@ -3,7 +3,7 @@
 
 import pytest
 from dan.scheduler.capture_identity import capture_identity
-from dan.scheduler.run_record import record_end
+from dan.scheduler.record_end import record_end
 from dan.testing.scheduler_put_seat import put_seat
 
 from loop_support import starts_turns

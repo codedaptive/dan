@@ -2,7 +2,7 @@
 from typing import NamedTuple
 
 from .recorded_address import recorded_address
-from .run_record import record_end
+from .record_end import record_end
 from .seat_status import seat_status
 
 
