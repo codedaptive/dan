@@ -1,7 +1,7 @@
 # codechi:test zit
 import pytest
 
-from test_zone_guard_config_every_seat import check_config_write, config_seat
+from zone_guard_config_seats import check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
