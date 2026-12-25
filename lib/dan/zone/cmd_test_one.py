@@ -3,14 +3,13 @@ import os
 import sys
 from pathlib import Path
 
-from dan.zone._kind_runs import _kind_runs
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
 from dan.zone.comma_dir_refused import comma_dir_refused
 from dan.zone.jin_team import jin_team
 from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
-from dan.zone.plan import plan_tests
+from dan.zone.plan_legs import plan_legs
 from dan.zone.proof import prove
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
@@ -63,17 +62,14 @@ def cmd_test_one(args, *, ports):
 
 
 def _planned(paths, root, group, kinds, *, ports):
-    """Plan DIR's runs and --ignore words, reporting skips for every unnamed folder run.
-    Only kinds by name or owned paths enable skipping individually named pytest files by group."""
-    runs, skipped = [], []
+    runs, skipped, words = [], [], []
     for rel, owned in paths:
-        r, s = plan_tests(root / rel, rel, owned, group, kinds, ports=ports)
-        runs += r
-        skipped += s
-    runs, kind_skipped, kind_words = _kind_runs(
-        list(dict.fromkeys(runs)), root, group, skip_files=kinds or any(owned for _, owned in paths), ports=ports)
+        legs, path_skipped, path_words = plan_legs(root / rel, rel, owned, group, kinds, ports=ports)
+        runs += legs
+        skipped += path_skipped
+        words += path_words
     other_group = {}
-    for s, why in dict.fromkeys(skipped + kind_skipped):
+    for s, why in dict.fromkeys(skipped):
         if why == "run.sh":
             print(f"skipped {s}: run.sh is a manual runner")
         else:
@@ -81,4 +77,4 @@ def _planned(paths, root, group, kinds, *, ports):
     for (folder, why), files in other_group.items():
         print(f"skipped {len(files)} test file(s) in {folder}: the {why} group's, and this run is {group}; "
               f"run them with CODETEAM_TEST_GROUP={why}")
-    return runs, kind_words
+    return list(dict.fromkeys(runs)), list(dict.fromkeys(words))

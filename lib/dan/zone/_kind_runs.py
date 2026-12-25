@@ -31,7 +31,6 @@ def _under(path: str, folder: str) -> bool:
 
 def _folder_legs(root: Path, rel: str, group: str, *, ports) \
         -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
-    """The legs, skipped files and pytest words for one folder run whose own kind is None."""
     roots, files = _owners(root, os.path.normpath(rel), ports=ports)
     own = [r for r, k in roots.items() if k == group]
     other = {r: k for r, k in roots.items() if k not in (None, group)}
@@ -46,8 +45,6 @@ def _folder_legs(root: Path, rel: str, group: str, *, ports) \
 
 def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str, *, skip_files: bool, ports) \
         -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
-    """Return runs, skipped (file, kind) pairs and shared pytest words.
-    Filter unnamed pytest folders by group and individually named files only with skip_files."""
     out, skipped, words = [], [], []
     for kind, rel in runs:
         if kind != "py":
