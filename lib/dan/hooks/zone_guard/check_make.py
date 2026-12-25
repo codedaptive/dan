@@ -1,8 +1,11 @@
 import json
 import os
+from collections import ChainMap
+from collections.abc import Mapping
 from pathlib import Path
 
 from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal
+from dan.hooks.zone_guard.make_dir_value import make_dir_value
 
 from dan.hooks.words.config import RUN_ROUTE
 from dan.hooks.words.deny import deny
@@ -58,20 +61,24 @@ def _other_zone(ctx, zone: str) -> bool:
     return zone.strip().strip("/") != ctx.ZONE
 
 
-def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> None:
+def _check_make_dir(ctx, vars_: dict[str, str], variables: Mapping[str, str], mdir: str, root: str,
+                    rel_m: str | None) -> None:
     """Check DIR against lane boundaries.
 
-    A DIR containing '$' is not checked here: the folder it names is not known until make
-    expands it. The caller's own-Makefile and target checks still apply to it. A relative
+    In a lane session DIR is judged as the folder make_dir_value reads from it and `variables`; a command
+    substitution whose output the guard cannot read is refused there. A DIR naming a variable the guard does
+    not know, or holding any '$' outside a lane session, is not checked here: the folder it names is not known until
+    make expands it. The caller's own-Makefile and target checks still apply to it. A relative
     DIR is refused at the first item make_dir_refusal names: the DIR itself, or for a
     comma list of dotted Python names an item whose module file is missing or outside.
     A path the allow list lists for runs (guard_allow) counts as inside, for either form of DIR.
     """
     if "DIR" not in vars_:
         return
-    d = vars_["DIR"].strip().rstrip("/") or "."
-    if "$" in d:
+    value = make_dir_value(ctx, vars_["DIR"].strip(), variables) if lane_session(ctx) else vars_["DIR"]
+    if value is None or "$" in value:
         return
+    d = value.strip().rstrip("/") or "."
     if os.path.isabs(ctx.expand(d)):
         p = resolve(ctx, d, root)
         if refuses_run(ctx, p):
@@ -115,7 +122,7 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
     vars_ = {**envs, **line_vars}
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
-    _check_make_dir(ctx, vars_, mdir, root, rel_m)
+    _check_make_dir(ctx, vars_, ChainMap(envs, {"PWD": cwd or ctx.SWT}, ctx.env), mdir, root, rel_m)
     if rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile'):
         return
     _check_make_targets(ctx, targets, vars_)

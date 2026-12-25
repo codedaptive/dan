@@ -1,21 +1,26 @@
 import os
 
-from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.words.command_words import command_words
+from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.argument_commands import argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.env_writes import env_writes
 from dan.hooks.zone_guard.inner_git import FILLED
+from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
 def _runs_make(line):
-    """Whether the program of `line`, its first word after its VAR= prefix and wrappers (strip_prefix), is make or
-    gmake; False for a line tokens() cannot read."""
+    """Whether make or gmake is the program of any command of `line` (segments), read past its shell keywords, VAR=
+    prefix and wrappers (strip_keywords, command_words), or of the line such a command runs (`sh -c`, `env -S`,
+    xargs), at any depth; False for a line tokens() cannot read."""
     try:
-        program = strip_prefix(tokens(line))[1][:1]
+        commands = [command_words(strip_keywords(segment)) for segment in segments(tokens(line))]
     except ValueError:
         return False
-    return bool(program) and os.path.basename(program[0]) in ("make", "gmake")
+    return any(any(_runs_make(joined_line(inner, words)) for inner in lines) if lines else
+               os.path.basename("".join(words[:1])) in ("make", "gmake") for _, words, _, lines in commands)
 
 
 def _parallel_writes(ctx, words, line, cwd, envs):
@@ -30,12 +35,13 @@ def _parallel_writes(ctx, words, line, cwd, envs):
 def judge_parallel(ctx, words: list[str], lines: list[str], cwd: str | None, envs: dict[str, str],
                    packages_only: bool) -> None:
     """Judges the lines `lines` (parallel_command) that the GNU parallel command `words` runs from `cwd` with the
-    environment `envs`. Without packages_only, a line that runs make (_runs_make) is judged in full, each `{...}`
-    placeholder in it made INPUT, and the first line's VAR= prefix is judged by _parallel_writes. Every other line is
-    judged as written, under packages_only."""
+    environment `envs`. Without packages_only, a line that runs make in any of its commands (_runs_make) is judged in
+    full, each `{...}` placeholder in it made INPUT and `envs` handed to its commands as their prefix, so make's checks
+    see its ZONE_TEST; and the first line's VAR= prefix is judged by _parallel_writes. Every other line is judged as
+    written, under packages_only, with no prefix handed."""
     for line in lines:
         if not packages_only and _runs_make(line):
-            ctx.check_command(ctx, FILLED.sub(INPUT, line), cwd, False, envs)
+            ctx.check_command(ctx, FILLED.sub(INPUT, line), cwd, False, envs, handed=envs)
         else:
             ctx.check_command(ctx, line, cwd, True, envs)
     if lines and not packages_only:

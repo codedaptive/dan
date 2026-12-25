@@ -45,10 +45,11 @@ def mode_pretool(ctx, d):
     ctx.state.AGENT_ID = d.get("agent_id") or ""
     ctx.state.AGENT_TYPE = d.get("agent_type") or ""
     why = decide(ctx, d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or ctx.cwd)
+    if not why and d.get("tool_name") == "Bash":
+        from dan.hooks.zone_guard.shell_writes_record import shell_writes_record
+        fault = shell_writes_record(ctx, d)
+        why = fault and PKG_ROUTE + fault
     if not why:
-        if d.get("tool_name") == "Bash":
-            from dan.hooks.zone_guard.shell_writes_record import shell_writes_record
-            shell_writes_record(ctx, d)
         return
     log(ctx, "block", why)
     print(_refusal_text(ctx, why), file=ctx.stderr)

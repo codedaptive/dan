@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from test_zone_guard_run_hook import run_hook
+from test_zone_guard_run_hook import _assert_ccwuji_session, run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -52,6 +52,16 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ("ccwuji", "own", "ccwuji disk", 2),
     ("ccwuji", "own", "ccwuji install", 2),
     ("ccwuji", "own", "ccwuji uninstall", 2),
+    pytest.param("ccwuji", "own", "ccwuji promote", 2, id="lane-promote"),
+    pytest.param("ccwuji", "own", "ccwuji push develop-2.x", 2, id="lane-push"),
+    pytest.param("ccwuji", "own", "ccwuji --key --version land abc", 2, id="lane-key-version-land"),
+    pytest.param("ccwuji", "own", "ccwuji --actor --version promote", 2, id="lane-actor-version-promote"),
+    pytest.param("ccwuji", "own", "ccwuji backup", 2, id="lane-backup"),
+    pytest.param("ccwuji", "own", "ccwuji restore-backup", 2, id="lane-restore-backup"),
+    pytest.param("ccwuji", "own", "ccwuji save-push", 2, id="lane-save-push"),
+    pytest.param("ccwuji", "own", "ccwuji uninit", 2, id="lane-uninit"),
+    pytest.param("ccwuji", "own", "ccwuji zone", 2, id="lane-zone"),
+    pytest.param("ccwuji", "own", "ccwuji --zone x land", 2, id="lane-unknown-option-land"),
     ("ccwuji", "own", "ccwuji frobnicate", 2),
     ("ccwuji", "own", "ccwuji status --actor me", 0),
     ("ccwuji", "own", "ccwuji log --actor me", 0),
@@ -125,6 +135,10 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     assert bool(result.stderr) == (expected == 2)
+    if command in ("ccwuji promote", "ccwuji backup", "ccwuji restore-backup", "ccwuji save-push",
+                   "ccwuji uninit", "ccwuji zone", "ccwuji --zone x land", "ccwuji push develop-2.x",
+                   "ccwuji --key --version land abc", "ccwuji --actor --version promote"):
+        assert "codeteam-land" in result.stderr
 
 
 @pytest.mark.parametrize("session,command,agent_id,expected", [
@@ -155,39 +169,80 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     pytest.param("Nagatha", "ccwuji land abc", "", 0, id="integrator-land"),
     pytest.param("Nagatha", "ccwuji publish", "", 0, id="integrator-publish"),
     pytest.param("Nagatha", "ccwuji publish --no-push", "", 0, id="integrator-no-push"),
+    pytest.param("Nagatha", "ccwuji publish-hotfix", "", 0, id="integrator-publish-hotfix"),
     pytest.param("Nagatha", "ccwuji land --help", "", 0, id="integrator-help"),
     pytest.param("Nagatha", "ccwuji land abc", "a1", 2, id="integrator-subagent-land"),
+    pytest.param("Nagatha", "ccwuji publish", "a1", 2, id="integrator-subagent-publish"),
+    pytest.param("Nagatha", "ccwuji publish-hotfix", "a1", 2, id="integrator-subagent-publish-hotfix"),
     pytest.param("Kong-X", "CODETEAM_SESSION=Nagatha ccwuji land abc", "", 2, id="kong-prefix-land"),
     pytest.param("orc", "ccwuji --key status land abc", "", 2, id="orc-key-value-land"),
     pytest.param("orc", "ccwuji --actor status publish", "", 2, id="orc-actor-value-publish"),
     pytest.param("orc", "ccwuji --key=status --json publish-hotfix", "", 2, id="orc-options-hotfix"),
     pytest.param("orc", "ccwuji -h land abc", "", 0, id="orc-short-help"),
-    pytest.param("orc", "ccwuji publish --version", "", 0, id="orc-version"),
+    pytest.param("orc", "ccwuji publish --version", "", 2, id="orc-version"),
+    pytest.param("orc", "ccwuji squash z --message --version", "", 2, id="orc-message-version-squash"),
+    pytest.param("orc", "ccwuji --json --version", "", 0, id="orc-json-version"),
+    pytest.param("orc", "ccwuji --key --help land abc", "", 0, id="orc-key-help-land"),
+    pytest.param("orc", "ccwuji --actor -h promote", "", 0, id="orc-actor-short-help-promote"),
+    pytest.param("orc", "ccwuji --key --version land abc", "", 2, id="orc-key-version-land"),
 ])
 def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, expected):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    repo = team / "workcrews/Widget/repo-Widget"
-    repo.mkdir(parents=True)
-    manifest = team / "team.toml"
-    manifest.write_text(
-        'product = "codeteam"\n'
-        '[[lanes]]\nname = "Widget"\npath = "."\n'
-        '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
-        '[[assistants]]\nname = "Designer"\nrole = "designer"\nagent = "repo-designer"\n'
-    )
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
-    if session == "Widget":
-        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
-    if agent_id:
-        payload["agent_id"] = agent_id
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
-    log = home / ".claude/audit/hook-events.log"
-    assert not log.exists() or "error_fail_open" not in log.read_text()
-    assert result.returncode == expected
-    if expected == 2:
-        assert "codeteam-land" in result.stderr
+    _assert_ccwuji_session(tmp_path, session, command, agent_id, expected)
+
+
+@pytest.mark.parametrize("session", ["orc", "Designer", "Kong-X", "Nagatha"])
+@pytest.mark.parametrize("agent_id", ["", "a1"], ids=["session", "subagent"])
+@pytest.mark.parametrize("command,expected", [
+    pytest.param("ccwuji promote", 2, id="promote"),
+    pytest.param("ccwuji push develop-2.x", 2, id="push"),
+    pytest.param("ccwuji --key --version squash", 2, id="key-version-squash"),
+    pytest.param("ccwuji --actor --version promote", 2, id="actor-version-promote"),
+    pytest.param("ccwuji back-out", 2, id="back-out"),
+    pytest.param("ccwuji squash", 2, id="squash"),
+    pytest.param("ccwuji withdraw", 2, id="withdraw"),
+    pytest.param("ccwuji join", 2, id="join"),
+    pytest.param("ccwuji need", 2, id="need"),
+    pytest.param("ccwuji folder", 2, id="folder"),
+    pytest.param("ccwuji snapshot", 2, id="snapshot"),
+    pytest.param("ccwuji would-merge", 2, id="would-merge"),
+    pytest.param("ccwuji rereview", 2, id="rereview"),
+    pytest.param("ccwuji commit-files", 2, id="commit-files"),
+    pytest.param("ccwuji evidence add", 2, id="evidence-add"),
+    pytest.param("ccwuji bisect", 2, id="bisect"),
+    pytest.param("ccwuji backup", 2, id="backup"),
+    pytest.param("ccwuji restore-backup", 2, id="restore-backup"),
+    pytest.param("ccwuji after-publish", 2, id="after-publish"),
+    pytest.param("ccwuji save-push", 2, id="save-push"),
+    pytest.param("ccwuji undo", 2, id="undo"),
+    pytest.param("ccwuji uninit", 2, id="uninit"),
+    pytest.param("ccwuji zone", 2, id="zone"),
+    pytest.param("ccwuji guard install", 2, id="guard-install"),
+    pytest.param("ccwuji guard-hook", 2, id="guard-hook"),
+    pytest.param("ccwuji sweep", 2, id="sweep"),
+    pytest.param("ccwuji restore", 2, id="restore"),
+    pytest.param("ccwuji install", 2, id="install"),
+    pytest.param("ccwuji uninstall", 2, id="uninstall"),
+    pytest.param("ccwuji init", 2, id="init"),
+    pytest.param("ccwuji --zone x land", 2, id="unknown-option-land"),
+    pytest.param("ccwuji --zone x status", 2, id="unknown-option-status"),
+    pytest.param("ccwuji status", 0, id="status"),
+    pytest.param("ccwuji log", 0, id="log"),
+    pytest.param("ccwuji stats", 0, id="stats"),
+    pytest.param("ccwuji help", 0, id="help"),
+    pytest.param("ccwuji overlap", 0, id="overlap"),
+    pytest.param("ccwuji disk", 0, id="disk"),
+    pytest.param("ccwuji guard status", 0, id="guard-status"),
+    pytest.param("ccwuji evidence list", 0, id="evidence-list"),
+    pytest.param("ccwuji --json status", 0, id="json-status"),
+    pytest.param("ccwuji save --actor me", 2, id="save-actor"),
+    pytest.param("ccwuji absorb --actor=me", 2, id="absorb-actor-joined"),
+    pytest.param("ccwuji resolve --actor me", 2, id="resolve-actor"),
+    pytest.param("ccwuji --actor me save", 2, id="global-actor-save"),
+    pytest.param('ccwuji save "fix the thing"', 0, id="save"),
+    pytest.param("ccwuji status --actor me", 0, id="status-actor"),
+    pytest.param("ccwuji log --actor me", 0, id="log-actor"),
+])
+def test_pretool_ccwuji_staff_verbs(tmp_path, session, agent_id, command, expected):
+    token = "--actor" if command in ("ccwuji save --actor me", "ccwuji absorb --actor=me",
+                                     "ccwuji resolve --actor me", "ccwuji --actor me save") else "codeteam-land"
+    _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token)

@@ -1,4 +1,6 @@
 """Run one event with fresh ports and isolated event state."""
+import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,3 +35,33 @@ def run_hook(script, args=(), *, input, env, extra=None, cwd=None, configure=Non
         assert "error_fail_open" not in files.read_text(ctx.LOG)
     return SimpleNamespace(returncode=status or 0, stdout=ctx.stdout.getvalue(),
                            stderr=ctx.stderr.getvalue(), ctx=ctx, files=files)
+
+
+def _assert_ccwuji_session(tmp_path, session, command, agent_id, expected, token="codeteam-land"):
+    home = tmp_path / "home"
+    team = home / "devlop/team-example"
+    repo = team / "workcrews/Widget/repo-Widget"
+    repo.mkdir(parents=True)
+    manifest = team / "team.toml"
+    manifest.write_text(
+        'product = "codeteam"\n'
+        '[[lanes]]\nname = "Widget"\npath = "."\n'
+        '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
+        '[[assistants]]\nname = "Designer"\nrole = "designer"\nagent = "repo-designer"\n'
+    )
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+    if session == "Widget":
+        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+    if agent_id:
+        payload["agent_id"] = agent_id
+    hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+    result = run_hook(hook, ("pretool",), input=json.dumps(payload), env=env)
+    log = home / ".claude/audit/hook-events.log"
+    assert not log.exists() or "error_fail_open" not in log.read_text()
+    assert result.returncode == expected
+    if expected == 2:
+        assert token in result.stderr
