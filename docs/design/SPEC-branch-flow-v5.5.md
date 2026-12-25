@@ -621,6 +621,15 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   agents, and refuses `--actor` on any verb that writes, with one exception: `ccwuji resolve` keeps `--actor` in a
   folder whose Wuji record is of kind zone, where the coordinator settles a paused zone (§9 step 3; Coord-hooks
   #33204, creator #32839). `save`, `absorb`, and `resolve` in any other folder still refuse it.
+  - **Every session, lane or staff** (Orc #8991, from hooks' Wuji inventory). "Agents" here means every session and
+    its subagents: a lane's and a staff seat's alike. A staff seat runs `promote`, `back-out`, `squash`, `withdraw`
+    and every other moving verb only through `codeteam-land`, as a lane does. The bullet below narrows the landing
+    verbs further, to one seat.
+  - **A Wuji folder record the guard cannot read** (Orc #8991). Every check that depends on Wuji reads the folder's
+    record, `<gitdir>/wuji-folder.json`. A folder with no record is not a Wuji folder. If the record is there but
+    cannot be read or parsed, the guard fails closed: a write in that folder is refused with one line naming the file
+    and saying the folder needs cutting again. The end-of-turn snapshot reports that fault instead of skipping
+    quietly. A read never turns snapshots, shell-write records or docs protection off without saying so.
   - **Only the integrator lands and publishes** (Bob, 2026-12-10, via creator #30157, decision 2 of the Dan gap list;
     the charter's always-true 4; Orc-Codeteam-jj #30207). `ccwuji land`, `ccwuji publish` and `ccwuji publish-hotfix`
     are refused to every session but the integrator's: the manifest assistant whose agent is `integration-builder`.
