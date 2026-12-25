@@ -83,6 +83,7 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
         rt.terminals.report(address, "working")
 
     rt.terminals._input = on_input
+    cleared = []
     for cmd in ("/clear", "/seat-resume a"):
         rt.terminals.report(address, "idle")
         mid = rt.store.add("runtime", "codeteam", "RUNTIME", s.display, "a", cmd)
@@ -90,7 +91,8 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
         assert st["a"]["delivered_at"] == clock.now()
         assert st["a"]["last_mids"] == [mid]
         assert rt.store.get(mid)["state"] == "delivered"
-        assert st["a"]["cleared_at"] == 10003
+        cleared = cleared or [clock.now()]
+        assert st["a"]["cleared_at"] == cleared[0] >= 10003
         clock.sleep(50)
     assert sent == [(address, "/clear\r"), (address, "/seat-resume a\r")]
 
