@@ -109,18 +109,20 @@ event (argv[1]):
             assignments and carried exports against the walls: TMPDIR, HOME,
             CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR, CARGO_HOME, GOCACHE, GOMODCACHE,
             GOPATH (its first entry), PYTHONPYCACHEPREFIX, COVERAGE_FILE, XDG_CACHE_HOME,
-            UV_CACHE_DIR and PIP_CACHE_DIR. It expands known values from the line and
+            UV_CACHE_DIR, PIP_CACHE_DIR and ZONE_ROOT. It expands known values from the line and
             session, including PWD at the export's folder; an unknown value remains as
             written for the write check. It considers both left-to-right prefix assignment
             and expansion from the prior environment. Exports, declare -x, typeset -x
             and bare assignments carry to later segments; alternative readings include
             no carried exports and prior rebindings. More than 16 readings is refused
             with the re-bound variable named and a direction to split the line.
-            For make, environment prefixes ZONE_TOOL and ZONE_ROOT pass except that
-            under make -e ZONE_ROOT is judged as a write location; ZONE_TEST is
-            judged as a command from make's folder, and a ZONE prefix naming another
-            zone is refused unless overridden by a command-line ZONE. Make command-line
-            ZONE_TEST, ZONE_ROOT and ZONE_TOOL overrides remain refused. Git builtins
+            For make, ZONE_ROOT is judged as a write location in prefixes and on its
+            command line, including under -e or MAKEFLAGS=e; relative values are read
+            from make's folder after -C. An unresolved make folder is refused. ZONE_TOOL
+            environment prefixes pass; ZONE_TEST is judged as a command from make's
+            folder, and a ZONE prefix naming another zone is refused unless overridden
+            by a command-line ZONE. Make command-line ZONE_TEST and ZONE_TOOL overrides
+            remain refused. Git builtins
             in a scratch repository are not looked up as aliases; commit and push there
             remain refused.
             A lane session's `ccwuji` command is refused with --actor on a verb
