@@ -15,16 +15,20 @@ LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55":
 
 
 def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n",
-                    zone_heads="zone/detached\nzone/v2\n", worktree_heads=("feature/wip", "zone/work")):
+                    zone_heads="zone/detached\nzone/v2\n", replay_heads="", checkpoint_heads="",
+                    worktree_heads=("feature/wip", "zone/work")):
     team = SimpleNamespace(mirror=SimpleNamespace(
         repo=Path("/repo"), prefix=prefix, exchange="exchange",
         integration="integration", base="main", m=manifest, lab=False,
     ))
     rt = make_runtime(team)
-    heads = set(lane_heads.split() + zone_heads.split() + list(worktree_heads) + ["exchange", "integration", "landing"])
+    heads = set(lane_heads.split() + zone_heads.split() + replay_heads.split() + checkpoint_heads.split()
+                + list(worktree_heads) + ["exchange", "integration", "landing"])
     git = loop.repository("/repo", heads - {"main", "feature/missing"})
     trees = [Worktree("/repo/work", "", "refs/heads/" + head) for head in worktree_heads]
-    with (patch.object(git, "short_heads", side_effect=lambda repo, key: (lane_heads if key == prefix else zone_heads).split()) as queries,
+    heads_by_prefix = {"zone/": zone_heads, "zone-replay/": replay_heads, "checkpoint/": checkpoint_heads,
+                       prefix: lane_heads}
+    with (patch.object(git, "short_heads", side_effect=lambda repo, key: heads_by_prefix.get(key, "").split()) as queries,
           patch.object(git, "worktrees", return_value=trees)):
         branches = rt.backup_branches()
         return branches, [call.args for call in queries.call_args_list]
@@ -37,6 +41,11 @@ def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n
         "worktree_heads": ("feature/wip", "zone/work", "zone/v2", "main", "pin/work", "land/work", "worktree-1"),
     }, ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "exchange", "integration", "landing", "feature/wip",
         "zone/work"], None, id="v55-selection"),
+    pytest.param({"land": {"v55": True}}, {
+        "replay_heads": "zone-replay/gitio/bc8e7d632\nzone/v2\nfeature/missing\npin/other\n",
+        "checkpoint_heads": "checkpoint/a\nzone-replay/gitio/bc8e7d632\nmain\nland/temp\nworktree-lead\n",
+    }, ["lane/v2", "lane/cli", "zone/detached", "zone/v2", "zone-replay/gitio/bc8e7d632", "checkpoint/a",
+        "exchange", "integration", "feature/wip", "zone/work"], None, id="v55-replay-checkpoint"),
     pytest.param({"land": {"v55": True}}, {}, None, "zone-query", id="v55-zone-query"),
     pytest.param({"land": {"v55": True}}, {"prefix": "zone/", "lane_heads": "zone/v2\nzone/cli\n",
                                            "worktree_heads": ("feature/wip",)},
@@ -48,11 +57,13 @@ def test_backup_v55_selection(manifest, options, expected, calls_mode):
     branches, calls = backup_branches(manifest, **options)
     if expected is not None:
         assert branches == expected
-    zone_query = ("/repo", "zone/")
     if calls_mode == "zone-query":
-        assert calls[:2] == [("/repo", "lane/"), zone_query]
+        assert calls == [("/repo", "lane/"), ("/repo", "zone/"), ("/repo", "zone-replay/"),
+                         ("/repo", "checkpoint/")]
     elif calls_mode == "no-zone-query":
-        assert zone_query not in calls
+        assert ("/repo", "zone/") not in calls
+        assert ("/repo", "zone-replay/") not in calls
+        assert ("/repo", "checkpoint/") not in calls
 
 
 def push_args(tmp_path, monkeypatch, manifest):
