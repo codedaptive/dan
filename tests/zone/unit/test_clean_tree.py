@@ -1,40 +1,49 @@
 # codechi:test zut
+import errno
+
 import pytest
 
+from dan.model.errors import FileError
 from dan.zone.clean_tree import clean_tree
 
 
 @pytest.mark.parametrize(
-    "content,links,tracked,removed,kept,freed",
+    "content,links,tracked,removed,kept,freed,failing,exit_code",
     [
         pytest.param(
             {"root/pkg/sub/__pycache__/m.pyc": "abc", "root/web/node_modules/dep/i.js": "hello",
              "root/target/out": "1234567", "root/pkg/keep": "keep"},
-            {}, [], ["pkg/sub/__pycache__", "web/node_modules", "target"], ["root/pkg/keep"], 15,
+            {}, [], ["pkg/sub/__pycache__", "web/node_modules", "target"], ["root/pkg/keep"], 15, [], 0,
             id="nested-and-top-level",
         ),
         pytest.param(
             {"outside/node_modules/f": "outside"}, {"root/ext": "outside", "root/target": "outside"},
-            [], [], ["outside/node_modules/f"], 0, id="symlink-not-followed-or-removed",
+            [], [], ["outside/node_modules/f"], 0, [], 0, id="symlink-not-followed-or-removed",
         ),
         pytest.param(
-            {"root/.git/__pycache__/x": "git"}, {}, [], [], ["root/.git/__pycache__/x"], 0,
+            {"root/.git/__pycache__/x": "git"}, {}, [], [], ["root/.git/__pycache__/x"], 0, [], 0,
             id="git-not-entered",
         ),
-        pytest.param({}, {}, [], [], [], 0, id="nothing-matched"),
+        pytest.param({}, {}, [], [], [], 0, [], 0, id="nothing-matched"),
         pytest.param(
             {"root/__pycache__/x": "ab", "other/__pycache__/x": "outside"}, {}, [], ["__pycache__"],
-            ["other/__pycache__/x"], 2, id="sibling-zone-untouched",
+            ["other/__pycache__/x"], 2, [], 0, id="sibling-zone-untouched",
         ),
         pytest.param(
             {"root/target/src.rs": "tracked", "root/target/__pycache__/x": "abc",
              "root/pkg/__pycache__/y": "hello"}, {}, ["target/src.rs"],
-            ["target/__pycache__", "pkg/__pycache__"], ["root/target/src.rs"], 8,
+            ["target/__pycache__", "pkg/__pycache__"], ["root/target/src.rs"], 8, [], 0,
             id="tracked-folder-kept-and-descended",
+        ),
+        pytest.param(
+            {"root/__pycache__/x": "ab", "root/target/out": "1234567",
+             "root/web/node_modules/dep/i.js": "hello"}, {}, [], ["target", "web/node_modules"],
+            [], 12, ["__pycache__"], 1, id="remove-failure-continues",
         ),
     ],
 )
-def test_clean_tree(zone_ports, tmp_path, capsys, content, links, tracked, removed, kept, freed):
+def test_clean_tree(zone_ports, tmp_path, capsys, monkeypatch, content, links, tracked, removed, kept, freed,
+                    failing, exit_code):
     files = zone_ports.files
     root = tmp_path / "root"
     files.ensure_folder(root)
@@ -55,15 +64,27 @@ def test_clean_tree(zone_ports, tmp_path, capsys, content, links, tracked, remov
              str(root / "target/__pycache__"): 3, str(root / "pkg/__pycache__"): 5}
     folder_bytes = lambda files, folders: {
         str(folder): sizes.get(str(folder), 0) if files.is_dir(folder) else 0 for folder in folders}
-    assert clean_tree(str(root), folder_bytes, ports=zone_ports) == 0
+    remove_tree = files.remove_tree
+
+    def remove_or_fail(folder):
+        if str(folder.relative_to(root)) in failing:
+            raise FileError(errno.EACCES, "Permission denied", str(folder))
+        remove_tree(folder)
+
+    monkeypatch.setattr(files, "remove_tree", remove_or_fail)
+    assert clean_tree(str(root), folder_bytes, ports=zone_ports) == exit_code
     output = capsys.readouterr()
-    lines = (output.out + output.err).splitlines()
-    assert f"freed {freed} bytes" in lines[-1]
+    lines = output.out.splitlines()
+    assert lines[-1] == f"zone-clean: freed {freed} bytes"
     for path in tracked:
         assert f"zone-clean: kept {(root / path).parent.relative_to(root)} (holds tracked files)" in lines
     for path in removed:
         assert not files.exists(root / path)
-        assert any(line.startswith(f"zone-clean: removed {path} (") for line in lines[:-1])
+        assert f"zone-clean: removed {path} ({sizes[str(root / path)]} bytes)" in lines[:-1]
+    for path in failing:
+        assert files.exists(root / path)
+        assert any(line.startswith(f"zone-clean: could not remove {path}: ") for line in output.err.splitlines())
+        assert not any(line.startswith(f"zone-clean: removed {path} (") for line in lines)
     for path in kept:
         assert files.exists(tmp_path / path)
     for path in links:
