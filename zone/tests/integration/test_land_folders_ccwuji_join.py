@@ -364,9 +364,10 @@ def test_carry_requires_same_own_diff(tmp_path, monkeypatch, diff):
     from dan.landing.folders import checks
 
     ports = folder_case(now=lambda: "moved")
+    ports.git_history = SimpleNamespace(merge_bases=Mock(return_value=["old-base"]), changed_paths=Mock(return_value=[]))
     team = RequestTeam(ports, tmp_path)
     rec = dict(wo="w", tree=str(tmp_path), paths=["app"])
-    row = dict(tree="old", own_diff="original", exit=0, mode="own-tree: base did not build")
+    row = dict(tree="old", commit="old-head", own_diff="original", exit=0, mode="own-tree: base did not build")
     digest = Mock(return_value=diff, side_effect=RuntimeError("unreadable") if diff is None else None)
     monkeypatch.setattr(checks, "tool_check_base", Mock(return_value="new-base"))
     monkeypatch.setattr(checks, "own_diff_hash", digest)
