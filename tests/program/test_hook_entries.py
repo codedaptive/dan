@@ -102,16 +102,28 @@ def test_broken_zone_import_is_silent(tmp_path, checkout):
     assert not (repo / ".git/codeteam-test-guards.json").exists()
 
 
-def test_broken_zone_guard_import_is_logged(tmp_path, checkout):
+@pytest.mark.parametrize("home", ["set", "unset", "empty"])
+def test_broken_zone_guard_import_is_logged(tmp_path, checkout, home):
     repo, env = checkout
+    fallback_home = tmp_path / "fallback-home"
+    fallback_home.mkdir()
     (tmp_path / "sitecustomize.py").write_text(
-        "import sys\nsys.modules['dan.paths.env_name'] = None\n")
+        "import pwd, sys\nfrom types import SimpleNamespace\n"
+        f"pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir={str(fallback_home)!r})\n"
+        "sys.modules['dan.paths.env_name'] = None\n")
     env.update(PYTHONPATH=str(tmp_path), **{env_name('CODETEAM_SESSION'): "Widget", env_name('CODETEAM_ZONE'): "hooks"})
+    if home == "unset":
+        env.pop("HOME")
+    elif home == "empty":
+        env["HOME"] = ""
     assert run_entry(HOOKS / "zone-guard.py", repo, env, {"tool_name": "Bash", "tool_input": {"command": "true"}}) == ""
-    log = tmp_path / ".claude/audit/hook-events.log"
+    if home == "empty":
+        assert not list(tmp_path.rglob("hook-events.log"))
+        return
+    log = (tmp_path if home == "set" else fallback_home) / ".claude/audit/hook-events.log"
     assert log.exists()
     lines = log.read_text().splitlines()
     assert len(lines) == 1
     prefix = " | zone-guard | lane=Widget | zone=hooks | result=error_fail_open | "
     assert prefix in lines[0]
-    assert "Error: " in lines[0].split(prefix, 1)[1]
+    assert "ImportError: import of dan.paths.env_name halted" in lines[0].split(prefix, 1)[1]

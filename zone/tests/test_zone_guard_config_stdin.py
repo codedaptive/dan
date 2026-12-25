@@ -37,6 +37,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("open-tty-short", "xargs -o sh -s"),
             ("open-tty-long", "xargs --open-tty sh -s"),
             ("open-tty-combined", "xargs -oI{} sh -s"),
+            ("open-tty-placeholder", "xargs -o -I{} sudo -s"),
             ("plain", "xargs sh -s"),
             ("unknown-option", "xargs --frob sh -s"),
         )

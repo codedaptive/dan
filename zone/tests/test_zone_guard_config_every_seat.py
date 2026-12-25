@@ -64,7 +64,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("zoned", 'sometool "git apply up.diff"', "git-route", id="route-unlisted-runner"),
     pytest.param("zoned", 'echo x | sometool "git apply up.diff"', "git-route", id="route-piped-runner"),
     pytest.param("zoned", "git apply {patch}", "lane-route", id="route-readable-outside-zone"),
-    pytest.param("zoned", "git config --global x.y z", "git config --local KEY VALUE", id="zoned-write"),
+    pytest.param("zoned", "git config --global x.y z",
+                 ("git config write outside the clone", "git config --local KEY VALUE"), id="zoned-write"),
     pytest.param("zoned", "git config --global --get user.name", False, id="zoned-read"),
     pytest.param("walled", "git config --global x.y z", True, id="walled-write"),
     pytest.param("walled", "git config --global --get user.name", False, id="walled-read"),
@@ -211,6 +212,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     ],
     pytest.param("designer", "G=git; $G -c include.path=f status", False, id="designer-rewritten-include"),
     pytest.param("docs-review", "git -c include.path=f status", "include.path", id="docs-review-include"),
+    pytest.param("director", "git -c include.path=f status", "a Director seat is read-only", id="director-include"),
     pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
     *[
         pytest.param(seat, command, "a subcommand the shell rewrites" if seat == "zoned" and refused else refused,

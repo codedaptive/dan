@@ -17,7 +17,7 @@ def config_seat(tmp_path, seat, real_files=False, home=None):
     manifest = tmp_path / "team.toml"
     lanes = {"zoned", "walled", "orc-only", "packages-lane"}
     names = {"orc": "orc", "kong": "Kong-X", "designer": "Designer-X", "docs": "Docs-X",
-             "docs-review": "DocsReview-X", "nagatha": "Nagatha-X"}
+             "docs-review": "DocsReview-X", "nagatha": "Nagatha-X", "director": "Director-X"}
     env = {env_name('CODETEAM_MANIFEST'): str(manifest), env_name('CODETEAM_SESSION'): names.get(seat, "Widget")}
     if home is not None:
         env["HOME"] = str(home)
@@ -36,6 +36,7 @@ def config_seat(tmp_path, seat, real_files=False, home=None):
     text += '[[assistants]]\nname = "Docs-X"\nagent = "docs"\n'
     text += '[[assistants]]\nname = "DocsReview-X"\nagent = "docs-review"\n'
     text += '[[assistants]]\nname = "Nagatha-X"\nagent = "integration-builder"\n'
+    text += '[[assistants]]\nname = "Director-X"\nagent = "director"\n'
     files.write_text(manifest, text)
     if seat in lanes:
         team_json = tmp_path / "team-x" / "team" / "team.json"
@@ -44,7 +45,7 @@ def config_seat(tmp_path, seat, real_files=False, home=None):
         if seat == "walled":
             lane_data["Other"] = {"path": "other"}
         files.write_text(team_json, json.dumps({"lanes": lane_data}))
-    return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs", "docs-review", "nagatha"}
+    return ctx, str(cwd), seat in {"packages-lane", "kong", "designer", "docs", "docs-review", "nagatha", "director"}
 
 
 def check_config_write(setup, command, refused):
@@ -60,7 +61,10 @@ def check_config_write(setup, command, refused):
         refusal = str(error)
     if refused:
         assert refusal is not None
-        if "a shell reading its commands from stdin" in refusal:
+        if isinstance(refused, tuple):
+            for token in refused:
+                assert token in refusal
+        elif "a shell reading its commands from stdin" in refusal:
             assert "git config write outside the clone" not in refusal
             assert REMOTE in refusal
         else:

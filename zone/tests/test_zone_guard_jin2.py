@@ -153,12 +153,17 @@ def test_notice(session, moot):
     pytest.param("live", "make test-repeat DIR=x", False, True, "runner-only", "port-coder-1", id="live-port-test-repeat"),
     pytest.param("live", "make test-one DIR=x", False, True, "runner-only", "test-writer", id="live-writer-test-one"),
     pytest.param("live", "make test-one DIR=x", False, True, "runner-exempt", "test-runner", id="live-runner-test-one"),
+    pytest.param("default-live", "cargo test", False, True, "allowed", None, id="default-root-live"),
+    pytest.param("default-none", "cargo test", False, True, "path", None, id="default-root-refusal-path"),
 ])
 def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected, agent):
     home = tmp_path / "home"
     folder = tmp_path / "work"
-    records = home / "team" / "hand-steps"
-    session.ports.files.write_text(session.manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    default_root = record.startswith("default-")
+    session.HOME = home
+    records = (home / "devlop" / "team-team" if default_root else home) / "team" / "hand-steps"
+    root = 'product = "dan"\n' if default_root else f'worktree_root = "{home}"\n'
+    session.ports.files.write_text(session.manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
@@ -167,7 +172,7 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         session.state.AGENT_ID = agent if agent in ("", "subagent") else "subagent"
         if agent not in ("", "subagent"):
             session.state.AGENT_TYPE = agent
-    if record != "none":
+    if record not in ("none", "default-none"):
         written = "2026-12-18T09:00:00Z" if record == "long" else "2026-12-18T11:00:00Z"
         expires = "2026-12-18T12:00:00Z" if record == "expired" else (
             "2026-12-18T14:00:00Z" if record == "long" else "2026-12-18T13:00:00Z")
@@ -179,10 +184,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         refusal = None
     except Denied as error:
         refusal = str(error)
-    if expected == "allowed":
+    if expected in ("allowed", "runner-exempt"):
         assert refusal is None
-    elif expected == "runner-exempt":
-        assert refusal is None or "test-runner's" not in refusal
     else:
         assert refusal is not None
         if expected == "runner-only":
