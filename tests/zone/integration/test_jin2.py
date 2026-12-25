@@ -1,6 +1,7 @@
 # codechi:test zit
 import pytest
 
+from dan.adapters.ccjin import Ccjin
 from dan.fakes.ccjin import Check
 from dan.model.errors import JinError
 from dan.paths.env_name import env_name
@@ -86,6 +87,7 @@ def test_commit_proof(team, state, code, capsys):
     pytest.param("proven", 0, id="proven"),
     pytest.param("not-proven", 1, id="not-proven"),
     pytest.param("fault", 2, id="fault"),
+    pytest.param("cannot-start", 2, id="cannot-start"),
     pytest.param("nameless", 2, id="nameless"),
 ])
 def test_covered(team, state, code, capsys, monkeypatch):
@@ -97,6 +99,8 @@ def test_covered(team, state, code, capsys, monkeypatch):
         def fail(*args, **kwargs):
             raise JinError("read unavailable")
         monkeypatch.setattr(team.jin, "proven", fail)
+    elif state == "cannot-start":
+        monkeypatch.setattr(team, "jin", Ccjin(team.proc, "/opt/tools/cjin"))
     else:
         team.jin.proven_answer["exit"] = code
 
@@ -107,6 +111,10 @@ def test_covered(team, state, code, capsys, monkeypatch):
         assert not team.jin.calls
     elif state == "fault":
         assert "read unavailable" in output.err
+    elif state == "cannot-start":
+        lines = output.err.splitlines()
+        assert len(lines) == 1 and lines[0].startswith("ccjin could not start: ")
+        assert "cjin could not start" not in lines[0]
     else:
         assert team.jin.calls == [("proven", team.cwd, "zut", "pkg", team.env)]
         if state == "proven":
@@ -115,19 +123,35 @@ def test_covered(team, state, code, capsys, monkeypatch):
             assert "not covered: no unit check is proven on this exact code" in output.out
 
 
-@pytest.mark.parametrize("installed,code", [(False, 2), (True, 4)])
-def test_submit_never_claims_queued_proof(team, installed, code, capsys):
+@pytest.mark.parametrize("state,code", [
+    pytest.param("not-installed", 2, id="not-installed"),
+    pytest.param("not-proven", 4, id="not-proven"),
+    pytest.param("proven", 0, id="proven"),
+    pytest.param("nameless", 4, id="nameless"),
+])
+def test_submit_never_claims_queued_proof(team, state, code, capsys):
     team.env.update({env_name("CODETEAM_BUILDQ_LAUNCH"): "absent", env_name("CODETEAM_WARMING"): "1"})
-    team.which = lambda name, path: path + "/" + name if installed and path == "/job/tools" and name == "ccjin" else None
+    team.which = lambda name, path: path + "/" + name if state != "not-installed" and path == "/job/tools" and name == "ccjin" else None
+    if state == "proven":
+        team.jin.proven_answer.update(exit=0, findings=[], receipts=["receipt abc"])
+    if state == "nameless":
+        team.files.write_text(team.cwd / "team.toml", '[land]\njin = 2\n[[lanes]]\nowns = ["pkg", "lib/pkg"]\n[lanes.jin_checks]\nunit = ["pkg-unit"]\n')
+        team.env[env_name("CODETEAM_OWNS")] = "pkg:lib/pkg"
     assert cmd_job_submit(["--class", "dev", "--wait", "0", "--", "pytest"], ports=team) == code
-    assert not team.jin.calls
     output = capsys.readouterr()
-    if installed:
+    if state in ("not-proven", "nameless"):
         job, = read_jobs(team.queue, ports=team)
         assert job["state"] == "queued" and job["record"] is None
-        assert f"WAITING: zone-tool job wait {job['ticket']}" in output.out
-    else:
+        if state == "not-proven":
+            assert f"WAITING: zone-tool job wait {job['ticket']}" in output.out
+        else:
+            assert "ccjin: lane with owns pkg:lib/pkg has jin_checks but no name" in output.err.splitlines()
+    elif state == "not-installed":
         assert "ccjin is not on PATH" in output.err and not team.files.exists(team.queue)
+    else:
+        assert not team.files.exists(team.queue) or not read_jobs(team.queue, ports=team)
+        assert output.out.splitlines() == ["receipt abc", "zone-test: PASS (exit 0, proven: no job)"]
+    assert team.jin.calls == ([('proven', team.cwd, 'zut', 'pkg', team.env)] if state in ('not-proven', 'proven') else [])
 
 
 @pytest.mark.parametrize("hung,runner,pid,code,output", [
