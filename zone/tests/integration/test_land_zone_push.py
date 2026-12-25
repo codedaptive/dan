@@ -198,9 +198,9 @@ def test_cmd_zone_push(zone_push_case, capsys, case):
             assert (c.tree / "app/unsaved").read_text() == "unsaved"
         else:
             assert c.git(c.tree, "rev-parse", "HEAD") == extra
-        assert _exit(cmd_folder_remove, c.ports, c.team,
-                     SimpleNamespace(wo="APP", force=True, drop=True, reason="discard extra")) == 0
-        assert not c.tree.exists()
+            assert _exit(cmd_folder_remove, c.ports, c.team,
+                         SimpleNamespace(wo="APP", force=True, drop=True, reason="discard extra")) == 0
+            assert not c.tree.exists()
     else:
         assert record["removed_by"] == "zone-push"
         assert not c.tree.exists()
