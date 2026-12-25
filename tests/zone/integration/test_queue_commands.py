@@ -130,3 +130,13 @@ def test_answered_job(runner):
     result = runner.repo.run(cmd_job_wait, ticket, "--max", "0")
     assert result.returncode == 0
     assert result.stdout.splitlines()[-1] == f"zone-test: PASS (exit 0); answered from record {job['record']}"
+
+
+def test_dropped_env_refilled(runner):
+    seen = {}
+    runner.p.proc.programs["show"] = lambda call: (seen.update(call.env), (0, Result(0)))[1]
+    ticket = submit(runner, command=("show",))
+    runner.save(runner.jobs()[ticket], env_dropped=["API_TOKEN"])
+    runner.p.env["API_TOKEN"] = "from-runner"
+    runner.tick()
+    assert seen["API_TOKEN"] == "from-runner"
