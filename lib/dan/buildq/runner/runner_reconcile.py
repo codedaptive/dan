@@ -63,13 +63,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
     def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
         state, kind = job.get("state"), job.get("kind")
         if state == "queued":
-            if kind == "slot":
-                alive = job_alive(job, self.ports.proc.pid_alive)
-            elif kind == "run" and job.get("submitter") is not None:
-                alive = self.ports.proc.pid_alive(job["submitter"], started=job.get("submitted"))
-            else:
-                return
-            if not alive:
+            if kind == "slot" and not job_alive(job, self.ports.proc.pid_alive):
                 self.settle(job, "broken", reason="submitter gone before start")
         elif state == "running" and kind == "slot":
             self.reconcile_slot(job)
