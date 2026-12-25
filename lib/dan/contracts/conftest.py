@@ -9,7 +9,7 @@ from dan.model.decision import Decision
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
-from dan.contracts.program.test_continue_ports import continue_ports_arguments
+from dan.contracts.program.test_continue_ports import continue_ports_arguments, continue_team
 from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
     files,
@@ -59,6 +59,7 @@ from dan.contracts.program.test_team_memory import (
 from dan.contracts.program.test_team_memory_scopes import (
     central_memory, other_team_access, other_team_central, other_team_repo, repo_memory, scope_stores,
 )
+from dan.contracts.program.hc_broken import hc_broken
 from dan.contracts.program.hc_restart import hc_restart
 from dan.contracts.program.hc_terminals import hc_core, hc_floor, hc_live, hc_lost, hc_memory, hc_spawn
 from dan.contracts.program.test_tool_command import tool_command
