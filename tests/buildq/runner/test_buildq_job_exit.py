@@ -104,13 +104,16 @@ def test_tick_always_slot(world, runner, ports, state, exit_code):
     assert world.files.glob(world.q, "*.json") == [world.q / "T.json"]
 
 
-@pytest.mark.parametrize("kind, initial_state, fallback, expected_state, expected_start, reason", [
-    pytest.param("run", "running", False, "broken", 101.5, "process gone without a fresh record", id="adopted-reused"),
-    pytest.param("run", "running", True, "running", None, None, id="fallback-running"),
-    pytest.param("slot", "queued", False, "broken", 10.5, "submitter gone before start", id="submitter-reused"),
-    pytest.param("slot", "running", False, "done", 10.5, None, id="running-slot-reused"),
+@pytest.mark.parametrize("kind, initial_state, fallback, proc_start, expected_state, expected_start, reason", [
+    pytest.param("run", "running", False, 102, "broken", 101.5, "process gone without a fresh record",
+                 id="adopted-reused"),
+    pytest.param("run", "running", True, 102, "broken", 101.5, "process gone without a fresh record",
+                 id="fallback-reused"),
+    pytest.param("run", "running", True, 101, "running", 101.5, None, id="fallback-spawn-stamped"),
+    pytest.param("slot", "queued", False, 102, "broken", 10.5, "submitter gone before start", id="submitter-reused"),
+    pytest.param("slot", "running", False, 102, "done", 10.5, None, id="running-slot-reused"),
 ])
-def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state, fallback,
+def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state, fallback, proc_start,
                               expected_state, expected_start, reason):
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
@@ -124,7 +127,7 @@ def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state,
 
     def alive(pid, started=None):
         starts.append(started)
-        return started is None
+        return started is None or proc_start <= int(started)
 
     monkeypatch.setattr(ports.proc, "pid_alive", alive)
     monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "swift test")
@@ -133,11 +136,13 @@ def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state,
     saved = runner.queue.read("T")
     assert saved["state"] == expected_state
     assert starts == [expected_start]
+    if expected_state == "running":
+        assert (saved.get("exit"), saved.get("reason")) == (None, None)
+        return
     if reason is not None:
         assert saved["reason"] == reason
-    if expected_state != "running":
-        assert saved["exit"] == "unknown"
-    if kind == "run" and not fallback:
+    assert saved["exit"] == "unknown"
+    if kind == "run":
         assert "adopted" in saved["exit_reason"]
     if kind == "slot" and initial_state == "running":
         assert "reused" in saved["exit_reason"]

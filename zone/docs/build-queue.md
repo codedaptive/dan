@@ -58,7 +58,7 @@ prints the bytes freed per folder and in total.
   every write on that path is bounded by `CODETEAM_BUILDQ_LOCK_WAIT`. A ccjin run job whose first exit 4 ends its
   process goes back to `queued` with `front`, clearing `submitter`, `guarantee` and `repeated`; a second exit 4
   settles it as before. A `front` job starts first in its class order and in the team guarantee.
-- **Merged slot jobs.** A slot submit that finds a live queued job of the same worktree and command writes no job: it
+- **Merged slot jobs.** A slot submit that finds a live queued job of the same worktree, working folder and command writes no job: it
   waits on that job holding no slot and ends with its exit (an exit that is not a number ends it 1; a signal exit ends
   it by that signal). It submits afresh when that job never started or its owner died first. A running same build is
   still waited on and then run again. Each slot job a client writes carries `binary`, the real tool path it resolved.
@@ -120,7 +120,9 @@ prints the bytes freed per folder and in total.
     in a detached child in its own session, with `CODETEAM_BUILDQ_TICKET` set to the job's ticket. A nested
     `codeteam-slot` build inherits a turn only when the ticket verifies a running job with a live holder whose
     recorded start time matches and who is the caller or an ancestor; stale, unrelated or reused-pid tickets
-    take a new turn. A fallback run job has no accepted start bound and does not grant an inherited turn. A nested
+    take a new turn. A fallback run job's start bound is its recorded `started`, so a verified fallback job grants
+    the inherited turn too. A `ccjin prove` started inside a zone fallback run runs in place when the fallback job is
+    verified, like gated cargo and swift builds; `codeteam-slot --always` still queues under a fallback. A nested
     `job submit` runs in place; the job's pid becomes the child's, and the child marks the job `done` with its exit
     (a child that cannot start leaves the test to run in the
     client's own process). With no ticket (the queue failed) it runs at once. While the tree is busy,

@@ -51,7 +51,7 @@ def test_main_queue(ports, tmp_path):
     local_stamp = partial(stamp, zone=timezone(timedelta(hours=-6)))
     written = write_job(ports, tmp_path / "new", "cargo", ["build", "--package", "app"], format_stamp=local_stamp)
     assert written.name == source.name
-    assert ports.files.read_bytes(written) == data
+    assert json.loads(ports.files.read_text(written)) == row | {"folder": str(ports.cwd)}
     assert ports.files.info(written.parent).mode == 0o700
     assert ports.files.info(written).mode == 0o600
     assert ports.files.info(written.parent / ".lock").mode == 0o600
