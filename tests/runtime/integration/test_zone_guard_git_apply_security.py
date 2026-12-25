@@ -67,6 +67,10 @@ def test_lane_git_apply_security(guard, monkeypatch, command, name, token):
 
 
 @pytest.mark.parametrize("template,name,expected", [
+    pytest.param("env -C ~+ git apply x.diff", "x", "the folder `~+`", id="sec-tilde-lane-env-c-plus"),
+    pytest.param("env -C ~- git apply x.diff", "x", "the folder `~-`", id="sec-tilde-lane-env-c-minus"),
+    pytest.param("sudo -D ~1 git apply x.diff", "x", "the folder `~1`", id="sec-tilde-lane-sudo-d-number"),
+    pytest.param("cd ~- && git apply x.diff", "x", "the folder `~-`", id="sec-tilde-lane-cd-minus"),
     pytest.param("env GIT_WORK_TREE=~/x git apply {}", "x", "BKit", id="lane-env-work-tree-tilde"),
     pytest.param('git -C "~/x" apply {}', "x", "BKit", id="lane-c-double-quoted-tilde"),
     pytest.param("git -C '~/x' apply {}", "x", "BKit", id="lane-c-single-quoted-tilde"),

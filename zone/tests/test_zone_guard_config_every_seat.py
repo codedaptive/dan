@@ -71,6 +71,17 @@ def _check_config_write(setup, command, refused):
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", 'env -C~/z env -C "~/y" frob $(echo x)', "the folder `~/y`",
+                 id="sec-tilde-kong-chained-quoted-substitution"),
+    pytest.param("docs", 'env -C~/z env -C "~/y" frob $(echo x)', "the folder `~/y`",
+                 id="sec-tilde-docs-chained-quoted-substitution"),
+    pytest.param("orc", 'env -C~/z env -C "~/y" frob $(echo x)', "the folder `~/y`",
+                 id="sec-tilde-orc-chained-quoted-substitution"),
+    pytest.param("zoned", 'env -C~/z env -C "~/y" frob $(echo x)', "the folder `~/y`",
+                 id="sec-tilde-zoned-chained-quoted-substitution"),
+    pytest.param("kong", "env -C ~+ frob $(echo x)", "the folder `~+`", id="sec-tilde-kong-env-c-plus-substitution"),
+    pytest.param("docs", "env -C ~+ frob $(echo x)", "the folder `~+`", id="sec-tilde-docs-env-c-plus-substitution"),
+    pytest.param("orc", "env -C ~+ frob $(echo x)", "the folder `~+`", id="sec-tilde-orc-env-c-plus-substitution"),
     pytest.param("zoned", "git -C /etc apply up.diff", "git-route", id="route-apply-unreadable"),
     pytest.param("zoned", 'sometool "git apply up.diff"', "git-route", id="route-unlisted-runner"),
     pytest.param("zoned", 'echo x | sometool "git apply up.diff"', "git-route", id="route-piped-runner"),
