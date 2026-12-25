@@ -2638,12 +2638,26 @@ Bob, 2026-12-22 (creator #42055): Claude Code stays the default path, so running
    the rule, and sends one NOTE to the team's orchestrator. It never starts another model or harness in its place, and
    any fallback the multi-harness work adds picks only among selections the rules allow. Every other assignment goes
    on.
+   - **A hook's refusal is reported by its caller** (ADR 0190 amendment 1). A hook holds no mail port, so it sends no
+     NOTE. It writes the fault line and refuses the call with exit 2 and the rule's text. The calling agent then
+     reports it: a session with one NOTE to its orchestrator, a subagent in its hand-back. A repeat of the same rule
+     reaches the orchestrator through §28 step 5's alert. The loop and runtime, which have mail, send the NOTE as
+     above.
 4. **One resolver, called at every point that chooses.** A function in shared takes every setting listed in step 1
    and returns the final selection, or the rule it breaks (house design rule 1). Each point that starts or changes a
    model calls it, and none decides on its own:
    - **runtime's role rendering:** a seat's model, the implicit docs-seat model included;
    - **hooks' agent-effort guard:** a subagent's model, the blanket `CLAUDE_CODE_SUBAGENT_MODEL` override included,
-     and a helper's;
+     and a helper's (ADR 0190 amendment 1). These are new calls: the guard had no resolution of its own to replace.
+     - The call's harness is the one the hook event comes from: Claude Code's `Agent` tool, Codex's `spawn_agent`.
+     - `available` is that harness alone. A subagent runs inside its caller's harness, and a helper on another
+       harness is a peer seat (step 8), so a selection that needs another harness breaks the rule here.
+     - `narrow` is empty, so the resolver's default applies, until shared reads the manifest's narrowing. Then every
+       caller takes it from that one reader.
+     - On a `BrokenRule`, the guard refuses the call with exit 2 and the rule's text. It writes one line to the shared
+       fault log through `dan.failures.append_fault` at `dan.paths.fault_log_path` (§28 step 5), as tool `hooks` with
+       the rule's reason word, and it names the agent, the model and the harness. It writes no second line to its own
+       `hook-events.log`, since one fault takes one line.
    - **loop's launch:** a seat's start and resume, a retry, a harness switch after a quota stall, and any fallback;
    - **a switch inside a running session**, where the harness reports it to a hook, through hooks. Where it does not,
      the lane's preflight names that as a coverage gap.
