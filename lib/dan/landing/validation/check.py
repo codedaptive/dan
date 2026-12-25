@@ -62,7 +62,8 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     no toolchain_fp pinned returns a toolchain result, unpushed: it names the fingerprint to pin when the tier's probe
     (probed_toolchain_fp) answers, and says the fingerprint could not be probed when it does not. A local tier's clone
     first drops its refs/remotes/origin/* refs, which a --shared clone keeps after the source prunes their objects, so
-    a push is not refused for a bad object that one of those remote-tracking refs names."""
+    a push is not refused for a bad object that one of those remote-tracking refs names. After the run the clone's
+    base branch moves to the base tip; git refuses that push while the clone's HEAD still names the branch."""
     # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
     # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
     if a.get("local") and not ports.files.exists(Path(a["path"], ".git")) and (detail := ensure_land_check(ports, team, a)) is not None:
@@ -82,6 +83,8 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     else:
         disk = before(team, a) if before else None
         res = run_land_check(ports, team, a, h, group, suite=suite, log=log)
+        base = team.m.get("base", "main")
+        git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{base}:refs/heads/{base}", check=False)
         if disk is not None:
             res["disk"] = disk
     return res | {"time": now(ports)}
