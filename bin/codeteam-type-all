@@ -24,6 +24,9 @@ Each line and Esc first goes through the loop's identity check and is refused, w
 whose herdr pid and birth do not equal its recorded identity, or that has none. A refused session is not tried again
 in this run and is listed among those not reached. A dry run makes the same check on each session that would get the
 line and prints "would not type into" for one it would refuse.
+
+A live session found by its recorded address gets no line and no Esc: it needs m4-tools-recorded-address. It is not
+tried again and is listed among those not reached; a dry run prints "would not type into" for it.
 """
 import argparse
 import sys
@@ -36,7 +39,6 @@ from dan.screen import reader as screen_mod         # noqa: E402
 from dan.model.errors import HerdrError
 from dan.model.scheduler import READY
 from dan.scheduler.identity_refused import identity_refused  # noqa: E402
-from dan.scheduler.listed_seats import listed_seats
 
 from dan.program.session import runtime_ports
 from dan.runtime.type_all import TypeAll
@@ -80,7 +82,9 @@ def main():
         for t in teams:
             rt = Runtime(t, log=print)
             st = t.load_state()
-            obs = listed_seats(rt.terminals, t, st)
+            obs, unreached = commands.listed(rt, t, st, a.dry_run)
+            for key, entry in unreached.items():
+                refused.setdefault(key, entry)
             for s in t.sessions():
                 key = (t.product, s.key)
                 status = obs.get(s.key, ("absent",))[0]

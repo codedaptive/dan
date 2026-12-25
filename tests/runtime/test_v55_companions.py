@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
@@ -124,6 +125,24 @@ def test_type_all_exit_dialog(runtime_session, case):
         rt.herdr.agent_send_keys.assert_called_once_with("a", "esc")
     else:
         rt.herdr.agent_send_keys.assert_not_called()
+
+
+@pytest.mark.parametrize("addressed,dry_run,obs,unreached,output", [
+    pytest.param(True, False, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
+                 "", id="addressed"),
+    pytest.param(True, True, {}, {("demo", "a"): "demo/lane (needs m4-tools-recorded-address)"},
+                 "would not type into demo/lane: needs m4-tools-recorded-address\n", id="addressed-dry"),
+    pytest.param(False, False, {"a": ("absent", None, 0)}, {}, "", id="unaddressed"),
+])
+def test_type_all_listed(runtime_session, capsys, addressed, dry_run, obs, unreached, output):
+    terminals = FakeTerminals()
+    term = terminals.run("a", "/", ["bash"], labels={"dan.team": "demo"})
+    terminals.report(term.address, "idle")
+    st = {"a": {"address": term.address, "started_at": 1, "previous_address": None, "reason": "mail",
+                "parent": "", "ended_at": None, "exit_code": None}} if addressed else {"a": {}}
+    team = SimpleNamespace(product="demo", sessions=lambda: [SimpleNamespace(key="a", display="lane")])
+    assert TypeAll(runtime_session.ports).listed(SimpleNamespace(terminals=terminals), team, st, dry_run) == (obs, unreached)
+    assert capsys.readouterr().out == output
 
 
 @pytest.mark.parametrize("toml_line", [pytest.param('product=""', id="empty"),

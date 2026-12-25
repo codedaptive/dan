@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dan.model.errors import HerdrError
+from dan.scheduler.listed_seats import listed_seats
 
 from .resources import Resources
 
@@ -26,6 +27,20 @@ class TypeAll(Resources):
             return f"{name} (refused: {e})", False
         print(f"pressed Esc (Stay) on {name}'s exit dialog", file=self.ports.stdout())
         return f"{name} (exit dialog)", False
+
+    def listed(self, rt, t, st, dry_run) -> tuple[dict, dict]:
+        """The listed seats without a recorded address, and the not-reached entry of each seat that has one."""
+        obs = listed_seats(rt.terminals, t, st)
+        unreached = {}
+        for seat in t.sessions():
+            if obs[seat.key][1] is None:
+                continue
+            del obs[seat.key]
+            name = f"{t.product}/{seat.display}"
+            unreached[t.product, seat.key] = f"{name} (needs m4-tools-recorded-address)"
+            if dry_run:
+                print(f"would not type into {name}: needs m4-tools-recorded-address", file=self.ports.stdout())
+        return obs, unreached
 
     def team_list(self, names):
         out = []
