@@ -88,6 +88,7 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch):
         tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin"
     )
     team.m["land"]["jin"] = 2
+    team.save_record(team.dir / "ccwuji-setup.json", {})
     git(app, "commit", "--amend", "-m", "docs request\n\nWuji-Change-Id: kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
     commit = git(app, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", commit)
