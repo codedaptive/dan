@@ -273,8 +273,9 @@ def test_drop_stale_tracking_refs_without_dereferencing_head(team, monkeypatch):
     assert invocation.stdin == refs.encode()
 
 
-@pytest.mark.parametrize("case", ["detached", "checkout-failed"])
-def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case):
+@pytest.mark.parametrize("case,deny", [("detached", None), ("checkout-failed", None),
+                                       ("checkout-failed", "ignore"), ("checkout-failed", "updateInstead")])
+def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case, deny):
     for key in tuple(os.environ):
         if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
             monkeypatch.delenv(key)
@@ -295,6 +296,8 @@ def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case):
     git(repo, "commit", "--allow-empty", "-m", "first")
     first = git(repo, "rev-parse", "main")
     git(tmp_path, "clone", "-q", "--shared", "--no-checkout", str(repo), str(clone))
+    if deny:
+        git(clone, "config", "receive.denyCurrentBranch", deny)
     git(repo, "commit", "--allow-empty", "-m", "second")
     tip = git(repo, "rev-parse", "main")
     ports = open_landing(repo)
