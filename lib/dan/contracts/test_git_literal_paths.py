@@ -63,3 +63,34 @@ def test_patch_literal_paths(repository, literal_env, target, paths, expected):
             g.env["GIT_LITERAL_PATHSPECS"] = literal_env
     patch = g.patch(r, "HEAD", paths=(target,), literal=True)
     assert {path.decode() for path in re.findall(rb"^diff --git a/(.+) b/", patch, re.MULTILINE)} == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "operation, target, paths, expected",
+    [
+        pytest.param("remove_files", ":req", (":req", ":reqx", "req", "other"), {":req": "D "}, id="remove-colon"),
+        pytest.param("remove_files", "[slug]", ("[slug]", "[slug]x", "s", "l/file"), {"[slug]": "D "},
+                     id="remove-brackets"),
+        pytest.param("tree", ":req/file", (":req/file", ":reqx/file", "req/file", "other"), {":req/file"},
+                     id="tree-colon"),
+        pytest.param("tree", "[slug]", ("[slug]/file", "[slug]x/file", "s", "l/file"), {"[slug]/file"},
+                     id="tree-brackets"),
+    ],
+)
+def test_remove_files_tree_literal_paths(repository, literal_env, operation, target, paths, expected):
+    g, r = repository.git, repository.repo
+    for path in paths:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    if operation == "remove_files":
+        g.remove_files(r, (target,))
+        assert g.status(r) == expected
+    else:
+        assert set(g.tree(r, "HEAD", paths=(target,))) == expected
