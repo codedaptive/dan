@@ -553,3 +553,32 @@ def test_remove_files_tree_literal_paths(repository, literal_env, operation, tar
         assert g.status(r) == expected
     else:
         assert set(g.tree(r, "HEAD", paths=(target,))) == expected
+
+
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize(
+    "target, tracked, untracked, tracked_only, expected",
+    [
+        pytest.param(":req", (":req", ":reqx", "req", "other"), (), False,
+                     {":req": "M ", ":reqx": " M", "req": " M", "other": " M"}, id="stage-colon"),
+        pytest.param("[slug]", ("[slug]", "[slug]x", "s", "l/file"), (), False,
+                     {"[slug]": "M ", "[slug]x": " M", "s": " M", "l/file": " M"}, id="stage-brackets"),
+        pytest.param(":req", (":req/a", ":reqx/a", "req/a"), (":req/b",), True,
+                     {":req/a": "M ", ":req/b": "??", ":reqx/a": " M", "req/a": " M"}, id="stage-tracked-only"),
+    ],
+)
+def test_stage_literal_paths(repository, literal_env, target, tracked, untracked, tracked_only, expected):
+    g, r = repository.git, repository.repo
+    for path in tracked:
+        repository.write(path, b"original")
+    g.stage(r)
+    g.commit(r, "track paths")
+    for path in tracked + untracked:
+        repository.write(path, b"edited")
+    if hasattr(g, "env"):
+        if literal_env is None:
+            g.env.pop("GIT_LITERAL_PATHSPECS", None)
+        else:
+            g.env["GIT_LITERAL_PATHSPECS"] = literal_env
+    g.stage(r, (target,), tracked_only=tracked_only)
+    assert g.status(r) == expected
