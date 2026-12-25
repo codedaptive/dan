@@ -22,19 +22,30 @@ def squash_source(parents: list[str], message: list[str]) -> str:
     return source
 
 
-def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, str, str] | None:
-    """For a `docs:<request>` key, the request squash at refs/wuji/request-squash/<zone>/rwt-<request> (the name wo-cut
-    registers the request under with Wuji) as (its zone, its commit, its change ID: the commit's Wuji-Change-Id
-    trailer), read with git in team.repo; None for any other key or when there is no such ref."""
-    if not key.startswith("docs:"):
-        return None
-    git = ports.history_git
-    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/request-squash/"], team.repo).stdout
+def request_squashes(ports: LandingPorts, team: Team) -> list[tuple[str, str, str]]:
+    """Each request squash at refs/wuji/request-squash/<zone>/rwt-<request> (the name wo-cut registers the request
+    under with Wuji) as (its `docs:<request>` key, its zone, its commit), in ref order, read with git in team.repo."""
+    refs = ports.history_git(
+        ["for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/request-squash/"], team.repo
+    ).stdout
+    found = []
     for line in refs.splitlines():
         ref, commit = line.split()
         zone, _, request = ref.removeprefix("refs/wuji/request-squash/").rpartition("/")
-        if f"docs:{request.removeprefix('rwt-')}" == key:
-            trailer = git(["log", "-1", "--format=%(trailers:key=Wuji-Change-Id,valueonly)", commit], team.repo)
+        found.append((f"docs:{request.removeprefix('rwt-')}", zone, commit))
+    return found
+
+
+def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, str, str] | None:
+    """For a `docs:<request>` key, its request squash (request_squashes) as (its zone, its commit, its change ID: the
+    commit's Wuji-Change-Id trailer); None for any other key or when there is no such ref."""
+    if not key.startswith("docs:"):
+        return None
+    for found, zone, commit in request_squashes(ports, team):
+        if found == key:
+            trailer = ports.history_git(
+                ["log", "-1", "--format=%(trailers:key=Wuji-Change-Id,valueonly)", commit], team.repo
+            )
             return zone, commit, trailer.stdout.strip()
     return None
 
