@@ -14,7 +14,7 @@ from dan.screen import reader
 
 @pytest.mark.parametrize("case", [
     "recorded_idle", "recorded_identity_ignored", "ended", "working", "between_turns",
-    "between_turns_idle_only", "terminal_error", "agent_view", "dry_run", "herdr_idle",
+    "between_turns_idle_only", "error_status", "agent_view", "dry_run", "herdr_idle",
     "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
     "exit_still_working", "exit_unknown", "herdr_exit_dialog",
 ])
@@ -32,7 +32,7 @@ def test_type_pass(runtime_session, capsys, case):
     working = ("working", "between_turns", "between_turns_idle_only", "recorded_status_over_herdr",
                "exit_still_working")
     if case != "exit_unknown":
-        terminals.report(recorded.address, "working" if case in working else "error" if case == "terminal_error" else "idle")
+        terminals.report(recorded.address, "working" if case in working else "error" if case == "error_status" else "idle")
     dialog = "Background work is running\n1. Exit and stop tasks\nEsc to cancel\n"
     if case.startswith("exit_"):
         terminals.write(recorded.address, dialog)
@@ -67,7 +67,7 @@ def test_type_pass(runtime_session, capsys, case):
     left = tool.type_pass([team], "/hello", dry_run=case == "dry_run",
                           idle_only=case == "between_turns_idle_only", done=done, refused=refused)
 
-    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "terminal_error")
+    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "error_status")
     if typed:
         assert sent == [(recorded.address, "/hello\r")]
         assert done == {("demo", "cli")}
