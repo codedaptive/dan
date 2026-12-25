@@ -10,6 +10,7 @@ from dan.contracts.program.hc_terminals import hc_live
 from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.scheduler.orchestrator_display import orchestrator_display
+from dan.scheduler.run_record import record_start
 from dan.seat.seat_labels import seat_labels
 from dan.seat.start_seat import start_seat
 from dan.seat.stop_seat import stop_seat
@@ -58,6 +59,9 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
             "dan.team": "e2eteam", "dan.zone": "staff", "dan.seat": "e2eteam-orc",
             "herdr.space": "e2eteam", "herdr.tab": "Orchestrator",
         }
+        saved = team.load_state()
+        record_start(saved.setdefault(session.key, {}), address, 1.0, "mail", None)
+        team.save_state(saved)
         first = bounded("first turn end", lambda: TurnEnd.read(terminals, stream, address, 0))
         assert first is not None and first.state == "done"
         assert any(e.type == "turn" and e.terminal == address and e.turn == first.turn
