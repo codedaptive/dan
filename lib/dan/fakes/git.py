@@ -16,6 +16,10 @@ def _delta(before, after):
     return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
 
 
+def _at_or_under(path, names):
+    return any(name == "." or path == name or path.startswith(name.rstrip("/") + "/") for name in names)
+
+
 def _merge_lines(base, current, incoming):
     """Combine disjoint changes using offsets into the common ancestor."""
     if any(data is None or b"\0" in data for data in (base, current, incoming)):
@@ -331,17 +335,15 @@ class FakeGit:
     def tracks_top(self, repo, top):
         return any(p.split("/")[0].casefold() == top.casefold() for p in self.files(repo))
 
-    def _untracked(self, repo, paths, *, include_ignored=False):
+    def _untracked(self, repo, *, include_ignored=False):
         w = self.working(repo)
-        return [p for p in w.files if p not in w.index and selected(p, paths)
-                and (include_ignored or not self.ignored(repo, p))]
+        return [p for p in w.files if p not in w.index and (include_ignored or not self.ignored(repo, p))]
 
     def files(self, repo, *, untracked=False, paths=(), literal=False):
         if literal:
-            return [p for p in self.files(repo, untracked=untracked)
-                    if not paths or any(p == s or p.startswith(s.rstrip("/") + "/") for s in paths)]
+            return [p for p in self.files(repo, untracked=untracked) if not paths or _at_or_under(p, paths)]
         if untracked:
-            return sorted(self._untracked(repo, paths))
+            return sorted(p for p in self._untracked(repo) if selected(p, paths))
         return sorted(p for p in self.working(repo).index if selected(p, paths))
 
     def status(self, repo, *, untracked="all"):
@@ -453,8 +455,8 @@ class FakeGit:
     def restore(self, repo, paths, *, source="HEAD", index_only=False):
         w = self.working(repo)
         tree = self._contents(repo, source)
-        matched = [p for p in w.index.keys() | tree.keys() if selected(p, paths)]
-        if not paths or not matched:
+        matched = [p for p in w.index.keys() | tree.keys() if _at_or_under(p, paths)]
+        if not matched:
             raise GitError("missing path")
         for path in matched:
             for target in [w.index] if index_only else [w.index, w.files]:
@@ -476,8 +478,9 @@ class FakeGit:
     def clean(self, repo, paths, *, include_ignored=False):
         if paths:
             w = self.working(repo)
-            for path in self._untracked(repo, paths, include_ignored=include_ignored):
-                del w.files[path]
+            for path in self._untracked(repo, include_ignored=include_ignored):
+                if _at_or_under(path, paths):
+                    del w.files[path]
 
     def snapshot_tree(self, repo, *, tracked_only=False, keep_head=()):
         w = self.working(repo)
