@@ -59,7 +59,7 @@ def test_fallback_cancel_stops_process_tree(tmp_path):
     p = Ports(**{f.name: getattr(local, f.name) for f in fields(ZoneContext)},
               proc=local.proc, git=local.git, wuji_git=local.wuji_git,
               guarded_git=local.guarded_git, jin=local.jin, wuji=local.wuji,
-              launchd=local.launchd, tree_cpu=local.tree_cpu,
+              launchd=local.launchd, tree_cpu=local.tree_cpu, build_jobs=local.build_jobs,
               request_changes=local.request_changes, job_pid_alive=local.job_pid_alive)
     args = ["--", str(script)]
     job = new_job(root, {"class": "dev", "key": "", "cmd": [str(script)], "flags": [], "wait": None}, ports=p)
