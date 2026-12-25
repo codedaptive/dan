@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from dan.landing.shared.cache import clean_dirs
+from dan.landing.shared.clean_make_env import clean_make_env
 from dan.landing.shared.commands import git, now
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.landing.shared.tracked_output import tracked_output
@@ -108,6 +109,5 @@ def _clean_idle_make(tree, last, limit, *, ports: LandingPorts):
     if ports.clock.now() - last <= limit or not any(
             ports.files.exists(tree / d) and not tracked_output(ports, tree, d) for d in clean_dirs(ports)):
         return False
-    env = {key: value for key, value in ports.child_env().items() if key not in ("MAKEFILES", "CODETEAM_HOME")}
-    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=env, stdin=None)
+    ports.proc.run(zone_clean_argv(tree, ports.here.parent), cwd=str(tree), env=clean_make_env(ports), stdin=None)
     return True
