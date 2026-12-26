@@ -1,7 +1,12 @@
 from dan.failures.append_unless_logged import append_unless_logged
+from dan.model.exit_fields import exit_fields
 from dan.paths.fault_log import fault_log_path
 
 REASON = "ccjin prove exited 4: Jin's setup needs creator"
+
+
+def creator_fields(rc: int) -> dict:
+    return {"reason": REASON, **exit_fields(rc, REASON)}
 
 
 def creator_fault(ports, folder: str) -> None:
