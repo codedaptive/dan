@@ -7,11 +7,18 @@ from dan.buildq.slot.run_slot import run_slot
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--held-prove":
+        from dan.buildq.slot.held_prove import held_prove
+        tool, *args = sys.argv[2:]
+        ports = LocalSlot(ROOT)
+        exit_like_tool(ports, held_prove(ports, tool_signals(ports), tool, args))
     if sys.argv[1] == "--held":
         from dan.buildq.slot.held_run import held_run
-        ticket, record, tool, *args = sys.argv[2:]
+        ticket, record, *rest = sys.argv[2:]
+        repeat = rest[0] == "--repeat"
+        tool, *args = rest[1:] if repeat else rest
         ports = LocalSlot(ROOT)
-        exit_like_tool(ports, held_run(ports, tool_signals(ports), ticket, record, tool, args))
+        exit_like_tool(ports, held_run(ports, tool_signals(ports), ticket, record, tool, args, repeat=repeat))
     job_file, rest = Path(sys.argv[1]), sys.argv[2:]
     watch = rest[0] == "--watch"
     rest = rest[1:] if watch else rest
