@@ -41,6 +41,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.slot_faults: set[str] = set()
         self.history = History(ports.files, q.parent / "queue-history.jsonl")
         self.children: dict[str, int] = {}
+        self.adopted: dict[str, dict] = {}
         self.exits: dict[str, int] = {}
         self.jobs: dict[str, dict] = {}
         self.watches: dict[str, object] = {}
@@ -57,8 +58,8 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
 
     def tick(self) -> bool:
         """One decision: prune, settle, start (then log why each job still queued waits), forecast, heartbeat. True
-        while any job is queued or running, or a child of the runner's is alive (a settled job's included). Q is listed
-        and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision costs one read
+        while any job is queued or running, or a child it started or adopted is alive (a settled job's included). Q is
+        listed and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision costs one read
         of each job file however many phases it has. A job submitted meanwhile waits one tick.
         While a write waits for Q/.lock, the heartbeat is rewritten from the snapshot every CODETEAM_BUILDQ_TICK
         seconds, so a tick slowed by that wait is not read as a dead runner. A tick that raises writes no end-of-tick

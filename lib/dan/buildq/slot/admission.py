@@ -5,13 +5,15 @@ from pathlib import Path
 
 from dan.buildq.is_always import is_always
 from dan.buildq.launch import start_runner
-from dan.buildq.queue import queue_lock, store_job
+from dan.buildq.queue import store_job
 from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.always_refused import AlwaysRefused
 from dan.buildq.slot.beat_age_seconds import beat_age_seconds
+from dan.buildq.slot.bounded_queue_lock import bounded_queue_lock
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.job_origin import job_origin
 from dan.buildq.slot.lock_take_time import lock_take_time
+from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.buildq.slot.no_fallback_refusal import no_fallback_refusal
 from dan.buildq.slot.queued_twin import queued_twin
 from dan.buildq.slot.runner_alive import runner_alive
@@ -21,7 +23,7 @@ from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.stamp_fingerprint import stamp_fingerprint
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
 from dan.buildq.slot.worktree import build_worktree
-from dan.model.errors import QueueUnavailable
+from dan.model.errors import LockStall, QueueUnavailable
 from dan.model.job_alive import job_alive
 from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
@@ -75,10 +77,14 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
     if name in SHARED_RUNNING:
         job["fingerprint"] = tree_fingerprint(ports)
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
-    with queue_lock(ports, q):
-        if twin := queued_twin(ports, q, job):
-            return twin, False
-        store_job(ports, q, ticket, job)
+    try:
+        with bounded_queue_lock(ports, q, ticket):
+            if twin := queued_twin(ports, q, job):
+                return twin, False
+            store_job(ports, q, ticket, job)
+    except LockStall as e:
+        lock_wait_fault(ports, e, purpose="queue the build", outcome="no job was written")
+        raise
     return q / f"{ticket}.json", True
 
 
@@ -135,17 +141,23 @@ def wait_in_queue(ports, q, jf, quiet_until, deadline: float | None = None):
 
 def claim_fallback(ports, q, jf, why):
     """Compare-and-swap under the queue lock: this build takes its own turn only while the runner has not granted
-    one. Returns the state the job was in before, so a caller finding "running" runs as the granted turn."""
-    with queue_lock(ports, q):
-        job = json.loads(ports.files.read_text(jf))
-        before = job["state"]
-        if before == "queued":
-            if job.get("tool") == "ccjin":
-                job.update(state="broken", finished=ports.clock.now(), reason=why)
-            else:
-                job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}", position=None)
-            store_job(ports, q, job["ticket"], job)
-        return before
+    one. Returns the state the job was in before, so a caller finding "running" runs as the granted turn. When
+    Q/.lock cannot be taken in time, the lock-wait fault line is written and LockStall raised."""
+    try:
+        with bounded_queue_lock(ports, q, jf.stem):
+            job = json.loads(ports.files.read_text(jf))
+            before = job["state"]
+            if before == "queued":
+                if job.get("tool") == "ccjin":
+                    job.update(state="broken", finished=ports.clock.now(), reason=why)
+                else:
+                    job.update(state="running", started=ports.clock.now(), fallback=True, reason=f"fallback: {why}",
+                               position=None)
+                store_job(ports, q, job["ticket"], job)
+            return before
+    except LockStall as e:
+        lock_wait_fault(ports, e, purpose="claim the build's own turn")
+        raise
 
 
 def same_build_running(ports, q, name, args, skip=frozenset()):

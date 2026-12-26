@@ -87,5 +87,5 @@ class RunnerHang:
         if reason := watch.hung(now):
             self.ports.proc.kill_tree(job["pid"], 15)
             written = self.write(ticket, {"stopped": now, "reason": reason}, expect="running")
-            if written is None and ticket in self.children:
+            if written is None and self.has_child(ticket):
                 self.stops[ticket] = now

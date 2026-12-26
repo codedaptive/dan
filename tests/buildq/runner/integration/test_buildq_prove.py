@@ -22,7 +22,7 @@ from dan.testing.buildq import locked
 @pytest.fixture
 def queued(world, ports):
     manifest = world.q.parent / "job.toml"
-    ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    ports.files.write_text(manifest, '[land]\njin = 2\n')
     ports.jin.pending = 0
     return world.put("T", env={env_name("CODETEAM_MANIFEST"): str(manifest), "PATH": "/team"},
                      test_flags=["--scope", "ignored"], command=["pytest"])
@@ -31,7 +31,7 @@ def queued(world, ports):
 @pytest.fixture
 def queued_without_jin(world, ports):
     manifest = world.q.parent / "job.toml"
-    ports.files.write_text(manifest, '[land]\njin = 0\nroot_files = ["jin.toml"]\n')
+    ports.files.write_text(manifest, '[land]\njin = 0\n')
     return world.put("T", env={env_name("CODETEAM_MANIFEST"): str(manifest)}, command=["pytest"])
 
 
@@ -41,7 +41,7 @@ def test_run_keeps_jin_off_when_manifest_changes(queued_without_jin, world, runn
     first = world.read("T")
     assert first.get("jin2") is False
     manifest = Path(queued_without_jin["env"][env_name("CODETEAM_MANIFEST")])
-    ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    ports.files.write_text(manifest, '[land]\njin = 2\n')
     world.write(queued_without_jin["record"], {"result": "FAIL", "exit": 23})
     runner.reconcile_run(first, {})
     job = world.read("T")

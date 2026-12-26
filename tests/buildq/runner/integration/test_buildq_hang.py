@@ -101,15 +101,17 @@ def test_tick_watches_child_after_settle(world, runner, ports, monkeypatch, stat
 def test_tick_uses_started_hang_settings_after_early_settle(world, runner, ports, monkeypatch, state):
     pid = child(ports.proc, 0, duration=60)
     value = world.put("T", state="queued",
-                      env={"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"})
+                      env={"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "50"})
     kills = []
     monkeypatch.setattr(runner, "spawn", lambda job: pid)
     monkeypatch.setattr(ports.proc, "kill_tree", lambda target, sig: kills.append((target, sig)))
-    monkeypatch.setattr(ports.proc, "cpu_seconds", lambda target: 0.0)
+    begun = ports.clock.monotonic()
+    monkeypatch.setattr(ports.proc, "cpu_seconds", lambda target: (ports.clock.monotonic() - begun) / 20)
     runner.start(value)
     assert runner.children["T"] == pid
     runner.settle(world.read("T"), state, expect="running", reason="settled")
     assert (world.read("T")["state"], world.read("T")["env"]) == (state, {})
+    ports.clock.sleep(5)
     runner.tick()
     ports.clock.sleep(19)
     runner.tick()

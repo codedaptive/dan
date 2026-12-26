@@ -261,7 +261,7 @@ prints the bytes freed per folder and in total.
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
   (and the job's start stamp) and the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
-  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest whose `[land] root_files` lists `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
+  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (the team manifest's `[land] jin` decides: it is 2 in the manifest the job's env's `CODETEAM_MANIFEST` names, and a running job that recorded `jin2` at its start is judged from that record) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
   other exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
   A ccjin job the runner adopted after a restart, whose exit it could not collect, still settles `broken` with exit `unknown`. When the job's log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before.
   A runner that ends while jobs run leaves its reason line in `buildq-runner.log`. The next runner adopts those jobs and settles them as above.
@@ -393,9 +393,12 @@ without `Q/.lock`. A decision that raises, including one whose lock wait gave up
 and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
 goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
 job sits out its own steps and the others go on. Every queue update, including the slot client's exit record and owner
-settle, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner settle, exit record, requeue write, retry's final settle
-and unused-job settle record one lock-wait fault line when they give up, naming whether the lock could not be taken or
-the wait was exhausted, and leave the job unchanged. When the slot client waits for
+settle, its queueing write, own-turn claim and fingerprint stamp, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner
+settle, exit record, requeue write, retry's final settle, unused-job settle, queueing write, own-turn claim and
+fingerprint stamp record one lock-wait fault line when they give up, naming whether the lock could not be taken or
+the wait was exhausted, and leave the job unchanged. A queueing write that gives up writes no job: an `--always` call
+exits 7, as does a call with `CODETEAM_SLOT_NO_FALLBACK=1`; a `ccjin` build is not run; any other build runs locally. A
+stalled own-turn claim leaves the job queued, and a stalled stamp leaves the build unstamped. When the slot client waits for
 admission or observes a joined job, a missing or unreadable runner beat,
 including a boolean or non-finite beat, is treated as stale.
 
@@ -439,7 +442,9 @@ job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
 run job keeps its exit code (SPEC-build-job-exit §1). The runner does not overwrite a job already settled by another
 writer. If its child is still alive, the runner keeps it under the hang watch and counts itself busy until the child
-exits; it then collects the exit and forgets the child without changing the settled job or writing history.
+exits; it then collects the exit and forgets the child without changing the settled job or writing history. A child the runner adopted after a restart has no exit it can
+collect: the runner finds its end by its pid alone (a pid that is gone, or was reused by a process that started later,
+counts as ended), records nothing, and forgets it, so the job's settled `exit` stands.
 
 A Jin 2 prove job that exits 4 is never requeued. SPEC v5.5 §1 sends Jin 2's exit 4 to creator, and it does not pass.
 The job settles `broken` at once with its exit and the reason `ccjin prove exited 4: Jin's setup needs creator`, and
