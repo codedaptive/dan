@@ -8,7 +8,8 @@
 ## What changed in the spec
 
 - **SPEC v5.5 §5 step 2, "A pick it cannot make is a hard error"** says how each reason `ccting affected` gives for
-  `complete: false` counts:
+  `complete: false` counts, and which files count as tests:
+  - *which files are tests:* the join passes `--filter` with the repository's test-file glob, quoted;
   - *cut short:* the join asks with no depth cap that cuts the reach short; an answer still cut short refuses, owner
     Ting;
   - *not indexed:* refuses only for a file of Z or R missing from the index, owner Ting;
@@ -17,9 +18,8 @@
     nothing calls the pick complete while that count is above zero (creator #10313).
 
 - **The same bullet's owner for an unresolved call in this repository's code** is creator, not "the lane that declares
-  the repository's resolution rules in Ting's project config": no lane here holds such a config (Orc #10311). Ting
-  reads its Python import roots from pytest's `pythonpath` in the repository's root config (Orc-Ting #10319), and
-  root files are creator's. A call ccting does not follow at all, such as a port bound at program start, goes to Ting.
+  the repository's resolution rules in Ting's project config": no lane here holds Ting's settings (Orc #10311). Such a
+  call, a `host.<name>` call or a port bound at program start, is Ting's to follow, and creator carries it there.
 
 ## Why
 
@@ -32,6 +32,11 @@
   answer was cut short and missed `test_cmd_memory_check_port`, `test_deck_app`, `test_deck_web_live` and
   `test_deck_web_server`; at depth 50 the cut-short reason cleared and all four were found. Accepting a capped answer
   would run fewer tests than the change reaches.
+- Without `--filter`, ccting counts every file under a tests folder as a test and stops its walk there. The shared
+  helper `tests/unit/landing_cases.py` is imported by 31 tests, so it hid all of them: `affected` on `membership.py`
+  missed `test_land_folders_ccwuji_join.py`, which runs the real `membership.zone_set`. With `--filter 'test_*.py'`
+  the helper is walked through and the test is found (Orc-Ting #10342, checked on land's folder). The designer first
+  read this miss as an unresolved import; Ting showed the import resolves.
 - A file that is not indexed matters when it is one of the changed files, since ccting cannot answer for it at all.
 
 ## Options not taken
