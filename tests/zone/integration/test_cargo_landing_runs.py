@@ -26,16 +26,22 @@ from dan.zone.cmd_test_one import cmd_test_one
     pytest.param("root", None, False, False, 0, [
         ["test", "--manifest-path", "Cargo.toml", "-p", "rootc", "--test", "flush"],
     ], id="root-crate"),
-    pytest.param("two", "missing", False, True, 0, [
+    pytest.param("two", "missing", False, True, 5, [
         ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "a", "missing"],
         ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "b", "missing"],
     ], id="selector-matches-nothing"),
     pytest.param("symlink", None, False, False, 5, [], id="external-symlink"),
+    pytest.param("non-landing-symlink", None, False, False, 5, [], id="non-landing-external-symlink"),
+    pytest.param("workspace", None, False, False, 5, [], id="workspace-only"),
+    pytest.param("mixed", None, False, False, 0, [
+        ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "a"],
+        ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "b"],
+    ], id="planned-and-cargo"),
 ])
 def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, commands):
     p = checkout.ports
-    target = "." if layout == "root" else "crates/sink"
-    if layout == "symlink":
+    target = "." if layout in ("root", "workspace") else "crates/sink"
+    if layout in ("symlink", "non-landing-symlink"):
         crate = p.root.parent / "external-sink"
         p.files.ensure_folder(crate / "tests")
         p.files.write_text(crate / "Cargo.toml", '[package]\nname = "obs-sink"\n')
@@ -47,6 +53,12 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
         checkout.write("src/lib.rs", "")
         checkout.write("tests/flush.rs", "")
         p.env[env_name("CODETEAM_OWNS")] = "src"
+    elif layout == "workspace":
+        checkout.write("Cargo.toml", '[workspace]\nmembers = ["crates/sink"]\n')
+        checkout.write("tests/x.rs", "")
+        checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
+        checkout.write("crates/sink/src/lib.rs", "")
+        p.env[env_name("CODETEAM_OWNS")] = "crates/sink"
     else:
         checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
         checkout.write("crates/sink/src/lib.rs", "")
@@ -56,7 +68,10 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
         else:
             checkout.write("crates/sink/tests/b.rs", "")
             checkout.write("crates/sink/tests/a.rs", "")
-    p.env[env_name("CODETEAM_LANDING")] = "1"
+        if layout == "mixed":
+            checkout.write("crates/sink/tests/check.sh", "exit 0\n")
+    if layout != "non-landing-symlink":
+        p.env[env_name("CODETEAM_LANDING")] = "1"
     p.env[env_name("CODETEAM_TEST_GROUP")] = "integration"
     if selector:
         p.env[env_name("CODETEAM_RIT_SELECTOR")] = selector
@@ -71,14 +86,25 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
         return 0, Result(0, b"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
 
     p.proc.programs[str(p.root / "bin/cargo")] = cargo
+    shell_calls = []
+
+    def shell(call):
+        shell_calls.append(list(call.argv))
+        return 0, Result(0)
+
+    p.proc.programs["bash"] = shell
     result = checkout.run(cmd_test_one, target)
     assert result.returncode == code
     assert calls == [[str(p.root / "bin/cargo"), *command] for command in commands]
     if failed:
         assert "FAIL" in result.stdout
-    if filtered:
-        assert "no tests" in result.stdout.lower()
-        assert "legs ok" not in result.stdout.lower()
-    if layout == "symlink":
+    if filtered or layout in ("symlink", "non-landing-symlink", "workspace"):
         assert "REFUSED" in result.stderr
+    if layout == "non-landing-symlink":
+        assert "Traceback" not in result.stderr
+        assert "ValueError" not in result.stderr
+    if layout == "workspace":
+        assert "crates/sink" in result.stderr
+    if layout == "mixed":
+        assert shell_calls == [["bash", "crates/sink/tests/check.sh"]]
     assert read_faults(p.files, fault_log_path(p.home), 0, float("inf")) == []
