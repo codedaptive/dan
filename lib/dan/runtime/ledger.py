@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.paths.lead_trees import lead_trees
 from dan.policy.joined import joined
+from dan.policy.stage_lead_tokens import stage_lead_tokens
 from dan.policy.ledger import (
     has_live_lead,
     lead_ids,
@@ -102,9 +103,10 @@ class Ledger(Resources):
         for name, stage, wts in rows:
             if self._row_waits(t, n, (name, stage, wts), waits):
                 continue
-            if unread and any(x.strip().startswith("agent-") for x in wts.split(",")):
+            ids = wts.split(",") + stage_lead_tokens(stage)
+            if unread and any(x.strip().startswith("agent-") for x in ids):
                 session, unread = self.load_json(self.registry_file(t), {}).get(n, {}).get("transcript"), False
-            leads = self.lead_states(wts, session)
+            leads = self.lead_states(ids, session)
             tree = not has_live_lead(leads) and self._lead_paths(t, n, tree_tokens(wts))
             age = self._order_age_min(t, n, name, now) if not leads and not tree else None
             yield name, leads, bool(tree), age
@@ -115,8 +117,8 @@ class Ledger(Resources):
         classifications. The v2 ledger checks whether any rows exist. Both patrols use lane_states directly for the lead states."""
         return self.lane_states(t, n, r, now, session)[:5]
 
-    def lead_states(self, wts: str, session) -> list[tuple[str, str, str, str]]:
-        """(id, kind, what, since) for each lead a ledger row's tree field names as agent-<id>. The lead is looked for only
+    def lead_states(self, ids: list[str], session) -> list[tuple[str, str, str, str]]:
+        """(id, kind, what, since) for each lead a ledger row's tree field or stage (stage_lead_tokens) names as agent-<id>. The lead is looked for only
         among the helpers of the coordinator's session as it runs now (SPEC-api-retry-wait §4.6): its transcript is
         subagents/agent-<id>.jsonl in the folder named like session without its .jsonl.
         Found, it is read by watch-agent's helper_state (§4.4): kind is "handed
@@ -124,7 +126,7 @@ class Ledger(Resources):
         Not found (no session, or no such transcript in it): (id, "not found", "", ""); a lead not found is never dead,
         since nothing records its end."""
         states = []
-        for agent in lead_ids(wts.split(",")):
+        for agent in lead_ids(ids):
             transcript = Path(session).with_suffix("") / "subagents" / f"agent-{agent}.jsonl" if session else None
             if transcript is None or not is_file(self.ports.files, transcript):
                 states.append((agent, "not found", "", ""))
