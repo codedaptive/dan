@@ -778,7 +778,9 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   `__pycache__`, `.codegraph`, a folder of the build output `make zone-clean` removes (the `CLEAN_DIRS` words in
   `zone/zone.mk`), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
-  `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
+  `removed_by`. A file counts as unique when its git mode (regular 100644, executable 100755 or symlink 120000) or its
+  content differs from the request tip; one equal in both is not (ADR 0280). Landing runs on macOS and Linux only, so
+  the executable bit is read as those systems read it. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
   - **The clean before a removal, and its exits** (`folders/clean_folder.py`, `folders/remove.py`; vmnkkuot#152,
     #153 and #162; ADR 0273). Every removal of a request folder runs one `make clean` in it, just before the call
@@ -921,7 +923,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
       changes is kept with `kept WO: uncommitted changes in TREE`; its record stays live. A folder with no commit of
       its own and no uncommitted changes is removed, its record retired as "abandoned", printing `removed request
       folder WO (WORKSPACE)`. A removal the library or the file system refuses prints `kept WO: <error>`; one that dies (its
-      reason on stderr, as when the folder is still there) prints `kept WO: exit N`; the pass goes on. It sends no
+      reason on stderr, as when the folder is still there) prints `kept WO: exit N`; the pass goes on. A tool-check the sweep runs that exits non-zero, with any code, is
+      recorded as a known failure (`known_failure`), so an unchanged folder is not checked again (ADR 0280). It sends no
       message.
     - remove_finished_v54_trees removes the tree of a v5.4 record (no "workspace") that is landed or retired: `git
       worktree remove --force --force`, or deletes the folder when git leaves it, then `git worktree prune`, and the
