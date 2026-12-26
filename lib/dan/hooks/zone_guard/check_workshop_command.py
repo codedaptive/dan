@@ -1,16 +1,22 @@
+import os
 from pathlib import Path
 
+from dan.hooks.words.brace_words import brace_words
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.copy_operands import copy_operands
+from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
+from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
+from dan.hooks.zone_guard.spread_words import spread_words
 from dan.hooks.zone_guard.staff_write_paths import staff_write_paths
+from dan.hooks.zone_guard.word_readings import word_readings
 
 
 def _merges(cmd, sources):
@@ -38,9 +44,23 @@ def _judge_copy(ctx, cmd, words, cwd):
         for src in sources:
             check_staff_write(ctx, src, cwd, cmd, destructive=True)
     check_staff_write(ctx, dest, cwd, f"{cmd} into", destructive=_merges(cmd, sources))
+    _judge_landings(ctx, cmd, sources, dest, cwd)
+
+
+def _unexpanded(src, cwd):
+    relative = cwd is None and not os.path.isabs(os.path.expanduser(src))
+    return brace_words(src) is None or (relative and not GLOB_CHARS.isdisjoint(Path(src).name))
+
+
+def _judge_landings(ctx, cmd, sources, dest, cwd):
+    spread = [src.rstrip("/") or src for src in spread_words(ctx, sources, cwd)]
+    readings = word_readings(ctx, dest, cwd, git=False, line=ctx.state.TOP_LEVEL_COMMAND)
+    if any(not isinstance(result, list) for _, _, result in readings):
+        for src in spread:
+            refuse_unplaced_interface(ctx, src, may_name=_unexpanded(src, cwd))
     for folder in staff_write_paths(ctx, dest, cwd):
         if ctx.isdir(Path(folder)):
-            for src in sources:
+            for src in spread:
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
 
 

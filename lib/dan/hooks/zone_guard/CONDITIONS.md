@@ -16,3 +16,5 @@
 - Other teams keep their receipt and make advice — zone/tests/test_zone_guard_jin2.py::test_legacy_advice
 - Lane notices name the team's proof verb — zone/tests/test_zone_guard_jin2.py::test_notice
 - Herdr warns the main seat once at the threshold and records the request for turn end — zone/tests/test_zone_guard_context_turn.py::test_turn_end_warning
+- The docs seat is refused a write, copy or move whose target or source name holds a variable, a backtick, a substitution or INTERFACE in any case, or whose source cannot be expanded when the destination cannot be read; a glob matching nothing is judged by its literal name — tests/runtime/integration/test_zone_guard_docs_files.py::test_pretool_docs_files
+- An escaped `$( )` or backtick span in a runner's argument is judged as the runner's shell runs it, under the config mark — zone/tests/test_zone_guard_config_round2.py (frob-escaped, frob-escaped-backtick)

@@ -3,7 +3,7 @@ import shlex
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.zone_guard.alias_chain import alias_chain
-from dan.hooks.zone_guard.config_alias import config_alias
+from dan.hooks.zone_guard.alias_expansion import alias_expansion
 from dan.hooks.zone_guard.config_includes import config_includes
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, option_aliases
@@ -74,18 +74,6 @@ def _config_words(given):
     return found
 
 
-def _expansion(ctx, name, lookup, folder, args, envs, extra, sources, given):
-    key = name.lower()
-    if not sources and key in lookup:
-        return lookup[key]
-    configured = config_alias(ctx, name, folder, args, envs, extra)
-    if sources:
-        fixed, _ = option_aliases(given + extra, envs, argv_only=True, after_include=True)
-        if key in fixed:
-            return fixed[key]
-    return ctx.state._SET_ON_LINE.get(key, configured)
-
-
 def _shell(ctx, name, expansion, words, folder):
     command = " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion
     zone_ref_shell(ctx, name, command, folder)
@@ -106,7 +94,7 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
         if name in GIT_BUILTINS:
             return None
         _readable(name, unknown)
-        expansion = _expansion(ctx, name, lookup, folder, args, envs, extra, sources, given)
+        expansion = alias_expansion(ctx, name, lookup, folder, args, envs, extra, sources, given)
         if not expansion:
             ctx.state._UNSET_USES.setdefault(name.lower(), []).append((args, folder, aliases, envs))
         elif expansion.startswith("!"):

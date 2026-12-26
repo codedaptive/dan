@@ -1,6 +1,7 @@
 # codechi:test zit
 """A single command segment on a team's hook session."""
 from dan.paths.env_name import env_name
+import os
 import shlex
 from datetime import datetime, timezone
 
@@ -156,19 +157,27 @@ def test_notice(session, moot):
     pytest.param("live", "make test-one DIR=x", False, True, "runner-exempt", "test-runner", id="live-runner-test-one"),
     pytest.param("default-live", "cargo test", False, True, "allowed", None, id="default-root-live"),
     pytest.param("default-none", "cargo test", False, True, "path", None, id="default-root-refusal-path"),
+    pytest.param("relative-live", "cargo test", False, True, "refused", None, id="relative-root-no-lift"),
+    pytest.param("unexpandable-live", "cargo test", False, True, "refused", None, id="unexpandable-root-no-lift"),
 ])
 def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin, expected, agent):
     home = tmp_path / "home"
     folder = tmp_path / "work"
     default_root = record.startswith("default-")
     session.HOME = home
+    session.cwd = str(folder / "sub" if subfolder else folder)
     records = (home / "devlop" / "team-team" if default_root else home) / "team" / "hand-steps"
     root = 'product = "dan"\n' if default_root else f'worktree_root = "{home}"\n'
+    if record in ("relative-live", "unexpandable-live"):
+        relative_root = "rel" if record == "relative-live" else "$NOPE/x"
+        records = folder / relative_root / "team" / "hand-steps"
+        root = f'worktree_root = "{relative_root}"\n'
+        real = session.ports.files.realpath
+        session.ports.files.realpath = lambda p: real(p if os.path.isabs(p) else os.path.join(session.cwd, p))
     session.ports.files.write_text(session.manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
-    session.cwd = str(folder / "sub" if subfolder else folder)
     if command == "cargo b":
         session.ports.files.ensure_folder(folder / ".cargo")
         session.ports.files.write_text(folder / ".cargo/config.toml", '[alias]\nb = "bench"\n')
@@ -231,26 +240,38 @@ def test_hand_step_record_write(tmp_path, seat, tool):
         assert "hand-step record" in refusal
 
 
-@pytest.mark.parametrize("jin,variant,denied", [
-    pytest.param(True, False, True, id="staff-record"),
-    pytest.param(True, True, True, id="review-staff-case-variant"),
-    pytest.param(False, False, False, id="review-staff-non-jin"),
+@pytest.mark.parametrize("jin,variant,denied,relative,workshop", [
+    pytest.param(True, False, True, False, False, id="staff-record"),
+    pytest.param(True, True, True, False, False, id="review-staff-case-variant"),
+    pytest.param(False, False, False, False, False, id="review-staff-non-jin"),
+    pytest.param(True, False, True, True, False, id="relative-root-staff-record"),
+    pytest.param(False, False, True, True, True, id="relative-root-staff-workshop"),
+    pytest.param(False, False, True, False, True, id="absolute-root-staff-workshop"),
 ])
-def test_hand_step_staff_record_write(tmp_path, jin, variant, denied):
-    home = tmp_path / "home"
+def test_hand_step_staff_record_write(tmp_path, jin, variant, denied, relative, workshop):
+    home = tmp_path / ("rel" if relative else "abs" if workshop else "home")
     manifest = tmp_path / "team.toml"
     env = dict(**{env_name('CODETEAM_MANIFEST'): str(manifest)}, **{env_name('CODETEAM_SESSION'): "Kong-X"})
     ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
     ctx.ports.files.ensure_folder(tmp_path)
-    ctx.ports.files.write_text(manifest, f'worktree_root = "{home}"\n' + ("[land]\njin = 2\n" if jin else ""))
+    if relative:
+        real = ctx.ports.files.realpath
+        ctx.ports.files.realpath = lambda p: real(p if os.path.isabs(p) else os.path.join(ctx.cwd, p))
+    root = "rel" if relative else str(home)
+    ctx.ports.files.write_text(manifest, f'worktree_root = "{root}"\n'
+                              + ('workshop_files = ["SPEC.md"]\n' if workshop else "")
+                              + ("[land]\njin = 2\n" if jin else ""))
     records = home / "team" / "hand-steps"
     ctx.ports.files.ensure_folder(records)
-    record = home / ("Team" if variant else "team") / ("Hand-Steps" if variant else "hand-steps") / "x.toml"
+    record = (home / "wo" / "hooks" / "req" / "SPEC.md" if workshop else
+              home / ("Team" if variant else "team") / ("Hand-Steps" if variant else "hand-steps") / "x.toml")
     inp = {"tool_name": "Write", "tool_input": {"file_path": str(record)}, "cwd": str(tmp_path)}
     if denied:
         with pytest.raises(SystemExit) as stopped:
             mode_packages(ctx, inp)
         assert stopped.value.code == 2
+        if workshop:
+            assert "workshop file" in ctx.stderr.getvalue()
     else:
         assert mode_packages(ctx, inp) is None
 

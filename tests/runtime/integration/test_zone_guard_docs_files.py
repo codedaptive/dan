@@ -26,7 +26,28 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "~/x" && echo x > INTERFACE.md', "request", "Docs", 2, False, id="docs-unknown-quoted-tilde-interface"),
     pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && echo x > INTERFACE.md', "request", "Docs", 2, False, id="docs-unknown-variable-interface"),
     pytest.param("Docs", "Bash", "SPEC.md", 'cd "$X" && echo x > SPEC.md', "request", "Docs", 0, False, id="docs-unknown-variable-spec"),
+    pytest.param("Docs", "Bash", "interface.md", 'cd "$X" && echo x > interface.md', "request", "Docs", 2, False, id="docs-unknown-variable-lower-interface"),
+    pytest.param("Docs", "Bash", "Interface.MD", 'cd "$X" && echo x > Interface.MD', "request", "Docs", 2, False, id="docs-unknown-variable-mixed-interface"),
+    pytest.param("Docs", "Bash", "interfaces.md", 'cd "$X" && echo x > interfaces.md', "request", "Docs", 2, False, id="docs-unknown-variable-plural-interface"),
     pytest.param("Docs", "Bash", "notes.txt", 'cd "$X" && echo x > notes.txt', "request", "Docs", 0, False, id="docs-unknown-variable-notes"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", "echo x > $X/INTERFACE.md", "request", "Docs", 2, False, id="docs-known-variable-interface"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}INTERFACE.md", "request", "Docs", 2, False, id="docs-known-brace-overflow-interface"),
+    pytest.param("Docs", "Bash", "interface.md", "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}interface.md", "request", "Docs", 2, False, id="docs-known-brace-overflow-lower-interface"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp /tmp/INTERFACE.md .', "request", "Docs", 2, False, id="docs-unknown-cp-interface"),
+    pytest.param("Docs", "Bash", "SPEC.md", 'cd "$X" && cp /tmp/SPEC.md .', "request", "Docs", 0, False, id="docs-unknown-cp-spec"),
+    pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "cp /tmp/SPEC.md zone/docs/SPEC.md", "request", "Docs", 0, False, id="docs-known-cp-spec"),
+    pytest.param("Docs", "Bash", "README.md", "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}README.md", "request", "Docs", 0, False, id="docs-known-brace-overflow-readme"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "echo x > zone/docs/$UNSET_N", "request", "Docs", 2, False, id="docs-known-redirect-unset-name"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "cp /tmp/SPEC.md zone/docs/$UNSET_N", "request", "Docs", 2, False, id="docs-known-cp-unset-name"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp {src}/INTER*.md .', "request", "Docs", 2, False, id="docs-unknown-cp-interface-glob"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp /tmp/$UNSET_N .', "request", "Docs", 2, False, id="docs-unknown-cp-unset-name"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp /tmp/{I,}NTERFACE.md .', "request", "Docs", 2, False, id="docs-unknown-cp-brace-interface"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "cd zone/docs && cp {src}/INTER*.md .", "request", "Docs", 2, False, id="docs-known-cp-interface-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "cd zone/docs && cp {src}/S*.md .", "request", "Docs", 0, False, id="docs-known-cp-spec-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/nomatch*", "cp /tmp/INTERFACE.md zone/docs/nomatch*", "request", "Docs", 0, False, id="docs-known-cp-unmatched-destination-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE*", "cp /tmp/INTERFACE.md zone/docs/INTERFACE*", "request", "Docs", 2, False, id="docs-known-cp-protected-destination-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE*", "echo x > zone/docs/INTERFACE*", "request", "Docs", 2, False, id="docs-known-redirect-protected-glob"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp INTER*.md .', "request", "Docs", 2, False, id="docs-unknown-cp-relative-interface-glob"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "patch -p1 -i {interface_diff}", "request", "Docs", 2, False, id="r3-docs-patch-interface"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "patch -p1 -i {spec_diff}", "request", "Docs", 0, False, id="r3-docs-patch-spec"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "patch zone/docs/SPEC.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 2, False, id="r3-kong-patch-spec-no-workshop"),
@@ -35,9 +56,11 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Designer-Dan", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 0, False, id="designer-rm-docs-dir"),
     pytest.param("Widget", "Bash", "zone/docs/x.py", "git restore zone/docs/x.py", "request", "", 0, False, id="lane-restore-code"),
     pytest.param("Widget", "Edit", "README.md", "", "request", "", 0, False, id="lane-readme"),
+    pytest.param("Widget", "Edit", "scripts/interface_check.py", "", "request", "", 0, False, id="lane-edit-interface-code"),
     pytest.param("Widget", "Edit", "docs/reference/SPEC.md", "", "zone", "", 0, False, id="zone-folder-spec"),
     pytest.param("Designer-Dan", "Edit", "docs/reference/SPEC.md", "", "request", "", 0, False, id="designer-spec"),
     pytest.param("Docs", "Edit", "docs/reference/SPEC.md", "", "request", "Docs", 0, False, id="docs-spec"),
+    pytest.param("Docs", "Write", "zone/docs/interface.md", "", "request", "Docs", 2, False, id="docs-write-lower-interface"),
     pytest.param("Docs", "Edit", "docs/reference/SPEC.md", "", "request", "role-only", 2, False, id="docs-name-not-identity"),
     pytest.param("Scribe", "Edit", "docs/reference/SPEC.md", "", "request", "Scribe", 0, False, id="scribe-spec"),
     pytest.param("Widget", "Edit", "docs/reference/SPEC.md", "", "request", "none", 2, False, id="no-docs-entry"),
@@ -118,6 +141,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     home, team, repo, folder, sandbox, env = docs_team(tmp_path, session, kind, docs, workshop)
     env.pop("X", None)
+    env.pop("UNSET_N", None)
+    (home / "src").mkdir()
+    for name in ("INTERFACE.md", "SPEC.md"):
+        (home / "src" / name).write_text("base\n")
     original_command = command
     command = command.replace("{diff}", shlex.quote(str(home / "outside/fix.diff")))
     command = command.replace("{spec_diff}", shlex.quote(str(home / "outside/spec.diff")))
@@ -127,6 +154,7 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
     command = command.replace("{main}", shlex.quote(str(repo)))
     command = command.replace("{sandbox}", shlex.quote(str(sandbox)))
     command = command.replace("{outside}", shlex.quote(str(home / "outside")))
+    command = command.replace("{src}", shlex.quote(str(home / "src")))
     target = folder / path
     if command == "git-add":
         target.write_text("changed\n")
@@ -148,8 +176,26 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
     else:
         if tool != "Bash" or command in ("git-add", "tee"):
             assert (path if command == "git-add" else str(target)) in result.stderr
-        if session == "Docs" and command in ('cd "~/x" && echo x > INTERFACE.md', 'cd "$X" && echo x > INTERFACE.md'):
+        if session == "Docs" and original_command in (
+            'cd "~/x" && echo x > INTERFACE.md',
+            'cd "$X" && echo x > INTERFACE.md',
+            "echo x > $X/INTERFACE.md",
+            "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}INTERFACE.md",
+            "echo x > {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}interface.md",
+            'cd "$X" && cp /tmp/INTERFACE.md .',
+            'cd "$X" && echo x > interface.md',
+            'cd "$X" && echo x > Interface.MD',
+            'cd "$X" && echo x > interfaces.md',
+            "echo x > zone/docs/$UNSET_N",
+            "cp /tmp/SPEC.md zone/docs/$UNSET_N",
+            'cd "$X" && cp {src}/INTER*.md .',
+            'cd "$X" && cp /tmp/$UNSET_N .',
+            'cd "$X" && cp /tmp/{I,}NTERFACE.md .',
+            'cd "$X" && cp INTER*.md .',
+        ):
             assert "cannot resolve" in result.stderr
+        if original_command == "cd zone/docs && cp {src}/INTER*.md .":
+            assert "is a protected request file" in result.stderr
         if "{interface_diff}" in original_command:
             assert "INTERFACE.md" in result.stderr
             assert "cannot read the diff" not in result.stderr

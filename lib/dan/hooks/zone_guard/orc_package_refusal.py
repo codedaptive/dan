@@ -38,11 +38,12 @@ from pathlib import Path
 
 from dan.model.errors import ManifestError
 from dan.paths import walls as lane_walls
+from dan.paths.build_output import BUILD_OUTPUT_DIRS
 from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
 from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.tree_top import tree_top
 
-WALK_SKIP = frozenset({".git", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
+WALK_SKIP = frozenset({".git"}) | BUILD_OUTPUT_DIRS
 
 
 def _under(ctx, real: str, folder: Path) -> bool:

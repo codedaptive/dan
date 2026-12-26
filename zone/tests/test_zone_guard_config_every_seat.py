@@ -8,6 +8,31 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    *(pytest.param(seat, "git -c core.pager=X status", ("`-c core.pager=X`", "makes git run a program"),
+                   id=f"program-key-core-{seat}")
+      for seat in ("kong", "docs", "docs-review", "zoned", "walled")),
+    pytest.param("kong", "git -c pager.log=X log", ("`-c pager.log=X`", "makes git run a program"),
+                 id="program-key-pager-log-kong"),
+    pytest.param("kong", "git --config-env=core.pager=V status",
+                 ("`--config-env=core.pager=V`", "makes git run a program"), id="program-key-config-env-kong"),
+    *(pytest.param(seat, 'git -c "alias.st=-c core.pager=X status" st',
+                   ("`-c core.pager=X`", "makes git run a program"), id=f"program-key-alias-{seat}")
+      for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "git -c alias.x='!git -c core.pager=X log' x", "a `!` alias the guard cannot follow",
+                   id=f"program-key-shell-alias-{seat}")
+      for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X git status",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-environment-pair-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "git -c core.pager=X status", False, id=f"program-key-unrestricted-{seat}")
+      for seat in ("designer", "orc")),
+    *(pytest.param(seat, "git status", False, id=f"program-key-status-{seat}")
+      for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "git -c core.sshCommand='ssh -F cfg' fetch", "-F", id=f"ssh-config-file-{seat}")
+      for seat in ("zoned", "orc", "kong", "docs")),
+    *(pytest.param(seat, "git -c core.sshCommand='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 "
+                   "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes' fetch", False,
+                   id=f"ssh-seat-command-{seat}") for seat in ("orc", "designer")),
     pytest.param("kong", 'env -C~/z env -C "~/y" ls $(echo x)', False,
                  id="sec-tilde-kong-chained-quoted-substitution"),
     pytest.param("docs", 'env -C~/z env -C "~/y" ls $(echo x)', False,
@@ -227,3 +252,15 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
         assert reason.startswith("GIT:") == (refused == "git-route")
     else:
         check_config_write(config_seat(tmp_path, seat), command, refused)
+
+
+@pytest.mark.parametrize("seat,value,command,refused", [
+    *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
+                   id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
+    pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
+])
+def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
+    ctx, cwd, packages_only = config_seat(tmp_path, seat)
+    ctx.ports.git.init(cwd)
+    ctx.ports.git.set_config(cwd, "alias.x", value)
+    check_config_write((ctx, cwd, packages_only), command, refused)

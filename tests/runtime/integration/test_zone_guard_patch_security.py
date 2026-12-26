@@ -15,6 +15,11 @@ import pytest
     pytest.param("tilde", 'patch -p0 -i "~/x/f" {af}', "BKit/app/~/x", id="quoted-tilde-input"),
     pytest.param("tilde", "patch -d ~/x -p0 < {d}", None, id="unquoted-tilde-directory"),
     pytest.param("tilde", 'rm -f "~/x/f"', "BKit/app/~/x", id="quoted-tilde-rm"),
+    pytest.param("tilde", 'git add "~/x"', "git add on `~/x`", id="git-add-quoted-tilde"),
+    pytest.param("lane", 'git -C ../../BKit/app add "~/x"', "git add on `~/x`", id="git-c-add-quoted-tilde"),
+    pytest.param("tilde", 'git rm "~/x"', "git rm on `~/x`", id="git-rm-quoted-tilde"),
+    pytest.param("tilde", 'git mv "~/x" {d}', "git mv on `~/x`", id="git-mv-quoted-tilde"),
+    pytest.param("lane", 'git add "~/x"', None, id="git-add-quoted-tilde-inside"),
     pytest.param("tilde", "env -S 'rm -f ~/x/f'", "BKit/app/~/x", id="env-split-tilde-rm"),
     pytest.param("tilde", "env -S 'patch -d ~/x -p0' < {d}", "BKit/app/~/x", id="env-split-tilde-patch"),
     pytest.param("tilde", "rm -f ~/x/f", None, id="unquoted-tilde-rm"),
@@ -81,6 +86,16 @@ import pytest
     pytest.param("lane", 'echo "$(patch -p0 < {d})"', None, id="sev1-patch-substitution-own-stdin"),
     pytest.param("lane", 'cd "~/x" && touch f', "the folder `~/x`", id="sev1-cd-double-quoted-tilde"),
     pytest.param("lane", "cd '~/x' && touch f", "the folder `~/x`", id="sev1-cd-single-quoted-tilde"),
+    pytest.param("lane", 'git -C "~/x" rm f', "the folder `~/x`", id="git-c-lane-double-quoted-tilde"),
+    pytest.param("lane", "git -C '~/x' rm f", "the folder `~/x`", id="git-c-lane-single-quoted-tilde"),
+    pytest.param("tilde", 'git -C "~/x" rm f', "the folder `~/x`", id="git-c-tilde-double-quoted-tilde"),
+    pytest.param("lane", "git -C ~/x status", None, id="git-c-lane-unquoted-tilde"),
+    pytest.param("staff-workshop", 'git -C "~/x" rm f', "~/x/f",
+                 id="git-c-staff-workshop-double-quoted-tilde"),
+    pytest.param("staff-workshop", 'git -C "~/x" add f', "~/x/f",
+                 id="git-c-staff-workshop-add-double-quoted-tilde"),
+    pytest.param("staff-workshop", "git -C ~+ rm f", "cannot resolve 'f' to rule out workshop files",
+                 id="git-c-staff-workshop-dir-stack"),
 ])
 def test_patch_security(guard, run_hook, seat, command, refused):
     a, b = guard.a, guard.b
@@ -95,9 +110,13 @@ def test_patch_security(guard, run_hook, seat, command, refused):
     (b / "~" / "x" / "f").write_text(absolute)
     paths = {"d": a / "d", "e": a / "e", "x": a / "x", "af": a / "f"}
     command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
-    if seat == "staff":
+    if seat in ("staff", "staff-workshop"):
         manifest = guard.home / "devlop/team-x/team.toml"
-        manifest.write_text('[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n')
+        if seat == "staff-workshop":
+            (guard.outside / "w" / ".git").mkdir()
+            (guard.outside / "w" / "~" / "x").mkdir(parents=True)
+        manifest.write_text(('workshop_files = ["~/"]\n' if seat == "staff-workshop" else "")
+                            + '[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n')
         env = dict(os.environ, **{env_name('CODETEAM_SESSION'): "Kong"}, **{env_name('CODETEAM_MANIFEST'): str(manifest)})
         env.pop(env_name('CODETEAM_ZONE'), None)
         env.pop(env_name('CODETEAM_SWT'), None)

@@ -1,5 +1,5 @@
 from dan.hooks.words.shell_value import shell_value
-from dan.hooks.session_prefix import SESSION_PREFIX
+from dan.model.session_prefix import SESSION_PREFIX
 
 
 def expand_target(ctx, word):

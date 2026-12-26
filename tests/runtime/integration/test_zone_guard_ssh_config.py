@@ -10,6 +10,10 @@ from zone_guard_scratch_fixtures import HOOK, guard, scratch
 
 
 @pytest.mark.parametrize("command,refused,token", [
+    pytest.param("GIT_TEST_SSH_COMMAND='ssh -F cfg' git --config-env=core.sshCommand=GIT_TEST_SSH_COMMAND fetch",
+                 True, "an ssh -F file", id="ssh-config-env-set"),
+    pytest.param("git --config-env=core.sshCommand=GIT_TEST_SSH_COMMAND fetch",
+                 True, "the guard cannot read the ssh command", id="ssh-config-env-unset"),
     pytest.param("echo x | ssh -F cfg host true", True, "ssh host sh -s < script.sh", id="round2-ssh-config-file"),
     pytest.param("echo x | ssh -o Include=f host true", True, "ssh host sh -s < script.sh", id="round2-ssh-include"),
     pytest.param("echo x | ssh -oInclude=f host true", True, "ssh host sh -s < script.sh", id="round2-ssh-include-attached"),

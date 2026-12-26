@@ -1,6 +1,7 @@
 from dan.hooks.zone_guard.command_config import command_config
 from dan.hooks.zone_guard.environment_config import INCLUDE_KEYS, environment_config
 from dan.hooks.zone_guard.unread_option import UnreadOption
+from dan.hooks.zone_guard.unread_value import unread_value
 
 ALIAS_KEYS = ("alias.", *INCLUDE_KEYS, "remote.")
 CONFIG_POINTERS = ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "HOME", "XDG_CONFIG_HOME")
@@ -29,7 +30,7 @@ def option_aliases(given: list[str], envs: dict[str, str], *, argv_only: bool = 
         key = key.lower()
         if after_include and key.startswith(INCLUDE_KEYS):
             aliases.clear()
-        if unread and (value is None or "$" in value or "`" in value):
+        if unread and unread_value(value):
             if key.startswith(ALIAS_KEYS):
                 unknown.append(unread)
         elif key.startswith("alias."):
