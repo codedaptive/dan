@@ -195,7 +195,7 @@ def test_branch_leftovers_lists_unmirrored_integration(
     pytest.param("none", "", [], id="mirror-none"),
     pytest.param("origin", "", ["integration", "zone/cli"], id="refused-mirror"),
     pytest.param("origin", "\nworktree {tmp_path}/lane\nbranch refs/heads/lane/cli\n",
-                 ["integration", "lane/cli", "zone/cli"], id="checked-out-lane"),
+                 ["integration", "zone/cli"], id="checked-out-lane-not-unmirrored"),
 ])
 def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, worktrees, unmirrored):
     team = FakeTeam({"land": {"v55": True}})

@@ -34,12 +34,12 @@ def test_kept_branches_v55_on_keeps_zone_branches_including_pinned(runtime_sessi
     }
 
 
-def test_branch_leftovers_v55_behind_is_sorted(runtime_session, branch_git):
+def test_branch_leftovers_v55_lane_heads_never_behind(runtime_session, branch_git):
     branch_git("a lane/v2\nc lane/cli\n", "", "b refs/backup/lane/v2\nd refs/backup/lane/cli\n",
                merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
     result = runtime_session.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"v2": {}, "cli": {}}})
     assert result[2] == []
-    assert result[6] == ["lane/cli", "lane/v2"]
+    assert result[6] == []
 
 
 @pytest.mark.parametrize("remote,local,heads,backup,manifest,base,extra_local,expected", [
