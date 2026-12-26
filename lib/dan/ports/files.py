@@ -103,7 +103,7 @@ class Files(Protocol):
              mode: int = 0o600, follow: bool = True, truncate: bool = False) -> int | None:
         """Lock the target inode, rejecting a final symlink if follow is false.
         None waits forever, nonpositive tries once, expiry returns None.
-        Truncate opens for writing like "w" before the lock attempt, even on contention."""
+        Truncate empties the file only once the lock is held; a try that does not get the lock leaves it untouched."""
         ...
 
     def write_locked(self, token: int, data: str | bytes) -> None:
