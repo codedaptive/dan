@@ -145,9 +145,6 @@ class GitAdapter:
             result[name] = Entry(*meta.split())
         return result
 
-    def short_heads(self, repo, prefix):
-        return self._line(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/" + prefix).split()
-
     def refs(self, repo, prefixes=(), *, merged=None):
         options = [f"--merged={merged}"] if merged else []
         rows = self._line(repo, "for-each-ref", "--format=%(refname) %(objectname)", *options, *prefixes)
@@ -428,9 +425,6 @@ class GitAdapter:
             self._run(repo, "config", "--local", "--unset-all", key, ok=(0, 5))
         else:
             self._run(repo, "config", "--local", key, value)
-
-    def has_remote(self, repo, name):
-        return self._run(repo, "remote", "get-url", name, ok=(0, 2, 128)).returncode == 0
 
     def remotes(self, repo):
         return {name: self._line(repo, "remote", "get-url", name)

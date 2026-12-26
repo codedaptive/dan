@@ -1,18 +1,16 @@
 """Read the installer's record, ~/.codeteam/install.toml (SPEC v5.5 section 25).
 
 runtime's init and loop's `codeteam2 up` read the record through install_record() to learn
-which harnesses the user approved, the develop/candidate/main branch names, and the mirror remote.
+which harnesses the user approved and the develop/candidate/main branch names.
 A missing file gives the defaults; a broken one raises ValueError naming the path.
 """
 from dan.manifest import reader
 from pathlib import Path
 
 
-# Unexpanded so HOME is read at call time, not at import.
 DEFAULT_PATH = "~/.codeteam/install.toml"
 KNOWN_HARNESSES = ("claude_code",)
 DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
-DEFAULT_REMOTE = "origin"
 
 
 def install_record(path: str | Path | None = None, *, files) -> dict:
@@ -30,7 +28,6 @@ def install_record(path: str | Path | None = None, *, files) -> dict:
 def _record(file: Path, exists: bool, data: dict) -> dict:
     harness = _table(file, data, "harness")
     branches = _table(file, data, "branches")
-    mirror = _table(file, data, "mirror")
     for name, value in harness.items():
         if not isinstance(value, bool):
             raise ValueError(f"{file}: [harness] {name} must be true or false")
@@ -41,7 +38,6 @@ def _record(file: Path, exists: bool, data: dict) -> dict:
             key: _name(file, branches, "branches", key, default)
             for key, default in DEFAULT_BRANCHES.items()
         },
-        "mirror_remote": _name(file, mirror, "mirror", "remote", DEFAULT_REMOTE),
     }
 
 

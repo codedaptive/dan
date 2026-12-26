@@ -77,8 +77,6 @@
 
 ## git
 
-- Short local branch names are selected by head prefix — lib/dan/contracts/test_git.py::test_ref_guards
-- A named mirror remote must have a configured URL — lib/dan/contracts/test_git.py::test_settings
 - Patrol asks Git for a one-sided count and just the tip timestamp — lib/dan/contracts/test_git.py::test_patrol_history_reads
 - The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/test_git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/test_git.py::test_hook_config_and_tracked_names

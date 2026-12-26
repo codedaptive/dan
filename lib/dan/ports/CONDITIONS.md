@@ -96,8 +96,6 @@
 ## git
 
 - Clone and linked checkout names follow origin or the shared repository folder without launching Git — lib/dan/contracts/test_git.py::test_checkout_name
-- Short local branch names are selected by head prefix — lib/dan/contracts/test_git.py::test_ref_guards
-- A named mirror remote must have a configured URL — lib/dan/contracts/test_git.py::test_settings
 - The one-sided commit count and tip timestamp agree with the full history — lib/dan/contracts/test_git.py::test_history
 - Hook Git queries preserve configuration overrides and tracked top-level names — lib/dan/contracts/test_git.py::test_hook_config_and_tracked_names
 - Repository paths, object types, nested trees and raw blob bytes survive revision lookup — lib/dan/contracts/test_git.py::test_objects

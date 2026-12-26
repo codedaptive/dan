@@ -105,7 +105,7 @@ def auto_mode_environment(home: Path, tool: Path) -> list[str]:
         f"under {home / 'devlop/team-*'}/, and the GitHub org codedaptive (all repos under it). All are "
         "private and trusted.",
         f"Org-specific CLIs: {tool / 'bin/codeteam'} is the team's own workflow tool. "
-        "Its unit, squash, pull-down, push-up, ready, retire, backup, say, watch and await commands are "
+        "Its unit, squash, pull-down, push-up, ready, retire, say, watch and await commands are "
         "the routine steps a lane is told to run by its role file. In `codeteam push-up ... -f NAME`, "
         f"-f means --feature, not force. {tool / 'bin/codeteam-land'}, beside it, is the team's landing tool.",
         "Additional context: the branches exchange, integration and lane/* are shared by design: every "

@@ -57,7 +57,7 @@ def test_runtime_defaults():
     assert runtime_settings({}, "1h") == {
         "herdr_session": "codeteam", "swap_idle_min": 20, "blocked_alert_min": 2, "poll_s": 2,
         "gather_s": 30, "warm_s": 3300, "idle_exit_min": 60, "idle_mode": "compact", "typing_guard": True,
-        "draft_alert_min": 10, "patrol_min": 30, "mirror_min": 60, "mail_in_first_prompt": True,
+        "draft_alert_min": 10, "patrol_min": 30, "mail_in_first_prompt": True,
         "retry_watchdog": True,
     }
 
@@ -70,7 +70,7 @@ def test_runtime_overrides():
     assert settings["warm_s"] == settings["gather_s"] == 0
     assert settings["idle_mode"] == "clear"
     assert settings["retry_watchdog"] is False
-    assert settings["mirror_min"] == 2.5
+    assert "mirror_min" not in settings
     assert "other" not in settings
 
 

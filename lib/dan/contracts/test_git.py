@@ -49,8 +49,6 @@ def test_ref_guards(repository):
     with pytest.raises(GitError):
         g.create_branch(r, "zone/a", "HEAD")
     ref = "refs/heads/zone/a"
-    assert g.short_heads(r, "zone/") == ["zone/a"]
-    assert g.short_heads(r, "missing/") == []
     assert g.symbolic_ref(r, ref) is None
     tip = _change(repository, "a", b"added")
     g.update_ref(r, ref, tip, expected=repository.base, reason="move")
@@ -238,9 +236,6 @@ def test_clean_generated_files(repository):
 def test_settings(repository):
     """The adapter uses a private Git repository and separate Git commands to read back the repository configuration."""
     g, r = repository.git, repository.repo
-    assert not g.has_remote(r, "backup")
-    g.set_config(r, "remote.backup.url", "/mirror")
-    assert g.has_remote(r, "backup")
     assert g.config(r, "codeteam.example") is None
     g.set_config(r, "codeteam.example", "some value")
     assert g.settings(r, "^codeteam") == [("codeteam.example", "some value")]

@@ -40,8 +40,6 @@ def runtime_settings(cfg: dict, cache_ttl: str) -> RuntimeSettings:
         draft_alert_min=float(cfg.get("draft_alert_min", 10)),
         # v1's patrol checks, every patrol_min (0: off); findings ride along; only kinds in WAKES wake.
         patrol_min=float(cfg.get("patrol_min", 30)),
-        # Mirror the team's branches to the mirror's remote this often (0: off).
-        mirror_min=float(cfg.get("mirror_min", 60)),
         # Mail waiting when a session starts goes in its first prompt.
         mail_in_first_prompt=bool(cfg.get("mail_in_first_prompt", True)),
         # Claude Code's unattended retry mode: waits out 429/529 and usage limits by itself.

@@ -10,44 +10,29 @@ from dan.team.install import install_record
     pytest.param(None, {
         "exists": False, "harness": {"claude_code": False},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "mirror_remote": "origin",
     }, False, id="no-file"),
     pytest.param(
         '[harness]\nclaude_code = true\nother = false\n[branches]\n'
-        'develop = "dev"\ncandidate = "stage"\nmain = "prod"\n[mirror]\nremote = "upstream"\n',
+        'develop = "dev"\ncandidate = "stage"\nmain = "prod"\n',
         {"exists": True, "harness": {"claude_code": True, "other": False},
-         "branches": {"develop": "dev", "candidate": "stage", "main": "prod"},
-         "mirror_remote": "upstream"}, True, id="full-file-string-path"),
+         "branches": {"develop": "dev", "candidate": "stage", "main": "prod"}},
+        True, id="full-file-string-path"),
     pytest.param('[harness]\nother = true\n', {
         "exists": True, "harness": {"claude_code": False, "other": True},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "mirror_remote": "origin",
     }, False, id="missing-harness-key"),
     pytest.param('[branches]\ndevelop = "dev"\nmain = "prod"\n', {
         "exists": True, "harness": {"claude_code": False},
         "branches": {"develop": "dev", "candidate": "candidate", "main": "prod"},
-        "mirror_remote": "origin",
     }, False, id="missing-branch-key"),
     pytest.param('[branches]\ndevelop = ""\ncandidate = "  "\nmain = "prod"\n', {
         "exists": True, "harness": {"claude_code": False},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "prod"},
-        "mirror_remote": "origin",
     }, False, id="blank-branches"),
-    pytest.param('[mirror]\n', {
-        "exists": True, "harness": {"claude_code": False},
-        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "mirror_remote": "origin",
-    }, False, id="missing-mirror-remote"),
-    pytest.param('[mirror]\nremote = "  "\n', {
-        "exists": True, "harness": {"claude_code": False},
-        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "mirror_remote": "origin",
-    }, False, id="blank-mirror-remote"),
     pytest.param('[harness\n', ValueError, False, id="broken-toml"),
     pytest.param('[harness]\nclaude_code = "yes"\n', ValueError, False, id="wrong-harness-value"),
     pytest.param('harness = 5\n', ValueError, False, id="wrong-harness-table"),
     pytest.param('[branches]\ndevelop = 3\n', ValueError, False, id="wrong-branch-value"),
-    pytest.param('[mirror]\nremote = 1\n', ValueError, False, id="wrong-remote-value"),
 ])
 def test_install_record(tmp_path, content, expected, string_path, shared_files):
     path = tmp_path / "install.toml"
@@ -65,9 +50,8 @@ def test_install_record(tmp_path, content, expected, string_path, shared_files):
 def test_install_record_default_path(tmp_path, shared_files):
     path = tmp_path / ".codeteam" / "install.toml"
     shared_files.ensure_folder(path.parent)
-    shared_files.write(path, '[harness]\nclaude_code = true\n[mirror]\nremote = "home-remote"\n')
+    shared_files.write(path, '[harness]\nclaude_code = true\n')
     assert install_record(files=shared_files) == {
         "exists": True, "harness": {"claude_code": True},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "mirror_remote": "home-remote",
     }

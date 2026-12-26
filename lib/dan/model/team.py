@@ -54,7 +54,6 @@ class RuntimeSettings(TypedDict):
     typing_guard: bool
     draft_alert_min: float
     patrol_min: float
-    mirror_min: float
     mail_in_first_prompt: bool
     retry_watchdog: bool
 
