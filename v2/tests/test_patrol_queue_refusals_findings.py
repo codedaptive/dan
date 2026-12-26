@@ -52,13 +52,13 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
         ports.git.init(str(root))
         for date, message in (("2033-05-18T02:00:00+00:00", "wo-a (alpha)\n\nWork-Order: wo-a\nZone: alpha"),
                               ("2033-05-18T03:00:00+00:00", "wo-i (iota)\n\nWork-Order: wo-i\nZone: iota"),
-                              ("2033-05-18T03:10:00+00:00", "land kqzvxyop (zone/kappa)")):
+                              ("2033-05-18T03:10:00+00:00", "land kqzvxyop (kappa)")):
             ports.clock.wall_ns = int(datetime.fromisoformat(date).timestamp() * 1e9)
             ports.git.commit(str(root), message, allow_empty=True)
         ports.git.create_branch(str(root), "landing", "main")
         ports.git.checkout(str(root), "landing")
         ports.clock.wall_ns = int(datetime.fromisoformat("2033-05-18T03:20:00+00:00").timestamp() * 1e9)
-        ports.git.commit(str(root), "land lmnopqrs (zone/lambda)", allow_empty=True)
+        ports.git.commit(str(root), "land lmnopqrs (lambda)", allow_empty=True)
         ports.git.checkout(str(root), "main")
         ports.git.create_branch(str(root), "integration", "main")
         ports.git.checkout(str(root), "integration")

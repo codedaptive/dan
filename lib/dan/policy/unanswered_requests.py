@@ -3,11 +3,12 @@
 A REQUEST counts as taken up by any of: a ledger row or an open work-order tree of the lane (has_work); a later
 message from the lane; a later orchestrator message naming its `#id` (an answer saying done or cancelled); a commit
 after its delivery that lands the lane's zone (v5.4 `Zone: <lane>` trailer) or publishes it (v5.5
-`land <change> (zone/<lane>)` subject). v5.5 coordinators write no ledger rows and rarely cite `#id`, so finished
-work shows only in a landing, a publish or a later message."""
+`land <change> (<lane>)` or `land <change> (<lane>/rwt-<request>)` subject). v5.5 coordinators write no ledger
+rows and rarely cite `#id`, so finished work shows only in a landing, a publish or a later message."""
 import re
 from datetime import datetime
 
+from dan.landing.shared.land_subject import land_subject
 from dan.policy.at_input import AT_INPUT
 
 DAY_S = 24 * 3600
@@ -25,7 +26,7 @@ def unanswered_requests(lane, names, rows, state, state_since, has_work, now, id
     - a row with a higher id sent as one of names (case-insensitive): any later lane message;
     - a row with a higher id sent as one of orc_names (case-insensitive) whose body carries `#<id>`;
     - a commit later than the REQUEST's delivery with a line exactly `Zone: <lane>` (v5.4 landing trailer) or the
-      first line `land <change> (zone/<lane>)` (v5.5 publish subject).
+      first line `land <change> (<lane>)` or `land <change> (<lane>/rwt-<request>)` (v5.5 publish subject).
     A broadcast (recipient "all") is not counted: it names no one lane. The text holds no counts, so the line stays
     the same while the oldest stands and wakes the orchestrator once.
 
@@ -74,5 +75,5 @@ def _named(mid, answers) -> bool:
 
 def _lands(message, lane) -> bool:
     lines = message.splitlines()
-    return f"Zone: {lane}" in lines \
-        or bool(lines and re.fullmatch(rf"land \S+ \(zone/{re.escape(lane)}\)", lines[0]))
+    landed = land_subject(lines[0]) if lines else None
+    return f"Zone: {lane}" in lines or (landed is not None and landed[1] == lane)
