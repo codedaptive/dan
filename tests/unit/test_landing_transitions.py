@@ -107,19 +107,18 @@ def test_printed_integration_block(landing_case, monkeypatch, capsys, command):
 @pytest.mark.parametrize(
     "cause,runs,fault_count,stale,placed",
     [
-        pytest.param("unknown", 1, 1, False, None, id="unreadable-lock"),
+        pytest.param("unreadable-lock", 1, 1, False, None, id="unreadable-lock"),
         pytest.param("unplaced-table:t1,t2", 1, 0, False, None, id="unplaced-table"),
         pytest.param("unplaced-table:t1", 1, 0, False, {"app"}, id="zones-and-cause-escalated"),
-        pytest.param("unknown", 2, 1, False, None, id="rerun-no-repeat"),
-        pytest.param(None, 1, 0, False, None, id="all-placed"),
-        pytest.param(None, 1, 0, True, None, id="replan-clears-stale"),
+        pytest.param("unowned-folder", 1, 1, False, {"app"}, id="placed-unowned-folder"),
+        pytest.param("unreadable-lock", 2, 1, False, None, id="rerun-no-repeat"),
+        pytest.param(None, 1, 0, False, {"app"}, id="all-placed"),
+        pytest.param(None, 1, 0, True, {"app"}, id="replan-clears-stale"),
     ],
 )
-def test_g7_unplaced_reach(landing_case, monkeypatch, cause, runs, fault_count, stale, placed):
-    import json
+def test_g7_unplaced_reach(landing_case, cause, runs, fault_count, stale, placed):
     from pathlib import Path
 
-    import dan.landing.reach.dependencies as dependencies
     from dan.paths.fault_log import fault_log_path
 
     ports, team = landing_case
@@ -130,13 +129,11 @@ def test_g7_unplaced_reach(landing_case, monkeypatch, cause, runs, fault_count, 
     ports.here = Path("/tools")
     ports.rit_roots = Mock()
     ports.zone_tool = Mock(return_value=SimpleNamespace(scope_dirs=lambda tree, path, depth: [path]))
-    ports.unscoped_reach = Mock(return_value={"app"} if cause is None else None)
+    ports.reach_answer = Mock(return_value=(placed, cause))
     ports.zone_steps = lambda team, folder, zones, paths, **kw: [(zone, f"run {zone}") for zone in zones]
     for path in ("app/code.py", "web/code.py", "Cargo.lock"):
         ports.files.ensure_folder((folder / path).parent)
         ports.files.write_text(folder / path, "x")
-    if cause and cause.startswith("unplaced-table"):
-        monkeypatch.setattr(dependencies, "unscoped_answer", lambda *args: (placed, cause))
     rec = {
         "base": "base",
         "changed": ["app/code.py", "Cargo.lock"],
@@ -146,7 +143,7 @@ def test_g7_unplaced_reach(landing_case, monkeypatch, cause, runs, fault_count, 
         ],
     }
     if stale:
-        rec.update(unplaced=[{"squash": "squash-lock", "file": "Cargo.lock", "cause": "unknown"}],
+        rec.update(unplaced=[{"squash": "squash-lock", "file": "Cargo.lock", "cause": "unreadable-lock"}],
                    reach_answer={"kits": ["web"]}, g7_second=[{"step": "web", "command": "run web"}],
                    g7_second_passed=True)
     for _ in range(runs):
@@ -158,7 +155,7 @@ def test_g7_unplaced_reach(landing_case, monkeypatch, cause, runs, fault_count, 
     if lines:
         fault = json.loads(lines[0])
         assert fault["tool"] == "ccdan" and fault["folder"] == str(folder)
-        assert all(token in fault["reason"] for token in ("squash-lock", "Cargo.lock", "unknown"))
+        assert all(token in fault["reason"] for token in ("squash-lock", "Cargo.lock", cause))
     if cause is None:
         assert not {"unplaced", "reach_answer", "g7_second", "g7_second_passed"} & set(rec)
         assert team.notifications == []

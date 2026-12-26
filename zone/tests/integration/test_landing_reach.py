@@ -11,7 +11,7 @@ import pytest
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
-from dan.integration.unscoped_reach import unscoped_reach
+from dan.integration.reach_answer import reach_answer
 from dan.landing.interface_changes import callers
 from dan.landing.reach.dependencies import reach
 from dan.landing.validation.changes import touches_test
@@ -29,7 +29,7 @@ def workspace(zones, paths, deps=None, **cfg):
         ports.files.ensure_folder(path.parent)
         ports.files.write_text(path, "x")
     ports.zone_tool = Mock(return_value=SimpleNamespace(scope_dirs=Mock(return_value=None)))
-    ports.unscoped_reach = Mock(return_value=set())
+    ports.reach_answer = Mock(return_value=(set(), None))
     lanes = [{"name": name, "deps": values} for name, values in (deps or {}).items()]
     return ports, SimpleNamespace(zones=zones, m={"lanes": lanes}, cfg=cfg, c=cfg.get)
 
@@ -89,15 +89,15 @@ def test_nested_package_and_dependency_depth(mode, expected):
 
 @pytest.mark.parametrize("locks,files,answer,base,expected,placed_only", [
     pytest.param(["Cargo.lock"], ["Cargo.lock"], None, "tip",
-                 ([], [("Cargo.lock", "unknown")]), False, id="unreadable"),
+                 ([], [("Cargo.lock", "unreadable-lock")]), False, id="unreadable"),
     pytest.param(["Cargo.lock"], ["Cargo.lock", "b/x"], None, "tip",
-                 (["b"], [("Cargo.lock", "unknown")]), False, id="unreadable-beside-code"),
+                 (["b"], [("Cargo.lock", "unreadable-lock")]), False, id="unreadable-beside-code"),
     pytest.param(["Cargo.lock", "sub/Cargo.lock"], ["sub/Cargo.lock", "Cargo.lock"], None, "tip",
-                 ([], [("Cargo.lock", "unknown"), ("sub/Cargo.lock", "unknown")]), False, id="two-unreadable"),
+                 ([], [("Cargo.lock", "unreadable-lock"), ("sub/Cargo.lock", "unreadable-lock")]), False, id="two-unreadable"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], None, None,
-                 ([], [("Cargo.lock", "unknown")]), False, id="no-base"),
+                 ([], [("Cargo.lock", "no-base")]), False, id="no-base"),
     pytest.param(["x" * 240 + "/Cargo.lock"], ["x" * 240 + "/Cargo.lock"], None, "tip",
-                 ([], [("x" * 240 + "/Cargo.lock", "unknown")]), False, id="long-unreadable"),
+                 ([], [("x" * 240 + "/Cargo.lock", "unreadable-lock")]), False, id="long-unreadable"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], {"c"}, "tip", (["c"], []), False, id="known"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], set(), "tip", ([], []), False, id="none-reached"),
     pytest.param(["Cargo.lock"], ["Cargo.lock", "b/x"], None, "tip", ["b"], True, id="reach-placed-only"),
@@ -112,6 +112,8 @@ def test_unscoped_lock_reach(tmp_path, locks, files, answer, base, expected, pla
     (tree / "c/Cargo.toml").write_text('[package]\nname = "c"\nversion = "0.1.0"\n')
     for lock in locks:
         (tree / lock).parent.mkdir(parents=True, exist_ok=True)
+        if (tree / lock).parent != tree:
+            ((tree / lock).parent / "Cargo.toml").write_text("[workspace]\n")
         (tree / lock).write_text("invalid = [\n" if answer is None else "version = 3\n")
 
     def git(*args):
@@ -129,7 +131,7 @@ def test_unscoped_lock_reach(tmp_path, locks, files, answer, base, expected, pla
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
                             environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
-    ports.unscoped_reach = partial(unscoped_reach, ports=ports)
+    ports.reach_answer = partial(reach_answer, ports=ports)
     zones = {name: [name] for name in "abcd"}
     team = SimpleNamespace(zones=zones, m={"lanes": [{"name": name, "deps": []} for name in zones]},
                            cfg={}, c={}.get)
@@ -178,7 +180,7 @@ def test_deleted_unscoped_lock_reach(tmp_path, base_lock, crates, base_kind, cau
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
                             environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
-    ports.unscoped_reach = partial(unscoped_reach, ports=ports)
+    ports.reach_answer = partial(reach_answer, ports=ports)
     zones = {name: [name] for name in "abcd"}
     team = SimpleNamespace(zones=zones, m={"lanes": [{"name": name, "deps": []} for name in zones]},
                            cfg={}, c={}.get)
@@ -201,7 +203,7 @@ def test_touches_test_unscoped_lock(tmp_path):
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
                             environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
-    ports.unscoped_reach = partial(unscoped_reach, ports=ports)
+    ports.reach_answer = partial(reach_answer, ports=ports)
     team = SimpleNamespace(zones={"app": ["app"], "other": ["other"]},
                            m={"lanes": [{"name": "app", "deps": []}, {"name": "other", "deps": []}]},
                            cfg={}, c={}.get)
