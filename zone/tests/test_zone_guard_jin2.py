@@ -65,6 +65,7 @@ def test_notice(session, moot):
     pytest.param("none", "cargo test", False, True, "path", id="R1-no-record"),
     pytest.param("stem-none", "cargo test", False, True, "path", id="stem-no-record"),
     pytest.param("stem-live", "cargo test", False, True, "allowed", id="stem-live-record"),
+    pytest.param("link-none", "cargo test", False, True, "path", id="stem-symlink-manifest"),
     pytest.param("empty-none", "cargo test", False, True, "placeholder", id="empty-no-record"),
     pytest.param("empty-live", "cargo test", False, True, "placeholder", id="empty-cwd-record"),
     pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
@@ -118,12 +119,19 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
     home = tmp_path / "home"
     folder = tmp_path / "work"
     root = f'worktree_root = "{home}"\n'
+    manifest = session.manifest
     if record.startswith("stem-"):
         root, home, record = "", Path("/home/devlop/team-team"), record[5:]
+    elif record.startswith("link-"):
+        root, home, record = "", Path("/home/devlop/team-other"), record[5:]
+        manifest = tmp_path / "real" / "other.toml"
+        session.ports.files.ensure_folder(manifest.parent)
+        session.ports.files.remove(session.manifest)
+        session.ports.files.symlink(session.manifest, manifest)
     elif record.startswith("empty-"):
         root, home, record = 'worktree_root = ""\n', folder, record[6:]
     records = home / "team" / "hand-steps"
-    session.ports.files.write_text(session.manifest, root + ("[land]\njin = 2\n" if jin else ""))
+    session.ports.files.write_text(manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
     session.ports.files.ensure_folder(records)
     session.ports.files.ensure_folder(folder / "sub")
