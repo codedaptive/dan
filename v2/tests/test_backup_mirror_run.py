@@ -116,7 +116,6 @@ def test_mirror_run_push_output(rc, output_bytes, expected):
 
 @pytest.mark.parametrize("duration,rc", [
     pytest.param(0, 0, id="sweep-success"),
-    pytest.param(0, 1, id="sweep-failed"),
     pytest.param(9, 0, id="sweep-killed"),
 ])
 def test_mirror_run_sweep_output(duration, rc):

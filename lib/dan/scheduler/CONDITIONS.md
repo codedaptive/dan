@@ -12,6 +12,8 @@
 - A later model-family turn survives out-of-order publication — v2/tests/test_model_turns.py::test_record_model_turn
 - A deferred action shortens the next poll at most ten times consecutively — v2/tests/test_scheduler_run.py::RunPacingTests::test_run_bounds_consecutive_quick_pauses_and_resets
 - Each acting call waits for a fresh observation even if the wall clock steps backward — v2/tests/test_scheduler_observation.py::ObservationFreshnessTests::test_tick_defers_second_delivery_when_wall_clock_steps_backward
+- Deliveries go to the session whose mail has waited longest — v2/tests/integration/test_scheduler_oldest_waiting.py::OldestWaitingTests::test_tick_oldest_waiting_sessions_are_not_starved
+- A working seat whose delivered prompt never started a turn is alerted once per episode past blocked_alert_min, never redelivered — v2/tests/test_scheduler_plan.py::test_plan_working_awaiting_turn_alert, v2/tests/integration/test_scheduler_working_no_turn.py::StaleAwaitingTurnTests::test_tick_alerts_once_per_stuck_delivery_episode
 - A burst arrives in one ordered prompt — v2/tests/test_loop.py::LoopTests::test_burst_is_one_prompt
 - Only the held messages named by a prompt that ran settle without another delivery — v2/tests/test_loop.py::LoopTests::test_prompt_that_ran_settles_its_held_mail
 - A walk back to the main pane checks each view before delivering mail — v2/tests/test_loop.py::test_mail_reaches_main_behind_an_agent_view
