@@ -65,6 +65,15 @@ def job(tmp_path, *, mirror_min, target, save_push=False):
     pytest.param(60, (R, ""), (10 ** 6,), R, ["refs/heads/lane/a:refs/backup/lane/a"], 1, None,
                  "mirror: pushing 1 branch(es) to https://host/x, then sweep-branches, in the background "
                  "(team/v2/backup.log)", id="url-query-credentials"),
+    pytest.param(60, ("", "Cannot create backup mirror " + R + ": denied"), (10 ** 6,), "", [], 1, None,
+                 "mirror: no backup target (Cannot create backup mirror https://host/x: denied); nothing pushed",
+                 id="reason-query-credentials"),
+    pytest.param(60, RuntimeError("git: " + R + " unreachable"), (10 ** 6,), "", [], 0, None,
+                 "backup skipped: RuntimeError: git: https://host/x unreachable", id="error-query-credentials"),
+    pytest.param(60, ("ssh://git:token@host/x?access_token=y", ""), (10 ** 6,), "ssh://git:token@host/x?access_token=y",
+                 ["refs/heads/lane/a:refs/backup/lane/a"], 1, None,
+                 "mirror: pushing 1 branch(es) to ssh://git@host/x, then sweep-branches, in the background "
+                 "(team/v2/backup.log)", id="ssh-password-query"),
 ])
 def test_backup_sweep(tmp_path, mirror_min, target, times, remote, refs, count, warning, said):
     rt, started, logs = job(tmp_path, mirror_min=mirror_min, target=target)
