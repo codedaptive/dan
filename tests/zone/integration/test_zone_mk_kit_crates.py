@@ -10,6 +10,23 @@ import pytest
 from dan.paths.env_name import env_name
 
 
+def _assert_child_dir_commands(submits, scopes, mode):
+    custom = {
+        "KIT": ["custom-runner", "--dir", "KIT", "DIR=KIT"],
+        "KIT/rust": ["custom-runner", "--dir", "KIT/rust", "DIR=KIT/rust"],
+        "KIT/rust/schema-migrations": ["custom-runner", "--dir", "KIT/rust/schema-migrations",
+                                       "DIR=KIT/rust/schema-migrations"],
+    }
+    for job, scope in zip(submits, scopes):
+        assert job[-3:-1] == ["sh", "-c"]
+        tokens = shlex.split(job[-1])
+        assert f"DIR={scope}" in tokens
+        if mode == "child-dir-custom":
+            assert tokens == custom[scope]
+        else:
+            assert tokens[1:] == ["--no-print-directory", "test-one", f"DIR={scope}"]
+
+
 @pytest.mark.parametrize("nested, tracked, directory, scopes, mode, wait, wait_exit, tickets", [
     pytest.param(True, True, "KIT", ["KIT", "KIT/rust", "KIT/rust/schema-migrations"], "normal", "0", 0, [],
                  id="schema-migrations-tracked"),
@@ -152,22 +169,7 @@ fi
     assert len(set(keys)) == len(scopes)
     assert all(key.startswith(f"one {scope}") for key, scope in zip(keys, scopes))
     if mode in ("child-dir", "child-dir-custom"):
-        custom = {
-            "KIT": ["custom-runner", "--dir", "KIT", "DIR=KIT"],
-            "KIT/rust": ["custom-runner", "--dir", "KIT/rust", "DIR=KIT/rust"],
-            "KIT/rust/schema-migrations": ["custom-runner", "--dir", "KIT/rust/schema-migrations",
-                                           "DIR=KIT/rust/schema-migrations"],
-        }
-        for job, scope in zip(submits, scopes):
-            assert job[-3:-1] == ["sh", "-c"]
-            tokens = shlex.split(job[-1])
-            assert f"DIR={scope}" in tokens
-            if scope != "KIT":
-                assert "DIR=KIT" not in tokens
-            if mode == "child-dir-custom":
-                assert tokens == custom[scope]
-            else:
-                assert tokens[1:] == ["--no-print-directory", "test-one", f"DIR={scope}"]
+        _assert_child_dir_commands(submits, scopes, mode)
     if mode == "jin":
         assert submits[0][-3:] == ["sh", "-c", f"{stub} test-one KIT"]
     if mode in ("waiting", "mixed", "answered", "parent-waiting", "parent-waiting-children-waiting",

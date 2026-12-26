@@ -109,6 +109,7 @@ def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
         assert lines == ["output-0", "zone-test: PASS (exit 0)", "output-1", "zone-test: FAIL (exit 1)"]
     if ("missing", 0) in items:
         assert "no such job 20260101-000000-000001" in result.stdout + result.stderr
+    assert all(lines.count(line) == ordered.count(line) for line in set(ordered))
     position = 0
     for line in ordered:
         position = lines.index(line, position) + 1
