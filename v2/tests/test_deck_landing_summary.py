@@ -1,4 +1,4 @@
-# codechi:test unit
+# codechi:test zut
 import pytest
 
 from dan.deck.collect.landing_summary import landing_summary
@@ -20,8 +20,9 @@ from dan.deck.collect.landing_summary import landing_summary
         {"a": {"reviewers": {"Kong": "pending"}, "requested": "2023-11-14T15:13:20-06:00"},
          "b": {"reviewers": {"Kong": "pending"}, "requested": "2023-11-14T14:13:20-06:00"},
          "c": {"reviewers": {"Kong": "pending"}, "requested": "2023-11-14T13:13:20-06:00"}},
-        [{"time": "2023-11-14T16:08:20-06:00", "commit": "def"},
-         {"time": "2023-11-14T16:03:20-06:00", "commit": "abc"}], set(),
+        [{"time": "2023-11-14T16:03:20-06:00", "commit": "abc"},
+         {"time": "2023-11-14T16:08:20-06:00", "commit": "def"},
+         {"time": "2023-11-14T16:05:20-06:00", "commit": "ghi"}], set(),
         {"review_waiting": 2, "review_oldest_s": 7200.0, "held": 0, "promoted_age_s": 300.0},
         id="oldest-wait-and-newest-publish"),
     pytest.param(
