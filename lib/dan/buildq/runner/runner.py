@@ -45,6 +45,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.jobs: dict[str, dict] = {}
         self.watches: dict[str, object] = {}
         self.log_sizes: dict[str, int] = {}
+        self.stops: dict[str, float] = {}
         self.holds: dict[str, tuple] = {}
         self.trimmed_at: float | None = None
         self.waiting: Callable[[], None] | None = None
@@ -55,9 +56,9 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
 
     def tick(self) -> bool:
         """One decision: prune, settle, start (then log why each job still queued waits), forecast, heartbeat. True
-        while any job is queued or running. Q is listed and read once, into `self.jobs`; every write below updates
-        that snapshot in place, so a decision costs one read of each job file however many phases it has. A job
-        submitted meanwhile waits one tick.
+        while any job is queued or running, or a child of the runner's is alive (a settled job's included). Q is listed
+        and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision costs one read
+        of each job file however many phases it has. A job submitted meanwhile waits one tick.
         While a write waits for Q/.lock, the heartbeat is rewritten from the snapshot every CODETEAM_BUILDQ_TICK
         seconds, so a tick slowed by that wait is not read as a dead runner. A tick that raises writes no end-of-tick
         heartbeat, and the tick after it writes no wait beat, so a runner whose ticks keep raising goes stale.
@@ -92,7 +93,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         jobs = list(self.jobs.values())
         self.write_heartbeat(cfg, guard, jobs)
         self.finished = True
-        return any(j.get("state") in ("queued", "running") for j in jobs)
+        return any(j.get("state") in ("queued", "running") for j in jobs) or self.child_alive()
 
     def _check_fields(self, job: dict) -> None:
         """check_fields(job), after the snapshot's entry for a job with bad fields becomes a copy with them None. A
