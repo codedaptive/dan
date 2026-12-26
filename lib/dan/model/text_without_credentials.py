@@ -1,7 +1,3 @@
-"""Free text with every URL and every remote holding an "@" shown without credentials, and every path without its query.
-
-All other text is unchanged.
-"""
 from dan.model.next_start import next_start
 from dan.model.opens_password import opens_password
 from dan.model.path_start import path_start
@@ -10,15 +6,10 @@ from dan.model.remote_start import remote_start
 from dan.model.url_starts import url_starts
 from dan.model.without_credentials import without_credentials
 from dan.model.without_query import without_query
+from dan.model.word_delimiters import WORD_DELIMITERS
+from dan.model.word_end import word_end
 
-_DELIMITERS = "\"'`<>"
 _TRAILING = ".,);"
-
-
-def _until(text: str, position: int, limit: int, stops: str) -> int:
-    while position < limit and not text[position].isspace() and text[position] not in _DELIMITERS + stops:
-        position += 1
-    return position
 
 
 def _at_before_space(text: str, position: int, limit: int) -> int:
@@ -27,26 +18,23 @@ def _at_before_space(text: str, position: int, limit: int) -> int:
     return position if position < limit and text[position] == "@" else -1
 
 
+def _after_space(text: str, position: int) -> int:
+    while position < len(text) and text[position].isspace():
+        position += 1
+    return position
+
+
 def _password_url_end(text: str, starts: list[int], index: int, head: str, head_end: int) -> int:
-    end = _until(text, head_end, len(text), "")
+    end = word_end(text, head_end, len(text))
     if "@" in text[head_end:end]:
         return end
     port = head.partition(":")[2].rstrip(_TRAILING)
-    limit = next_start(text, starts, index + 1, end)
-    if not port or (port.isascii() and port.isdigit()):
-        at = _at_before_space(text, end, limit)
+    if port and not (port.isascii() and port.isdigit()):
+        at = text.find("@", end)
     else:
-        at = text.find("@", end, limit)
-    return end if at < 0 else _until(text, at + 1, len(text), "")
-
-
-def _joins(piece: str) -> bool:
-    body = piece.rstrip(_TRAILING)
-    start = remote_start(body)
-    user, _, host = body.rpartition("@")
-    if start < 0 or ":" in user:
-        return start >= 0
-    return ":" in host or "/" not in host
+        limit = next_start(text, starts, index + 1, end)
+        at = _at_before_space(text, end if port else _after_space(text, end), limit)
+    return end if at < 0 else word_end(text, at + 1, len(text))
 
 
 def _scrubbed_url(url: str) -> str:
@@ -67,7 +55,7 @@ def _scrubbed_paths(text: str) -> str:
     scrubbed = []
     position = 0
     while position < len(text):
-        end = _until(text, position, len(text), "")
+        end = word_end(text, position, len(text))
         word = text[position:end]
         body = word.rstrip(_TRAILING)
         start = path_start(body)
@@ -77,15 +65,32 @@ def _scrubbed_paths(text: str) -> str:
     return "".join(scrubbed)
 
 
-def _piece_start(text: str, position: int, at: int) -> int:
-    password = -1
-    while (end := _until(text, position, at, "")) < at:
-        if text[end].isspace():
-            password = -1
-        elif password < 0 and opens_password(text[position:end], end - position):
-            password = position
+def _back_over(text: str, floor: int, position: int, spaces: bool) -> int:
+    while position > floor and text[position - 1].isspace() == spaces:
+        position -= 1
+    return position
+
+
+def _previous_word_start(text: str, floor: int, at: int) -> int:
+    word = _back_over(text, floor, at, False)
+    return _back_over(text, floor, _back_over(text, floor, word, True), False)
+
+
+def _quotes_remote(text: str, quote: int, at: int) -> bool:
+    closing = ">" if text[quote] == "<" else text[quote]
+    end = word_end(text, at + 1, len(text))
+    return word_end(text, quote + 1, at) == at and text[end:end + 1] == closing
+
+
+def _piece_start(text: str, floor: int, at: int) -> int:
+    position = _previous_word_start(text, floor, at)
+    while (end := word_end(text, position, at)) < at:
+        opens_quote = text[end] in WORD_DELIMITERS and not _quotes_remote(text, end, at)
+        word = text[position:end + opens_quote]
+        if opens_password(word, len(word)):
+            return position
         position = end + 1
-    return position if password < 0 else password
+    return position
 
 
 def _scrubbed_words(text: str) -> str:
@@ -93,40 +98,30 @@ def _scrubbed_words(text: str) -> str:
     position = 0
     while (at := text.find("@", position)) >= 0:
         start = _piece_start(text, position, at)
-        end = _until(text, at + 1, len(text), "")
+        end = word_end(text, at + 1, len(text))
         scrubbed += [_scrubbed_paths(text[position:start]), _scrubbed_piece(text[start:end])]
         position = end
     return "".join(scrubbed) + _scrubbed_paths(text[position:])
 
 
-def _joined_url(text: str, start: int, joiner: int, query: int, end: int, limit: int) -> tuple[str, int]:
-    if "@" not in text[joiner:end] and opens_password(text[joiner + 1:end], query - joiner - 1):
-        at = _at_before_space(text, end, limit)
-        if at >= 0:
-            end = _until(text, at + 1, len(text), "")
-            query = _until(text, at + 1, end, QUERY_MARKS)
-    piece, dropped = text[joiner + 1:query], text[query:end]
-    if ":" in text[start:joiner].partition("://")[2] or not _joins(piece):
-        return _scrubbed_url(text[start:end]), end
-    trailing = dropped[len(dropped.rstrip(_TRAILING)):]
-    return _scrubbed_url(text[start:joiner]) + text[joiner] + _scrubbed_piece(piece) + trailing, end
+def _joined_end(text: str, starts: list[int], index: int, joiner: int, query: int, end: int) -> int:
+    if "@" in text[joiner:end] or not opens_password(text[joiner + 1:end], query - joiner - 1):
+        return end
+    at = _at_before_space(text, end, next_start(text, starts, index + 1, end))
+    return end if at < 0 else word_end(text, at + 1, len(text))
 
 
-def _url_at(text: str, starts: list[int], index: int) -> tuple[str, int]:
-    start = starts[index]
-    rest = text.index("://", start) + 3
-    head_end = _until(text, rest, len(text), "/")
+def _url_end(text: str, starts: list[int], index: int) -> int:
+    rest = text.index("://", starts[index]) + 3
+    head_end = word_end(text, rest, len(text), "/")
     head = text[rest:head_end]
     if ":" in head and "@" not in head:
-        end = _password_url_end(text, starts, index, head, head_end)
-        return _scrubbed_url(text[start:end]), end
+        return _password_url_end(text, starts, index, head, head_end)
     limit = next_start(text, starts, index + 1, head_end)
-    query = _until(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
-    end = _until(text, query, len(text), "") if text[query:query + 1] in tuple(QUERY_MARKS) else query
-    joiner = query if "@" in head else _until(text, head_end, query, ",;|)")
-    if joiner >= query:
-        return _scrubbed_url(text[start:end]), end
-    return _joined_url(text, start, joiner, query, end, next_start(text, starts, index + 1, end))
+    query = word_end(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
+    end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
+    joiner = word_end(text, head_end, query, ",;|)")
+    return _joined_end(text, starts, index, joiner, query, end) if joiner < query else end
 
 
 def text_without_credentials(text: str) -> str:
@@ -135,7 +130,7 @@ def text_without_credentials(text: str) -> str:
     position = 0
     for index, start in enumerate(starts):
         if start >= position:
-            url, end = _url_at(text, starts, index)
-            scrubbed += [_scrubbed_words(text[position:start]), url]
+            end = _url_end(text, starts, index)
+            scrubbed += [_scrubbed_words(text[position:start]), _scrubbed_url(text[start:end])]
             position = end
     return "".join(scrubbed) + _scrubbed_words(text[position:])
