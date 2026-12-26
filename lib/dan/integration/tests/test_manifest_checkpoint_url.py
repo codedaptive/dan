@@ -8,8 +8,8 @@ from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
 from dan.manifest.checkpoint_remote import checkpoint_remote
-from dan.manifest.checkpoint_url import checkpoint_url
 from dan.manifest.runtime import runtime_settings
+from dan.wujiflow.checkpoint_url import checkpoint_url
 
 
 @pytest.mark.parametrize("url,expected", [
