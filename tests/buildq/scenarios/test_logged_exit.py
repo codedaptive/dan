@@ -17,7 +17,7 @@ SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
         pytest.param(False, False, None, 0, False, False, "exit 0: once", True, id="once"),
         pytest.param(False, False, "exit 0:", 130, True, False, "exit 0: once", True, id="signal-after-exit-line"),
         pytest.param(False, False, None, 0, False, True, "exit 0: once", True, id="signal-after-return"),
-        pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT", False, id="second-signal-during-signal-exit"),
+        pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT, sender unknown, ppid=none", True, id="second-signal-during-signal-exit"),
         pytest.param("catch", False, None, 0, False, False, "exit 0: caught 2", True, id="caught-signal-interrupt"),
         pytest.param(False, True, "exit: RuntimeError", 130, True, False, "exit: RuntimeError: boom", False, id="signal-after-error-line"),
     ],
