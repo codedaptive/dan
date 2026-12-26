@@ -29,6 +29,9 @@ from dan.model.process import Result
     ({}, "/mirror", 0, 1, ("lane/cli",), [("remote", "get-url", "origin"),
         ("push", "-q", "--force", "/mirror", "refs/heads/lane/cli:refs/backup/lane/cli")],
         ["backup push of lane/cli failed: boom"]),
+    pytest.param({}, "https://user:tok@host/o/r.git", 0, 1, ("lane/cli",), [
+        ("remote", "get-url", "origin"), ("ls-remote", "https://user:tok@host/o/r.git"),
+    ], ["Backup mirror https://host/o/r.git is unreachable; nothing pushed."], id="unreachable-credentials"),
     pytest.param({}, "/mirror/credentials", 0, 1, ("lane/cli",), [
         ("remote", "get-url", "origin"),
         ("push", "-q", "--force", "/mirror/credentials", "refs/heads/lane/cli:refs/backup/lane/cli"),
@@ -37,7 +40,7 @@ from dan.model.process import Result
         ("remote", "get-url", "origin"),
         ("push", "-q", "--force", "/mirror/straddle", "refs/heads/lane/cli:refs/backup/lane/cli"),
     ], None, id="push-failure-credentials-straddle"),
-], ids=[None, None, None, None, None, "off", "missing-remote", "named-remote", "unreachable", "refused", "failed-push", None, None])
+], ids=[None, None, None, None, None, "off", "missing-remote", "named-remote", "unreachable", "refused", "failed-push", None, None, None])
 def test_v1_backup(runtime_session, manifest, remote, remote_rc, push_rc, branches, calls, warnings):
     seen, output = [], StringIO()
 

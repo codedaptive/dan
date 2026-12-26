@@ -49,10 +49,11 @@ def test_patrol_branch_error_scrubs_credentials(runtime_session, monkeypatch, pa
 
     monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", fail)
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=True))
-    output = capsys.readouterr().out
-    assert "patrol: branch audit skipped" in output
-    assert "s3cr3t" not in output
-    assert "https://host/o/r.git" in output
+    assert capsys.readouterr().out.splitlines() == [
+        "  patrol: branch audit skipped (RuntimeError: git ls-remote --heads https://host/o/r.git: "
+        "fatal: unable to access 'https://host/o/r.git/')",
+        "nothing to act on",
+    ]
 
 
 def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_setup, tmp_path, branch_git):
