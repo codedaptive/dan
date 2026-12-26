@@ -92,8 +92,6 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
       )],
 ])
 def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner, kind, waits):
-    from dan.model.process import Result
-
     ports.pid = child(ports.proc, 0, 60)
     ancestor = child(ports.proc, 0, 0 if owner == "dead" else 60)
     unrelated = child(ports.proc, 0, 60)
@@ -126,7 +124,9 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
                       env_name("CODETEAM_QUEUE_DIR"): str(world.q), marker: "1" if owner == "flag" else ticket})
     if owner in ("early", "late"):
         ports.env[env_name("CODETEAM_BUILDQ_START_WAIT")] = "0.3"
-    ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 {ancestor}\n{ancestor} 1\n{unrelated} 1\n1 0\n".encode()))
+    middle = child(ports.proc, 0, 60)
+    ports.proc.processes[ports.pid].parent = middle
+    ports.proc.processes[middle].parent = ancestor
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
 

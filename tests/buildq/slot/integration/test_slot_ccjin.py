@@ -50,7 +50,7 @@ def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
 ])
 def test_command_jin_off_refusal(ports, world, capsys, args, mode):
     from dan.buildq.slot.served import Served
-    from dan.model.process import Result
+    from dan.testing.buildq import child
 
     root = ports.home / "team"
     ports.cwd = root / "checkout"
@@ -62,9 +62,13 @@ def test_command_jin_off_refusal(ports, world, capsys, args, mode):
     if mode == "held":
         ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
     if mode == "inherited":
-        world.write(world.q / "ticket-1.json", dict(state="running", kind="run", pid=500, jin2=True))
+        ports.pid = child(ports.proc, 0, 60)
+        holder = child(ports.proc, 0, 60)
+        middle = child(ports.proc, 0, 60)
+        ports.proc.processes[ports.pid].parent = middle
+        ports.proc.processes[middle].parent = holder
+        world.write(world.q / "ticket-1.json", dict(state="running", kind="run", pid=holder, jin2=True))
         ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = "ticket-1"
-        ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 500\n500 1\n1 0\n".encode()))
     before = ports.files.glob(world.q, "*.json")
     with pytest.raises(Served) as error:
         command(ports, "ccjin", args)
