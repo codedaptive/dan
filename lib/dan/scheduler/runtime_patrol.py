@@ -75,8 +75,12 @@ def patrol(self, status, st, now):
         return
     meta["at"] = now
     try:
+        self.team.update_state("_patrol", {"at": now})
+    except Exception as e:
+        self.log(f"patrol: early save failed: {type(e).__name__}: {e}")
+    try:
         lines = findings(self.ports, self.team, status, st, self.store, now, self.log)
-    except Exception as e:      # a patrol must never stop the loop
+    except Exception as e:
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
         return
     new = record(self.files, self.clock, self.team.dir / "patrol.json", lines, now)
