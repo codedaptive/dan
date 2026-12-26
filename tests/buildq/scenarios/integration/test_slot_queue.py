@@ -131,7 +131,9 @@ def test_direct(ports, cargo, name, args, env):
     if name == "ccjin":
         ports.files.write_atomic(Path(tool), "ccjin", mode=0o700)
     ports.env.update(env)
-    assert command(ports, name, args) == [tool, *args]
+    prefix = ([ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held-prove"]
+              if name == "ccjin" and args == ["prove"] else [])
+    assert command(ports, name, args) == [*prefix, tool, *args]
     assert ports.env.items() >= env.items()
     assert execute(ports, tool, args, 7) == 7
     assert ports.files.glob(queue, "*.json") == ([queue / f"{ticket}.json"] if env else [])
