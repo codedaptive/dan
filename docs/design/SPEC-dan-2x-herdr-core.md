@@ -62,6 +62,24 @@ A seat started through its launch script, seen once by the seat-pieces lead on 2
 - The hc server passes its caller's environment to the seat (`CLAUDE_CODE_CHILD_SESSION` and the caller's task list),
   so the hc server that starts a team's seats needs a clean environment (step 5).
 
+A seat seen once by loop's step 4 lead on 2026-12-26 (§13.6), on hc 0.1.23 in a scratch `HC_SESSION`. The seat was
+started by `start_seat` from an unchanged launch script, under a clean environment (Orc #11039, loop m4-observation).
+
+- With the task list focused and no view open, `send` reached the main conversation and started a turn there.
+  Afterwards the keyboard was back in the input box.
+- With a subagent's view open, `send` reached the subagent, not main. hc still answered `started: true` and sent a
+  `turn` event, because main took a notification turn ("was resumed by the user"). So neither `started: true` nor a
+  `turn` event shows that main got the text.
+- While a background shell or subagent runs, Claude Code reports status `working` with msg `1 shell still running`,
+  even when its own turn has ended and it sits at an empty input box. No `turn` event comes until a later turn.
+- A status carries a `records` map with one entry per running helper (id, state, title). No entry names the view
+  shown.
+- `/exit` with background work running shows a "Background work is running" dialog with three options. No event comes
+  while it stands. Option 1 gives status null, then `finished` with `exit_code` 0, `reason` `exited` and `signal`
+  null.
+- In a folder under a team's tree, Claude first asks whether to allow external CLAUDE.md imports.
+- No API retry wait came up.
+
 Not yet seen: Codex in a real turn; behaviour with a team's number of agents; Antigravity.
 
 ## 3. What herdr-core gives Dan
@@ -1043,8 +1061,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **A subagent's view and the task list.** No hc event says which view Claude shows or where its focus is. Until the
   observation of §13.6 shows that `send` reaches the main conversation while a subagent's view is open or the task
   list has focus, `agent_view`, `view_key`, `task_list_focused` and `leave_view` stay, reading through
-  `Terminals.read` and pressing through `Terminals.keys`. If the observation shows that `send` reaches it, they retire
-  in step 4. Loop's question 3.
+  `Terminals.read` and pressing through `Terminals.keys`. The observation (§2, 2026-12-26) showed that `send` reaches
+  a subagent, not main, while its view is open, and that `started: true` does not show otherwise. So all four stay
+  (Orc #11039). Loop's question 3.
   - **`agent_view` reads only what a typed line cannot make** (loop #8885, Orc #8891). In plain text a person's
     draft `Message @x…` looks the same as the empty box's placeholder in a subagent's view, so the placeholder check
     retires, as the draft reader did, because it needed faint text. `agent_view` decides from the agent list below
@@ -1055,12 +1074,16 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   and the No still come from the screen, read with `Terminals.read`, and the answer goes with `Terminals.keys`.
   `permission_prompt`, `plain` and `QUESTION` stay (§7).
 - **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's. The loop's `confirm_exit` answers a pending stop only when the seat's record has a recorded terminal address; an identity alone is not enough. With no pending stop or no recorded address, it leaves the dialog for a person without reading or sending keys or setting a hold, and records only that the dialog was checked.
+- **Working while a helper runs.** A seat that hc reports as `working` while a background shell or subagent runs is
+  working, even at an empty input box (§2, 2026-12-26). Its mail waits for its next turn end, as for any working
+  seat, and the watchers judge a stall from transcripts and mail (§13.5), not from how long it has been `working`.
 - **The screen pass** of each tick runs only for a seat that is blocked or that has a view hold open.
 - **A reader that stays** reads only what `Terminals.read` returns, which is the screen as plain text with no colours
   (hc's schema, `terminal.read`). The draft reader needed faint text, and it retires. A reader that needs more than
   plain text is reported to the designer rather than kept on herdr (shared's question 1).
 - **The `Screen` protocol** keeps only the readers that stay: `permission_prompt` and `plain`, and, until §13.6's
-  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`. `exit_dialog` stays until
+  observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`; it kept all four (§2,
+  2026-12-26). `exit_dialog` stays until
   step 5, which owns the exit dialog and `confirm_exit` (Coord-shared #7542). The rest leave it.
 
 ### 13.5 The watchers
