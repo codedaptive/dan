@@ -102,7 +102,7 @@ class FakeFiles:
         self._files[_path(destination)] = self._file(_path(source))
 
     def realpath(self, path):
-        return str(self._resolve(path, strict=False))
+        return str(self._resolve(Path("/") / path, strict=False))
 
     def _resolve(self, path, *, strict):
         if "\0" in str(path):
