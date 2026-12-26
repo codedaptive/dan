@@ -2520,7 +2520,8 @@ section governs. ADR 0169 records the calls made here.
 5. **Every tool fault is logged.**
    - One shared log for all the code-chi tools takes one line per fault: the time, the tool, its version, the reason
      word, the folder and the minutes lost.
-   - When the same reason appears twice in an hour, it goes to the owning team's orchestrator as a fast fix.
+   - When the same reason appears twice in an hour, it goes to the owning team's orchestrator as a fast fix. The hour
+     is a rolling 60-minute window keyed on the reason word; the owner comes from the team mapping (ADR 0279).
    - **One fault, one line.** A tool that writes its own line is not logged again by its caller. From Jin 2.1.1, Jin
      writes the lines for its own faults as `ccjin` and for Ting's as `ccting` (SPEC-jin 13.5; Orc-Jin through creator,
      2026-12-18 13:59). So no Dan caller writes a line for a ccjin exit, and the alert maps `ccjin` and `ccting` to
@@ -2656,7 +2657,8 @@ ADR 0182 records the readings below.
      folder and under its named package roots, so it stays inside the hook's time budget. `make zone-clean` is what
      removes build output at any depth (step 1).
    - **An unreadable record** is a tool fault (§28): it neither passes unseen nor stops work by itself. The check
-     writes one fault line naming the record, and its NOTE goes to the record's owner. It then looks at the disk: a
+     writes one fault line naming the record, and its NOTE goes to the record's owner: the zone a `wo/<zone>/<stem>`
+     folder names, otherwise none, and then the NOTE goes to the orchestrator (ADR 0279). It then looks at the disk: a
      request folder there that no readable record accounts for is listed, with the reason `unreadable-record`, and is
      cleaned or kept as any other. When no such folder is on disk, nothing is listed for it.
 4. **Kept on purpose.** The only override is one line per folder, in the ledger file of the seat that keeps it: the
