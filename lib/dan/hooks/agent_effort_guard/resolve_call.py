@@ -1,4 +1,4 @@
-from dan.hooks.harness_of import harness_of
+from dan.hooks.agent_effort_guard.harness_of import harness_of
 from dan.model.harness import BrokenRule, Harness, Setting, resolve
 
 _BLANKET = "CLAUDE_CODE_SUBAGENT_MODEL"

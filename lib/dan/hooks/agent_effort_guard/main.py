@@ -3,7 +3,7 @@ from collections.abc import Callable
 from io import TextIOBase
 
 from dan.hooks.agent_effort_guard.lead_start_gate import lead_start_gate
-from dan.hooks.harness_of import harness_of
+from dan.hooks.agent_effort_guard.harness_of import harness_of
 from dan.hooks.tool_kind import tool_kind
 from dan.model.harness import Harness
 

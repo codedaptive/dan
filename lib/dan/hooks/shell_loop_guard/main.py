@@ -7,6 +7,8 @@ first gives the lead the reason at once: it rewrites the command and no dialog c
 anything; every other call goes on unchanged, and so does any call whose input it cannot read."""
 import json
 
+from dan.hooks.pretool_deny import pretool_deny
+
 
 REASON = "Rule 6: one plain command per shell call; use the Grep and Glob tools for searches."
 
@@ -21,7 +23,6 @@ def decide(raw):
         from dan.hooks.shell_loop_guard.loops import has_loop
         if not has_loop(command):
             return ""
-    except Exception:          # unreadable input or a fault here: the call goes through
+    except Exception:
         return ""
-    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                              "permissionDecisionReason": REASON}})
+    return pretool_deny(REASON)
