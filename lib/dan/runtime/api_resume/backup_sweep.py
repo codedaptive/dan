@@ -1,9 +1,9 @@
 from argparse import Namespace
 
+from dan.paths.is_zone_head import is_zone_head
 from dan.ports.session import Session
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import git, git_error_line
-from dan.runtime.is_zone_head import is_zone_head
 from dan.runtime.output import Output
 from dan.runtime.sweep_plan import sweep_plan
 from dan.runtime.team import Team

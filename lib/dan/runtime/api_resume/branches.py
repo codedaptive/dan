@@ -15,11 +15,12 @@ from pathlib import Path
 
 from dan.manifest.branch_lines import branch_lines
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.errors import ManifestError
+from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.declared_main_and_candidates import declared_main_and_candidates
 from dan.runtime.git import git_error_line
-from dan.runtime.is_zone_head import is_zone_head
 from dan.runtime.mirror_ran import mirror_ran
 from dan.runtime.mirror_target import mirror_target
 
@@ -29,12 +30,13 @@ _SWEEP_DUE_MIN = 60
 def branch_leftovers(session: Session, t, team):
     """Return local and remote leftovers, unmirrored branches, local, remote and allowed
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
-    for merge-base, where failure means ancestry could not be established.
+    for merge-base, where failure means ancestry could not be established. A malformed
+    branch line or candidate in the manifest raises ManifestError.
 
     On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers
-    (here, on GitHub or as refs/backup copies) or as behind. Under v55 a local zone/* branch
-    with no refs/backup copy after a mirror run recorded success
-    (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    (here, on GitHub or as refs/backup copies) or as behind. Under v55 a local zone/,
+    zone-replay/ or checkpoint/ head with no refs/backup copy after a mirror run recorded
+    success (<team home>/v2/mirror-success.json) is listed as unmirrored.
 
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
@@ -110,7 +112,7 @@ def _mirror_status(local, compare, mirror, behind, ran, exempt):
         if mirror(branch) == local[branch]:
             continue
         if is_zone_head(branch):
-            if branch.startswith("zone/") and mirror(branch) is None and ran():
+            if mirror(branch) is None and ran():
                 unmirrored.append(branch)
             continue
         if behind(branch, local[branch]):
@@ -183,16 +185,17 @@ def cmd_branch_audit(session: Session, t, args):
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers (here, on GitHub
-    or as refs/backup copies) or as behind. Under v55 a local zone/* branch with no refs/backup copy after a
-    mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
-    Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
+    or as refs/backup copies) or as behind. Under v55 a local zone/, zone-replay/ or checkpoint/ head with no
+    refs/backup copy after a mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory or the manifest
+    cannot be read (a malformed branch line or candidate).
     The declared main and candidates are never reported as unmirrored. Ancestral backups are behind,
     not cleanup. Finished request backups are not cleanup either; those published within the past hour are listed as sweep due."""
     team = Records.load_team(session, t)
     try:
         (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind,
          sweep_due) = branch_leftovers(session, t, team)
-    except RuntimeError as error:
+    except (RuntimeError, ManifestError) as error:
         print(f"branch-audit: {error}", file=session.ports.stderr())
         return 2
     print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here", file=session.ports.stdout())
