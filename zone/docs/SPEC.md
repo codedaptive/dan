@@ -1533,6 +1533,10 @@ runs and ignore words across paths. Land binds the ports in `dan.program.zone.la
 `folder` and its sorted pytest test names. It visits subfolders in sorted order, skipping dot folders and names in
 `skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`.
 
+`ZoneContext` omits `env` from its representation, so the `repr` and `str` of
+`LocalZone`, `Ports` and land's zone-port bindings do not expose the zone
+environment.
+
 **zone-check.** `make zone-check DIR=<path>` runs `zone-tool check --all-groups <DIR>` when neither `GROUP` nor
 `TARGET` is on make's command line, else `zone-tool check <DIR>`. It is the type-check also used by the test
 submission guard. The guard skips it for joined jobs, verified held build-queue or slot tickets, and landings, as well as recorded answers. An unverified ticket does not skip the guard.
