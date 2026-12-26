@@ -1,10 +1,8 @@
-import copy
 import datetime as dt
 
 from dan.model.errors import TerminalError
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.end_turn import end_turn
-from dan.scheduler.identity_refused import identity_refused
 from dan.scheduler.recorded_address import recorded_address
 from dan.scheduler.seat_status import seat_status
 from dan.team.constants import CT_HOME
@@ -16,9 +14,8 @@ from .cmd_down import cmd_down
 def cmd_halt(ports, team, rt, a):
     """Shut the team down and keep it down (Bob, 2026-11-04: one command for it): write team/HALTED, send every
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
-    --grace seconds interrupt a session still mid-turn, then /exit, at its recorded address. The dialog's answer goes
-    only to a session whose process is the one its start recorded (identity_refused); to any other, none, and its
-    record names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    --grace seconds interrupt a session still mid-turn, then /exit, at its recorded address.
+    Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
     cmd_down saves its forced stops, so the loop may answer the same question too, by its stop_reason "asked":
     both answer "Exit and stop tasks".
     `codeteam2 unhalt` undoes the halt."""
@@ -46,27 +43,12 @@ def cmd_halt(ports, team, rt, a):
             except Exception:
                 screen = ""
             if "Exit and stop tasks" in screen:
-                if _owned(ports, team, rt, s, "not answered"):
-                    rt.herdr.agent_send_keys(s.agent, "enter")
-                    ports.out(f"{s.display}: background work stopped, exiting")
+                rt.herdr.agent_send_keys(s.agent, "enter")
+                ports.out(f"{s.display}: background work stopped, exiting")
             elif status == "working" and ports.clock.now() - start > a.grace and s.key not in nudged:
                 nudged.add(s.key)
                 end_turn(ports.out, rt.terminals, s, address)
         ports.clock.sleep(5)
-
-
-def _owned(ports, team, rt, s, refused):
-    """True when s's process is the one its start recorded (identity_refused). Otherwise no key may go to it:
-    the record, now naming the unknown owner, is saved, "<display>: <unknown owner>; <refused>" is printed,
-    and False."""
-    st = team.load_state()
-    base = copy.deepcopy(st)
-    owner = identity_refused(rt, s, st.setdefault(s.key, {}))
-    if not owner:
-        return True
-    team.save_state(st, base)
-    ports.out(f"{s.display}: {owner}; {refused}")
-    return False
 
 
 def _running(team, terminals):
