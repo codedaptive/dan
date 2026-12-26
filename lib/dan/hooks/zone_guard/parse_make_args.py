@@ -38,23 +38,21 @@ def _split_short(word: str) -> tuple[str, str | None]:
 
 
 def _read_make_option(args: list[str], i: int) -> tuple[str, str | None, int]:
-    """Return the value-taking letter the option word means, or "", its value, or None, and the words consumed.
-
-    The word after a bare eval option is its value but is not consumed, so it is also read as a word of its own.
-    """
+    """Return the value-taking letter the option word means, or "", its value, or None, and the words consumed."""
     letter, value = (_split_long if args[i].startswith("--") else _split_short)(args[i])
     if not letter or value is not None or i + 1 == len(args):
         return letter, value, 1
     following = args[i + 1]
     if letter in _MAKE_NUMBER_LETTERS and not following.isdigit():
         return letter, None, 1
-    return letter, following, 1 if letter == "E" else 2
+    return letter, following, 2
 
 
 def _make_words(args: list[str]) -> Iterator[tuple[str, str | None, str | None]]:
     """Yield each word with its option letter and value; the letter is None for a word that is not an option.
 
-    `--` is not yielded, and no word after it is an option.
+    `--` is not yielded, and no word after it is an option. The word after a bare eval option is its value and is
+    also yielded as a plain word, never as an option.
     """
     i = 0
     while i < len(args):
@@ -63,6 +61,8 @@ def _make_words(args: list[str]) -> Iterator[tuple[str, str | None, str | None]]
             return
         letter, value, width = _read_make_option(args, i) if args[i].startswith("-") else (None, None, 1)
         yield args[i], letter, value
+        if letter == "E" and width == 2:
+            yield args[i + 1], None, None
         i += width
 
 
