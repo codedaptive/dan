@@ -17,9 +17,7 @@ def judged_rows(ports, t, n, rows, active, dead, waiting) -> dict:
             unskipped, landing = rules = rules or _unskipped(ports, t, n, rows)
             if m not in unskipped or landing and any(ports.ledger.landing_holds(t, p) for p in ts):
                 continue
-        stage_only = all(stage_only_row(wts) for row, _, wts in rows if row == m)
-        judged[m] = (ts, ids, stage_only or m not in listed and not ts
-                     and not any(w.strip().startswith("agent-") for w in trees))
+        judged[m] = (ts, ids, all(stage_only_row(wts, bool(ts)) for row, _, wts in rows if row == m))
     return judged
 
 

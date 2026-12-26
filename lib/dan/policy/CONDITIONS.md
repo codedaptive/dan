@@ -20,8 +20,8 @@
 - Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/integration/test_lane_row_waits.py::test_lane_states_non_landing_waits
 - The session and patrol read the same ledger rows, tree tokens and lead IDs — tests/runtime/integration/test_lane_work_helper_states.py::test_lane_work_helper_states; a stage-only row (`<wo> · lead <id> (<date>) · <tree>`) gives `agent-<id>` through the one shared reader, parse_rows then stage_lead_tokens, which both patrol and runtime's ledger read (twpwktuu#3; pmqszzoq) — tests/runtime/integration/test_lane_row_waits.py::test_lane_states_stage_lead; without an `agent-` tree token or a tree, a stage-only lead counts in the ledger only when found, otherwise order age applies — v2/tests/test_patrol_stage_lead_tokens.py::test_stage_lead_tokens_of_a_parsed_ledger_row
 - Patrol also takes a row's lead id from the start of its stage (`lead <id>`) — v2/tests/test_patrol_stage_lead_tokens.py::test_stage_lead_tokens
-- A row only its stage's lead id keeps (`dan.policy.stage_only_row`: no tree token) gets a line only when its lead is found, whether or not v1 lists it; a listed active one still counts running — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
-- One found-only predicate: a row whose tree field holds no tree token is stage-only — v2/tests/test_stage_only_row.py::test_stage_only_row
+- A row with no `agent-` tree token and no tree that exists (`dan.policy.stage_only_row`) gets a line only when its lead is found, whether or not v1 lists it; a listed active one still counts running — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
+- One found-only predicate: a row whose tree field holds no `agent-` token and whose tree does not exist (the caller checks the file system and passes tree_exists) is stage-only — v2/tests/test_stage_only_row.py::test_stage_only_row
 
 ## Scheduler
 

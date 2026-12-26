@@ -85,6 +85,8 @@ def test_open_work_order_leads(patrol_inputs, tmp_path, monkeypatch, state, insi
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("missing", "working", "stage-listed", [
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("missing", "working", "gone-listed", [
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("missing", "working", "stage-unlisted", [
         "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
         'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)']),
@@ -103,7 +105,7 @@ def test_open_work_order_leads(patrol_inputs, tmp_path, monkeypatch, state, insi
         "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
         "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped",
         "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder", "stage-lead-brief",
-        "stage-listed-missing", "stage-unlisted-missing", "stage-unlisted-quiet", "stage-unlisted-dead", "stage-unlisted-handback"])
+        "stage-listed-missing", "gone-tree-listed-missing", "stage-unlisted-missing", "stage-unlisted-quiet", "stage-unlisted-dead", "stage-unlisted-handback"])
 def test_lane_lines(patrol_inputs, tmp_path, monkeypatch, shape, state, status, source, expected):
     ports = patrol_inputs(tmp_path)
     tree = tmp_path / "repair"
@@ -124,6 +126,9 @@ def test_lane_lines(patrol_inputs, tmp_path, monkeypatch, shape, state, status, 
         rows.insert(0, ["repair", "lead lead42 (12-26)", "-"])
         if source == "stage-listed":
             active = ["repair"]
+    elif source == "gone-listed":
+        rows.insert(0, ["repair", "building", "gone-id"])
+        dead = ["repair"]
     elif source == "open":
         records = [{"wo": "repair", "zone": "alpha", "tree": str(tree)}]
     elif source in ("wait-open-landing", "wait-open-nonlanding"):
