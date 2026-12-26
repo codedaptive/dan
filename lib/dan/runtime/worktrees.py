@@ -8,9 +8,9 @@ from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.paths.env_name import env_name
+from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.git import branch_exists, clean_git_locks, common_dir, git, head_branch
-from dan.runtime.is_zone_head import is_zone_head
 
 from .resources import Resources
 

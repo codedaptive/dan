@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git, git_error_line
-from dan.runtime.is_zone_head import is_zone_head
 
 from .resources import Resources
 
