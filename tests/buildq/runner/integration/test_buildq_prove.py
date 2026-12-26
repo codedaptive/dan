@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from dan.adapters.ccjin import Ccjin
+from dan.buildq.runner.constants import JOB_RAISES
 from dan.buildq.runner.job_jin import JobJin
 from dan.buildq.runner.proof import log_offset, proof_fields
 from dan.fakes.ccjin import Check
@@ -74,6 +75,42 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     else:
         assert job["state"] == "broken" and job["reason"] == f"Work remains in {queued['worktree']}"
         assert "result_ids" not in job
+
+
+@pytest.mark.parametrize("failure", ["stall", "raise"])
+def test_exit4_failure_settles_for_creator(queued, world, runner, ports, monkeypatch, failure):
+    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    runner.start(queued)
+    job = world.read("T")
+    if failure == "stall":
+        ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "0"
+        with locked(ports.files, world.q / ".lock"), pytest.raises(LockStall):
+            runner.write("T", {"hold": "waiting"}, expect="running")
+        runner.settle_stall()
+    else:
+        for _ in range(JOB_RAISES):
+            runner.new_decision()
+            runner.guarded(job, lambda j: int("bad"))
+    saved = world.read("T")
+    assert (saved["state"], saved["exit"], saved["reason"]) == (
+        "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+    path = fault_log_path(ports.home)
+    assert ports.files.exists(path)
+    lines = ports.files.read_text(path).splitlines()
+    assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+    assert json.loads(lines[0])["tool"] == "ccjin"
+
+
+def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch):
+    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    runner.start(queued)
+    job = world.read("T")
+    settled = job | {"state": "done", "exit": 0, "reason": "already settled"}
+    world.write(world.q / "T.json", settled)
+    runner.reconcile_run(job, {})
+    assert world.read("T") == settled
+    path = fault_log_path(ports.home)
+    assert not ports.files.exists(path) or not ports.files.read_text(path)
 
 
 @pytest.mark.parametrize("code,refusal,reason", [
