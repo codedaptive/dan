@@ -191,11 +191,13 @@ def test_branch_leftovers_lists_unmirrored_integration(
     assert actual_behind == behind
 
 
-@pytest.mark.parametrize("mirror_remote,unmirrored", [
-    pytest.param("none", [], id="mirror-none"),
-    pytest.param("origin", ["integration", "lane/cli", "zone/cli"], id="refused-mirror"),
+@pytest.mark.parametrize("mirror_remote,worktrees,unmirrored", [
+    pytest.param("none", "", [], id="mirror-none"),
+    pytest.param("origin", "", ["integration", "zone/cli"], id="refused-mirror"),
+    pytest.param("origin", "\nworktree {tmp_path}/lane\nbranch refs/heads/lane/cli\n",
+                 ["integration", "lane/cli", "zone/cli"], id="checked-out-lane"),
 ])
-def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, unmirrored):
+def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, worktrees, unmirrored):
     team = FakeTeam({"land": {"v55": True}})
     team.repo = tmp_path
     team.mirror_remote = mirror_remote
@@ -205,7 +207,7 @@ def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path,
 
     def fake_run(args, *, capture_output, text):
         outputs = {
-            ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
+            ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n" + worktrees.format(tmp_path=tmp_path),
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
                 "aaa main\nbbb integration\nccc zone/cli\nddd lane/cli\n",
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\n",
