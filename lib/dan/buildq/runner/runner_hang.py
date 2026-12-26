@@ -73,7 +73,7 @@ class RunnerHang:
                 self.ports.proc.kill_tree(job["pid"], 9)
             return
         if ticket not in self.watches:
-            window, cpu_pct = self.ports.rules.settings(job.get("env") or {})
+            window, cpu_pct = self.hang_settings.get(ticket) or self.ports.rules.settings(job.get("env") or {})
             self.watches[ticket] = self.ports.rules.watch(2 * window, cpu_pct, now)
         watch = self.watches[ticket]
         try:
