@@ -37,6 +37,10 @@ Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v5
 - Zone branches are compared with their `refs/backup/zone/*` mirrors even when a keep or allow rule matches. An existing mirror at a different commit is reported as "backup behind", including after a rewrite. Main and candidate are not reported as unmirrored.
 - If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A failed merge-base query leaves ancestry unavailable.
 
+## Patrol landing probe
+
+Patrol saves its start time before collecting findings; a failure to save is logged and does not stop the round. The landing-process list comes from `ps -axo command=` with a 10-second timeout. After a timeout, patrol backs off for one hour and does not start another `ps` while a surviving child remains alive. If the landing list is unknown, patrol logs that fact and does not emit STALLED WORK ORDER lines for the round.
+
 ## Plan check
 
 `plan-check` checks changed paths in saved commits from the selected cut base to HEAD. Unsaved changes to tracked files and untracked files are not included.
