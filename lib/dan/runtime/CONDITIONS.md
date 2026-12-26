@@ -1,5 +1,6 @@
 # Runtime
 
+- Runtime say reaches the loop's Director report fallback: the reports channel writes the supplied Markdown and returns its path, while another channel refuses without creating a report — tests/integration/test_rit_runtime_loop_director_report.py::test_runtime_say_joins_loop_director_report
 - Lookup reports the original launch status and diagnostics for missing tools — tests/runtime/integration/test_codegraph_run.py::test_missing_executable_returns_127
 - Landing notes retain v55 fix-forward wording — tests/runtime/test_landing_note.py::test_v55_landing_note
 - Backup fallback batches only unmarked paths in input order — tests/runtime/test_backup_exclusions.py::test_refused_paths_are_batched_in_order
