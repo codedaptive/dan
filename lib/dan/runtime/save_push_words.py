@@ -10,7 +10,9 @@ def save_push_words(t) -> dict[str, str]:
         "lead_verbs": (
             '`ccwuji status`, `ccwuji log`, `git diff`, `git log`, `ccwuji save "<sentence>"` on its own units, '
             '`ccwuji save-push "<sentence>"` before it hands back and for any unit commit worth keeping off the machine '
-            "(a nonzero exit names its outcome and stops nothing; the lead names it in its hand-back)"
+            "(a nonzero exit names its outcome and stops nothing; the lead names it in its hand-back; a question no "
+            "document answers, the lead decides and carries on, and its save sentence ends with "
+            '`Chose: <what and why>` on the same line: `ccwuji save-push "<sentence> Chose: <what and why>"`)'
         ),
         "vcs_rule_zone": (
             "Every ccwuji call, yours and your leads', runs `ccwuji` itself. In its own folder "
@@ -27,6 +29,6 @@ def save_push_words(t) -> dict[str, str]:
             "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps. A question "
             "no document answers, the agent decides and carries on; its save sentence then ends with "
             "`Chose: <what and why>` on the same line, since save takes one line: "
-            '`ccwuji save-push "<sentence> Chose: <what and why>"`.'
+            '`ccwuji save "<sentence> Chose: <what and why>"`.'
         ),
     }
