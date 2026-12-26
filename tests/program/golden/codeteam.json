@@ -11,7 +11,7 @@
   },
   "branch-audit w0.toml": {
     "exit": 0,
-    "stdout": "branches: 0 here, 0 on GitHub; allowed by the rule: 0 here\nclean: only the allowed branches, and GitHub matches\n",
+    "stdout": "branches: 0 here, 0 on origin; allowed by the rule: 0 here\nclean: only the allowed branches, and origin matches\n",
     "stderr": ""
   },
   "seat-files w0.toml": {

@@ -15,20 +15,28 @@ def patrol_setup(runtime_session, monkeypatch):
     monkeypatch.setattr(runtime_session, "registry_file", lambda t: Path("/fixture/registry"))
     monkeypatch.setattr(runtime_session, "load_json", lambda path, default: default)
     monkeypatch.setattr(runtime_session, "save_json", lambda path, value: None)
-    return SimpleNamespace(home=Path("/fixture"), general="general", orc_name=lambda: "orc")
+    return SimpleNamespace(home=Path("/fixture"), general="general", orc_name=lambda: "orc",
+                           heads_remote=None, mirror_remote=None, prefix="lane/", integration="integration")
 
 
-def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch, patrol_setup):
+@pytest.mark.parametrize("heads_remote,expected", [
+    pytest.param(None, "custom prefix: BRANCHES: 1 here and 0 on origin outside the rule, 0 not mirrored "
+                 "(codeteam branch-audit lists them): stray", id="default"),
+    pytest.param("none", "custom prefix: BRANCHES: 1 here outside the rule, 0 not mirrored "
+                 "(codeteam branch-audit lists them): stray", id="off"),
+    pytest.param("https://user:tok@example.com/r.git",
+                 "custom prefix: BRANCHES: 1 here and 0 on https://example.com/r.git outside the rule, "
+                 "0 not mirrored (codeteam branch-audit lists them): stray", id="url"),
+])
+def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch, patrol_setup, heads_remote, expected):
     posted = []
+    patrol_setup.heads_remote = heads_remote
     monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, lanes: (["stray"], [], [], 1, 0, 0, ["zone/x"]))
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda: "custom prefix: ")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote: "custom prefix: ")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert len(posted) == 1
-    assert posted[0][-1] == (
-        "custom prefix: BRANCHES: 1 here and 0 on GitHub outside the rule, 0 not mirrored "
-        "(codeteam branch-audit lists them): stray"
-    )
+    assert posted[0][-1] == expected
 
 
 def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_setup, tmp_path, branch_git):
@@ -41,7 +49,7 @@ def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_s
     }) + "\n")
     branch_git("", "", "a refs/backup/req/z/rwt-item\n")
     posted = []
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda: "")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote: "")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert not any("BRANCHES" in args[-1] for args in posted)
