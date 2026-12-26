@@ -9,6 +9,6 @@ def test_manifest_tiers(runtime_session, shared_files, tmp_path, lab):
     shared_files.write_text(manifest, f'product="demo"\nrepo="~/repo"\nbase="main"\nmode="{mode}"\n')
     team = runtime_session.Team(manifest)
     assert team.repo == tmp_path / "repo"
-    assert team.root == tmp_path / "devlop/demo-team"
+    assert team.root == tmp_path / "devlop/team-demo"
     assert team.tiers() == (["design"] if lab else ["design", "integration", "exchange"])
     assert team.target == ("main" if lab else team.exchange)

@@ -21,8 +21,7 @@ def check(ports: CheckPorts, team):
     m = reader.loads(ports.files.read_text(mpath))
     env = m.get("env", {})
     repo = ports.expand(Path(m['repo']))
-    # The same default as manifest/Team.py's root, so check-team looks where init built the team.
-    root = Path(ports.files.expanduser(m.get("worktree_root") or f"~/devlop/{m['product']}-team"))
+    root = Path(ports.files.expanduser(reader.session_root(m, mpath.stem)))
     home = root / "team"
     rust, swift = has_file(ports, repo, "Cargo.toml"), has_file(ports, repo, "Package.swift")
     say(ports, None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
