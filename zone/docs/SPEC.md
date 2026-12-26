@@ -780,6 +780,19 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
+  - **The clean before a removal, and its exits** (`folders/clean_folder.py`, `folders/remove.py`; vmnkkuot#152,
+    #153 and #162; ADR 0273). Every removal of a request folder runs one `make clean` in it, just before the call
+    that removes it. That covers `folder-remove` and the close of SPEC v5.5 §5 step 6, in whichever command runs it,
+    join included. It runs after `--force` has saved unsaved work, and only in a real directory. A failed clean
+    never stops the removal (Bob's 12-24 completion clean, SPEC v5.5 §29).
+    - Removed, clean passed: the command's own exit (0).
+    - Removed, clean failed: it prints `<wo>: removed; make clean exited N` with make's output on the next line, and
+      exits 8 (removed, but its make clean failed). The folder is gone, so nothing is kept.
+    - Not removed: when a clean failed it prints `<wo>: kept; make clean exited N` with make's output, and the exit
+      is the failed removal's. A close whose removal fails still stands: it prints `kept <wo>: <tree> is still
+      there; folder-remove <wo> removes it` and exits 6 (closed, folder kept), as SPEC v5.5 §5 step 4 says.
+    - The hourly sweep (finish_ended_folders) prints nothing for an exit 8, since the folder is gone and nothing is
+      kept. It prints `kept WO: join exit N` for every other non-zero exit.
   - **An orphan** (land #43388, Orc-Dan #43153; ADR 0182) is a folder whose `.git` names a git dir that is gone. Its
     guard file went with that git dir, so there is nothing left to read. The removal hold reads it as git's "not a
     git repository" case and finds none, and the removal does not die for it.
@@ -899,7 +912,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
       finish_ended_folders, and in remove_finished_v54_trees' own check, never counts an untracked root `.test-record*`
       file (the zone tool's test records). A folder with a commit of its own
       past its zone and its record's `merge_parents` and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
-      until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
+      until the next pass. A join that exits non-zero prints `kept WO: join exit N`, except exit 8, which prints
+      nothing because its folder is already gone (ADR 0273); exit 3 (rebased onto a moved zone) also
       marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
       again before it joins` and never joins or removes it. A folder with commits of its own and uncommitted changes
       is kept with `kept WO: commits and uncommitted changes`. A folder with no commit of its own and uncommitted
@@ -2046,6 +2060,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
       merge-base and HEAD's merge-base with `base`. None from it (a git error, an unreadable record or `base`, or two
       bases not in line) is a refusal naming the cause. So the check and the guard read the request's own lines from
       one function (house rule 1; vmnkkuot#23; ADR 0272).
+    - **A stopgap retry of `ccwuji status`** (`lib/dan/landing/folders/wuji_status.py`; vmnkkuot#106; ADR 0273).
+      `ccwuji status` walks every worktree of the team, so it is refused when a sibling's folder vanishes mid-read
+      (Wuji's missing-sibling defect, Coord-land #51005). Only that refusal is tried again: one whose
+      `no folder at <path>` line names a folder other than the request's own. Each try comes 2 s after the last, at
+      most 6 tries in all, and the last answer stands. Any other failure is a refusal at once, as above. This
+      retry is removed in the land order that follows Wuji's fix for the missing sibling.
     - **A record with no `zone`**: its `zone_boundary`, when that is a non-empty string.
     - Else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
       `git merge-base`); else `git merge-base HEAD <base>` run in the top, `<base>` the manifest's `base` (`main` by
@@ -2642,7 +2662,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the record's base to integration's tip is comment-only too; the publish then passes `comments_only=True`). It
     prints `batch: <n> squashes wait for one verdict: <id> ...`.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
-    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. When a hand back-out takes members' recorded G6 positions off integration, `land-verdict` refuses (exit 5), names each member that left and saves the remaining members marked added, without G7 evidence, or removes the record when none remain. A pass then waits for a `g7-run` after that mark. While a G7 run holds the record it refuses (exit 5) and leaves the record as it is. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or origin's base (when `ls-remote` reads it) is not integration's. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
+    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. When a hand back-out takes members' recorded G6 positions off integration, `land-verdict` refuses (exit 5), names each member that left and saves the remaining members marked added, without G7 evidence, or removes the record when none remain. A pass then waits for a `g7-run` after that mark. While a G7 run holds the record it refuses (exit 5) and leaves the record as it is. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or the heads remote's base is not integration's. The remote is the one `heads_remote` reader's (above; vmnkkuot#25; ADR 0273). When that reader names no remote (`local_only`, or `heads_remote = "none"`), or `ls-remote` cannot read the base, there is no remote base to compare, and that half of the check is skipped. The receipts half still applies. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
     working copy is clean (`move_live_checkout`: `git checkout --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
@@ -2818,8 +2838,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `jin.toml`:
   - **Landing proof.** A landing proof registers its scratch tree as a git worktree of the team repository. Before
     adding it, the proof writes `owner.json` (the landing process's pid and birth time) in the scratch folder.
-    Before each proof, every registered `dan-proof-*/tree` whose owner is dead or has no owner file is removed with
-    its registration and folder; an owner file that cannot be read leaves its tree and prints one warning. Cleanup
+    Before each proof, every registered `dan-proof-*/tree` whose owner is dead is removed with its registration and
+    folder. One with no owner file is removed the same way only once its scratch folder's mtime is more than 24 hours
+    old (`OWNERLESS_GRACE_SECONDS`), since a proof's folder exists for a moment before its `owner.json` is written,
+    and removing it then would take a live proof's tree (vmnkkuot#144; ADR 0273). An owner file that cannot be read
+    leaves its tree and prints one warning. Cleanup
     runs on every exit and never replaces the proof's result. The landing verbs that run a proof (join, zit,
     validate-run, promote, alpha-bisect, migrate, g7-run, land-verdict) exit on SIGTERM or SIGHUP after their
     cleanup, with status 128 plus the signal number and the line `land: stopped (<SIGNAME>); restoring the trees
