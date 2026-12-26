@@ -1,5 +1,17 @@
 """Translate the session library's ledger, activity cache and branch audit into patrol evidence."""
+from dan.model.branch_groups import BACKUP_PREFIX
 from dan.model.patrol import BranchLeftovers, LaneStates
+
+
+class _SessionPatrolTeam:
+    backup_prefix = BACKUP_PREFIX
+
+    def __init__(self, team):
+        self._team = team
+        self.integration_branch = team.integration
+
+    def __getattr__(self, name):
+        return getattr(self._team, name)
 
 
 class SessionLedger:
@@ -7,7 +19,7 @@ class SessionLedger:
         self.runtime = runtime
 
     def patrol_team(self, team):
-        return team.ports.seats.session
+        return _SessionPatrolTeam(team.ports.seats.session)
 
     def begin_round(self):
         # The session library caches one lsof listing per process. A loop lives for days.
