@@ -17,6 +17,7 @@ from dan.adapters.proc import ProcAdapter
 from dan.adapters.wuji import Wuji
 from dan.contracts.program.repo import checkout, commit, executable, git
 from dan.contracts.test_wuji import _save, land_approved
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -417,7 +418,12 @@ def held_busy_folder(tmp_path):
         clock = FakeClock()
         proc, holder = _busy_proc(clock, held)
         files = FakeFiles(tmp_path, clock=clock)
-        w = Wuji(proc, files, clock, binary="wuji", env={})
-        return w, tmp_path, clock, holder
+        fault_log = tmp_path / "fault.log"
+        w = Wuji(proc, files, clock, binary="wuji", env={}, fault_log=fault_log)
+
+        def faults():
+            return [parse_fault_line(line) for line in files.read_text(fault_log).splitlines()] if files.exists(fault_log) else []
+
+        return w, tmp_path, clock, holder, faults
 
     return build
