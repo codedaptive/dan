@@ -5,11 +5,12 @@ from pathlib import Path
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.queue import Queue
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.runner.runner_jin_repeat import REASON
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue
+from dan.buildq.slot.creator_fault import REASON
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_prove import held_prove
 from dan.buildq.slot.run_slot import run_slot
+from dan.buildq.slot.settle_for_creator import settle_for_creator
 from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
@@ -50,6 +51,7 @@ def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool
             return code
         if job_jin(ports, {"env": ports.env}):
             ports.report(f"{SLOT}: {REASON}")
+            settle_for_creator(ports, job_file, code)
             return code
         if "--json" in args:
             return code
