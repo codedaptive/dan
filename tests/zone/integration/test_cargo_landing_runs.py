@@ -33,6 +33,8 @@ from dan.zone.cmd_test_one import cmd_test_one
     pytest.param("symlink", None, False, False, 5, [], id="external-symlink"),
     pytest.param("non-landing-symlink", None, False, False, 5, [], id="non-landing-external-symlink"),
     pytest.param("workspace", None, False, False, 5, [], id="workspace-only"),
+    pytest.param("workspace-no-root-tests", None, False, False, 5, [], id="workspace-no-root-tests"),
+    pytest.param("planned-no-cargo-target", None, False, False, 5, [], id="planned-no-cargo-target"),
     pytest.param("mixed", None, False, False, 0, [
         ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "a"],
         ["test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "b"],
@@ -40,7 +42,7 @@ from dan.zone.cmd_test_one import cmd_test_one
 ])
 def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, commands):
     p = checkout.ports
-    target = "." if layout in ("root", "workspace") else "crates/sink"
+    target = "." if layout in ("root", "workspace", "workspace-no-root-tests") else "crates/sink"
     if layout in ("symlink", "non-landing-symlink"):
         crate = p.root.parent / "external-sink"
         p.files.ensure_folder(crate / "tests")
@@ -53,9 +55,12 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
         checkout.write("src/lib.rs", "")
         checkout.write("tests/flush.rs", "")
         p.env[env_name("CODETEAM_OWNS")] = "src"
-    elif layout == "workspace":
+    elif layout in ("workspace", "workspace-no-root-tests"):
         checkout.write("Cargo.toml", '[workspace]\nmembers = ["crates/sink"]\n')
-        checkout.write("tests/x.rs", "")
+        if layout == "workspace":
+            checkout.write("tests/x.rs", "")
+        else:
+            checkout.write("crates/sink/tests/flush.rs", "")
         checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
         checkout.write("crates/sink/src/lib.rs", "")
         p.env[env_name("CODETEAM_OWNS")] = "crates/sink"
@@ -65,10 +70,10 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
         if layout == "directory":
             checkout.write("crates/sink/tests/json/main.rs", "")
             checkout.write("crates/sink/tests/json/helper.rs", "")
-        else:
+        elif layout != "planned-no-cargo-target":
             checkout.write("crates/sink/tests/b.rs", "")
             checkout.write("crates/sink/tests/a.rs", "")
-        if layout == "mixed":
+        if layout in ("mixed", "planned-no-cargo-target"):
             checkout.write("crates/sink/tests/check.sh", "exit 0\n")
     if layout != "non-landing-symlink":
         p.env[env_name("CODETEAM_LANDING")] = "1"
@@ -98,13 +103,16 @@ def test_cargo_landing_runs(checkout, layout, selector, failed, filtered, code, 
     assert calls == [[str(p.root / "bin/cargo"), *command] for command in commands]
     if failed:
         assert "FAIL" in result.stdout
-    if filtered or layout in ("symlink", "non-landing-symlink", "workspace"):
+    if filtered or layout in ("symlink", "non-landing-symlink", "workspace",
+                              "workspace-no-root-tests", "planned-no-cargo-target"):
         assert "REFUSED" in result.stderr
     if layout == "non-landing-symlink":
         assert "Traceback" not in result.stderr
         assert "ValueError" not in result.stderr
-    if layout == "workspace":
+    if layout in ("workspace", "workspace-no-root-tests"):
         assert "crates/sink" in result.stderr
     if layout == "mixed":
         assert shell_calls == [["bash", "crates/sink/tests/check.sh"]]
+    if layout == "planned-no-cargo-target":
+        assert shell_calls == []
     assert read_faults(p.files, fault_log_path(p.home), 0, float("inf")) == []
