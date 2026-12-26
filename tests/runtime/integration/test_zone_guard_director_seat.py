@@ -17,14 +17,14 @@ def _configure(ctx):
     ctx.ports.is_user = LocalPorts({}).is_user
 
 
-def _session(tmp_path, session):
+def _session(tmp_path, session, *, product="codeteam"):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
     repo.mkdir(parents=True)
     manifest = team / "team.toml"
     manifest.write_text(
-        'product = "codeteam"\n'
+        (f'product = "{product}"\n' if product else "") +
         '[seats]\norchestrator = "Orc-Dan"\ndesigner = "Designer-Dan"\n'
         '[[lanes]]\nname = "Widget"\npath = "."\n'
         '[[assistants]]\nname = "Director-Dan"\nagent = "director"\n'
@@ -96,6 +96,17 @@ def test_pretool_director_seat(run_hook, tmp_path, tool, tool_input, expected):
     assert result.returncode == expected
     if expected == 2:
         assert "a Director seat is read-only" in result.stderr
+
+
+def test_pretool_director_seat_no_product(run_hook, tmp_path):
+    home, repo, _, env = _session(tmp_path, "Director-Dan", product=None)
+    payload = {"tool_name": "mcp__plugin_mootx01_memory__moot_file_memory",
+               "tool_input": {"location": "directors/codeteam/reports/x"}, "cwd": str(repo)}
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=_configure)
+    log = home / ".claude/audit/hook-events.log"
+    assert not log.exists() or "error_fail_open" not in log.read_text()
+    assert result.returncode == 2
+    assert "a Director seat is read-only" in result.stderr
 
 
 @pytest.mark.parametrize("session,tool,tool_input", [
