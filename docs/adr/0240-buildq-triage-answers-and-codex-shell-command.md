@@ -79,3 +79,17 @@ PreToolUse firing for it (tptsnkur#110).
     Leaving it out would mean a gated prove's repeat depends on how it was admitted, which no reader of §1 would
     expect.
 - **Follow-up.** Buildq fixes the exit 4 requeue under tkmsnrvz#83, which then stands as a real finding.
+
+## Amendment 3 (2026-12-25): slot jobs on a Jin 2 team too
+
+- **Who decided:** the designer, on Coord-buildq #55829, taking buildq's pick.
+- **What changed (zone/docs/build-queue.md).** Amendment 2's rule that a Jin 2 prove that exits 4 is never requeued
+  covers every prove on a `jin = 2` team, a `codeteam-slot` job included. The slot client skips its exit-4 retry and
+  its Ting wait there, and the call ends with exit 4 and the creator reason, with or without `--json`. The lanes line
+  that a prove that exited 4 comes back with `front` now names Jin 1 only.
+- **Why.** Amendment 2 already said why: SPEC v5.5 §1 gives Jin 2's exit 4 to creator, and a retry cannot fix
+  Jin's setup. The text named "a Jin 2 prove job" without saying a slot job is one. So `slot/run_slot_job.py:38`
+  still sent a slot prove that exits 4 without `--json` to the Ting-wait retry, and the lanes line still promised
+  `front` for any prove. The Ting retry stays because a Jin 1 exit 4 does mean Ting was not ready.
+- **Option not taken.** Keeping the slot retry on Jin 2. It holds a lane for up to `CODETEAM_BUILDQ_TING_WAIT` on an
+  answer that will not change, and creator learns of it only after the wait.

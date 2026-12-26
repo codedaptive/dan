@@ -30,7 +30,8 @@ pass the runner settles queued slot jobs whose submitters have gone, by the gone
 **A joined call gets the first call's output.** The job keeps its tool's stdout in `Q/<ticket>.out` and its stderr in
 `Q/<ticket>.err`. A call that joined it writes both to its own stdout and stderr, byte for byte, and ends with the
 job's exit, for every tool. For a non-shared queued job, the joining notice `ccdan slot: the same <name> is queued
-in this tree` is written to the job log.
+in this tree` is written to the job log, and never to the caller's stdout or stderr, which stay the job's byte for
+byte (Coord-buildq #56024; ADR 0277).
 
 **Tao checks take a slot** (creator BUG #45676, Orc-Dan #45708; ADR 0201). On Zeta, 22 Tao checks running at once left
 no idle CPU.
@@ -229,7 +230,7 @@ prints the bytes freed per folder and in total.
   is at or over the cutoff; it has no stored time (no estimate, a partial or unknown one, or a plan that failed or took
   over 30 s); or the last settled run of the same team, worktree and command took longer than the cutoff.
   `ccjin_slots` stays the cap on all running ccjin jobs. The lanes take queued proves with `front` set first (a
-  `ccjin` prove that exited 4 comes back with `front`), oldest first among them, then the rest, oldest first. For these
+  Jin 1 `ccjin` prove that exited 4 comes back with `front`; a Jin 2 one never does), oldest first among them, then the rest, oldest first. For these
   jobs the lanes replace the team guarantee, the quick lane, the class pool and the dev ccjin share. A lane start is
   decided by the lane rules and the job's own holds (swap, warm, tree), not by the CPU budget or class shares; while it
   runs, a lane job's cost still counts in `used` and in its class's running count, so other jobs are admitted against
@@ -435,7 +436,9 @@ run job keeps its exit code (SPEC-build-job-exit §1).
 
 A Jin 2 prove job that exits 4 is never requeued. SPEC v5.5 §1 sends Jin 2's exit 4 to creator, and it does not pass.
 The job settles `broken` at once with its exit and the reason `ccjin prove exited 4: Jin's setup needs creator`, and
-writes one §28 fault line for creator (ADR 0240 amendment 2). The rest of this paragraph is about Jin 1 jobs only.
+writes one §28 fault line for creator (ADR 0240 amendment 2). This holds for every prove on a `jin = 2` team, a
+`codeteam-slot` job included: the slot client skips its exit-4 retry and its Ting wait, and the call ends with exit 4
+and that reason, with or without `--json` (ADR 0240 amendment 3). The rest of this paragraph is about Jin 1 jobs only.
 A Jin 1 `ccjin` job that exits 4 stays one job. It frees its slot, goes back to the front of its class, waits for Ting's
 index holding no slot and settles once with its final exit. A `ccjin` slot job with `--json` in its arguments
 never requeues on exit 4: stdout already holds Jin's one answer, so the client returns 4 at once.
