@@ -11,7 +11,9 @@ from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_inter
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
 from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
+from dan.hooks.zone_guard.spread_words import spread_words
 from dan.hooks.zone_guard.staff_write_paths import staff_write_paths
+from dan.hooks.zone_guard.word_readings import word_readings
 
 
 def _merges(cmd, sources):
@@ -43,14 +45,16 @@ def _judge_copy(ctx, cmd, words, cwd):
 
 
 def _judge_landings(ctx, cmd, sources, dest, cwd):
-    folders = list(staff_write_paths(ctx, dest, cwd))
-    if not folders:
-        for src in sources:
-            refuse_unplaced_interface(ctx, Path(src).name)
-    for folder in folders:
+    spread = [src.rstrip("/") or src for src in spread_words(ctx, sources, cwd)]
+    readings = word_readings(ctx, dest, cwd, git=False, line=ctx.state.TOP_LEVEL_COMMAND)
+    if any(not isinstance(result, list) for _, _, result in readings):
+        for src in spread:
+            refuse_unplaced_interface(ctx, src)
+    for folder in staff_write_paths(ctx, dest, cwd):
         if ctx.isdir(Path(folder)):
-            for src in sources:
+            for src in spread:
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
+                refuse_unplaced_interface(ctx, src)
 
 
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
