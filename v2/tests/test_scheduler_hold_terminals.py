@@ -37,8 +37,6 @@ def test_screen_hold_reads_recorded_terminal(exit_dialog_setup, case, terminal_s
     assert rt.screen_hold(setup.session, st, **options) == hold
     if case == "prompt":
         assert rec["prompt_since"] == rt.clock.now()
-    if case == "draft":
-        assert "draft_since" not in rec
     assert inputs == ([(address, key)] if key else [])
     assert setup.herdr.keys == []
 

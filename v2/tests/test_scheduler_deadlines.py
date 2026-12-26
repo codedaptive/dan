@@ -11,7 +11,7 @@ from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 from dan.testing.scheduler_team import FakeTeam
 
-from loop_support import make_runtime, starts_turns
+from loop_support import make_runtime
 
 
 def decisions(clock, rec, pending=()):
@@ -47,28 +47,10 @@ def test_turn_retry_boundary(compact, seconds):
 def seat():
     clock = FakeClock(10000)
     panes = FakePanes(clock)
-    pane = panes.workspace_create("/", "test")["root_pane"]["pane_id"]
-    panes.attach_agent(pane, "a", pid=1, birth="one")
     team = FakeTeam(loop.root, ["a"])
     rt = make_runtime(team, clock=clock, log=lambda _: None, herdr=panes, store=FakeMailStore(clock))
     rt.screen_hold = lambda *args, **kwargs: None
     return clock, rt, team.session("a")
-
-
-def test_stop_retry_uses_exact_doubling_deadlines(seat):
-    clock, rt, s = seat
-    st = {"a": {"identity": {"pid": 1, "birth": "earlier"}}}
-    rt.terminals.run(s.agent, "/", ["bash"], labels={"dan.team": rt.team.product, "dan.seat": s.agent})
-    sent = starts_turns(rt.terminals)
-    for delay in (30, 60, 120, 240, 480, 600, 600):
-        assert rt.stop(s, st, "idle") is False
-        due = clock.now() + delay
-        assert st["a"]["stop_retry_at"] == due
-        clock.sleep(delay - .001)
-        assert rt.stop(s, st, "idle") is False
-        assert st["a"]["stop_retry_at"] == due
-        clock.sleep(.001)
-    assert sent == rt.herdr.keys == []
 
 
 def test_clear_then_resume_stamps_follow_prompt(seat):

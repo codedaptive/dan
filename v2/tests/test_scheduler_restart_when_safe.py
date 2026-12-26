@@ -50,8 +50,6 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         rec.update(awaiting_turn=True, delivered_at=NOW - 1)
     if case == "view":
         rec["view"] = "request-lead"
-    if case == "draft":
-        rec["draft_since"] = NOW - 1
     if case == "background":
         rec["bg_until"] = NOW + 600
     if case in ("no-turn-mail", "held-mail"):

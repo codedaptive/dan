@@ -11,7 +11,7 @@ from dan.testing.scheduler_put_seat import put_seat
         pytest.param("idle", {"view": "request-lead"}, ["extract"], id="idle-view"),
         pytest.param("idle", {"prompt_since": 1_799_999_999}, [], id="idle-prompt"),
         pytest.param("working", {"stopping_at": 1_799_999_999, "exit_confirmed": False}, [], id="working-stop"),
-        pytest.param("idle", {"draft_since": 1_799_999_999}, [], id="idle-draft"),
+        pytest.param("idle", {}, [], id="idle-draft"),
         pytest.param(None, {"view": "request-lead"}, [], id="absent"),
     ],
 )

@@ -86,13 +86,14 @@ def test_blocked_stop_restores_pending_fields(tmp_path):
     assert any("blocked" in line for line in logs)
 
 
-@pytest.mark.parametrize("recorded, reason, restart", [
-    pytest.param(True, "asked", False, id="recorded-mismatched-identity"),
-    pytest.param(False, "asked", False, id="no-recorded-address"),
-    pytest.param(True, "swap", True, id="swap-reason-next-start"),
+@pytest.mark.parametrize("recorded, reason, restart, pid", [
+    pytest.param(True, "asked", False, 9999, id="recorded-mismatched-identity"),
+    pytest.param(False, "asked", False, 4100, id="no-recorded-address"),
+    pytest.param(True, "swap", True, 9999, id="swap-reason-next-start"),
+    pytest.param(False, "idle", False, 9999, id="no-address-mismatched-identity"),
 ])
-def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
-    sent = []
+def test_stop_recorded_terminal(tmp_path, recorded, reason, restart, pid):
+    sent, logs = [], []
     terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
     team = DiskTeam(tmp_path, ["a"])
     team.halted = lambda: False
@@ -100,12 +101,12 @@ def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
     session.kind = "staff"
     herdr = FakeHerdr({"a": "idle"})
     herdr.births["a"] = 1000.0
-    base = make_runtime(team, herdr=herdr, log=lambda _: None)
-    rt = Runtime(team, replace(base.ports, open_terminals=lambda _: terminals), log=lambda _: None)
+    base = make_runtime(team, herdr=herdr, log=logs.append)
+    rt = Runtime(team, replace(base.ports, open_terminals=lambda _: terminals), log=logs.append)
     term = terminals.run(session.agent, str(session.cwd), ["bash"],
                          labels={"dan.team": team.product, "dan.seat": session.agent})
     terminals.report(term.address, "idle")
-    rec = {"identity": {"pid": 9999 if recorded else 4100, "birth": 1000.0}, "status": "idle"}
+    rec = {"identity": {"pid": pid, "birth": 1000.0}, "status": "idle"}
     if recorded:
         record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
     st = {"a": rec}
@@ -114,6 +115,10 @@ def test_stop_recorded_terminal(tmp_path, recorded, reason, restart):
     assert rt.stop(session, st, reason) is recorded
     assert sent == ([(term.address, "/exit\r")] if recorded else [])
     assert loop.clock.now() == before
+    if not recorded:
+        assert not rec.get("stop_retry_at")
+        assert not rec.get("stop_refusals")
+        assert any("no recorded terminal address" in line for line in logs)
     if restart:
         terminals.exit(term.address, 0)
         record_end(rec, before, 0)
