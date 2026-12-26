@@ -257,7 +257,7 @@ def test_sweep_landed_branches_v55_off_ignores_branch_merged_into_zone(runtime_s
 @pytest.fixture
 def backup_sweep(runtime_session, monkeypatch):
     def install(local="", backups=None, landed=True, delete_failure=False, worktrees="", unlanded_sha=None,
-                heads="", heads_error=""):
+                heads="", heads_error="", archive_push_failure=False):
         calls, messages, backup_calls = [], StringIO(), []
 
         def run(argv, **kwargs):
@@ -279,6 +279,9 @@ def backup_sweep(runtime_session, monkeypatch):
                 rc = 0 if landed and args[2] != unlanded_sha else 1
             elif args[:4] == ["push", "-q", "/mirror", "--delete"] and delete_failure:
                 rc = 1
+            elif args == ["push", "-q", "https://user:tok@host/o/r.git",
+                          "refs/archive/wo/x:refs/archive/wo/x"] and archive_push_failure:
+                rc = 1
             return SimpleNamespace(returncode=rc, stdout=output,
                                    stderr=heads_error if args[:2] == ["ls-remote", "--heads"] else "fatal: denied\n")
 
@@ -294,23 +297,33 @@ def backup_team(v55):
     return t
 
 
-@pytest.mark.parametrize("local,heads,heads_error,expected", [
-    pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied",
+@pytest.mark.parametrize("local,heads,heads_error,dry_run,expected", [
+    pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
                  ["  WARN: https://host/o/r.git branches not read (fatal: unable to access "
                   "'https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
-    pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "",
+    pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
                  ["  would delete landed branch worktree-a (here and https://host/o/r.git)"], id="dry-run"),
+    pytest.param("", "b\trefs/heads/wo/cli/x\n", "", False,
+                 ["  kept wo/cli/x on https://host/o/r.git: pushing refs/archive/wo/x there failed"], id="retired"),
 ])
-def test_sweep_landed_branches_credentials(runtime_session, backup_sweep, local, heads, heads_error, expected):
-    calls, messages, _ = backup_sweep(local=local, heads=heads, heads_error=heads_error)
+def test_sweep_landed_branches_credentials(runtime_session, backup_sweep, tmp_path, local, heads, heads_error, dry_run, expected):
+    calls, messages, _ = backup_sweep(local=local, heads=heads, heads_error=heads_error,
+                                      archive_push_failure=not dry_run)
     t = backup_team(True)
+    t.m["land"]["enabled"] = True
+    t.root = tmp_path
+    runtime_session.ports.files.ensure_folder(tmp_path / "land" / "wo")
+    runtime_session.ports.files.write_text(tmp_path / "land" / "wo" / "x.retired.json", '{}')
     t.heads_remote = "https://user:tok@host/o/r.git"
     t.mirror_remote = "none"
-    runtime_session.sweep_landed_branches(t, {"lanes": {}}, True)
+    runtime_session.sweep_landed_branches(t, {"lanes": {}}, dry_run)
     lines = messages.getvalue().splitlines()
     assert lines == expected
     assert all("tok" not in line for line in lines)
     assert ["git", "-C", "/fixture", "ls-remote", "--heads", "https://user:tok@host/o/r.git"] in calls
+    if not dry_run:
+        assert ["git", "-C", "/fixture", "push", "-q", "https://user:tok@host/o/r.git",
+                "refs/archive/wo/x:refs/archive/wo/x"] in calls
 
 
 @pytest.mark.parametrize("remote,switched", [
