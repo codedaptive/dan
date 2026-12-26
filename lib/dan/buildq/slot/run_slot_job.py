@@ -4,6 +4,8 @@ from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.queue import Queue
+from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.runner.runner_jin_repeat import REASON
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.run_slot import run_slot
@@ -35,7 +37,12 @@ class _RetryEnded(Exception):
 def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool: str, args: list[str]) -> int:
     def run(ports: SlotPorts, signals: ForwardSignals, tool: str, args: list[str], log: Path | None = None) -> int:
         code = run_tool(ports, signals, tool, args, log=log)
-        if code != 4 or Path(tool).name != "ccjin" or "--json" in args:
+        if code != 4 or Path(tool).name != "ccjin":
+            return code
+        if job_jin(ports, {"env": ports.env}):
+            ports.report(f"{SLOT}: {REASON}")
+            return code
+        if "--json" in args:
             return code
         q, ticket = job_file.parent, job_file.stem
         queue = Queue(ports, q)
