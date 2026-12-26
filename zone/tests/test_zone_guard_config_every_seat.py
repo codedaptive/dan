@@ -21,6 +21,16 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *(pytest.param(seat, "git -c alias.x='!git -c core.pager=X log' x", "a `!` alias the guard cannot follow",
                    id=f"program-key-shell-alias-{seat}")
       for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, "git config --local alias.x '-c core.pager=X log' && git x",
+                   ("`-c core.pager=X`", "makes git run a program"), id=f"program-key-line-alias-{seat}")
+      for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, "git config --local alias.x '!git -c core.pager=X log' && git x",
+                   "a `!` alias the guard cannot follow", id=f"program-key-line-shell-alias-{seat}")
+      for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, 'cd "$X" && git x', ("git `x`", "cannot tell which folder"),
+                   id=f"alias-unknown-folder-{seat}") for seat in ("kong", "docs", "docs-review")),
+    pytest.param("kong", "git config --local alias.x log && git x", False, id="line-alias-plain-kong"),
+    pytest.param("kong", 'cd "$X" && git status', False, id="unknown-folder-builtin-kong"),
     *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X git status",
                    ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
                    id=f"program-key-environment-pair-{seat}") for seat in ("kong", "zoned")),
