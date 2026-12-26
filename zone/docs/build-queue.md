@@ -390,8 +390,11 @@ gives up, or cannot take the lock, writes nothing and ends the decision as a rai
 without `Q/.lock`. A decision that raises, including one whose lock wait gave up, writes no end-of-decision heartbeat,
 and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
 goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
-job sits out its own steps and the others go on. The slot client's write of its tool's exit waits for `Q/.lock` with no
-bound. When the slot client waits for admission or observes a joined job, a missing or unreadable runner beat,
+job sits out its own steps and the others go on. Every queue update, including the slot client's exit record and owner
+settle, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner settle, exit record and requeue write record a lock-wait
+fault line when they give up, naming whether the lock could not be taken or the wait was exhausted, and leave the job
+unchanged. When the slot client waits for
+admission or observes a joined job, a missing or unreadable runner beat,
 including a boolean or non-finite beat, is treated as stale.
 
 An `xcodebuild` information flag or a cargo `--version`, `-V` or `--help` before any `--` runs the tool at once.
@@ -432,13 +435,18 @@ run jobs.
 `"unknown"` when nothing could collect it (the job never started; the runner adopted a run job after a restart; a slot
 job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
-run job keeps its exit code (SPEC-build-job-exit §1).
+run job keeps its exit code (SPEC-build-job-exit §1). The runner does not overwrite a job already settled by another
+writer. If its child is still alive, the runner keeps it under the hang watch and counts itself busy until the child
+exits; it then collects the exit and forgets the child without changing the settled job or writing history.
 
 A Jin 2 prove job that exits 4 is never requeued. SPEC v5.5 §1 sends Jin 2's exit 4 to creator, and it does not pass.
 The job settles `broken` at once with its exit and the reason `ccjin prove exited 4: Jin's setup needs creator`, and
 writes one §28 fault line for creator (ADR 0240 amendment 2). This holds for every prove on a `jin = 2` team, a
 `codeteam-slot` job included: the slot client skips its exit-4 retry and its Ting wait, and the call ends with exit 4
-and that reason, with or without `--json` (ADR 0240 amendment 3). The rest of this paragraph is about Jin 1 jobs only.
+and that reason, with or without `--json` (ADR 0240 amendment 3). A held prove settles its owner job `broken` with
+that reason and writes one creator fault line on the queued, `--held-prove` and `--held --repeat` paths; if the owner is
+missing, the fault line names the current directory. The exit recorder also records a Jin 2 prove exit 4 as `broken`,
+not `done`, without writing a second creator fault line. The rest of this paragraph is about Jin 1 jobs only.
 A Jin 1 `ccjin` job that exits 4 stays one job. It frees its slot, goes back to the front of its class, waits for Ting's
 index holding no slot and settles once with its final exit. A `ccjin` slot job with `--json` in its arguments
 never requeues on exit 4: stdout already holds Jin's one answer, so the client returns 4 at once.
@@ -450,7 +458,7 @@ and the job takes its turn and runs wide. A second exit 4 writes no second line.
 
 Each write on the slot client's exit-4 retry path gives up after `CODETEAM_BUILDQ_LOCK_WAIT` seconds. If a write
 gives up, the client ends the job `done` with exit 4 or leaves it `queued` or `running` for the runner to settle
-`broken`. Only the retried run's own exit record waits for `Q/.lock` without a bound.
+`broken`. The retried run's own exit record is bounded by the same lock wait.
 
 A Jin 2 prove job that exits 5 repeats once, as SPEC v5.5 §1 says of exit 5 (wtuv#58, xzpk#9 and #48; ADR 0240).
 The job's `repeats` counts the repeat. A second exit 5 settles the job `broken` with the reason
@@ -460,6 +468,8 @@ gives it the same single repeat, and a second exit 5 ends the call with that exi
 So every gated `ccjin prove` gets exactly one repeat (ADR 0240 amendment 2). All these paths call one repeat function
 (house rule 1), and each call is repeated at most once:
 the build queue is the one place the repeat happens, so a caller does not repeat it again (ADR 0240 amendment 1).
+A held prove is not repeated by the slot client when its owner already repeats: a Jin 2 run job or a slot job whose
+own command is a `ccjin prove`.
 
 A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
