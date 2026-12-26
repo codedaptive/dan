@@ -10,11 +10,22 @@ from dan.zone.wuji_request_dir import wuji_request_dir
 
 
 @pytest.mark.parametrize("content,unreadable,expected", [
+    pytest.param('{"kind": "request", "zone": "zonetool"}', False, "request", id="request"),
+    pytest.param('{"kind": "zone", "zone": "zonetool"}', False, None, id="zone"),
+    pytest.param('{"kind": "attempt", "zone": "zonetool"}', False, None, id="attempt"),
     pytest.param(None, False, None, id="missing"),
-    pytest.param('{"kind": ', False, SystemExit, id="corrupt"),
+    pytest.param('{"kind": "unknown", "zone": "zonetool"}', False, SystemExit, id="unknown-kind"),
+    pytest.param('{"zone": "zonetool"}', False, SystemExit, id="missing-kind"),
+    pytest.param('{"kind": "zone", "zone": 1}', False, SystemExit, id="zone-not-string"),
+    pytest.param('{"kind": "attempt", "zone": "zonetool", "work_order_paths": "a"}',
+                 False, SystemExit, id="paths-not-list"),
+    pytest.param('{"kind": "zone", "zone": "zonetool", "needed_paths": ["a", 1]}',
+                 False, SystemExit, id="paths-non-string"),
     pytest.param('[]', False, SystemExit, id="not-object"),
+    pytest.param('{"kind": ', False, SystemExit, id="bad-json"),
     pytest.param(b'\xff\xfe{}', False, SystemExit, id="not-utf8"),
-    pytest.param('{"kind": "request"}', True, SystemExit, id="unreadable"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', True, SystemExit, id="unreadable"),
+    pytest.param('[' * 10**6 + ']' * 10**6, False, SystemExit, id="too-deep"),
 ])
 def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, capsys, content, unreadable, expected):
     folder = tmp_path / "request"
@@ -35,6 +46,9 @@ def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, capsys, content, un
         monkeypatch.setattr(zone_ports.files, "read_text", read_record)
     if expected is None:
         assert wuji_request_dir(folder, ports=zone_ports) is None
+        return
+    if expected == "request":
+        assert wuji_request_dir(folder, ports=zone_ports) == zone_ports.files.resolve(git_dir)
         return
     with pytest.raises(expected) as excinfo:
         wuji_request_dir(folder, ports=zone_ports)
