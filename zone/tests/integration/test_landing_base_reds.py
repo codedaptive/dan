@@ -134,7 +134,7 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
     ports, team, base, tip = base_case
     team.m["land"]["jin"] = 0
     team.m["lanes"] = [{"name": "app", "test": "make zone-test-one"} if extra in ("same", "lane-test") else {"name": "app"}]
-    team.zones["app"] = ["tests/integration"]
+    team.zones["app"] = ["tests/unit", "tests/integration"]
     ports.files.ensure_folder(Path("/zone/tests/integration"))
     ports.files.write(Path("/zone/tests/integration/test_zone.py"), b"def test_z(): pass\n")
     if extra == "root-files":
@@ -157,9 +157,7 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
 
         ports.git_history.add_worktree = add_with_folders
     if extra == "alone":
-        team.zones["app"] = ["src", "tests/unit"]
-        ports.files.ensure_folder(Path("/zone/src"))
-        ports.files.write(Path("/zone/src/test_alone.py"), b"def test_alone(): pass\n")
+        team.zones["app"] = ["src", "tests/unit", "tests/integration"]
         ports.git_history.create_branch(str(team.repo), "zone/app", tip)
         ports.history_report = lambda args, cwd: SimpleNamespace(
             stdout=ports.git_history.resolve(str(cwd), args[-1]))
