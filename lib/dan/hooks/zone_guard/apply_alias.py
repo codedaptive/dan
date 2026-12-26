@@ -16,7 +16,8 @@ _PATCH_READERS = {"apply": git_apply_args, "am": git_am_args}
 
 def _unread_config_env(name: str, unknown: list[str]) -> None:
     deny(f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)}, "
-         "an alias the guard cannot read: use git apply FILE or git am FILE")
+         "an alias the guard cannot read: run the git commands the alias stands for by name, "
+         "or git apply FILE or git am FILE to apply a patch")
 
 
 def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str | None,
