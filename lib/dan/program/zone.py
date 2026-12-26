@@ -63,7 +63,7 @@ class LocalZone(LocalGit, ZoneContext):
     def held_ticket(self, env):
         from dan.buildq.slot.held_ticket import held_ticket
         return held_ticket(SimpleNamespace(env=env, expand=self.expand, root=self.root, files=self.files,
-                                           proc=self.proc, pid=self.pid, clock=self.clock))
+                                           proc=self.proc, pid=self.pid))
 
     def build_jobs(self, job: dict | None) -> int:
         from dan.buildq.runner.build_jobs import build_jobs
