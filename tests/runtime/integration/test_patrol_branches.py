@@ -56,6 +56,19 @@ def test_patrol_branch_error_scrubs_credentials(runtime_session, monkeypatch, pa
     ]
 
 
+def test_patrol_branch_error_with_clean_remote(runtime_session, monkeypatch, patrol_setup, capsys):
+    def fail(session, t, lanes):
+        raise RuntimeError("git ls-remote --heads https://host/o/r.git: fatal: unable to access "
+                           "'https://user:s3cr3t@host/o/r.git/': denied")
+
+    monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", fail)
+    runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=True))
+    assert capsys.readouterr().out.splitlines() == [
+        "  patrol: branch audit skipped (RuntimeError: git ls-remote --heads https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied)",
+        "nothing to act on",
+    ]
+
+
 def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_setup, tmp_path, branch_git):
     runtime_session.ports.clock.sleep(datetime.fromisoformat("2026-12-10T10:00:00-06:00").timestamp())
     patrol_setup.__dict__.update(vars(branch_team({"land": {"v55": True}}, tmp_path)))

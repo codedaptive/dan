@@ -13,17 +13,19 @@ from dan.runtime.lane_sync import sync_lanes_command
 
 @pytest.mark.parametrize("failure,reason", [("origin", "no origin"), ("listing", "not reachable (offline)"),
                                             ("gh", "not installed"), ("auth", "not authenticated"), ("", None),
-                                            pytest.param("credentials", "https://github.com/o/r.git", id="listing-credentials")])
+                                            pytest.param("credentials", "https://github.com/o/r.git", id="listing-credentials"),
+                                            pytest.param("clean-credentials", "step 2, repo: origin https://github.com/o/r.git is not reachable (fatal: unable to access 'https://github.com/o/r.git/': denied); fix the remote or run gh auth login", id="listing-clean-url-credentials")])
 def test_repo_access_missing(runtime_session, tmp_path, failure, reason):
     ports = runtime_session.ports
     ports.which = lambda name: None if failure == "gh" else name
     def git(call):
         if call.argv[3] == "remote":
-            url = b"https://user:s3cr3t@github.com/o/r.git" if failure == "credentials" else b"remote"
+            url = {"credentials": b"https://user:s3cr3t@github.com/o/r.git",
+                   "clean-credentials": b"https://github.com/o/r.git"}.get(failure, b"remote")
             return 0, Result(int(failure == "origin"), url)
         stderr = (b"fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/': denied"
-                  if failure == "credentials" else b"offline\nextra")
-        return 0, Result(int(failure in ("listing", "credentials")), stderr=stderr)
+                  if failure in ("credentials", "clean-credentials") else b"offline\nextra")
+        return 0, Result(int(failure in ("listing", "credentials", "clean-credentials")), stderr=stderr)
     ports.proc.programs["git"] = git
     ports.proc.programs["gh"] = lambda call: (0, Result(int(failure == "auth")))
     result = repo_access_missing(ports, SimpleNamespace(repo=tmp_path, repo_name="demo"))

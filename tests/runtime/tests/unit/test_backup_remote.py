@@ -55,5 +55,5 @@ def test_backup_remote_init_failure(stderr, shared_files):
     team = SimpleNamespace(repo=Path("/repo"), mirror_remote=None)
     target, reason = backup_remote(ports, team)
     assert target == ""
+    assert reason == "Cannot create backup mirror /Volumes/ColdStorage/backups/ting-backup.git: fatal: unable to access 'https://host/o/r.git/': denied"
     assert "s3cr3t" not in reason
-    assert "https://host/o/r.git" in reason

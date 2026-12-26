@@ -299,7 +299,7 @@ def backup_team(v55):
 
 @pytest.mark.parametrize("local,heads,heads_error,dry_run,expected", [
     pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
-                 ["  WARN: https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
+                 ["  WARN: https://host/o/r.git branches not read (fatal: unable to access 'https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
     pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
                  ["  would delete landed branch worktree-a (here and https://host/o/r.git)"], id="dry-run"),
     pytest.param("", "b\trefs/heads/wo/cli/x\n", "", False,
@@ -464,6 +464,10 @@ def test_backup_sweep_errors_redact_credentials(runtime_session, case, token):
     with pytest.raises(SystemExit):
         cmd_backup_sweep(runtime_session, t, Namespace(dry_run=case == "listing"))
     assert token in messages.getvalue()
+    if case == "listing":
+        assert messages.getvalue().splitlines() == [
+            "  WARN: Cannot list backups on https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied"
+        ]
     assert "s3cr3t" not in messages.getvalue()
     assert "https://host/o/r.git" in messages.getvalue()
 

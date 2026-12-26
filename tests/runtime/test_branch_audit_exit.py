@@ -92,10 +92,15 @@ def test_branch_audit_remote_labels(audit, capsys, heads_remote, label):
     assert "s3cr3t" not in out
 
 
-@pytest.mark.parametrize("remote", [
-    pytest.param("https://user:s3cr3t@github.com/o/r.git", id="credentials"),
+@pytest.mark.parametrize("remote,stderr,expected", [
+    pytest.param("https://user:s3cr3t@github.com/o/r.git",
+                 b"fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/'", None, id="credentials"),
+    pytest.param("https://host/o/r.git",
+                 b"fatal: unable to access 'https://user:s3cr3t@host/o/r.git/': denied",
+                 "branch-audit: git ls-remote --heads https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied\n",
+                 id="clean-remote-credentials"),
 ])
-def test_branch_audit_remote_error_scrubs_credentials(runtime_session, tmp_path, capsys, remote):
+def test_branch_audit_remote_error_scrubs_credentials(runtime_session, tmp_path, capsys, remote, stderr, expected):
     team = branch_team({}, tmp_path / "repo")
     team.heads_remote = remote
     team.team_file = tmp_path / "team.json"
@@ -104,14 +109,17 @@ def test_branch_audit_remote_error_scrubs_credentials(runtime_session, tmp_path,
     def git(request):
         args = tuple(request.argv[3:])
         if args == ("ls-remote", "--heads", remote):
-            return 0, Result(1, stderr=f"fatal: unable to access '{remote}/'".encode())
+            return 0, Result(1, stderr=stderr)
         return 0, Result(0, stdout=b"")
 
     runtime_session.ports.proc.programs["git"] = git
     assert branches.cmd_branch_audit(runtime_session, team, None) == 2
     err = capsys.readouterr().err
     assert "s3cr3t" not in err
-    assert "https://github.com/o/r.git" in err
+    if expected is None:
+        assert "https://github.com/o/r.git" in err
+    else:
+        assert err == expected
 
 
 def test_remote_failure_never_reports_clean(audit, capsys):
