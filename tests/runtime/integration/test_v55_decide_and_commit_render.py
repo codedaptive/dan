@@ -28,10 +28,9 @@ def test_decide_and_save(manifest, switched):
         assert '`ccwuji save "<sentence>"`' in words["lead_verbs"]
     text = " ".join(words.values())
     if switched:
-        assert 'ccwuji save-push "<sentence> Chose: <what and why>"' in words["vcs_rule_zone"]
-        assert 'ccwuji save "<sentence> Chose: <what and why>"' not in words["vcs_rule_zone"]
-    else:
-        assert 'ccwuji save "<sentence> Chose: <what and why>"' in words["vcs_rule_zone"]
+        assert '`ccwuji save-push "<sentence> Chose: <what and why>"`' in words["lead_verbs"]
+    assert '`ccwuji save "<sentence> Chose: <what and why>"`' in words["vcs_rule_zone"]
+    assert 'save-push "<sentence> Chose' not in words["vcs_rule_zone"]
     assert "jj " not in text
     assert "Only what no document settles goes further" not in text
 
