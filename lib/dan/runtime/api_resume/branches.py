@@ -56,7 +56,8 @@ def branch_leftovers(session: Session, t, team):
         if result.returncode:
             if args[0] == "merge-base":
                 return []
-            raise RuntimeError(text_without_credentials(f"git {' '.join(args)}: {git_error_line(result)}"))
+            raise RuntimeError(f"git {' '.join(map(text_without_credentials, args))}: "
+                               f"{text_without_credentials(git_error_line(result))}")
         return [line for line in result.stdout.splitlines() if line]
 
     keep = kept_branches(session, t, team)

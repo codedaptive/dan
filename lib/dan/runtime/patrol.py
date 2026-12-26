@@ -96,7 +96,8 @@ class Patrol(Resources):
                 integration=t.integration,
             )
         except Exception as e:
-            self.say_line(text_without_credentials(f"patrol: branch audit skipped ({type(e).__name__}: {e})"))
+            scrubbed = ": ".join(text_without_credentials(part) for part in str(e).split(": "))
+            self.say_line(f"patrol: branch audit skipped ({type(e).__name__}: {scrubbed})")
         mark = t.home / "patrol-last.json"
         prev = set(self.load_json(mark, []))
         new = [f for f in flags if f not in prev]

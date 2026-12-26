@@ -35,8 +35,8 @@ def checked_out_path(listing, branch):
 def git(ports: RuntimePorts, repo, *args, check=True):
     r = ports.proc.capture(['git', '-C', str(repo), *map(str, args)], env=_git_env(ports))
     if check and r.returncode != 0:
-        sys.exit(text_without_credentials(
-            f"git {' '.join(map(str, args))} failed in {repo}:\n{r.stderr.strip()}"))
+        sys.exit(f"git {' '.join(text_without_credentials(str(a)) for a in args)} failed in "
+                 f"{text_without_credentials(str(repo))}:\n{text_without_credentials(r.stderr.strip())}")
     return r
 
 

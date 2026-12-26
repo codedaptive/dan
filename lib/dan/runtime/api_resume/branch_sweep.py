@@ -39,8 +39,8 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     if target:
         listed = ports.proc.capture(['git', '-C', repo, 'ls-remote', '--heads', target])
         if listed.returncode:
-            Output.warn(session, text_without_credentials(
-                f"{heads_name(t.heads_remote)} branches not read ({git_error_line(listed)}); none deleted there"))
+            Output.warn(session, f"{heads_name(t.heads_remote)} branches not read "
+                                 f"({text_without_credentials(git_error_line(listed))}); none deleted there")
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
             remote[ref.replace("refs/heads/", "")] = sha
@@ -206,13 +206,13 @@ def delete_github_copies(session: Session, repo: str, b: str, go_remote: bool, g
     if go_remote:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', b])
         if gone.returncode:
-            Output.say_line(session, text_without_credentials(
-                f"kept {b} on {remote}: deleting it there failed ({git_error_line(gone)})"))
+            Output.say_line(session, f"kept {b} on {without_credentials(remote)}: deleting it there failed "
+                                     f"({text_without_credentials(git_error_line(gone))})")
             go_remote = False
     if go_backup:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', f'refs/backup/{b}'])
         if gone.returncode:
-            Output.say_line(session, text_without_credentials(
-                f"kept {b} on backup mirror: deleting refs/backup/{b} there failed ({git_error_line(gone)})"))
+            Output.say_line(session, f"kept {b} on backup mirror: deleting refs/backup/{b} there failed "
+                                     f"({text_without_credentials(git_error_line(gone))})")
             go_backup = False
     return go_remote, go_backup
