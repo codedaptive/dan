@@ -2,9 +2,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.model.errors import ProcessError
 from dan.ports.session import RuntimePorts
 from dan.runtime.api_resume.settings import BUILD_DIRS
 from dan.runtime.git import worktree_records
+
+PROBE_TIMEOUT_S = 10
+
+
+class _CwdsUnknown(list):
+    pass
 
 
 def _build_dirs(ports: RuntimePorts, path: Path):
@@ -25,20 +32,23 @@ def _lane_process(ports: RuntimePorts, t, n) -> bool:
                for x in (script, f"--append-system-prompt-file {role}"))
 
 
-def _last_activity(ports: RuntimePorts, path: Path) -> float:
-    """Newest of: the HEAD commit, any uncommitted file, and the build folders two levels down (a build adds
-    files there)."""
+def _activity_read(ports: RuntimePorts, path: Path) -> float | None:
+    """The time _last_activity describes, or None when a git read times out or fails to start."""
     times = [0.0]
-    # Its .git file is written when the worktree is made: a new worktree on an old
-    # commit is new, not idle (2026-10-21: three just-made lead worktrees swept).
     try:
         times.append(ports.files.info(path / '.git', follow=False).mtime)
     except OSError:
         pass
-    r = ports.proc.capture(['git', '-C', str(path), 'log', '-1', '--format=%ct'])
-    if r.stdout.strip().isdigit():
-        times.append(float(r.stdout.strip()))
-    st = ports.proc.capture(['git', '-C', str(path), 'status', '--porcelain', '--untracked-files=normal']).stdout
+    try:
+        head = ports.proc.run(['git', '-C', str(path), 'log', '-1', '--format=%ct'], stdin=None,
+                              timeout=PROBE_TIMEOUT_S).text().strip()
+        st = ports.proc.run(['git', '-C', str(path), 'status', '--porcelain', '--untracked-files=normal'], stdin=None,
+                            timeout=PROBE_TIMEOUT_S).text()
+    except ProcessError as e:
+        print(f"activity unknown in {path}: {e}", file=ports.stderr())
+        return None
+    if head.isdigit():
+        times.append(float(head))
     for line in st.splitlines()[:500]:
         f = path / line[3:].split(" -> ")[-1].strip('"')
         try:
@@ -56,11 +66,26 @@ def _last_activity(ports: RuntimePorts, path: Path) -> float:
     return max(times)
 
 
+def _last_activity(ports: RuntimePorts, path: Path) -> float:
+    """Newest of: the worktree's .git file, the HEAD commit, any uncommitted file, and the build folders two levels
+    down (a build adds files there). Unknown activity reads as now, so the tree is never taken for idle."""
+    activity = _activity_read(ports, path)
+    return ports.clock.now() if activity is None else activity
+
+
 def _someone_inside(ports: RuntimePorts, path: Path) -> bool:
-    """A process whose working directory is in this worktree."""
+    """A process whose working directory is in this worktree. An lsof that times out or fails to start leaves the
+    listing unknown until the next refresh: every call until then answers True (someone may be inside) and starts no
+    second lsof."""
     if ports.state.cwds is None:
-        out = ports.proc.capture(['lsof', '-a', '-d', 'cwd', '-Fn']).stdout
-        ports.state.cwds = [l[1:] for l in out.splitlines() if l.startswith("n")]
+        try:
+            out = ports.proc.run(['lsof', '-a', '-d', 'cwd', '-Fn'], stdin=None, timeout=PROBE_TIMEOUT_S).text()
+            ports.state.cwds = [l[1:] for l in out.splitlines() if l.startswith("n")]
+        except ProcessError as e:
+            print(f"process cwds unknown until the next round: {e}", file=ports.stderr())
+            ports.state.cwds = _CwdsUnknown()
+    if isinstance(ports.state.cwds, _CwdsUnknown):
+        return True
     root = str(ports.files.resolve(path))
     return any(c == root or c.startswith(root + "/") for c in ports.state.cwds)
 

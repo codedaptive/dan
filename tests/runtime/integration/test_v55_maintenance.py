@@ -158,7 +158,7 @@ def test_last_activity_caps_all_status_lines(runtime_session, tmp_path, shared_f
 
 @pytest.mark.parametrize("record,held", [
     ("queued", True), ("held", True), ("landed", True), ("retired", True), ("joined", True),
-    ("bounce", True), ("edited", False), ("open", False), ("missing", False),
+    ("bounce", True), ("edited", False), ("stalled", True), ("open", False), ("missing", False),
 ])
 def test_landing_holds_until_new_activity(runtime_session, tmp_path, shared_files, record, held):
     folder, tree = tmp_path / "land/wo", tmp_path / "wo/cli/task"
@@ -168,12 +168,15 @@ def test_landing_holds_until_new_activity(runtime_session, tmp_path, shared_file
         shared_files.write_text(folder / f"task.{record}.json", "{}")
     elif record != "missing":
         shared_files.write_text(folder / "task.json", json.dumps({record: True}))
-    if record in ("bounce", "edited"):
+    if record in ("bounce", "edited", "stalled"):
         shared_files.write_text(folder / "task.bounce.txt", "conflict")
         if record == "edited":
             shared_files.clock.sleep(1)
             shared_files.write_text(tree / ".git", "new checkout")
         runtime_session.ports.proc.programs["git"] = lambda req: (0, Result(0))
+        if record == "stalled":
+            shared_files.clock.sleep(1)
+            runtime_session.ports.proc.programs["git"] = lambda req: (30, Result(0))
     assert runtime_session._landing_holds(SimpleNamespace(root=tmp_path), tree) is held
 
 

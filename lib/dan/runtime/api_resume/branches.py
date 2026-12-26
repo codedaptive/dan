@@ -15,11 +15,13 @@ from pathlib import Path
 
 from dan.manifest.branch_lines import branch_lines
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.errors import ManifestError
+from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.declared_main_and_candidates import declared_main_and_candidates
 from dan.runtime.git import git_error_line
-from dan.runtime.is_zone_head import is_zone_head
+from dan.runtime.heads_name import heads_name
 from dan.runtime.mirror_ran import mirror_ran
 from dan.runtime.mirror_target import mirror_target
 
@@ -29,12 +31,13 @@ _SWEEP_DUE_MIN = 60
 def branch_leftovers(session: Session, t, team):
     """Return local and remote leftovers, unmirrored branches, local, remote and allowed
     counts, backups behind and sweeps due. A failed git read raises RuntimeError except
-    for merge-base, where failure means ancestry could not be established.
+    for merge-base, where failure means ancestry could not be established. A malformed
+    branch line or candidate in the manifest raises ManifestError.
 
     On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers
-    (here, on GitHub or as refs/backup copies) or as behind. Under v55 a local zone/* branch
-    with no refs/backup copy after a mirror run recorded success
-    (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    (here, on the heads remote or as refs/backup copies) or as behind. Under v55 a local zone/,
+    zone-replay/ or checkpoint/ head with no refs/backup copy after a mirror run recorded
+    success (<team home>/v2/mirror-success.json) is listed as unmirrored.
 
     Under [land] v55, non-lab integration and landing branches are allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
@@ -110,7 +113,7 @@ def _mirror_status(local, compare, mirror, behind, ran, exempt):
         if mirror(branch) == local[branch]:
             continue
         if is_zone_head(branch):
-            if branch.startswith("zone/") and mirror(branch) is None and ran():
+            if mirror(branch) is None and ran():
                 unmirrored.append(branch)
             continue
         if behind(branch, local[branch]):
@@ -170,8 +173,8 @@ def kept_branches(session: Session, t, team):
 
 
 def cmd_branch_audit(session: Session, t, args):
-    """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
-    GitHub mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
+    """Branches that Bob's rule (2026-10-23) does not allow, here and on the heads remote. The rule:
+    the heads remote mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
     and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange,
     integration, one lane/<lane> per lane, the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
@@ -182,22 +185,26 @@ def cmd_branch_audit(session: Session, t, args):
     unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
-    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers (here, on GitHub
-    or as refs/backup copies) or as behind. Under v55 a local zone/* branch with no refs/backup copy after a
-    mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
-    Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
+    On every team, zone/*, zone-replay/* and checkpoint/* refs are never listed as leftovers (here, on the heads remote
+    or as refs/backup copies) or as behind. Under v55 a local zone/, zone-replay/ or checkpoint/ head with no
+    refs/backup copy after a mirror run recorded success (<team home>/v2/mirror-success.json) is listed as unmirrored.
+    Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory or the manifest
+    cannot be read (a malformed branch line or candidate).
     The declared main and candidates are never reported as unmirrored. Ancestral backups are behind,
     not cleanup. Finished request backups are not cleanup either; those published within the past hour are listed as sweep due."""
     team = Records.load_team(session, t)
     try:
         (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind,
          sweep_due) = branch_leftovers(session, t, team)
-    except RuntimeError as error:
+    except (RuntimeError, ManifestError) as error:
         print(f"branch-audit: {error}", file=session.ports.stderr())
         return 2
-    print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here", file=session.ports.stdout())
-    for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
-                         ("allowed but GitHub differs (or lacks it)", unmirrored),
+    name = heads_name(t.heads_remote)
+    remote = name or "the remote"
+    here = f"{nlocal} here" if name is None else f"{nlocal} here, {nremote} on {name}"
+    print(f"branches: {here}; allowed by the rule: {nallowed} here", file=session.ports.stdout())
+    for title, items in (("here, not allowed", extra_local), (f"on {remote}, not allowed", extra_remote),
+                         (f"allowed but {remote} differs (or lacks it)", unmirrored),
                          ("backup behind, next push due", backup_behind), ("sweep due", sweep_due)):
         if items:
             print(f"{title}: {len(items)}", file=session.ports.stdout())
@@ -208,11 +215,13 @@ def cmd_branch_audit(session: Session, t, args):
     if extra_local or extra_remote or unmirrored:
         return 1
     if backup_behind:
-        print("clean: only the allowed branches; GitHub's backups catch up at the next push", file=session.ports.stdout())
+        print(f"clean: only the allowed branches; {remote}'s backups catch up at the next push", file=session.ports.stdout())
     elif sweep_due:
-        print("clean: only the allowed branches; the next sweep deletes GitHub's backups of published requests", file=session.ports.stdout())
+        print(f"clean: only the allowed branches; the next sweep deletes {remote}'s backups of published requests", file=session.ports.stdout())
+    elif name is None:
+        print("clean: only the allowed branches", file=session.ports.stdout())
     else:
-        print("clean: only the allowed branches, and GitHub matches", file=session.ports.stdout())
+        print(f"clean: only the allowed branches, and {name} matches", file=session.ports.stdout())
     return 0
 
 

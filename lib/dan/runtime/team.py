@@ -4,8 +4,10 @@ import sys
 from pathlib import Path
 
 from dan.manifest import reader
+from dan.manifest.integration_branch import integration_branch
 from dan.manifest.launch import expand_value
 from dan.manifest.v54_refusal import v54_refusal
+from dan.model.branch_groups import BACKUP_PREFIX
 from dan.paths.state_root import state_root
 from dan.runtime.git import flat, short
 from dan.runtime.refuse_v54 import refuse_v54
@@ -214,6 +216,8 @@ class _TeamTiers:
 
 
 class Team(_TeamSessions, _TeamTiers, _TeamPaths):
+    backup_prefix = BACKUP_PREFIX
+
     def __init__(self, manifest):
         self.manifest = self.session.ports.files.resolve(self.session.expand(Path(manifest)))
         m = reader.loads(self.session.ports.files.read_text(self.manifest))
@@ -236,7 +240,7 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
                 "run the agent as an external assistant of the team it serves"
             )
         self.exchange = m.get("exchange", "exchange")
-        self.integration = m.get("integration", "integration")
+        self.integration = integration_branch(m)
         self.root = self.session.expand(Path(reader.session_root(m)))
         src = m.get("claude_source", "")
         self.claude_source = self.session.expand(Path(src)) if src else None

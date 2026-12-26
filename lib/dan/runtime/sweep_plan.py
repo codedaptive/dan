@@ -1,4 +1,4 @@
-from dan.runtime.is_zone_head import is_zone_head
+from dan.paths.is_zone_head import is_zone_head
 
 
 def _refs(lines: list[str]) -> dict[str, str]:

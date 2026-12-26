@@ -12,9 +12,12 @@ from dan.runtime.init.write_manifest_keys import write_manifest_keys
     ('name = "team"\n[branches]\nbase = "main"\n[other]\nx = 1\n',
      {"owner": "alice"}, {"work": "develop"},
      'name = "team"\nowner = "alice"\n[branches]\nwork = "develop"\nbase = "main"\n[other]\nx = 1\n'),
+    ('name = "team"\n[branches]\nbase = "main"\nwork = ""\n[other]\nx = 1\n',
+     {}, {"work": "develop"},
+     'name = "team"\n[branches]\nbase = "main"\nwork = "develop"\n[other]\nx = 1\n'),
     ('name = [\n', {"owner": "alice"}, {"work": "develop"}, None),
     ('owner = "old"\n[branches]\nbase = "main"\n', {"owner": "alice"}, {}, None),
-], ids=["written", "invalid-toml", "existing-top-key"])
+], ids=["written", "blank-answer-in-place", "invalid-toml", "existing-top-key"])
 def test_write_manifest_keys(text, top, branches, expected):
     files = FakeFiles(Path("/memory"), clock=FakeClock())
     manifest = Path("/memory/team.toml")
