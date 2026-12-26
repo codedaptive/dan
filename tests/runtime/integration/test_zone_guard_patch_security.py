@@ -89,6 +89,8 @@ import pytest
                  id="git-c-staff-workshop-double-quoted-tilde"),
     pytest.param("staff-workshop", 'git -C "~/x" add f', "~/x/f",
                  id="git-c-staff-workshop-add-double-quoted-tilde"),
+    pytest.param("staff-workshop", "git -C ~+ rm f", "cannot resolve 'f' to rule out workshop files",
+                 id="git-c-staff-workshop-dir-stack"),
 ])
 def test_patch_security(guard, run_hook, seat, command, refused):
     a, b = guard.a, guard.b
