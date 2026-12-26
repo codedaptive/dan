@@ -71,10 +71,10 @@ def test_commands_file_outcome(command, subject, predicate, outcome, moot_script
             command(session, team, args)
         expected = {
             (cmd_decide, "missing"): "ccdan decide: moot did not confirm the decision was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
-            (cmd_decide, "unknown"): "ccdan decide: moot did not confirm the decision was filed: read-back: HTTP Error 404",
+            (cmd_decide, "unknown"): "ccdan decide: moot did not confirm the decision was filed: filed fact 99999999-9999-4999-8999-999999999999; the outcome is unknown: read-back: HTTP Error 404",
             (cmd_decide, "failure-text"): "ccdan decide: moot did not confirm the decision was filed: file: fact store is read-only",
             (cmd_milestone, "missing"): "ccdan milestone: moot did not confirm the milestone status was filed: file: timed out (timeout); the outcome is unknown: read-back: fact not found",
-            (cmd_milestone, "unknown"): "ccdan milestone: moot did not confirm the milestone status was filed: read-back: HTTP Error 404",
+            (cmd_milestone, "unknown"): "ccdan milestone: moot did not confirm the milestone status was filed: filed fact 99999999-9999-4999-8999-999999999999; the outcome is unknown: read-back: HTTP Error 404",
             (cmd_milestone, "failure-text"): "ccdan milestone: moot did not confirm the milestone status was filed: file: fact store is read-only",
             (cmd_decide, "retire-failed"): "ccdan decide: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active; retried: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",
             (cmd_milestone, "retire-failed"): "ccdan milestone: filed, but older entries were not retired: retire: timed out (timeout); the outcome is unknown and fact 1 is still active; retried: retire: timed out (timeout); the outcome is unknown and fact 1 is still active",

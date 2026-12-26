@@ -17,7 +17,7 @@ def test_cmd_say_refuses_ruling(runtime_session, tmp_path, shared_files, kind, t
     args = SimpleNamespace(type=kind, channel="invalid", sender="Orc-Example", to="Designer", text=["hello"])
     with pytest.raises(SystemExit) as exc:
         runtime_session.cmd_say(team, args)
-    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
+    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY, REPORT"
 
 
 @pytest.mark.parametrize("channel,kind,expected_error", [
