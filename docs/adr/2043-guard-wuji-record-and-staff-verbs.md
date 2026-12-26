@@ -40,3 +40,17 @@
 - **Why:** read as no record, a broken record makes a Wuji folder look like a plain one, and widening then works from
   no paths at all. That is the same quiet fault the guard's rule closed, met by a different reader. One rule for every
   reader keeps the two from drifting.
+
+## Amendment 2 (2026-12-25): the .git pointer follows the record's rule
+
+- **Who decided:** the designer, on zonetool #10721 as Orc #10733 brought it.
+- **What changed in the spec:** SPEC v5.5 §8 gains "The `.git` pointer" under "Every reader". No `.git`, a `.git`
+  folder, a `.git` file whose first line does not start `gitdir: `, or a git dir with no record means the folder is not
+  a Wuji folder. A `.git` file that is there but cannot be read or decoded is a fault naming the file.
+- **Why:** §8 named only the record, and two readers split on the pointer: zonetool's `wuji_request_dir` read any
+  failure on `.git` as no record, while hooks' `wuji_kind` raised a fault for a pointer that is there but unreadable.
+  Reading it as no record treats a Wuji folder as a plain one, the fail-open the record rule already forbids; the
+  pointer is the first half of the same read. Hooks' reading matches. Shared builds the read once, in
+  `dan.paths.folder_record`.
+- **Option not taken:** read an unreadable pointer as not a Wuji folder. It lets a guard or a tool skip the folder's
+  walls on a read error.

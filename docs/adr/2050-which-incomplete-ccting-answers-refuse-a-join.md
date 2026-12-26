@@ -66,3 +66,21 @@
   this join.
 - **Refuse on every unresolved answer until ccting splits the two kinds.** That stops every join on this repository.
   It is the other option put to Bob.
+
+## Amendment 1 (2026-12-25): Kong's items on land's join-rebase-inputs
+
+- **Who decided:** the designer, on Kong's findings as land #10738 and Orc #10743 brought them.
+- **What changed in the spec (SPEC v5.5 §5 step 2):**
+  - the covers clause is marked as the rule for a team that runs ccjin, so it does not read against "With Jin off";
+  - the join's exit 7 is its own code; `zit` and the zone push keep their own 7, not landed (§30), and the join does
+    not use the shared not-landed constant;
+  - with Jin off, a data file the tests read but Ting does not index meets the other side only by direct overlap.
+- **Why:**
+  - Exit codes are per command, and each command's spec names its own; one constant for two meanings would let a
+    reader of land's code take a join that gave up for a push that failed.
+  - The zone's tests start on the joined commit (§6, G4) and test the data file with the zone's code, so a miss at the
+    join is caught before the squash. A rerun at the join for every data file would prevent no unrecoverable error,
+    which global rule 10 requires of a re-check.
+- **Options not taken:** count every unindexed file on either side as overlap, which reruns G1 at nearly every
+  rebased join, since manifests and fixtures change often; give the join's give-up a new number, which costs a code
+  change and buys nothing once each command names its own code.
