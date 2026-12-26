@@ -257,7 +257,8 @@ def test_sweep_landed_branches_v55_off_ignores_branch_merged_into_zone(runtime_s
 @pytest.fixture
 def backup_sweep(runtime_session, monkeypatch):
     def install(local="", backups=None, landed=True, delete_failure=False, worktrees="", unlanded_sha=None,
-                heads="", heads_error="", archive_push_failure=False):
+                heads="", heads_error="", archive_push_failure=False,
+                heads_remote="https://user:tok@host/o/r.git"):
         calls, messages, backup_calls = [], StringIO(), []
 
         def run(argv, **kwargs):
@@ -279,7 +280,7 @@ def backup_sweep(runtime_session, monkeypatch):
                 rc = 0 if landed and args[2] != unlanded_sha else 1
             elif args[:4] == ["push", "-q", "/mirror", "--delete"] and delete_failure:
                 rc = 1
-            elif args == ["push", "-q", "https://user:tok@host/o/r.git",
+            elif args == ["push", "-q", heads_remote,
                           "refs/archive/wo/x:refs/archive/wo/x"] and archive_push_failure:
                 rc = 1
             return SimpleNamespace(returncode=rc, stdout=output,
@@ -297,31 +298,33 @@ def backup_team(v55):
     return t
 
 
-@pytest.mark.parametrize("local,heads,heads_error,dry_run,expected", [
-    pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
+@pytest.mark.parametrize("remote,local,heads,heads_error,dry_run,expected", [
+    pytest.param("https://user:tok@host/o/r.git", "", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
                  ["  WARN: https://host/o/r.git branches not read (fatal: unable to access 'https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
-    pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
+    pytest.param("https://user:tok@host/o/r.git", "a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
                  ["  would delete landed branch worktree-a (here and https://host/o/r.git)"], id="dry-run"),
-    pytest.param("", "b\trefs/heads/wo/cli/x\n", "", False,
+    pytest.param("https://user:tok@host/o/r.git", "", "b\trefs/heads/wo/cli/x\n", "", False,
                  ["  kept wo/cli/x on https://host/o/r.git: pushing refs/archive/wo/x there failed"], id="retired"),
+    pytest.param("https://host/o/r.git", "", "b\trefs/heads/wo/cli/x\n", "", False,
+                 ["  kept wo/cli/x on https://host/o/r.git: pushing refs/archive/wo/x there failed"], id="retired-clean"),
 ])
-def test_sweep_landed_branches_credentials(runtime_session, backup_sweep, tmp_path, local, heads, heads_error, dry_run, expected):
+def test_sweep_landed_branches_credentials(runtime_session, backup_sweep, tmp_path, remote, local, heads, heads_error, dry_run, expected):
     calls, messages, _ = backup_sweep(local=local, heads=heads, heads_error=heads_error,
-                                      archive_push_failure=not dry_run)
+                                      archive_push_failure=not dry_run, heads_remote=remote)
     t = backup_team(True)
     t.m["land"]["enabled"] = True
     t.root = tmp_path
     runtime_session.ports.files.ensure_folder(tmp_path / "land" / "wo")
     runtime_session.ports.files.write_text(tmp_path / "land" / "wo" / "x.retired.json", '{}')
-    t.heads_remote = "https://user:tok@host/o/r.git"
+    t.heads_remote = remote
     t.mirror_remote = "none"
     runtime_session.sweep_landed_branches(t, {"lanes": {}}, dry_run)
     lines = messages.getvalue().splitlines()
     assert lines == expected
     assert all("tok" not in line for line in lines)
-    assert ["git", "-C", "/fixture", "ls-remote", "--heads", "https://user:tok@host/o/r.git"] in calls
+    assert ["git", "-C", "/fixture", "ls-remote", "--heads", remote] in calls
     if not dry_run:
-        assert ["git", "-C", "/fixture", "push", "-q", "https://user:tok@host/o/r.git",
+        assert ["git", "-C", "/fixture", "push", "-q", remote,
                 "refs/archive/wo/x:refs/archive/wo/x"] in calls
 
 
@@ -430,15 +433,15 @@ def test_sweep_keeps_checked_out_backup(runtime_session, backup_sweep):
     assert [line.strip() for line in messages.getvalue().splitlines()] == []
 
 
-@pytest.mark.parametrize("case,token", [
-    pytest.param("listing", "Cannot list backups", id="listing-credentials"),
-    pytest.param("relist", "could not re-list origin", id="delete-relist-credentials"),
-    pytest.param("delete", "deleting it failed", id="delete-failure-credentials"),
+@pytest.mark.parametrize("case,token,remote", [
+    pytest.param("listing", "Cannot list backups", "https://user:s3cr3t@host/o/r.git", id="listing-credentials"),
+    pytest.param("relist", "could not re-list origin", "https://user:s3cr3t@host/o/r.git", id="delete-relist-credentials"),
+    pytest.param("delete", "deleting it failed", "https://user:s3cr3t@host/o/r.git", id="delete-failure-credentials"),
+    pytest.param("listing", "Cannot list backups", "https://host/o/r.git", id="listing-clean"),
 ])
-def test_backup_sweep_errors_redact_credentials(runtime_session, case, token):
+def test_backup_sweep_errors_redact_credentials(runtime_session, case, token, remote):
     messages = StringIO()
     origin_reads = []
-    remote = "https://user:s3cr3t@host/o/r.git"
     ref = "aaa refs/backup/ordinary\n"
 
     def run(argv, **kwargs):
