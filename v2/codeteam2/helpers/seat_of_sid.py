@@ -31,7 +31,7 @@ def _manifests(agents: Path) -> list[Path]:
 def _state_path(manifest: Path) -> Path | None:
     try:
         m = reader.loads(manifest.read_text())
-        root = Path(os.path.expanduser(reader.session_root(m, manifest.stem)))
+        root = Path(os.path.expanduser(reader.session_root(m, Path(os.path.realpath(manifest)).stem)))
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return root / "team" / "v2" / "state.json"

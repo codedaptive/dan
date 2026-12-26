@@ -27,7 +27,7 @@ def team_hook(files: Files, manifest: str | os.PathLike) -> HookTeam:
     manifest_path = files.expanduser(str(manifest), strict=True)
     m = files.read_manifest(manifest_path)
     product = team_name(m.get("product"), Path(str(manifest)).stem)
-    root = Path(files.expanduser(session_root(m, Path(manifest_path).stem), strict=True))
+    root = Path(files.expanduser(session_root(m, files.resolve(manifest_path).stem), strict=True))
     path = root / "team" / "team.json"
     team = json.loads(files.read_text(path))
     if not isinstance(team, dict) or "lanes" not in team:
