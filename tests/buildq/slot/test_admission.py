@@ -9,7 +9,7 @@ from dan.model.errors import QueueUnavailable
     pytest.param(float("nan"), id="nan"),
     pytest.param(float("inf"), id="inf"),
 ])
-def test_wait_in_queue(world, beat):
+def test_wait_in_queue_unreadable_beat_is_stale(world, beat):
     ports = world.ports
     world.write(world.beat, {"beat": beat})
     world.put("queued")
