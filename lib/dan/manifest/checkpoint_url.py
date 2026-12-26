@@ -10,6 +10,6 @@ if TYPE_CHECKING:
 
 def checkpoint_url(git: GitRemotes, repo: str, manifest: dict) -> str | None:
     name = checkpoint_remote(manifest)
-    if name is None or name.startswith((".", "/")) or ":" in name:
+    if name is None or ":" in name:
         return None
     return git.config(repo, f"remote.{name}.url")
