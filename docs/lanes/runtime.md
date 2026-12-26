@@ -36,7 +36,7 @@ Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v5
 - Without v55 the list is empty.
 - Zone branches are compared with their `refs/backup/zone/*` mirrors even when a keep or allow rule matches. An existing mirror at a different commit is reported as "backup behind", including after a rewrite. Main and candidate are not reported as unmirrored.
 - Under v55, after a successful mirror run, a local `zone/`, `zone-replay/` or `checkpoint/` head without its backup copy is listed as unmirrored.
-- Patrol and `branch-audit` name the configured heads remote rather than assuming GitHub. With no heads remote, patrol says `(here)`; the audit omits the remote count and uses `the remote` in list titles.
+- Patrol and `branch-audit` name the effective heads remote rather than assuming GitHub. Patrol uses `checkpoint_remote_reason` to determine whether the configured heads remote is available; when it is not, including local-only mode, patrol says `(here)`. With no heads remote, the audit omits the remote count and uses `the remote` in list titles.
 - If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A malformed manifest branch line or candidate also gives one fault line and exit 2. A failed merge-base query leaves ancestry unavailable.
 
 ## Activity probes
@@ -49,7 +49,11 @@ When filing a MOOT fact returns its ID but the subsequent read-back fails, the f
 
 ## Patrol landing probe
 
-Patrol saves its start time before collecting findings; a failure to save is logged and does not stop the round. The landing-process list comes from `ps -axo command=` with a 10-second timeout. After a timeout, patrol backs off for one hour and does not start another `ps` while a surviving child remains alive. If the landing list is unknown, patrol logs that fact and does not emit STALLED WORK ORDER lines for the round.
+Patrol saves its start time before collecting findings; a failure to save is logged and does not stop the round. The landing-process list comes from `ps -axo command=` with a 10-second timeout. After a timeout, patrol backs off for one hour. It records a surviving child even when the process error has no timeout and does not start another `ps` while that child remains alive. A failure to save landing state is logged with the fields and error. If the landing list is unknown, patrol logs that fact and does not emit STALLED WORK ORDER lines for the round.
+
+## Backup sweep output
+
+The loop scrubs credentials from each nonempty line of `sweep-branches` output before logging it, including output captured from a failed or killed child.
 
 ## Plan check
 
