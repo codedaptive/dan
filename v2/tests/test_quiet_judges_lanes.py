@@ -6,6 +6,7 @@ import pytest
 from dan.model.patrol import LaneStates
 from dan.patrol.lane_lines import lane_lines
 from dan.patrol.lead_state import open_work_order_leads
+from dan.policy.stage_lead_tokens import stage_lead_tokens
 from dan.testing.patrol_records import quiet_judge_transcript
 
 NOW = 1_000_000.0
@@ -142,3 +143,13 @@ def test_no_transcript_reads_no_registry(patrol_inputs, tmp_path, monkeypatch):
         "alpha: LEAD NOT FOUND on repair: no helper of the lane's current session is named by its agent- token or names its folder",
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
     ]
+
+
+@pytest.mark.parametrize("stage, expected", [
+    pytest.param("lead a9d388fea00d62fcf (12-26)", ["agent-a9d388fea00d62fcf"], id="lead-at-start"),
+    pytest.param("waits for shared publish: a new joining lead after shared publishes", [], id="lead-mid-stage"),
+    pytest.param("building", [], id="building"),
+    pytest.param("queued", [], id="queued"),
+])
+def test_stage_lead_tokens(stage, expected):
+    assert stage_lead_tokens(stage) == expected
