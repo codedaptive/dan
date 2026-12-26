@@ -97,7 +97,7 @@ def test_nested_package_and_dependency_depth(mode, expected):
     pytest.param(["Cargo.lock"], ["Cargo.lock"], None, None,
                  ([], [("Cargo.lock", "no-base")]), False, id="no-base"),
     pytest.param(["x" * 240 + "/Cargo.lock"], ["x" * 240 + "/Cargo.lock"], None, "tip",
-                 ([], [("x" * 240 + "/Cargo.lock", "unreadable-lock")]), False, id="long-unreadable"),
+                 ([], [("x" * 240 + "/Cargo.lock", "missing-at-base")]), False, id="long-unreadable"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], {"c"}, "tip", (["c"], []), False, id="known"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], set(), "tip", ([], []), False, id="none-reached"),
     pytest.param(["Cargo.lock"], ["Cargo.lock", "b/x"], None, "tip", ["b"], True, id="reach-placed-only"),
