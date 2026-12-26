@@ -1,3 +1,4 @@
+- `folder_record(text)` parses a Wuji folder record into its kind, zone, work-order paths and needed paths. It raises `ValueError` for invalid or too-deep JSON, a non-object, an unrecognized kind, a non-string zone, or a path list that is not a list of strings; absent path lists are empty. `folder_record_paths` returns the work-order paths followed by the needed paths and uses the same validation — tests/unit/test_dan_paths_folder_record.py, tests/unit/test_dan_paths_folder_record_paths.py
 - Sparse paths cover exact names and descendants, with dot and empty roots covering everything — tests/unit/test_lane_path_matches.py::test_in_sparse
 - Widen targets are stripped and deduplicated in order — tests/unit/test_lane_path_matches.py::test_normalized_paths
 - Widen skips checked-out recorded paths, counting recorded parents only for Wuji — tests/unit/test_lane_path_matches.py::test_uncovered_paths

@@ -105,6 +105,9 @@ and exit behavior are described under `bin/codeteam-slot` below.
 
 The `repr` of `dan.buildq.dependencies.SlotPorts` and its `Ports` subclass omits
 `env`, including its keys and values. Equality still compares `env`.
+The shared `CommandPorts`, `CheckPorts` and `RuntimePorts` omit `env`, and
+`DeckPorts` and `PluginPorts` omit `environ`, from their representations as well;
+comparison and hashing behavior is unchanged.
 
 ### Shared path and model helpers
 
@@ -405,7 +408,9 @@ with `dan.program.wujiflow.workflow()`. The exec-loaded sections and host-bound 
 `history()` reads the selected manifest on each call. An empty or unset `CODETEAM_MANIFEST` or an absent
 history key selects `"ccwuji"`. Unreadable manifests, invalid land tables and unsupported histories raise
 `JjError`. The program resolves the executable through `dan.paths.wuji.ccwuji_binary`. The actor and minimum
-version come from `dan.model.wuji`. The Wuji adapter supplies
+version come from `dan.model.wuji`. The workflow validates ccwuji answers: `ok` must be a boolean,
+`lines` a list of strings when present, and `outcome` a string when present. The separate
+`codeteam_ccwuji` helper retains the lenient history adapter. The Wuji adapter supplies
 `codeteam_ccwuji(args, cwd, *, actor=ACTOR, key=None, wait=True)` to landing sections.
 It runs `ccwuji <args> --json --actor codeteam-land` (no `--actor` when `actor` is
 None). A ccwuji answer with `ok` false raises `JjError` (its `answer` attribute, see `JjError`); output that is not a JSON object raises `JjError("ccwuji <first argument> exited <code>: <stderr>")`; a missing ccwuji
@@ -419,7 +424,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`).
   - On `zone/<z>`: `ccwuji folder refresh <folder>` (sets the zone paths of ccwuji's config and brings the folder to the zone's
     tip). Returns the sparse paths gained; `paths` is not used.
-  - On `req/<z>/<name>`: one `ccwuji need` per missing path.
+  - On `req/<z>/<name>`: one `ccwuji need` per missing path. A present but unreadable `.git` file or unreadable or invalid Wuji folder record raises `WujiRecordFault`, a `JjError` naming the path and reason, before any need call (SPEC v5.5 §8, Every reader). A missing record or missing gitdir line counts as no record.
   - Any other branch, or none: `JjError`.
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.

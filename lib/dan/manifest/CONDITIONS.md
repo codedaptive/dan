@@ -6,7 +6,7 @@
 - Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/unit/test_dan_manifest.py::test_runtime_overrides
 - Invalid numeric settings raise ValueError — tests/unit/test_dan_manifest.py::test_runtime_bad_number
 - The default warm interval follows the session cache lifetime — v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
-- Landing defaults by filename and sessions by product, with different empty-root behavior — tests/unit/test_dan_manifest.py::test_worktree_defaults
+- Landing and session roots default to `~/devlop/team-<manifest stem>`; sessions use an explicit `worktree_root` even when empty, while landing defaults when it is empty. Sessions do not read `product` — tests/unit/test_dan_manifest.py::test_worktree_defaults
 - The guard propagates a malformed nonempty land table — tests/unit/test_dan_manifest.py::test_guard_marker
 
 
