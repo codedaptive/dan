@@ -33,8 +33,10 @@
 - **What changed in the spec:** team-contract.md "The team folder" takes `<stem>` from the manifest's file name after
   symlinks are resolved, not from the path the caller was given.
 - **Why:** one manifest file is one team. When a symlink's name differs from its target's, the given-path rule would
-  give that one team two folders, depending on which path a tool was handed. Runtime's `Team`, loop's `team_hook` and
-  `seat_of_sid`, and hooks' `team_folder.py` already resolve first, so the code agrees and the text follows it.
+  give that one team two folders, depending on which path a tool was handed. At the base set team-folder-default
+  started from (437a66150), only runtime's `Team` resolved the manifest first; that set added the resolve step to
+  loop's `team_hook` and `seat_of_sid` (1bb56c609) and to hooks' `team_folder.py` (54f7e4162), so the code on
+  develop-2.x agrees and the text follows it (Kong, nsoowusx).
 - **Option not taken:** the file name of the path as given. It would need three zones to change one line each, and it
   would let one team's tools disagree about its folder.
 
