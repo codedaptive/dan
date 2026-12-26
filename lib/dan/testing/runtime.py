@@ -1,5 +1,4 @@
 """Session dependencies shared by runtime tests and adapter contracts."""
-import re
 import sys
 from contextlib import nullcontext
 from functools import partial
@@ -7,35 +6,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dan.fakes.files import FakeFiles
-from dan.transcripts.tail import tail_lines
+from dan.manifest.agent_name import agent_name
+from dan.manifest.agent_name_legacy import agent_name_legacy
+from dan.transcripts.read_tail import read_tail
 
 _PACKAGE_MARKERS = ("Cargo.toml", "Package.swift", "pyproject.toml")
 
 
 def _unbound(port, *args, **kwargs):
     raise AssertionError(f"runtime stand-in needs a binding for {port}")
-
-
-def _squash(text):
-    return re.sub(r"[^a-z0-9]", "", text.lower())
-
-
-def _agent_name_legacy(product, key):
-    return f"{product}-{key.lower().removesuffix(f'-{product.lower()}')}".lower()
-
-
-def _agent_name(product, key):
-    role, _, tail = key.rpartition("-")
-    if role and _squash(tail) == _squash(product):
-        return f"{product}-{role}".lower()
-    return _agent_name_legacy(product, key)
-
-
-def _read_tail(files, path, size):
-    try:
-        return tail_lines(files.read_bytes(path, offset=max(0, files.info(path).size - size)))
-    except OSError:
-        return None
 
 
 def _code_package_folder(files, path, repo_root):
@@ -76,7 +55,7 @@ def runtime_ports(shared_files: FakeFiles) -> SimpleNamespace:
         backup=Backup(lambda: "Darwin", list),
         env={}, checkout=Path("/tools"), agents=Path("/agents"), state=SweepState(),
         plugin_writer=None, open_team=None, open_panes=None, stdout=lambda: sys.stdout, stderr=lambda: sys.stderr,
-        agent_name=_agent_name, agent_name_legacy=_agent_name_legacy,
+        agent_name=agent_name, agent_name_legacy=agent_name_legacy,
         is_terminal=lambda: False, read_line=lambda: "", read_input=lambda: "",
         command_error=CommandFailed, timeout_error=TimeoutError,
         python="/python", platform="darwin", system="Darwin", arguments=lambda: [],
@@ -92,7 +71,7 @@ def runtime_ports(shared_files: FakeFiles) -> SimpleNamespace:
         workspace=partial(_unbound, "workspace"), process_tools=partial(_unbound, "process_tools"),
         package_rules=(_PACKAGE_MARKERS, _code_package_folder), resume_limit=3,
         history=lambda manifest=None: "ccwuji", zit_try_lock=lambda repo, zone: nullcontext(),
-        read_tail=partial(_read_tail, shared_files), wall_reader=partial(_unbound, "wall_reader"),
+        read_tail=partial(read_tail, shared_files), wall_reader=partial(_unbound, "wall_reader"),
     )
     ports.spawn_owned = FakeOwnedSpawn(proc, ports.stderr)
     return ports

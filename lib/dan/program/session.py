@@ -20,6 +20,8 @@ from dan.hooks.zone_guard.code_package_folder import (
     PACKAGE_MARKERS,
     code_package_folder,
 )
+from dan.manifest.agent_name import agent_name
+from dan.manifest.agent_name_legacy import agent_name_legacy
 from dan.model.errors import ProcessError
 from dan.paths.env_name import env_name
 from dan.ports.session import Backup, RuntimePorts
@@ -27,10 +29,8 @@ from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
 from dan.runtime.session import Session
 from dan.runtime.supervisor import Supervisor
-from dan.team.agent_name import agent_name
-from dan.team.agent_name_legacy import agent_name_legacy
 from dan.team.install import install_record
-from dan.team.read_tail import read_tail
+from dan.transcripts.read_tail import read_tail
 
 ROOT = Path(__file__).resolve().parents[3]
 
