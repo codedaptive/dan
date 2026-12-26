@@ -24,19 +24,25 @@ def test_lane_states_non_landing_waits(runtime_session, team, tmp_path, stage, e
     assert parked == expected_parked
 
 
-@pytest.mark.parametrize("stage, trees, expected", [
-    ("lead abc123", "-", [("abc123", "handed back")]),
-], ids=["stage-only"])
-def test_lane_states_stage_lead(runtime_session, team, tmp_path, watch_transcript, stage, trees, expected):
+@pytest.mark.parametrize("stage, trees, transcript_found, expected, expected_active, expected_parked", [
+    ("lead abc123", "-", True, [("abc123", "handed back")], [], 0),
+    ("lead abc123", "-", False, [], [], 1),
+], ids=["stage-only", "stage-only-not-found"])
+def test_lane_states_stage_lead(runtime_session, team, tmp_path, watch_transcript, stage, trees,
+                                transcript_found, expected, expected_active, expected_parked):
     files = runtime_session.ports.files
     team.repo_name, team.target, team.repo = "repo", "main", tmp_path / "repo"
     lane = tmp_path / "repo-main-lane"
     files.ensure_folder(lane)
     files.write_text(lane / ".ledger.md", f"r · {stage} · {trees}\n")
     watch_transcript.build("handback", files=files)
-    files.write_text(watch_transcript.path.with_name("agent-abc123.jsonl"), files.read_text(watch_transcript.path))
+    if transcript_found:
+        files.write_text(watch_transcript.path.with_name("agent-abc123.jsonl"), files.read_text(watch_transcript.path))
     files.write_text(runtime_session.registry_file(team), json.dumps({
         "lane": {"transcript": str(watch_transcript.path.parent.parent.with_suffix(".jsonl"))}
     }))
-    states = runtime_session.lane_states(team, "lane", {}, 2_000_000_000)[5]
+    _, active, dead, parked, _, states = runtime_session.lane_states(team, "lane", {}, 2_000_000_000)
     assert [(lead[0], lead[1]) for lead in states["r"]] == expected
+    assert active == expected_active
+    assert dead == []
+    assert parked == expected_parked
