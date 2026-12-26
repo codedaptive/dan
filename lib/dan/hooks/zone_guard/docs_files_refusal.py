@@ -21,7 +21,7 @@ def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
     for prefix in prefixes:
         matches = glob_matches(ctx, f"**/{protected_doc_glob(prefix)}", folder)
         if isinstance(matches, str) or any(
-                names_protected_doc(Path(name).name, prefixes) for name in matches):
+                names_protected_doc(Path(name).name, prefixes) and ctx.isfile(folder / name) for name in matches):
             return True
     return False
 
