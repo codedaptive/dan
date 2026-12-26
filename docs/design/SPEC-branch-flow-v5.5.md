@@ -2497,6 +2497,7 @@ section governs. ADR 0169 records the calls made here.
      | Each git call of the zone push (§5 step 6): the push, the replay push, the read-back | 10 min each (`ZONE_PUSH_DEADLINE_S`, 600 s; no manifest key yet) | Its process group is killed and it is logged as `zone-push-timeout`, owner creator. Nothing closes, the command exits 7, and the ZIT pass stands. |
      | A mail forward to another team (`codeteam2 say` run by the forwarder) | 15 s | Logged as `forward-timeout`. The message stays `queued`, and the loop retries it. |
 
+   - **A delivered prompt with no turn.** When herdr continues to show a seat working and its delivered prompt has not started a turn by `blocked_alert_min`, the loop sends one NOTE to the orchestrator and one herdr notice for the episode. It does not type or redeliver the prompt, and the seat's mail waits. A compacting seat gets at least 600 seconds before the alert.
    - **Any other run,** such as G9's validation or a long build, gets its wall time from its team. Until it has one,
      the two silence rows cover it.
    - **The mail forward's key** (FIX-FORWARD yvvvxmuq#19; ADR 0237). A team sets the deadline in seconds as
