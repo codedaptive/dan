@@ -14,6 +14,7 @@ from .constants import (
 )
 from .last_mids import last_mids
 from .real import real
+from .working_no_turn import working_no_turn
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
@@ -34,7 +35,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     swap, no redelivery: a prompt already typed waits for their next turn). Returns actions:
     ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
     ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes),
-    ("starve", key, minutes, holders)."""
+    ("alert", key, minutes, "working"), ("starve", key, minutes, holders)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
@@ -150,7 +151,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                 and status.get(k) in READY:
             acts.append(("redeliver", k, mids))
 
-    # Blocked too long: say so once.
+    acts += working_no_turn(kinds, status, st, now, blocked_alert_min, leaving)
+
     for k in kinds:
         if status.get(k) == "blocked" and not g(k, "alerted") and k not in leaving:
             mins = (now - g(k, "state_since", now)) / 60
