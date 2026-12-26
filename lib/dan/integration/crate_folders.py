@@ -3,6 +3,7 @@ import tomllib
 from functools import partial
 from pathlib import Path
 
+from dan.integration.git_blob_at import git_blob_at
 from dan.integration.unowned_cause import unowned_cause
 from dan.testsel.cargo import lock_changed_folders
 from dan.testsel.cargo_manifest import manifest_changes
@@ -64,18 +65,18 @@ def _lock_folders(root: Path, before: str, after: str, ports) -> tuple[list[str]
 def crate_folders(tree, path: str, base: str | None, *, ports) -> tuple[list[str] | None, str | None]:
     if base is None:
         return None, "no-base"
-    before = ports.proc.run(["git", "show", f"{base}:{path}"], cwd=str(tree), stdin=None)
-    after = ports.proc.run(["git", "show", f"HEAD:{path}"], cwd=str(tree), stdin=None)
-    if before.returncode:
-        return None, "missing-at-base"
-    if after.returncode:
-        return None, "missing-at-head"
+    before, fault = git_blob_at(tree, base, path, ports)
+    if before is None:
+        return None, f"{fault}-at-base"
+    after, fault = git_blob_at(tree, "HEAD", path, ports)
+    if after is None:
+        return None, f"{fault}-at-head"
     where = posixpath.dirname(path)
     root = Path(tree) / where
     if posixpath.basename(path) == "Cargo.toml":
-        changed, cause = _manifest_folders(root, before.text(), after.text(), ports)
+        changed, cause = _manifest_folders(root, before, after, ports)
     else:
-        changed, cause = _lock_folders(root, before.text(), after.text(), ports)
+        changed, cause = _lock_folders(root, before, after, ports)
     if changed is None:
         return None, cause
     placed = [posixpath.normpath(posixpath.join(where, folder)) for folder in changed]
