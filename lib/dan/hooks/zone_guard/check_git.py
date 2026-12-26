@@ -75,8 +75,7 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
 
 def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
     gcwd, i, c_values, others, literal = _options(ctx, args, cwd, envs)
-    refuse_ssh_command(ctx, args[:git_options(["git", *args])[1] - 1], gcwd, envs,
-                       packages_only=workshop_only or (config_only and not ctx.ORC_ZONE))
+    refuse_ssh_command(ctx, args, gcwd, envs, packages_only=workshop_only or (config_only and not ctx.ORC_ZONE))
     if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
         return
     if i >= len(args):
