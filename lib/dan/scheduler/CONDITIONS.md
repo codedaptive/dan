@@ -35,7 +35,7 @@
 - A queued compaction keeps mail out of the startup prompt — v2/tests/test_refresh_at_point.py::test_start_keeps_mail_behind_queued_compaction
 - Idle clear verifies the handoff before a staff clear or lane exit — v2/tests/test_idle_mode.py::test_idle_clear
 - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
-- Mirror selection includes eligible v5.5 branches and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_v55_selection
+- Mirror selection includes eligible v5.5 branches and excludes unrelated refs; under v5.5 it excludes checked-out lane-prefixed branches too, unless the lane prefix is a zone-head prefix, while non-v5.5 selection is unchanged — v2/tests/test_backup_v55.py::test_backup_v55_selection
 - The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
 - Free space under 100 GB raises one DISK LOW alarm per crossing, to creator and to Bob, re-armed only after 2 h at 100 GB or more; an unreadable reading keeps the crossing state — v2/tests/test_scheduler_disk_alarm.py::test_disk_alarm
