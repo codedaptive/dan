@@ -107,8 +107,17 @@ def test_logged_exit_second_signal_uses_runner_parent(ports, world, monkeypatch)
             signalled = True
             signal.raise_signal(signal.SIGINT)
 
+    ppid = ports.proc.ppid
+    asked = []
+
+    def recorded_ppid(asked_pid):
+        asked.append(asked_pid)
+        return ppid(asked_pid)
+
     monkeypatch.setattr(ports.files, "append", append_and_signal)
+    monkeypatch.setattr(ports.proc, "ppid", recorded_ppid)
     assert logged_exit(ports, world.q, body) == 130
+    assert asked == [pid]
     lines = ports.files.read_text(world.q.parent / "buildq-runner.log").splitlines()
     assert len(lines) == 1
     assert lines[0].endswith(", sender unknown, ppid=1")
