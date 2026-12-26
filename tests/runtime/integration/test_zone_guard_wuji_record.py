@@ -11,26 +11,28 @@ from test_zone_guard_run_hook import run_hook
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.mark.parametrize("record,session,action,expected,existing", [
-    pytest.param("directory", "zone", "edit", 2, False, id="directory-lane-edit"),
-    pytest.param(b"\xff", "zone", "edit", 2, False, id="non-utf8-lane-edit"),
-    pytest.param(b"{broken", "zone", "edit", 2, False, id="invalid-json-lane-edit"),
-    pytest.param(b"{broken", "zone", "edit", 2, True, id="invalid-json-lane-edit-existing"),
-    pytest.param(b"[]", "zone", "edit", 2, False, id="non-object-lane-edit"),
-    pytest.param(b'{"zone":"zone"}', "zone", "edit", 2, False, id="missing-kind-lane-edit"),
-    pytest.param(b'{"kind":"other","zone":"zone"}', "zone", "edit", 2, False, id="invalid-kind-lane-edit"),
-    pytest.param(b'{"kind":"request"}', "zone", "edit", 2, False, id="missing-zone-lane-edit"),
-    pytest.param(b'{"kind":"request","zone":null}', "zone", "edit", 2, False, id="null-zone-lane-edit"),
-    pytest.param(b"{broken", "zone", "write", 2, False, id="invalid-json-lane-write"),
-    pytest.param(b"{broken", "zone", "read", 2, False, id="invalid-json-lane-read"),
-    pytest.param(b"{broken", "orc", "edit", 2, False, id="invalid-json-staff-edit"),
-    pytest.param(b"{broken", "orc", "write", 2, False, id="invalid-json-staff-write"),
-    pytest.param("missing", "zone", "edit", 0, False, id="missing-lane-edit"),
-    pytest.param("missing", "zone", "write", 0, False, id="missing-lane-write"),
-    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "edit", 0, False, id="good-lane-edit"),
-    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "write", 0, False, id="good-lane-write"),
+@pytest.mark.parametrize("record,session,action,expected,existing,reason", [
+    pytest.param("directory", "zone", "edit", 2, False, None, id="directory-lane-edit"),
+    pytest.param(b"\xff", "zone", "edit", 2, False, None, id="non-utf8-lane-edit"),
+    pytest.param(b"{broken", "zone", "edit", 2, False, None, id="invalid-json-lane-edit"),
+    pytest.param(b"{broken", "zone", "edit", 2, True, None, id="invalid-json-lane-edit-existing"),
+    pytest.param(b"[]", "zone", "edit", 2, False, None, id="non-object-lane-edit"),
+    pytest.param(b'{"zone":"zone"}', "zone", "edit", 2, False, None, id="missing-kind-lane-edit"),
+    pytest.param(b'{"kind":"other","zone":"zone"}', "zone", "edit", 2, False, None, id="invalid-kind-lane-edit"),
+    pytest.param(b'{"kind":"request"}', "zone", "edit", 2, False, None, id="missing-zone-lane-edit"),
+    pytest.param(b'{"kind":"request","zone":null}', "zone", "edit", 2, False, "it names no zone", id="null-zone-lane-edit"),
+    pytest.param(b'{"kind":"request","zone":"zone","work_order_paths":[1]}', "zone", "edit", 2, False,
+                 "work_order_paths holds a non-string", id="bad-path-list-lane-edit"),
+    pytest.param(b"{broken", "zone", "write", 2, False, None, id="invalid-json-lane-write"),
+    pytest.param(b"{broken", "zone", "read", 2, False, None, id="invalid-json-lane-read"),
+    pytest.param(b"{broken", "orc", "edit", 2, False, None, id="invalid-json-staff-edit"),
+    pytest.param(b"{broken", "orc", "write", 2, False, None, id="invalid-json-staff-write"),
+    pytest.param("missing", "zone", "edit", 0, False, None, id="missing-lane-edit"),
+    pytest.param("missing", "zone", "write", 0, False, None, id="missing-lane-write"),
+    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "edit", 0, False, None, id="good-lane-edit"),
+    pytest.param(b'{"kind":"request","zone":"zone"}', "zone", "write", 0, False, None, id="good-lane-write"),
 ])
-def test_pretool_wuji_record(tmp_path, record, session, action, expected, existing):
+def test_pretool_wuji_record(tmp_path, record, session, action, expected, existing, reason):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     folder = team / "wo/zone/request-one"
@@ -72,3 +74,5 @@ def test_pretool_wuji_record(tmp_path, record, session, action, expected, existi
     if expected == 2:
         assert "wuji-folder.json" in result.stderr
         assert "cut" in result.stderr.lower()
+    if reason is not None:
+        assert reason in result.stderr
