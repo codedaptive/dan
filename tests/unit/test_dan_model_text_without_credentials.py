@@ -56,7 +56,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://user:p w@host/r here", "failed https://host/r here", id="space-in-password"),
     pytest.param("failed https://user:p'w@host/r here", "failed https://host/r here", id="quote-in-password"),
     pytest.param("failed https://user:p<w@host/r here", "failed https://host/r here", id="angle-in-password"),
-    pytest.param("see https://h:8080 and mail bob@x", "see https://h:8080 and mail x", id="port-and-mail"),
+    pytest.param("see https://h:8080 and mail bob@x", "see https://x", id="port-and-mail"),
     pytest.param("failed (https://h/r)user:pw@host:o here", "failed (https://host:o here",
                  id="joined-scp-after-paren"),
     pytest.param("failed ftp://h/r?u=https://user:pw@h2/x here", "failed ftp://h2/x here", id="url-in-query"),
@@ -73,8 +73,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://user:p/s w@h/r here", "failed https://h/r here", id="slash-then-space-in-password"),
     pytest.param("failed (git@github.com:o/r.git) here", "failed (git@github.com:o/r.git) here", id="scp-in-parens"),
     pytest.param("failed (user:pw@host:o/r.git) here", "failed (user@host:o/r.git) here", id="scp-password-in-parens"),
-    pytest.param("see https://github.com: denied for bob@x now", "see https://github.com: denied for x now",
-                 id="empty-port-then-mail"),
+    pytest.param("see https://github.com: denied for bob@x now", "see https://x now", id="empty-port-then-mail"),
     pytest.param("failed user:pw@h?token=x here", "failed user@h here", id="non-url-query"),
     pytest.param("failed tok@h2/y,user:pw@h:o here", "failed h:o here", id="token-user-before-joined-scp"),
     pytest.param("failed https://host/user:pw@x here", "failed https://x here", id="colon-in-path-then-at"),
@@ -168,6 +167,13 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed error:https://h/r?token=SEC here", "failed error:https://h/r here",
                  id="colon-label-url-query"),
     pytest.param("failed error:https://u:pw@h/r here", "failed error@h/r here", id="colon-label-url-password"),
+    pytest.param("failed user:p w x@host:o here", "failed user@host:o here", id="scp-two-space-runs-in-password"),
+    pytest.param("failed user:p\t\tw x@host:o here", "failed user@host:o here", id="scp-double-tab-in-password"),
+    pytest.param("see https://h/r,user:p w x@host:o end", "see https://host:o end", id="joined-two-space-runs"),
+    pytest.param("failed https://user: pw x@h/r here", "failed https://h/r here", id="empty-port-two-space-runs"),
+    pytest.param("failed https://ghp_ZQX:12 pw@h/r here", "failed https://h/r here", id="numeric-port-then-space"),
+    pytest.param("failed https://user:12/s w@h/r here", "failed https://h/r here", id="numeric-port-path-then-space"),
+    pytest.param("failed https://h/user:p w@h2:o here", "failed https://h2:o here", id="path-password-with-space"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
