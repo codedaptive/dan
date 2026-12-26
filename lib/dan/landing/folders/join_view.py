@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dan.landing.folders.names_request import names_request
 from dan.landing.folders.sets import member_zones
+from dan.landing.folders.strip_pin import strip_pin
 from dan.landing.folders.waiting_members import waiting_members
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -10,7 +11,7 @@ from dan.ports.team import LandingTeam as Team
 def _recorded_order(partners: list[str], recorded: list[str]) -> list[str]:
     ranks: dict[str, int] = {}
     for word in recorded:
-        ranks.setdefault(word.partition("/")[0], len(ranks))
+        ranks.setdefault(strip_pin(word).partition("/")[0], len(ranks))
     return sorted(partners, key=lambda word: (ranks.get(word.partition("/")[0], len(ranks)), word))
 
 
@@ -23,7 +24,7 @@ def join_view(ports: LandingPorts, team: Team, rec: dict) -> tuple[list[str], li
     members = waiting_members(record["members"]) if named else []
     if named and not names_request(members, zone, rec["wo"]):
         return [], [zone], None
-    partners = ports.request_partners(team, zone, rec["wo"])
+    partners = [strip_pin(word) for word in ports.request_partners(team, zone, rec["wo"])]
     zones = {zone}
     landing_set = None
     if named:

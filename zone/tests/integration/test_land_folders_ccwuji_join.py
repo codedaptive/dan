@@ -61,6 +61,10 @@ def test_squash_sources_failure_names_result(tmp_path, capsys, cat_result, token
     "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
     [
         ("app", None, [], None, None, ["zone/app"], ()),
+        pytest.param("app", None, ["core@05357c1c570263883043d3835f11203238f3fac1"], None, None,
+                     ["zone/app", "zone/core"], ("core",), id="pinned-partner-bare-zone"),
+        pytest.param("app", None, ["core@05357c1c570263883043d3835f11203238f3fac1"], "twice-moved", 3,
+                     ["zone/app", "zone/core"], ("core",), id="pinned-partner-two-rebases"),
         ("app", None, [], "paused", 2, ["zone/app"], ()),
         ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
          ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
@@ -68,10 +72,10 @@ def test_squash_sources_failure_names_result(tmp_path, capsys, cat_result, token
         ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
         ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
     ],
-    ids=["no-set-no-partners", "paused-join", "member-and-partner-order", "set-changed-mid-join",
+    ids=["no-set-no-partners", None, None, "paused-join", "member-and-partner-order", "set-changed-mid-join",
          "set-ended-mid-join", "set-renamed-mid-join"],
 )
-def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed,
+def test_join_lock_order(tmp_path, monkeypatch, capsys, zone, members, partners, changed,
                          expected_exit, expected_locks, expected_with):
     ports = folder_case(now=lambda: "now")
     team = RequestTeam(ports, tmp_path)
@@ -112,7 +116,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
 
     def join(*args, **kwargs):
         held_at_join.append(set(held))
-        return SimpleNamespace(status="joined", conflicts={}, warning=None)
+        return JoinResult("moved" if changed == "twice-moved" else "joined", {}, None)
 
     join_mock = Mock(side_effect=join)
     if changed == "paused":
@@ -140,23 +144,30 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     if changed == "paused":
         ports.exit_on_paused = Mock(side_effect=SystemExit(ports.CONFLICT))
 
-    exit_code = None
-    try:
-        joining.cmd_join(ports, team, SimpleNamespace(wo="wo1"))
-    except SystemExit as exc:
-        exit_code = exc.code
-    assert exit_code == expected_exit
+    passes = 2 if changed == "twice-moved" else 1
+    for _ in range(passes):
+        exit_code = None
+        try:
+            joining.cmd_join(ports, team, SimpleNamespace(wo="wo1"))
+        except SystemExit as exc:
+            exit_code = exc.code
+        assert exit_code == expected_exit
+        if changed == "twice-moved":
+            assert any(line.startswith("moved wo1: rebased onto zone/app") for line in capsys.readouterr().out.splitlines())
+    if changed == "twice-moved":
+        rec = team.wo("wo1")
+        assert rec["partners"] == ["core@05357c1c570263883043d3835f11203238f3fac1"]
+        assert rec["rebases"] == 2
     if changed == "paused":
         ports.exit_on_paused.assert_called_once_with("join wo1", error)
         return
-    assert [key for event, key in events if event == "enter"] == expected_locks
+    assert [key for event, key in events if event == "enter"] == expected_locks * passes
     if expected_with is None:
         join_mock.assert_not_called()
     else:
-        join_mock.assert_called_once()
-        assert held_at_join == [set(expected_locks)]
-        assert "with_" in join_mock.call_args.kwargs
-        assert tuple(join_mock.call_args.kwargs["with_"]) == expected_with
+        assert join_mock.call_count == passes
+        assert held_at_join == [set(expected_locks)] * passes
+        assert all(tuple(call.kwargs["with_"]) == expected_with for call in join_mock.call_args_list)
 
 
 @pytest.mark.parametrize("status,warning,tokens", [
