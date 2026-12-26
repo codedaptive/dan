@@ -79,3 +79,22 @@ BASH_DEFAULT_TIMEOUT_MS = "123"
         return team.ports, team.settings, lambda: capsys.readouterr().err.splitlines()
 
     return build
+
+
+@pytest.mark.parametrize("manifest,exchange_name", [
+    pytest.param({"land": {"integration": "int-line"}}, "fixture-int-line-exchange", id="land-integration"),
+    pytest.param({"mode": "lab"}, None, id="lab"),
+])
+def test_fake_exchange_integration_branch(tmp_path, manifest, exchange_name):
+    _, _, ports = team_inputs(tmp_path, lanes=("alpha",), manifest=manifest)
+    seats = ports.seats
+    team = seats.team_json()
+    paths = seats.lane_paths("alpha", team["lanes"]["alpha"])
+    if exchange_name is None:
+        assert paths.exchange is None
+        rows = seats.launch_config("alpha", seats.launch_target(team, "alpha")).exports
+        assert [value for key, value in rows if key == "CODETEAM_EXCHANGE"] == [
+            str(tmp_path / "exchange/fixture-main-exchange")
+        ]
+    else:
+        assert paths.exchange == tmp_path / "exchange" / exchange_name
