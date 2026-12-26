@@ -105,7 +105,8 @@ def _lane_git(ctx, args, i, cwd, folders, c_values, others, envs):
     sub, rest, gcwd = args[i], args[i + 1:], folders[0]
     if lane_session(ctx):
         argv_aliases, _ = option_aliases(args[:i], envs, argv_only=True)
-        zone_ref_move(ctx, args, gcwd or ctx.SWT, argv_aliases, envs)
+        followed = cwd or any(value.startswith("/") for value in c_values)
+        zone_ref_move(ctx, args, gcwd or ctx.SWT, argv_aliases, envs, gcwd if followed else None)
     refuse_config_write(sub, rest, envs)
     if not orc_only(ctx):
         r1 = r1_others(others, envs)

@@ -10,8 +10,8 @@ from dan.hooks.zone_guard.config_option_words import config_option_words
 from dan.hooks.zone_guard.config_sources import config_sources
 from dan.hooks.zone_guard.environment_config import environment_config
 from dan.hooks.zone_guard.is_program_key import is_program_key
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.line_alias import line_alias
-from dan.hooks.zone_guard.line_folder import line_folder
 from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.walls import walls
@@ -51,4 +51,5 @@ def refuse_program_keys(ctx: Session, args: list[str], expanded: list[str], fold
 
     for words in alias_chain(args[i:], aliases, envs, includes=sources, resolve=resolve):
         pass
-    line_alias(ctx, words, line_folder(given, envs, folder))
+    if not lane_session(ctx):
+        line_alias(ctx, words, given, envs, folder)
