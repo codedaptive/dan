@@ -229,7 +229,6 @@ def landing_scenario(root, case):
         put_file(land / "queue" / "c.json", json.dumps({"wos": ["c"], "review": "pending",
                                                        "hold": {"by": "Kong", "at": "2023-11-14T15:13:20-06:00",
                                                                 "because": "review"}}))
-        write_jsonl(land / "landed.log", [{"time": "2023-11-14T16:03:20-06:00", "promote": "abc", "to": "main"}])
         write_jsonl(land / "v55-published.jsonl", [{"time": "2023-11-14T16:08:20-06:00", "commit": "def"}])
     elif case == "invalid":
         put_file(land / "queue" / "broken.json", '{"wos":')
