@@ -19,7 +19,7 @@ from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.unknown_config import unknown_config
 from dan.model.errors import Denied
 
-_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
+_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>\n]|\$\(|`)")
 
 
 def _judge_patch(ctx, args, cwd, envs):

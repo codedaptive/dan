@@ -129,10 +129,11 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
 
 
 def _check_make_targets(ctx, targets: list[str], given: set[str]) -> None:
-    """Refuse unscoped targets and whole-product targets unavailable to the lane."""
+    """Refuse targets make would expand, unscoped targets and whole-product targets unavailable to the lane."""
     for tgt in targets or ["help"]:
         if tgt.startswith("$"):
-            continue
+            deny(f"make target `{tgt}` (make expands it, so the guard cannot tell which target runs; name the target "
+                 "plainly)")
         if tgt in _SCOPED_TARGETS:
             var = _SCOPED_TARGETS[tgt]
             if var not in given:

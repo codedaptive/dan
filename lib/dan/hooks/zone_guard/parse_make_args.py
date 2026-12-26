@@ -83,6 +83,12 @@ def _whole_assignment(text: str) -> list[tuple[str, str]]:
     return [(found[1], found[2])] if found else []
 
 
+def _first_line_assignment(text: str) -> list[tuple[str, str]]:
+    """Return the name and value of an eval text whose first line, up to an unescaped `#`, is one assignment, or
+    nothing."""
+    return _whole_assignment(_EVAL_VALUE_END.split(text, maxsplit=1)[0])
+
+
 def _text_assignments(text: str, value_end: re.Pattern[str]) -> list[tuple[str, str | None]]:
     """Return every variable the makefile or flags text assigns, with its value up to value_end, or defines, with
     None. An assignment starts the text or follows a blank, `;` or the `:` of a target."""
@@ -101,14 +107,15 @@ def parse_make_args(ctx, args: list[str], cwd: str | None, envs: dict[str, str]
     one, since make changes directory before it reads any. A makefile `-` is /dev/stdin.
     The variables set are those of envs, the words and the texts: the evals, the MAKEFLAGS and GNUMAKEFLAGS values and
     the targets. One set twice is listed twice. A value ends at an unescaped blank in the flags values, and at an
-    unescaped `#` or a newline in the other texts. A scoped target may rely on a name from envs or a plain word, and
-    on DIR when an eval's first line assigns it.
+    unescaped `#` or a newline in the other texts. The word after a bare eval option is a target when its first line
+    is not an assignment. A scoped target may rely on a name from envs or a plain word, and on DIR when an eval's
+    first line or a word of a flags value assigns it.
     """
     mdir, assigned, given = _make_start_dir(ctx, args, cwd), [*envs.items()], set(envs)
     targets, makefiles, evals = [], [], []
     for word, letter, value in _make_words(args):
         if letter in (None, _EVAL_WORD):
-            found = _whole_assignment(word)
+            found = _first_line_assignment(word) if letter == _EVAL_WORD else _whole_assignment(word)
             assigned += found
             if not found:
                 targets.append(word)
@@ -122,11 +129,13 @@ def parse_make_args(ctx, args: list[str], cwd: str | None, envs: dict[str, str]
             makefiles.append(value)
         elif letter == "E":
             evals.append(value)
-            found = _whole_assignment(_EVAL_VALUE_END.split(value, maxsplit=1)[0])
+            found = _first_line_assignment(value)
             assigned += found
             given |= {"DIR"} & {name for name, _ in found}
-    texts = [*((text, _EVAL_VALUE_END) for text in (*evals, *targets)),
-             *((value, _FLAGS_VALUE_END) for name, value in assigned if name in _FLAG_VARS)]
+    flags = [value for name, value in assigned if name in _FLAG_VARS]
+    flag_words = [word for text in flags for word in _FLAGS_VALUE_END.split(text)]
+    given |= {"DIR"} & {name for word in flag_words for name, _ in _whole_assignment(word)}
+    texts = [*((text, _EVAL_VALUE_END) for text in (*evals, *targets)), *((text, _FLAGS_VALUE_END) for text in flags)]
     assigned += [pair for text, end in texts for pair in _text_assignments(text, end)]
     paths = ["/dev/stdin" if f == "-" else resolve(ctx, f, mdir) for f in makefiles]
     return mdir, assigned, targets, paths, given

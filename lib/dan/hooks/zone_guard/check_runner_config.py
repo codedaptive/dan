@@ -48,7 +48,7 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
     first."""
     if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
-    readable = judged_part(line.replace("\n", " ; "), "")
+    readable = judged_part(line, "")
     if readable is None:
         return
     commands, named = config_commands(readable, after)
