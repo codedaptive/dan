@@ -56,15 +56,22 @@ class RunnerHang:
             runner_log(self.ports, self.q, f"requeue {job['ticket']} reaped silent slot count {written['requeued']}")
         return written
 
+    def watch_hang(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
+        cpu = self.ports.rules.tree_cpu(job["pid"], table, exclude=(self.ports.pid,),
+                                        sample=self.ports.proc.cpu_seconds)
+        self.enforce_hang(job, self.ports.clock.monotonic(), cpu)
+
     def enforce_hang(self, job: dict, now: float, cpu: dict[int, float] | None) -> None:
-        """Watch run jobs using monotonic time, output growth and CPU samples."""
+        """Watch run jobs using monotonic time, output growth and CPU samples. The stop is written only while the job
+        file says running; for a settled job whose child the runner still has, its time is kept in `self.stops`."""
         if job.get("kind") != "run":
             return
-        if job.get("stopped") is not None:
-            if now - job["stopped"] >= KILL_AFTER:
+        ticket = job["ticket"]
+        stopped = self.stops.get(ticket) if job.get("stopped") is None else job["stopped"]
+        if stopped is not None:
+            if now - stopped >= KILL_AFTER:
                 self.ports.proc.kill_tree(job["pid"], 9)
             return
-        ticket = job["ticket"]
         if ticket not in self.watches:
             window, cpu_pct = self.ports.rules.settings(job.get("env") or {})
             self.watches[ticket] = self.ports.rules.watch(2 * window, cpu_pct, now)
@@ -79,4 +86,6 @@ class RunnerHang:
         watch.sample(now, cpu)
         if reason := watch.hung(now):
             self.ports.proc.kill_tree(job["pid"], 15)
-            self.write(ticket, {"stopped": now, "reason": reason})
+            written = self.write(ticket, {"stopped": now, "reason": reason}, expect="running")
+            if written is None and ticket in self.children:
+                self.stops[ticket] = now
