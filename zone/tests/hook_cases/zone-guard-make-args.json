@@ -1026,6 +1026,51 @@
       },
       {
         "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "MAKEFLAGS=DIR=packages/kits/AKit make zone-check"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "GNUMAKEFLAGS=DIR=packages/kits/AKit make zone-check"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'define DIR ; x ; endef' zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make DIR= set by define"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -EDIR=packages/kits/AKit zone-check"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'DIR=packages/kits/AKit # note' zone-check"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'DIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit\nX=/../AKit' zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make DIR="
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'DIR=packages/kits/AKit\nX=1' zone-check"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make '$(T)' T=install"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "$(T)"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make '$(T)' T=build"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"},
+        "exit": 0, "stdout": "", "stderr": ""
+      },
+      {
+        "mode": "pretool",
         "event": {"tool_name": "Bash", "tool_input": {"command": "GNUMAKEFLAGS=DIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit make zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
         "exit": 2, "stdout": "", "stderr_contains": "make DIR="
       },

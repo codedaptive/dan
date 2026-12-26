@@ -47,6 +47,7 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("parallel '{ git branch -D zone/x; }' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-group"),
     pytest.param("parallel '{ git branch -D zone/x }' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-group-open"),
     pytest.param("parallel '{a;git branch -D zone/x}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-separator"),
+    pytest.param("parallel '{a\ngit branch -D zone/x}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-newline"),
     pytest.param("parallel '{a $(git branch -D zone/x)}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-substitution"),
     pytest.param("parallel '{a `git branch -D zone/x`}' ::: a", True, "git branch on `zone/x", id="quoted-parens-brace-backtick"),
     pytest.param("parallel '{} branch -D zone/b' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-branch"),
