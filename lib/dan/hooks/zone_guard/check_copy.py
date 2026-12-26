@@ -4,7 +4,6 @@ from dan.hooks.words.brace_words import brace_words
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
 from dan.hooks.zone_guard.expand_target import expand_target
-from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.hard_link import hard_link
 from dan.hooks.zone_guard.holds_zone import holds_zone
@@ -13,27 +12,13 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.reaches_allow_file import reaches_allow_file
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
+from dan.hooks.zone_guard.spread_words import spread_words
 
 
 def _landings(dest, srcs):
     """dest/basename(src) for each source; a source whose braces give too many words to expand (brace_words) lands
     whole, its braces kept, so write_target refuses it."""
     return [os.path.join(dest, s if brace_words(s) is None else os.path.basename(s)) for s in srcs]
-
-
-def _spread(ctx, words, cwd):
-    """`words` as the shell hands them on: each replaced by the words its braces expand to (brace_words), one with too
-    many to expand kept as written; and each of those but the destination's by the files its pattern matches
-    (glob_matches, after expand_target), a word unknown, matching nothing or past either of glob_matches' caps kept
-    as written, so write_target refuses it wherever check_write judges it as a write. The destination stays a
-    pattern, so check_write judges it at every file it matches, whichever of them the shell makes the destination."""
-    spread = []
-    for i, word in enumerate(words):
-        for w in brace_words(word) or [word]:
-            known = expand_target(ctx, w)
-            matches = None if i == len(words) - 1 or known is None else glob_matches(ctx, known, cwd)
-            spread += matches if isinstance(matches, list) and matches else [w]
-    return spread
 
 
 def _targets(ctx, cmd, pa, cwd):
@@ -82,7 +67,7 @@ def _check_copy(ctx, cmd, args, cwd):
     of a one-path ln and explicit target directories. Check sources too for moves and hard links.
     Consider both expanded and literal braces."""
     words = copy_operands(cmd, args)
-    pa = _spread(ctx, words, cwd)
+    pa = spread_words(ctx, words[:-1], cwd) + [w for dest in words[-1:] for w in brace_words(dest) or [dest]]
     if cmd == "link":
         for a in pa:
             check_write(ctx, a, cwd, "link")
