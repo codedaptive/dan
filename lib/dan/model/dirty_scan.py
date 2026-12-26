@@ -7,3 +7,4 @@ from dan.model.dirty_folder import DirtyFolder
 class DirtyScan:
     rows: tuple[DirtyFolder, ...]
     unreadable: tuple[str, ...]
+    unreadable_zones: tuple[tuple[str, str | None], ...] = ()
