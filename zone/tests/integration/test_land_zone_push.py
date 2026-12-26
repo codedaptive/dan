@@ -197,6 +197,15 @@ def test_cmd_zone_push_replayed_tip(zone_push_case):
     c.team.log({"zit": "zone/app", "commit": later, "tip": later, "passed": True})
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
     assert remote_refs(c) == {"refs/heads/zone/1.x/app": original, branch: later}
+    newer_base = c.git(c.repo, "commit-tree", tree, "-p", new_base, "-m", "newer develop")
+    c.git(c.repo, "update-ref", "refs/heads/develop-1.x", newer_base)
+    later_tree = c.git(c.repo, "rev-parse", later + "^{tree}")
+    newer_tip = c.git(c.repo, "commit-tree", later_tree, "-p", newer_base, "-m", "replayed later zone work")
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", newer_tip)
+    c.team.log({"zit": "zone/app", "commit": newer_tip, "tip": newer_tip, "passed": True})
+    assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
+    assert remote_refs(c) == {"refs/heads/zone/1.x/app": original, branch: later,
+                              "refs/heads/zone-replay/1.x/app/" + newer_base[:12]: newer_tip}
 
 
 def test_cmd_zit_pushes_on_pass(zone_push_case, capsys):
