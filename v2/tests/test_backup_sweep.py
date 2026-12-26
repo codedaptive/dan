@@ -33,7 +33,7 @@ def test_backup_sweep(tmp_path, manifest, mirror, times, count):
         rt.backup(st, now)
     assert len(started) == count
     for invocation in started:
-        assert invocation.argv == ("/bin/sh", "-c", rt.ports.mirror_script, "backup")
+        assert invocation.argv == ("/bin/sh", "-c", rt.ports.sweep_script, "backup")
         assert invocation.new_session
         assert invocation.env["CT_V1"] == str(CT_HOME / "bin" / "codeteam")
         assert invocation.env["CT_MANIFEST"] == manifest

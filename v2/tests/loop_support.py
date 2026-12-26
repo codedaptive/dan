@@ -14,6 +14,13 @@ from dan.team.team import Team
 from dan.testing.team import team_inputs as make_inputs
 
 
+INSTALL_YES = {
+    "exists": True,
+    "harness": {"claude_code": True},
+    "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+    "mirror_remote": "origin",
+}
+
 # A Claude Code screen's bottom, as herdr returns it with --format ansi (captured from the smoke team).
 SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────── Orc-Smoke ─\x1b[0m\n"
                      "❯\xa0\x1b[0m\x1b[2mSmoke task 4\x1b[0m\n"
@@ -308,7 +315,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
         open_team=lambda _: team, model_turns=lambda: loop.model_turns,
-        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=SWEEP_BRANCHES)
+        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, sweep_script=SWEEP_BRANCHES)
     if clock is not None:
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
