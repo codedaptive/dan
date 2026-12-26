@@ -132,6 +132,7 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
         pytest.param("Cargo.lock", ["app", "kit"], ["kit"], ["kit"], id="lock"),
         pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], ["app", "kit"], id="manifest"),
         pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], ["kit/sub"], id="nested-root"),
+        pytest.param("Cargo.lock", ["app", "kit"], None, ["app", "kit"], id="unreadable"),
     ],
 )
 def test_test_folders_reaches_changed_crates(file, owned, crates, expected):
@@ -140,11 +141,12 @@ def test_test_folders_reaches_changed_crates(file, owned, crates, expected):
     team = scope_team()
     team.zones["owner"] = owned
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: [root])
+    ports.unscoped_reach = lambda tree, path, base, docs, owners: (
+        None if crates is None else set().union(*map(owners, crates)) if (path, base) == (file, "B") else set())
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
         patch.object(roots, "_kit_crates", return_value=[]),
-        patch("dan.landing.landing.changed_crates.crate_folders", return_value=(crates, None)),
     ):
         assert roots.test_folders(ports, team, "/tree", "owner", "unit", [file], base="B") == expected
 
