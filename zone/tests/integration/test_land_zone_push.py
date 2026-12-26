@@ -12,7 +12,6 @@ from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
-from dan.landing.moves.record_zone_base import record_zone_base
 from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, fault_lines, joined, remote_refs
 
@@ -182,7 +181,6 @@ def test_cmd_zone_push_replayed_tip(zone_push_case):
     replay2 = c.git(c.repo, "commit-tree", other_content, "-p", replay1, "-m", "replayed other")
     assert c.git(c.repo, "cherry", replay2, other, original) == f"- {other}"
     c.git(c.repo, "update-ref", "refs/heads/zone/app", replay2)
-    record_zone_base(c.ports, c.team, "app", new_base)
     c.team.log({"zit": "zone/app", "commit": replay2, "tip": replay2, "passed": True})
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
     branch = "refs/heads/zone-replay/1.x/app/" + new_base[:12]

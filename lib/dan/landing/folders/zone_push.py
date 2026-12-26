@@ -9,7 +9,6 @@ from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.folders.zone_push_ref import zone_push_ref
-from dan.landing.moves.zone_base import zone_base
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -62,7 +61,7 @@ def _push(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> 
     branch = zone_push_ref(develop, zone)
     refusal = _refusal(ports, team, remote, branch, tip)
     if refusal and any(mark in refusal for mark in _NOT_FORWARD):
-        base = zone_base(ports, team, zone)
+        base = _replay_base(ports, team, tip, develop)
         if base is None:
             raise _PushFailed("land", f"zone-push-no-base {remote} {branch} {tip}: {refusal}")
         branch = zone_push_ref(develop, zone, base)
@@ -73,6 +72,13 @@ def _push(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> 
                           f"zone-push-{outcome} {remote} {branch} {tip}: {refusal}")
     _read_back(ports, team, remote, branch, tip)
     return branch
+
+
+def _replay_base(ports: LandingPorts, team: Team, tip: str, develop: str) -> str | None:
+    try:
+        return next(iter(ports.git_history.merge_bases(str(team.repo), tip, develop, first=True)), None)
+    except GitError:
+        return None
 
 
 def _refusal(ports: LandingPorts, team: Team, remote: str, branch: str, tip: str) -> str | None:
