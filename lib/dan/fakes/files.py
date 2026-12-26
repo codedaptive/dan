@@ -2,7 +2,6 @@
 import errno
 import os
 import threading
-from collections import UserDict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from io import StringIO
@@ -10,6 +9,8 @@ from itertools import count
 from pathlib import Path
 from typing import Literal
 
+from dan.fakes.anchor import anchor as _path
+from dan.fakes.anchored_links import AnchoredLinks
 from dan.fakes.clock import FakeClock
 from dan.manifest.reader import manifest_data
 from dan.model.clock import duration
@@ -41,21 +42,12 @@ def _error(code: int, path: FilePath) -> FileError:
     return FileError(code, os.strerror(code), str(path))
 
 
-def _path(path: FilePath) -> Path:
-    return Path(os.path.normpath(Path("/") / path))
-
-
-class _Links(UserDict[Path, str | Path]):
-    def __setitem__(self, path: FilePath, target: str | Path) -> None:
-        super().__setitem__(_path(path), target)
-
-
 class FakeFiles:
     def __init__(self, *folders: FilePath, clock: FakeClock, umask: int = 0o022, home: Path = Path("/home/user")):
         self.clock = clock
         self.home = home
         self.umask = umask
-        self.links = _Links()
+        self.links = AnchoredLinks()
         self._link_info: dict[Path, _Record] = {}
         self.homes: dict[str, str] = {}
         self.special_modes: dict[Path, int] = {}
