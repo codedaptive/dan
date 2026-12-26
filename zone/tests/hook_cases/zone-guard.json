@@ -445,9 +445,9 @@
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
-        "exit": 0,
+        "exit": 2,
         "stdout": "",
-        "stderr": ""
+        "stderr_contains": "git restore on `packages/kits/BKit/Sources/x.swift`"
       },
       {
         "mode": "pretool",
