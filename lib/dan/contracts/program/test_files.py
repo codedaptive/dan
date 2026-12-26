@@ -1,3 +1,4 @@
+# codechi:test zit
 import os
 import socket
 from contextlib import ExitStack
@@ -105,3 +106,22 @@ def marker(request, monkeypatch):
         return backup.mark
 
     return configure
+
+
+@pytest.mark.parametrize("path", ["rel.txt", "d/x.txt"])
+def test_relative_write_realpath(path):
+    files = FakeFiles(clock=FakeClock())
+    files.ensure_folder("d")
+    files.write_text(path, "content")
+    assert files.exists(files.realpath(path))
+    assert files.read_text(files.realpath(path)) == "content"
+
+
+@pytest.mark.parametrize("spelling", ["l", "./l", "/l"])
+def test_fake_links_one_namespace(spelling):
+    files = FakeFiles(clock=FakeClock())
+    files.links["l"] = "/d"
+    assert spelling in files.links
+    assert files.links[spelling] == "/d"
+    del files.links[spelling]
+    assert not files.is_link("l")
