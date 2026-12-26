@@ -2,7 +2,7 @@
 summary riding along to the designers."""
 from dan.lists.reports import milestone_lines
 from dan.manifest.seats import loop_seat_name as seat_name
-from dan.model.patrol import TEXT
+from dan.model.patrol_text import patrol_text
 from dan.paths.new_stored_names import NEW_STORED
 from dan.patrol.findings import findings
 from dan.patrol.record import record
@@ -92,7 +92,8 @@ def patrol(self, status, st, now):
                        + (f" | and {len(wake) - 12} more: {self.team.dir / 'patrol.json'}" if len(wake) > 12 else ""))
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:
+        heads_remote = str(self.team.data.manifest.get("heads_remote") or "").strip() or None
         self.store.add("general", NEW_STORED.sender, "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
-                       TEXT + " | ".join(rest), ride=True)
+                       patrol_text(heads_remote) + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)
