@@ -1,6 +1,8 @@
 from dan.buildq.runner.jin_rerun import jin_rerun
 from dan.buildq.runner.runner_log import runner_log
-from dan.buildq.slot.creator_fault import creator_fault, creator_fields
+from dan.buildq.slot.creator_fault import creator_fault
+from dan.buildq.slot.creator_fields import creator_fields
+from dan.buildq.slot.fault_folder import fault_folder
 
 
 class RunnerJinRepeat:
@@ -12,7 +14,7 @@ class RunnerJinRepeat:
             self.start_child(job | {"jin2": True}, repeat=True)
             return True
         if step == "settle":
-            self.finish_run(job, rc)
+            self.finish_run(job, rc, expect="running")
             return False
         self.settle_for_creator(job, rc)
         return False
@@ -21,5 +23,5 @@ class RunnerJinRepeat:
         written = self.settle(job, "broken", expect="running", **creator_fields(rc))
         if written is None:
             return None
-        creator_fault(self.ports, written.get("worktree") or str(self.ports.cwd))
+        creator_fault(self.ports, fault_folder(self.ports, written))
         return written
