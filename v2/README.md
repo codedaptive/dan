@@ -28,7 +28,7 @@ as a library) and replaces the runtime with herdr:
 
 `codeteam-type-all` and `codeteam-continue` read and send to a live recorded seat through the terminals port at its recorded address. Seats in `idle`, `done` or `error` can receive input. A seat without a run record keeps the herdr path and its identity and draft checks; hc sends do not use the draft hold. For an exit dialog, `codeteam-type-all` interrupts a recorded terminal at its address. A seat that refuses a type-all send is listed once and not retried in that run; a real run with an unreached seat exits 1.
 
-When `codeteam-continue` discovers teams and checks a managed session's owner, it uses the manifest's product as the team name; a missing, empty or non-string product falls back to the manifest filename stem. For discovery, a missing or empty `worktree_root` defaults to `~/devlop/team-<name>`, with the team folder under it.
+When `codeteam-continue` discovers teams and checks a managed session's owner, it uses the manifest's product as the team name; a missing, empty or non-string product falls back to the resolved manifest's filename stem. For discovery, `worktree_root` is used when present, including an empty value; when absent it defaults to `~/devlop/team-<stem>`, using that resolved manifest stem, with the team folder under it.
 
 ## Running a team on v2 (runbook)
 
