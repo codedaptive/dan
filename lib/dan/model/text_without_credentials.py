@@ -1,7 +1,6 @@
 from dan.model.next_start import next_start
 from dan.model.opens_password import opens_password
 from dan.model.path_start import path_start
-from dan.model.query_marks import QUERY_MARKS
 from dan.model.remote_start import remote_start
 from dan.model.url_starts import url_starts
 from dan.model.without_credentials import without_credentials
@@ -12,9 +11,9 @@ from dan.model.word_end import word_end
 _TRAILING = ".,);"
 
 
-def _end_past_last_at(text: str, position: int, end: int) -> int:
-    at = text.rfind("@", position)
-    return end if at < 0 else word_end(text, at + 1, len(text))
+def _end_past_last_at(text: str, position: int, limit: int) -> int:
+    at = text.rfind("@", position, limit)
+    return position if at < 0 else word_end(text, at + 1, limit)
 
 
 def _scrubbed_url(url: str) -> str:
@@ -67,23 +66,28 @@ def _scrubbed_words(text: str) -> str:
     return "".join(scrubbed) + _scrubbed_paths(text[position:])
 
 
-def _url_end(text: str, starts: list[int], index: int) -> int:
-    rest = text.index("://", starts[index]) + 3
-    head_end = word_end(text, rest, len(text), "/")
+def _url_span(text: str, start: int, limit: int) -> tuple[int, int]:
+    """Where the shown part of a URL ends, and where the text after the URL resumes."""
+    rest = text.index("://", start) + 3
+    head_end = word_end(text, rest, limit, "/")
+    end = word_end(text, head_end, limit)
     head = text[rest:head_end]
-    if ":" in head and "@" not in head:
-        return _end_past_last_at(text, head_end, word_end(text, head_end, len(text)))
-    limit = next_start(text, starts, index + 1, head_end)
-    query = word_end(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
-    end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
-    return _end_past_last_at(text, head_end, end)
+    path = text[head_end + 1:end]
+    head_opens = "@" not in head and (":" in head or head_end == end)
+    if not head_opens and not opens_password(path, len(path)):
+        return end, end
+    if "@" in text[head_end:limit]:
+        end = _end_past_last_at(text, head_end, limit)
+        return end, end
+    if "@" not in text[limit:]:
+        return end, end
+    return rest if head_opens else head_end + 1, end + len(text[end:limit].rstrip())
 
 
-def _open_piece(text: str, starts: list[int], index: int, position: int) -> tuple[int, int]:
-    start = starts[index]
+def _open_piece(text: str, position: int, start: int, limit: int) -> tuple[int, int]:
     at = text.rfind("@", position, start)
     piece, opens = _piece_start(text, position if at < 0 else word_end(text, at + 1, start), start)
-    return piece, _end_past_last_at(text, start, start) if opens else start
+    return piece, _end_past_last_at(text, start, limit) if opens else start
 
 
 def text_without_credentials(text: str) -> str:
@@ -93,11 +97,13 @@ def text_without_credentials(text: str) -> str:
     for index, start in enumerate(starts):
         if start < position:
             continue
-        piece, end = _open_piece(text, starts, index, position)
+        limit = next_start(text, starts, index + 1, start + 1)
+        piece, end = _open_piece(text, position, start, limit)
         if end > start:
             scrubbed += [_scrubbed_words(text[position:piece]), _scrubbed_piece(text[piece:end])]
+            position = end
         else:
-            end = _url_end(text, starts, index)
-            scrubbed += [_scrubbed_words(text[position:start]), _scrubbed_url(text[start:end])]
-        position = end
+            shown_end, resume = _url_span(text, start, limit)
+            scrubbed += [_scrubbed_words(text[position:start]), _scrubbed_url(text[start:shown_end])]
+            position = resume
     return "".join(scrubbed) + _scrubbed_words(text[position:])
