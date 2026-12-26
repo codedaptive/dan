@@ -14,7 +14,7 @@
 - **SPEC v5.5 §1 principle 8, the hand step's "What it lifts".** The run's `VAR=value` prefixes no longer fall under
   the folder bound. The working folder and every path argument or option value still do. ADR 2025's environment-value
   bound is narrowed to that.
-- **SPEC v5.5 §8, "What an agent runs".** A new rule, "The guard stops accidents and says what to do instead":
+- **SPEC v5.5 §11, "What an agent runs".** A new rule, "The guard stops accidents and says what to do instead":
   - the guard's scope is ordinary accidental actions;
   - inline `VAR=value` prefixes are refused only when what they do lands outside the walls;
   - activating a virtualenv inside the agent's folders is never refused;
@@ -40,7 +40,7 @@
 
 ## Amendment 1 (2026-12-24, designer, on hooks #6659)
 
-- **What changed in the spec (SPEC v5.5 §8, "Inline arguments"):**
+- **What changed in the spec (SPEC v5.5 §11, "Inline arguments"):**
   - A program prefix passes, even one that replaces a tool a target runs (`ZONE_TOOL=<path> make ...`).
   - A variable that names where commands write (`TMPDIR`, `HOME`, `CARGO_TARGET_DIR` and the rest of the guard's one
     list) is judged on every command it prefixes. One pointing outside the walls is refused even before `git log`.

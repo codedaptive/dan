@@ -8,7 +8,7 @@
 
 ## What changed in the spec
 
-- **SPEC v5.5 §8, "What an agent runs".** A new rule, "The roles that never edit run git read-only":
+- **SPEC v5.5 §11, "What an agent runs".** A new rule, "The roles that never edit run git read-only":
   - The six roles are `change-reviewer`, `spec-guard-check`, `preflight-checker`, `root-cause-investigator`,
     `test-scout` and `security-reviewer`. The rule holds in every folder, as a session or a subagent.
   - These roles may run only the git reads on a named list. Every other verb is refused before it runs, `checkout`
