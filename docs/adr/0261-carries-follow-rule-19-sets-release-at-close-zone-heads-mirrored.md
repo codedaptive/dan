@@ -122,3 +122,23 @@
 - **Option not taken.**
   - *(b) Read a bare count, or in-repository unresolved names, as no reach for Python until Ting is fixed.* That
     turns a known blind spot into a pass, for a saving of seconds per join.
+
+## Amendment 2 (2026-12-25): the set stays open through its partnered landing
+
+- **Who decided:** the designer, on Orc-Dan's decision needed set-kept-through-squash (fc28ee17, #55868), from
+  creator #55865, taking Orc's option (b).
+- **What changed (SPEC v5.5 §17 step 8).** Requests still release at their close, and their folders go. The set
+  itself no longer ends at the last member's close: it ends when every squash carrying one of its requests has
+  landed at G6, together in one batch. Closing or removing a member's folder never ends it. The orchestrator ends a
+  set early only to abandon its work. The landing reads the set's still-open record, and the end after the landing
+  retires it to `<set>.retired.json`.
+- **Why.** At Jin on 12-25, store-version-set was ended after its joins and before its final squash, and the partner
+  evidence the squash needed went with it. Creator reopened it and ordered sets kept through the partnered squashes
+  and their landing, whatever happens to the folders. An operational rule alone (option a) would not do it: the
+  automatic end at the last close comes before any squash, so it would cause the same loss with no orchestrator
+  involved.
+- **What it keeps from creator #53107.** No request, folder or partner merge is retained through integration. Only
+  the set's record stays, and it ends at the landing, before the integration run. The cost is the one step 2 already
+  accepts: the next set in the same zones waits for this set's end, now the landing rather than the last close.
+- **Option not taken.** (a), operational only: orchestrators run no `set --end` before the landing, and the automatic
+  end stays at the last close. It leaves the automatic path losing the same evidence.
