@@ -1,6 +1,6 @@
 from dan.hooks.zone_guard.span_end import span_end
 
-_SPAN = "$SUBSTITUTION"
+SUBSTITUTION_WORD = "$SUBSTITUTION"
 
 
 def substitution_spans(text):
@@ -14,6 +14,6 @@ def substitution_spans(text):
             i += 1
             continue
         inners.append(text[i + 2:end - 1] if text[i] == "$" else text[i + 1:end - 1])
-        out.append(_SPAN)
+        out.append(SUBSTITUTION_WORD)
         i = end
     return "".join(out), inners
