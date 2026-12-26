@@ -28,6 +28,7 @@ import shlex
 from pathlib import Path
 
 from dan.failures.words import failure_words
+from dan.paths.env_name import env_name
 from dan.zone.cargo_test_file_command import cargo_test_file_command
 from dan.zone.run_stream_leg import stream_leg
 
@@ -55,7 +56,9 @@ def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
 
 def _command(kind: str, paths: list[str], pytest: list[str], py: str, root: Path, *, ports) -> list[str] | None:
     if kind == "cargo":
-        return cargo_test_file_command(root, Path(paths[0]), ports=ports)
+        landing = ports.env.get(env_name("CODETEAM_LANDING")) == "1"
+        selector = ports.env.get(env_name("CODETEAM_RIT_SELECTOR"), "").strip() if landing else None
+        return cargo_test_file_command(root, Path(paths[0]), selector=selector, landing=landing, ports=ports)
     if kind != "py":
         return [py, *paths] if kind == "script" else ["bash", *paths]
     return [*pytest, *(["--continue-on-collection-errors"] if len(paths) > 1 else []), *paths]
