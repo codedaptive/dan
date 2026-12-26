@@ -3,7 +3,6 @@ from pathlib import Path
 
 from dan.landing.owners.paths import contract_consumers
 from dan.landing.reach.paths import declared_deps, in_scope
-from dan.landing.reach.unscoped_answer import unscoped_answer
 from dan.landing.shared.commands import git
 from dan.paths.owners import longest_owners
 from dan.paths.testfile_rules import is_test_file
@@ -29,7 +28,7 @@ def reach_with_unplaced(ports: LandingPorts, team, tree, files,
     A test file (is_test_file, plus the team's [land] test_globs) that a zone owns reaches every zone holding it at
     the longest owned entry (longest_owners), so every tied zone runs its tests (moot fact 23bfaa91): their own test
     targets read it, not every package whose scope covers its folder (D491).
-    A file in no zone's scope reaches no zone (D486, D615, unscoped_reach), except a Cargo.lock: it reaches the zones
+    A file in no zone's scope reaches no zone (D486, D615, reach_answer), except a Cargo.lock: it reaches the zones
     holding the crates it changes since `base`.
     A contract file ([land.contracts]) reaches its consumers whatever else it reaches, test file or not.
     [land] reach = "chain" follows every package through the dependency chain."""
@@ -100,7 +99,7 @@ def reach_with_unplaced(ports: LandingPorts, team, tree, files,
         if zones := tied or owners(f):
             hit |= zones
             continue
-        zones, cause = unscoped_answer(ports, tree, f, base, docs, owners)
+        zones, cause = ports.reach_answer(tree, f, base, docs, owners)
         hit |= zones or set()
         if zones is None and not ports.files.exists(root / f):
             cause = _deleted_lock(ports, root, f, base)
