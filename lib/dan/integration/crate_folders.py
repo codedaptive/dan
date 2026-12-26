@@ -58,8 +58,7 @@ def _lock_folders(root: Path, before: str, after: str, ports) -> tuple[list[str]
     folders = _packages(root, ports)
     if folders is None:
         return None, "no-workspace-manifest"
-    changed = lock_changed_folders(before, after, folders)
-    return changed, "unreadable-lock" if changed is None else None
+    return lock_changed_folders(before, after, folders)
 
 
 def crate_folders(tree, path: str, base: str | None, *, ports) -> tuple[list[str] | None, str | None]:
