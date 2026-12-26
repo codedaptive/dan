@@ -87,6 +87,9 @@ from dan.model.without_credentials import without_credentials
     pytest.param("+https://user:SEC1", "", id="plus-led-non-digit-port-no-at"),
     pytest.param("https://[::1]/r", "https://[::1]/r", id="ipv6-host-no-port"),
     pytest.param("https://[::1]:8080/r", "https://[::1]:8080/r", id="ipv6-host-numeric-port"),
+    pytest.param("https://user:pw:12", "https://", id="two-colons-no-at"),
+    pytest.param("https://user:pw:12/r", "https://", id="two-colons-path-no-at"),
+    pytest.param("https://user:12345", "https://user:12345", id="digit-port-no-at-stays"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
