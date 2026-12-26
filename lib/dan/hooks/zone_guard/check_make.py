@@ -38,7 +38,8 @@ def _values(assigned: list[tuple[str, str | None]], name: str) -> list[str]:
 
 
 def _check_make_vars(ctx, assigned: list[tuple[str, str | None]]) -> None:
-    """Refuse a name make would expand or join, a locked name, and any ZONE that is not the lane's."""
+    """Refuse a name make would expand or join, a locked name, a DIR or ZONE set by define, and any ZONE that is not
+    the lane's."""
     set_names = {name for name, _ in assigned}
     for name in sorted(set_names):
         if not _UNPLAIN_NAME_CHARS.isdisjoint(name):
@@ -48,6 +49,9 @@ def _check_make_vars(ctx, assigned: list[tuple[str, str | None]]) -> None:
         if k in set_names:
             harm = "delete folders the zone did not name" if k == "CLEAN_DIRS" else "run other code"
             deny(f"{PKG_ROUTE}make with {k}= (it would let a zone target {harm}); run make without setting {k}")
+    for name in ("DIR", "ZONE"):
+        if (name, None) in assigned:
+            deny(f"make {name}= set by define (the guard cannot read the value make gives it)")
     for value in _values(assigned, "ZONE"):
         if value.strip().strip("/") != ctx.ZONE:
             deny(f"make ZONE={value}")
@@ -104,14 +108,13 @@ def _zone_makefile(ctx, path: str) -> bool:
 
 
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
-    mdir, given, targets, makefiles, in_texts = parse_make_args(ctx, args, cwd, envs)
+    mdir, assigned, targets, makefiles, given = parse_make_args(ctx, args, cwd, envs)
     if not any(protected(ctx, p) for p in (mdir, *makefiles)):
         return
     _check_make_folder(ctx, mdir, f"make in `{mdir}`")
     for path in makefiles:
         folder = os.path.dirname(path)
         _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
-    assigned = [*given, *in_texts]
     _check_make_vars(ctx, assigned)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
@@ -120,7 +123,7 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
     if (rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile')
             and all(_zone_makefile(ctx, path) for path in makefiles)):
         return
-    _check_make_targets(ctx, targets, {name for name, _ in given})
+    _check_make_targets(ctx, targets, given)
 
 
 def _check_make_targets(ctx, targets: list[str], given: set[str]) -> None:
