@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+import pytest
+
 from dan.landing.validation.loops import loop_processes, restart_loops
 from dan.model.process import Result
 from dan.testing.validation import validation_inputs
@@ -106,16 +108,26 @@ def test_restart_loops_ensure_loop_failure_logs_note_and_continues(capsys):
         "Restarted codeteam2 loop for healthy at 0123456789; no session ended.")
 
 
-def held_loop(ports):
+def held_loop(ports, lock=None):
     stuck, pid = loop(ports, "stuck")
-    lock = stuck.root / "team/v2/run.lock"
+    lock = lock or stuck.root / "team/v2/run.lock"
     ports.files.ensure_folder(lock.parent)
     return stuck, pid, lock, ports.files.lock(lock)
 
 
-def test_restart_loops_lock_timeout_logs_note_and_continues(capsys):
+@pytest.mark.parametrize("worktree_root,lock", [
+    ("/checkout/stuck", Path("/checkout/stuck/team/v2/run.lock")),
+    ("~/teams/stuck", Path("/home/user/teams/stuck/team/v2/run.lock")),
+    (None, Path("/home/user/devlop/team-stuck/team/v2/run.lock")),
+], ids=["absolute-root", "home-root", "default-root"])
+def test_restart_loops_lock_timeout_logs_note_and_continues(capsys, worktree_root, lock):
     ports = validation_inputs()
-    stuck, first, lock, held = held_loop(ports)
+    stuck, first, lock, held = held_loop(ports, lock)
+    if worktree_root is None:
+        del stuck.m["worktree_root"]
+    else:
+        stuck.m["worktree_root"] = worktree_root
+    stuck.m["product"] = "other"
     healthy, second = loop(ports, "healthy")
     starts = []
     ports.proc.programs[str(X)] = lambda request: (starts.append(request.argv) or 0, Result(0))
