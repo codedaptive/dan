@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from .build_procs import build_procs
+from .first_queue_conf import first_queue_conf
 from .join import JOIN
 from .land import LAND
 from .read_lock_holder import read_lock_holder
@@ -23,13 +24,9 @@ def _builds(ports, ctx, teams, ps):
 
 
 def _queues(ports, ctx):
-    """Each folder of ctx.queue_dirs() that read_queue gives a row for (it holds a job or has a live runner), in
-    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CCDAN_QUEUE_CONF, ~ expanded)
-    configures the first folder only; every other folder, and the first when no config is given, reads queue.toml
-    in its own parent, since each runner reads its own."""
     queues = []
     for i, (label, folder) in enumerate(ctx.queue_dirs()):
-        conf = ports.expand(Path(ctx.queue_conf)) if i == 0 and ctx.queue_conf else folder.parent / "queue.toml"
+        conf = first_queue_conf(ports, ctx.queue_conf, folder) if i == 0 else folder.parent / "queue.toml"
         queue = read_queue(ports, folder, conf, ctx.alive, ctx.now)
         if queue is not None:
             queues.append({"label": label, **queue})

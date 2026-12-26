@@ -16,6 +16,7 @@ from dan.deck.collect import snapshot
 from dan.deck.enabled import enabled
 from dan.deck.model.derive import THRESHOLDS
 from dan.deck.pane import pane
+from dan.paths.new_stored_names import NEW_STORED
 
 from .deck_ports import deck_ports
 
@@ -57,7 +58,7 @@ def main(argv):
     args = _parse(argv)
     if args.pane:
         from .machine import open_panes
-        return pane(open_panes("codeteam"), print, args.teams, args.no_motion)
+        return pane(open_panes(NEW_STORED.session), print, args.teams, args.no_motion)
     thresholds = _thresholds(args.threshold)
     if args.web:
         from .deck_serve import serve

@@ -30,4 +30,4 @@ def deck_ports():
     reader = deck_session(machine.git)
     team = partial(open_team, session=reader)
     return DeckPorts(machine.files, machine.clock, machine.proc, os.environ, Path.home(), open_panes, read_mail,
-                     reader.Team, team, partial(disk_free_gib, proc=machine.proc))
+                     reader.Team, team, partial(disk_free_gib, proc=machine.proc), cwd=Path.cwd())
