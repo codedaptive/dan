@@ -427,9 +427,6 @@ class FakeFiles:
             if not follow and self.is_link(path):
                 raise _error(errno.ELOOP, path)
             record = self._file(self.resolve(path), mode if create else None)
-            if truncate:
-                record.data = b""
-                record.mtime_ns = self.clock.now_ns()
             if record.locked and timeout != 0:
                 self.clock.advance_until(timeout, lambda: not record.locked)
             if timeout is None:
@@ -437,6 +434,9 @@ class FakeFiles:
             elif record.locked:
                 return None
             record.locked = True
+            if truncate:
+                record.data = b""
+                record.mtime_ns = self.clock.now_ns()
             token = next(self._ids)
             self._held[token] = record, create
             return token
