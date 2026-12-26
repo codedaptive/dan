@@ -5,12 +5,17 @@ from dan.paths.is_zone_head import ZONE_HEAD_PREFIXES
 
 
 def backup_branches(self):
-    """Branches to mirror. Without [land] v55: lane branches, exchange and integration. Under [land] v55:
-    integration and every zone/*, zone-replay/* and checkpoint/* branch, since the worktree scan may not see
-    them (a detached folder has no branch); lane branches and exchange are not mirrored. Both add the landing
-    branch for non-lab teams that land and branches checked out in the team's worktrees. Under branch flow
-    v5.4 a landed work order's tree is deleted, so until promotion its commits exist only on landing. Never
-    the base, other teams' pins, codeteam-land's land/ tree branches or request leads' worktree-* branches."""
+    """Branches to mirror.
+
+    Without [land] v55: lane branches, exchange and integration. Under [land] v55: integration and every
+    zone/*, zone-replay/* and checkpoint/* branch, since the worktree scan may not see them (a detached folder
+    has no branch). Exchange is not listed. No lane branch is mirrored, whether listed or checked out in a
+    worktree, unless the lane prefix is itself a zone head prefix.
+
+    Both add the landing branch for non-lab teams that land, and the other branches checked out in the team's
+    worktrees. Under branch flow v5.4 a landed work order's tree is deleted, so until promotion its commits
+    exist only on landing. Never the base, other teams' pins, codeteam-land's land/ tree branches or request
+    leads' worktree-* branches."""
     t = self.team.mirror
     git = self.ports.session_git
     repo = str(t.repo)
@@ -26,7 +31,10 @@ def backup_branches(self):
         trees = git.worktrees(repo)
     except GitError:
         trees = []
-    heads += [w.branch[11:] for w in trees if w.branch and w.branch.startswith("refs/heads/")]
+    checked_out = [w.branch[11:] for w in trees if w.branch and w.branch.startswith("refs/heads/")]
+    if land_v55(t) and t.prefix not in ZONE_HEAD_PREFIXES:
+        checked_out = [b for b in checked_out if not b.startswith(t.prefix)]
+    heads += checked_out
     return _mirrorable(git, repo, heads, t.base)
 
 
