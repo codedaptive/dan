@@ -74,3 +74,13 @@
 - **Why.** Two copies of the same append, one in runtime for the team links and one in zonetool for ledger lines,
   break house rule 1. One function in shared, the lowest kit both reach, owns the file's format and the linked-worktree
   case.
+
+## Amendment 3 (2026-12-25): a .claude that is neither tracked nor the team's gets no links
+
+- **Who decided:** the designer, on Orc-Dan #55517, from Kong's lrypynrz#7 (runtime provision.py:82).
+- **What changed (SPEC v5.5 §3).** In a launch folder other than the repository root, a `.claude` that is not the
+  team's (its `.gitignore` does not read `*`) and that git tracks nothing under gets no team links. Setup warns
+  `<folder>: neither tracked by git nor codeteam's; team links not made`, and the seat starts without them.
+- **Why.** This is what runtime built, and §3 only described the tracked case. Linking into such a folder would
+  put the team's files beside someone else's untracked ones, with no exclude to rely on and no owner to say they may
+  be there. A warning with no change is the safe reading, and a seat that needs the links shows the line.

@@ -431,7 +431,10 @@ job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
 run job keeps its exit code (SPEC-build-job-exit §1).
 
-A `ccjin` job that exits 4 stays one job. It frees its slot, goes back to the front of its class, waits for Ting's
+A Jin 2 prove job that exits 4 is never requeued. SPEC v5.5 §1 sends Jin 2's exit 4 to creator, and it does not pass.
+The job settles `broken` at once with its exit and the reason `ccjin prove exited 4: Jin's setup needs creator`, and
+writes one §28 fault line for creator (ADR 0240 amendment 2). The rest of this paragraph is about Jin 1 jobs only.
+A Jin 1 `ccjin` job that exits 4 stays one job. It frees its slot, goes back to the front of its class, waits for Ting's
 index holding no slot and settles once with its final exit. A `ccjin` slot job with `--json` in its arguments
 never requeues on exit 4: stdout already holds Jin's one answer, so the client returns 4 at once.
 
@@ -446,7 +449,12 @@ gives up, the client ends the job `done` with exit 4 or leaves it `queued` or `r
 
 A Jin 2 prove job that exits 5 repeats once, as SPEC v5.5 §1 says of exit 5 (wtuv#58, xzpk#9 and #48; ADR 0240).
 The job's `repeats` counts the repeat. A second exit 5 settles the job `broken` with the reason
-`Work remains in <worktree>`. The queue job is the one place the repeat happens, so a caller does not repeat it again.
+`Work remains in <worktree>`. A `ccjin prove` the slot client runs itself has no queue job. That is a prove run at once
+inside a held slot (`CODETEAM_SLOT_HELD`), or an admitted slot prove the client runs through `run_tool`. The slot client
+gives it the same single repeat, and a second exit 5 ends the call with that exit and the same `Work remains` line.
+So every gated `ccjin prove` gets exactly one repeat (ADR 0240 amendment 2). All these paths call one repeat function
+(house rule 1), and each call is repeated at most once:
+the build queue is the one place the repeat happens, so a caller does not repeat it again (ADR 0240 amendment 1).
 
 A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 

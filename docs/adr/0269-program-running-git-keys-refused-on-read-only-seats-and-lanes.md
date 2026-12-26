@@ -28,3 +28,15 @@
 
 - **(b) Keep the documented limit and close #7 at sev 3, as #6 was.** That leaves a read-only seat able to run any
   program through a key the guard already knows and refuses elsewhere.
+
+## Amendment 1 (2026-12-25): the environment pairs, and the list's file
+
+- **Who decided:** the designer, on Orc-Dan's decision needed git-config-env-pairs (4ce2b5e9, #55496), from both
+  reviewers via hooks #55490, taking Orc's pick (a).
+- **What changed (zone guard SPEC).** A program key set for the command by `GIT_CONFIG_COUNT` with a
+  `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pair is refused the same way as one set with `-c`. The list now
+  lives in `program_key.py` (`PROGRAM_KEYS`, read through `program_key`), as hooks built it.
+- **Why.** The pairs are git's third way to set a config key on the line, next to `-c` and `--config-env`, and they
+  reach the same keys. Naming two of the three ways left `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager
+  GIT_CONFIG_VALUE_0=<program> git log` open on Kong, the hole this ADR closed. The list is the same list, so this
+  adds no new control.

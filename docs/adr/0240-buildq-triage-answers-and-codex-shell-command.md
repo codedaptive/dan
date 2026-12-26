@@ -49,3 +49,33 @@ PreToolUse firing for it (tptsnkur#110).
   counts as a run (xzpk#50).
 - **Land's guarantee against the dev share at 2 slots** (xzpk#8) is held for Bob as a next-review item. It stays as
   built meanwhile.
+
+## Amendment 1 (2026-12-25): a held prove call gets the same single repeat
+
+- **Who decided:** the designer, on Coord-buildq #55318, from Kong's sev 1 tkmsnrvz#81 (slot/client.py:135), taking
+  buildq's pick.
+- **What changed (build-queue.md, the exit 5 paragraph).** A `ccjin prove` run at once inside a held slot has no queue
+  job, so the slot client repeats it once on exit 5. A second exit 5 ends the call with that exit and the `Work
+  remains` line. The queue job and the slot client call one repeat function, and each call is repeated at most once.
+- **Why.** SPEC v5.5 §1 says the gate repeats once on exit 5. Item 3 put that repeat in the queue job alone, but a
+  held call never becomes a queue job, so a `zone-tool test` inside a job got no repeat at all. Keeping the repeat
+  inside the build queue, at the one other place a prove runs, keeps "a caller does not repeat it again" true. One
+  shared function keeps the two paths from drifting.
+
+## Amendment 2 (2026-12-25): Jin 2's exit 4 is not requeued, and every gated prove gets the one repeat
+
+- **Who decided:** the designer, on Coord-buildq #55523, taking both of buildq's picks.
+- **What changed (build-queue.md, the exit 4 and exit 5 paragraphs).**
+  - A Jin 2 prove job that exits 4 is never requeued. It settles `broken` at once with its exit and a reason, and
+    writes one §28 fault line for creator. The wait for Ting's index on exit 4 now applies to Jin 1 jobs only.
+  - An admitted slot prove that the slot client runs through `run_tool` gets the same single exit 5 repeat as a held
+    call, through the same function. So every gated `ccjin prove` is repeated exactly once.
+- **Why.**
+  - SPEC v5.5 §1 principle 8 says Jin 2's exit 4 "goes to creator and does not pass". The requeue cap
+    (`JIN_REQUEUES = 3`, runner/constants.py:18) dates from Jin 1, where exit 4 meant Ting was not ready. Under Jin 2,
+    running the job three more times changes nothing about a setup fault. It only delays the report to the one
+    seat that can fix it.
+  - Amendment 1 covered the held call alone. The admitted call is the other place a prove runs with no queue job.
+    Leaving it out would mean a gated prove's repeat depends on how it was admitted, which no reader of §1 would
+    expect.
+- **Follow-up.** Buildq fixes the exit 4 requeue under tkmsnrvz#83, which then stands as a real finding.

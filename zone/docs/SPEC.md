@@ -66,7 +66,11 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
-  case folded on both sides; `in_area(rel)`; `in_g1_zone(rel)` is true when `rel` is in the lane's zone as land's G1 builds it (`Team._zones`) and matches it (`touches_zone`): a `.` lane with `owns` has exactly its `owns`, a `.` lane without `owns` the whole repo, any other lane its zone folder and its `owns`; it does not apply `orchestrator_owns` or `refused_by`, callers ask those; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
+  case folded on both sides. An entry holding `*`, `?` or `[` is a glob for every reader (the zone guard,
+  `owned_glob_matches` and land's folder paths alike), whether or not a path of that literal name exists in the
+  tree: `[...]` is a character class and `[!...]` its negation, which live entries such as `zone/docs/[!b]*` rely
+  on. A path whose name holds a bracket is written with the bracket escaped as a class of one, `app/[[]slug]` for
+  the folder `app/[slug]` (vmnkkuot#118; ADR 0272); `in_area(rel)`; `in_g1_zone(rel)` is true when `rel` is in the lane's zone as land's G1 builds it (`Team._zones`) and matches it (`touches_zone`): a `.` lane with `owns` has exactly its `owns`, a `.` lane without `owns` the whole repo, any other lane its zone folder and its `owns`; it does not apply `orchestrator_owns` or `refused_by`, callers ask those; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
   and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
   wall check (`check_work_order`, `bin/land_v55/core/queue/check_work_order.py`) both ask it (R-3, D540). That wall check
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it,
@@ -776,6 +780,19 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, for a folder outside `wo/`, or when the guard
   file cannot be read.
+  - **The clean before a removal, and its exits** (`folders/clean_folder.py`, `folders/remove.py`; vmnkkuot#152,
+    #153 and #162; ADR 0273). Every removal of a request folder runs one `make clean` in it, just before the call
+    that removes it. That covers `folder-remove` and the close of SPEC v5.5 §5 step 6, in whichever command runs it,
+    join included. It runs after `--force` has saved unsaved work, and only in a real directory. A failed clean
+    never stops the removal (Bob's 12-24 completion clean, SPEC v5.5 §29).
+    - Removed, clean passed: the command's own exit (0).
+    - Removed, clean failed: it prints `<wo>: removed; make clean exited N` with make's output on the next line, and
+      exits 8 (removed, but its make clean failed). The folder is gone, so nothing is kept.
+    - Not removed: when a clean failed it prints `<wo>: kept; make clean exited N` with make's output, and the exit
+      is the failed removal's. A close whose removal fails still stands: it prints `kept <wo>: <tree> is still
+      there; folder-remove <wo> removes it` and exits 6 (closed, folder kept), as SPEC v5.5 §5 step 4 says.
+    - The hourly sweep (finish_ended_folders) prints nothing for an exit 8, since the folder is gone and nothing is
+      kept. It prints `kept WO: join exit N` for every other non-zero exit.
   - **An orphan** (land #43388, Orc-Dan #43153; ADR 0182) is a folder whose `.git` names a git dir that is gone. Its
     guard file went with that git dir, so there is nothing left to read. The removal hold reads it as git's "not a
     git repository" case and finds none, and the removal does not die for it.
@@ -882,7 +899,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   others nor the landings. A SIGTERM or SIGHUP during the hourly steps skips the steps not yet run, and queue-run
   exits 128+signal after the proof worktree is removed.
     - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
-      holds build output. It runs `make zone-clean ZONE_CLEAN_NO_WAIT=1`, which takes the zone's ZIT lock itself
+      holds build output. It runs `make zone-clean` with the no-wait flag (`CODETEAM_CLEAN_NO_WAIT=1` through
+      `env_name`, below), which takes the zone's ZIT lock itself
       without waiting; clean_idle holds no lock of its own. So it never cleans while ZITs run, and a held lock skips
       the folder until the next pass.
     - sweep_cache_shells deletes each real directory `wo/<zone>/<name>` that no open work order record's tree names and
@@ -895,7 +913,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
       finish_ended_folders, and in remove_finished_v54_trees' own check, never counts an untracked root `.test-record*`
       file (the zone tool's test records). A folder with a commit of its own
       past its zone and its record's `merge_parents` and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
-      until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
+      until the next pass. A join that exits non-zero prints `kept WO: join exit N`, except exit 8, which prints
+      nothing because its folder is already gone (ADR 0273); exit 3 (rebased onto a moved zone) also
       marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
       again before it joins` and never joins or removes it. A folder with commits of its own and uncommitted changes
       is kept with `kept WO: commits and uncommitted changes`. A folder with no commit of its own and uncommitted
@@ -1066,8 +1085,15 @@ job, so no verdict reads it.
 
 When the root's Wuji record names a zone, clean takes that zone's ZIT lock
 (`<git common dir>/codeteam-zit-zone%2F<zone>.lock`, the file land's `zit_lock` takes) around its walk and removals. A
-folder whose record names no zone cleans with no lock. A hand run waits up to the lock wait bound (1800 s);
-`--no-wait` (`make zone-clean ZONE_CLEAN_NO_WAIT=1`) does not wait. With the lock still held, in the `--no-wait` form or
+zone folder (`zwt/<zone>`) whose record names no zone is refused, since cleaning it would take no lock while that
+zone's ZITs may run. It removes nothing, prints `zone-clean: REFUSED: ROOT is a zone folder whose Wuji record names
+no zone, nothing removed` and exits 2 (zonetool's clean-lock-by-path, 12661862c; ADR 0274). A request, attempt or
+record-less folder whose record names no zone cleans with no lock, as before. A hand run waits up to the lock wait
+bound (1800 s); `--no-wait` (`make zone-clean <name>=1`, where `<name>` is
+`dan.paths.env_name("CODETEAM_CLEAN_NO_WAIT")`) does not wait. The flag is a `CODETEAM_` name so that SPEC v5.5
+§30 step 3's prefix rule covers it: it becomes `CCDAN_CLEAN_NO_WAIT` at the flip, with every other key. `zone.mk`
+reads it through `zone_env`, `zone-tool env-names` lists it, and every caller writes it through `env_name`, never
+spelled out (ADR 0274). The old `ZONE_CLEAN_NO_WAIT` is not read. With the lock still held, in the `--no-wait` form or
 after the bounded wait, clean removes nothing, exits 2 and prints exactly one stdout line:
 `zone-clean: held by pid <pid> (<command>)`, `zone-clean: held by pid <pid>` when the holder recorded no command, or
 `zone-clean: held by an unrecorded holder` when no readable holder record exists. It writes no `REFUSED:` line. Exit 2
@@ -1530,6 +1556,14 @@ order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a
 first settled non-zero exit in order, and only when none settled non-zero does a waiting job's 4 become make's exit
 (ADR 0265). A settled parent's verdict is its own exit. Every `WAITING: zone-tool job wait <ticket>` line still
 prints, after all settled output, so the caller can wait for those jobs.
+The fan-out waits on its jobs through `zone-tool job wait-all`, under one deadline. It returns as soon as any job
+settles non-zero (1, 2, 3 or 8), without waiting out the others: it reads each other job once, prints a settled
+job's output, and prints a WAITING line for each job still waiting. The jobs themselves run on; only the wait ends.
+With no settled non-zero exit, it returns when every watched job has settled or the deadline passes (ADR 0265 amendment 1).
+A job whose own wait answers 4 before the deadline is not watched: the runner is not responding or could not start,
+or the job is gone and its grace has not run out. That job counts as still waiting, and its WAITING lines print, so
+the caller collects it later with `zone-tool job wait <ticket>`. Watching it would hold the fan-out to the deadline
+(`ZONE_JOB_WAIT`, 1740 s in a session) on a job no runner will take (ADR 0265 amendment 2).
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
 submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
@@ -2009,10 +2043,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     codes, JSON report and stderr are read as `cctao`'s.
     A tool-check limited to some paths is recorded only when those paths cover every non-deleted file in the
     request's own diff.
-  - **Exits.** They are those of whichever command ran (`cctao` or `check_command`). 0 passes, 1 refuses for a quality error, 5 means `cctao` (or `check_command`) exited 5 (an engine failed; passed through), 2 means the check could not run for any other cause. `cctao`'s 0 passes
+  - **Exits.** tool-check exits 0 when it passes, 5 when `cctao` (or `check_command`) exited 5 (an engine failed; passed through), and 2 when the check could not run for any other cause. A rule finding never refuses (SPEC v5.5 §5 step 1 and §28 step 2; vmnkkuot#135; ADR 0272). `cctao`'s 0 passes
     (`tool-check: clean`). `cctao`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `cctao`'s 1 (a kept quality error; `cctao`'s exit 1 wins over
-    4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
+    4, so a run with both exits 1): the findings, security ones included, are recorded, printed as warnings and
+    counted, and tool-check passes with exit 0.
     `cctao`'s 6 (a repository rule covers nothing; `cctao`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
     provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
@@ -2031,9 +2066,19 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
       merge base `ccwuji status` reports; none read is a refusal. Else, when HEAD's history holds a merge that
       `zone/<zone>` lacks (`git rev-list --merges HEAD --not zone/<zone>`, a partner merge), the record's `base`, else
       its `zone_boundary`, that heads one of those merges; `ccwuji status` failing, or neither heading one, is a
-      refusal naming the cause, since the zone merge-base would charge the partner's code to the request. Else
-      `git merge-base HEAD zone/<zone>`: the same commit as the recorded `zone_boundary` until the zone moves under
-      the request, and the true start after it does, as the widen record's history above reads it.
+      refusal naming the cause, since the zone merge-base would charge the partner's code to the request. Else the
+      zone guard's request base (`dan.hooks.zone_guard.request_base`, through the zone ports' `request_base`): the
+      merge-base of HEAD with `zone/<zone>`, or, when the folder's Wuji record carries a `base`, the newer of that
+      merge-base and HEAD's merge-base with `base`. None from it (a git error, an unreadable record or `base`, or two
+      bases not in line) is a refusal naming the cause. So the check and the guard read the request's own lines from
+      one function (house rule 1; vmnkkuot#23; ADR 0272).
+    - **A vanished folder is not retried** (creator #55669; vmnkkuot#106 and #147; ADR 0273 amendment 1). A
+      `ccwuji status` refused because a folder vanished is a refusal at once, as above, with no retry, whether the
+      folder is the request's own or a sibling's. Until Wuji's folder-gone outcome (Wuji ADR 0179) is installed,
+      land knows the case by the `no folder at <path>` line, the missing-folder text check it has now. Once it is
+      installed, land reads exit 3 with the JSON `outcome` `folder-gone` and `folder` the path, a removal under
+      lock included, and never the line. `lib/dan/landing/folders/wuji_status.py` keeps the text check and drops
+      its retry.
     - **A record with no `zone`**: its `zone_boundary`, when that is a non-empty string.
     - Else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
       `git merge-base`); else `git merge-base HEAD <base>` run in the top, `<base>` the manifest's `base` (`main` by
@@ -2150,9 +2195,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
   `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
-  printed `closed slow#N (fixed by <change ID>)` after the findings. The entry stays in `land/v55-fixes.json` until
-  every close in it has succeeded; only then are the ids it held removed (ids recorded for the change since stay), so
-  a failed close leaves its ids recorded. After its own entry, every publish retries each leftover entry of another
+  printed `closed slow#N (fixed by <change ID>)` after the findings. Each id is settled on its own (vmnkkuot#98;
+  ADR 0272). An id closed now, or closed earlier by the same change, leaves the entry once every close has returned.
+  An id that could not be closed (missing, unreadable, or not open) stays recorded, with one stderr line,
+  `finding <id> fixed by <change ID> not closed: <reason>`, for the next publish's retry. Ids recorded for the change
+  since stay. When the change keeps ids, the landed squash keeps a `commit/<squash>` snapshot of them, so the retries
+  take those ids and not a later rework's. After its own entry, every publish retries each leftover entry of another
   change already published (its change ID has a row in `land/v55-published.jsonl`), in the file's order, through
   `close_fixes`, printing `closed <id> (fixed by <that change ID>)` for each id closed; the map is read under the
   findings lock, released before any close, and entries of changes squashed but not yet published are left alone. A
@@ -2415,6 +2463,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`zone_at_commit`, exit 5 when none). Without COMMIT it re-records the approval at the current commit when it is kept
     (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
     --since-approval, then approve <change> <current>`. Each approval `approve` saves, here and with `--with-fix`, sends one READY to the integration builder (the `[[assistants]]` entry whose agent is `integration-builder`; a team with none is told nothing).
+  - **`show CHANGE --since-approval` on a published change is refused** (`approval/inspect.py`; vmnkkuot#2; ADR 0271).
+    An approval is read only while its squash is unpublished, and a published squash is never approved, sent back or
+    withdrawn again (SPEC v5.5 §7). So the call exits 5, prints no diff, and writes one stderr line:
+    `show <change>: published at <commit>; --since-approval reads an unpublished squash; show <change> prints what
+    landed`. `show CHANGE` without the flag still prints the landed diff of a published change.
   - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
     fold, while his fix is its own change FIX on top of the squash. REVIEWED is the squash's current commit, the
     one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the
@@ -2429,9 +2482,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
     CHANGE is a change ID or a commit ID of the squash. It resolves CHANGE with
     `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
-    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, what)`: the first of `v55_zones` whose
+    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, what)`: the first of `squash_keys` whose
     squash out (`zone_squash_commit`) is at the current commit; none is refused, exit 5 as in `land-change`, with `fix-folder
-    <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
+    <CHANGE>: no zone's squash out is at <commit>`. `dan.landing.folders.squash_keys` is the one list of keys a squash
+    out may stand under, each once: `v55_zones`, then each `docs:<request>` key whose request squash ref is live and
+    whose work order exists and is a docs cut, then the docs key of each approval record not marked published.
+    `zone_for_squash` reads the same list. So a docs seat's squash, which stands under `docs:<request>` and not under
+    `orc`, is found by every command that finds a zone from a squash (vmnkkuot#127; ADR 0272). Mail for a `docs:` key
+    goes to the orchestrator, since the docs seat works as orc (`zone_coordinator`). Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
     before the folder is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
     folder's commit) leaves the folder; and `fix_folder` can leave a parent folder this made empty.
@@ -2552,7 +2610,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     After a plain publish, land calls `ccwuji after-publish <published> --move <unpublished>...`, one published
     zone as the positional, never a published zone inside `--move`. A zone whose `zone/<zone>` branch does not hold
     its newest published squash (its last `PUBLISHED_FILE` row's landed commit), whether or not `MOVES_FILE` marks
-    it, moves first in an `after-publish` of its own that names it. When a publish's moves fail, the record marks
+    it, moves first in an `after-publish` of its own that names it. So does a zone to be moved whose `zone/<zone>`
+    branch lacks a zone squash the base holds, with or without a `PUBLISHED_FILE` row: a commit in
+    `zone/<zone>..<base>` with the lines `Wuji-Zone: <zone>` and `Wuji-Squash-Of:` and no `Wuji-Squash-Request:` line
+    (`dan.landing.moves.squash_on_origin`; a git error reads as none). That covers a squash the base reached outside the
+    tool before `accept-positions` gave it a row (vmnkkuot#46; ADR 0271). The one list of zones owed this call, in
+    order, is `dan.landing.moves.owed_published`: the zones the record marks published, then the zones with a row,
+    then the zones found only by their squash on the base. When a publish's moves fail, the record marks
     the published zone and every such zone.
     A moved zone leaves the record and its folder, if it has one, is widened
     to its zone's folder paths at the new base (`widen_zone_folder`; best effort, but it waits with no deadline while ccwuji's folders lock is busy), and `move_zones_onto` removes a
@@ -2611,7 +2675,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the record's base to integration's tip is comment-only too; the publish then passes `comments_only=True`). It
     prints `batch: <n> squashes wait for one verdict: <id> ...`.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
-    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. When a hand back-out takes members' recorded G6 positions off integration, `land-verdict` refuses (exit 5), names each member that left and saves the remaining members marked added, without G7 evidence, or removes the record when none remain. A pass then waits for a `g7-run` after that mark. While a G7 run holds the record it refuses (exit 5) and leaves the record as it is. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or origin's base (when `ls-remote` reads it) is not integration's. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
+    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. When a hand back-out takes members' recorded G6 positions off integration, `land-verdict` refuses (exit 5), names each member that left and saves the remaining members marked added, without G7 evidence, or removes the record when none remain. A pass then waits for a `g7-run` after that mark. While a G7 run holds the record it refuses (exit 5) and leaves the record as it is. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or the heads remote's base is not integration's. The remote is the one `heads_remote` reader's (above; vmnkkuot#25; ADR 0273). When that reader names no remote (`local_only`, or `heads_remote = "none"`), or `ls-remote` cannot read the base, there is no remote base to compare, and that half of the check is skipped. The receipts half still applies. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
     working copy is clean (`move_live_checkout`: `git checkout --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
@@ -2787,8 +2851,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `jin.toml`:
   - **Landing proof.** A landing proof registers its scratch tree as a git worktree of the team repository. Before
     adding it, the proof writes `owner.json` (the landing process's pid and birth time) in the scratch folder.
-    Before each proof, every registered `dan-proof-*/tree` whose owner is dead or has no owner file is removed with
-    its registration and folder; an owner file that cannot be read leaves its tree and prints one warning. Cleanup
+    Before each proof, every registered `dan-proof-*/tree` whose owner is dead is removed with its registration and
+    folder. One with no owner file is removed the same way only once its scratch folder's mtime is more than 24 hours
+    old (`OWNERLESS_GRACE_SECONDS`), since a proof's folder exists for a moment before its `owner.json` is written,
+    and removing it then would take a live proof's tree (vmnkkuot#144; ADR 0273). An owner file that cannot be read
+    leaves its tree and prints one warning. Cleanup
     runs on every exit and never replaces the proof's result. The landing verbs that run a proof (join, zit,
     validate-run, promote, alpha-bisect, migrate, g7-run, land-verdict) exit on SIGTERM or SIGHUP after their
     cleanup, with status 128 plus the signal number and the line `land: stopped (<SIGNAME>); restoring the trees

@@ -121,6 +121,7 @@ The zone coordinator's session starts in its ZWT, where Stage 3 has it work, so 
 - **One writer of `info/exclude`** (house rule 1; shared's info-exclude-one-home, 4a6ec2053; ADR 0266 amendment 2). Every line Dan adds to a repository's `info/exclude` goes through `dan.paths.write_excluded(files, git, root, lines, mark=None)`. Its pure core, `dan.paths.excluded_text`, decides the new text. It appends only the lines still missing, under the optional mark comment, and writes the common directory's file even from a linked worktree. It returns whether it wrote. A git or file error is raised, never swallowed. Runtime's `link_excluded` and zonetool's ledger exclude call it, and no other code writes that file.
 - **The team's settings when `settings.json` is tracked.** They go in as `.claude/settings.local.json`, by the same exclude-and-link step. Claude Code reads both files and runs the hooks of both, so the seat gets the team's hooks and keeps the repository's own settings.
 - **When `settings.local.json` is taken too,** the seat starts without the team's settings. Its setup writes one §28 fault line naming the seat and both files. No other route is built until that happens.
+- **A `.claude` folder that is neither tracked nor the team's** (`provision.py`; lrypynrz#7; ADR 0266 amendment 3). The team's own `.claude` holds a `.gitignore` that reads `*`. In a launch folder other than the repository root, a `.claude` without that file and with nothing git lists under it gets no team links. Setup warns `<folder>: neither tracked by git nor codeteam's; team links not made`, and the seat starts without them. Its files are not the team's, so nothing in it is moved or replaced.
 
 Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting index seed (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
 
@@ -213,7 +214,10 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 4. The join keeps the RWT. The folder, its build output, its index copy, its scratch and every other local file of the request go at the request's close (step 6), as soon as its zone's tests pass and the remote holds the zone commit (Bob, 2026-12-25, via creator #52208: "Unit pass -> immediately commit into zone -> zone tests pass -> push zone to GitHub and read back SHA -> immediately close and remove checkout and all local work-order data"; ADR 0257 amendment 1). Only the request's record stays, as the evidence. This replaces removal in the join's own step (Bob, 2026-12-15, creator #35013; ADR 0158). The join prints `joined <wo>: <zone branch>` and exits 0, or 4 when the zone folder's sync failed. It writes no `removed_by`, and the record stays live, marked `joined`, until the close. The idle sweep leaves alone every folder whose record is open (ADR 0262). The removal is automatic: no agent runs `folder-remove` for a joined request, and nothing waits for integration (Bob, reconfirmed 2026-12-25, via creator #53641: "Both Dan versions must close and remove automatically on passing zone tests and verified zone push. No wait for integration or manual folder-remove"). So the join's keep ships only together with the close of step 6, never alone, since a keep without the close would leave joined folders on disk (ADR 0262 amendment 1). The removal is still the tool's, in the same step as the close, never a later sweep. When the removal fails, the close still stands: it prints `kept <wo>: <reason>; folder-remove <wo> removes it` and exits 6 (closed, folder kept). The folder stays until `codeteam-land <manifest> folder-remove <wo>` removes it. A request that is withdrawn has its RWT removed the same way. On a team whose history is `ccwuji`, Wuji refuses to remove a request folder whose work never joined, since its branch is not in the zone. Such a folder, given up, is removed with `codeteam-land <manifest> folder-remove <wo> --drop --reason <why>` (creator #28913, Orc-Codeteam-jj #28916, Coord-land #29274). That runs `ccwuji folder remove <path> --drop`, which keeps the branch's tip under `refs/wuji/dropped/` (Wuji ADR 0071), so nothing is lost. The reason is kept in the request's retired record. Without `--drop` the folder is refused, as before. The tool does this, and no agent is told (Bob, 2026-11-23, creator #14918 part 4 and #14925: "work is done and committed, then pushed to the zone worktree, and it's gone").
 5. A lead joins finished, committed work at once, even if something else is not ready: the zone's squash is what waits. A folder whose lead has ended without joining is joined by the tool if its work is committed, and abandoned otherwise; no message wakes anyone for it (Bob, creator #14925). Committed work is joined only when the join can carry something and knows whose it is (land's ended-folders-lifecycle #44150, Orc-Dan #44151; ADR 0191):
    - **Every commit already carried.** Each commit is patch-equal on `zone/<zone>`, on a live request branch or under `refs/wuji/dropped/`, as after a landing or a recut. There is nothing to join, so the folder is cleaned and removed (§29 step 2), and the record names where each commit is. Patch equality alone does not count as carried (Bob, via creator #54966; ADR 0257 amendment 5): the folder's checkout must also be clean, and the carrying ref must hold the whole change, every path the commits add, change, rename or delete. Otherwise the folder is kept and named as in the next bullet.
+     - **How it is checked and recorded** (land's hotfix-cleanup-deployed, b81b4abc4; ADR 0275). Only a clean folder on its own branch is checked. Each own commit must show as patch-equal (`git cherry <ref> HEAD`, every line `- `). Every path changed since the merge-base with that ref must have the same content on it. Own commits that include a merge never take this path, since `git cherry` skips merges, and they go to the join. A path that differs keeps the folder with `kept <wo>: <path> differs on <ref>`, naming the first such path. A carried folder is removed with its build output, its tip kept under `refs/wuji/dropped/`. Its record is retired with `removed_by` `carried` and a `drop_reason` naming the carrying ref and the dropped tip: `every own commit is carried on <ref>; tip <sha> kept under refs/wuji/dropped/`.
+     - **The deployed line's narrower search.** The hotfix on the deployed line searches only the zone ref (`zone/<zone>`). A folder carried only on a live request branch or under `refs/wuji/dropped/` falls through to the join, as it did before. develop-1.x searches all three refs, as above.
    - **Not its own branch, or replaced work.** The folder is on a ref other than its own `req/<zone>/<name>`. Or its commits are not carried, and a later request of the same work order replaced them. Then it is neither joined nor removed. It is kept and named, with one NOTE to the zone's coordinator, who joins it, retires it, or drops it with `folder-remove <wo> --drop --reason <why>` (step 4), which keeps its tip. Joining it blind would put a stale or foreign change on the zone.
+     - **The line and the NOTE** (b81b4abc4; ADR 0275). A clean folder on another branch, or on a detached HEAD, prints `kept <wo>: found <ref>; need refs/heads/req/<zone>/<name>`, or `kept <wo>: found detached HEAD; need ...`, on every pass. The NOTE goes once per HEAD: the record's `ended_kept` holds the HEAD and the reason, and a pass that finds the same HEAD sends nothing. A folder kept because a path differs (above) gets the same NOTE, once per HEAD.
 6. **The passing zone tip goes to the remote, then its requests close** (Bob, 2026-12-25, via creator #52158, #52162, #52198, #52208 and #52217; ADR 0257 and its amendment 1). A request is done when its work is on its zone, the zone's tests pass on it, and the remote holds that zone commit: "Merge to zone is the completed work" (creator #52217). The order is fixed: the join, then a passing `zit`, then the push and its read-back, then the close and the removal. Nothing here waits on a squash, a landing, a publish, a sweep or a count of folders. No request, folder or request record is retained through integration: not for a squash, a landing, an integration run, a publish or a set (§17 step 8; creator #53107; ADR 0261). One kept open for any of them is a defect, reported to its zone's coordinator. Landing a zone is the team's first priority, and whatever stops it is reported as the blocker it is.
    - **Who pushes.** The tool pushes, never an agent. When `zit` passes on a zone tip (Stage 3), it pushes that tip to the checkpoint remote (§32 step 2, through its one `heads_remote` reader; §32's `save_push` switch gates request checkpoints only, never this push), then reads the remote branch back with `git ls-remote`. One push per passing run carries every request joined since, so no commit is pushed twice.
    - **The remote branch** is `zone/<line>/<zone>`, such as `zone/1.x/land` on codedaptive/dan (creator #52217). `<line>` is the line's develop name's suffix (`1.x` for `develop-1.x`; the whole name when it has none), so the lines that share one remote, 1.x and 2.x on dan.git among them, never write each other's zones.
@@ -229,8 +233,14 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
        the folders stay until the push is verified and the removal checked.
      - A failing `zit`, a failed push and a read-back that does not match are each the team's first priority (creator #53641 and #53670: "Failed push or mismatch is priority one"). A failing `zit` is Stage 3's, owned by the zone's coordinator.
      - A push or read-back that fails writes one fault line, `zone-push-<outcome>` (§28 step 5), naming the remote, the branch, the commit and git's own reason. The owner is creator (team setup) for an unreachable remote or a refused push, and land for anything else.
+     - **Each git call has a deadline** (b81b4abc4; ADR 0275). The push, the replay push and the read-back each run under 10 minutes (§28 step 3's row for the zone push). One past it has its process group killed and writes `zone-push-timeout <remote> <branch> <tip>: no answer in <n> s`. A remote that gives no answer counts as unreachable, so the owner is creator. It closes nothing, and the command exits 7.
      - The work stays on the zone. To retry, run `codeteam-land <manifest> zone-push <zone>`. It pushes the zone's tip only while that tip's ZIT pass stands (`standing_zit_pass`, §6 step 4) and runs no test (§1 principle 7). Otherwise the zone's next passing run pushes it.
-   - **No remote.** A team with `local_only = true` or `heads_remote = "none"` pushes nothing, and its requests close on the passing run. A remote that is a local path or a `file://` URL is not a checkpoint remote (§32 step 2). It writes `zone-push-no-remote`, owned by creator, and closes nothing. A test proves the push against an isolated bare remote it injects through the reader's interface, so this refusal never stands in a proof's way.
+   - **No remote.** A team with `local_only = true` or `heads_remote = "none"` pushes nothing, and its requests close on the passing run. A remote that is a local path or a `file://` URL is not a checkpoint remote (§32 step 2). It writes `zone-push-no-remote`, owned by creator, and closes nothing.
+     - **How the reader sorts the value** (b81b4abc4; ADR 0275). With `local_only` unset and `heads_remote` not `none`, the value (`origin` when blank) is read in this order:
+       1. A remote the repository has: its configured URL is used. A URL in scheme or scp form (a `:` before the first `/`, not `file://`) is a checkpoint remote and is pushed by name. A URL that is a path or `file://` is `zone-push-no-remote`.
+       2. No such remote, and the value is a URL in scheme or scp form: it is pushed as given.
+       3. No such remote, and the value holds `/` and names an existing path (a relative one starts at the repository): a local path, so `zone-push-no-remote`.
+       4. Anything else: a bare name the repository lacks, or a value holding `/` that is no existing path, absolute or relative. That is a missing remote: one fault line, `zone-push-unreachable heads_remote <name> <branch> <tip>: no such remote` (`origin` in place of `heads_remote <name>` when the key is blank), owned by creator. It closes nothing, and the command exits 7. `ensure_ccwuji_repo` passes the same name to Wuji as its `checkpoint_remote`. A test proves the push against an isolated bare remote it injects through the reader's interface, so this refusal never stands in a proof's way.
 
 ## 6. Stage 3: Zone integration tests
 
@@ -652,9 +662,11 @@ Wuji refused").
      - Each is compared by content, before the publish and after.
      - **Who compares settings** (runtime's restart-settings-compare, 084eb0efe; ADR 0266 amendment 1).
        - Runtime owns the one reader (runtime's settings-snapshot-export, a6f3e1547).
-         `dan.runtime.seat_settings_digests(session, t, team)` gives each seat's settings files, links followed, each
-         with the sha256 of its content (`{seat: {path: sha256}}`). `dan.runtime.seats_with_changed_settings(before,
-         after)` takes two such snapshots and names each seat whose settings content changed.
+         `dan.runtime.seat_settings_digests(session, t, team) -> dict[str, dict[str, str]]` gives each seat's settings
+         files, links followed, each with the sha256 of its content (`{seat: {path: sha256}}`).
+         `dan.runtime.seats_with_changed_settings(before: dict, after: dict) -> list[str]` takes two such snapshots and
+         returns each seat in `after` whose digests differ from its entry in `before`, so a seat new in `after` counts
+         as changed and a seat gone from `after` is not named (runtime 2459ae87b).
        - Land's `after_promote` takes the snapshot before the publish moves the live checkout and again after. It calls
          both through `dan.runtime`. The program builds the runtime session and hands it to landing, since only the
          program joins implementations (house rule 3).
@@ -1402,6 +1414,7 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
 3. **Stage 2.** The join drops the partners: `jj rebase -s <first request commit> -o <zone>` (not `-b`, which would carry a partner's commits onto the zone). The zone does not move yet: G1 runs again on a merge of the rebased request's last commit with each partner's side, and only when it passes does the zone move to the request's last commit, as §5 steps 2-3 do for any request.
    - **A partner's side** is the committed work of the partner's open request folder in the set, when there is one: the folder's last commit, read without snapshotting the folder. Otherwise it is the partner zone's newest commit. Bob, 2026-11-30 (creator #21754 (2)): "a member's G1 check after the join runs on all members' joined work, or the tool lets the second member join first, so a set whose members only compile together can pass". In HTao's set, engines' G1 on the merge failed on five literals that sat in cli's unjoined folder.
      - **A partner that has joined** (Coord-land #41937; ADR 0171). Once a member's request has joined, the set needs only its joined work: the commit on its zone that holds that join. Anything newer on that zone is unnamed work, which lands alone (steps 2 and 5), so it is not the side. G4 and G5 still run on the partners' newest commits (steps 4 and 5).
+       - **The join commit is the side even when the request ref is gone** (vmnkkuot#77; ADR 0272). A joined partner whose request ref is no longer on its zone, and which has no kept tip, still has a side: the commit on its zone that holds its join, a landed partner's too. The zone's newest commit never stands in for it, since anything newer is unnamed work. When no join commit can be read, the join refuses, exit 5, naming the partner, since missing evidence never carries (§28 step 1).
      - **A dropped tip** (the tip `folder-remove --drop` keeps under `refs/wuji/dropped`) that the zone does not contain is work that never joined. It is never a side: the zone's newest commit is.
    - **What this allows.** Reading the partner's folder lets a member join before a partner whose unjoined work it needs, which is the second branch of that rule. The partner's own join then runs G1 against this member's zone, which holds the member's work by then.
    - **A partner fix made on its exit-3 merge.** A partner commit made on a merge with this request's own commits is left out of the partner's side, because it would bring the request's own commits back into the merge. Such a fix reaches this member's merge once the partner joins again, and that join's G1 runs against this member's zone.
@@ -1475,6 +1488,11 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
           ADR 0247). The rule digest and cctao version key each row, as they key every record (§5 step 1).
      4. Run `codeteam-land <manifest> join <wo>` again in each source. The join takes a source's row only when its
         folder's HEAD has the row's composed tree and the source's own patch is the row's.
+        - Taking it is a carry, under §1 principle 7's rule for a Tao-check record (vmnkkuot#176; ADR 0274). The
+          join appends a carried row for the request, at its folder's HEAD, holding the set row's fields less its
+          pins, and prints `join <wo>: tool-check carried; <line>` for each line the unchanged-patch check gives. A
+          set row that does not hold is not carried and prints nothing. The join then judges the request as it
+          judges any tool-check (§5 step 1).
 
      No recut is made and no pass is borrowed. A changed composed tree or a changed own patch is a new composition
      id and voids every row: nothing carries by ancestry and nothing is relabelled. A new commit ID over the same
@@ -1525,6 +1543,7 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
    - **Members still land together.** A squash belongs to the set when any of its commits carries a `Wuji-Request:` line naming one of the set's requests, so it lands with its partners, not alone (Moot's olruxwxt landed without them; Coord-land #37156; ADR 0170). The landing reads that from the commits and from the set's ended record, which the end retires to `<set>.retired.json` as a closed request's record is retired, and never from an open request. So the guard against a member landing alone (S-107) holds with every request already closed.
    - **A released request stays released** (creator #53106 and #53107, from the 12-25 partial release at Ting, graph-jobs-develop; ADR 0261). Once an end, a partial end or a close has released a request from a set, no later join, zone move, replay, recut or automatic step re-attaches a partner merge to it or counts it as a member again. Only a new `set` naming it explicitly does. An end that releases some named requests and refuses others (a live lead, a conflict, a folder that is not a repository) records each request's outcome, released or kept with its reason, and leaves each released one released. The rows prove the mixed outcome: a released request's next join is plain and carries no partner work.
    - **An end releases the partner merges of the requests it names, and no others** (Coord-land #42448, ADR 0171; amended by creator #41492 item 2, from Jin #41382, and land #43015, ADR 0176). Every partner merge comes from a named set (step 2), but not always from this one: a request in a member zone that this set does not name, cut `--with` under another set or before step 2's refusal, keeps its partners, since this set's end says nothing about what that request needs. So ending the set takes off every partner merge of each request it names; only a conflict keeps one, as below. No flag keeps a partner. A named folder that still needs a partner afterwards is named in a set again, then joined. The release prints one line per partner merge it removed, naming the folder and the partner, so the coordinator sees it.
+   - **A dropped partner holds nothing** (vmnkkuot#70; ADR 0272). An end holds, releasing nothing, while a partner request it names has not joined, so the release never takes a merge off work that is still coming. A partner given up with `folder-remove --drop` is retired with its reason and can come back only as a new request (step 4, "A source that cannot rejoin"). It never joins, so it no longer holds the end. A live partner that has not joined still holds it.
    - **No end under a working lead** (creator #45564, from Jin #24400; ADR 0200). Before `set --end`, or a renaming
      that drops a zone, changes anything, it checks each request it would release. When one has a live lead, it
      refuses, exit 5, with nothing moved. A request has a live lead when a process has its working folder in the
@@ -2172,6 +2191,9 @@ at promote or publish (step 5).
      - Exit 5: refused. The folder is not a staff-as-orc cut, or there is nothing to land, or the rule refused the
        squash. A squash is refused when a commit is not `docs: follow squash …`, or it is not comment-only, or it
        does not merge onto integration cleanly; that squash is withdrawn (`ccwuji withdraw orc --only <wo>`).
+       A docs squash already on integration in a landing in flight is never withdrawn or re-approved, as §7 step 6
+       and ADR 0232 hold for every squash there. `docs-land` refuses it, exit 5, naming the landing, before anything
+       moves, and its approval stands (land's `waiting_landing`, as `squash-withdraw` uses; vmnkkuot#37; ADR 0272).
      - Exit 1: a ccwuji, git or value error.
      - On exit 5 or 1 the seat sends the orchestrator a BLOCKED request with the output and stops (runtime's
        `Chose:` line).
@@ -2309,6 +2331,8 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
        is filed twice.
      - **The fallback.** Only when MOOT is down or the write fails does the Director save a new Markdown file in its
        own `ledger/reports`: `codeteam2 say <manifest> reports <Director> REPORT <YYYY-MM-DD-topic>.md '<report>'`.
+       `codeteam say` takes the same REPORT form. It hands the report to that same writer before any other step,
+       so both commands write the file the same way (runtime `say.py`; lrypynrz#7; ADR 0267 amendment 1).
        The command sends no mail. It writes only to `<team root>/design/<Director>/ledger/reports/` and only a new
        file, a plain basename ending `.md`. It refuses a link on the path, and it refuses any seat but the team's own
        Director. It reads the file back before it answers. The Director then sends the path with its reply.
@@ -2464,6 +2488,7 @@ section governs. ADR 0169 records the calls made here.
      | One child of the mirror run (§25 step 3): a git push, a per-branch retry or the sweep | 20 min | Its process group is killed, and the run logs `mirror-overrun` and goes on to its next child. |
      | The whole mirror run | `mirror_min` (60 min) | The running child's process group is killed, the run logs `mirror-overrun` and ends, and it writes no success record. |
      | A required `ccwuji save-push` checkpoint (§32 step 3) | 10 min | Killed and logged as `save-push-timeout`; the step does not advance (§32 step 4). |
+     | Each git call of the zone push (§5 step 6): the push, the replay push, the read-back | 10 min each (`ZONE_PUSH_DEADLINE_S`, 600 s; no manifest key yet) | Its process group is killed and it is logged as `zone-push-timeout`, owner creator. Nothing closes, the command exits 7, and the ZIT pass stands. |
      | A mail forward to another team (`codeteam2 say` run by the forwarder) | 15 s | Logged as `forward-timeout`. The message stays `queued`, and the loop retries it. |
 
    - **Any other run,** such as G9's validation or a long build, gets its wall time from its team. Until it has one,
@@ -2530,7 +2555,17 @@ section governs. ADR 0169 records the calls made here.
    - **Team disk budget as built.** At team open, `[disk] budget_gb` is read as a positive number; if absent the
      budget is `None`. A non-table `[disk]` or a budget that is not a positive number refuses the open with a
      manifest error. This setting is separate from the free-space alarm.
-10. **Done when:**
+10. **The loop delivers the oldest mail first** (creator #55733; ADR 0276). No seat's mail waits behind another
+    seat's, and no seat has priority, the orchestrator included.
+    - **The order.** The loop acts once per fresh observation of the team, so each tick's deliveries go in the order
+      of each session's oldest waiting message, oldest first. That is the order lanes already wake in. A session's
+      place comes from its mail's age, never from its place in the manifest.
+    - **Why it matters.** Before this, deliveries went in manifest order. One delivery ends the tick's acting, so a
+      seat listed early that has new mail at every tick was served at every tick, and lanes listed after it waited.
+      Land and Shared waited over 30 minutes while the orchestrator was served first.
+    - Every other delivery rule stands: mail goes only to a ready session, in one prompt, and held mail waits for
+      its session to change.
+11. **Done when:**
    - the join runs wide when ccting cannot answer, and labels and logs the fault;
    - a request branch has its zone as its upstream, and the join rebases the request before it proves with `--base`;
    - a rule finding passes tool-check as a warning, and is counted;
@@ -2548,7 +2583,9 @@ section governs. ADR 0169 records the calls made here.
    - with land holding its share of the ccjin slots, a dev job still starts, through the team guarantee and the quick
      lane too;
    - a tool install whose smoke prove fails goes back to the previous build;
-   - the orchestrator can run `codeteam-land <manifest> hotfix` itself.
+   - the orchestrator can run `codeteam-land <manifest> hotfix` itself;
+   - with two ready sessions holding mail, the one whose oldest message is older is delivered to first, whatever
+     their order in the manifest.
 
 ## 29. Clean before new work
 
@@ -2797,6 +2834,9 @@ separate review of the push.
      - Creator checks the real setting on each host before switching a team, and tests read it from the per-host
        setting, never from `origin` alone.
      - Dan refuses the switch (step 7) on a host whose checkpoint remote is local, with one fault line naming it.
+     - **A remote name the repository does not have is not one either** (creator #55733; ADR 0276). It is refused
+       the same way, with one fault line naming it, and no `save-push` is called. This is the same sort §5 step 6
+       makes for the zone push: a configured remote, then a URL, then a local path, then a missing remote.
    - On a team with `local_only = true` or `heads_remote = "none"`, Dan makes no checkpoint pushes, and its steps go
      on as before.
 3. **Dan's required checkpoints.**
@@ -2858,6 +2898,12 @@ separate review of the push.
      `zone/docs/SPEC.md`.
    - It writes one fault line, `save-push-<outcome>` (§28 step 5).
    - To retry, run the step again. Dan does not loop on it.
+   - **A held lock is waited on inside the deadline** (creator #55733; ADR 0276). When Wuji's folders lock is held,
+     the checkpoint waits for it only within its own 10 minutes (§28 step 3), never in a retry loop of Dan's. Past
+     that, the step reports `save-push-timeout` and holds, as above.
+   - **No failure is silent.** Every outcome other than `pushed` or `already-pushed` is printed and logged, at a
+     required checkpoint and at an agent's own (step 5). Nothing removes a folder or closes a request on a push
+     that was not read back (§5 step 6).
 5. **The agents' own checkpoints, on a switched team only** (step 7; runtime #45264).
    - There, role text tells leads to use `ccwuji save-push "<sentence>"` before they hand back, and for any unit commit
      worth keeping off the machine.
@@ -2902,6 +2948,10 @@ separate review of the push.
      - The reader answers whether the team is switched in effect: true only when `save_push = true` and the team has
        a checkpoint remote, which rules out `local_only = true` and `heads_remote = "none"` (step 2). So no caller
        checks those keys again.
+     - **It also rules out a checkpoint remote that is not on another machine** (step 2; creator #55733, shared
+       FIX-FORWARD vmnkkuot#201; ADR 0276). A local path, a `file://` URL or a remote name the repository lacks
+       answers not switched, with step 2's one fault line. So land, the loop and runtime give the same answer for
+       the same host: runtime renders no `save-push` text for a team whose required checkpoints push nothing.
      - **`save_push = true` with no checkpoint remote is not switched** (runtime #49978, Orc-Dan #49987; ADR 0239).
        A team such as forge, with `heads_remote = "none"`, pushes nothing, so it is treated as unswitched: the loop
        sweeps its request branches, the cron branch sweep stays off, and the ADR 0195 mirror job runs.
@@ -2912,6 +2962,9 @@ separate review of the push.
 8. **Rollout.** There is none until both paths are proven against an isolated bare remote, through make with Jin off
    (Bob). The two paths are Dan's required checkpoints and an agent's own call. The proof covers success, push
    failure, check failure and retry. Then creator switches teams, as team setup.
+   - **Proven means with the real `ccwuji`** (creator #55733; ADR 0276). A row run against a stand-in proves Dan's
+     side of the contract only. No seat reports a checkpoint path verified until it has run against the installed
+     `ccwuji` and an isolated bare remote, including the missing-remote case of step 2.
 9. **Done when:**
    - each of the three checkpoints pushes and checks the request's tip, and pushes nothing when the tip is the one
      already recorded;
@@ -2924,7 +2977,8 @@ separate review of the push.
    - removing a folder with unsaved paths keeps it and names them;
    - with `[v2] save_push = true`, the team runs no hourly mirror and writes no `refs/backup`, and its local landed
      branches are swept by cron with nothing remote deleted; with it unset, the ADR 0195 job runs;
-   - a host whose checkpoint remote is a local path refuses the switch with one fault line;
+   - a host whose checkpoint remote is a local path, a `file://` URL or a remote name the repository lacks refuses
+     the switch with one fault line, and every reader answers it not switched;
    - once step 6's contract is pinned: after a publish, Dan calls the tidy-up once, deletes nothing itself, and tells
      a failed call (`tidy-up-failed`) from a danger result (`tidy-up-danger`, with Wuji's warnings).
 
