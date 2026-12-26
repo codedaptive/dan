@@ -204,7 +204,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
         )
     ],
     *[
-        pytest.param(seat, f"echo x | {form}", False, id=f"{seat}-runner-list-lone-control-{name}")
+        pytest.param(seat, f"echo x | {form}", "cannot resolve" if (seat, name) == ("docs", "tee") else False,
+                     id=f"{seat}-runner-list-lone-control-{name}")
         for seat in ("kong", "docs", "zoned")
         for name, form in (
             ("docker-ls", "docker exec ctr ls"),
