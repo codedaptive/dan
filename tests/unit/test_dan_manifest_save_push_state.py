@@ -31,6 +31,7 @@ from dan.manifest.save_push_state import save_push_state
     pytest.param(True, "origin", "git@example.com:x.git", True, (), id="scp-url"),
     pytest.param(True, "origin", ..., True, (), id="no-url"),
     pytest.param(True, "origin", None, False, ("origin",), id="missing-remote-name"),
+    pytest.param(True, "team/mirror", None, False, ("team/mirror",), id="slashed-missing-name"),
 ])
 def test_save_push_state(flag, remote, url, on, tokens):
     actual, reason = save_push_state(flag, remote) if url is ... else save_push_state(flag, remote, url)
