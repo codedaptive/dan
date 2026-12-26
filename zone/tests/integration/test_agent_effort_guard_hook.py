@@ -85,7 +85,7 @@ def dropped_row(result, tmp_path):
     pytest.param("spawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, id="codex-gpt-allowed"),
     pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
                  "route: agent port-coder-1, model neon-1, harness claude_code", id="claude-neon-route"),
-    pytest.param("spawn_agent", "port-coder-1", "fable", {}, "Manifest excludes codex for fable",
+    pytest.param("spawn_agent", "port-coder-1", "fable", {}, "Default narrow excludes codex for fable",
                  "manifest-narrow: agent port-coder-1, model fable, harness codex", id="codex-fable-narrow"),
     pytest.param("Agent", "port-coder-1", None, {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
                  "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
