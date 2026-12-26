@@ -1,5 +1,6 @@
 import os
 
+from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.cargo_publish_refusal import cargo_publish_refusal
 from dan.hooks.zone_guard.cd_move import cd_move
@@ -11,6 +12,7 @@ from dan.hooks.zone_guard.jin_team import jin_team
 from dan.hooks.zone_guard.check_tool import check_tool
 from dan.hooks.zone_guard.check_workshop_command import check_workshop_command
 from dan.hooks.words.config import PACKAGE_MANAGERS
+from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
 from dan.hooks.zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
 
 
@@ -22,6 +24,8 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
     args = words[1:]
     if cmd in ("cd", "pushd"):
         return cd_move(ctx, args, prefix, cwd)
+    if cmd != "git" and declared_pairs(words) is None:
+        refuse_environment_program_keys(ctx, cmd, {**envs, **tool_env})
     if cmd == "ccwuji":
         check_ccwuji_landing(ctx, args)
     if ctx.LANE:
