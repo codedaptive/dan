@@ -46,6 +46,8 @@ class Rules(SlotRules):
     order_trees: Callable
     sweep_stale_targets: Callable
     prune_reused_trees: Callable
+    pool_totals: Callable
+    busy_teams: Callable
 
 
 @dataclass
