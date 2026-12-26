@@ -76,8 +76,6 @@ def _url_end(text: str, starts: list[int], index: int) -> int:
     limit = next_start(text, starts, index + 1, head_end)
     query = word_end(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
     end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
-    if opens_password(text[head_end + 1:end], query - head_end - 1):
-        return _end_past_last_at(text, head_end, end)
     return _end_past_last_at(text, head_end, end)
 
 
