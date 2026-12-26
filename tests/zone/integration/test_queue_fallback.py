@@ -209,7 +209,7 @@ def test_valid_nested_job_takes_no_second_ticket(runner, live_zone_pid):
     assert runner.starts == 0
 
 
-@pytest.mark.parametrize("holder", ["missing", "queued", "done", "dead", "unrelated"])
+@pytest.mark.parametrize("holder", ["missing", "queued", "done", "dead", "unrelated", "spawning"])
 def test_bare_ticket_never_bypasses_verification(runner, live_zone_pid, holder):
     p = runner.p
     ticket = "20990101-000000-abcdef"
@@ -226,12 +226,13 @@ def test_bare_ticket_never_bypasses_verification(runner, live_zone_pid, holder):
         elif holder == "unrelated":
             p.proc.programs["alive"] = lambda call: (10000, Result(0))
             pid = p.proc.start_job(["alive"])
-            p.proc.programs["ps"] = lambda call: (0, Result(0, f"42 1\n{pid} 1\n".encode()))
+            p.proc.processes[42].parent = 1
+            p.proc.processes[pid].parent = 1
         runner.save({"ticket": ticket, "kind": "run", "class": "dev",
                      "state": holder if holder in ("queued", "done") else "running",
                      "submitted": p.clock.now(), "key": "holder", "command": ["other"],
                      "worktree": "/other", "test_flags": [], "record": "/other/record",
-                     "fallback": True, "pid": pid})
+                     "fallback": True, **({"pid": pid} if holder != "spawning" else {})})
     before = set(runner.jobs())
 
     result = runner.repo.run(cmd_job_submit, "--", "mark")
