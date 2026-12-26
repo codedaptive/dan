@@ -18,8 +18,7 @@ def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | Non
     is opaque and compared with ==. A herdr error leaves nothing to compare, so it is refused too. `what` begins
     both log lines: the action the check guards ("stop", "deliver", "permission prompt").
     The first refusal of an episode records when it began (rec["unknown_owner_since"], kept by later refusals);
-    a match ends the episode, clearing unknown_owner, unknown_owner_since and the stop backoff (stop_retry_at,
-    stop_refusals; Runtime.stop)."""
+    a match ends the episode, clearing unknown_owner and unknown_owner_since."""
     if "address" in rec:
         return None
     try:
@@ -30,9 +29,8 @@ def identity_refused(rt, s: Session, rec: dict, what: str = "stop") -> str | Non
     known = rec.get("identity") or {}
     pid, birth = now.get("pid"), now.get("birth")
     if pid is not None and birth is not None and pid == known.get("pid") and birth == known.get("birth"):
-        # Written only when an episode is open, so a record that always matched stays as it was.
-        if any(rec.get(f) for f in ("unknown_owner", "unknown_owner_since", "stop_retry_at", "stop_refusals")):
-            rec.update(unknown_owner=None, unknown_owner_since=None, stop_retry_at=None, stop_refusals=0)
+        if any(rec.get(f) for f in ("unknown_owner", "unknown_owner_since")):
+            rec.update(unknown_owner=None, unknown_owner_since=None)
         return None
     owner = f"unknown owner: {'?' if pid is None else pid}"
     rec["unknown_owner"] = owner

@@ -201,7 +201,6 @@ def test_retry_confirmation(setup, case):
     if case == "no-identity":
         state = s.team.load_state()
         state["a"].pop("identity")
-        state["a"]["identity_owed"] = False
         s.team.save_state(state)
     s.rt.tick()
     proof(opus=START + 1)
