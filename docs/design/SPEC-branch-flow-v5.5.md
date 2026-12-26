@@ -2616,6 +2616,12 @@ ADR 0182 records the readings below.
      keeps it, and step 3's check does not list it. Both read one predicate, kept once in shared beside the list
      (house design rule 1), so the gate never waits on a folder that the clean keeps (zonetool #43662, Orc-Dan
      #43871; ADR 0186).
+   - **The build queue's disk sweep uses the same list and predicate** (buildq sweep-build-output and
+     sweep-gitdir-keep, published c947c5139; ADR 0277). When the watchdog's disk floor is reached, it removes the
+     build-output folders of an idle tree, each picked through `dan.paths.is_build_output`, never one that holds a
+     git-tracked file. A tree whose `.git` entry exists (a file, a folder or a link) but whose checkout git cannot
+     read keeps every build-output folder, since git cannot say what it tracks. Only a tree with no `.git` entry,
+     which git does not know, is treated as tracking nothing.
    - It works only under its own resolved zone or request root. On any doubt it refuses before removing anything.
    - It prints the bytes it freed.
    - **Ting's index has its own target** (Bob, 2026-12-24, creator general.log:30947 and :30950, "KEEP TARGETS

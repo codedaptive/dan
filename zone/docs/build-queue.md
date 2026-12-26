@@ -30,7 +30,8 @@ pass the runner settles queued slot jobs whose submitters have gone, by the gone
 **A joined call gets the first call's output.** The job keeps its tool's stdout in `Q/<ticket>.out` and its stderr in
 `Q/<ticket>.err`. A call that joined it writes both to its own stdout and stderr, byte for byte, and ends with the
 job's exit, for every tool. For a non-shared queued job, the joining notice `ccdan slot: the same <name> is queued
-in this tree` is written to the job log.
+in this tree` is written to the job log, and never to the caller's stdout or stderr, which stay the job's byte for
+byte (Coord-buildq #56024; ADR 0277).
 
 **Tao checks take a slot** (creator BUG #45676, Orc-Dan #45708; ADR 0201). On Zeta, 22 Tao checks running at once left
 no idle CPU.
