@@ -40,12 +40,18 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
         assert any(w in label for w in WAKES) == (label == "DEAD LEAD")
 
 
+@pytest.mark.parametrize("heads,expected,forbidden", [
+    pytest.param({}, "(here and on origin)", "GitHub", id="unset"),
+    pytest.param({"heads_remote": "none"}, "(here)", "here and on", id="none"),
+    pytest.param({"heads_remote": "https://user:tok3n@example.com/o/r.git"},
+                 "(here and on https://example.com/o/r.git)", "tok3n", id="url"),
+])
 @pytest.mark.parametrize("manifest", [{"land": {"v55": True}}, *LEGACY_MANIFESTS])
-def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatch, manifest):
+def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatch, manifest, heads, expected, forbidden):
     sent = []
     rt = make_runtime(SimpleNamespace())
     rt.team = SimpleNamespace(patrol_min=30, dir=tmp_path, product="test",
-                              data=SimpleNamespace(manifest={**manifest, "seats": {"orchestrator": "Orc-Test"}}))
+                              data=SimpleNamespace(manifest={**manifest, **heads, "seats": {"orchestrator": "Orc-Test"}}))
     rt.store = SimpleNamespace(add=lambda *args, **kwargs: sent.append((args, kwargs)))
     rt.log = lambda *args: None
     monkeypatch.setattr(runtime_patrol, "findings", lambda *args: ["BRANCHES: 1 here"])
@@ -63,3 +69,5 @@ def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatc
     assert "never pushed to its branches" in args[5]
     assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
     assert 'BRANCHES: 1 here' in args[5]
+    assert expected in args[5].split("BRANCHES:", 1)[1].split("Lines:", 1)[0]
+    assert forbidden not in args[5]
