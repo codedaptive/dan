@@ -49,3 +49,15 @@ PreToolUse firing for it (tptsnkur#110).
   counts as a run (xzpk#50).
 - **Land's guarantee against the dev share at 2 slots** (xzpk#8) is held for Bob as a next-review item. It stays as
   built meanwhile.
+
+## Amendment 1 (2026-12-25): a held prove call gets the same single repeat
+
+- **Who decided:** the designer, on Coord-buildq #55318, from Kong's sev 1 tkmsnrvz#81 (slot/client.py:135), taking
+  buildq's pick.
+- **What changed (build-queue.md, the exit 5 paragraph).** A `ccjin prove` run at once inside a held slot has no queue
+  job, so the slot client repeats it once on exit 5. A second exit 5 ends the call with that exit and the `Work
+  remains` line. The queue job and the slot client call one repeat function, and each call is repeated at most once.
+- **Why.** SPEC v5.5 §1 says the gate repeats once on exit 5. Item 3 put that repeat in the queue job alone, but a
+  held call never becomes a queue job, so a `zone-tool test` inside a job got no repeat at all. Keeping the repeat
+  inside the build queue, at the one other place a prove runs, keeps "a caller does not repeat it again" true. One
+  shared function keeps the two paths from drifting.
