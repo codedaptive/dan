@@ -70,5 +70,5 @@ def _reached_folders(names: set[str], package_folders: Mapping[str, str | tuple[
         else:
             folders.update((paths,) if isinstance(paths, str) else paths)
     if unplaced:
-        return None, f"unplaced-package:{','.join(unplaced)}"
+        return sorted(folders) or None, f"unplaced-package:{','.join(unplaced)}"
     return sorted(folders), None
