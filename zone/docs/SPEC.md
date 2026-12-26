@@ -1044,7 +1044,7 @@ These fields belong to the test record, not the queue job:
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
-For the cargo filtered-out FAIL, a `.rs` file under `target` or a folder in `TEST_ONE_SKIP_DIRS` does not count. `dan.zone.plan.TEST_ONE_SKIP_DIRS` names folders the nested test walk does not enter: `__pycache__`, `node_modules`, `cargo-target`, `.build`, `build`, `dist`, and `venv`; dot folders are skipped too. Test-one's Python and kind-region walks, the cargo group walk, and landing's repository test list use this set.
+For the cargo filtered-out FAIL, a `.rs` file under `target` or a folder in `TEST_ONE_SKIP_DIRS` does not count. `dan.paths.skip_dirs.TEST_ONE_SKIP_DIRS` is a frozenset naming folders the nested test walk does not enter: `__pycache__`, `node_modules`, `cargo-target`, `.build`, `build`, `dist`, and `venv`; dot folders are skipped too. Test-one's Python and kind-region walks, the cargo group walk, and landing's repository test list use this set.
 
 The clearing lines a locked whole-run FAIL prints name each existing failing path under DIR in sorted order. A folder
 of another kind gets no line with kinds by name on or off; a file of another kind gets its own line only with kinds
@@ -1537,7 +1537,7 @@ runs and ignore words across paths. Land binds the ports in `dan.program.zone.la
 
 `dan.zone.pytest_walk.pytest_walk(folder, *, skip_dirs, ports)` yields each visited folder's path relative to
 `folder` and its sorted pytest test names. It visits subfolders in sorted order, skipping dot folders and names in
-`skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`.
+`skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`. The shared `dan.paths.skipped_folder.skipped_folder(name, skip_dirs=frozenset())` predicate returns true when a folder name starts with `.` or is in `skip_dirs`, with case-sensitive membership. `is_nested_test` and the RIT root walk use this predicate too.
 
 `ZoneContext` omits `env` from its representation, so the `repr` and `str` of
 `LocalZone`, `Ports` and land's zone-port bindings do not expose the zone
@@ -2151,7 +2151,7 @@ use the published fallback.
   Then come the integration steps those zones reach with `share/codeteam_zone_steps.py` `zone_steps` (D491, called,
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
-  RITs (`share/codeteam_rit_steps.py`).
+  RITs (`share/codeteam_rit_steps.py`). `dan.paths.changed_zones.changed_zones(zones, files, docs, in_scope)` supplies the changed owners: it unions every zone tied at the longest owned entry holding each changed file, excluding paths ending in a `docs` suffix and paths with no owner. The RIT root walk uses `dan.testsel.selector_at_word_start.selector_at_word_start(text, selector)`: it matches the selector literally and case-sensitively when the preceding character is absent or is not an ASCII letter, digit or underscore.
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
