@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.runner.constants import CLASSES, QUICK_MAX
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
@@ -101,10 +101,9 @@ class RunnerStart(RunnerChild):
             if self.write(ticket, marked, expect="queued") is not None and "lane" in job:
                 runner_log(self.ports, self.q, f"start {ticket} lane {job['lane']}: {job['lane_reason']}")
             return
-        prove = job_jin(self.ports, job)
-        marked.update(pid=None, record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
-        if prove or "jin2" in job:
-            marked["jin2"] = prove
+        prove = job_uses_jin(self.ports, job)
+        marked.update(pid=None, jin2=prove,
+                      record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
         if self.write(ticket, marked, expect="queued") is None:
             return
         self.start_child(job | marked, rollback={key: job.get(key) for key in marked})

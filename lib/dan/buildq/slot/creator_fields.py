@@ -1,4 +1,4 @@
-from dan.buildq.slot.creator_fault import REASON
+from dan.buildq.creator_reason import REASON
 from dan.model.exit_fields import exit_fields
 
 

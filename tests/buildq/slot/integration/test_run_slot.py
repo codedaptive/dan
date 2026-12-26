@@ -21,6 +21,7 @@ from dan.paths.fault_log import fault_log_path
     pytest.param("queued", False, False, 3, False, 7, 2, id="requeue-queue-full"),
     pytest.param("queued", True, False, None, True, 75, 1, id="requeue-fault-unrecorded"),
     pytest.param("queued", True, False, None, "locked", 75, 1, id="requeue-fault-lock-wait"),
+    pytest.param("queued", False, True, None, "locked", 7, 1, id="always-reaped-lock-wait"),
 ])
 def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, position, unrecorded, expected, calls):
     path = world.q / "slot.json"
@@ -52,7 +53,7 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
                 ports.clock.call_later(10, lambda: ports.files.unlock(lock))
             elif unrecorded:
                 ports.files.read_only.add(world.q)
-            if reap == "queued" and not wait_fault:
+            if reap == "queued" and not wait_fault and unrecorded != "locked":
                 ports.clock.call_later(0.1, lambda: world.write(path, world.read("slot") | {"state": "running"}))
             return -9
         return 7 if reap else 3
@@ -75,7 +76,15 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
         if reap == "wall-time":
             assert "wall time" in lines[0]
         assert "The build queue is full" not in stderr
-        assert saved["state"] not in ("queued", "running")
+        if unrecorded == "locked":
+            assert "could not be settled" in lines[0]
+            assert saved == requeued_job[0]
+            assert ports.files.exists(fault_log_path(ports.home))
+            faults = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+            assert len(faults) == 1
+            assert json.loads(faults[0])["reason"].startswith("lock-wait: gave up waiting for Q/.lock")
+        else:
+            assert saved["state"] not in ("queued", "running")
     elif reap == "wall-time":
         assert not any(line.startswith("ccdan slot: ") for line in capsys.readouterr().err.splitlines())
     elif wait_fault:

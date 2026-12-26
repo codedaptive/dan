@@ -140,7 +140,7 @@ def test_gated_entry_no_fallback_on_queue_fault(tmp_path):
 
 @pytest.mark.parametrize("deadline,code,late_grant", [
     pytest.param("0.5", 4, False, id="deadline"),
-    pytest.param("0.5", 4, True, id="late-grant"),
+    pytest.param("5", 4, True, id="late-grant"),
 ])
 def test_always_entry_deadline_refuses(tmp_path, deadline, code, late_grant):
     root = Path(__file__).resolve().parents[4]

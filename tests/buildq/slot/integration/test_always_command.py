@@ -26,22 +26,36 @@ from dan.paths.env_name import env_name
                  id="held-prove-without-record"),
     pytest.param("CODETEAM_SLOT_TICKET", "held-prove", "running", True, None, False, True,
                  id="held-prove-with-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-plan", "running", True, None, False, False,
+                 id="held-plan-without-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-plan", "running", True, None, False, True,
+                 id="held-plan-with-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-help", "running", True, None, False, False,
+                 id="held-help-without-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-help", "running", True, None, False, True,
+                 id="held-help-with-record"),
 ])
 def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, queue_key, local, with_record):
     from dan.buildq.slot.always_command import always_command
     from dan.testing.buildq import child, held_slot
 
-    if owner == "held-prove":
+    if owner in ("held-prove", "held-plan", "held-help"):
         tool = tmp_path / "tools" / "ccjin"
         ports.files.ensure_folder(tool.parent)
         ports.files.write_atomic(tool, "tool", mode=0o755)
         ports.env["PATH"] = str(tool.parent)
         held_slot(ports, world.q, ticket="ticket-1")
         record = str(tmp_path / "record.json") if with_record else None
-        prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py")]
-        prefix += ["--held", "ticket-1", record, "--repeat"] if with_record else ["--held-prove"]
-        assert always_command(ports, None, ["ccjin", "prove", "--level", "zut"], record=record) == [
-            *prefix, str(tool), "prove", "--level", "zut"]
+        args = {"held-prove": ["prove", "--level", "zut"], "held-plan": ["prove", "--plan"],
+                "held-help": ["prove", "--help"]}[owner]
+        prefix = []
+        if with_record:
+            prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held", "ticket-1", record]
+            if owner == "held-prove":
+                prefix.append("--repeat")
+        elif owner == "held-prove":
+            prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held-prove"]
+        assert always_command(ports, None, ["ccjin", *args], record=record) == [*prefix, str(tool), *args]
         return
 
     tool = (ports.home / ".local" / "bin" if local else tmp_path / "tools") / "custom-tool"

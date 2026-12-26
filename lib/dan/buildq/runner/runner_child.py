@@ -39,6 +39,7 @@ class RunnerChild:
         self.exits.pop(ticket, None)
         self.children[ticket] = proc
         self.watches.pop(ticket, None)
+        self.hang_settings[ticket] = self.ports.rules.settings(job.get("env") or {})
         started = {"pid": proc, "started": self.ports.clock.now(), "env_missing": missing}
         if missing:
             runner_log(self.ports, self.q, f"start {ticket} missing environment: {', '.join(missing)}")

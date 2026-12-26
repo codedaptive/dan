@@ -1,7 +1,8 @@
 from pathlib import Path
 
+from dan.buildq.creator_reason import REASON
 from dan.buildq.queue import Queue
-from dan.buildq.slot.creator_fault import REASON, creator_fault
+from dan.buildq.slot.creator_fault import creator_fault
 from dan.buildq.slot.creator_fields import creator_fields
 from dan.buildq.slot.fault_folder import fault_folder
 from dan.buildq.slot.lock_wait_fault import lock_wait_fault

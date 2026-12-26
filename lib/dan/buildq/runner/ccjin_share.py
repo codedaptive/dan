@@ -3,8 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.runner.ccjin_admits import ccjin_admits
-from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.constants import DEV_CCJIN_SHARE
 from dan.buildq.runner.is_full_prove import is_full_prove
 from dan.paths.worktree import job_team
@@ -38,14 +38,14 @@ class CcjinShare:
                         and guarded(j, waits, False)]
 
     def shared(self, job: dict) -> bool:
-        return job_jin(self.ports, job) and not is_full_prove(job)
+        return job_uses_jin(self.ports, job) and not is_full_prove(job)
 
     def admits(self, job: dict) -> bool:
-        return not job_jin(self.ports, job) or ccjin_admits(
+        return not job_uses_jin(self.ports, job) or ccjin_admits(
             job["class"], self.running, self.waiting, self.slots, DEV_CCJIN_SHARE)
 
     def fits(self, job: dict) -> bool:
-        return not job_jin(self.ports, job) or self.has_free_slot()
+        return not job_uses_jin(self.ports, job) or self.has_free_slot()
 
     def has_free_slot(self) -> bool:
         return len(self.running) < self.slots
