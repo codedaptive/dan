@@ -2,6 +2,7 @@
 """Exercise the public protocol only. The program fixtures own the external state."""
 import pytest
 
+from dan.adapters.wuji import Wuji
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
 from dan.model.wuji import MIN_VERSION, lock_held
@@ -308,16 +309,20 @@ def test_lock_notice(busy_folder, capsys):
 
 
 @pytest.mark.parametrize(
-    ("held", "count", "elapsed"),
+    ("held", "count", "elapsed", "bound"),
     [
-        pytest.param(1700, 0, None, id="under-threshold"),
-        pytest.param(1900, 1, None, id="over-threshold"),
-        pytest.param(3700, 1, None, id="long-wait"),
-        pytest.param(100000, 1, 100000, id="unbounded"),
+        pytest.param(1700, 0, None, None, id="under-threshold"),
+        pytest.param(1900, 1, None, None, id="over-threshold"),
+        pytest.param(3700, 1, None, None, id="long-wait"),
+        pytest.param(100000, 1, 100000, None, id="unbounded"),
+        pytest.param(50, 0, None, 60, id="bound-under"),
+        pytest.param(120, 1, None, 60, id="bound-over"),
     ],
 )
-def test_lock_wait_fault(held_busy_folder, held, count, elapsed):
+def test_lock_wait_fault(held_busy_folder, held, count, elapsed, bound):
     w, folder, clock, _, faults = held_busy_folder(held)
+    if bound is not None:
+        w = Wuji(w.proc, w.files, clock, binary="wuji", env={}, fault_log=w.fault_log, bound=bound)
     start = clock.monotonic()
     assert w.widen(folder, ("docs",))["ok"] is True
     records = faults()
