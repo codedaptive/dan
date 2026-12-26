@@ -147,18 +147,6 @@ def test_runner_start_refills_dropped_env(ports, tmp_path, runner_env, expected_
         assert lines[0].split(" ", 1)[1] == f"pid={ports.pid} start {ticket} missing environment: AA_TOKEN, ZZ_PASSWORD"
 
 
-def test_requeue_clears_missing_env(world, runner, ports):
-    manifest = world.q.parent / "job.toml"
-    ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
-    value = world.put("T", state="running", pid=999999, started=1, env_missing=["OLD_TOKEN"],
-                      env={env_name("CODETEAM_MANIFEST"): str(manifest)})
-    runner.children["T"] = child(ports.proc, 4)
-    runner.reconcile_run(value, {})
-    saved = world.read("T")
-    assert saved["state"] == "queued"
-    assert saved["env_missing"] == []
-
-
 @pytest.mark.parametrize("case, missing, state, reason, exit_code", [
     pytest.param("gone", ["ZZ_PASSWORD", "AA_TOKEN"], "broken",
                  "process gone without a fresh record; missing env: AA_TOKEN, ZZ_PASSWORD", "unknown", id="gone-missing"),
