@@ -115,7 +115,7 @@ class ProcAdapter:
                         raise ProcessError(
                             f"child {child.pid} survived SIGKILL",
                             timeout=timeout if isinstance(e, subprocess.TimeoutExpired) else None,
-                            output=_captured(out), stderr=_captured(err),
+                            output=_captured(out), stderr=_captured(err), pid=child.pid,
                         ) from e
                     if not isinstance(e, subprocess.TimeoutExpired):
                         raise
