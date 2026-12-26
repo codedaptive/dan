@@ -5,7 +5,7 @@ from contextlib import suppress
 from dan.failures.append_fault import append_fault
 from dan.model.errors import ProcessError
 from dan.model.process import Capture
-from dan.model.without_credentials import without_credentials
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.proc import Proc
@@ -38,7 +38,7 @@ class _Run:
             return False
         if say:
             for line in filter(None, result.text().splitlines()):
-                say(without_credentials(line))
+                say(text_without_credentials(line))
         return result.returncode == 0
 
     def push(self, say: Callable[[str], None]) -> bool:

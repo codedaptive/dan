@@ -89,6 +89,10 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
         "(codeteam branch-audit lists them): r1",
         "BRANCHES: 1 on https://host/x outside the rule (codeteam branch-audit lists them): refs/backup/wo/x",
     ], id="remote-query-credentials"),
+    pytest.param({"heads_remote": "none"}, ["l1"], ["r1", "refs/backup/wo/x"], [], [
+        "BRANCHES: 1 here outside the rule, 0 not mirrored (codeteam branch-audit lists them): l1",
+        "BRANCHES: 1 on the backup mirror outside the rule (codeteam branch-audit lists them): refs/backup/wo/x",
+    ], id="heads-remote-none"),
 ])
 def test_branch_groups_keep_order_and_limit(patrol_inputs, manifest, local, remote, unmirrored, expected):
     ports = patrol_inputs("/team")
