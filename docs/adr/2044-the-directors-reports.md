@@ -97,3 +97,18 @@
   files.
 - **Option not taken:** check imports recursively through each rules file. It adds a parser for a case only the
   workshop can create, and it would refuse a rules import the workshop chose on purpose.
+
+## Amendment 7 (2026-12-25): an import that cannot be resolved withholds, never raises
+
+- **Who decided:** the designer, on Kong's question on sslwpmuw (#10711) as Orc #10716 brought it.
+- **What changed in the spec:** herdr-core §14 "The Director's folder and its includes" treats an import whose path
+  cannot be resolved as it treats one outside the rules folder: approval is withheld, and cleared if it was set, with
+  one line naming the Director and the import. The check never raises, and goes on to the other Directors. The text
+  "raises an error" came in through the docs seat's docs-follow-220 (`e2d326b29`), describing the code as it stood;
+  no decision made it.
+- **Why:** a raise stops the pass part-way, so a Director whose flag was already set keeps it, and the read-only seat
+  loads text from outside the team's rules: the check fails open. Withholding fails closed and leaves the seat
+  running on the team's own rules. Shared's seat-director-includes builds the check once, in `dan.seat`, to this
+  text.
+- **Option not taken:** raise and stop. It turns a bad import line in one Director's file into a stopped seat start,
+  and leaves the flag as it was.

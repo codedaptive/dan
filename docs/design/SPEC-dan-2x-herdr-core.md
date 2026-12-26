@@ -1187,9 +1187,9 @@ and it may save a report it was asked for.
   to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's
   `<root>/team/claude/rules`. Both the import and the rules folder are resolved through links before comparison.
   Backtick and tilde fences are recognized by kind and length, with at most three leading spaces; a closing fence
-  must be at least as long as the opener and have only whitespace after it. An import whose path cannot be resolved
-  raises an error. Otherwise, if an import is outside, approval is withheld, and cleared if it was set, and one line
-  names the Director and the import that is outside. So a read-only seat loads only the team's own rules. The check reads
+  must be at least as long as the opener and have only whitespace after it. When an import is outside, or its path
+  cannot be resolved, approval is withheld, and cleared if it was set, and one line names the Director and that
+  import; the check never raises, and it goes on to the other Directors (Kong #10711, ADR 2044). So a read-only seat loads only the team's own rules. The check reads
   the Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches. Those rules files are
   workshop files: the guard keeps every floor agent out of them, and they change only through the designer on Bob's
   word, so what they import is the workshop's choice (Kong, runtime's svtxstpw, Orc #10084). Runtime's Director
