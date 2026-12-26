@@ -9,8 +9,7 @@ restore, checkout and stash push name (orc_pathspec.py reads the pathspec) and t
 top of git clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with
 no pathspec (so a bare `git stash` in a tree holding a package is refused), and rm, mv,
 restore (not --staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
-the team root (session_root's: the manifest's worktree_root, else ~/devlop/team-<resolved manifest's stem>)
-and the repo checkout (its `repo`). A folder is
+the team root (team_folder's) and the repo checkout (its `repo`). A folder is
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
 as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package
@@ -130,9 +129,8 @@ def _refusal(ctx, real: str, m: dict, team_root: Path | None, codeteam_home: str
 def orc_package_refusal(ctx, path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
     path is outside the team root and the repo checkout, or in no tree and outside the team root,
-    or neither in nor holding a code package folder. The team root is session_root's: the
-    manifest's worktree_root, else ~/devlop/team-<resolved manifest's stem>. An empty or
-    relative worktree_root means no team root, and only the repo checkout is guarded. A missing, unreadable or
+    or neither in nor holding a code package folder. The team root is team_folder's; when it gives
+    none, only the repo checkout is guarded. A missing, unreadable or
     bad-TOML manifest gives None. A path with glob characters anywhere is judged by each match in sorted order, the
     first refusal returned, or as written when it matches nothing."""
     try:

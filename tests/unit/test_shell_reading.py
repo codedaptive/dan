@@ -67,6 +67,18 @@ def test_case_patterns(line, expected):
     pytest.param("bash", ["bash", "-c", "CODE"], [("-c", ["CODE"]), ("CODE", [])], id="bash-script"),
     pytest.param("sed", ["sed", "1d;$d", "file"], [("file", [])], id="sed-script-data"),
     pytest.param("sed", ["sed", "1e rm x", "file"], [("1e rm x", ["file"]), ("file", [])], id="sed-execute-script"),
+    pytest.param("codeteam2", ["codeteam2", "say", "M", "c", "s", "T", "TO", "body", "words"],
+                 [("M", ["c", "s", "T", "TO"]), ("c", ["s", "T", "TO"]), ("s", ["T", "TO"]),
+                  ("T", ["TO"]), ("TO", [])], id="say-body"),
+    pytest.param("codeteam2", ["codeteam2", "--no-wake", "say", "M", "c", "s", "T", "TO", "body", "words"],
+                 [("M", ["c", "s", "T", "TO"]), ("c", ["s", "T", "TO"]), ("s", ["T", "TO"]),
+                  ("T", ["TO"]), ("TO", [])], id="no-wake-before-say"),
+    pytest.param("codeteam2", ["codeteam2", "say", "--no-wake", "M", "c", "s", "T", "TO", "body", "words"],
+                 [("M", ["c", "s", "T", "TO"]), ("c", ["s", "T", "TO"]), ("s", ["T", "TO"]),
+                  ("T", ["TO"]), ("TO", [])], id="no-wake-after-say"),
+    pytest.param("codeteam2", ["codeteam2", "nudge", "X", "a", "b"],
+                 [("nudge", ["X", "a", "b"]), ("X", ["a", "b"]), ("a", ["b"]), ("b", [])],
+                 id="non-say-unchanged"),
 ])
 def test_runner_arguments(cmd, words, expected):
     assert runner_arguments(cmd, words) == expected

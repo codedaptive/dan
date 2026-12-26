@@ -66,8 +66,8 @@ def test_notice(session, moot):
     pytest.param("stem-none", "cargo test", False, True, "path", id="stem-no-record"),
     pytest.param("stem-live", "cargo test", False, True, "allowed", id="stem-live-record"),
     pytest.param("link-none", "cargo test", False, True, "path", id="stem-symlink-manifest"),
-    pytest.param("empty-none", "cargo test", False, True, "placeholder", id="empty-no-record"),
-    pytest.param("empty-live", "cargo test", False, True, "placeholder", id="empty-cwd-record"),
+    pytest.param("empty-none", "cargo test", False, True, "path", id="empty-default-no-record"),
+    pytest.param("empty-live", "cargo test", False, True, "allowed", id="empty-default-live-record"),
     pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
     pytest.param("live", "cargo test", True, True, "allowed", id="R2-cargo-subfolder"),
     pytest.param("live", "python3 -m pytest", False, True, "allowed", id="R2-pytest-folder"),
@@ -129,7 +129,7 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         session.ports.files.remove(session.manifest)
         session.ports.files.symlink(session.manifest, manifest)
     elif record.startswith("empty-"):
-        root, home, record = 'worktree_root = ""\n', folder, record[6:]
+        root, home, record = 'worktree_root = ""\n', Path("/home/devlop/team-team"), record[6:]
     records = home / "team" / "hand-steps"
     session.ports.files.write_text(manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
@@ -162,9 +162,6 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         assert refusal is not None
         if expected in ("path", "denied"):
             assert str(records) in refusal
-        if expected == "placeholder":
-            assert "<team home>/team/hand-steps" in refusal
-            assert str(records) not in refusal
         if expected == "refused":
             assert "ccjin prove --level" in refusal
         if expected == "coordinator":

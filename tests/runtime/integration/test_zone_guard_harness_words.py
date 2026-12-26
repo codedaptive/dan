@@ -176,7 +176,7 @@ def test_harness_symlink_parent_write(harness, protected, expected):
     pytest.param("worktree_root = {W}\n", "home", "devlop/team-probe/team/roles",
                  "touch {home}/devlop/team-probe/team/roles/x", "allow", id="explicit-no-default"),
     pytest.param('worktree_root = ""\n', "home", "devlop/team-probe/team/roles",
-                 "touch {home}/devlop/team-probe/team/roles/x", "allow", id="empty-no-default"),
+                 "touch {home}/devlop/team-probe/team/roles/x", "deny", id="empty-default"),
     pytest.param('worktree_root = ""\n', "O", "team/roles",
                  "touch team/roles/x", "allow", id="empty-relative"),
     pytest.param('worktree_root = ""\n', "O", "team/roles",
