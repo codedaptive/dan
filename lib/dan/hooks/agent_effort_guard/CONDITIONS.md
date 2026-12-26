@@ -3,3 +3,6 @@
 - Bake-off agents retain only supported overrides and log the choice — zone/tests/integration/test_agent_effort_guard_hook.py::test_bakeoff_start
 - Other agents inherit their own model and effort — zone/tests/integration/test_agent_effort_guard_hook.py::test_other_agent_drops_model_and_effort
 - Unreadable events pass silently — zone/tests/integration/test_agent_effort_guard_hook.py::test_bad_json_is_silent
+- An agent call whose model breaks a SPEC §31 routing rule on the calling harness is refused with exit 2 and the rule text — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules
+- A refused call writes one tool hooks line to the shared fault log and none to hook-events.log — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules
+- An agent call naming an allowed model starts as before — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules
