@@ -2,7 +2,6 @@
 import json
 import subprocess
 from functools import partial
-from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,8 @@ from dan.landing.checks.failures import rerun_g7_steps
 from dan.landing.checks.selection import zone_integration_tests
 from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.model.process import Result
-from dan.testing.landing_folders import bind_zone_tool, folder_case, request_case
+from dan.testing.landing_folders import (RIT_SELECTOR, bind_rit_roots, bind_zone_tool, folder_case, request_case,
+                                        set_rit_selector)
 
 
 @pytest.fixture
@@ -24,8 +24,6 @@ def case():
     return request_case()
 
 
-SELECTOR = "rit" "_"
-ROOTS = getattr(import_module("dan.integration.rit" "_roots"), "rit" "_roots")
 APP_FILE = "app/tests/integration/test_app.py"
 RIT_FILE = "app/tests/integration/test_zone_rit.py"
 
@@ -36,14 +34,14 @@ RIT_FILE = "app/tests/integration/test_zone_rit.py"
     pytest.param({}, None, False, False, None, None, None, id="no-zit-no-step"),
     pytest.param({APP_FILE: "def test_app(): pass\n"}, None, True, False,
                  None, None, None, id="already-has-step"),
-    pytest.param({APP_FILE: "def " + SELECTOR + "case(): pass\n"}, SELECTOR, False, False,
+    pytest.param({APP_FILE: "def " + RIT_SELECTOR + "case(): pass\n"}, RIT_SELECTOR, False, False,
                  "rits app (no step)", APP_FILE, None, id="rit-word-start"),
-    pytest.param({APP_FILE: "def test_app(): pass\ninherit_x = 1\n"}, SELECTOR, False, False,
+    pytest.param({APP_FILE: "def test_app(): pass\ninherit_x = 1\n"}, RIT_SELECTOR, False, False,
                  None, None, None, id="rit-not-word-start"),
     pytest.param({APP_FILE: "def test_app(): pass\n"}, None, False, True,
                  None, None, None, id="deduplicated-command"),
-    pytest.param({APP_FILE: "def test_app(): pass\n", RIT_FILE: "def " + SELECTOR + "case(): pass\n"},
-                 SELECTOR, False, False, "rits app (no step)", RIT_FILE, APP_FILE, id="rit-file-not-folder"),
+    pytest.param({APP_FILE: "def test_app(): pass\n", RIT_FILE: "def " + RIT_SELECTOR + "case(): pass\n"},
+                 RIT_SELECTOR, False, False, "rits app (no step)", RIT_FILE, APP_FILE, id="rit-file-not-folder"),
 ])
 def test_g7_commands_no_step(tmp_path, content, selector, existing, shared, expected, named, excluded):
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []))
@@ -57,7 +55,7 @@ def test_g7_commands_no_step(tmp_path, content, selector, existing, shared, expe
     if existing:
         team.m["lanes"][0]["test"] = "run tests"
     if selector:
-        team.m["land"]["rit" "_selector"] = selector
+        set_rit_selector(team, selector)
     if shared:
         team.zones["other"] = owns
         team.m["lanes"].insert(0, {"name": "other", "owns": owns})
@@ -69,7 +67,7 @@ def test_g7_commands_no_step(tmp_path, content, selector, existing, shared, expe
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     bind_zone_tool(ports)
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
-    setattr(ports, "rit" "_roots", partial(ROOTS, files=ports.files))
+    bind_rit_roots(ports)
     steps = plan.g7_commands(ports, team, team.repo, "base", ["README.md"])
     absent = [step for step in steps if step["step"].endswith("(no step)")]
     if expected is None:
@@ -123,7 +121,7 @@ def test_rerun_g7_steps(case, step, recorded, output, has_tests, command_fragmen
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     bind_zone_tool(ports)
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
-    setattr(ports, "rit" "_roots", partial(ROOTS, files=ports.files))
+    bind_rit_roots(ports)
     ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
     ports.serial_results = serial_results
     record = folder / "record.json"
