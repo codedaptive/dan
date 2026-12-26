@@ -8,10 +8,10 @@ get get-all get-regexp get-urlmatch get-color get-colorbool unset unset-all rena
 def config_set(rest: list[str]) -> tuple[str, str] | None:
     """The key `git config` with the words `rest` sets and its value, as (KEY, VALUE) with KEY as written, else None:
     `git config [options] KEY VALUE` (any scope, --file, --add or --replace-all) or `git config set [options] KEY
-    VALUE`. A read or removal (--get, --unset, ...) sets nothing."""
-    opts, names = config_words(rest)
-    if opts & _NOT_SET:
-        return None
-    if names[:1] == ["set"]:
-        names = names[1:]
-    return (names[0], names[1]) if len(names) >= 2 else None
+    VALUE`. The word after KEY is the value even when it starts with `-`. A read or removal (--get, --unset, ...
+    before KEY) sets nothing."""
+    for end in range(1, len(rest)):
+        opts, names = config_words(rest[:end])
+        if names and names != ["set"]:
+            return None if opts & _NOT_SET else (names[-1], rest[end])
+    return None
