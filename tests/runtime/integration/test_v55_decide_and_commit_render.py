@@ -10,6 +10,7 @@ from dan.runtime.roles_landing import history_words
     pytest.param({}, False, id="unswitched-empty"),
     pytest.param({"land": {"history": "ccwuji"}}, False, id="unswitched-ccwuji-history"),
     pytest.param({"v2": {"save_push": True}, "heads_remote": "none"}, False, id="unswitched-no-remote"),
+    pytest.param({"v2": {"save_push": True}, "heads_remote": "./backup"}, False, id="unswitched-local-remote"),
     pytest.param({"v2": {"save_push": True}}, True, id="switched"),
     pytest.param({"land": {"history": "ccwuji"}, "v2": {"save_push": True}}, True,
                  id="switched-ccwuji-history"),
@@ -26,7 +27,11 @@ def test_decide_and_save(manifest, switched):
         assert all("save-push" not in value for value in words.values())
         assert '`ccwuji save "<sentence>"`' in words["lead_verbs"]
     text = " ".join(words.values())
-    assert 'ccwuji save "<sentence> Chose: <what and why>"' in text
+    if switched:
+        assert 'ccwuji save-push "<sentence> Chose: <what and why>"' in words["vcs_rule_zone"]
+        assert 'ccwuji save "<sentence> Chose: <what and why>"' not in words["vcs_rule_zone"]
+    else:
+        assert 'ccwuji save "<sentence> Chose: <what and why>"' in words["vcs_rule_zone"]
     assert "jj " not in text
     assert "Only what no document settles goes further" not in text
 
