@@ -1,3 +1,5 @@
+import re
+
 from dan.model.next_start import next_start
 from dan.model.opens_password import opens_password
 from dan.model.path_start import path_start
@@ -72,7 +74,7 @@ def _url_span(text: str, start: int, limit: int) -> tuple[int, int]:
     head_end = word_end(text, rest, limit, "/")
     end = word_end(text, head_end, limit)
     head = text[rest:head_end]
-    path = text[head_end + 1:end]
+    path = re.sub(r"\s.*", "", text[head_end:limit], flags=re.DOTALL).lstrip("/") if text[head_end:end] else ""
     head_opens = "@" not in head and (":" in head or head_end == end)
     if not head_opens and not opens_password(path, len(path)):
         return end, end
@@ -87,7 +89,10 @@ def _url_span(text: str, start: int, limit: int) -> tuple[int, int]:
 def _open_piece(text: str, position: int, start: int, limit: int) -> tuple[int, int]:
     at = text.rfind("@", position, start)
     piece, opens = _piece_start(text, position if at < 0 else word_end(text, at + 1, start), start)
-    return piece, _end_past_last_at(text, start, limit) if opens else start
+    end = _end_past_last_at(text, start, limit) if opens else start
+    if end > start or (opens and "@" in text[limit:]):
+        return piece, end
+    return start, start
 
 
 def text_without_credentials(text: str) -> str:
@@ -104,6 +109,6 @@ def text_without_credentials(text: str) -> str:
             position = end
         else:
             shown_end, resume = _url_span(text, start, limit)
-            scrubbed += [_scrubbed_words(text[position:start]), _scrubbed_url(text[start:shown_end])]
+            scrubbed += [_scrubbed_words(text[position:piece]), _scrubbed_url(text[start:shown_end])]
             position = resume
     return "".join(scrubbed) + _scrubbed_words(text[position:])
