@@ -43,6 +43,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("frob-escaped-only", 'frob "echo hi; echo \\$(git status)"', "GIT_CONFIG_GLOBAL"),
             ("frob-single-export", "frob 'export GIT_CONFIG_GLOBAL=/tmp/g; echo $(git status)'", "GIT_CONFIG_GLOBAL"),
             ("frob-single-span", "frob 'echo hi; echo $(git status)'", "GIT_CONFIG_GLOBAL"),
+            ("frob-single-nested", "echo $(frob 'echo hi; echo $(git status)')", "GIT_CONFIG_GLOBAL"),
             ("frob-outer-control", 'frob "echo hi; echo $(git status)"', False),
             ("parallel-control", 'parallel sh -c "echo hi; git status" ::: a', False),
             ("control", 'sh -c "echo hi; git status"', False),
