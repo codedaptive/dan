@@ -177,6 +177,11 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://ZQ w@h/r here", "failed https://h/r here", id="colonless-head-then-space"),
     pytest.param("ssh://ZQ w@h/r", "ssh://h/r", id="ssh-colonless-head-then-space"),
     pytest.param("see https://h/r and mail bob@x", "see https://x", id="path-and-mail"),
+    pytest.param("failed https://ZQ w@tok w2@h2 here", "failed https://h2 here", id="colonless-head-last-at"),
+    pytest.param("ssh://ZQ w@tok w2@h2", "ssh://h2", id="ssh-colonless-head-last-at"),
+    pytest.param("failed https://ZQ@h w tok@x here", "failed https://x here", id="at-head-then-space-last-at"),
+    pytest.param("failed https://ZQ:pw w@tok w2@h2 here", "failed https://h2 here", id="password-head-last-at"),
+    pytest.param("failed https://ZQ:12 w@tok w2@h2 here", "failed https://h2 here", id="numeric-port-last-at"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
