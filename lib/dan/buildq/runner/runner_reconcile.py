@@ -28,7 +28,8 @@ SLOT_GONE = (f"the {SLOT} process ended without recording the tool's exit "
 
 
 class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
-    """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle."""
+    """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle,
+    and a settled job's child is forgotten once it exits."""
 
     def prune(self, cfg: Config) -> None:
         cutoff = self.ports.clock.now() - cfg.retention_hours * 3600
@@ -69,6 +70,8 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
             self.reconcile_slot(job)
         elif state == "running":
             self.reconcile_run(job, table)
+        elif job["ticket"] in self.children and self.ended(job)[0]:
+            self.forget_child(job["ticket"])
 
     def reconcile_run(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
         """Watch a live child or repeat, requeue or settle an ended run before forgetting its exit."""
@@ -97,7 +100,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
         self.exits.pop(ticket, None)
 
     def ended(self, job: dict) -> tuple[bool, int | None]:
-        """Whether a running job's process is over, and its exit code when it was the runner's own child: a child is
+        """Whether a job's process is over, and its exit code when it was the runner's own child: a child is
         over once it has exited; with no child, the job is over when its pid is None or not alive, or now names a
         process started after the job's pid_started (a reused pid)."""
         ticket = job["ticket"]
