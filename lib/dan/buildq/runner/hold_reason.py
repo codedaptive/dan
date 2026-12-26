@@ -4,8 +4,6 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dan.buildq.admission import pool_totals
-
 if TYPE_CHECKING:
     from dan.buildq.runner.guard import Guard
     from dan.model.queue import Config
@@ -31,18 +29,18 @@ def hold_reason(rules, job: dict, jobs: list[dict], heads: dict[str, dict | None
         return "tree", holder["ticket"], port(job)
     if heads[job["class"]] is None:
         return None
-    return _pool_hold(rules.pool_admits, job["class"], job, jobs, heads, cfg)
+    return _pool_hold(rules, job["class"], job, jobs, heads, cfg)
 
 
-def _pool_hold(pool_admits, cls: str, job: dict, jobs: list[dict], heads: dict[str, dict | None],
+def _pool_hold(rules, cls: str, job: dict, jobs: list[dict], heads: dict[str, dict | None],
                cfg: Config) -> tuple[str, str | None, object] | None:
     head = heads[cls]
     behind = head["ticket"] if head["ticket"] != job["ticket"] else None
-    count, used = pool_totals(jobs)
-    if pool_admits(cls, heads, count, used, cfg):
+    count, used = rules.pool_totals(jobs)
+    if rules.pool_admits(cls, heads, count, used, cfg):
         return None
     guaranteed, ceiling = cfg.shares[cls]
     lifted = replace(cfg, shares={**cfg.shares, cls: (guaranteed, 0)})
-    if pool_admits(cls, heads, count, used, lifted):
+    if rules.pool_admits(cls, heads, count, used, lifted):
         return "ceiling", behind, {"running": count[cls], "ceiling": ceiling}
     return "budget", behind, {"used": used, "cost": head["cost"], "budget": cfg.budget}
