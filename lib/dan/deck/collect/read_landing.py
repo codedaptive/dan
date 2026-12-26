@@ -18,7 +18,7 @@ def _rows(ports, path):
 
 
 def read_landing(ports, land_dir, running, now) -> dict | None:
-    """landing_summary of land_dir's queue/*.json entries, reviews/<wo>.json records, landed.log and
+    """landing_summary of land_dir's queue/*.json entries, reviews/<wo>.json records and
     v55-published.jsonl, with running the wos of the team's batch running now; None when land_dir is not a folder. A
     damaged entry (its "wos" not a list of strings) has no review records read and is skipped by landing_summary.
     When queue/ cannot be listed, review_waiting and held are None. Nothing is created."""
@@ -33,8 +33,7 @@ def read_landing(ports, land_dir, running, now) -> dict | None:
     entries = list(filter(None, (read_state(ports, p) for p in files or ())))
     wos = {wo for e in entries for wo in entry_wos(e) or ()}
     reviews = {wo: rec for wo in wos if (rec := read_state(ports, land / "reviews" / f"{safe(wo)}.json"))}
-    summary = landing_summary(entries, reviews, _rows(ports, land / "landed.log"), _rows(ports, land / "v55-published.jsonl"),
-                              running, now)
+    summary = landing_summary(entries, reviews, _rows(ports, land / "v55-published.jsonl"), running, now)
     if files is None:
         summary.update(review_waiting=None, held=None)
     return summary

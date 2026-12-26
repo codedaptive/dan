@@ -1,4 +1,4 @@
-"""landing_summary: a team's landing queue, its review waits and holds, and its last promote, from land's records."""
+"""landing_summary: a team's landing queue, its review waits and holds, and its last publish, from land's records."""
 from dan.timefmt.epoch import epoch as _epoch
 
 from .entry_wos import entry_wos
@@ -26,17 +26,16 @@ def _asked(entry, reviews):
     return min(_known(_epoch(rec.get("requested")) for rec in records if _pending(rec)), default=None)
 
 
-def landing_summary(entries, reviews, landed_rows, published_rows, running, now) -> dict:
+def landing_summary(entries, reviews, published_rows, running, now) -> dict:
     """{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}. entries are the queue's entries, reviews maps a
-    wo to its review record, landed_rows and published_rows are landed.log's and v55-published.jsonl's rows, running
+    wo to its review record, published_rows are v55-published.jsonl's rows, running
     is the wos of the team's integration batch running now. An entry whose "wos" is not a list of strings is damaged and
     skipped: neither held nor waiting. An entry not held, not running and with review "pending" waits for review
     when a pending reviewer of one of its wos was asked. The ages are seconds before now: of the oldest such
-    request, and of the newest promote (a landed row with a "promote" key) or publish."""
+    request, and of the newest publish."""
     entries = [e for e in entries if entry_wos(e) is not None]
     waiting = [e for e in entries if not _held(e) and not running & set(e["wos"]) and e.get("review") == "pending"]
     asked = _known(_asked(e, reviews) for e in waiting)
-    newest = max(_known(_epoch(r.get("time")) for r in [*(r for r in landed_rows if "promote" in r), *published_rows]),
-                 default=None)
+    newest = max(_known(_epoch(r.get("time")) for r in published_rows), default=None)
     return {"review_waiting": len(asked), "review_oldest_s": now - min(asked) if asked else None,
             "held": sum(map(_held, entries)), "promoted_age_s": None if newest is None else now - newest}
