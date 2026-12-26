@@ -12,6 +12,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.folders import cut
 from dan.model.errors import JjError
 from dan.model.git import Worktree
+from dan.paths.env_prefix import env_prefix
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
 from dan.testing.landing_folders import folder_case
@@ -154,23 +155,32 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     repo = tmp_path / "repo"
     (repo / "app").mkdir(parents=True)
     (repo / "app/file").touch()
+    (repo / "v2/bin").mkdir(parents=True)
+    (repo / "v2/bin/codeteam2").touch()
+    (repo / "other").mkdir()
+    (repo / "other/file").touch()
     for args in (("init", "-b", "main"), ("config", "user.name", "Test"),
-                 ("config", "user.email", "test@example.invalid"), ("add", "app"), ("commit", "-m", "base")):
+                 ("config", "user.email", "test@example.invalid"), ("add", "app", "v2/bin", "other"),
+                 ("commit", "-m", "base")):
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n[[lanes]]\nname = "app"\npath = "app"\n')
+                        '[land]\nenabled = true\nv55 = true\n'
+                        'root_files = ["v2/bin"]\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
     path = cut.wo_cut_folder(ports, team, "app", "CUT", None)
     assert ports.history.wuji.status(path)["request"] == "rwt-CUT"
     assert team.wo("CUT")["workspace"] == "rwt-CUT"
+    assert (path / "v2/bin/codeteam2").is_file()
+    assert not (path / "other").exists()
 
 
 @pytest.mark.parametrize(

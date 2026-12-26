@@ -8,7 +8,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.findings.store import change_finding
 from dan.landing.land_files import LANDING_FILE, OWED_FILE
 from dan.landing.positions import guard
@@ -24,12 +23,14 @@ from dan.landing.review import conflicts
 from dan.landing.validation import checkout, promotion, services
 from dan.landing.validation import runner as validation
 from dan.testing.validation import validation_inputs
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.fixture
 def team():
     return SimpleNamespace(dir=Path("/checkout"), repo=Path("/checkout"), m={}, v55=False,
-                           manifest=Path("demo.toml"), integration="integration", landing="landing")
+                           manifest=Path("demo.toml"), integration="integration", landing="landing",
+                           c=lambda key, default: default)
 
 
 def test_replay_uses_recorded_commit_and_retains_failed_intent(monkeypatch, team):
@@ -253,10 +254,10 @@ def test_accept_positions_queues_docs_job(landing_case, kind):
         queue.append_docs_job.assert_not_called()
     elif kind == "squash":
         queue.append_docs_job.assert_called_once_with(
-            team.root, "change-1", target, ["alpha", "zeta"], ["app/alpha.py", "app/zeta.py"]
+            team.root, "change-1", sha, ["alpha", "zeta"], ["app/alpha.py", "app/zeta.py"]
         )
     else:
-        queue.append_docs_job.assert_called_once_with(team.root, sha, target, [], ["app/alpha.py", "app/zeta.py"])
+        queue.append_docs_job.assert_called_once_with(team.root, sha, sha, [], ["app/alpha.py", "app/zeta.py"])
 
 
 @pytest.mark.parametrize("changed,owner", [
@@ -301,11 +302,11 @@ def test_accept_positions_records_hotfix(landing_case, changed, owner):
     guard.cmd_accept_positions(ports, team, None)
     rows = published_rows(ports, team)
     assert [(row["change_id"], row["commit"], row["zone"]) for row in rows] == [(sha, later, owner)]
-    queue.append_docs_job.assert_called_once_with(team.root, sha, later, [], changed)
+    queue.append_docs_job.assert_called_once_with(team.root, sha, sha, [], changed)
     team.save_record(team.dir / guard.POSITIONS_FILE, {"refs": {"refs/heads/main": old}})
     guard.cmd_accept_positions(ports, team, None)
     assert published_rows(ports, team) == rows
-    queue.append_docs_job.assert_called_once_with(team.root, sha, later, [], changed)
+    queue.append_docs_job.assert_called_once_with(team.root, sha, sha, [], changed)
     change_finding(ports, team, SimpleNamespace(
         feature=sha, wo=None, same_as=None, zone=owner, where="app/a.py:1", severity=2,
         kind="other", what="a finding", belongs=None,

@@ -8,7 +8,7 @@ from dan.ports.team import LandingTeam
 
 def fix_forward(
     ports: LandingPorts, team: LandingTeam, *, by: str, key: str, commit: str, owner: str,
-    where: str | None, what: str, why: str,
+    where: str | None, what: str, why: str, kind: str = "test", fix: str | None = None,
 ) -> tuple[str, bool]:
     place = where or by
     existing = []
@@ -37,7 +37,7 @@ def fix_forward(
                 "zone": owner,
                 "where": place,
                 "severity": 2,
-                "kind": "test",
+                "kind": kind,
                 "what": what,
                 "belongs": "",
                 "state": "open",
@@ -56,7 +56,8 @@ def fix_forward(
     team.notify(
         zone_coordinator(team, owner),
         "REQUEST",
-        f"FIX-FORWARD {fid} | zone {owner} | {why}; it is fixed forward in the zone's next squash: "
-        f"{m} squash {owner} --fixes {fid}. Not real: {m} finding-drop {fid} --reason <why>.",
+        f"FIX-FORWARD {fid} | zone {owner} | {why}; "
+        + (fix or f"it is fixed forward in the zone's next squash: {m} squash {owner} --fixes {fid}")
+        + f". Not real: {m} finding-drop {fid} --reason <why>.",
     )
     return fid, True

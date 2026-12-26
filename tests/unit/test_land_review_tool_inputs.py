@@ -9,7 +9,7 @@ from dan.landing.checks.tools import cctao_check_run, check_command_run
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.shared.commands import tool_path
 from dan.model.process import Result
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.fixture
@@ -29,23 +29,6 @@ def test_first_matching_work_order(ports, team, explicit, expected):
         ports.files.write_text(team.dir / f"wo/{index}.json", row if isinstance(row, str) else json.dumps(row))
     assert tool_check_key(ports, team, tree, explicit) == expected
     assert tool_check_key(ports, team, tree / "subfolder", None) == "subfolder"
-
-
-@pytest.mark.parametrize("stored", [{"zone_boundary": "stale"}, {}], ids=["stale-boundary", "no-boundary"])
-def test_work_order_check_base(ports, team, stored):
-    from unittest.mock import Mock, call
-
-    tree = team.root / "checkout"
-    ports.files.write_text(team.dir / "wo/0.json", json.dumps({"tree": str(tree), "zone": "app", **stored}))
-    ports.run_tool = Mock(side_effect=[
-        SimpleNamespace(returncode=0, stdout="", stderr=""),
-        SimpleNamespace(returncode=0, stdout="fork\n", stderr=""),
-    ])
-    assert tool_check_base(ports, team, tree) == "fork"
-    assert ports.run_tool.call_args_list == [
-        call(["git", "rev-list", "--merges", "HEAD", "--not", "zone/app"], cwd=tree),
-        call(["git", "merge-base", "HEAD", "zone/app"], cwd=tree),
-    ]
 
 
 @pytest.mark.parametrize("text,expected", [

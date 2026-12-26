@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.adapters.files import LocalFiles
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError, WujiRefused
@@ -14,6 +13,7 @@ from dan.model.release_result import ReleaseResult
 from dan.landing.folders.set_command import cmd_set
 from dan.landing.folders.sets import end_set
 from dan.landing.land_files import SETS_FILE
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize("concurrent", [False, True])
@@ -43,6 +43,8 @@ def test_end_reports_each_release_and_is_repeatable(landing_case, concurrent, ca
     assert [team.wo(rec["wo"]) for rec in requests] == requests[:2] + originals[2:]
     assert json.loads(ports.files.read_text(path)) == remaining
     assert capsys.readouterr().out.splitlines() == [
+        "set pair: w0 queried in 0.0s",
+        "set pair: w1 queried in 0.0s",
         *(f"set pair: w{i} taken out of the set" for i in range(2)),
         "set pair: already ended" if concurrent else "set pair: ended",
     ]
@@ -82,6 +84,75 @@ def test_end_reports_removed_partner_merges(landing_case, tmp_path, capsys, part
     assert len(matching) == (1 if partners else 0)
     if partners:
         assert matching[0] < output.index("set pair: A taken out of the set")
+
+
+@pytest.mark.parametrize("joined, exit_code, released, unrelated", [
+    pytest.param("never", 3, False, False, id="unjoined-partner-holds-release"),
+    pytest.param("joined", None, True, False, id="all-joined-releases"),
+    pytest.param("landed", None, True, False, id="landed-partner-releases"),
+    pytest.param("joined", None, True, True, id="unrelated-live-and-held-not-collected"),
+])
+def test_end_set_waits_for_unjoined_partner(landing_case, tmp_path, capsys, joined, exit_code, released, unrelated):
+    ports, _ = landing_case
+    ports.files = LocalFiles()
+    team = RequestTeam(ports, root=tmp_path)
+    ports.history.codeteam_ccwuji = lambda *args, **kwargs: {"base": "base", "partners": []}
+    tree = tmp_path / "A"
+    tree.mkdir()
+    subprocess.run(["git", "init", "-q", str(tree)], check=True, capture_output=True)
+    path = team.dir / SETS_FILE
+    team.save_record(path, {"pair": {"members": [{"zone": "app", "wo": "A"}, {"zone": "web", "wo": "B"}]}})
+    original_set = ports.files.read_text(path)
+    original_a = {"wo": "A", "zone": "app", "workspace": "A", "tree": str(tree),
+                  "partners": ["web/B"], "v55_set": "pair"}
+    team.save_wo(original_a)
+    partner = {"wo": "B", "zone": "web", "workspace": "B", "tree": str(tmp_path / "gone"),
+               **({"joined": "2026-12-24T00:00:00Z"} if joined != "never" else {})}
+    if joined == "landed":
+        team.save_record(team.wo_file("B").with_suffix(".landed.json"), partner)
+    else:
+        team.save_wo(partner)
+    if unrelated:
+        x = {"wo": "X", "zone": "app", "workspace": "X", "tree": str(tmp_path / "X"),
+             "partners": ["web/Y"], "v55_set": "pair"}
+        h = {"wo": "H", "zone": "app", "workspace": "H", "tree": str(tmp_path / "H"),
+             "partners": ["web/Y"], "held": {"because": "waits", "at": "2026-12-24T00:00:00Z"}}
+        for record in (x, h):
+            (tmp_path / record["wo"]).mkdir()
+            subprocess.run(["git", "init", "-q", record["tree"]], check=True, capture_output=True)
+            team.save_wo(record)
+        team.save_wo({"wo": "Y", "zone": "web", "workspace": "Y", "tree": str(tmp_path / "missing")})
+    calls = []
+
+    def release(folder):
+        calls.append(folder)
+        return ReleaseResult("released", "base", "f", "t")
+
+    ports.history.release_folder = release
+    actual_exit = None
+    try:
+        cmd_set(ports, team, SimpleNamespace(end=True, name="pair", members=[]))
+    except SystemExit as error:
+        actual_exit = error.code
+    captured = capsys.readouterr()
+    output = captured.out.splitlines()
+    if unrelated:
+        assert team.wo("X") == x
+        assert team.wo("H") == h
+        assert all(not {"X", "X's", "H", "H's"} & set(line.split()) and "held," not in line
+                   for line in (captured.out + captured.err).splitlines())
+    assert actual_exit == exit_code
+    assert calls == ([str(tree)] if released else [])
+    if released:
+        assert "pair" not in json.loads(ports.files.read_text(path))
+        assert "set pair: A taken out of the set" in output
+        assert "set pair: ended" in output
+        assert not {"partners", "v55_set"} & team.wo("A").keys()
+    else:
+        assert ports.files.read_text(path) == original_set
+        assert team.wo("A") == original_a
+        assert sum(bool({"pair", "pair:"} & set(line.split())) and "web/B" in line.split() for line in output) == 1
+        assert "set pair: ended" not in output
 
 
 @pytest.mark.parametrize("fault", ["leftover", "refusal"])

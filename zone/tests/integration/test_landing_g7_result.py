@@ -55,6 +55,11 @@ def test_batch_publishes_g7_evidence(tmp_path, monkeypatch, jin):
     publish_batch(ports, team, rec, integration, g7_passed=True)
     rows = [json.loads(line) for line in (team.dir / PUBLISHED_FILE).read_text().splitlines()]
     assert [row["zone"] for row in rows] == ["app", "web"]
+    jobs = [json.loads(line) for line in (team.root / "land" / "docs-queue.jsonl").read_text().splitlines()]
+    assert [job["squash"] for job in jobs] == [member["change_id"] for member in members]
+    assert members[0]["position"] != members[1]["position"]
+    assert members[-1]["position"] == git(repo, "rev-parse", "main")
+    assert [job["commit"] for job in jobs] == [member["position"] for member in members]
     for row in rows:
         if jin == 0:
             assert row.get("g7_result") == {

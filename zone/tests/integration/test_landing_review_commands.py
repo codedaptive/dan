@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from dan.testing.landing_folders import landing_case  # noqa: F401
 from dan.landing.approval import accept, fold, inspect, preview, returns, send_back, squash, storage, withdraw
 from dan.landing.landing import integration
 from dan.model.errors import JjError
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -56,12 +56,30 @@ def test_publication_guard(landing_case, monkeypatch, status, expected):
     assert git.call_args.args[-2:] == ("tip", "refs/heads/stable")
 
 
-@pytest.mark.parametrize("ledger", [None, "/guards/ledger.json"])
-def test_fix_folder(landing_case, monkeypatch, ledger, capsys):
+@pytest.mark.parametrize("ledger,docs", [
+    pytest.param(None, False, id="default-ledger"),
+    pytest.param("/guards/ledger.json", False, id="configured-ledger"),
+    pytest.param(None, True, id="docs-request-squash"),
+])
+def test_fix_folder(landing_case, monkeypatch, ledger, docs, capsys):
     ports, team = landing_case
     ports.history.current_commit = Mock(return_value=("change", "tip"))
     parent = team.root / "exchange/Kong" if not ledger else team.root.parent / "guards"
     ports.history.fix_folder = Mock(return_value=("change", "tip", parent / "fix", "fix"))
+    if docs:
+        team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"})
+        ports.history.squash_out = Mock(return_value=None)
+        ports.history_git = lambda args, repo: Args(stdout=(
+            "refs/wuji/request-squash/orc/rwt-docs-follow-107 tip\n"
+            if args[0] == "for-each-ref" else "change\n"
+        ))
+        with pytest.raises(SystemExit) as exc:
+            inspect.cmd_fix_folder(ports, team, Args(change="old"))
+        assert exc.value.code == 5
+        assert capsys.readouterr().err.strip() == "fix-folder old: no zone's squash out is at tip"
+        assert not ports.files.exists(parent)
+        ports.history.fix_folder.assert_not_called()
+        return
     monkeypatch.setattr(integration, "zone_at_commit", lambda *args: "app")
     monkeypatch.setattr(inspect, "guard_ledger", lambda *args, **kw: ledger)
     monkeypatch.setattr(inspect, "zone_folder_paths", lambda *args: ["src"])
@@ -117,6 +135,36 @@ def test_squash_message(landing_case, monkeypatch, existing, message):
     else:
         flow.rework.assert_not_called()
         assert flow.squash.call_args.args[-1] == "squash zone/app"
+
+
+def test_squash_fixes_recorded_before_widen(landing_case, monkeypatch):
+    ports, team = landing_case
+    fixes = ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"]
+    findings = team.dir / "findings" / "kwokuolwxszlynvrskopnztuqwkuqmul.json"
+    ports.files.ensure_folder(findings.parent)
+    ports.files.write_text(findings, json.dumps([{"id": fid, "state": "open"} for fid in fixes]))
+    team.log({"zit": "zone/app", "commit": "T", "tip": "T", "passed": True})
+    ports.history_report = Mock(return_value=Args(stdout="T\n"))
+    flow = ports.history
+    flow.zit_lock = Mock(return_value=nullcontext())
+    flow.squash_out = Mock(return_value=None)
+    flow.squash = Mock(return_value=Args(change_id="swlpwmluusswuvozptnomwrlzymvuxnz", commit_id="9f75db1607"))
+    monkeypatch.setattr(squash, "existing_zone_folder", lambda *args: team.repo)
+    monkeypatch.setattr(squash, "set_member", lambda *args: False)
+    monkeypatch.setattr(squash, "member_descriptions", lambda *args: "")
+    monkeypatch.setattr(squash.landing_membership, "squash_member_subjects", lambda *args: [])
+    monkeypatch.setattr(squash.landing_membership, "docs_seat_squash", lambda *args: False)
+    monkeypatch.setattr(squash.landing_membership, "carry_squash_approval", Mock())
+    monkeypatch.setattr(squash, "widen_zone_folder", Mock(side_effect=KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        squash.cmd_squash(ports, team, Args(zone="app", message=None, fixes=fixes))
+    path = team.dir / "v55-fixes.json"
+    assert json.loads(ports.files.read_text(path) if ports.files.exists(path) else "{}") == {
+        "swlpwmluusswuvozptnomwrlzymvuxnz": [
+            "kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"
+        ],
+        "commit/9f75db1607": ["kwokuolwxszlynvrskopnztuqwkuqmul#1", "kwokuolwxszlynvrskopnztuqwkuqmul#2"],
+    }
 
 
 @pytest.mark.parametrize("state", ["open", "closed", "dropped"])

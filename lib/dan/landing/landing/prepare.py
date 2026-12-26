@@ -9,6 +9,8 @@ from dan.landing.land_files import (
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import die, git
+from dan.landing.shared.literal_git import literal_git
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -19,7 +21,6 @@ def clean_integration_folder(ports: LandingPorts, team: Team, folder: Path) -> N
     lane_walls.LOCKFILES) is the output of a build run there: a tracked one goes back to the folder's HEAD, in the index
     and the work tree, and an untracked one is removed. Any other changed or untracked path is someone's work: refused,
     exit 5, naming every such path, with nothing restored, removed or moved."""
-    # dan.paths.walls is the zone guard's one list of lockfiles.
     from dan.paths import walls as lane_walls
 
     tracked, untracked, other = [], [], []
@@ -37,7 +38,10 @@ def clean_integration_folder(ports: LandingPorts, team: Team, folder: Path) -> N
             f"{', '.join(other)}; nothing moved",
         )
     if tracked:
-        git(ports, folder, "restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked)
+        try:
+            literal_git(ports, folder, "restore", "--source=HEAD", "--staged", "--worktree", "--", *tracked)
+        except GitError as error:
+            die(ports, f"land-change: could not restore {', '.join(tracked)} in {folder}: {error}; nothing moved", 1)
     for path in untracked:
         ports.files.remove(folder / path)
 

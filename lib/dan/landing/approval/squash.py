@@ -6,6 +6,7 @@ from contextlib import nullcontext
 import dan.landing.approval.storage as approval_storage
 import dan.landing.landing.membership as landing_membership
 import dan.landing.moves.paused as moves_paused
+from dan.landing.approval.on_integration import on_integration
 from dan.landing.approval.set_g4_stale import set_g4_stale
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
@@ -30,6 +31,8 @@ def cmd_squash(ports: LandingPorts, team, a):
     origin conflicted, and a pause on receipt files only was not settled), naming its folder (and files, as status
     reads them); exit 1 for any other ccwuji refusal.
     Exit 3 without making a squash or rework when the G4 pass is missing or stale at the zone's current tip.
+    Exit 5 without a rework while the squash out is on integration in a landing in flight (on_integration: listed in
+    LANDING_FILE and not published), naming the zone, the change ID and the landing (SPEC v5.5 §7 step 1).
     The message a first squash writes carries the Doc-Level lines of
     the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
     (with_doc_levels), so the docs pass still sees them; a line naming a
@@ -68,6 +71,14 @@ def cmd_squash(ports: LandingPorts, team, a):
         )
         try:
             if change := ports.history.squash_out(team.repo, folder, origin, key):
+                if landed := on_integration(ports, team, change):
+                    die(
+                        ports,
+                        f"squash {a.zone}: {change} is on integration in the landing "
+                        f"{' '.join(m['change_id'] for m in landing_membership.landing_members(landed[0]))}"
+                        f"{' at ' + landed[0]['position'] if landed[0].get('position') else ''}; squash {a.zone} "
+                        "again once that landing publishes or the squash is backed out",
+                    )
                 approved = approval_storage.approved_commit(ports, team, a.zone)
                 relabel = {"message": with_doc_levels(a.message, members, changed)} if a.message else {}
                 made = ports.history.rework(team.repo, folder, origin, key, lock=lambda path: nullcontext(), **relabel)
@@ -78,8 +89,8 @@ def cmd_squash(ports: LandingPorts, team, a):
             _exit_on_conflict(ports, a.zone, e)
             exit_on_paused(ports, f"squash {a.zone}", e)
             raise
-    widen_zone_folder(ports, team, a.zone, folder, wait=True)
     record_fixes(ports, team, made.change_id, fixes, a.zone, made.commit_id)
+    widen_zone_folder(ports, team, a.zone, folder, wait=True)
     ports.emit(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}")
     with jj_failures(ports, f"squash {a.zone}"):
         if not landing_membership.docs_seat_squash(ports, team, a.zone, subjects, made) and change:

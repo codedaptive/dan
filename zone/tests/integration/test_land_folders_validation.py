@@ -13,8 +13,9 @@ from dan.testing.landing_jobs import isolate
 
 @pytest.fixture
 def ports():
-    return folder_case(no_check_judge=lambda team, zone, files, then: then,
-                       BUILD_OUTPUT_DIRS=("cargo-target", "target", ".build", "DerivedData", "node_modules"))
+    ports = folder_case(no_check_judge=lambda team, zone, files, then: then)
+    ports.git_index = ports.git_history
+    return ports
 
 
 def _team(ports, tmp_path, zones, root_files=()):
@@ -48,24 +49,30 @@ def _record(ports, folder, name, key, log, counts=(), result=None):
     return record
 
 
-@pytest.mark.parametrize("files, owned, roots", [
+@pytest.mark.parametrize("files, owned, roots, tracked", [
     pytest.param(("crates/land/Cargo.toml", "crates/land/tests/a.rs", "crates/cli/Cargo.toml", "crates/cli/tests/a.rs",
                   "crates/testkit/Cargo.toml", "target/debug/x/Cargo.toml", ".jj/repo/Cargo.toml", "docs/readme.md"),
-                 ["crates/land"], ["crates/cli", "crates/testkit"], id="unowned-roots"),
+                 ["crates/land"], ["crates/cli", "crates/testkit"], (), id="unowned-roots"),
     pytest.param(tuple(f"{d}/Cargo.toml" for d in ("crates/land", "crates/land/sub", "crates/cli", "cargo-target/a",
                                                    "node_modules/a", ".build/a", "other/deep/too/far", "other/a")),
-                 ["crates/lan*"], ["crates/cli", "other/a", "other/deep/too/far"], id="owned-and-build-outputs-skipped"),
+                 ["crates/lan*"], ["crates/cli", "other/a", "other/deep/too/far"], (), id="owned-and-build-outputs-skipped"),
     pytest.param(("crates/land/Cargo.toml", "crates/cli/Cargo.toml", "validation/rit/Cargo.toml",
-                  "checks/validation/Cargo.toml"), ["crates/land"], ["crates/cli"],
+                  "checks/validation/Cargo.toml"), ["crates/land"], ["crates/cli"], (),
                  id="validation-kind-roots-left-out"),
+    pytest.param(("__pycache__/a/Cargo.toml",), [], [], (), id="pycache-skipped"),
+    pytest.param(("target/a/Cargo.toml",), [], ["target/a"], ("target/a/Cargo.toml",),
+                 id="tracked-build-name-walked"),
 ])
-def test_orc_discovers_unowned_roots(ports, monkeypatch, tmp_path, capsys, files, owned, roots):
+def test_orc_discovers_unowned_roots(ports, monkeypatch, tmp_path, capsys, files, owned, roots, tracked):
     for file in files:
         path = tmp_path / file
         ports.files.ensure_folder(path.parent)
         ports.files.write(path, b"")
+    ports.git_index.init(str(tmp_path))
+    ports.git_index.working(str(tmp_path)).files.update({path: b"" for path in tracked})
+    if tracked:
+        ports.git_index.stage(str(tmp_path), tracked)
     team = _team(ports, tmp_path, {"land": owned})
-    # The fake recognizes Cargo packages; the walk itself is the unit under test.
     ports.test_folder = lambda folder, d, path_lane: ports.files.exists(folder / d / "Cargo.toml")
     _, zone_tests, _, _, _ = _steps(ports, monkeypatch, lambda *args, **kwargs: (True, ["PASS orc"]))
     assert validation.zit_passes(ports, team, tmp_path, "orc") is True

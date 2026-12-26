@@ -6,7 +6,7 @@ from pathlib import Path
 from dan.landing.landing.workspace import default_check
 from dan.landing.shared.commands import run
 from dan.ports.landing import LandingPorts
-from dan.zone.plan import REPO_TEST_NOT_SCRIPTS
+from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, plan_tests
 from dan.zone.storage import is_file
 from dan.zone.zone_python import zone_python
 
@@ -53,27 +53,41 @@ def compile_steps(team, tree: str | Path, zones: Iterable[str], *, ports: Landin
     return steps
 
 
+def _script_kinds(tree: str | Path, folder: str, names: list[str], group: str, *, ports: LandingPorts) -> dict[str, str]:
+    """Each script's kind: sh, named (a pytest file by name), or what plan_tests makes of it: py, script or helper."""
+    kinds = {name: "sh" if name.endswith(".sh") else "named" for name in names}
+    unnamed = [name for name in names if name.endswith(".py")
+               and not (fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py"))]
+    zone = ports.zone_ports() if unnamed else None
+    for name in unnamed:
+        runs, skipped = plan_tests(Path(tree) / folder / name, str(Path(folder) / name), False, group, ports=zone)
+        kinds[name] = "helper" if skipped else runs[0][0]
+    return kinds
+
+
 def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_tool: str, files: list[str] | None=None, docs: tuple[str, ...]=('.md',), *, ports: LandingPorts) -> list[tuple[str, str]]:
-    """One queued step that runs the folder's top-level .py and .sh scripts (the pytest ones through pytest). files,
-    what the landing changed, keeps only the scripts that reach a changed file (reaching_tests; D491): a narrowed set
-    names its pytest files instead of the folder, and its record key ends ` only=<names>`; no script reaching one, no
-    step. None, or a selection of every script, runs the whole folder."""
+    """One queued step that runs the folder's top-level .py and .sh scripts (the pytest ones through pytest). A .py
+    not named as a pytest file runs as plan_tests plans it: through pytest by its own path, bare, or, a helper module,
+    not at all. files, what the landing changed, keeps only the scripts that reach a changed file
+    (reaching_tests; D491): a narrowed set names its pytest files instead of the folder, and its record key ends
+    ` only=<names>`; no script reaching one, no step. None, or a selection of every script, runs the whole folder."""
     path = Path(tree) / folder
     if not ports.files.is_dir(path):
         return []
-    scripts = sorted(p.name for p in [*ports.files.glob(path, "*.py"), *ports.files.glob(path, "*.sh")]
+    present = sorted(p.name for p in [*ports.files.glob(path, "*.py"), *ports.files.glob(path, "*.sh")]
                      if is_file(p, ports=ports) and p.name not in REPO_TEST_NOT_SCRIPTS)
+    kinds = _script_kinds(tree, folder, present, group, ports=ports)
+    scripts = [name for name in present if kinds[name] != "helper"]
     selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
     chosen = scripts if selected is None else [name for name in scripts if str(Path(folder) / name) in selected]
     narrowed = chosen != scripts
-    pytest_files = [name for name in chosen
-                    if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py")]
-    pytest_args = " ".join(shlex.quote(str(Path(folder) / name)) for name in pytest_files) if narrowed \
-        else shlex.quote(folder)
+    targets = [folder] if not narrowed and "named" in kinds.values() else []
+    by_name = ("named", "py") if narrowed else ("py",)
+    targets += [str(Path(folder) / name) for name in chosen if kinds[name] in by_name]
     python = shlex.quote(zone_python(ports.environment()))
-    commands = [f"{python} -m pytest -q {pytest_args}"] if pytest_files else []
-    commands.extend(f"{python if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
-                    for name in chosen if name not in pytest_files)
+    commands = [f"{python} -m pytest -q {' '.join(map(shlex.quote, targets))}"] if targets else []
+    commands.extend(f"{python if kinds[name] == 'script' else 'sh'} {shlex.quote(str(Path(folder) / name))}"
+                    for name in chosen if kinds[name] in ("script", "sh"))
     if not commands:
         return []
     inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"

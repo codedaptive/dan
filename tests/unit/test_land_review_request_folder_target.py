@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import dan.landing.folders.widen as subject
 import pytest
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 def test_request_folder_target(ports, monkeypatch):
@@ -42,6 +42,7 @@ def test_request_folder_target_holds_crate_inputs(ports, monkeypatch):
                         raising=False)
     ports.workflow.file_list = Mock(return_value=tracked)
     monkeypatch.setattr(ports, "history", SimpleNamespace(file_list=Mock(return_value=tracked)), raising=False)
+    monkeypatch.setattr(ports, "git_history", SimpleNamespace(blob=Mock(return_value=b"")), raising=False)
     monkeypatch.delattr(ports, "zone_folder_paths", raising=False)
     monkeypatch.setattr(subject, "generated_targets", Mock(return_value=[]))
     assert subject.request_folder_target(ports, team, rec) == [

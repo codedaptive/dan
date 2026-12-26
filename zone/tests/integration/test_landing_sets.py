@@ -10,6 +10,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
 from dan.adapters.tool_command import run_tool
 from dan.fakes.team import RequestTeam
@@ -241,9 +242,13 @@ def test_end_keeps_unnamed_two_partner_merge(named_set_case, capsys):
     ],
 )
 def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_partners, expected_exit, refused, capsys):
+    from pathlib import Path
+
     from dan.adapters.git import GitAdapter
+    from dan.program.zone import zone_ports
 
     ports, team, git = named_set_case
+    ports.zone_ports = zone_ports
     ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
     ports.run_tool = run_tool
     ports.output = print
@@ -274,6 +279,8 @@ def test_tool_check_requires_named_set_merge(named_set_case, wo, merge, cut_part
             git("-C", str(app), "merge", "--no-ff", "-m", "together", "refs/heads/req/web/rwt-WEB")
             base = {"base": git("-C", str(app), "rev-parse", "HEAD")}
             ports.history.codeteam_ccwuji = lambda *args, **kwargs: {**base, "partners": []}
+    git_dir = Path(git("-C", str(app), "rev-parse", "--absolute-git-dir"))
+    (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": "request", "zone": "app"}))
     rec = {"zone": "app", "wo": wo, "tree": str(app), "workspace": f"rwt-{wo}", "paths": ["app"], **base}
     team.save_wo({**rec, "partners": cut_partners} if cut_partners else rec)
     marker = team.root / "check-ran"
@@ -442,17 +449,22 @@ def test_member_publish_releases_other_members(named_set_case, published_wo, rel
 
 
 @pytest.mark.parametrize(
-    "wo,expected",
+    "wo,joined,expected",
     [
-        pytest.param("APP", {"name": "pair", "zones": ["app", "web"]}, id="carries_named"),
-        pytest.param("OTHER", None, id="carries_none"),
+        pytest.param("APP", False, {"name": "pair", "zones": ["app", "web"]}, id="carries_named"),
+        pytest.param("OTHER", False, None, id="carries_none"),
+        pytest.param("APP-recut", True, {"name": "pair", "zones": ["app", "web"]}, id="recut_joined_member_bound"),
     ],
 )
-def test_landing_set_only_includes_squash_carrying_named_order(named_set_case, wo, expected):
+def test_landing_set_only_includes_squash_carrying_named_order(named_set_case, wo, joined, expected):
     ports, team, git = named_set_case
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.environment())
     git("checkout", "zone/app")
     git("commit", "--allow-empty", "-m", f"Request: {wo}")
     source = git("rev-parse", "HEAD")
+    if joined:
+        team.save_wo({"wo": "APP", "zone": "app", "workspace": "rwt-APP",
+                      "joined": "2026-12-23T00:00:00", "joined_tip": source})
     git("checkout", "main")
     git("commit", "--allow-empty", "-m", f"squash\n\nWuji-Squash-Of: {source}\nWuji-Change-Id: kkmm")
     git("update-ref", "refs/wuji/squash/app", "HEAD")

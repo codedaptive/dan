@@ -2,6 +2,7 @@ from pathlib import Path
 
 from dan.landing.positions.checked_out import checked_out_in
 from dan.landing.publication.checkout_refusal import _collisions, _refuse, _tracked
+from dan.landing.shared.literal_git import literal_git
 from dan.model.errors import GitError, ProcessError
 from dan.ports.files import is_file
 from dan.ports.landing import LandingPorts
@@ -33,8 +34,9 @@ def _follow(ports, wt, old, target):
     leftovers = _leftovers(ports, wt, old, changes, followed)
     try:
         if paths:
-            git.restore(wt, paths, source=target)
-        git.clean(wt, leftovers)
+            literal_git(ports, wt, "restore", f"--source={target}", "--staged", "--worktree", "--", *paths)
+        if leftovers:
+            literal_git(ports, wt, "clean", "-fd", "--", *leftovers)
         return _tracked(ports, wt, target, target)
     except GitError as error:
         raise GitError(f"{', '.join(paths + leftovers)}: {error}") from error

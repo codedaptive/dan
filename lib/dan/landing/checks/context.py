@@ -63,10 +63,17 @@ def _work_order_base(ports: LandingPorts, team: Team, top: Path, here: Path) -> 
 def _request_base(ports: LandingPorts, team: Team, top: Path, zone: str, rec: dict) -> str:
     wo = rec.get("wo")
     if not wo or not ports.request_partners(team, zone, wo):
-        return partner_merge_base(ports, top, zone, rec) or _merge_base(ports, top, f"zone/{zone}")
+        return partner_merge_base(ports, top, zone, rec) or _guard_base(ports, top)
     base = ports.wuji_base(top)
     if not base:
         raise RuntimeError(f"ccwuji status: cannot read partner merge base for {top}")
+    return base
+
+
+def _guard_base(ports: LandingPorts, top: Path) -> str:
+    base = ports.zone_ports().request_base(top)
+    if not base:
+        raise RuntimeError(f"{top}: the zone guard's request base cannot be read")
     return base
 
 

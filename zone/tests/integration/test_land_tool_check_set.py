@@ -9,13 +9,17 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.checks.set_check import tool_check_set
+from dan.landing.folders.checks import carry_tool_check, require_tool_check
+from dan.landing.folders.set_source import set_source
+from dan.landing.folders.set_tool_check import set_tool_check
+from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 
 
 @pytest.fixture
 def set_case(tmp_path, monkeypatch):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     for key, value in {
         "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -87,6 +91,13 @@ def set_case(tmp_path, monkeypatch):
             lines = (b / "shared.txt").read_text().splitlines(keepends=True)
             lines[9] = "FIND_B\n"
             (b / "shared.txt").write_text("".join(lines))
+        elif kind in ("own-path", "member-path"):
+            (a / "a.txt").write_text("change A\n")
+            (b / "b.txt").write_text("FIND_B\n")
+            tree = a if kind == "own-path" else b
+            lines = (tree / "shared.txt").read_text().splitlines(keepends=True)
+            lines[1 if kind == "own-path" else 9] = "request change\n"
+            (tree / "shared.txt").write_text("".join(lines))
         elif kind == "conflict":
             for tree, value in ((a, "change A"), (b, "change B")):
                 lines = (tree / "shared.txt").read_text().splitlines(keepends=True)
@@ -126,6 +137,7 @@ def test_tool_check_set_pins_compose_once(set_case):
     a, b = rows["A"][0], rows["B"][0]
     pins = [f"a:A@{heads['A']}", f"b:B@{heads['B']}"]
     assert a["pins"] == b["pins"] == pins
+    assert a["patches"] == b["patches"] == sorted([f"a:A@{a['own_patch']}", f"b:B@{b['own_patch']}"])
     assert a["composition"] == b["composition"]
     assert a["pin"] == pins[0] and b["pin"] == pins[1]
     assert a["findings"] == [] and b["findings"] == ["B#1"]
@@ -156,6 +168,134 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
     assert token in last
     assert all(not path.exists() or not path.read_text() for path in case.records.values())
     assert not case.calls.exists()
+
+
+@pytest.mark.parametrize("scenario,expected", [
+    pytest.param("identical-replay", True, id="identical-replay"),
+    pytest.param("base-moved-member-path", False, id="base-moved-member-path"),
+    pytest.param("base-moved-own-path", False, id="base-moved-own-path"),
+    pytest.param("member-patch-changed", False, id="member-patch-changed"),
+    pytest.param("partner-joined-old-ids", True, id="partner-joined-old-ids"),
+    pytest.param("partner-joined-replayed", True, id="partner-joined-replayed"),
+    pytest.param("partner-joined-not-held", False, id="partner-joined-not-held"),
+    pytest.param("partner-holds-old-copy", False, id="partner-holds-old-copy"),
+    pytest.param("member-added-after-check", False, id="member-added-after-check"),
+    pytest.param("member-removed-from-set", False, id="member-removed-from-set"),
+])
+def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
+    kind = {"base-moved-member-path": "member-path", "base-moved-own-path": "own-path"}.get(scenario, "separate")
+    case = set_case(kind)
+    if kind == "member-path":
+        case.team.save_wo({**case.team.wo("A"), "paths": ["a.txt"]})
+    assert tool_check_set(case.ports, case.team, "NAME") == 0
+    original = json.loads(case.records["A"].read_text().splitlines()[0])
+    if kind == "separate":
+        path = "unrelated.txt"
+        (case.repo / path).write_text("new base\n")
+    else:
+        path = "shared.txt"
+        lines = (case.repo / path).read_text().splitlines(keepends=True)
+        lines[5] = "new base\n"
+        (case.repo / path).write_text("".join(lines))
+    case.git(case.repo, "add", path)
+    case.git(case.repo, "commit", "-m", "move base")
+    if scenario.startswith("partner-joined-"):
+        joined_tree = case.repo
+        if scenario != "partner-joined-replayed":
+            joined_tree = case.repo.parent / "joined-B"
+            case.git(case.repo, "worktree", "add", "-b", "zone/b", str(joined_tree), "main")
+        case.git(joined_tree, "cherry-pick", "request/B")
+        joined_tip = case.git(joined_tree, "rev-parse", "HEAD")
+        assert joined_tip != case.git(case.trees["B"], "rev-parse", "HEAD")
+        member = case.team.wo("B")
+        member["joined"] = "2026-12-24T00:00:00"
+        member["joined_tip"] = joined_tip
+        case.team.save_wo(member)
+    case.git(case.trees["A"], "rebase", "main")
+    if scenario not in ("partner-joined-replayed", "partner-joined-not-held"):
+        case.git(case.trees["A"], "merge", "--no-ff", "request/B", "-m", "compose members")
+    monkeypatch.setattr(case.ports, "wuji_base", lambda tree: case.git(tree, "merge-base", "HEAD", "main"))
+    if scenario == "partner-holds-old-copy":
+        case.git(case.trees["B"], "commit", "--amend", "-m", "reworded B")
+    if scenario == "member-patch-changed":
+        (case.trees["B"] / "b.txt").write_text("changed B\n")
+        case.git(case.trees["B"], "add", "b.txt")
+        case.git(case.trees["B"], "commit", "--amend", "--no-edit")
+    if scenario in ("member-added-after-check", "member-removed-from-set"):
+        path = case.team.dir / "v55-sets.json"
+        sets = json.loads(path.read_text())
+        if scenario == "member-added-after-check":
+            sets["NAME"]["members"].append({"zone": "c", "wo": "C"})
+            case.team.save_wo({"zone": "c", "wo": "C", "workspace": "C", "tree": str(case.repo)})
+        else:
+            sets["NAME"]["members"] = [{"zone": "a", "wo": "A"}]
+        path.write_text(json.dumps(sets))
+    rec = case.team.wo("A")
+    assert carry_tool_check(case.ports, case.team, rec, original) is expected
+    rows = [json.loads(line) for line in case.records["A"].read_text().splitlines()]
+    assert len(rows) == (2 if expected else 1)
+    record_set = set_source(case.ports, case.team, rec)
+    assert record_set is not None
+    result = set_tool_check(case.ports, case.team, rec, record_set)
+    if expected:
+        carried = rows[-1]
+        assert carried["carried_from"] == original["tree"]
+        assert carried["patches"] == original["patches"]
+        assert "pins" not in carried and "pin" not in carried
+        assert carried["composed_tree"] == case.git(case.trees["A"], "rev-parse", "HEAD^{tree}")
+        assert result == carried
+        assert result["exit"] == 0
+    elif scenario == "partner-holds-old-copy":
+        stderr = capsys.readouterr().err
+        assert "tool-check not carried:" in stderr
+        assert "b:B" in stderr
+        assert next(pin.split("@", 1)[1] for pin in original["pins"] if pin.startswith("b:B@")) in stderr
+    else:
+        assert result is None
+        if scenario in ("base-moved-member-path", "base-moved-own-path"):
+            stderr = capsys.readouterr().err
+            assert "tool-check not carried:" in stderr
+            assert "shared.txt" in stderr
+
+
+@pytest.mark.parametrize("scenario", [
+    pytest.param("unchanged", id="members-unchanged"),
+    pytest.param("no-commits", id="member-added-no-commits"),
+    pytest.param("empty-net-diff", id="member-added-empty-net-diff"),
+])
+def test_set_tool_check_members(set_case, scenario):
+    case = set_case("separate")
+    assert tool_check_set(case.ports, case.team, "NAME") == 0
+    original = json.loads(case.records["A"].read_text().splitlines()[0])
+    a = case.trees["A"]
+    case.git(a, "merge", "--no-ff", "request/B", "-m", "compose members")
+    if scenario != "unchanged":
+        tree = case.repo
+        if scenario == "empty-net-diff":
+            tree = case.repo.parent / "C"
+            case.git(case.repo, "worktree", "add", "-b", "request/C", str(tree), "main")
+            (tree / "transient.txt").write_text("temporary change\n")
+            case.git(tree, "add", "transient.txt")
+            case.git(tree, "commit", "-m", "add transient file")
+            case.git(tree, "rm", "transient.txt")
+            case.git(tree, "commit", "-m", "remove transient file")
+            before = case.git(a, "rev-parse", "HEAD^{tree}")
+            case.git(a, "merge", "--no-ff", "request/C", "-m", "compose C")
+            assert case.git(a, "rev-parse", "HEAD^{tree}") == before
+        path = case.team.dir / "v55-sets.json"
+        sets = json.loads(path.read_text())
+        sets["NAME"]["members"].append({"zone": "c", "wo": "C"})
+        path.write_text(json.dumps(sets))
+        case.team.save_wo({"zone": "c", "wo": "C", "workspace": "C", "tree": str(tree)})
+    rec = case.team.wo("A")
+    if scenario == "unchanged":
+        result = require_tool_check(case.ports, case.team, rec)
+        assert result == original
+        assert result["exit"] == 0
+    else:
+        with pytest.raises(SystemExit) as error:
+            require_tool_check(case.ports, case.team, rec)
+        assert error.value.code == 3
 
 
 def test_tool_check_set_shared_path_judged_per_source(set_case):

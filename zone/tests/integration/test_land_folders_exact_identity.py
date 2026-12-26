@@ -17,6 +17,7 @@ from dan.landing.folders import remove as folders_remove, reviews
 from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.queue import commands
 from dan.landing.review.idle_sweep import sweep_idle_folders
+from dan.paths.env_prefix import env_prefix
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -25,7 +26,7 @@ from dan.testing.landing_jobs import isolate
 @pytest.fixture
 def namesakes(tmp_path, monkeypatch):
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -33,6 +34,9 @@ def namesakes(tmp_path, monkeypatch):
     ports.files = LocalFiles()
     ports.proc = ProcAdapter()
     ports.here = Path(__file__).resolve().parents[3] / "bin"
+    ports.bin_dir = tmp_path / "home" / "bin"
+    (tmp_path / "home" / "zone").mkdir(parents=True)
+    (tmp_path / "home" / "zone" / "zone.mk").write_text("clean:\n\t@:\n")
     ports.history = workflow(files=ports.files, proc=ports.proc, clock=ports.clock)
     ports.git_history = ports.history.git
     ports.history_git = ports.history._git
@@ -159,12 +163,12 @@ def test_sweep_idle_other_branch(other_branch, capsys, joined):
         assert not team.wo_file("X").exists()
     output = capsys.readouterr()
     text = output.out + output.err
-    assert ("kept X:" if joined else f"kept {paths['web']}:") in text
-    assert "refs/heads/req/app/rwt-X" in text
-    assert "expected refs/heads/req/web/rwt-X" in text
     if joined:
-        kept = next(line for line in output.err.splitlines() if line.startswith("kept X:"))
-        assert "folder-remove" not in kept
+        assert "kept X:" not in text
+    else:
+        assert f"kept {paths['web']}:" in text
+        assert "refs/heads/req/app/rwt-X" in text
+        assert "expected refs/heads/req/web/rwt-X" in text
 
 
 @pytest.mark.parametrize("detached, found", [
@@ -201,7 +205,7 @@ def test_finish_joined_other_branch(other_branch, capsys, detached, found):
     assert (target / "build-output").is_file()
     assert (target / "build-output").read_text() == "keep"
     assert git("for-each-ref", "refs/wuji/dropped/") == dropped
-    kept = capsys.readouterr().err
+    kept = capsys.readouterr().out
     assert kept.startswith("kept X:")
     assert found in kept
     assert "expected refs/heads/req/web/rwt-X" in kept

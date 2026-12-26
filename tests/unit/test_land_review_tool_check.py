@@ -10,7 +10,7 @@ from dan.landing.checks import record as results
 from dan.landing.folders import checks as gate
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
-from dan.testing.landing_review import review_ports  # noqa: F401
+from landing_cases import review_ports  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -24,10 +24,11 @@ from dan.testing.landing_review import review_ports  # noqa: F401
         pytest.param(1, "quality", "tm-change-adds-comment-python", "app/f", True, [], "", 0, True, id="form-plus-code"),
         pytest.param(3, None, "r", "app/f", False, [], "", 2, True, id="could-not-run"),
         pytest.param(0, None, "r", "app/f", False, ["app/f"], "", 0, False, id="paths-given"),
-        pytest.param(0, None, "r", "app/f", False, [], " M app/f\n", 0, False, id="dirty"),
+        pytest.param(0, None, "r", "app/f", False, [], " M app/f\n", 2, False, id="dirty"),
+        pytest.param(4, "security", "r", "app/f", False, [], " M app/f\n", 2, False, id="dirty-security-only"),
     ],
 )
-def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, extra_code, paths, dirty, expected, recorded):
+def test_tool_check(ports, tmp_path, monkeypatch, capsys, check_exit, kind, rule, path, extra_code, paths, dirty, expected, recorded):
     team = RequestTeam(ports, tmp_path)
     team.m = {"land": {"check_command": ["check"]}}
     ports.files.write_text(team.wo_file("w"), json.dumps({"wo": "w", "tree": str(tmp_path), "paths": ["app"]}))
@@ -82,6 +83,15 @@ def test_tool_check(ports, tmp_path, monkeypatch, check_exit, kind, rule, path, 
             assert refused.value.code == 3
     else:
         assert not ports.files.exists(record)
+        captured = capsys.readouterr()
+        lines = captured.out.splitlines()
+        if paths:
+            assert "not recorded" in lines[-1]
+            assert lines[-1] != "tool-check: clean"
+        if dirty:
+            assert captured.err == ""
+            assert lines[-1].startswith("tool-check: REFUSED: the check could not run: result not recorded: ")
+            assert not any(line.startswith(("tool-check: clean", "tool-check: passes ")) for line in lines)
 
 
 @pytest.fixture(autouse=True)

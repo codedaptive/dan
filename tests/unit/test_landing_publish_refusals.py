@@ -29,6 +29,16 @@ OUTSIDE = "d" * 40
             [("cctao#1",)], False, id="security-by-wo",
         ),
         pytest.param(
+            [{"id": "security#2", "state": "open", "kind": "security", "severity": 2,
+              "change_id": "change-one", "where": "lib/x.py:12", "zone": "land"}],
+            [("security#2", "sev 2", "lib/x.py:12", "land")], False, id="security-by-change-id",
+        ),
+        pytest.param(
+            [{"id": "security#3", "state": "open", "kind": "security", "severity": 2,
+              "feature": "change-one", "where": "lib/x.py:12", "zone": "land"}],
+            [("security#3", "sev 2", "lib/x.py:12", "land")], False, id="security-by-feature",
+        ),
+        pytest.param(
             [{"id": "spec#1", "state": "open", "kind": "spec", "severity": 1,
               "change_id": "change-one", "where": "lib/x.py:12", "zone": "land"}],
             [("spec#1", "severity-1", "lib/x.py:12", "land")], False, id="sev1-other-kind-by-change-id",
@@ -51,6 +61,10 @@ OUTSIDE = "d" * 40
               "commit": OUTSIDE},
              {"id": "outside-validation#1", "state": "open", "kind": "test", "severity": 2,
               "by": "validation", "commits": [OUTSIDE]},
+             {"id": "closed-feature#1", "state": "closed", "kind": "security", "severity": 2,
+              "feature": "change-one", "change_id": "change-one"},
+             {"id": "outside-feature#1", "state": "open", "kind": "security", "severity": 2,
+              "feature": "change-outside"},
              {"id": "other#1", "state": "open", "kind": "spec", "severity": 2,
               "commit": IN_RANGE}],
             [], False, id="clean",

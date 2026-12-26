@@ -20,27 +20,26 @@ def test_missing_or_incomplete_tree_record(shared_files):
     assert records.tree_record(path, ports=ports) == {"wo": "w"}
 
 
-def test_idle_zone_skips_locked_tree_and_checks_next(shared_files, monkeypatch):
+def test_idle_zone_cleans_each_zone_folder(shared_files):
+    from types import SimpleNamespace
+
     team, ports = review_case(shared_files)
     root = team.root / "zwt"
     for name in ("busy", "ready"):
-        shared_files.ensure_folder(root / name)
+        shared_files.ensure_folder(root / name / "target")
     shared_files.write_text(root / "other", "")
-    ports.try_exclusive = Mock()
-
-    def probe(repo, bookmark, *, lock):
-        assert repo == team.repo and lock is ports.try_exclusive
-        if bookmark == "zone/busy":
-            raise BlockingIOError
-        assert bookmark == "zone/ready"
-        return nullcontext()
-
-    ports.zit_lock = probe
-    monkeypatch.setattr(idle, "git_last_activity", Mock(return_value=(10, None)))
-    clean = Mock()
-    monkeypatch.setattr(idle, "_clean_idle_make", clean)
+    ports.bin_dir = team.root / "bin"
+    ports.here = ports.bin_dir
+    shared_files.ensure_folder(team.root / "zone")
+    shared_files.write_text(team.root / "zone/zone.mk", "CLEAN_DIRS ?= target\n")
+    ports.git = Mock(side_effect=lambda tree, *args, **kwargs: SimpleNamespace(
+        returncode=0, stdout="10" if args[0] == "log" else "", stderr=""))
+    jobs = []
+    held = Result(2, b"zone-clean: held by pid 4242 (make zone-zit)\n")
+    ports.proc.programs["make"] = lambda job: (jobs.append(job) or 0, held if job.cwd.endswith("busy") else Result(0))
+    ports.clock.sleep(71)
     idle._clean_idle_zone_folders(team, 60, ports=ports)
-    clean.assert_called_once_with(root / "ready", 10, 60, ports=ports)
+    assert sorted(job.cwd for job in jobs) == [str(root / "busy"), str(root / "ready")]
 
 
 @pytest.mark.parametrize("reason", ["dirty", "unreadable"])

@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from dan.landing.api_delta.declarations import api_range_delta
@@ -18,6 +19,8 @@ from dan.landing.land_files import STAMPS_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import MADE_BY, git, now, out
+from dan.landing.shared.literal_git import literal_git
+from dan.model.errors import GitError
 from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -219,7 +222,7 @@ def _commit(
 def _stage(ports: LandingPorts, folder: Path, paths: set[str]) -> None:
     """Stage paths, and nothing else in folder."""
     if paths:
-        git(ports, folder, "add", "-A", "--", *sorted(paths))
+        literal_git(ports, folder, "add", "-A", "--", *sorted(paths))
 
 
 def _changed(ports: LandingPorts, folder: Path) -> set[str]:
@@ -237,18 +240,20 @@ def _changed(ports: LandingPorts, folder: Path) -> set[str]:
 
 
 def _put_back(ports: LandingPorts, folder: Path, paths: set[str]) -> None:
-    """Return paths to HEAD: unstage them, restore those HEAD holds and delete the others, file by file."""
+    """Return paths to HEAD: unstage them, restore those HEAD holds and delete the others, file by file.
+    Paths are read literally. When HEAD's tree cannot be read nothing is touched; no GitError is raised."""
     if not paths:
         return
-    tracked = set(
-        git(
-            ports, folder, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *sorted(paths), check=False
-        ).stdout.split("\0")
-    ) - {""}
+    try:
+        tracked = paths & ports.git_index.tree(str(folder), "HEAD").keys()
+    except GitError:
+        return
     if tracked:
-        git(ports, folder, "restore", "--source=HEAD", "--staged", "--worktree", "--", *sorted(tracked), check=False)
+        with suppress(GitError):
+            literal_git(ports, folder, "restore", "--source=HEAD", "--staged", "--worktree", "--", *sorted(tracked))
     new = sorted(paths - tracked)
     if new:
-        git(ports, folder, "rm", "--cached", "-q", "--ignore-unmatch", "--", *new, check=False)
+        with suppress(GitError):
+            literal_git(ports, folder, "rm", "-q", "--cached", "--ignore-unmatch", "--", *new)
     for path in new:
         ports.files.remove(folder / path, missing_ok=True)

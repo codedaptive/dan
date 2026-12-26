@@ -1,14 +1,17 @@
 # codechi:test zit
 """Restart selection and recovery of the validation clone and live checkout."""
 import json
+import os
 import plistlib
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from dan.landing.runners.jobs import service_jobs, service_plist
-from dan.landing.validation import bisect, checkout, disk, install, restarts, runner, services
+from dan.landing.validation import bisect, check, checkout, disk, install, restarts, runner, services
+from dan.program.landing import open_landing
 from dan.testing.validation import validation_inputs
 from dan.testing.landing_folders import memory
 
@@ -100,15 +103,72 @@ def test_failed_checkout_restores_index_and_kept_content(team, monkeypatch):
     assert ports.files.read_bytes(path) == b"original"
 
 
-def test_missing_manifest_does_not_prevent_other_restart_requests(team):
+@pytest.mark.parametrize("refused", [False, True], ids=["missing", "refused"])
+def test_missing_manifest_does_not_prevent_other_restart_requests(team, refused):
+    if refused:
+        from dan.landing.shared.v54_refused import V54Refused
+
+        error = V54Refused("v5.4 landing no longer exists; remove v55 = false")
+    else:
+        error = OSError("gone")
     jobs = [(Path("/gone"), "recheck-run"), (team.manifest, "queue-run"), (Path("/other"), "validate-run")]
-    ports = validation_inputs(runner_jobs=Mock(return_value=jobs),
-                              team=Mock(side_effect=[OSError("gone"), team]))
-    services.request_runner_restarts(ports, team, "tip", {team.manifest, Path("/gone")})
-    assert "gone" in team.notify.call_args.args[-1]
+    ports = validation_inputs(runner_jobs=Mock(return_value=jobs), team=Mock(side_effect=[error, team]))
+    if refused:
+        ports.diagnostic = Mock()
+    try:
+        services.request_runner_restarts(ports, team, "tip", {team.manifest, Path("/gone")})
+    except SystemExit as exc:
+        pytest.fail(f"refused sibling stopped restarts: {exc.code}")
+    if not refused:
+        assert "gone" in team.notify.call_args.args[-1]
+    else:
+        team.notify.assert_not_called()
+        ports.diagnostic.assert_called_once_with(
+            "/gone not restarted at tip: v5.4 landing no longer exists; remove v55 = false")
     assert ports.team.call_count == 2
     assert json.loads(ports.files.read_text(team.dir / "restart/queue-run.json"))["tip"] == "tip"
     assert not ports.files.exists(team.dir / "restart/validate-run.json")
+
+
+def test_restart_repo_loops_skips_refused_manifest(team):
+    from dan.landing.shared.v54_refused import V54Refused
+    from dan.landing.validation.loops import restart_repo_loops
+    from dan.model.process import Result
+
+    ports = validation_inputs()
+    ports.diagnostic = Mock()
+    refused = Path("/teams/bad.toml")
+    manifests = [Path("/teams/aaa.toml"), refused, team.manifest]
+    targets = {manifest: SimpleNamespace(manifest=manifest, root=Path("/team-root"), m={"worktree_root": "/team-root"},
+                                         notify=Mock(), c=lambda key, default: default)
+               for manifest in (manifests[0], manifests[2])}
+
+    def load(manifest, create=False):
+        if manifest == refused:
+            raise V54Refused("v5.4 landing no longer exists; remove v55 = false")
+        return targets[manifest]
+
+    ports.team = Mock(side_effect=load)
+    ports.proc.programs["loop"] = lambda invocation: (60, Result(0))
+    pids = [ports.proc.spawn_detached(["loop"]) for _ in manifests]
+    program = ports.root / "v2/bin/codeteam2"
+    listing = "".join(f"{pid} python3 {program} run {manifest}\n" for pid, manifest in zip(pids, manifests, strict=True))
+    ports.proc.programs["ps"] = lambda invocation: (0, Result(0, listing.encode()))
+    ensure = Mock(return_value=(0, Result(0)))
+    ports.proc.programs[str(program)] = ensure
+
+    restart_repo_loops(ports, team, "0123456789abcdef")
+
+    assert [call.args[0].argv for call in ensure.call_args_list] == [
+        (str(program), "ensure-loop", str(manifests[0])),
+        (str(program), "ensure-loop", str(manifests[2])),
+    ]
+    assert not ports.proc.pid_alive(pids[0])
+    assert ports.proc.pid_alive(pids[1])
+    assert not ports.proc.pid_alive(pids[2])
+    team.notify.assert_not_called()
+    ports.diagnostic.assert_called_once_with(
+        "/teams/bad.toml not restarted at 0123456789: v5.4 landing no longer exists; remove v55 = false")
 
 
 @pytest.mark.parametrize("fault", [False, True])
@@ -211,6 +271,49 @@ def test_drop_stale_tracking_refs_without_dereferencing_head(team, monkeypatch):
     invocation = update.call_args.args[0]
     assert list(invocation.argv) == ["git", "-C", "/clone", "update-ref", "--no-deref", "--stdin"]
     assert invocation.stdin == refs.encode()
+
+
+@pytest.mark.parametrize("case,deny", [("detached", None), ("checkout-failed", None),
+                                       ("checkout-failed", "ignore"), ("checkout-failed", "updateInstead")])
+def test_check_at_updates_clone_base_ref_after_run(tmp_path, monkeypatch, case, deny):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", "CCDAN_")):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    clone = tmp_path / "clone"
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    git(repo, "init", "-b", "main")
+    git(repo, "commit", "--allow-empty", "-m", "first")
+    first = git(repo, "rev-parse", "main")
+    git(tmp_path, "clone", "-q", "--shared", "--no-checkout", str(repo), str(clone))
+    if deny:
+        git(clone, "config", "receive.denyCurrentBranch", deny)
+    git(repo, "commit", "--allow-empty", "-m", "second")
+    tip = git(repo, "rev-parse", "main")
+    ports = open_landing(repo)
+    team = SimpleNamespace(m={"base": "main"}, repo=repo)
+    tier = {"local": True, "host": "local", "path": str(clone), "suite": "tests"}
+
+    def run_check(ports, team, tier, h, group, *, suite=None, log=None):
+        if case == "detached":
+            git(clone, "checkout", "-q", "-f", "--detach", h)
+            return {"hash": h, "result": "pass"}
+        return {"hash": h, "result": "error", "detail": "checkout failed"}
+
+    monkeypatch.setattr(check, "ensure_land_check", lambda *args: None)
+    monkeypatch.setattr(check, "run_land_check", run_check)
+    check.check_at(ports, team, tier, first, "validation")
+    assert git(clone, "rev-parse", "refs/heads/main") == (tip if case == "detached" else first)
 
 
 @pytest.mark.parametrize("request_hash", [None, "saved", "other"])

@@ -1,6 +1,8 @@
 # codechi:test zit
 """Effects that must survive retries and interrupted folder removal."""
 import json
+import os
+import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +12,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import changes, cut, guards, reviews
 from dan.model.process import Result
+from dan.program.landing import open_landing
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
@@ -59,26 +62,55 @@ def test_clone_only_build_outputs_once():
     assert not ports.files.exists("/request/target")
 
 
-def test_binary_diff_tracks_sparse_untracked_files():
-    ports = folder_case()
-    team = RequestTeam(ports)
-
-    history = ports.git_history
-    history.init("/work")
-    files = history.working("/work").files
-    files.update({"app/tracked": b"base", "other/tracked": b"base"})
-    history.stage("/work")
-    history.commit("/work", "base")
-    files.update({"app/tracked": b"\0binary", "other/tracked": b"omitted", "app/staged": b"staged"})
-    history.stage("/work")
-    files.update({"app/new file": b"new", "other/untracked": b"omitted"})
-    path = changes.save_unsaved_diff(ports, team, {"wo": "w", "tree": "/work", "paths": ["app"]})
-    assert path == team.dir / "discarded/w-19700101T000140Z.diff"
-    patch = ports.files.read_bytes(path)
-    assert b"GIT binary patch" in patch and b"app/tracked" in patch
-    assert b"app/staged" in patch and b"+staged" in patch
-    assert b"app/new file" in patch and b"+new" in patch
-    assert b"other/" not in patch and b"omitted" not in patch
+@pytest.mark.parametrize("literal_env", [None, "1"], ids=["env-absent", "env-on"])
+@pytest.mark.parametrize("target,siblings", [
+    pytest.param(":req", ("req", ":reqx"), id="colon"),
+    pytest.param("[slug]", ("s", "[slug]x"), id="brackets"),
+])
+def test_save_unsaved_diff_literal_paths(tmp_path, monkeypatch, target, siblings, literal_env):
+    for key in tuple(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    for name in (target, *siblings):
+        (repo / name).mkdir()
+        (repo / name / "tracked").write_text("base\n")
+    (repo / target / "binary").write_bytes(b"base\0binary")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "base"], cwd=repo, check=True)
+    (repo / target / "staged").write_text("staged\n")
+    subprocess.run(["git", "add", "--all"], cwd=repo, check=True)
+    for name in (target, *siblings):
+        (repo / name / "tracked").write_text(f"edited {name}\n")
+        (repo / name / "new").write_text(f"new {name}\n")
+    (repo / target / "binary").write_bytes(b"changed\0binary")
+    if literal_env is None:
+        monkeypatch.delenv("GIT_LITERAL_PATHSPECS", raising=False)
+    else:
+        monkeypatch.setenv("GIT_LITERAL_PATHSPECS", literal_env)
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    saved = changes.save_unsaved_diff(ports, SimpleNamespace(dir=tmp_path / "land"),
+                                      {"wo": "w", "tree": str(repo), "paths": [target]})
+    for name in siblings:
+        assert (repo / name / "tracked").read_text() == f"edited {name}\n"
+        assert (repo / name / "new").read_text() == f"new {name}\n"
+    patch = saved.read_bytes()
+    assert {line for line in patch.splitlines() if line.startswith(b"diff --git ")} == {
+        f"diff --git a/{target}/tracked b/{target}/tracked".encode(),
+        f"diff --git a/{target}/new b/{target}/new".encode(),
+        f"diff --git a/{target}/binary b/{target}/binary".encode(),
+        f"diff --git a/{target}/staged b/{target}/staged".encode(),
+    }
+    assert f"+edited {target}\n".encode() in patch
+    assert f"+new {target}\n".encode() in patch
+    assert b"GIT binary patch" in patch
+    assert b"+staged\n" in patch
 
 
 def test_cwd_ignores_self_and_sibling_prefix():
@@ -104,7 +136,6 @@ def test_orchestrator_batch_requires_pending_g7(state, exit_code):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, changes, 'git')
     isolate(monkeypatch, cut, 'now')
     isolate(monkeypatch, reviews, 'FindingsLock', 'now', 'run')
 

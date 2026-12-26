@@ -9,6 +9,7 @@ from dan.landing.comment_only.entries import hang_settings
 from dan.landing.landing.workspace import team_env
 from dan.landing.shared.commands import git, now
 from dan.paths.env_name import env_name
+from dan.paths.old_stored_names import OLD_STORED
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.kinds import kinds_by_name
@@ -61,20 +62,19 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     no toolchain_fp pinned returns a toolchain result, unpushed: it names the fingerprint to pin when the tier's probe
     (probed_toolchain_fp) answers, and says the fingerprint could not be probed when it does not. A local tier's clone
     first drops its refs/remotes/origin/* refs, which a --shared clone keeps after the source prunes their objects, so
-    a push is not refused for a bad object that one of those remote-tracking refs names."""
-    # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
-    # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
+    a push is not refused for a bad object that one of those remote-tracking refs names. After the run the clone's
+    base branch moves to the base tip; a local clone's receive.denyCurrentBranch is set to refuse before the pushes,
+    so git refuses that push while the clone's HEAD still names the branch."""
     if a.get("local") and not ports.files.exists(Path(a["path"], ".git")) and (detail := ensure_land_check(ports, team, a)) is not None:
         return {"hash": h, "result": "toolchain", "detail": detail, "time": now(ports)}
     if a.get("local"):
+        git(ports, a["path"], "config", "receive.denyCurrentBranch", "refuse", check=False)
         _drop_origin_refs(ports, a["path"])
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     if (prefix := tier_host(ports, a)) is not None and not a.get("toolchain_fp"):
         return {"hash": h, "result": "toolchain", "detail": _unpinned_detail(ports, a), "time": now(ports)}
-    # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
-    # upload are for GitHub). --receive-pack is per push, not in GIT_SSH_COMMAND, which every push shares.
     receive = [] if prefix is None else [f"--receive-pack={prefix} git-receive-pack"]
-    push = git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{h}:refs/codeteam/check/{h[:12]}",
+    push = git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{h}:{OLD_STORED.check_ref_prefix}{h[:12]}",
                check=False)
     if push.returncode:
         res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}
@@ -83,6 +83,8 @@ def check_at(ports: LandingPorts, team: Team, a: dict, h: str, group: str, befor
     else:
         disk = before(team, a) if before else None
         res = run_land_check(ports, team, a, h, group, suite=suite, log=log)
+        base = team.m.get("base", "main")
+        git(ports, team.repo, "push", "-q", "--force", "--no-verify", *receive, dest, f"{base}:refs/heads/{base}", check=False)
         if disk is not None:
             res["disk"] = disk
     return res | {"time": now(ports)}

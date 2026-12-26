@@ -7,10 +7,12 @@ from unittest.mock import Mock
 
 import pytest
 from dan.fakes.team import RequestTeam
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.landing.landing import workspace
 from dan.landing.shared.cache import clean_dirs
-from dan.landing.shared.commands import BUILD_OUTPUT_DIRS, WARM_DIRS
+from dan.landing.shared.commands import WARM_DIRS
 from dan.landing.wo_trees.links import warm_clone
 from dan.model.process import Result
 from dan.testing.landing_folders import memory
@@ -106,21 +108,39 @@ def test_exclusive_lock_covers_mark_check_run_and_write(setup, monkeypatch):
     ports.files.unlock(token)
 
 
-@pytest.mark.parametrize("raises", [False, True], ids=["normal", "exception"])
-def test_lock_closes(raises):
+@pytest.mark.parametrize("case", ["normal", "exception", "held-past-deadline"])
+def test_lock_closes(case):
     ports = memory()
-    team = SimpleNamespace(dir=TREE)
-    lock = workspace.Lock(ports, team)
+    ports.home = Path("/home")
+    ports.pid = 101
+    team = SimpleNamespace(dir=TREE, c={"lock_wait_deadline_s": 5}.get)
+    log = fault_log_path(ports.home)
+    if case == "held-past-deadline":
+        holder_ports = SimpleNamespace(**(vars(ports) | {"pid": 4242}))
+        holder = workspace.Lock(holder_ports, team)
+        holder.__enter__()
+        ports.clock.call_later(6, lambda: holder.__exit__(None, None, None))
     try:
-        with lock as held:
+        with workspace.Lock(ports, team):
             assert ports.files.lock(TREE / "lock", timeout=0) is None
-            if raises:
+            if case == "exception":
                 raise RuntimeError("boom")
+            if case == "held-past-deadline":
+                assert ports.files.exists(log)
+                lines = ports.files.read_text(log).splitlines()
+                assert len(lines) == 1
+                record = parse_fault_line(lines[0])
+                assert record is not None
+                assert (record.tool, record.reason, record.folder) == (
+                    "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
+                )
+                assert record.minutes_lost == pytest.approx(5 / 60)
     except RuntimeError as exc:
-        assert raises and str(exc) == "boom"
+        assert case == "exception" and str(exc) == "boom"
     else:
-        assert not raises
-    assert held.token is None
+        assert case != "exception"
+    if case != "held-past-deadline":
+        assert not ports.files.exists(log)
     token = ports.files.lock(TREE / "lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)
@@ -155,10 +175,6 @@ def test_target_is_not_cloned_and_cargo_target_is():
     warm_clone(ports, TREE, "/dest")
     assert [Path(p.invocation.argv[-1]).name for p in ports.proc.processes.values()] == ["cargo-target", ".build"]
     ports.source_mtimes.assert_called_once_with(TREE, "/dest")
-
-
-def test_an_idle_tree_with_only_target_still_counts_as_build_output():
-    assert "target" in BUILD_OUTPUT_DIRS and "target" not in WARM_DIRS
 
 
 @pytest.mark.parametrize("explicit,cfg,window", [({}, {}, "600"), ({}, {"hang_min": 7}, "420"),

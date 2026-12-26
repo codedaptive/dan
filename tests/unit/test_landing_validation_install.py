@@ -80,8 +80,10 @@ def test_clone_freshness_checked_before_push_only_for_missing_clone(ports, team,
         result = check.check_at(ports, team, a, "hash", "validation")
     assert result == {"hash": "hash", "result": "pass", "time": "now"}
     names = [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")]
-    assert names == (["git", "ensure", "run"] if existing else ["ensure", "git", "ensure", "run"])
-    assert "push" in order.git.call_args.args
+    assert names == (["git", "git", "ensure", "run", "git"] if existing else ["ensure", "git", "git", "ensure", "run", "git"])
+    assert order.git.call_args_list[0].args[-4:] == (str(clone), "config", "receive.denyCurrentBranch", "refuse")
+    assert "push" in order.git.call_args_list[1].args
+    assert order.git.call_args_list[-1].args[-2:] == (str(clone), "main:refs/heads/main")
 
 
 def test_missing_local_clone_install_failure_is_toolchain_without_a_push(ports, team):

@@ -40,10 +40,14 @@ class FindingsLock:
 
 
 def load_findings(team, f, *, ports: LandingPorts):
+    """The findings of f; [] when it has no file. A file that cannot be read or is not JSON raises."""
     try:
-        return json.loads(ports.files.read_text(findings_path(team, f)))
-    except (OSError, ValueError):
-        return []
+        text = ports.files.read_text(findings_path(team, f))
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            return []
+        raise
+    return json.loads(text)
 
 
 def save_findings(team, f, items, *, ports: LandingPorts):

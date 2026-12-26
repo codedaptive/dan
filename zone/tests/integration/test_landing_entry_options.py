@@ -7,6 +7,7 @@ import pytest
 from dan.landing.main.cli import main, parser
 from dan.landing.shared.records import team_type
 from dan.landing.positions.guard import record_positions, positions_hold
+from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
 from dan.testing.landing_folders import memory
 
@@ -70,11 +71,17 @@ def test_removed_options_fail_before_team_lookup(argv):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("land,expected", [
-    ("", False), ("enabled = true", True), ("enabled = true\nv55 = false", False),
-    ("v55 = 1", False), ('v55 = "yes"', False), ("v55 = true", True),
+@pytest.mark.parametrize("land,expected,override", [
+    ("", False, False), ("enabled = true", True, False),
+    ("v55 = 1", False, False), ('v55 = "yes"', False, False), ("v55 = true", True, False),
+    pytest.param("v55 = 1", True, True, id="uses-v55-reader"),
 ])
-def test_team_home_and_switch(land, expected):
+def test_team_home_and_switch(land, expected, override, monkeypatch):
+    if override:
+        from dan.landing.shared import records
+
+        uses_v55 = Mock(return_value=True)
+        monkeypatch.setattr(records, "uses_v55", uses_v55)
     ports = memory()
     home = ports.files.home
     ports.files.ensure_folder(home)
@@ -82,6 +89,8 @@ def test_team_home_and_switch(land, expected):
     team = team_type(ports)("~/m.toml", create=False)
     assert (team.repo, team.root, team.manifest) == (home / "repo", home / "worktrees", home / "m.toml")
     assert team.v55 is expected and team.landing == "landing"
+    if override:
+        uses_v55.assert_called_once_with({"repo": "~/repo", "worktree_root": "~/worktrees", "land": {"v55": 1}})
 
 
 def test_disabled_guard_has_no_effects():
@@ -94,7 +103,7 @@ def test_disabled_guard_has_no_effects():
 
 def test_build_queue_expands_home():
     ports = memory()
-    assert queue_path({"CODETEAM_QUEUE_DIR": "~/q"}, ports.files.expanduser, Mock(side_effect=AssertionError)) == ports.files.home / "q"
+    assert queue_path({env_name("CODETEAM_QUEUE_DIR"): "~/q"}, ports.files.expanduser, Mock(side_effect=AssertionError)) == ports.files.home / "q"
     assert queue_path({}, ports.files.expanduser, lambda: ports.here.parent) == ports.here.parent / "run/queue"
 
 

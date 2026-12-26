@@ -1,8 +1,8 @@
 import re
 from pathlib import Path
 
+from dan.landing.folders.die_uncontained import die_uncontained
 from dan.landing.folders.remove_owned_folder import remove_owned_folder
-from dan.landing.shared.commands import die
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -28,5 +28,4 @@ def plain_remove(ports: LandingPorts, team: Team, rec: dict, tree: Path, *, forc
                 raise
             if "joined" in rec:
                 return None
-        die(ports, f"{rec['wo']}: its branch is not contained in zone/{rec['zone']}; "
-                   "--drop --reason removes it, keeping its tip under refs/wuji/dropped/", 1)
+        die_uncontained(ports, rec)

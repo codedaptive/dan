@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +12,8 @@ from dan.landing.review import ended
 from dan.model.errors import JjError, ProcessError
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
+from dan.program import landing_commands as landing_commands_module
+from dan.program.landing_commands import commands
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
 from real_requests import real_request
@@ -19,7 +22,7 @@ from real_requests import real_request
 @pytest.fixture
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, ended, "cmd_join", "git", "live_cwd_pid", "now", "remove_request_tree",
-            "retire_request", "tool_check", "uncommitted")
+            "retire_request", "tool_check", "tool_version", "uncommitted")
 
 
 @pytest.mark.usefixtures("isolate_jobs")
@@ -48,6 +51,7 @@ def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys, monkeypatch,
     ports.proc.programs["git"] = git
     ports.try_exclusive = Mock()
     ports.zit_lock = Mock(return_value=nullcontext())
+    ports.tool_version = Mock(return_value="v1")
     monkeypatch.setattr(ended, "tool_check", Mock(return_value=0))
     monkeypatch.setattr(ended, "cmd_join", join)
     ended._finish_ended_folders_join(team, rec, ports=ports)
@@ -70,11 +74,15 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
     ports.try_exclusive = Mock()
     ports.zit_lock = Mock(return_value=nullcontext(), side_effect=BlockingIOError if reason == "locked" else None)
     ports.tool_check = Mock(return_value=1 if reason == "failed" else 0)
+    ports.tool_version = Mock(return_value="v1")
     ports.cmd_join = Mock()
-    ports.git = Mock(return_value=Mock(stdout="tip\n"))
+    ports.git = Mock(side_effect=lambda tree, *args: Mock(stdout={"HEAD": "head\n", "zone/app": "zone\n"}[args[1]]))
     ended._finish_ended_folders_join(team, rec, ports=ports)
     ports.zit_lock.assert_called_once_with(team.repo, "zone/app", lock=ports.try_exclusive)
-    assert team.wo("w") == rec
+    expected = dict(rec)
+    if reason == "failed":
+        expected["known_failure"] = {"exit": 1, "step": "tool-check", "head": "head", "zone_tip": "zone", "tool": "v1"}
+    assert team.wo("w") == expected
     assert ports.tool_check.called == (reason != "locked")
     assert ports.cmd_join.called == (reason == "pass")
     output = capsys.readouterr().out
@@ -85,40 +93,69 @@ def test_ended_join_probes_before_check_and_only_joins_a_pass(shared_files, reas
 
 
 @pytest.mark.usefixtures("isolate_jobs")
-@pytest.mark.parametrize("moved", ["unchanged", "head", "zone-tip"])
-def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys, moved):
+@pytest.mark.parametrize("case,step,code,head,tip,tool,calls", [
+    ("unchanged", "join", 1, "head-1", "zone-1", "v1", 1),
+    ("head", "join", 1, "head-2", "zone-1", "v1", 2),
+    ("zone-tip", "join", 1, "head-1", "zone-2", "v1", 2),
+    ("tool", "join", 1, "head-1", "zone-1", "v2", 2),
+    ("tool-check", "tool-check", 5, "head-1", "zone-1", "v1", 1),
+    ("join-exit-5", "join", 5, "head-1", "zone-1", "v1", 1),
+    ("join-clean-failed", "join", 8, "head-1", "zone-1", "v1", 1),
+    ("unreadable-tool", "join", 1, "head-1", "zone-1", None, 2),
+    ("explicit-retry", "tool-check", 5, "head-1", "zone-1", "v1", 2),
+    ("explicit-retry-join", "join", 1, "head-1", "zone-1", "v1", 2),
+], ids=["unchanged", "head", "zone-tip", "tool", "tool-check", "join-exit-5", "join-clean-failed", "unreadable-tool",
+        "explicit-retry", "explicit-retry-join"])
+def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys, monkeypatch, case, step, code, head, tip, tool, calls):
     team, ports = review_case(shared_files)
     rec = dict(wo="w", workspace="rwt-w", tree=str(team.repo), zone="app", bookmark="zone/app",
                cut="2020-01-01T00:00:00+00:00")
     team.save_wo(rec)
-    values = {"HEAD": "head-1", "zone/app": "zone-1"}
+    values = {"HEAD": "head-1", "zone/app": "zone-1", "tool": None if case == "unreadable-tool" else "v1"}
     ports.git_history = Mock(symbolic_ref=Mock(return_value="refs/heads/req/app/rwt-w"))
     ports.live_cwd_pid = Mock(return_value=None)
     ports.uncommitted = Mock(return_value=False)
     ports.git = Mock(side_effect=lambda tree, *args: Mock(stdout=values[args[1]] if args[0] == "rev-parse" else "commit"))
     ports.try_exclusive = Mock()
     ports.zit_lock = Mock(return_value=nullcontext())
-    ports.tool_check = Mock(return_value=0)
-    ports.cmd_join = Mock(side_effect=SystemExit(1))
+    ports.tool_version = Mock(side_effect=lambda team, tree: values["tool"])
+    ports.tool_check = Mock(return_value=code if step == "tool-check" else 0)
+    ports.cmd_join = Mock(side_effect=SystemExit(code))
 
     ended._finish_ended_folders_finish(team, rec, ports=ports)
     first = capsys.readouterr().out
-    if moved == "head":
-        values["HEAD"] = "head-2"
-    elif moved == "zone-tip":
-        values["zone/app"] = "zone-2"
+    if case == "join-clean-failed":
+        assert "known_failure" not in team.wo("w")
+        assert "finish_moved" not in team.wo("w")
+        assert "kept w" not in first
+        ports.cmd_join.assert_called_once()
+        return
+    initial = {"exit": code, "step": step, "head": "head-1", "zone_tip": "zone-1",
+               "tool": None if case == "unreadable-tool" else "v1"}
+    assert team.wo("w")["known_failure"] == initial
+    if case in ("explicit-retry", "explicit-retry-join"):
+        args = SimpleNamespace(wo="w")
+        command = Mock(side_effect=lambda ports, team, args: team.wo(args.wo)["known_failure"])
+        monkeypatch.setattr(landing_commands_module, "cmd_tool_check" if step == "tool-check" else "cmd_join", command)
+        ports.term_handlers = Mock(return_value=nullcontext())
+        assert commands(ports)[step](team, args) == dict(initial, retried=ports.now())
+        command.assert_called_once_with(ports, team, args)
+        assert team.wo("w")["known_failure"] == dict(initial, retried=ports.now())
+    values.update({"HEAD": head, "zone/app": tip, "tool": tool})
     ended._finish_ended_folders_finish(team, team.wo("w"), ports=ports)
     second = capsys.readouterr().out
 
-    assert ports.tool_check.call_count == (1 if moved == "unchanged" else 2)
-    assert ports.cmd_join.call_count == (1 if moved == "unchanged" else 2)
-    assert first == "kept w: join exit 1\n"
-    assert team.wo("w").get("known_failure") == {"exit": 1, "head": values["HEAD"], "zone_tip": values["zone/app"]}
-    if moved == "unchanged":
+    assert ports.tool_check.call_count == calls
+    assert ports.cmd_join.call_count == (calls if step == "join" else 0)
+    assert f"{step} exit {code}" in first
+    assert team.wo("w")["known_failure"] == {
+        "exit": code, "step": step, "head": head, "zone_tip": tip, "tool": tool,
+    }
+    if calls == 1:
         assert len(second.splitlines()) == 1
-        assert all(token in second for token in ("join exit 1", "head-1", "zone-1", "not retried"))
+        assert all(token in second for token in (f"{step} exit {code}", "head-1", "zone-1", "not retried"))
     else:
-        assert second == "kept w: join exit 1\n"
+        assert f"{step} exit {code}" in second
 
 
 @pytest.mark.parametrize("case", ["other-branch", "detached", "replaced-live", "replaced-landed", "replaced-retired"])
@@ -271,7 +308,7 @@ def test_ended_join_records_no_check_the_head_moved_under(tmp_path, monkeypatch,
     assert "joined" not in team.wo("R")
     checks = team.dir / "checks" / "R.jsonl"
     assert not checks.exists()
-    assert any("HEAD moved" in line and head in line for line in capsys.readouterr().err.splitlines())
+    assert any("HEAD moved" in line and head in line for line in capsys.readouterr().out.splitlines())
 
 
 @pytest.mark.parametrize("case", ["exit-3-unmoved", "jj-error", "process-error"])
