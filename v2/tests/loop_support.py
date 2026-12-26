@@ -294,7 +294,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dan.fakes.panes import FakePanes
     from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
-    from dan.program.mirror import PUSH_THEN_SWEEP
+    from dan.program.mirror import SWEEP_BRANCHES
     from dan.scheduler.team_seat_record import TeamSeatRecord
     from dan.seat.terminals_transport import TerminalsTransport
     from dan.fakes.net import FakeNet
@@ -308,7 +308,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
         disk_free_gib=lambda _: 100.0, net=FakeNet(clock or loop.clock),
         open_team=lambda _: team, model_turns=lambda: loop.model_turns,
-        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=PUSH_THEN_SWEEP)
+        resume_turn=lambda: loop.root / "resume-turn.json", context=loop.context.get, child_env=dict, mirror_script=SWEEP_BRANCHES)
     if clock is not None:
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):

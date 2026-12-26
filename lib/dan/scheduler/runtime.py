@@ -5,7 +5,6 @@ from . import (
     runtime_api_retry,
     runtime_api_stall,
     runtime_backup,
-    runtime_backup_branches,
     runtime_between_turns,
     runtime_check_api_error,
     runtime_confirm_exit,
@@ -97,7 +96,6 @@ class Runtime:
     api_retry = runtime_api_retry.api_retry
     api_stall = runtime_api_stall.api_stall
     hung_helpers = runtime_hung_helpers.hung_helpers
-    backup_branches = runtime_backup_branches.backup_branches
     backup = runtime_backup.backup
     docs = runtime_docs.docs
     docs_review = runtime_docs_review.docs_review
