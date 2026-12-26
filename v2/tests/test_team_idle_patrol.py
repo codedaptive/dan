@@ -73,7 +73,7 @@ class FindingsTeam:
         self.ports.files.ensure_folder(tdir)
         if down:
             self.ports.files.write_text((tdir / "down"), "")
-        v1t = SimpleNamespace(root=root, manifest="m.toml", lab=False)
+        v1t = SimpleNamespace(root=root, manifest="m.toml", lab=False, m={})
         return SimpleNamespace(t=v1t, machine=self.ports, team_json=lambda: {"lanes": lanes or {}}, dir=tdir, manifest="m.toml",
                                halted=lambda: halted, held=lambda k: False)
 
