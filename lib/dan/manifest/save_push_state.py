@@ -1,4 +1,5 @@
 """Whether a team pushes its saves, and why."""
+from dan.manifest.network_url import network_url
 
 
 def save_push_state(flag: bool, remote: str | None, url: str | None = None) -> tuple[bool, str]:
@@ -11,6 +12,6 @@ def save_push_state(flag: bool, remote: str | None, url: str | None = None) -> t
         return False, f"local remote {remote}: {remote}"
     if not url:
         return True, f"network remote {remote}"
-    if ":" in url.partition("/")[0] and not url.startswith("file://"):
+    if network_url(url):
         return True, f"network remote {remote}: {url}"
     return False, f"local remote {remote}: {url}"
