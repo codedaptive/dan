@@ -45,6 +45,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "cd zone/docs && cp {src}/INTER*.md .", "request", "Docs", 2, False, id="docs-known-cp-interface-glob"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "cd zone/docs && cp {src}/S*.md .", "request", "Docs", 0, False, id="docs-known-cp-spec-glob"),
     pytest.param("Docs", "Bash", "zone/docs/nomatch*", "cp /tmp/INTERFACE.md zone/docs/nomatch*", "request", "Docs", 0, False, id="docs-known-cp-unmatched-destination-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE*", "cp /tmp/INTERFACE.md zone/docs/INTERFACE*", "request", "Docs", 2, False, id="docs-known-cp-protected-destination-glob"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE*", "echo x > zone/docs/INTERFACE*", "request", "Docs", 2, False, id="docs-known-redirect-protected-glob"),
+    pytest.param("Docs", "Bash", "INTERFACE.md", 'cd "$X" && cp INTER*.md .', "request", "Docs", 2, False, id="docs-unknown-cp-relative-interface-glob"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "patch -p1 -i {interface_diff}", "request", "Docs", 2, False, id="r3-docs-patch-interface"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "patch -p1 -i {spec_diff}", "request", "Docs", 0, False, id="r3-docs-patch-spec"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "patch zone/docs/SPEC.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 2, False, id="r3-kong-patch-spec-no-workshop"),
@@ -188,8 +191,13 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
             'cd "$X" && cp {src}/INTER*.md .',
             'cd "$X" && cp /tmp/$UNSET_N .',
             'cd "$X" && cp /tmp/{I,}NTERFACE.md .',
+            "cp /tmp/INTERFACE.md zone/docs/INTERFACE*",
+            "echo x > zone/docs/INTERFACE*",
+            'cd "$X" && cp INTER*.md .',
         ):
             assert "cannot resolve" in result.stderr
+        if original_command == "cd zone/docs && cp {src}/INTER*.md .":
+            assert "is a protected request file" in result.stderr
         if "{interface_diff}" in original_command:
             assert "INTERFACE.md" in result.stderr
             assert "cannot read the diff" not in result.stderr
