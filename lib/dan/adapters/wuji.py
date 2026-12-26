@@ -29,12 +29,13 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False, fault_log: FilePath | None = None
+        history=False, fault_log: FilePath | None = None, bound: float = LOCK_WAIT_BOUND
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
         self.history = history
         self.fault_log = fault_log
+        self.bound = bound
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True,
@@ -73,7 +74,7 @@ class Wuji:
 
     def _await_lock(self, cwd, started, expires, faulted):
         elapsed = self.clock.monotonic() - started
-        if self.fault_log is not None and not faulted and elapsed >= LOCK_WAIT_BOUND:
+        if self.fault_log is not None and not faulted and elapsed >= self.bound:
             faulted = True
             try:
                 append_fault(self.files, self.clock, self.fault_log, tool="ccdan", version=dan_version(),
