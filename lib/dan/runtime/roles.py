@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dan.manifest.landing import landing
 from dan.paths.program_name import program_name
-from dan.runtime.api_resume.settings import SCRATCH_AGE_HOURS, TOOL_CHECK_PREFIX
+from dan.runtime.api_resume.settings import CHECK_PREFIXES, SCRATCH_AGE_HOURS
 from dan.runtime.assistant_template import assistant_template
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
@@ -103,11 +103,12 @@ class Roles(Resources):
                 f"When {t.orc_name()} approves a feature, remove its worker worktree with "
                 f"`{t.cmd('retire')} {name} <feature>`."
             )
+        kept = [f"`{prefix}*`" for prefix in CHECK_PREFIXES]
         steps += [
-            f"Empty `{sp}` of what no running process uses; never remove a `{TOOL_CHECK_PREFIX}*` folder, which a "
-            "tool-check reads while it runs. The sweep does the same: it empties the whole scratchpad of a session "
-            f"that is asleep and, for a running one, entries untouched for {SCRATCH_AGE_HOURS} h, and it keeps every "
-            f"`{TOOL_CHECK_PREFIX}*` entry.",
+            f"Empty `{sp}` of what no running process uses; never remove a {', '.join(kept[:-1])} or {kept[-1]} "
+            "folder, which a landing check reads while it runs. The sweep does the same: it empties the whole "
+            "scratchpad of a session that is asleep and, for a running one, entries untouched for "
+            f"{SCRATCH_AGE_HOURS} h, and it keeps every such entry.",
             "Move finished items in `issues.md` under `## Closed`, with the date, and mark done tasks "
             "completed on your task list.",
         ]

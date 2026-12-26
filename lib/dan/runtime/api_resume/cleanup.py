@@ -11,11 +11,11 @@ from pathlib import Path
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.api_resume.activity import _lane_process
 from dan.runtime.api_resume.settings import (
+    CHECK_PREFIXES,
     LAND_TMP_AGE_HOURS,
     SCRATCH_AGE_HOURS,
-    TOOL_CHECK_PREFIX,
 )
-from dan.runtime.storage import discard
+from dan.runtime.discard_logged import discard_logged
 from dan.ports.files import is_file
 
 
@@ -43,7 +43,7 @@ def remove_inside(ports: RuntimePorts, base: Path, entry: Path, dry_run: bool) -
     if dry_run:
         return True
     if ports.files.is_dir(entry) and not ports.files.is_link(entry):
-        discard(ports.files, entry)
+        discard_logged(ports, entry)
     else:
         ports.files.remove(entry, missing_ok=True)
     return True
@@ -74,8 +74,8 @@ def sweep_land_tmp(session: Session, t, dry_run: bool):
 
 def sweep_scratchpads(session: Session, t, team, dry_run: bool):
     """Empty scratchpads: all of it for a session that is asleep; for a running
-    one, only entries untouched for SCRATCH_AGE_HOURS hours. The dan-tool-check
-    entries are kept in both cases."""
+    one, only entries untouched for SCRATCH_AGE_HOURS hours. The landing
+    check entries (dan-proof-, dan-zit-, dan-base-reds-, dan-tool-check-) are kept in both cases."""
     ports = session.ports
     reg = Records.load_json(session, Registry.registry_file(t), {})
     sessions = Records.load_json(session, t.sessions_file, {})
@@ -90,7 +90,7 @@ def sweep_scratchpads(session: Session, t, team, dry_run: bool):
                   and not (sid and Launch.session_live(session, sid)) and not _lane_process(ports, t, n))
         gone = 0
         for entry in ports.files.entries(pad):
-            if entry.name.startswith(TOOL_CHECK_PREFIX):
+            if entry.name.startswith(CHECK_PREFIXES):
                 continue
             try:
                 if (asleep or newest_mtime(ports, entry) < cutoff) and remove_inside(ports, pad, entry, dry_run):
