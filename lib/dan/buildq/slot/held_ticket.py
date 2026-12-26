@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from dan.buildq.dependencies import SlotPorts
 from dan.buildq.read_json import read_json
+from dan.buildq.slot.held_ticket_ports import HeldTicketPorts
 from dan.buildq.slot.runner_alive import runner_alive
 from dan.model.errors import ProcessError
 from dan.model.job_alive import job_alive
@@ -10,7 +10,7 @@ from dan.paths.queue import queue_path
 from dan.timefmt.start_wait_seconds import start_wait_seconds
 
 
-def _ancestor_holds(ports: SlotPorts, owners: dict[int, str]) -> str | None:
+def _ancestor_holds(ports: HeldTicketPorts, owners: dict[int, str]) -> str | None:
     try:
         ancestors = ports.proc.ancestors(ports.pid)
     except ProcessError:
@@ -18,7 +18,7 @@ def _ancestor_holds(ports: SlotPorts, owners: dict[int, str]) -> str | None:
     return next((owners[pid] for pid in ancestors if pid in owners), None)
 
 
-def _job_past_spawn(ports: SlotPorts, queue: Path, ticket: str) -> object:
+def _job_past_spawn(ports: HeldTicketPorts, queue: Path, ticket: str) -> object:
     until = None
     while True:
         job = read_json(ports.files, queue / f"{ticket}.json")
@@ -34,7 +34,7 @@ def _job_past_spawn(ports: SlotPorts, queue: Path, ticket: str) -> object:
         ports.clock.sleep(0.02)
 
 
-def held_ticket(ports: SlotPorts) -> str | None:
+def held_ticket(ports: HeldTicketPorts) -> str | None:
     owners: dict[int, str] = {}
     for marker in (env_name("CODETEAM_BUILDQ_TICKET"), env_name("CODETEAM_SLOT_TICKET")):
         ticket = ports.env.get(marker)
