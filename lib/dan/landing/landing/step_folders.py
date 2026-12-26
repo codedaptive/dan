@@ -2,8 +2,8 @@ from pathlib import Path
 
 from dan.landing.shared.group_of_path import group_of_path
 from dan.paths.moves import folder_kind
+from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.ports.landing import LandingPorts
-from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.pytest_walk import pytest_walk
 from dan.zone.storage import is_file
 

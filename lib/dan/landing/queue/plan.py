@@ -7,8 +7,8 @@ from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.paths.is_test_name import is_test_name
 from dan.paths.nested_test_file import is_nested_test
+from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.ports.landing import LandingPorts
-from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
 
 
