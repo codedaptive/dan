@@ -967,7 +967,7 @@
       {
         "mode": "pretool",
         "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'CLEAN_DIRS\\\n=x' zone-clean"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
-        "exit": 2, "stdout": "", "stderr_contains": "make with CLEAN_DIRS="
+        "exit": 2, "stdout": "", "stderr_contains": "is rewritten by the shell"
       },
       {
         "mode": "pretool",
