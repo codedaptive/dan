@@ -7,7 +7,7 @@ def _scheme_start(text: str, separator: int) -> int:
     for position in range(separator - 1, max(separator - 33, -1), -1):
         if text[position] not in SCHEME_CHARACTERS:
             break
-        if text[position].isalpha():
+        if text[position].isalnum():
             start = position
     return start
 
