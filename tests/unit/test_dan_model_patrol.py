@@ -27,6 +27,7 @@ def test_text(label, tokens):
 ])
 def test_patrol_text(remote, clause, excluded):
     result = patrol_text(remote)
-    assert "(here and on GitHub)" in TEXT
-    assert result == TEXT.replace("(here and on GitHub)", clause)
+    assert "(here and on the heads remote)" in TEXT
+    assert result == TEXT.replace("(here and on the heads remote)", clause)
+    assert "GitHub" not in TEXT
     assert all(text not in result for text in excluded)
