@@ -3,7 +3,7 @@
 - **Status:** accepted.
 - **Date:** 2026-12-25
 - **Who decided:** the designer, on land's join-rebase-inputs as Orc #10259 brought it (creator #10234), amending land's
-  and Orc's pick. The interim on unresolved names is out to Bob as `join-unresolved-interim`.
+  and Orc's pick. The interim on unresolved names is out to Bob as `join-unresolved-interim-2`.
 
 ## What changed in the spec
 
