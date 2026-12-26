@@ -636,6 +636,12 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       rule, shared's `wujiflow` coverage read (the folder's paths, for widening) included. A record that is there but
       is not valid JSON, has an unknown kind, a zone that is not a string, or a path list that is not a list of strings
       raises a fault naming the file. It is never read as no record, which would treat a Wuji folder as a plain one.
+    - **The `.git` pointer** (zonetool #10721, Orc #10733, ADR 2043). The record is found through the folder's `.git`
+      file, and that pointer follows the same rule. A folder is not a Wuji folder when it has no `.git`, its `.git` is
+      a folder, its `.git` file's first line does not start `gitdir: `, or the git dir it names holds no
+      `wuji-folder.json`. A `.git` file that is there but cannot be read or decoded raises a fault naming the file,
+      as an unreadable record does. Shared's `dan.paths.folder_record` reads the pointer and then the record, once,
+      for every reader.
   - **A team manifest the guard cannot read** (hooks' ff-director-fail-closed, Orc #9912; ADR 2049). A staff seat's
     rights come from the manifest: who is the Director, the designer, the docs seat, the integrator. When the team
     manifest is missing or cannot be read or parsed, the guard cannot tell them apart. So it fails closed for every
