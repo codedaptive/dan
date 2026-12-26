@@ -127,22 +127,25 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
 
 
 @pytest.mark.parametrize(
-    "file, owned, crates, expected",
+    "file, owned, crates, cause, expected",
     [
-        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], ["kit"], id="lock"),
-        pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], ["app", "kit"], id="manifest"),
-        pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], ["kit/sub"], id="nested-root"),
-        pytest.param("Cargo.lock", ["app", "kit"], None, ["app", "kit"], id="unreadable"),
+        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], None, ["kit"], id="lock"),
+        pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], None, ["app", "kit"], id="manifest"),
+        pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], None, ["kit/sub"], id="nested-root"),
+        pytest.param("Cargo.lock", ["app", "kit"], None, None, ["app", "kit"], id="unreadable"),
+        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], "unplaced-table:workspace", ["kit"], id="placed-with-cause"),
     ],
 )
-def test_test_folders_reaches_changed_crates(file, owned, crates, expected):
+def test_test_folders_reaches_changed_crates(file, owned, crates, cause, expected):
     ports = reach_ports()
     write_files(ports, file, *(f"{root}/Package.swift" for root in owned))
     team = scope_team()
     team.zones["owner"] = owned
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: [root])
-    ports.unscoped_reach = lambda tree, path, base, docs, owners: (
-        None if crates is None else set().union(*map(owners, crates)) if (path, base) == (file, "B") else set())
+    ports.reach_answer = lambda tree, path, base, docs, owners: (
+        (None, "unreadable-lock") if crates is None else
+        (set().union(*map(owners, crates)), cause) if (path, base) == (file, "B") else (set(), None)
+    )
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
