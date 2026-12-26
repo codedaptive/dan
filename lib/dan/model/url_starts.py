@@ -4,7 +4,7 @@ from dan.model.word_end import word_end
 
 def _scheme_start(text: str, separator: int) -> int:
     start = -1
-    for position in range(separator - 1, max(separator - 33, -1), -1):
+    for position in range(separator - 1, -1, -1):
         if text[position] not in SCHEME_CHARACTERS:
             break
         if text[position].isalnum():
