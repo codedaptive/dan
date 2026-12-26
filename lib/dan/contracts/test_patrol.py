@@ -10,7 +10,8 @@ def test_lane_evidence(evidence):
     """The first adapter case imports the runtime Session and builds its lane, work-order and transcript records."""
     ledger, team, tree, _ = evidence
     runtime = SimpleNamespace(t=team, ports=SimpleNamespace(seats=SimpleNamespace(session=team)))
-    assert ledger.patrol_team(runtime) is team
+    assert (ledger.patrol_team(runtime).root, ledger.patrol_team(runtime).repo, ledger.patrol_team(runtime).m) == (
+        team.root, team.repo, team.m)
     assert ledger.patrol_team(runtime).backup_prefix == "refs/backup/"
     assert ledger.patrol_team(runtime).integration_branch == "integration"
     assert ledger.ledger_dir(team, "z", {}) == team.root / "workcrews/z"

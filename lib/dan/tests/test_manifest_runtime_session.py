@@ -1,17 +1,22 @@
 # codechi:test zut
+from dataclasses import replace
+
 import pytest
 
+import dan.manifest.runtime as runtime
 from dan.manifest.checkpoint_remote import checkpoint_remote
 from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.manifest.runtime import runtime_settings
 from dan.model.errors import ManifestError
+from dan.model.new_stored_names import NEW_STORED
 
 
 @pytest.mark.parametrize("cfg,expected", [
-    pytest.param({}, "codeteam", id="default"),
+    pytest.param({}, "new-session", id="default"),
     pytest.param({"herdr_session": "other-session"}, "other-session", id="explicit-kept"),
 ])
-def test_runtime_settings_herdr_session(cfg, expected):
+def test_runtime_settings_herdr_session(cfg, expected, monkeypatch):
+    monkeypatch.setattr(runtime, "NEW_STORED", replace(NEW_STORED, session="new-session"), raising=False)
     assert runtime_settings(cfg, "1h")["herdr_session"] == expected
 
 
