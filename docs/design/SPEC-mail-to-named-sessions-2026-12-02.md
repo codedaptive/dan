@@ -52,7 +52,9 @@ There are two `say` commands:
        message handed to the outbox. When the other side's `say` queued the message for another machine, the record
        reads `delivered` with the note `queued for <machine>`, and the sender's printed line says so too. Delivery from
        the outbox is the forwarder's work on that machine. A forward that failed or timed out stays `queued`, and the
-       loop retries it (SPEC v5.5 §28 step 3).
+       loop retries it (SPEC v5.5 §28 step 3). An outbox entry without a string `program` or an `args` list cannot
+       run: the forwarder moves it to `refused/`, sends one NOTE to creator and makes no ssh call, before checking
+       whether that machine is blocked by earlier mail.
    - **Nothing on this side.** The message reaches no session of the sender's team, and the sender's general log
      does not mirror it.
    - **Refusal.** When no manifest names the other side, the command sends nothing. It refuses, and names the
