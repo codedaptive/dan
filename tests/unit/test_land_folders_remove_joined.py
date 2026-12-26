@@ -54,6 +54,7 @@ class TestJoinRemoval:
         team.save_wo({"wo": name, "zone": "app", "tree": str(tree), "workspace": name, "bookmark": "zone/app"})
         monkeypatch.setattr(join, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64, "exit": 0}))
         monkeypatch.setattr(join, "carry_tool_check", Mock(return_value=None))
+        monkeypatch.setattr(join, "rebase_touches_inputs", Mock(return_value=True))
         ports.request_partners = Mock(return_value=[])
         ports.git = Mock(return_value=SimpleNamespace(stdout="boundary\n"))
         ports.proc.programs["git"] = lambda inv: (0, Result(0, str(tree).encode() if "--show-toplevel" in inv.argv else b""))

@@ -1,22 +1,15 @@
 # codechi:test zit
 import json
-import os
-import shutil
-import subprocess
 from contextlib import contextmanager
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.fakes.ccjin import Check, FakeJin
+from landing_cases import real_join_case
 from dan.fakes.team import RequestTeam
-from dan.landing.checks.record import record_tool_check
 from dan.landing.folders import join as joining
 from dan.landing.folders import join_save
 from dan.model.errors import JjError
-from dan.program.landing import open_landing
-from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -201,68 +194,47 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_not_called()
 
 
-@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict"])
-def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, scenario):
-    binary = shutil.which("ccwuji")
-    if binary is None:
-        pytest.fail("This test needs the real ccwuji on PATH")
-    for key in tuple(os.environ):
-        if key.startswith(("GIT_", "CODETEAM_")):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("GIT_AUTHOR_NAME", "Test")
-    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
-    monkeypatch.setenv("GIT_COMMITTER_NAME", "Test")
-    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "test@example.invalid")
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("PATH", os.environ["PATH"])
-    monkeypatch.delenv("MAKEFILES", raising=False)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-
-    def git(cwd, *args):
-        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-    git(repo, "init", "-b", "main")
-    git(repo, "config", "user.name", "Test")
-    git(repo, "config", "user.email", "test@example.invalid")
-    (repo / "app").mkdir()
-    (repo / "app/own.txt").write_text("before\n")
-    (repo / "app/zone.txt").write_text("before\n")
-    git(repo, "add", "app")
-    git(repo, "commit", "-m", "base")
-    old = git(repo, "rev-parse", "HEAD")
-    remote = tmp_path / "origin.git"
-    git(tmp_path, "init", "--bare", str(remote))
-    git(repo, "remote", "add", "origin", str(remote))
-    git(repo, "push", "origin", "main")
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\njin = 2\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\n')
-    ports = open_landing(Path(__file__).resolve().parents[2] / "bin")
-    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
-    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
-    team = ports.team(manifest)
-    ports.history.wuji.initialize(repo, "main", "integration", {"app": ["app"]})
-    ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
-    request = tmp_path / "wo/app/rwt-R"
-    ports.history.wuji.request_folder(repo, "app", "rwt-R", request, ("app",))
-    (request / "app/own.txt").write_text("request change\n")
-    ports.history.wuji.save(request, ("app/own.txt",), "request change")
-    team.save_wo({"wo": "R", "zone": "app", "workspace": "rwt-R", "bookmark": "zone/app",
-                  "tree": str(request), "zone_boundary": old, "paths": ["app"]})
-    record_tool_check(ports, team, request, "R", [], 0)
-    checks = team.dir / "checks/R.jsonl"
-    original = json.loads(checks.read_text().splitlines()[0])
+@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict",
+                                      "docs-between-tries", "intersecting-between-tries",
+                                      "jin0-docs-moved", "jin0-intersecting-moved",
+                                      "jin0-set-partner-docs-moved", "jin0-no-index"])
+def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, request, scenario):
+    jin = 0 if scenario.startswith("jin0-") else 2
+    with_partner = scenario == "jin0-set-partner-docs-moved"
+    case = real_join_case(tmp_path, monkeypatch, request.addfinalizer, jin=jin, partner=with_partner,
+                          indexed=jin == 0 and scenario != "jin0-no-index")
+    repo, git, ports, team = case.repo, case.git, case.ports, case.team
+    old, checks, original = case.old, case.checks, case.original
     tip = old
     if scenario != "on-tip":
-        changed = "app/own.txt" if scenario == "old-base-conflict" else "app/zone.txt"
-        (repo / changed).write_text("zone change\n")
+        changed = "app/own.py" if scenario == "old-base-conflict" else (
+            "app/zone.py" if scenario in ("old-base", "docs-between-tries", "intersecting-between-tries",
+                                          "jin0-intersecting-moved") else "README.md")
+        content = {"app/own.py": "from app.zone import zone\n\ndef own():\n    return zone() + 20\n",
+                   "app/zone.py": "def zone():\n    return 2\n"}.get(changed, "zone change\n")
+        (repo / changed).write_text(content)
         git(repo, "add", changed)
         git(repo, "commit", "-m", "zone change")
         tip = git(repo, "rev-parse", "HEAD")
         git(repo, "update-ref", "refs/heads/zone/app", tip, old)
+
+    second_tip = []
+    if scenario in ("docs-between-tries", "intersecting-between-tries"):
+        prove = ports.jin.prove
+
+        def prove_with_move(*args, **kwargs):
+            answer = prove(*args, **kwargs)
+            if not second_tip:
+                changed = "README.md" if scenario == "docs-between-tries" else "app/zone.py"
+                (repo / changed).write_text("second zone change\n" if changed == "README.md"
+                                            else "def zone():\n    return 3\n")
+                git(repo, "add", changed)
+                git(repo, "commit", "-m", "second zone change")
+                second_tip.append(git(repo, "rev-parse", "HEAD"))
+                git(repo, "update-ref", "refs/heads/zone/app", second_tip[0], tip)
+            return answer
+
+        ports.jin.prove = prove_with_move
 
     exit_code = None
     try:
@@ -270,20 +242,35 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, s
     except SystemExit as error:
         exit_code = error.code
 
+    if scenario in ("jin0-intersecting-moved", "jin0-no-index"):
+        assert exit_code == 3
+        assert git(repo, "rev-parse", "zone/app") == tip
+        assert not ports.jin.calls
+        assert [json.loads(line) for line in checks.read_text().splitlines()] == [original]
+        return
     assert exit_code == (2 if scenario == "old-base-conflict" else None)
+    if with_partner:
+        joined = git(repo, "rev-parse", "zone/app")
+        assert git(repo, "show", joined + ":app/own.py") == "from app.zone import zone\n\ndef own():\n    return zone() + 10"
+        assert not ports.jin.calls
+        return
     saved = team.wo("R")
-    assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
-    assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
+    if scenario in ("docs-between-tries", "intersecting-between-tries"):
+        assert len(second_tip) == 1
+        assert saved["rebases"] == 2
+    else:
+        assert saved["zone_boundary"] == (old if scenario == "old-base-conflict" else tip)
+        assert saved.get("rebases", 0) == (0 if scenario == "on-tip" else 1)
     joined = git(repo, "rev-parse", "zone/app")
     if scenario == "old-base-conflict":
         assert joined == tip
         assert not ports.jin.calls
         return
-    assert git(repo, "rev-parse", joined + "^") == tip
-    assert git(repo, "show", joined + ":app/own.txt") == "request change"
-    assert [call[3] for call in ports.jin.calls] == [tip]
+    assert git(repo, "rev-parse", joined + "^") == (second_tip[0] if second_tip else tip)
+    assert git(repo, "show", joined + ":app/own.py") == "from app.zone import zone\n\ndef own():\n    return zone() + 10"
+    assert [call[3] for call in ports.jin.calls] == ([] if jin == 0 else [tip, *second_tip])
     rows = [json.loads(line) for line in checks.read_text().splitlines()]
-    if scenario == "old-base":
+    if scenario in ("old-base", "jin0-docs-moved"):
         assert len(rows) == 2
         assert rows[1]["own_diff"] == original["own_diff"]
         assert rows[1]["carried_from"] == original["tree"]

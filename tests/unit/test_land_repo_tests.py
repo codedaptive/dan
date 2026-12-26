@@ -12,7 +12,7 @@ from dan.landing.queue.timing import stage2_record
 from dan.program.landing import landing_ports
 from dan.review.attribution import COULD_NOT_RUN
 from dan.testing.landing_queue import queue_ports
-from landing_cases import assert_slot_command
+from landing_cases import assert_slot_command, bind_zone_tool
 
 
 @pytest.mark.parametrize("folder_name,files,group,cls,tool,expected", [
@@ -21,18 +21,28 @@ from landing_cases import assert_slot_command
     pytest.param("suite", ["sub/test_nested.py"], "unit", "land", "/zt", [
         ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
     ], id="nested-unit"),
-    pytest.param("suite", ["z.sh", "a.py", "conftest.py", "__init__.py"], "unit", "full", "/zt", [
-        ("unit tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")
+    pytest.param("tests/unit", ["z.sh", "a.py", "conftest.py", "__init__.py"], "unit", "full", "/zt", [
+        ("unit tests (tests/unit)", "/zt job submit --class full --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; python3 tests/unit/a.py || rc=1; sh tests/unit/z.sh || rc=1; exit $rc'")
     ], id="scripts"),
     pytest.param("suite", ["test_one.py", "other_test.py", "conftest.py", "__init__.py"], "unit", "land", "/zt", [
         ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
     ], id="pytest"),
-    pytest.param("suite", ["test_one.py", "run.sh", "a.py", "conftest.py", "sub/x.py"], "unit", "land", "/zt", [
-        ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; python3 suite/a.py || rc=1; sh suite/run.sh || rc=1; exit $rc'")
+    pytest.param("tests/unit", ["test_one.py", "check.sh", "a.py", "conftest.py", "sub/x.py"], "unit", "land", "/zt", [
+        ("unit tests (tests/unit)", "/zt job submit --class land --wait 0 --key 'repo tests/unit test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q tests/unit || rc=1; python3 tests/unit/a.py || rc=1; sh tests/unit/check.sh || rc=1; exit $rc'")
     ], id="mixed"),
-    pytest.param("my suite", ["test_one.py", "run me.sh"], "unit", "full", "/zone tool", [
-        ("unit tests (my suite)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q '"'"'my suite'"'"' || rc=1; sh '"'"'my suite/run me.sh'"'"' || rc=1; exit $rc'""")
+    pytest.param("my suite/tests/unit", ["test_one.py", "check me.sh"], "unit", "full", "/zone tool", [
+        ("unit tests (my suite/tests/unit)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite/tests/unit test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q '"'"'my suite/tests/unit'"'"' || rc=1; sh '"'"'my suite/tests/unit/check me.sh'"'"' || rc=1; exit $rc'""")
     ], id="shell-quoted"),
+    pytest.param("tests/integration", [("check_x.py", "def test_a():\n    assert True\n")], "integration", "land", "/zt", [
+        ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/check_x.py || rc=1; exit $rc'")
+    ], id="nontest-named-pytest-file"),
+    pytest.param("tests/integration", [("check_x.py", "def test_a():\n    assert True\n"), "test_t.py"], "integration", "land", "/zt", [
+        ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/check_x.py tests/integration/test_t.py || rc=1; exit $rc'")
+    ], id="nontest-named-beside-test-files"),
+    pytest.param("tests/integration", ["run.sh", ("a.py", "print(1)\n")], "integration", "land", "/zt", [
+        ("integration tests (tests/integration)", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; python3 tests/integration/a.py || rc=1; exit $rc'")
+    ], id="manual-runner-skipped"),
+    pytest.param("suite", ["a.py", "z.sh"], "unit", "land", "/zt", [], id="scripts-outside-repo-test-folder"),
     pytest.param("tests", ["unit/test_a.py", "integration/test_b.py"], "integration", "land", "/zt", [
         ("integration tests (tests)", "/zt job submit --class land --wait 0 --key 'repo tests test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q tests/integration/test_b.py || rc=1; exit $rc'")
     ], id="integration-skips-unit"),
@@ -51,6 +61,7 @@ from landing_cases import assert_slot_command
 def test_repo_test_steps(folder_name, files, group, cls, tool, expected):
     tmp_path = Path("/tree")
     ports = queue_ports(tmp_path)
+    bind_zone_tool(ports)
     ports.here = Path("/tools")
     if files is not None:
         folder = tmp_path / folder_name
@@ -70,11 +81,12 @@ def test_repo_test_steps(folder_name, files, group, cls, tool, expected):
 def test_b_integration_name_and_key():
     tree = Path("/tree")
     ports = queue_ports(tree / "tests/integration")
-    ports.files.write_text(tree / "tests/integration/run.sh", "")
+    bind_zone_tool(ports)
+    ports.files.write_text(tree / "tests/integration/check.sh", "")
     ports.here = Path("/tools")
     (name, command), = repo_integration_steps(tree, 'tests/integration', 'land', '/zt', ports=ports)
     assert name == 'integration tests (tests/integration)'
-    assert_slot_command(command, ports.here / "codeteam-slot", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; sh tests/integration/run.sh || rc=1; exit $rc'", "land")
+    assert_slot_command(command, ports.here / "codeteam-slot", "/zt job submit --class land --wait 0 --key 'repo tests/integration test-group=integration' -- sh -c 'rc=0; sh tests/integration/check.sh || rc=1; exit $rc'", "land")
 
 
 @pytest.mark.parametrize("mode,reason,started", [
@@ -84,10 +96,10 @@ def test_b_integration_name_and_key():
     pytest.param("reap", "ccdan slot: ARGV started and was stopped by the runner's reap", True, id="stand-in-reap"),
 ])
 def test_step_results_combined_tests_with_slot_stand_in(tmp_path, mode, reason, started):
-    suite = tmp_path / "suite"
-    suite.mkdir()
+    suite = tmp_path / "tests/unit"
+    suite.mkdir(parents=True)
     marker = tmp_path / "child-ran"
-    (suite / "run.sh").write_text("exit 1\n")
+    (suite / "check.sh").write_text("exit 1\n")
     (tmp_path / "job").write_text(f"touch {shlex.quote(str(marker))}\n"
                                   + ("echo 'ccdan slot: child message' >&2\n" if mode == "child" else "")
                                   + "exit 2\n")
@@ -98,7 +110,7 @@ def test_step_results_combined_tests_with_slot_stand_in(tmp_path, mode, reason, 
     slot.write_text("#!/bin/sh\n" + script)
     slot.chmod(0o755)
     ports = landing_ports(tmp_path)
-    steps = repo_test_steps(tmp_path, "suite", "unit", "land", "/bin/sh", ports=ports)
+    steps = repo_test_steps(tmp_path, "tests/unit", "unit", "land", "/bin/sh", ports=ports)
     env = {key: value for key, value in os.environ.items() if not key.startswith("CODETEAM_")}
     (result,) = step_results(ports, tmp_path, steps, env)
     (record,) = stage2_record([result])

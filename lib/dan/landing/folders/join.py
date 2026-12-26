@@ -10,7 +10,10 @@ from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.join_save import save_joined
 from dan.landing.folders.join_state import JoinState
+from dan.landing.folders.kept_moving import kept_moving
 from dan.landing.folders.rebase import pass_stands
+from dan.landing.folders.rebase_touches_inputs import rebase_touches_inputs
+from dan.landing.folders.sync_warning import sync_warning
 from dan.landing.moves.change_lock import change_lock
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git
@@ -21,6 +24,7 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 SYNC_FAILED = 4
+JOIN_TRIES = 4
 
 
 def cmd_join(ports: LandingPorts, team, a):
@@ -28,7 +32,7 @@ def cmd_join(ports: LandingPorts, team, a):
     stay
     until the zone commit holding them lands on the remote (§30); its security findings are held for the zone's next
     publish and raised here.
-    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed."""
+    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 5: refused, 7: zone kept moving."""
     require_landing(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -44,14 +48,13 @@ def cmd_join(ports: LandingPorts, team, a):
         findings, states = save_joined(ports, team, rec)
         print(f"joined {a.wo}: {bookmark}")
         raise_security_findings(team, rec, findings, states)
-        if _sync_warning(a.wo, result):
+        if sync_warning(a.wo, result):
             sys.exit(SYNC_FAILED)
         return
     team.save_wo(rec)
-    _sync_warning(a.wo, result)
+    sync_warning(a.wo, result)
     if result.status == "moved" and not result.conflicts:
-        carry_tool_check(ports, team, rec, row)
-        print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
+        print(f"moved {a.wo}: rebased onto {bookmark}; run tool-check and the request's tests again, then join again")
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
@@ -132,10 +135,10 @@ def _join_once(ports: LandingPorts, team: Team, rec: dict, state: JoinState):
 
 
 def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState):
-    result = _join_once(ports, team, rec, state)
-    for attempt in range(2):
+    for _ in range(JOIN_TRIES):
+        result = _join_once(ports, team, rec, state)
         if result.status != "moved" or result.conflicts:
-            break
+            return result
         if state.rebase_first:
             rec["zone_boundary"] = state.zone_before
             state.rebase_first = False
@@ -143,23 +146,29 @@ def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, stat
         tip = git(ports, rec["tree"], "rev-parse", state.bookmark).stdout.strip()
         request_gate(ports, team, rec, tip)
         team.save_wo(rec)
-        if attempt or not carry_tool_check(ports, team, rec, row):
-            break
-        result = _join_once(ports, team, rec, state)
-    return result
+        if not carry_tool_check(ports, team, rec, row):
+            return result
+    kept_moving(team, rec, state, result)
 
 
 def _join_with_pass(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState, before: dict | None):
-    result = _join_once(ports, team, rec, state)
-    if not pass_stands(ports, team, rec, before, result):
-        return result
-    team.save_wo(rec)
-    if carry_tool_check(ports, team, rec, row):
-        return _join_once(ports, team, rec, state)
-    _sync_warning(state.wo, result)
-    print(f"moved {state.wo}: rebased onto {state.bookmark}; tool-check not carried (own diff changed, or the line "
-          "naming it says why); run tool-check and the request's tests again, then join again")
-    sys.exit(GATE)
+    checked = row.get("commit", "")
+    for attempt in range(JOIN_TRIES):
+        result = _join_once(ports, team, rec, state)
+        if result.status != "moved" or result.conflicts:
+            return result
+        team.save_wo(rec)
+        stands = attempt == 0 and pass_stands(ports, team, rec, before, result)
+        if not stands and rebase_touches_inputs(ports, team, rec, checked, bool(state.partners)):
+            return result
+        if not carry_tool_check(ports, team, rec, row):
+            team.save_wo(rec)
+            sync_warning(state.wo, result)
+            print(f"moved {state.wo}: rebased onto {state.bookmark}; tool-check not carried (own diff changed, or the "
+                  "line naming it says why); run tool-check and the request's tests again, then join again")
+            sys.exit(GATE)
+        checked = git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
+    kept_moving(team, rec, state, result)
 
 
 def _partner_status(ports: LandingPorts, tree: str) -> dict | None:
@@ -181,16 +190,6 @@ def _join_view(ports: LandingPorts, team: Team, rec: dict) -> tuple[list[str], l
     members = [member["zone"] for member in record["members"]] if record else []
     landing_set = (record["name"], record["members"], record.get("named")) if record else None
     return partners, sorted({rec["zone"], *members, *(partner.split("/", 1)[0] for partner in partners)}), landing_set
-
-
-def _sync_warning(wo: str, result) -> bool:
-    """Print one stderr line when the zone folder sync after the join failed (its lines joined by "; "); say so."""
-    warning = getattr(result, "warning", None)
-    if not warning:
-        return False
-    detail = "; ".join(line.strip() for line in warning.splitlines() if line.strip())
-    print(f"{wo}: zone folder sync failed: {detail}", file=sys.stderr)
-    return True
 
 
 def _conflicted(ports: LandingPorts, heading: str, conflicts: dict) -> None:

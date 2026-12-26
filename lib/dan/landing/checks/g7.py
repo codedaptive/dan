@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.failures.integration import step_failed
+from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.folders.guards import require_landing
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
@@ -49,7 +50,7 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
-                           on_result=partial(_print_result, ports), keep_text=True)
+                           on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
     failures = _record_step_failures(ports, team, rec, folder, results)
     passed = sum(r["outcome"] == "PASS" for r in results)
     ports.emit(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
@@ -63,7 +64,9 @@ def _record_step_failures(ports: LandingPorts, team: Team, rec: dict, folder: Pa
         if not step_failed(result["outcome"]):
             continue
         entry = {"step": result["name"], "check": None, "tests": []}
-        if reason := step_fault(ports, folder, result):
+        if result.get("selected_nothing"):
+            entry["selected_nothing"] = True
+        elif reason := step_fault(ports, folder, result):
             entry["fault"] = reason
             faults.append((f"G7 step {result['name']}: {reason}", result["seconds"] / 60))
         failures.append(entry)
@@ -128,9 +131,8 @@ def _read(ports: LandingPorts, team: Team) -> dict:
     return json.loads(ports.files.read_text(path))
 
 
-def _print_result(ports: LandingPorts, result: dict) -> None:
-    """Print one finished step's lines at once, so a long run shows each step as it ends: a failed step with its
-    whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+def _judge_and_print(ports: LandingPorts, team: Team, folder: Path, result: dict) -> None:
+    g7_no_tests(ports, team, folder, result)
     lines = step_lines(result)
     if step_failed(result["outcome"]):
         lines = [line for line in lines if not line.startswith("  | ")]

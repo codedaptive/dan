@@ -5,12 +5,10 @@ from pathlib import Path
 
 import dan.landing.checks.owners as checks_owners
 import dan.landing.checks.slots as checks_slots
-from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
-from dan.landing.landing.roots import lane_rec, test_folders
+from dan.landing.checks.g7_builder import g7_builder
+from dan.landing.checks.g7_no_step import g7_no_step
 from dan.landing.queue.plan import repo_integration_steps
-from dan.landing.queue.units import lane_test_key
 from dan.landing.reach.dependencies import reach
-from dan.landing.reach.paths import in_scope
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -61,22 +59,13 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
             if step_team is not team:
                 zones = sorted(set(zones) | set(reach(ports, step_team, folder, step_paths, base=base)))
         checks = _check_steps(ports, team, folder, base, paths, zones, owned)
-        tests = ports.zone_steps(
-                step_team,
-                folder,
-                zones,
-                step_paths,
-                in_scope=in_scope,
-                zone_tests=partial(zone_tests, ports),
-                test_folders=partial(test_folders, ports),
-                rit_roots=ports.rit_roots,
-                lane_rec=lane_rec,
-                lane_test_key=lane_test_key,
-                repo_integration_steps=partial(repo_integration_steps, ports=ports),
-                zone_tool=str(ports.here / "zone-tool"),
-                test_template=TEST_TEMPLATE,
-            )
-        steps = checks + tests
+        build = g7_builder(ports, step_team, folder)
+        tests = build(zones, step_paths, repo_integration_steps=partial(repo_integration_steps, ports=ports))
+        stepless = g7_no_step(
+            ports, step_team, folder, zones, step_paths, tests,
+            lambda zone: build([zone], step_paths, repo_integration_steps=lambda *args, **kwargs: []),
+        )
+        steps = checks + tests + stepless
     if not steps:
         ports.emit("G7: no integration tests reach this landing")
         return []
@@ -84,8 +73,6 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
         {"step": name, "command": INTEGRATION_COMMAND.format(command)} for name, command in steps
     ]
     ports.emit(f"G7: run these commands in {folder}, and only these:")
-    # Verbatim, not indented: a here-document terminator or a multiline quoted string must reach the shell unchanged
-    # when the block is copied whole.
     for i, step in enumerate(commands, 1):
         ports.emit(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
         ports.emit(step["command"])

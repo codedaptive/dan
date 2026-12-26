@@ -8,7 +8,7 @@ from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
 from dan.paths.is_test_name import is_test_name
 from dan.paths.nested_test_file import is_nested_test
 from dan.ports.landing import LandingPorts
-from dan.zone.plan import REPO_TEST_NOT_SCRIPTS, TEST_ONE_SKIP_DIRS
+from dan.zone.plan import TEST_ONE_SKIP_DIRS
 from dan.zone.storage import is_file
 
 
@@ -27,22 +27,24 @@ def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:
             yield rel.as_posix()
 
 
-def _repo_candidates(path: Path, ports: LandingPorts) -> tuple[set[str], set[str]]:
-    scripts = {p.name for p in [*ports.files.glob(path, "*.py"), *ports.files.glob(path, "*.sh")]
-               if is_file(p, ports=ports) and p.name not in REPO_TEST_NOT_SCRIPTS}
-    pytest_files = set(_repo_pytest_files(path, ports))
-    return scripts | pytest_files, pytest_files
+def _planned_files(path: Path, folder: str, group: str, ports: LandingPorts) -> tuple[set[str], set[str]]:
+    scripts, pytest_scripts = set(), set()
+    for kind, rel in ports.zone_tool().plan_legs(path, folder, False, group, False)[0]:
+        name = Path(rel).relative_to(folder).as_posix()
+        if kind != "py":
+            scripts.add(name)
+        elif is_file(path / name, ports=ports):
+            pytest_scripts.add(name)
+    return scripts, pytest_scripts
 
 
-def _repo_commands(folder: str, chosen: list[str], all_pytest: set[str]) -> list[str]:
-    pytest_files = [name for name in chosen if name in all_pytest]
-    commands = []
-    if pytest_files:
-        args = shlex.quote(folder) if len(pytest_files) == len(all_pytest) else shlex.join(
-            str(Path(folder) / name) for name in pytest_files)
-        commands.append(f"python3 -m pytest -q {args}")
+def _repo_commands(folder: str, chosen: list[str], all_pytest: set[str], pytest_scripts: set[str]) -> list[str]:
+    named = [name for name in chosen if name in all_pytest]
+    args = ([folder] if named and len(named) == len(all_pytest) and not pytest_scripts.intersection(chosen)
+            else [str(Path(folder) / name) for name in chosen if name in all_pytest | pytest_scripts])
+    commands = [f"python3 -m pytest -q {shlex.join(args)}"] if args else []
     commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
-                    for name in chosen if name not in all_pytest)
+                    for name in chosen if name not in all_pytest | pytest_scripts)
     return commands
 
 
@@ -50,8 +52,10 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     path = Path(tree) / folder
     if not ports.files.is_dir(path):
         return []
-    candidates, all_pytest = _repo_candidates(path, ports)
-    scripts = sorted(name for name in candidates if group_of_path(str(Path(folder) / name)) == group)
+    planned, pytest_scripts = _planned_files(path, folder, group, ports)
+    all_pytest = set(_repo_pytest_files(path, ports))
+    scripts = sorted(name for name in planned | pytest_scripts | all_pytest
+                     if group_of_path(str(Path(folder) / name)) == group)
     if not scripts:
         return []
     selected = None if files is None else ports.reaching_tests(tree, folder, files, docs)
@@ -60,7 +64,7 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     chosen = reached if narrowed else scripts
     if not chosen:
         return []
-    commands = _repo_commands(folder, chosen, all_pytest)
+    commands = _repo_commands(folder, chosen, all_pytest, pytest_scripts)
     inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"
     key = f"repo {folder} test-group={group}" + (f" only={','.join(chosen)}" if narrowed else "")
     cmd = (f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "

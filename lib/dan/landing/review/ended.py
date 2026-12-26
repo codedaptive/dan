@@ -28,9 +28,10 @@ def finish_ended_folders(team, *, ports: LandingPorts) -> None:
     joined folder and
     its live record stay until the zone commit holding them lands on the remote (SPEC v5.5 §30). Before the join
     tool-check runs in the folder (tool_check); a non-zero exit leaves the folder, named on one line, with no join and
-    no "finish_moved" mark. A join that exits (3 rebased onto a moved zone; 2 conflicted) leaves the folder, named on
-    one line. A join that rebased marks the live record "finish_moved", since the request's tests run again (G1)
-    before it joins: a later pass leaves a marked folder, named on one line, and never joins or abandons it. A folder with uncommitted changes (but the zone tool's
+    no "finish_moved" mark. A join that exits (2 conflicted; 3 moved; 5 refused; 7 the zone kept moving) leaves the
+    folder, named on one line. Exit 3 marks the live record "finish_moved", since the request's tests run again (G1)
+    before it joins: a later pass leaves a marked folder, named on one line, and never joins or abandons it. Exit 7
+    leaves no mark, so a later pass joins again. A folder with uncommitted changes (but the zone tool's
     test records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with
     no commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal the
     library, the tool or the file system refuses, or an lsof that is missing or times out, leaves the folder, named on
@@ -109,8 +110,8 @@ def _finish_ended_folders_own(rec, *, ports: LandingPorts):
 def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
     """Join the folder onto its zone when the zone's change lock is free (a running ZIT does not hold it) and tool-check
     passes in it (tool_check, which records the pass the join's gate reads); a failing tool-check or a join that
-    exits is named on one line. The joined folder stays. A join that rebased (GATE) marks the live record
-    "finish_moved"."""
+    exits is named on one line. The joined folder stays. A join that exits GATE marks the live record
+    "finish_moved"; one that exits KEPT_MOVING does not, so a later pass joins again."""
     try:
         with change_lock(ports, team, rec["zone"], wait=False):
             pass

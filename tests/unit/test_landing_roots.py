@@ -80,7 +80,6 @@ def write_files(ports, *names):
 
 def reach_ports():
     ports = memory()
-    ports.zone_tool = lambda: None
     for folder in ("src", "caller", "other"):
         ports.files.ensure_folder("/tree/" + folder)
     return ports
@@ -214,6 +213,7 @@ def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
 
 def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     ports = memory()
+    write_files(ports, "crates/land/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} {zone} {cls}")
     folders = Mock(return_value=["crates/land"])
     monkeypatch.setattr(checks, "test_folders", folders)
@@ -250,7 +250,8 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     write_files(ports, "tools/packager/Package.swift", "tools/packager/Plugins/gen/Package.swift",
                 "tools/guardian/Cargo.toml", "scripts/helper/tests/test_x.py", "scripts/setup/pyproject.toml",
                 "scripts/setup/tests/test_a.py")
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder])
+    plan_legs = ports.zone_tool().plan_legs
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder], plan_legs=plan_legs)
     files = ["tools/packager/Plugins/gen/x.swift", "tools/packager/foo", "tools/guardian/src/lib.rs",
              "scripts/helper/tests/test_x.py", "scripts/setup/run.py", "scripts/plain.sh"]
     for folder in (".", "tools/*"):
