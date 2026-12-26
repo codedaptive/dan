@@ -22,10 +22,27 @@ from dan.paths.env_name import env_name
     pytest.param(None, None, None, False, "CODETEAM_QUEUE_DIR", False, False, id="codeteam-queue-dir"),
     pytest.param(None, None, None, False, None, True, False, id="local-bin-only"),
     pytest.param(None, None, None, False, None, False, True, id="granted-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-prove", "running", True, None, False, False,
+                 id="held-prove-without-record"),
+    pytest.param("CODETEAM_SLOT_TICKET", "held-prove", "running", True, None, False, True,
+                 id="held-prove-with-record"),
 ])
 def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, queue_key, local, with_record):
     from dan.buildq.slot.always_command import always_command
-    from dan.testing.buildq import child
+    from dan.testing.buildq import child, held_slot
+
+    if owner == "held-prove":
+        tool = tmp_path / "tools" / "ccjin"
+        ports.files.ensure_folder(tool.parent)
+        ports.files.write_atomic(tool, "tool", mode=0o755)
+        ports.env["PATH"] = str(tool.parent)
+        held_slot(ports, world.q, ticket="ticket-1")
+        record = str(tmp_path / "record.json") if with_record else None
+        prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py")]
+        prefix += ["--held", "ticket-1", record, "--repeat"] if with_record else ["--held-prove"]
+        assert always_command(ports, None, ["ccjin", "prove", "--level", "zut"], record=record) == [
+            *prefix, str(tool), "prove", "--level", "zut"]
+        return
 
     tool = (ports.home / ".local" / "bin" if local else tmp_path / "tools") / "custom-tool"
     ports.files.ensure_folder(tool.parent)

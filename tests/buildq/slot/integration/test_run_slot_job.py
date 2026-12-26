@@ -14,6 +14,8 @@ from dan.paths.env_name import env_name
     pytest.param("ccjin", ["prove", "--level", "zut", "--json"], 4, 0, 4, False, "ready", None,
                  id="json-exit-four-not-retried"),
     pytest.param("ccjin", ["prove"], 0, 0, 0, False, "ready", None, id="prove-success"),
+    pytest.param("ccjin", ["prove"], 5, 0, 0, False, "ready", None, id="prove-five-repeat-success"),
+    pytest.param("ccjin", ["prove"], 5, 5, 5, False, "ready", None, id="prove-five-repeat-remains"),
     pytest.param("cargo", ["build"], 4, 0, 4, False, "ready", None, id="cargo-exit-four"),
     pytest.param("ccjin", ["prove"], 4, 0, 0, True, "never", None, id="index-deadline"),
     pytest.param("ccjin", ["prove"], 4, 4, 4, True, "never", None, id="index-deadline-exits-four-twice"),
@@ -23,7 +25,7 @@ from dan.paths.env_name import env_name
                  id="jin2-json-exit-four"),
     pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", 1, id="jin1-prove-requeues"),
 ])
-def test_run_slot_job(ports, world, name, args, first, second, expected, retry, index_mode, jin):
+def test_run_slot_job(ports, world, capsys, name, args, first, second, expected, retry, index_mode, jin):
     from dan.buildq.slot.run_slot_job import run_slot_job
 
     ports.cwd = Path("/work/team-x/project")
@@ -99,7 +101,9 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
     original = world.read("original")
     assert (original["state"], original["exit"]) == ("done", expected)
-    assert calls == [[tool, *args]] * (2 if retry else 1)
+    assert calls == [[tool, *args]] * (2 if retry or first == 5 else 1)
+    if first == 5 and second == 5:
+        assert "Work remains in" in capsys.readouterr().err
     assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
         assert any(line.startswith("ccdan slot: waiting for Ting's index") for line in reports)
