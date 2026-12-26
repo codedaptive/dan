@@ -30,7 +30,18 @@ class WorktreeHistory:
                     rows = self.git.log(repo, exclude=(excluded[1:],), merges=False)
                     return 0, Result(0, "".join(row.oid + "\n" for row in rows).encode())
                 case ("git", "show", revision):
+                    if ":" in revision:
+                        path = revision.split(":", 1)[1].encode()
+                        if len(path) > 1023 or any(len(part) > 255 for part in path.split(b"/")):
+                            return 0, Result(128, stderr=b"path too long")
                     return 0, Result(0, self.git.blob(call.cwd, revision))
+                case ("git", "--literal-pathspecs", "ls-tree", "-z", revision, "--", path):
+                    entry = self.git.tree(call.cwd, revision, paths=(path,)).get(path)
+                    if entry is None or entry.kind != "blob":
+                        return 0, Result(0)
+                    return 0, Result(0, f"{entry.mode} blob {entry.oid}\t{path}\0".encode())
+                case ("git", "cat-file", "blob", oid):
+                    return 0, Result(0, self.git.blob(call.cwd, oid))
                 case _:
                     raise AssertionError(call.argv)
         except GitError as error:
