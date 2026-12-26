@@ -9,7 +9,9 @@
 
 - **SPEC v5.5 §5 step 2, "A pick it cannot make is a hard error"** says how each reason `ccting affected` gives for
   `complete: false` counts, and which files count as tests:
-  - *which files are tests:* the join passes `--filter` with the repository's test-file glob, quoted;
+  - *which files are tests:* the join passes `--filter` with each of the team's test-file globs, quoted, one
+    `affected` call per glob, since ccting honours only the last `--filter`;
+  - *a file of a kind Ting does not index* (`bin/` scripts, `.sh`, `.toml`, `.json`) counts only by direct overlap;
   - *cut short:* the join asks with no depth cap that cuts the reach short; an answer still cut short refuses, owner
     Ting;
   - *not indexed:* refuses only for a file of Z or R missing from the index, owner Ting;
@@ -20,6 +22,12 @@
 - **The same bullet's owner for an unresolved call in this repository's code** is creator, not "the lane that declares
   the repository's resolution rules in Ting's project config": no lane here holds Ting's settings (Orc #10311). Such a
   call, a `host.<name>` call or a port bound at program start, is Ting's to follow, and creator carries it there.
+
+- **New bullet "With Jin off"** (land #10376, Orc #10377): with `land.jin = 0` the covers clause does not apply. G1 is
+  one check, the tool-check through Make, whose cover is R and the tests ccting names for R. The join reruns it when
+  that set meets Z and the tests ccting names for Z.
+- **New bullet "A zone that keeps moving"** (Kong, via land #10376): up to 4 tries, then exit 7 with the request
+  rebased onto the last tip and the G1 result for that move carried.
 
 ## Why
 
@@ -39,7 +47,19 @@
   read this miss as an unresolved import; Ting showed the import resolves.
 - A file that is not indexed matters when it is one of the changed files, since ccting cannot answer for it at all.
 
+- With Jin off nothing supplies covers: ccjin 2.0.17 has no `checks` verb, `ccjin tests-for` refuses on `jin = 0`,
+  and nothing in `lib/dan` reads covers. Keeping the clause would make land invent a covers store. Under Make the
+  request's G1 is one tool-check, so its cover is what ccting says R reaches, and global rule 19 ("A rebase retests
+  only where it touches the request") becomes one question: do the two reaches meet?
+- A file Ting does not index has no dependents in any answer, so only a change both sides made can show that they
+  meet there. Refusing on such files would refuse every join that touches a Makefile or a manifest.
+- Exit 6 was the join's failed removal, which §5 step 4 retired. A caller reading older text would take a reused 6
+  for that, so the moving zone gets a new number.
+
 ## Options not taken
+
+- **Keep covers with Jin off and name a source for them.** No tool gives them; land would have to build and keep a
+  covers store that Jin 2.0 then removes.
 
 - **Land's and Orc's pick: refuse only on cut short or not indexed, never on unresolved.** It drops the refusal for
   unresolved calls into the repository's own code, which §5 names, and cut short at depth 5 would still have refused
