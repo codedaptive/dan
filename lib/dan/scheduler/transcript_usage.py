@@ -1,6 +1,6 @@
 """A transcript's last record, context size and last [codeteam] prompt."""
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.tail import decoded
 
 from .transcript_scan import _transcript_scan
