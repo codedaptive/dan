@@ -17,6 +17,11 @@ def stops(acts, key):
 
 
 class PlanTests(unittest.TestCase):
+    def test_deliver_oldest_waiting_session_first(self):
+        acts = P(status={"orc": "idle", "a": "idle", "b": "idle"},
+                 pending={"orc": [(1, NOW - 1)], "a": [(2, NOW - 30)], "b": [(3, NOW - 60)]})
+        self.assertEqual([a[1] for a in acts if a[0] == "deliver"], ["b", "a", "orc"])
+
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
         for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):

@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 """Exercise patrol delivery with in-memory task files, panes, mail and time."""
 import pytest
 from dan.fakes.mailstore import FakeMailStore

@@ -23,7 +23,7 @@ R = "https://user:token@host/x?access_token=y"
     ],
 )
 def test_findings_branch_audit(patrol_inputs, error, expected):
-    t = SimpleNamespace(root=Path("/team"), lab=False)
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={})
     team = SimpleNamespace(t=t, dir=Path("/team/v2"), manifest="fake.toml",
                            team_json=lambda: {"lanes": {"z": {}}}, held=lambda lane: False,
                            halted=lambda: False)
@@ -93,6 +93,9 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
         "BRANCHES: 1 here outside the rule, 0 not mirrored (codeteam branch-audit lists them): l1",
         "BRANCHES: 1 on the backup mirror outside the rule (codeteam branch-audit lists them): refs/backup/wo/x",
     ], id="heads-remote-none"),
+    pytest.param({"local_only": True, "heads_remote": "gh"}, ["l1"], ["r1"], [], [
+        "BRANCHES: 1 here outside the rule, 0 not mirrored (codeteam branch-audit lists them): l1",
+    ], id="local-only-heads-set"),
 ])
 def test_branch_groups_keep_order_and_limit(patrol_inputs, manifest, local, remote, unmirrored, expected):
     ports = patrol_inputs("/team")

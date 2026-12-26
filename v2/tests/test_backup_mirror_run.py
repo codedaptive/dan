@@ -112,3 +112,29 @@ def test_mirror_run_push_output(rc, output_bytes, expected):
     mirror_run(proc, files, clock, job, out.append)
     assert expected in out
     assert all(secret not in line for line in out for secret in ("user:", "token", "access_token"))
+
+
+@pytest.mark.parametrize("duration,rc", [
+    pytest.param(0, 0, id="sweep-success"),
+    pytest.param(0, 1, id="sweep-failed"),
+    pytest.param(9, 0, id="sweep-killed"),
+])
+def test_mirror_run_sweep_output(duration, rc):
+    clock = FakeClock(100)
+    files = FakeFiles("/work", clock=clock)
+    proc = FakeProc(clock, files=files)
+    out = []
+
+    def git(request):
+        return 0, Result(0)
+
+    def sweep(request):
+        assert request.argv == ("/v1", "sweep-branches", "/m")
+        return duration, Result(rc, ("fatal: unable to access '" + R + "/': The requested URL returned error: 403\n").encode())
+
+    proc.programs.update({"git": git, "/v1": sweep})
+    job = MirrorJob("/repo", "origin", ("a:a",), "/v1", "/m", 2, 20,
+                    "/work/record", "/work/faults", "/work")
+    mirror_run(proc, files, clock, job, out.append)
+    assert "fatal: unable to access 'https://host/x': The requested URL returned error: 403" in out
+    assert all(secret not in line for line in out for secret in ("user:", "token", "access_token"))

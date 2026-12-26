@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.lists.reports import exception_lines
+from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import landing_branch
 from dan.model.mail import FLAG_NO_WAKE
@@ -133,10 +134,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         pass
     try:
         left = ports.ledger.branch_leftovers(t, tj)
-        if left.local or left.remote or left.unmirrored:
-            flags += branch_lines(left, heads_remote=t.m.get("heads_remote"), mirror_remote=t.m.get("mirror_remote"),
-                                  lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
-                                  integration=integration_branch(t.m))
+        heads_remote, reason = checkpoint_remote_reason(t.m)
+        flags += branch_lines(left, heads_remote="none" if reason else heads_remote,
+                              mirror_remote=t.m.get("mirror_remote"),
+                              lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
+                              integration=integration_branch(t.m))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {text_without_credentials(str(e))})")
     try:
