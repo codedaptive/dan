@@ -92,7 +92,8 @@ def branch_leftovers(session: Session, t, team):
             t, remote, local, allow, lines, target, heads_enabled=bool(heads)
         )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
-        unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind, ran, exempt, t.integration)
+        unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind, ran, exempt, t.integration,
+                                                    t.prefix)
     else:
         extra_remote = sorted(b for b in remote if not ok(b) and not is_zone_head(b))
         if target:
@@ -111,7 +112,7 @@ def branch_leftovers(session: Session, t, team):
             backup_behind, sweep_due)
 
 
-def _mirror_status(local, compare, mirror, behind, ran, exempt, integration):
+def _mirror_status(local, compare, mirror, behind, ran, exempt, integration, prefix):
     unmirrored, backup_behind = [], []
     for branch in sorted(compare):
         if mirror(branch) == local[branch]:
@@ -119,6 +120,8 @@ def _mirror_status(local, compare, mirror, behind, ran, exempt, integration):
         if branch == integration or is_zone_head(branch):
             if mirror(branch) is None and ran():
                 unmirrored.append(branch)
+            continue
+        if branch.startswith(prefix):
             continue
         if behind(branch, local[branch]):
             backup_behind.append(branch)

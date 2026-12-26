@@ -80,21 +80,27 @@ def test_branch_audit_blank_candidate_exits_two(runtime_session, branch_git, tmp
     assert result.err == "branch-audit: branches.candidate must be a non-empty string\n"
 
 
-@pytest.mark.parametrize("heads_remote,label", [
-    pytest.param(None, "origin", id="origin"),
-    pytest.param("https://user:s3cr3t@github.com/o/r.git", "https://github.com/o/r.git", id="credentials"),
+@pytest.mark.parametrize("heads_remote,expected", [
+    pytest.param(None,
+                 "branches: 2 here, 2 on origin; allowed by the rule: 2 here\n"
+                 "on origin, not allowed: 1\n  stray\n", id="origin"),
+    pytest.param("https://user:s3cr3t@github.com/o/r.git",
+                 "branches: 2 here, 2 on https://github.com/o/r.git; allowed by the rule: 2 here\n"
+                 "on https://github.com/o/r.git, not allowed: 1\n  stray\n", id="credentials"),
+    pytest.param("/srv/heads.git",
+                 "branches: 2 here; allowed by the rule: 2 here\n"
+                 "on the remote, not allowed: 1\n  stray\n", id="local"),
 ])
-def test_branch_audit_remote_labels(audit, capsys, heads_remote, label):
+def test_branch_audit_remote_labels(audit, capsys, heads_remote, expected):
     assert audit(extra=["stray"], heads_remote=heads_remote) == 1
-    out = capsys.readouterr().out
-    assert f"2 on {label};" in out
-    assert f"on {label}, not allowed" in out
-    assert "s3cr3t" not in out
+    assert capsys.readouterr().out == expected
 
 
 @pytest.mark.parametrize("remote,stderr,expected", [
     pytest.param("https://user:s3cr3t@github.com/o/r.git",
-                 b"fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/'", None, id="credentials"),
+                 b"fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/'",
+                 "branch-audit: git ls-remote --heads https://github.com/o/r.git: fatal: unable to access 'https://github.com/o/r.git/'\n",
+                 id="credentials"),
     pytest.param("https://host/o/r.git",
                  b"fatal: unable to access 'https://user:s3cr3t@host/o/r.git/': denied",
                  "branch-audit: git ls-remote --heads https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied\n",
@@ -116,10 +122,7 @@ def test_branch_audit_remote_error_scrubs_credentials(runtime_session, tmp_path,
     assert branches.cmd_branch_audit(runtime_session, team, None) == 2
     err = capsys.readouterr().err
     assert "s3cr3t" not in err
-    if expected is None:
-        assert "https://github.com/o/r.git" in err
-    else:
-        assert err == expected
+    assert err == expected
 
 
 def test_remote_failure_never_reports_clean(audit, capsys):
