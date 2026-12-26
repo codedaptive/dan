@@ -97,4 +97,63 @@ def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location)
     held_slot(ports, world.q)
     if manifest_set:
         ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
-    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
+    before = ports.files.glob(world.q, "*.json")
+    prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held-prove"] if args[0] == "prove" else []
+    assert command(ports, "ccjin", args) == [*prefix, "/tools/ccjin", *args]
+    assert ports.files.glob(world.q, "*.json") == before
+
+
+@pytest.mark.parametrize("exits,expected,runs,remains", [
+    pytest.param([5, 0], 0, 2, False, id="repeat-success"),
+    pytest.param([5, 5], 5, 2, True, id="repeat-work-remains"),
+    pytest.param([0], 0, 1, False, id="success"),
+    pytest.param([3], 3, 1, False, id="failure"),
+    pytest.param([-15], -15, 1, False, id="signal"),
+    pytest.param([5, -15], -15, 2, False, id="repeat-signal"),
+])
+def test_held_prove(ports, capsys, exits, expected, runs, remains):
+    from dan.buildq.slot.forward_signals import ForwardSignals
+    from dan.buildq.slot.held_prove import held_prove
+    from dan.model.process import Result
+
+    ports.git.init(str(ports.cwd))
+    calls = []
+    def run(call):
+        calls.append(call.argv)
+        return 0, Result(exits[len(calls) - 1] if len(calls) <= len(exits) else 99)
+    ports.proc.programs["/tools/ccjin"] = run
+    assert held_prove(ports, ForwardSignals(ports), "/tools/ccjin", ["prove"]) == expected
+    assert calls == [("/tools/ccjin", "prove")] * runs
+    assert (f"Work remains in {ports.cwd}" in capsys.readouterr().err) is remains
+
+
+@pytest.mark.parametrize("exits,expected,remains", [
+    pytest.param([5, 0], 0, False, id="repeat-success"),
+    pytest.param([5, 5], 5, True, id="repeat-work-remains"),
+    pytest.param([-15], -15, False, id="signal"),
+])
+def test_run_tool_held_prove(tmp_path, exits, expected, remains):
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[4]
+    tool = tmp_path / "tool.py"
+    counter = tmp_path / "counter"
+    tool.write_text("\n".join([
+        "import os, signal, sys",
+        "from pathlib import Path",
+        "counter = Path(sys.argv[1])",
+        "n = int(counter.read_text()) if counter.exists() else 0",
+        "counter.write_text(str(n + 1))",
+        f"codes = {exits!r}",
+        "code = codes[n] if n < len(codes) else 99",
+        "os.kill(os.getpid(), signal.SIGTERM) if code == -15 else sys.exit(code)",
+    ]))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(root / "bin"), str(root / "lib")])}
+    result = subprocess.run([sys.executable, str(root / "bin/buildq/slot/run_tool.py"), "--held-prove",
+                             sys.executable, str(tool), str(counter)], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == expected
+    assert ("Work remains in" in result.stderr) is remains
+    assert int(counter.read_text()) == len(exits)
