@@ -7,6 +7,7 @@ from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
+from dan.hooks.zone_guard.protected_doc_glob import protected_doc_glob
 from dan.hooks.zone_guard.worktree_root import worktree_root
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
 
@@ -18,8 +19,7 @@ _WRITERS = ("the docs seat writes SPEC files from what landed; put nothing about
 
 def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
     for prefix in prefixes:
-        pattern = "".join(f"[{c.lower()}{c.upper()}]" for c in prefix)
-        matches = glob_matches(ctx, f"**/{pattern}*", folder)
+        matches = glob_matches(ctx, f"**/{protected_doc_glob(prefix)}", folder)
         if isinstance(matches, str) or any(
                 names_protected_doc(Path(name).name, prefixes) and ctx.isfile(folder / name) for name in matches):
             return True
