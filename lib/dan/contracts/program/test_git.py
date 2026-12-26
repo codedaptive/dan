@@ -89,3 +89,26 @@ def history_calls(repository, monkeypatch):
 
     monkeypatch.setattr(repository.git.proc, "run", record)
     return calls
+
+
+@pytest.mark.parametrize("repository", ["adapter"], indirect=True)
+def test_guarded_git_environment(repository, tmp_path, monkeypatch):
+    env = dict(repository.git.env, GIT_GLOB_PATHSPECS="1", GIT_DIR=str(tmp_path / "bogus"))
+    env.pop("GIT_LITERAL_PATHSPECS", None)
+    proc = repository.git.proc
+    run = proc.run
+    calls = []
+
+    def record(argv, **kwargs):
+        calls.append((argv, kwargs["env"]))
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(proc, "run", record)
+    git = GitAdapter(proc, LocalFiles(), env=env, guarded=True)
+    assert git.inside_worktree(repository.repo)
+    (argv, actual_env), = calls
+    assert actual_env["GIT_LITERAL_PATHSPECS"] == "1"
+    assert actual_env["GIT_CEILING_DIRECTORIES"] == str(tmp_path.absolute())
+    assert "GIT_GLOB_PATHSPECS" not in actual_env
+    assert "GIT_DIR" not in actual_env
+    assert "--no-optional-locks" in argv

@@ -1,10 +1,4 @@
-"""Compose the port contract suites from statically imported pytest fixtures."""
 # ruff: noqa: F401
-import json
-
-import pytest
-
-from dan.adapters.wuji import Wuji
 from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_bounded_lock import lock_clock
 from dan.contracts.program.test_ccjin import levels_jin, project, queueless_jin
@@ -54,9 +48,11 @@ from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_wuji import (
     advance_origin, approved, approved_seed, configured_seed, request_seed, wuji_seed,
     broken_wuji,
+    busy_folder,
     configured,
     guard_repo,
     history,
+    held_busy_folder,
     hold_join,
     hold_land,
     promotable,
@@ -65,46 +61,3 @@ from dan.contracts.program.test_wuji import (
 )
 from dan.contracts.program.test_wuji_replace import config_history
 from dan.contracts.program.test_zone import rules
-from dan.fakes.clock import FakeClock
-from dan.fakes.files import FakeFiles
-from dan.fakes.proc import FakeProc
-from dan.failures.parse_fault_line import parse_fault_line
-from dan.model.process import Result
-
-
-def _busy_proc(clock, held):
-    proc = FakeProc(clock)
-    holder = "folders.lock is held by pid 12; nothing ran"
-
-    def attempt(call):
-        if clock.monotonic() < held:
-            answer = {"ok": False, "verb": "folder widen", "lines": [holder], "outcome": "busy"}
-            return 0, Result(4, json.dumps(answer).encode())
-        return 0, Result(0, b'{"ok":true}')
-
-    proc.programs["wuji"] = attempt
-    return proc, holder
-
-
-@pytest.fixture
-def busy_folder(tmp_path):
-    clock = FakeClock()
-    proc, holder = _busy_proc(clock, 10)
-    return Wuji(proc, FakeFiles(tmp_path, clock=clock), clock, binary="wuji", env={}), tmp_path, holder
-
-
-@pytest.fixture
-def held_busy_folder(tmp_path):
-    def build(held):
-        clock = FakeClock()
-        proc, holder = _busy_proc(clock, held)
-        files = FakeFiles(tmp_path, clock=clock)
-        fault_log = tmp_path / "fault.log"
-        w = Wuji(proc, files, clock, binary="wuji", env={}, fault_log=fault_log)
-
-        def faults():
-            return [parse_fault_line(line) for line in files.read_text(fault_log).splitlines()] if files.exists(fault_log) else []
-
-        return w, tmp_path, clock, holder, faults
-
-    return build
