@@ -57,8 +57,15 @@ def test_fill_answers(runtime_session, record, expected):
      {'branches': {'candidate': 'keep', 'main': ''}, 'mirror_remote': 'keep-remote'},
      {'branches': {'candidate': 'keep', 'main': 'main'}, 'mirror_remote': 'keep-remote'},
      {}, False, '  main = main'),
+    ('', {'exists': True, 'mirror_remote': 'https://user:tok3n@host.example/team/m.git'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'https://user:tok3n@host.example/team/m.git'},
+     {}, False, '  mirror_remote = https://host.example/team/m.git'),
+    ('\n\n\n', {'exists': True, 'mirror_remote': 'https://user:tok3n@host.example/team/m.git'}, '', {},
+     {'branches': {'candidate': 'cand', 'main': 'main'}, 'mirror_remote': 'https://user:tok3n@host.example/team/m.git'},
+     {'mirror_remote': 'https://host.example/team/m.git'}, True, None),
 ], ids=['typed', 'defaults', 'mirror-off', 'none-typed', 'origin', 'origin-default', 'only-missing',
-       'install-missing-terminal', 'install-existing-no-terminal', 'blank-main'])
+       'install-missing-terminal', 'install-existing-no-terminal', 'blank-main', 'default-redacts-credentials',
+       'prompt-redacts-credentials'])
 def test_fill_answers_asks(runtime_session, capsys, answers, record, manifest, initial, expected, prompts, tty, said):
     team = SimpleNamespace(manifest=Path('/team/manifest.toml'), m=initial)
     files = runtime_session.ports.files
@@ -70,6 +77,7 @@ def test_fill_answers_asks(runtime_session, capsys, answers, record, manifest, i
     _fill_answers(runtime_session, team, {'branches': {'candidate': 'cand', 'main': 'main'}, **record})
     assert team.m == expected
     output = capsys.readouterr().out
+    assert 'tok3n' not in output
     if said is not None:
         assert said in output.splitlines()
     if prompts:

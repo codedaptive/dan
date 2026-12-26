@@ -11,10 +11,13 @@ from dan.runtime.records import Records
 from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.runtime.api_resume.branches import (
     kept_branches,
 )
 from dan.runtime.api_resume.settings import SWEEP_BRANCH_KINDS
+from dan.runtime.heads_name import heads_name
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.save_push_on import save_push_on
 from dan.runtime.git import content_matches, git_error_line
@@ -36,7 +39,8 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     if target:
         listed = ports.proc.capture(['git', '-C', repo, 'ls-remote', '--heads', target])
         if listed.returncode:
-            Output.warn(session, f"GitHub branches not read ({git_error_line(listed)}); none deleted there")
+            Output.warn(session, f"{heads_name(t.heads_remote)} branches not read "
+                                 f"({text_without_credentials(git_error_line(listed))}); none deleted there")
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
             remote[ref.replace("refs/heads/", "")] = sha
@@ -130,10 +134,11 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         return False
 
     def where_of(b, go_local, go_remote, go_backup):
-        copies = ((target, go_remote), ("backup mirror", go_backup))
+        shown = without_credentials(target)
+        copies = ((shown, go_remote), ("backup mirror", go_backup))
         where = " and ".join(w for w, on in (("here", go_local), *copies) if on)
         if b in retired and (go_remote or go_backup):
-            places = [w for w, on in ((target, go_remote), ("the backup mirror", go_backup)) if on]
+            places = [w for w, on in ((shown, go_remote), ("the backup mirror", go_backup)) if on]
             where += f"; {retired[b]} kept on {' and on '.join(places)}"
         return where
 
@@ -163,7 +168,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         if b in retired and not dry_run:
             refspec = f"{retired[b]}:{retired[b]}"
             if go_remote and not ok("push", "-q", target, refspec):
-                Output.say_line(session, f"kept {b} on {target}: pushing {retired[b]} there failed")
+                Output.say_line(session, f"kept {b} on {without_credentials(target)}: pushing {retired[b]} there failed")
                 go_remote = False
             if go_backup and not ok("push", "-q", backup, refspec):
                 Output.say_line(session, f"kept {b} on the backup mirror: pushing {retired[b]} there failed")
@@ -201,11 +206,13 @@ def delete_github_copies(session: Session, repo: str, b: str, go_remote: bool, g
     if go_remote:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', b])
         if gone.returncode:
-            Output.say_line(session, f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
+            Output.say_line(session, f"kept {b} on {without_credentials(remote)}: deleting it there failed "
+                                     f"({text_without_credentials(git_error_line(gone))})")
             go_remote = False
     if go_backup:
         gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', remote, '--delete', f'refs/backup/{b}'])
         if gone.returncode:
-            Output.say_line(session, f"kept {b} on backup mirror: deleting refs/backup/{b} there failed ({git_error_line(gone)})")
+            Output.say_line(session, f"kept {b} on backup mirror: deleting refs/backup/{b} there failed "
+                                     f"({text_without_credentials(git_error_line(gone))})")
             go_backup = False
     return go_remote, go_backup

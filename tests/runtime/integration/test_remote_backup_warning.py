@@ -31,6 +31,7 @@ def git_calls(runtime_session):
     [
         pytest.param(V55, 0, "abc refs/backup/lane/cli\n", [], [], False, "", id="off"),
         pytest.param(V55, 0, "abc refs/backup/lane/cli\n", ["mirror has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push mirror --delete refs/backup/lane/cli"], [("test-repo", "ls-remote", "mirror", "refs/heads/lane/cli", "refs/backup/lane/cli")], False, "mirror", id="named"),
+        pytest.param(V55, 0, "abc refs/backup/lane/cli\n", ["https://host/o/r.git has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push https://host/o/r.git --delete refs/backup/lane/cli"], None, False, "https://user:tok@host/o/r.git", id="credentials"),
         pytest.param(V55, 0, "", [], [("test-repo", "ls-remote", "mirror", "refs/heads/lane/cli", "refs/backup/lane/cli")], True, "mirror", id="v55_exact_git_call"),
         pytest.param(V55, 0, "abc123\trefs/backup/lane/cli\n", ["mirror has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push mirror --delete refs/backup/lane/cli"], None, False, "mirror", id="v55_backup_only"),
         pytest.param(V55, 0, "abc123\trefs/heads/lane/cli\n", ["mirror has a backup of lane/cli at refs/heads/lane/cli; delete it on GitHub when you no longer want it"], None, False, "mirror", id="v55_head_only"),

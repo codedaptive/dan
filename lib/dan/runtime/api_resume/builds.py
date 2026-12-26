@@ -21,7 +21,7 @@ from dan.runtime.api_resume.settings import (
     BUILD_IDLE_HOURS,
     REQUEST_BUILD_IDLE_HOURS,
 )
-from dan.runtime.storage import discard
+from dan.runtime.discard_logged import discard_logged
 
 
 def _merged_idle_unit(session: Session, t, team, path: Path, rp: str, lane, branch: str, locked: bool, units: bool, cutoff: float) -> bool:
@@ -61,7 +61,7 @@ def _remove_merged_unit(session: Session, t, team, path: Path, rp: str, lane, br
         Output.say_line(session, f"{lane}: would remove merged unit worktree {path.name}")
         return True
     for d in _build_dirs(ports, path):
-        discard(ports.files, d)
+        discard_logged(ports, d)
     r = ports.proc.capture(['git', '-C', str(t.repo), 'worktree', 'remove', '--force', rp])
     if r.returncode == 0:
         ports.proc.run(['git', '-C', str(t.repo), 'branch', '-D', branch], stdin=None)
@@ -170,4 +170,4 @@ def _clear_idle_builds(session: Session, path: Path, label: str, dry_run: bool) 
         for d in _build_dirs(ports, path):
             Output.say_line(session, f"{label}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
             if not dry_run:
-                discard(ports.files, d)
+                discard_logged(ports, d)

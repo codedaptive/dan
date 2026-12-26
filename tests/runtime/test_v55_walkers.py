@@ -257,7 +257,7 @@ def test_sweep_landed_branches_v55_off_ignores_branch_merged_into_zone(runtime_s
 @pytest.fixture
 def backup_sweep(runtime_session, monkeypatch):
     def install(local="", backups=None, landed=True, delete_failure=False, worktrees="", unlanded_sha=None,
-                heads=""):
+                heads="", heads_error="", archive_push_failure=False):
         calls, messages, backup_calls = [], StringIO(), []
 
         def run(argv, **kwargs):
@@ -271,6 +271,7 @@ def backup_sweep(runtime_session, monkeypatch):
                 output = worktrees
             elif args[:2] == ["ls-remote", "--heads"]:
                 output = heads
+                rc = int(bool(heads_error))
             elif len(args) == 3 and args[0] == "ls-remote" and args[2] == "refs/backup/*":
                 backup_calls.append(argv)
                 output = "".join(f"{sha} refs/backup/{branch}\n" for branch, sha in (backups or {}).items())
@@ -278,7 +279,11 @@ def backup_sweep(runtime_session, monkeypatch):
                 rc = 0 if landed and args[2] != unlanded_sha else 1
             elif args[:4] == ["push", "-q", "/mirror", "--delete"] and delete_failure:
                 rc = 1
-            return SimpleNamespace(returncode=rc, stdout=output, stderr="fatal: denied\n")
+            elif args == ["push", "-q", "https://user:tok@host/o/r.git",
+                          "refs/archive/wo/x:refs/archive/wo/x"] and archive_push_failure:
+                rc = 1
+            return SimpleNamespace(returncode=rc, stdout=output,
+                                   stderr=heads_error if args[:2] == ["ls-remote", "--heads"] else "fatal: denied\n")
 
         runtime_session.ports.proc.programs["git"] = git_program(run)
         runtime_session.ports.stdout = lambda: messages
@@ -290,6 +295,34 @@ def backup_team(v55):
     t = team({"land": {"v55": v55}}, Path("/fixture"))
     t.mirror_remote = "/mirror"
     return t
+
+
+@pytest.mark.parametrize("local,heads,heads_error,dry_run,expected", [
+    pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
+                 ["  WARN: https://host/o/r.git branches not read (fatal: unable to access 'https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
+    pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
+                 ["  would delete landed branch worktree-a (here and https://host/o/r.git)"], id="dry-run"),
+    pytest.param("", "b\trefs/heads/wo/cli/x\n", "", False,
+                 ["  kept wo/cli/x on https://host/o/r.git: pushing refs/archive/wo/x there failed"], id="retired"),
+])
+def test_sweep_landed_branches_credentials(runtime_session, backup_sweep, tmp_path, local, heads, heads_error, dry_run, expected):
+    calls, messages, _ = backup_sweep(local=local, heads=heads, heads_error=heads_error,
+                                      archive_push_failure=not dry_run)
+    t = backup_team(True)
+    t.m["land"]["enabled"] = True
+    t.root = tmp_path
+    runtime_session.ports.files.ensure_folder(tmp_path / "land" / "wo")
+    runtime_session.ports.files.write_text(tmp_path / "land" / "wo" / "x.retired.json", '{}')
+    t.heads_remote = "https://user:tok@host/o/r.git"
+    t.mirror_remote = "none"
+    runtime_session.sweep_landed_branches(t, {"lanes": {}}, dry_run)
+    lines = messages.getvalue().splitlines()
+    assert lines == expected
+    assert all("tok" not in line for line in lines)
+    assert ["git", "-C", "/fixture", "ls-remote", "--heads", "https://user:tok@host/o/r.git"] in calls
+    if not dry_run:
+        assert ["git", "-C", "/fixture", "push", "-q", "https://user:tok@host/o/r.git",
+                "refs/archive/wo/x:refs/archive/wo/x"] in calls
 
 
 @pytest.mark.parametrize("remote,switched", [
@@ -397,12 +430,57 @@ def test_sweep_keeps_checked_out_backup(runtime_session, backup_sweep):
     assert [line.strip() for line in messages.getvalue().splitlines()] == []
 
 
+@pytest.mark.parametrize("case,token", [
+    pytest.param("listing", "Cannot list backups", id="listing-credentials"),
+    pytest.param("relist", "could not re-list origin", id="delete-relist-credentials"),
+    pytest.param("delete", "deleting it failed", id="delete-failure-credentials"),
+])
+def test_backup_sweep_errors_redact_credentials(runtime_session, case, token):
+    messages = StringIO()
+    origin_reads = []
+    remote = "https://user:s3cr3t@host/o/r.git"
+    ref = "aaa refs/backup/ordinary\n"
+
+    def run(argv, **kwargs):
+        args = argv[3:]
+        if args[:2] == ["remote", "get-url"]:
+            return SimpleNamespace(returncode=0, stdout="/public/team.git", stderr="")
+        if args[0] == "push":
+            return SimpleNamespace(returncode=1, stdout="", stderr=f"fatal: unable to access '{remote}/': denied")
+        if args[0] == "ls-remote":
+            if args[1] == "origin":
+                origin_reads.append(1)
+                if case == "relist" and len(origin_reads) == 2:
+                    return SimpleNamespace(returncode=1, stdout="", stderr="fatal: offline")
+            if case == "listing" and args[1] == remote:
+                return SimpleNamespace(returncode=1, stdout="", stderr=f"fatal: unable to access '{remote}/': denied")
+            return SimpleNamespace(returncode=0, stdout=ref, stderr="")
+        raise AssertionError(args)
+
+    runtime_session.ports.proc.programs["git"] = git_program(run)
+    runtime_session.ports.stdout = lambda: messages
+    t = team({}, Path("/fixture"))
+    t.mirror_remote = remote if case == "listing" else "/mirror"
+    with pytest.raises(SystemExit):
+        cmd_backup_sweep(runtime_session, t, Namespace(dry_run=case == "listing"))
+    assert token in messages.getvalue()
+    if case == "listing":
+        assert messages.getvalue().splitlines() == [
+            "  WARN: Cannot list backups on https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied"
+        ]
+    assert "s3cr3t" not in messages.getvalue()
+    assert "https://host/o/r.git" in messages.getvalue()
+
+
 @pytest.mark.parametrize("mirror,expected", [
-    pytest.param("/mirror", ["would copy refs/backup/ordinary to /mirror, then delete it from origin",
-                             "would copy refs/backup/zone/1.x/cli to /mirror; kept on origin"], id="mirror"),
-    pytest.param(None, ["the private mirror does not exist yet",
-                        "would copy refs/backup/ordinary to the private mirror, then delete it from origin",
-                        "would copy refs/backup/zone/1.x/cli to the private mirror; kept on origin"], id="no-mirror"),
+    pytest.param("/mirror", ["  would copy refs/backup/ordinary to /mirror, then delete it from origin",
+                             "  would copy refs/backup/zone/1.x/cli to /mirror; kept on origin"], id="mirror"),
+    pytest.param(None, ["  the private mirror does not exist yet",
+                        "  would copy refs/backup/ordinary to the private mirror, then delete it from origin",
+                        "  would copy refs/backup/zone/1.x/cli to the private mirror; kept on origin"], id="no-mirror"),
+    pytest.param("https://user:tok@host/o/r.git",
+                 ["  kept refs/backup/ordinary on origin: differs in https://host/o/r.git",
+                  "  would copy refs/backup/zone/1.x/cli to https://host/o/r.git; kept on origin"], id="credentials"),
 ])
 def test_backup_sweep_preview(runtime_session, mirror, expected):
     messages = StringIO()
@@ -410,6 +488,7 @@ def test_backup_sweep_preview(runtime_session, mirror, expected):
         ("remote", "get-url", "origin"): "url\n",
         ("ls-remote", "origin", "refs/backup/*"): "aaa\trefs/backup/zone/1.x/cli\nbbb\trefs/backup/ordinary\n",
         ("ls-remote", "/mirror", "refs/backup/*"): "",
+        ("ls-remote", "https://user:tok@host/o/r.git", "refs/backup/*"): "ccc\trefs/backup/ordinary\n",
     }
     runtime_session.ports.proc.programs["git"] = git_program(
         lambda argv, **kwargs: SimpleNamespace(returncode=0, stdout=outputs[tuple(argv[3:])]))
@@ -417,4 +496,4 @@ def test_backup_sweep_preview(runtime_session, mirror, expected):
     t = team({}, Path("/absent"))
     t.mirror_remote = mirror
     cmd_backup_sweep(runtime_session, t, Namespace(dry_run=True))
-    assert [line.strip() for line in messages.getvalue().splitlines()] == expected
+    assert messages.getvalue().splitlines() == expected

@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.manifest import reader
 from dan.manifest.integration_branch import integration_branch
 from dan.manifest.v54_refusal import v54_refusal
+from dan.model.without_credentials import without_credentials
 from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
 from dan.ports.session import CheckPorts
@@ -41,7 +42,8 @@ def check(ports: CheckPorts, team: str, seats: Callable[[Path], list[tuple[str, 
     for line in git(ports, repo, "remote", "-v").splitlines():
         url = line.split()[1]
         if "github" in url:
-            say(ports, url.startswith("https://"), f"remote {line.split()[0]} {url}", "use https://github.com/... (gh)")
+            say(ports, url.startswith("https://"), f"remote {line.split()[0]} {without_credentials(url)}",
+                "use https://github.com/... (gh)")
             break
 
     if rust:

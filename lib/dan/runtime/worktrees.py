@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.paths.env_name import env_name
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
@@ -65,20 +67,21 @@ class Worktrees(Resources):
     def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
         Branches compare on refs/heads for the base, branch_keep and allow globs, otherwise
-        on refs/backup. A differing backup counts as behind only when it is an ancestor.
-        Zone heads (is_zone_head) are never leftover candidates.
+        on refs/backup; with backups off (mirror_remote none) they match their local head. A differing backup
+        counts as behind only when it is an ancestor. Zone heads (is_zone_head) are never leftover candidates.
         branch_leftovers filters the candidates for team, work order and request refs."""
         backup = {
             ref.replace("refs/backup/", "", 1): sha
             for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
         } if target else {}
+        backups_off = getattr(t, "mirror_remote", None) == "none"
         heads_name = lambda b: (
             b == t.base or b in t.m.get("branch_keep", []) or any(fnmatch.fnmatch(b, g) for g in allow)
         )
 
         def mirror(b):
             if not heads_name(b):
-                return backup.get(b)
+                return local.get(b) if backups_off else backup.get(b)
             return remote.get(b) if heads_enabled else local.get(b)
 
         extra_remote = sorted(
@@ -112,7 +115,7 @@ class Worktrees(Resources):
         target, reason = backup_remote(self.ports, t)
         if ":" in target.partition("/")[0]:
             if git(self.ports, t.repo, "ls-remote", target, check=False).returncode:
-                reason = f"Backup mirror {target} is unreachable; nothing pushed."
+                reason = f"Backup mirror {without_credentials(target)} is unreachable; nothing pushed."
                 target = ""
         if not target:
             if required:
@@ -125,7 +128,7 @@ class Worktrees(Resources):
                 continue
             r = git(self.ports, t.repo, "push", "-q", "--force", target, f"refs/heads/{b}:refs/backup/{b}", check=False)
             if r.returncode:
-                self.warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
+                self.warn(f"backup push of {b} failed: {text_without_credentials(r.stderr.strip())[-200:]}")
 
     def ensure_branch(self, t, team, name, start):
         if branch_exists(self.ports, t.repo, name):

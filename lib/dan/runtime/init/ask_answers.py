@@ -1,3 +1,4 @@
+from dan.model.without_credentials import without_credentials
 from dan.ports.session import Session
 
 
@@ -15,7 +16,7 @@ def ask_answers(session: Session, missing: list[str], record: dict) -> tuple[dic
     prompts = {
         "candidate": f"  candidate [{defaults['candidate']}]: ",
         "main": f"  main [{defaults['main']}]: ",
-        "mirror_remote": f"  mirror_remote [{remote or 'private mirror'}] (none or - for off): ",
+        "mirror_remote": f"  mirror_remote [{without_credentials(remote or 'private mirror')}] (none or - for off): ",
     }
     branches = {}
     top = {}
