@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.model.patrol import BranchLeftovers, branch_lines
 from dan.runtime.api_resume.branches import branch_leftovers
+from dan.runtime.heads_name import heads_name
 
 from .resources import Resources
 from .team import Team
@@ -15,7 +17,7 @@ _PREAMBLE = (
     "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the row. "
     "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
     "SERIAL: tell the lane to start a lead for each queued request. "
-    "BRANCHES: find whose they are; finished work's branches go (here and on GitHub); live work's are copied to "
+    "BRANCHES: find whose they are; finished work's branches go {where}; live work's are copied to "
     "refs/backup/* on the team's backup mirror (the private mirror when mirror_remote is blank), never pushed to its "
     "branches; they are not copied when backups are off (mirror_remote none) or the mirror is refused (it names origin, "
     "is a name with no configured remote, or has origin's URL). Lines: "
@@ -35,9 +37,10 @@ _LEAD_LINES = {
 
 class Patrol(Resources):
 
-    def patrol_preamble(self) -> str:
+    def patrol_preamble(self, heads_remote: str | None) -> str:
         """The patrol post's instructions up to its lines."""
-        return _PREAMBLE
+        name = heads_name(heads_remote)
+        return _PREAMBLE.format(where="(here)" if name is None else f"(here and on {name})")
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
@@ -95,15 +98,16 @@ class Patrol(Resources):
                 )
             if not awake and queued and not self.waiting_files(t, n):
                 flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and nothing in its inbox to wake it")
-        # Bob's branch rule (2026-10-23): leftovers are reported the day they appear.
         try:
             el, er, um, *_ = branch_leftovers(self, t, team)
-            if el or er or um:
-                flags.append(
-                    f"BRANCHES: {len(el)} here and {len(er)} on GitHub outside the rule, {len(um)} not mirrored "
-                    f"(codeteam branch-audit lists them): " + ", ".join((el + er + um)[:6])
-                )
-        except Exception as e:  # a patrol must not fail on the audit
+            flags += branch_lines(
+                BranchLeftovers(el, er, um),
+                heads_remote=t.heads_remote,
+                mirror_remote=t.mirror_remote,
+                lane_prefix=t.prefix,
+                integration=t.integration,
+            )
+        except Exception as e:
             self.say_line(f"patrol: branch audit skipped ({type(e).__name__}: {e})")
         mark = t.home / "patrol-last.json"
         prev = set(self.load_json(mark, []))
@@ -115,7 +119,7 @@ class Patrol(Resources):
         self.save_json(mark, flags)
         if not new:
             return
-        text = self.patrol_preamble() + " | ".join(new)
+        text = self.patrol_preamble(t.heads_remote) + " | ".join(new)
         self.post(t, t.general, self.IDLE_SENDER, "REQUEST", t.orc_name(), text)
         print(f"patrol: posted {len(new)} new line(s) to {t.orc_name()}", file=self.ports.stdout())
 
