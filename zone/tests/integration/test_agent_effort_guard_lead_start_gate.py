@@ -5,7 +5,7 @@ import json
 import pytest
 
 from dan.paths.env_name import env_name
-from test_agent_effort_guard_hook import LOG_SUFFIX, assert_kept_row, assert_updated, dropped_row, payload, run_hook
+from test_agent_effort_guard_support import LOG_SUFFIX, assert_kept_row, assert_updated, dropped_row, payload, run_hook
 
 
 def dirty_check(scan, calls, error=False):
