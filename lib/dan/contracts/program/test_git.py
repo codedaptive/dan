@@ -1,3 +1,4 @@
+# codechi:test zit
 """Wire the Git contract to an isolated Git installation and the in-memory repository."""
 import os
 from pathlib import Path
