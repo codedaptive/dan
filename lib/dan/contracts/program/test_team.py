@@ -93,8 +93,7 @@ def test_fake_exchange_integration_branch(tmp_path, manifest, exchange_name):
     if exchange_name is None:
         assert paths.exchange is None
         rows = seats.launch_config("alpha", seats.launch_target(team, "alpha")).exports
-        assert [value for key, value in rows if key == "CODETEAM_EXCHANGE"] == [
-            str(tmp_path / "exchange/fixture-main-exchange")
-        ]
+        assert [value for key, value in rows if key == "CODETEAM_EXCHANGE"] == []
+        assert [key for key, _ in rows if key in ("CODETEAM_SWT", "MAKEFILES")] == ["CODETEAM_SWT", "MAKEFILES"]
     else:
         assert paths.exchange == tmp_path / "exchange" / exchange_name
