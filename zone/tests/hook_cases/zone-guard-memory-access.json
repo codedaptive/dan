@@ -230,7 +230,13 @@
         "mode": "pretool",
         "event": {"tool_name": "Bash", "tool_input": {"command": "cat /home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"},
         "exit": 2, "stdout": "",
-        "stderr": "Zone guard: reading `/home/devlop/team-x/team/ledger/handoffs/simms.md` is under a team's ledger, and the guard cannot find the team's root from `/home/devlop/team-x/team/missing.toml`, so it refuses it (herdr-core §10.8.3)\n"
+        "stderr": "Zone guard: `/home/devlop/team-x/team/missing.toml` cannot be read ([Errno 2] No such file or directory: '/home/devlop/team-x/team/missing.toml'): the guard refuses a staff session every tool but Read, Glob, Grep and the task list until it can; team setup is creator's to fix\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Read", "tool_input": {"file_path": "/home/devlop/team-x/team/ledger/handoffs/simms.md"}, "cwd": "/home"},
+        "exit": 2, "stdout": "",
+        "stderr": "Zone guard: Read of `/home/devlop/team-x/team/ledger/handoffs/simms.md` is under a team's ledger, and the guard cannot find the team's root from `/home/devlop/team-x/team/missing.toml`, so it refuses it (herdr-core §10.8.3)\n"
       }
     ]
   },
