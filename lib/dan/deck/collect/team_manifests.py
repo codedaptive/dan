@@ -1,21 +1,15 @@
 """team_manifests: the manifests the deck shows, by team name."""
-from pathlib import Path
-
 from dan.team.constants import CT_HOME
 from dan.ports.files import is_file
 
+from ..expand_user import expand_user
+
 
 def team_manifests(ports, teams_dir=None, *, home=None, devlop=None):
-    """The manifests the deck shows, by team name. With teams_dir (a test's fixture), its *.toml only. Otherwise,
-    for each team x, the first found of <devlop or ~/devlop>/team-x/team/manifest/x.toml, then
-    <home or CT_HOME>/teams/x.toml, then team-x/design/*/teams/x.toml (first in sorted order). The team's own
-    placed copy wins because CT_HOME's teams/ can hold lagging copies of other teams' manifests.
-    Teams that keep their manifest in their own repo are shown too (Bob, 2026-11-12). A leading ~ in
-    teams_dir, home or devlop is the user's home."""
     if teams_dir is not None:
-        return sorted(ports.files.glob(ports.expand(Path(teams_dir)), '*.toml'))
-    root = ports.expand(Path(devlop or ports.home / "devlop"))
-    teams = ports.expand(Path(home or CT_HOME)) / "teams"
+        return sorted(ports.files.glob(expand_user(ports.files, teams_dir), '*.toml'))
+    root = expand_user(ports.files, devlop or ports.home / "devlop")
+    teams = expand_user(ports.files, home or CT_HOME) / "teams"
     names = {p.stem for p in ports.files.glob(teams, '*.toml')} | {f.name.removeprefix("team-") for f in ports.files.glob(root, 'team-*')}
     found = []
     for name in sorted(names):
