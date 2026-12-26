@@ -20,6 +20,12 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 2, False, id="lane-rm-docs-dir"),
     pytest.param("Widget", "Bash", "docs/reference", "rm -r docs/reference", "request", "", 2, False, id="lane-rm-spec-folder"),
     pytest.param("Docs", "Bash", "docs/reference", "rm -r docs/reference", "request", "Docs", 0, False, id="docs-rm-spec-folder"),
+    pytest.param("Widget", "Bash", "notes", "rm -r notes", "request", "", 2, False, id="lane-rm-lower-interface-folder"),
+    pytest.param("Widget", "Bash", "drafts", "rm -r drafts", "request", "", 2, False, id="lane-rm-lower-spec-folder"),
+    pytest.param("Docs", "Bash", "notes", "rm -r notes", "request", "Docs", 2, False, id="docs-rm-lower-interface-folder"),
+    pytest.param("Docs", "Bash", "drafts", "rm -r drafts", "request", "Docs", 0, False, id="docs-rm-lower-spec-folder"),
+    pytest.param("Widget", "Bash", "notes", "git rm -r notes", "request", "", 2, False, id="lane-git-rm-lower-interface-folder"),
+    pytest.param("Widget", "Bash", "tools", "rm -r tools", "request", "", 0, False, id="lane-rm-lower-spec-underscore-folder"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "Docs", 2, False, id="docs-restore-interface"),
     pytest.param("Docs", "Bash", "zone/docs", "rm -r zone/docs", "request", "Docs", 2, False, id="docs-rm-docs-dir"),
     pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "tee", "request", "Docs", 2, False, id="rework-docs-tee-interface"),
@@ -142,6 +148,9 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
     home, team, repo, folder, sandbox, env = docs_team(tmp_path, session, kind, docs, workshop)
     env.pop("X", None)
     env.pop("UNSET_N", None)
+    if path in {"notes", "drafts", "tools"}:
+        (folder / path).mkdir()
+        (folder / path / {"notes": "interface.md", "drafts": "spec.md", "tools": "spec_notes.py"}[path]).write_text("base\n")
     (home / "src").mkdir()
     for name in ("INTERFACE.md", "SPEC.md"):
         (home / "src" / name).write_text("base\n")
