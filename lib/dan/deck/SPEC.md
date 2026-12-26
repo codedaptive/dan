@@ -40,8 +40,9 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   folder not already listed; a manifest that cannot be read or has no `repo` adds none.
 - `queue_conf`: the first queue folder's config; a caller-supplied value takes precedence. Default:
   `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's parent. The default is resolved by
-  `dan.paths.queue_conf_path`: after home expansion, a relative path is joined to the deck ports' working folder.
-  Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
+  `dan.paths.queue_conf_path`. For either the caller's value or the default, a relative path is joined to the deck
+  ports' working folder. A leading `~` expands as the build queue expands it: an unknown `~user` stays literal and
+  does not raise. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
 - `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
   `~/devlop/ddfactory/control/gauntlet/statusline`.
