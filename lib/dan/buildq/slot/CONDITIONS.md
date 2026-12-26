@@ -14,16 +14,16 @@
 - A granted job runs with the requested tool, arguments and queue environment — tests/buildq/scenarios/integration/test_slot_queue.py::test_grant
 - Informational and ungated calls bypass the queue — tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
 - A `ccjin tests-for` waits for its class turn unless the caller holds one; its --help and -h run at once — tests/buildq/scenarios/test_gated.py::test_gated_ccjin, tests/buildq/scenarios/integration/test_slot_queue.py::test_direct
-- An exit is retained until the writer can acquire the queue lock — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
+- An exit record waits for Q/.lock at most CODETEAM_BUILDQ_LOCK_WAIT, then writes one lock-wait fault line naming the cause (could not take Q/.lock, with no minutes lost; or gave up waiting) and leaves the job running — tests/buildq/slot/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
 - Request-folder Cargo builds disable incremental compilation — tests/buildq/slot/integration/test_slot_incremental.py::test_slot_cargo_incremental
 - Nested builds reuse the original turn — tests/buildq/slot/integration/test_slot_nesting.py::test_nested_builds_use_parent_slot
 - Worktree and warm lock discovery return the Git checkout paths — tests/buildq/slot/integration/test_slot_slow_git.py::test_slot_slow_git
 - A silent idle Xcode build reports its last output and exits 124 — tests/buildq/slot/integration/test_xcodebuild_silence.py::test_slot_xcodebuild_silence
-- Only a running ticket is settled with the tool’s exit — tests/buildq/slot/integration/test_record_exit.py::test_record_exit_settles_running_job_done_with_tool_exit
+- Only a running ticket is settled with the tool’s exit; on a Jin 2 team a ccjin prove exit 4 is recorded broken with the creator reason, never done, and writes no fault line of its own — tests/buildq/slot/integration/test_record_exit.py::test_record_exit_settles_running_job_done_with_tool_exit
 - Request paths require a team work-order ancestor — tests/buildq/slot/test_request_folder.py::test_request_folder
 - Invalid silence limits fall back to the default — tests/buildq/slot/test_silence_limit.py::test_silence_limit
 - Queue timing settings handle missing and malformed values — tests/buildq/slot/test_slot_env_seconds.py::test_env_seconds
-- Wait messages reflect queue position and stale heartbeats — tests/buildq/slot/integration/test_slot_knob_defaults.py::test_wait_in_queue
+- A blank or whitespace-only CODETEAM_BUILDQ_TICK or CODETEAM_BUILDQ_STALE falls back to its default while the slot waits on a running job — tests/buildq/slot/integration/test_slot_knob_defaults.py::test_wait_in_queue
 - Job counts respect defaults and explicit arguments — tests/buildq/slot/integration/test_slot_knob_defaults.py::test_jobs
 - Termination reaches a child even when received before launch — tests/buildq/slot/integration/test_forward_signals.py::test_termination
 - A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/integration/test_forward_signals.py::test_interrupt_is_delayed_once
@@ -35,6 +35,10 @@
 - Informational requests do not start a process during admission — tests/buildq/slot/integration/test_slot_startup.py::test_version_bypasses_queue
 - A named home in the runner override and plist selects the same queue — tests/buildq/runner/integration/test_slot_start_runner.py::test_named_home_launch_and_plist
 - A tool run the runner reaped and requeued waits for its turn again and reruns — tests/buildq/slot/integration/test_run_slot.py::test_run_slot
-- A requeue wait that cannot reach the queue records the job broken with the unknown exit and its reason, and the slot exits 75 — tests/buildq/slot/integration/test_run_slot.py::test_run_slot
+- A requeue wait that cannot reach the queue records the job broken with the unknown exit and its reason, and the slot exits 75; a requeue write that gives up on Q/.lock leaves the job as it is and writes one lock-wait fault line — tests/buildq/slot/integration/test_run_slot.py::test_run_slot
 - A twin waiting on a job that ended with the unknown exit ends 1 — tests/buildq/slot/test_served.py::test_served_code
 - The tool's output is forwarded and copied to a job log created 0600 with the stamped time — tests/buildq/slot/integration/test_run_tool_output.py::test_run_tool_output
+- A held Jin 2 ccjin prove that exits 4 settles its owner job broken with the creator reason, only while it says running, and writes one fault line naming the owner job's worktree; this holds on the queued, --held-prove and --held --repeat paths — tests/buildq/slot/integration/test_slot_ccjin.py::test_held_prove, ::test_run_tool_held_prove
+- A held Jin 2 prove exit 4 with no owner job, or whose owner's job file is gone, still writes the one creator fault line, naming the caller's folder — tests/buildq/slot/integration/test_slot_ccjin.py::test_held_prove, ::test_run_tool_held_prove
+- The owner settle waits for Q/.lock at most CODETEAM_BUILDQ_LOCK_WAIT; when it gives up it leaves the owner job unchanged and writes one lock-wait fault line carrying the creator reason — tests/buildq/slot/integration/test_slot_ccjin.py::test_held_prove
+- A Jin 2 ccjin call other than prove that exits 4 prints the creator reason and returns 4, unsettled — tests/buildq/slot/integration/test_run_slot_job.py::test_run_slot_job
