@@ -20,17 +20,18 @@ from dan.zone.scope_dirs import scope_dirs
 from landing_cases import case
 
 
-@pytest.mark.parametrize("output,content,kind,expected", [
-    pytest.param("line", "def test_app(): pass\n", "tests", 3, id="line-with-zit"),
-    pytest.param("summary", "def test_app(): pass\n", "tests", 3, id="summary-with-zit"),
-    pytest.param("missing", "def test_app(): pass\n", "tests", 3, id="summary-missing-record"),
-    pytest.param("line", None, "tests", 0, id="line-without-zit"),
-    pytest.param("summary", None, "tests", 0, id="summary-without-zit"),
-    pytest.param("pass", "def test_app(): pass\n", "tests", 0, id="pass-summary"),
-    pytest.param("line", "def rit_case(): pass\n", "rits", 3, id="rit-word-start"),
-    pytest.param("line", "def test_app(): pass\ninherit_x = 1\n", "rits", 0, id="rit-not-word-start"),
+@pytest.mark.parametrize("output,content,kind,expected,selected_nothing", [
+    pytest.param("line", "def test_app(): pass\n", "tests", 3, True, id="line-with-zit"),
+    pytest.param("summary", "def test_app(): pass\n", "tests", 3, True, id="summary-with-zit"),
+    pytest.param("missing", "def test_app(): pass\n", "tests", 3, True, id="summary-missing-record"),
+    pytest.param("missing-failed", "def test_app(): pass\n", "tests", 3, False, id="summary-missing-record-failed"),
+    pytest.param("line", None, "tests", 0, False, id="line-without-zit"),
+    pytest.param("summary", None, "tests", 0, False, id="summary-without-zit"),
+    pytest.param("pass", "def test_app(): pass\n", "tests", 0, False, id="pass-summary"),
+    pytest.param("line", "def rit_case(): pass\n", "rits", 3, True, id="rit-word-start"),
+    pytest.param("line", "def test_app(): pass\ninherit_x = 1\n", "rits", 0, False, id="rit-not-word-start"),
 ])
-def test_cmd_g7_run(case, capsys, output, content, kind, expected):
+def test_cmd_g7_run(case, capsys, output, content, kind, expected, selected_nothing):
     ports, team = case
     team.m["land"].update({"jin": 0, "rit_selector": "rit_", "test_globs": ["**/test_*.py"]})
     team.zones = {"app": ["app"]}
@@ -44,13 +45,14 @@ def test_cmd_g7_run(case, capsys, output, content, kind, expected):
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     record = folder / "record.json"
-    if output != "missing":
+    if output not in ("missing", "missing-failed"):
         ports.files.write_text(record, json.dumps({"result": "NO TESTS" if output == "summary" else "PASS"}))
-    text = {"line": "test-one: app: no tests\n",
-            "summary": f"zone-test: NO TESTS (exit 0); record {record}\n",
-            "missing": f"zone-test: NO TESTS (exit 0); record {record}\n",
-            "pass": f"zone-test: PASS (exit 0); record {record}\n"}[output]
-    ports.proc.programs["/bin/sh"] = lambda invocation: (0, Result(0, text.encode()))
+    code, text = {"line": (0, "test-one: app: no tests\n"),
+                  "summary": (0, f"zone-test: NO TESTS (exit 0); record {record}\n"),
+                  "missing": (0, f"zone-test: NO TESTS (exit 0); record {record}\n"),
+                  "missing-failed": (1, f"zone-test: NO TESTS (exit 1); record {record}\n"),
+                  "pass": (0, f"zone-test: PASS (exit 0); record {record}\n")}[output]
+    ports.proc.programs["/bin/sh"] = lambda invocation: (0, Result(code, text.encode()))
     step = f"{kind} app (app)"
     landing = team.dir / LANDING_FILE
     team.save_record(landing, {"time": "t", "base": "origin",
@@ -61,9 +63,8 @@ def test_cmd_g7_run(case, capsys, output, content, kind, expected):
     saved = json.loads(ports.files.read_text(landing))
     assert [entry["step"] for entry in saved["g7_failures"]] == ([step] if expected == 3 else [])
     if expected == 3:
-        assert saved["g7_failures"][0].get("selected_nothing") is True
-        if output != "missing":
-            assert path in capsys.readouterr().out
+        assert (saved["g7_failures"][0].get("selected_nothing") is True) is selected_nothing
+        assert (path in capsys.readouterr().out) is selected_nothing
 
 
 def test_wait_for_verdict_jin_skips_step_planning(case):
