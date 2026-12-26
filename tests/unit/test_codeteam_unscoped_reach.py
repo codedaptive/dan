@@ -34,6 +34,8 @@ def unscoped_case(tmp_path, worktree_history):
         files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
     first = worktree_history.commit(repo, "Cargo.lock", lock([], []))
     second = worktree_history.commit(repo, "Cargo.lock", lock(["d"], []))
+    mixed = worktree_history.commit(
+        repo, "Cargo.lock", lock(["d"], []) + '\n[[package]]\nname = "ghost"\nversion = "1.0.0"\n')
     tip = worktree_history.commit(repo, "Cargo.lock", lock(["d"], ["d"]))
     unplaced = worktree_history.commit(
         repo, "Cargo.lock", lock(["d"], ["d"]) + '\n[[package]]\nname = "ghost"\nversion = "1.0.0"\n')
@@ -51,7 +53,7 @@ def unscoped_case(tmp_path, worktree_history):
     root = worktree_history.commit(repo, "Cargo.toml", '[package]\nname = "root"\nversion = "1.0.0"\n')
     git.remove_files(repo, ("Cargo.toml",))
     root_deleted = git.commit(repo, "remove root manifest")
-    refs = {"first": first, "second": second, "tip": tip, "unplaced": unplaced, "nested": nested, "invalid": invalid,
+    refs = {"first": first, "second": second, "mixed": mixed, "tip": tip, "unplaced": unplaced, "nested": nested, "invalid": invalid,
             "added": added, "deleted": deleted, "workspace_added": workspace_added, "owned": owned,
             "owned_deleted": owned_deleted, "root": root, "root_deleted": root_deleted, None: None}
 
@@ -91,6 +93,7 @@ def unscoped_case(tmp_path, worktree_history):
     ("Makefile", "first", "tip", None, (set(), None), []),
     ("Cargo.lock", None, "tip", None, (None, "no-base"), []),
     ("Cargo.lock", "first", "second", None, ({"za"}, None), []),
+    ("Cargo.lock", "first", "mixed", None, ({"za"}, "unplaced-package:ghost"), []),
     ("Cargo.lock", "second", "tip", None, (None, "unowned-folder"), []),
     ("no-workspace/Cargo.lock", "tip", "nested", None, (None, "missing-at-base"), []),
     ("no-workspace/Cargo.lock", "nested", "tip", None, (None, "missing-at-head"), []),
@@ -152,7 +155,7 @@ def unscoped_case(tmp_path, worktree_history):
     ("Cargo.lock", "first", "second", ("e", "a"), ({"za", "ze"}, None), []),
     ("Cargo.lock", "first", "second", ("e", "e"), ({"za"}, None), []),
     ("Cargo.lock", "first", "second", ("h", "a"), ({"za"}, "unowned-folder"), []),
-], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate",
+], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "placed-and-unplaced", "unowned-crate",
         "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock", "unplaced-lock-package",
         "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
         "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
@@ -167,6 +170,10 @@ def test_reach_answer(path, base, current, workspace, expected, expected_faults,
 
 @pytest.mark.parametrize("case,expected", [
     pytest.param("nested-lock", (["rust/crates/a"], None), id="nested-lock"),
+    pytest.param("long-component", (["a" * 256 + "/crates/a"], None), id="long-component"),
+    pytest.param("long-path", (["/".join(["x" * 200] * 5 + ["y" * 14, "crates", "a"])], None), id="long-path"),
+    pytest.param("313-path", (["/".join(["b" * 100, "c" * 100, "d" * 100, "crates", "a"])], None), id="313-path"),
+    pytest.param("unreadable-base", (None, "unreadable-at-base"), id="unreadable-base"),
     pytest.param("no-base", (None, "no-base"), id="no-base"),
     pytest.param("root-package", (["crates/a"], "unowned-folder"), id="root-package-placed-sibling"),
     pytest.param("root-lock", (["crates/a"], "unowned-folder"), id="root-lock-placed-sibling"),
@@ -199,15 +206,23 @@ def test_crate_folders(case, expected, tmp_path, worktree_history):
 
         def lock(a_deps):
             return "version = 3\n\n" + entry.format("a", a_deps) + entry.format("b", "")
-        files.ensure_folder(tmp_path / "rust")
-        files.write(tmp_path / "rust" / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+        prefix = {
+            "long-component": "a" * 256,
+            "long-path": "/".join(["x" * 200] * 5 + ["y" * 14]),
+            "313-path": "/".join(["b" * 100, "c" * 100, "d" * 100]),
+        }.get(case, "rust")
+        workspace = tmp_path / prefix
+        files.ensure_folder(workspace)
+        files.write(workspace / "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
         for name in "ab":
-            folder = tmp_path / "rust" / "crates" / name
+            folder = workspace / "crates" / name
             files.ensure_folder(folder)
             files.write(folder / "Cargo.toml", f'[package]\nname = "{name}"\nversion = "1.0.0"\n')
-        path = "rust/Cargo.lock"
+        path = f"{prefix}/Cargo.lock"
         base = worktree_history.commit(repo, path, lock(""))
         worktree_history.commit(repo, path, lock('"b"'))
         if case == "no-base":
             base = None
+        if case == "unreadable-base":
+            base = "0" * 40
     assert crate_folders(tmp_path, path, base, ports=worktree_history) == expected
