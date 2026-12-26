@@ -13,4 +13,4 @@ def alias_expansion(ctx: Session, name: str, lookup: dict[str, str], folder: str
         fixed, _ = option_aliases(given + extra, envs, argv_only=True, after_include=True)
         if key in fixed:
             return fixed[key]
-    return ctx.state._SET_ON_LINE.get(key, configured)
+    return configured
