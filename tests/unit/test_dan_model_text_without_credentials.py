@@ -219,6 +219,14 @@ from dan.model.text_without_credentials import text_without_credentials
                  id="clean-url-comma-joined-url"),
     pytest.param("failed https://user:pw@h/r then mail bob@x now", "failed https://h/r then mail x now",
                  id="url-ends-at-whitespace"),
+    pytest.param("failed user:pw https://h/x https://k@j here", "failed https://h/x https://j here",
+                 id="free-password-at-past-next-url"),
+    pytest.param("failed user:p w x https://h/x https://k@j here", "failed https://h/x https://j here",
+                 id="free-spaced-password-at-past-next-url"),
+    pytest.param("failed https://h/user:'pw x@h here", "failed https://h here",
+                 id="path-password-quote-then-at"),
+    pytest.param("failed https://h//user:p w@x here", "failed https://x here",
+                 id="double-slash-path-password-then-at"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
