@@ -17,5 +17,5 @@ class RunnerSettledChild:
         return any(not self.ended({"ticket": ticket})[0] for ticket in self.children)
 
     def forget_child(self, ticket: str) -> None:
-        for kept in (self.children, self.exits, self.watches, self.log_sizes, self.stops):
+        for kept in (self.children, self.exits, self.watches, self.hang_settings, self.log_sizes, self.stops):
             kept.pop(ticket, None)
