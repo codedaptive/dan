@@ -68,10 +68,11 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *[
         pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
         for seat in ("zoned", "orc", "kong", "docs")
+        for environment in ["an ssh -F file" if seat == "orc" else "makes git run a program"]
         for name, command, refused in (
             ("env-pair", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand "
-             "GIT_CONFIG_VALUE_0='ssh -F cfg' git fetch", "an ssh -F file"),
-            ("env-parameters", "GIT_CONFIG_PARAMETERS=\"'core.sshCommand=ssh -F cfg'\" git fetch", "an ssh -F file"),
+             "GIT_CONFIG_VALUE_0='ssh -F cfg' git fetch", environment),
+            ("env-parameters", "GIT_CONFIG_PARAMETERS=\"'core.sshCommand=ssh -F cfg'\" git fetch", environment),
             ("ssh-command-env", "GIT_SSH_COMMAND='ssh -F cfg' git fetch", "an ssh -F file"),
             ("ssh-program-unread", 'GIT_SSH="$X" git fetch', "the guard cannot read the ssh command"),
             ("clone-c", "git clone -c core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
