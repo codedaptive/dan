@@ -206,8 +206,12 @@ class TestFloor:
         self.ports.files.write_atomic(teams / "t.toml", f'worktree_root = "{root}"\n[land]\nenabled = true\n')
         self.ports.files.ensure_folder(root / "land" / "itest" / "target")
         for wo in ("busy", "idle"):
-            self.ports.files.ensure_folder(root / "wo" / "A" / wo / "target")
-            self.ports.files.write_atomic(root / "wo" / "A" / wo / ".git", "gitdir: x\n")
+            tree = root / "wo" / "A" / wo
+            self.ports.files.ensure_folder(tree / "target")
+            self.ports.files.ensure_folder(tree / ".git")
+            self.ports.files.write_atomic(tree / ".git/index", "")
+            self.ports.git.init(str(tree))
+            self.ports.git.commit(str(tree), "initial", allow_empty=True)
         self.ports.files.ensure_folder(other / "run" / "queue")
         self.ports.files.write_atomic(other / "run" / "queue" / "1.json", json.dumps({"state": "running",
                                                                     "worktree": str(root / "wo" / "A" / "busy")}))
