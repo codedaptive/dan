@@ -7,6 +7,7 @@
 - Lane findings distinguish quiet, blocked, retrying, dead and returned leads — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
 - A ledger row and an open order naming the same tree count once — v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tree_and_work_order_count_once
 - A live record overrides a retirement marker — v2/tests/test_lane_lines.py::test_lane_lines_serial_ignores_retired_work_orders
+- A queued row whose work order the landing tool holds is not counted as queued on any lane, and one whose lead is at work is not, on an awake lane given records — v2/tests/test_lane_lines.py::test_lane_lines_queued_rows_held_or_led
 - Held lanes contribute no stopped work — v2/tests/test_team_idle_patrol.py::PatrolHeldFindingsTest::test_patrolheld_findings_passes_held_to_stalled_check
 - Any open request moved 3 or more times gets a REBASED line — v2/tests/test_patrol_request_lead_age.py::test_request_rebases
 - An alive lead started over 4 h ago gets an OLD LEAD line — v2/tests/test_patrol_request_lead_age.py::test_lead_start

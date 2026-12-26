@@ -108,6 +108,39 @@ def test_lane_lines_serial_ignores_retired_work_orders(tmp_path, files, expected
                           retired=retired_work_orders(ports.files, tmp_path)) == expected
 
 
+Q1, Q2, Q3 = (Path("/wo/alpha") / q for q in ("q1", "q2", "q3"))
+
+
+def serial(running, queued):
+    return [f"alpha: SERIAL, {running} lead running and {len(queued)} queued ({', '.join(queued)}); "
+            f"start a lead now for each of the {len(queued)} queued"]
+
+
+@pytest.mark.parametrize("queued,held,leads,status,since,expected", [
+    pytest.param(["q1"], {Q1}, {}, "working", NOW - 180, [], id="joined-row"),
+    pytest.param(["q1", "q2"], set(), {Q1: NOW - 180}, "working", NOW - 180, [], id="lead-runs"),
+    pytest.param(["q1", "q2", "q3"], {Q1}, {Q2: NOW - 180, Q3: NOW - 180}, "working", NOW - 180, [],
+                 id="joined-and-two-leads-run"),
+    pytest.param(["q1", "q2", "q3"], {Q1}, {}, "working", NOW - 180, serial(0, ["q2", "q3"]),
+                 id="joined-row-not-named"),
+    pytest.param(["q1", "q2", "q3"], set(), {Q1: NOW - 180}, "working", NOW - 180, serial(1, ["q2", "q3"]),
+                 id="running-row-not-named"),
+    pytest.param(["q1", "q2"], set(), {Q1: NOW - 7200}, "working", NOW - 180, serial(0, ["q1", "q2"]),
+                 id="lead-not-at-work"),
+    pytest.param(["q1", "q2"], set(), {}, "working", NOW - 180, serial(0, ["q1", "q2"]), id="no-work-order"),
+    pytest.param(["q1"], {Q1}, {}, "idle", NOW - 1800, [], id="idle-joined-row"),
+    pytest.param(["q1"], {Q1}, {}, None, NOW - 180, [], id="asleep-joined-row"),
+])
+def test_lane_lines_queued_rows_held_or_led(queued, held, leads, status, since, expected):
+    ports = patrol_inputs(Q1, Q2, Q3)
+    ports.ledger.rows["alpha"] = [[q, "queued", "-"] for q in queued]
+    ports.ledger.held.update(held)
+    ports.ledger.activity.update(leads)
+    records = [{"wo": tree.name, "zone": "alpha", "tree": str(tree)} for tree in leads]
+    assert lane_lines(ports, T, "alpha", {"r": 1}, {"alpha": status} if status else {},
+                      {"alpha": {"state_since": since}}, {}, NOW, 20, records=records) == expected
+
+
 @pytest.mark.parametrize("verdict,status,expected", [
     pytest.param("same-files", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"], id="queued-same-trees"),
     pytest.param("single-queued", "working", ["alpha: SERIAL, 0 lead running and 1 queued (q1); start a lead now for each of the 1 queued"], id="single-queued"),
