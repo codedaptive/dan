@@ -3,27 +3,44 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.model.errors import ManifestDepthError, ManifestError, TextError
 
-@pytest.mark.parametrize("lane,manifest,expected", [
-    pytest.param("Director-Dan", {"assistants": [{"name": "Director-Dan", "agent": "director"}]}, True, id="director"),
-    pytest.param("Nagatha", {"assistants": [{"name": "Nagatha", "agent": "integration-builder"}]}, False, id="integrator"),
-    pytest.param("", {"assistants": [{"name": "Director-Dan", "agent": "director"}]}, False, id="empty-lane"),
-    pytest.param("Director-Dan", None, False, id="read-error"),
-    pytest.param("Director-Dan", {"assistants": "x"}, False, id="assistants-not-list"),
-    pytest.param("Director-Dan", {"assistants": [{"name": "Nagatha", "agent": "integration-builder"}]}, False, id="no-match"),
-    pytest.param("Director-Dan", {"assistants": ["Director-Dan"]}, False, id="entry-not-table"),
+
+@pytest.mark.parametrize("lane,manifest,swt,expected", [
+    pytest.param("Director-Dan", {"assistants": [{"name": "Director-Dan", "agent": "director"}]}, "", True, id="director"),
+    pytest.param("Nagatha", {"assistants": [{"name": "Nagatha", "agent": "integration-builder"}]}, "", False, id="integrator"),
+    pytest.param("", {"assistants": [{"name": "Director-Dan", "agent": "director"}]}, "", False, id="empty-lane"),
+    pytest.param("Director-Dan", FileNotFoundError("missing"), "", None, id="missing"),
+    pytest.param("Director-Dan", PermissionError("permission"), "", None, id="permission"),
+    pytest.param("Director-Dan", ManifestError("invalid TOML"), "", None, id="invalid-toml"),
+    pytest.param("Director-Dan", TextError("non-UTF-8"), "", None, id="non-utf8"),
+    pytest.param("Director-Dan", ManifestDepthError("too deep"), "", None, id="too-deep"),
+    pytest.param("Widget", FileNotFoundError("missing"), "/t/repo", False, id="lane-missing"),
+    pytest.param("Director-Dan", {"assistants": "x"}, "", False, id="assistants-not-list"),
+    pytest.param("Director-Dan", {"assistants": [{"name": "Nagatha", "agent": "integration-builder"}]}, "", False, id="no-match"),
+    pytest.param("Director-Dan", {"assistants": ["Director-Dan"]}, "", False, id="entry-not-table"),
 ])
-def test_director_seat(lane, manifest, expected):
+def test_director_seat(lane, manifest, swt, expected):
     from dan.hooks.zone_guard.director_seat import director_seat
 
     def read_manifest(path):
-        if manifest is None:
-            raise OSError("unavailable")
+        if isinstance(manifest, Exception):
+            raise manifest
         return manifest
 
-    ctx = SimpleNamespace(LANE=lane, manifest="/t/team.toml",
+    ctx = SimpleNamespace(LANE=lane, SWT=swt, env={"CODETEAM_MANIFEST": "/t/team.toml"},
+                          manifest="/t/team.toml",
                           ports=SimpleNamespace(files=SimpleNamespace(read_manifest=read_manifest)))
-    assert director_seat(ctx) is expected
+    result = director_seat(ctx)
+    if expected is None:
+        assert not isinstance(result, bool)
+        from dan.hooks.zone_guard.manifest_fault import ManifestFault
+        assert isinstance(result, ManifestFault)
+        assert "/t/team.toml" in result.refusal
+        assert "creator" in result.refusal
+        assert "\n" not in result.refusal
+    else:
+        assert result is expected
 
 
 @pytest.mark.parametrize("words,expected", [
