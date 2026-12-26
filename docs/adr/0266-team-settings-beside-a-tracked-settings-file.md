@@ -1,7 +1,7 @@
 # 0266: The team's settings go beside a tracked settings.json, as settings.local.json
 
-- **Status:** accepted. Runtime built the link-by-name step in claude-hooks-in-tracked-dir (zone/runtime 6aec0e069).
-  The settings.local.json link and the fault line are runtime's next order.
+- **Status:** accepted. Runtime built the link-by-name step in claude-hooks-in-tracked-dir (zone/runtime 6aec0e069),
+  and the settings.local.json link and fault line in lrypynrzkvzqtqxnswrxwxsrluxprrwv. Amendment 2's move to the shared exclude writer remains pending.
 - **Date:** 2026-12-25
 - **Who decided:** the designer, on Orc-Dan's decision needed tracked-claude-settings (#54233), taking Orc's pick
   (c), with settings.local.json as its one route.
