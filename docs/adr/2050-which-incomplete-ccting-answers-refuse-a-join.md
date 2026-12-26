@@ -13,7 +13,12 @@
     Ting;
   - *not indexed:* refuses only for a file of Z or R missing from the index, owner Ting;
   - *unresolved:* names from outside the repository never count; an unresolved call into the repository's own code
-    refuses. While ccting reports both as one count, the join does not refuse on this reason and records the count.
+    refuses. While ccting reports both as one count, the join does not refuse on this reason and records the count, and
+    nothing calls the pick complete while that count is above zero (creator #10313).
+
+- **The same bullet's owner for an unresolved call in this repository's code** is creator, not "the lane that declares
+  the repository's resolution rules in Ting's project config": no tracked file here holds Ting's settings, so no lane
+  owns them (Orc #10311), and team setup is creator's.
 
 ## Why
 
