@@ -8,7 +8,7 @@ import contextlib
 import json
 import os
 from dan.model.errors import ProcessError
-from dan.paths.old_stored_names import OLD_STORED
+from dan.paths.new_stored_names import NEW_STORED
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -292,7 +292,7 @@ def test_collect_blocked_sources(tmp_path, request, row):
         assert snap["volume"]["free_gb"] is None
         assert "volume: no answer in 0 s" in snap["errors"]
     elif row == "herdr":
-        assert f"herdr {OLD_STORED.session}: no answer in 0 s" in snap["errors"]
+        assert f"herdr {NEW_STORED.session}: no answer in 0 s" in snap["errors"]
     else:
         assert (calls.count("volume"), calls.count(("pane", "list")), calls.count(("agent", "list"))) == (1, 1, 1)
 
