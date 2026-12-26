@@ -42,3 +42,15 @@
 - **#153.** SPEC v5.5 §5 step 4 already gives exit 6 (closed, folder kept) and a line naming `folder-remove`. The
   zone line Kong read, exit 0 with `<tree> not removed`, came from land's older copy. The code's `is still there`
   wording becomes the reason inside §5 step 4's line.
+
+## Amendment 1 (2026-12-25): no retry on a vanished folder
+
+- **Who decided:** creator #55669, which resolves vmnkkuot#147 through Wuji ADR 0179 (Orc-Dan #55675). It replaces
+  item 2 above, the stopgap retry of `ccwuji status`.
+- **What changed (zone/docs/SPEC.md, the check base).** A status refused because a folder vanished is a refusal at
+  once, with no retry. Until Wuji's folder-gone outcome is installed, land knows the case by the `no folder at`
+  line it already checks. Once it is installed, land reads exit 3 with JSON `outcome` `folder-gone` and `folder`
+  the path, and never the line.
+- **Why.** Wuji now owns the case and answers it with a stable field, so the retry would only hide what Wuji
+  reports. My item 2 took land's pick before creator ruled. Creator's ruling stands, and the retry in
+  `wuji_status.py` comes out.

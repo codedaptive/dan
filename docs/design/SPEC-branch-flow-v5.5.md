@@ -1479,6 +1479,11 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
           ADR 0247). The rule digest and cctao version key each row, as they key every record (§5 step 1).
      4. Run `codeteam-land <manifest> join <wo>` again in each source. The join takes a source's row only when its
         folder's HEAD has the row's composed tree and the source's own patch is the row's.
+        - Taking it is a carry, under §1 principle 7's rule for a Tao-check record (vmnkkuot#176; ADR 0274). The
+          join appends a carried row for the request, at its folder's HEAD, holding the set row's fields less its
+          pins, and prints `join <wo>: tool-check carried; <line>` for each line the unchanged-patch check gives. A
+          set row that does not hold is not carried and prints nothing. The join then judges the request as it
+          judges any tool-check (§5 step 1).
 
      No recut is made and no pass is borrowed. A changed composed tree or a changed own patch is a new composition
      id and voids every row: nothing carries by ancestry and nothing is relabelled. A new commit ID over the same

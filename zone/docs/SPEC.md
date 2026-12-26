@@ -899,7 +899,8 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   others nor the landings. A SIGTERM or SIGHUP during the hourly steps skips the steps not yet run, and queue-run
   exits 128+signal after the proof worktree is removed.
     - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
-      holds build output. It runs `make zone-clean ZONE_CLEAN_NO_WAIT=1`, which takes the zone's ZIT lock itself
+      holds build output. It runs `make zone-clean` with the no-wait flag (`CODETEAM_CLEAN_NO_WAIT=1` through
+      `env_name`, below), which takes the zone's ZIT lock itself
       without waiting; clean_idle holds no lock of its own. So it never cleans while ZITs run, and a held lock skips
       the folder until the next pass.
     - sweep_cache_shells deletes each real directory `wo/<zone>/<name>` that no open work order record's tree names and
@@ -1084,8 +1085,15 @@ job, so no verdict reads it.
 
 When the root's Wuji record names a zone, clean takes that zone's ZIT lock
 (`<git common dir>/codeteam-zit-zone%2F<zone>.lock`, the file land's `zit_lock` takes) around its walk and removals. A
-folder whose record names no zone cleans with no lock. A hand run waits up to the lock wait bound (1800 s);
-`--no-wait` (`make zone-clean ZONE_CLEAN_NO_WAIT=1`) does not wait. With the lock still held, in the `--no-wait` form or
+zone folder (`zwt/<zone>`) whose record names no zone is refused, since cleaning it would take no lock while that
+zone's ZITs may run. It removes nothing, prints `zone-clean: REFUSED: ROOT is a zone folder whose Wuji record names
+no zone, nothing removed` and exits 2 (zonetool's clean-lock-by-path, 12661862c; ADR 0274). A request, attempt or
+record-less folder whose record names no zone cleans with no lock, as before. A hand run waits up to the lock wait
+bound (1800 s); `--no-wait` (`make zone-clean <name>=1`, where `<name>` is
+`dan.paths.env_name("CODETEAM_CLEAN_NO_WAIT")`) does not wait. The flag is a `CODETEAM_` name so that SPEC v5.5
+§30 step 3's prefix rule covers it: it becomes `CCDAN_CLEAN_NO_WAIT` at the flip, with every other key. `zone.mk`
+reads it through `zone_env`, `zone-tool env-names` lists it, and every caller writes it through `env_name`, never
+spelled out (ADR 0274). The old `ZONE_CLEAN_NO_WAIT` is not read. With the lock still held, in the `--no-wait` form or
 after the bounded wait, clean removes nothing, exits 2 and prints exactly one stdout line:
 `zone-clean: held by pid <pid> (<command>)`, `zone-clean: held by pid <pid>` when the holder recorded no command, or
 `zone-clean: held by an unrecorded holder` when no readable holder record exists. It writes no `REFUSED:` line. Exit 2
@@ -2060,12 +2068,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
       merge-base and HEAD's merge-base with `base`. None from it (a git error, an unreadable record or `base`, or two
       bases not in line) is a refusal naming the cause. So the check and the guard read the request's own lines from
       one function (house rule 1; vmnkkuot#23; ADR 0272).
-    - **A stopgap retry of `ccwuji status`** (`lib/dan/landing/folders/wuji_status.py`; vmnkkuot#106; ADR 0273).
-      `ccwuji status` walks every worktree of the team, so it is refused when a sibling's folder vanishes mid-read
-      (Wuji's missing-sibling defect, Coord-land #51005). Only that refusal is tried again: one whose
-      `no folder at <path>` line names a folder other than the request's own. Each try comes 2 s after the last, at
-      most 6 tries in all, and the last answer stands. Any other failure is a refusal at once, as above. This
-      retry is removed in the land order that follows Wuji's fix for the missing sibling.
+    - **A vanished folder is not retried** (creator #55669; vmnkkuot#106 and #147; ADR 0273 amendment 1). A
+      `ccwuji status` refused because a folder vanished is a refusal at once, as above, with no retry, whether the
+      folder is the request's own or a sibling's. Until Wuji's folder-gone outcome (Wuji ADR 0179) is installed,
+      land knows the case by the `no folder at <path>` line, the missing-folder text check it has now. Once it is
+      installed, land reads exit 3 with the JSON `outcome` `folder-gone` and `folder` the path, a removal under
+      lock included, and never the line. `lib/dan/landing/folders/wuji_status.py` keeps the text check and drops
+      its retry.
     - **A record with no `zone`**: its `zone_boundary`, when that is a non-empty string.
     - Else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
       `git merge-base`); else `git merge-base HEAD <base>` run in the top, `<base>` the manifest's `base` (`main` by
