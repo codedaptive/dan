@@ -446,6 +446,12 @@ def test_expanduser(files, record_folder):
     assert files.expanduser("here/~/x") == "here/~/x"
 
 
+def test_realpath_relative(files: Files):
+    result = Path(files.realpath("a/b"))
+    assert result.is_absolute()
+    assert result.parts[-2:] == ("a", "b")
+
+
 def test_resolve_and_stream_records(files: Files, record_folder):
     path = record_folder / "log"
     assert files.resolve(record_folder / "other/../log") == path
