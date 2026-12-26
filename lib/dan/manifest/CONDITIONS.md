@@ -6,7 +6,8 @@
 - Runtime overrides preserve zeros, false flags and the conversion from hours to minutes — tests/unit/test_dan_manifest.py::test_runtime_overrides
 - Invalid numeric settings raise ValueError — tests/unit/test_dan_manifest.py::test_runtime_bad_number
 - The default warm interval follows the session cache lifetime — v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
-- Landing and session roots default to `~/devlop/team-<manifest stem>`; sessions use an explicit `worktree_root` even when empty, while landing defaults when it is empty. Sessions do not read `product` — tests/unit/test_dan_manifest.py::test_worktree_defaults
+- `session_root(team, stem)` and `landing_root(team, stem)` give the same team folder: `~/devlop/team-<stem>` when `worktree_root` is absent, empty, blank or not a string, and a non-blank string as given. Sessions do not read `product` — tests/unit/test_dan_manifest.py::test_worktree_defaults
+- `team_folder(files, team, manifest_path)` (dan.manifest.team_folder) is the team folder a manifest names. The manifest path is resolved through symlinks with the Files port passed in, and the stem and base folder come from the resolved file. The root is `session_root(team, stem)`; `~` is expanded once; an absolute root is returned as given and a relative root is joined onto the resolved manifest's folder, never the working directory — tests/unit/test_dan_manifest_team_folder.py::test_team_folder
 - The guard propagates a malformed nonempty land table — tests/unit/test_dan_manifest.py::test_guard_marker
 
 

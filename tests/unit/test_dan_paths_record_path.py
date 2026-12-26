@@ -1,0 +1,58 @@
+# codechi:test zut
+from pathlib import Path
+
+import pytest
+
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.model.errors import WujiRecordFault
+from dan.paths.record_path import record_path
+
+
+@pytest.mark.parametrize("content, git_folder, expected", [
+    pytest.param("gitdir: /repo/.git/worktrees/w\n", False,
+                 Path("/repo/.git/worktrees/w/wuji-folder.json"), id="gitdir-absolute"),
+    pytest.param("gitdir: ../repo/.git/worktrees/w\n", False,
+                 Path("/work/w/../repo/.git/worktrees/w/wuji-folder.json"), id="gitdir-relative"),
+    pytest.param("gitdir: /repo/.git/worktrees/w\r\n", False,
+                 Path("/repo/.git/worktrees/w/wuji-folder.json"), id="crlf"),
+    pytest.param("gitdir: /repo/.git/worktrees/w\n", False, None, id="record-missing"),
+    pytest.param("gitdir: \n", False, None, id="gitdir-empty"),
+    pytest.param(None, False, None, id="no-git"),
+    pytest.param(None, True, None, id="git-folder"),
+    pytest.param("ref: something\n", False, None, id="not-gitdir-line"),
+])
+def test_record_path(content, git_folder, expected):
+    folder = Path("/work/w")
+    files = FakeFiles(folder, clock=FakeClock(100))
+    if git_folder:
+        files.ensure_folder(folder / ".git")
+    elif content is not None:
+        files.write_text(folder / ".git", content)
+    if expected is not None:
+        files.ensure_folder(expected.parent)
+        files.write_text(expected, "{}")
+    if content == "gitdir: \n":
+        files.write_text(folder / "wuji-folder.json", "{}")
+
+    assert record_path(files, folder) == expected
+
+
+@pytest.mark.parametrize("content, read_error", [
+    pytest.param(b"\xff\xfe", False, id="undecodable"),
+    pytest.param(b"gitdir: /repo/.git/worktrees/w\n", True, id="read-error"),
+])
+def test_record_path_unreadable(content, read_error, monkeypatch):
+    folder = Path("/work/w")
+    files = FakeFiles(folder, clock=FakeClock(100))
+    files.write(folder / ".git", content)
+    if read_error:
+        def fail_read(path):
+            raise PermissionError(13, "Permission denied", "/work/w/.git")
+
+        monkeypatch.setattr(files, "read_text", fail_read)
+
+    with pytest.raises(WujiRecordFault) as excinfo:
+        record_path(files, folder)
+
+    assert excinfo.value.path == Path("/work/w/.git")

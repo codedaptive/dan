@@ -25,14 +25,15 @@ def runs_ccjin(team) -> bool:
 
 
 def landing_root(team: Team, stem: str) -> str:
-    """Landing and the watchdog fall back to the manifest filename, including for an empty root."""
-    return team.get("worktree_root") or f"~/devlop/team-{stem}"
+    """Landing and the watchdog use the team folder session_root gives."""
+    return session_root(team, stem)
 
 
 def session_root(team: Team, stem: str) -> str:
-    """A session uses the manifest filename when the key is absent. An explicit empty root is significant."""
-    if "worktree_root" in team:
-        return team["worktree_root"]
+    """A session uses the manifest filename when the root is absent, blank or not a string; a non-blank root wins."""
+    root = team.get("worktree_root")
+    if isinstance(root, str) and root.strip():
+        return root
     return f"~/devlop/team-{stem}"
 
 

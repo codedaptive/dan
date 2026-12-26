@@ -7,3 +7,4 @@ class WujiFolderRecord:
     zone: str
     work_order_paths: tuple[str, ...]
     needed_paths: tuple[str, ...]
+    base: str | None = None

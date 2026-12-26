@@ -1,8 +1,10 @@
 import json
+import re
 
 from dan.paths.wuji_folder_record import WujiFolderRecord
 
 _KINDS = ("request", "zone", "attempt")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 def folder_record(text: str) -> WujiFolderRecord:
@@ -21,6 +23,7 @@ def folder_record(text: str) -> WujiFolderRecord:
         zone=record["zone"],
         work_order_paths=_listed_paths(record, "work_order_paths"),
         needed_paths=_listed_paths(record, "needed_paths"),
+        base=_base(record),
     )
 
 
@@ -31,3 +34,12 @@ def _listed_paths(record: dict[str, object], key: str) -> tuple[str, ...]:
     if not all(isinstance(path, str) for path in listed):
         raise ValueError(f"{key} holds a non-string")
     return tuple(listed)
+
+
+def _base(record: dict[str, object]) -> str | None:
+    if "base" not in record:
+        return None
+    base = record["base"]
+    if not isinstance(base, str) or not _COMMIT.fullmatch(base):
+        raise ValueError("base is not a 40-hex commit")
+    return base

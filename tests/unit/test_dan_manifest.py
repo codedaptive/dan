@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 """Manifest input is supplied by the caller, including manifests read from Git."""
 import tomllib
 
@@ -79,18 +79,20 @@ def test_runtime_bad_number():
         runtime_settings({"poll_s": "never"}, "1h")
 
 
-@pytest.mark.parametrize("root,landing,session", [
-    ({}, "~/devlop/team-file", "~/devlop/team-file"),
-    ({"worktree_root": ""}, "~/devlop/team-file", ""),
-    ({"worktree_root": "~/custom"}, "~/custom", "~/custom"),
-    ({"product": "product"}, "~/devlop/team-file", "~/devlop/team-file"),
+@pytest.mark.parametrize("root,folder", [
+    ({}, "~/devlop/team-file"),
+    ({"worktree_root": ""}, "~/devlop/team-file"),
+    ({"worktree_root": "   "}, "~/devlop/team-file"),
+    ({"worktree_root": "\t"}, "~/devlop/team-file"),
+    ({"worktree_root": 5}, "~/devlop/team-file"),
+    ({"worktree_root": "~/custom"}, "~/custom"),
+    ({"product": "product"}, "~/devlop/team-file"),
 ])
-def test_worktree_defaults(root, landing, session):
+def test_worktree_defaults(root, folder):
     from dan.manifest.reader import landing_root, session_root
 
-    team = dict(root)
-    assert landing_root(team, "file") == landing
-    assert session_root(team, "file") == session
+    assert session_root(dict(root), "file") == folder
+    assert landing_root(dict(root), "file") == folder
 
 
 def test_guard_marker():
