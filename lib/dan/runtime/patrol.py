@@ -15,7 +15,7 @@ _PREAMBLE = (
     "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the "
     "row. LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. SERIAL: tell the lane to start "
     "a lead for each queued request. BRANCHES: find whose they are; finished work's branches go "
-    "(here and on GitHub){live} Lines: "
+    "(here and on GitHub). Lines: "
 )
 
 
@@ -33,13 +33,8 @@ _LEAD_LINES = {
 class Patrol(Resources):
 
     def patrol_preamble(self, t) -> str:
-        """The patrol post's instructions up to its lines. With [land] enabled the backup copies live
-        branches to refs/backup/<branch> on GitHub, so the text never says to push them."""
-        return _PREAMBLE.format(
-            live="; live work's are copied to refs/backup/* on GitHub, never pushed to its branches."
-            if landing(t)
-            else ", live work's get pushed."
-        )
+        """The patrol post's instructions up to its lines."""
+        return _PREAMBLE
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
@@ -97,15 +92,16 @@ class Patrol(Resources):
                 )
             if not awake and queued and not self.waiting_files(t, n):
                 flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and nothing in its inbox to wake it")
-        # Bob's branch rule (2026-10-23): leftovers are reported the day they appear.
         try:
-            el, er, um, *_ = branch_leftovers(self, t, team)
+            el, er, um, *_, zone_note = branch_leftovers(self, t, team)
             if el or er or um:
                 flags.append(
                     f"BRANCHES: {len(el)} here and {len(er)} on GitHub outside the rule, {len(um)} not mirrored "
                     f"(codeteam branch-audit lists them): " + ", ".join((el + er + um)[:6])
                 )
-        except Exception as e:  # a patrol must not fail on the audit
+            if zone_note:
+                flags.append(f"BRANCHES: {zone_note}")
+        except Exception as e:
             self.say_line(f"patrol: branch audit skipped ({type(e).__name__}: {e})")
         mark = t.home / "patrol-last.json"
         prev = set(self.load_json(mark, []))

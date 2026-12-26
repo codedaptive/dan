@@ -3,7 +3,6 @@ from __future__ import annotations
 from dan.runtime.records import Records
 from dan.runtime.roles import Roles
 from dan.runtime.say import Say
-from dan.runtime.worktrees import Worktrees
 
 import sys
 from pathlib import Path
@@ -91,7 +90,6 @@ def cmd_integrate(session: Session, t, args):
             recs[x].pop("integrated", None)
     Records.save_json(session, t.team_file, team)
     down = merge_into(session, t, ew, t.integration)
-    Worktrees.backup(session, t, t.integration, t.exchange)
     Say.post(session, t, t.general, t.builder or t.orc_name(), "PUSHED", Roles.tier_recipient(t),
          f"{t.integration} {new[:10]} features {', '.join(feats)}: {args.message}"
          + (f" (partly: {', '.join(f'{x}, {len(held[x])} held back' for x in partial)})" if partial else "")
@@ -124,7 +122,6 @@ def cmd_promote(session: Session, t, args):
     Records.save_json(session, t.team_file, team)
     merge_into(session, t, iw, t.base)
     merge_into(session, t, ew, t.integration)
-    Worktrees.backup(session, t, t.integration, t.exchange)
     Say.post(session, t, t.general, t.builder or t.orc_name(), "PUSHED", Roles.base_recipients(session, t),
          f"{t.base} {new[:10]} features {', '.join(feats)}: {args.message}. "
          f"Ready to ship. Lanes run pull-down.")
@@ -163,7 +160,6 @@ def cmd_discard(session: Session, t, args):
                 rec.pop("integrated", None)
     team["last_integrate"] = {}
     Records.save_json(session, t.team_file, team)
-    Worktrees.backup(session, t, t.integration)
     Say.post(session, t, t.general, t.builder or t.orc_name(), "NOTE", Roles.tier_recipient(t),
          f"{t.integration} discarded {last['commit'][:10]} (features {', '.join(last['features'])})")
     print(f"{t.integration} back at {last['before'][:10]}", file=session.ports.stdout())

@@ -29,7 +29,7 @@ from dan.runtime.api_resume.settings import BUILD_IDLE_HOURS
 def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
     """What `codeteam retire` does, for every approved feature, so no lane has to:
     approval is Orc-Moot's ruling that the work is done (DS5). Removes the unit
-    worktree and branch (and its origin backup), once per feature. A worktree with
+    worktree and branch (and its origin copy), once per feature. A worktree with
     uncommitted files, or a process inside, is left and reported."""
     ports = session.ports
     n = 0; changed = False
@@ -53,7 +53,7 @@ def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
                 if r.returncode:
                     Output.say_line(session, f"  {lane}: {wt.name} left: {r.stderr.strip()[:100]}"); done = False; continue
             ports.proc.run(['git', '-C', str(t.repo), 'branch', '-D', b], stdin=None)
-            if t.backup and has_b:
+            if t.origin_cleanup and has_b:
                 ports.proc.run(['git', '-C', str(t.repo), 'push', '-q', 'origin', '--delete', b], stdin=None)
             team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
                                          if (w["path"] if isinstance(w, dict) else w) != str(wt)]

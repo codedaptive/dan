@@ -102,7 +102,6 @@ def cmd_init(session: Session, t, args):
         Worktrees.ensure_branch(session, t, team, t.exchange, t.integration)
         for tier in init_tiers(t, plan)[1:]:
             Worktrees.ensure_worktree(session, t, team, t.tier_wt(tier), branch=t.tier_branch(tier))
-        Worktrees.backup(session, t, t.integration, t.exchange)
 
     for tier in init_tiers(t, plan):
         Provision.provision_claude(session, t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")

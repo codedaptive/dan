@@ -53,7 +53,6 @@ def test_branch_leftovers_reports_landing_and_stray(runtime_session, monkeypatch
                 "aaa main\nbbb land/main\nccc scratch/x\n",
             ("ls-remote", "--heads", "origin"):
                 "aaa\trefs/heads/main\nbbb\trefs/heads/land/main\nccc\trefs/heads/scratch/x\n",
-            ("ls-remote", "origin", "refs/backup/*"): "",
         }
         command = tuple(args[3:])
         if command not in outputs:
@@ -66,28 +65,27 @@ def test_branch_leftovers_reports_landing_and_stray(runtime_session, monkeypatch
     assert result[extra_index] == ["land/main", "scratch/x"]
 
 
-def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_session, monkeypatch,
-                                                                                           tmp_path):
-    team = FakeTeam({"land": {"enabled": True}})
-    team.repo = tmp_path
+def test_branch_leftovers_lists_only_a_non_lane_zone_branch_on_github(
+    runtime_session, tmp_path,
+):
+    team = FakeTeam({"land": {"enabled": True, "zone_remote": "upstream"}})
+    team.repo = team.root = tmp_path
 
     def fake_run(args, *, capture_output, text):
         outputs = {
             ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
-                "aaa main\nbbb zone/gitio\nccc zone/orc\nddd scratch/x\n",
-            ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/zone/gitio\n",
-            ("ls-remote", "origin", "refs/backup/*"): "ccc\trefs/backup/zone/orc\n",
+                "aaa main\nddd zone/cli\neee scratch/x\n",
+            ("ls-remote", "--heads", "origin"):
+                "aaa\trefs/heads/main\nbbb\trefs/heads/zone/cli\nccc\trefs/heads/zone/orc\nfff\trefs/heads/zone/gitio\n",
         }
-        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
+        command = tuple(args[3:])
+        assert command in outputs, f"unexpected git command: {command}"
+        return SimpleNamespace(returncode=0, stdout=outputs[command])
 
     runtime_session.ports.proc.programs["git"] = git_program(fake_run)
-
-    here, github, unmirrored, *_ = runtime_session.branch_leftovers(team, LANES)
-    assert here == ["scratch/x"]
-    assert github == ["zone/gitio"]
-    assert "zone/gitio" not in unmirrored and "zone/orc" not in unmirrored
-
+    result = runtime_session.branch_leftovers(team, LANES)
+    assert result == (["scratch/x"], ["zone/gitio"], [], 3, 4, 2, "")
 
 
 def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_session, monkeypatch, tmp_path):

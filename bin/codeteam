@@ -29,7 +29,6 @@ Features (a name chosen by the orchestrator; it travels with the work)
   codeteam discard   MANIFEST                           undo the last integrate
   codeteam approve   MANIFEST FEATURE                   tell the lanes FEATURE's worktrees can go
   codeteam retire    MANIFEST LANE FEATURE              remove an approved worker worktree
-  codeteam backup    MANIFEST LANE [-f FEATURE]         push a lane or worker branch to origin
 
 Verifier run copies
   codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>
@@ -52,8 +51,7 @@ Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
   lab      base -> lane/<lane> -> unit/<lane>/<feature>
 Work moves up one tier at a time, squashed and naming its feature. Updates
-come down the same line by merge. Every branch except base is backed up to
-origin when codeteam moves it; the base is pushed by whoever ships it.
+come down the same line by merge.
 Every worktree is on a branch: codeteam makes no detached checkouts.
 
 Layout (everything under ~/devlop; no dot folders of codeteam's own):

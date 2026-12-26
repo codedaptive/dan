@@ -21,7 +21,6 @@ def effects(runtime_session, monkeypatch):
 
     for name, result in (
         ("ensure_branch", None),
-        ("backup", None),
         ("_zone_folder_lane", "zone_folder"),
         ("ensure_worktree", None),
     ):
@@ -40,7 +39,7 @@ def test_landing_returns_plan(runtime_session, team_config, effects):
     assert effects.calls == []
 
 
-def test_non_lab_branch_line_creates_and_backs_up_integration(runtime_session, team_config, effects, monkeypatch):
+def test_non_lab_branch_line_creates_integration(runtime_session, team_config, effects, monkeypatch):
     plan = runtime_session.v55_provision(team_config)
     effects.calls.clear()
 
@@ -52,7 +51,6 @@ def test_non_lab_branch_line_creates_and_backs_up_integration(runtime_session, t
     plan.branch_line(team)
     assert effects.calls == [
         ("ensure_branch", (team_config, team, "integration", "main")),
-        ("backup", (team_config, "integration")),
     ]
 
 

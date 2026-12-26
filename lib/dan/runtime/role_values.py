@@ -70,7 +70,6 @@ class RoleValues(Resources):
             "retire": t.cmd("retire"),
             "accept": t.cmd("accept"),
             "remove_worktree": t.cmd("remove-worktree"),
-            "backup_cmd": t.cmd("backup"),
             "snapshot": t.cmd("snapshot"),
             "drop": t.cmd("drop"),
             "status": t.cmd("status"),
@@ -129,12 +128,6 @@ class RoleValues(Resources):
                 )
                 if owner
                 else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
-            ),
-            "backup_note": (
-                "Every branch codeteam moves is pushed to origin as a backup; "
-                f"`{t.base}` is pushed by whoever ships it."
-                if t.backup
-                else "This team keeps its branches local."
             ),
             "ccjin": self.CCJIN,
             "ccjin_tests": "",

@@ -54,7 +54,6 @@ class Teardown(Resources):
             r = git(self.ports, repo, "branch", "-D", name, check=False)
             git(self.ports, repo, "config", "--unset", f"branch.{name}.pushRemote", check=False)
             self.say_line(f"branch {name}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
-            self.remote_backup_warning(t, repo, name)
         # Remove only the folders codeteam makes. A team folder can also hold
         # things codeteam did not create (a clone, data folders); those stay.
         if self.ports.files.exists(t.team_file):

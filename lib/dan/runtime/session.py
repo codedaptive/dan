@@ -18,7 +18,6 @@ from dan.runtime.api_resume import resume as _resume_jobs
 from dan.runtime.api_resume import sweep as _sweep_jobs
 from dan.runtime.api_resume import wake as _wake_jobs
 from dan.runtime.api_resume.activity import _unit_open
-from dan.runtime.api_resume.branch_sweep import swept_request_backup
 from dan.runtime.api_resume.branches import branch_refs
 from dan.runtime.api_resume.requests import _request_branch
 from dan.runtime.doors import accept as _accept_jobs
@@ -39,7 +38,6 @@ from dan.runtime.roles_landing import landing_note
 
 from . import role_text
 from .approvals import Approvals
-from .backups import Backups
 from .bundle import Bundle
 from .commands import Commands
 from .idle import Idle
@@ -77,7 +75,6 @@ from .worktrees import Worktrees
 
 class Session(
     Approvals,
-    Backups,
     Bundle,
     Commands,
     Idle,
@@ -169,7 +166,6 @@ class Session(
     from dan.runtime.doors.cmd_pull_down import cmd_pull_down
     from dan.runtime.doors.features import (
         cmd_approve,
-        cmd_backup,
         cmd_retire,
         cmd_squash,
         cmd_unit,
@@ -194,7 +190,6 @@ class Session(
     from dan.runtime.roles_landing import designer_landing
 
     _unit_open = staticmethod(_unit_open)
-    swept_request_backup = staticmethod(swept_request_backup)
     branch_refs = staticmethod(branch_refs)
     git_error_line = staticmethod(git_error_line)
     _request_branch = staticmethod(_request_branch)

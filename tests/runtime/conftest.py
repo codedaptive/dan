@@ -55,16 +55,13 @@ def runtime_session(shared_files):
 @pytest.fixture
 def branch_git(runtime_session):
     from dan.model.process import Result
-    def install(local, heads, backup="", worktrees="", merge_base=None):
+    def install(local, heads, worktrees=""):
         calls = []
         responses = {
             ("worktree", "list", "--porcelain"): worktrees,
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
             ("ls-remote", "--heads", "origin"): heads,
-            ("ls-remote", "origin", "refs/backup/*"): backup,
         }
-
-        responses.update(merge_base or {})
 
         def run(request):
             argv = list(request.argv)
@@ -313,7 +310,6 @@ def request_tree():
 def request_sweep(runtime_session, tmp_path):
     t = branch_team({"land": {"enabled": True}}, tmp_path / "repo")
     t.root = tmp_path
-    t.backup = True
     t.repo_name = "repo"
     t.lane_dir = lambda name: tmp_path / "workcrews" / name
     path = tmp_path / "wo" / "z" / "item"
@@ -325,9 +321,7 @@ def request_sweep(runtime_session, tmp_path):
         args = argv[3:]
         stdout = ""
         rc = 0
-        if args == ["ls-remote", "origin", "refs/backup/*"]:
-            stdout = "abc\trefs/backup/req/z/rwt-item\n"
-        elif args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
+        if args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
             stdout = "abc\n"
         elif args and args[0] == "rev-parse":
             rc = 1

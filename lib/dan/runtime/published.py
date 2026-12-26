@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
 
 from dan.model.errors import TextError
@@ -11,26 +10,6 @@ from .resources import Resources
 
 
 class Published(Resources):
-    def published_times(self, t, zone: str | None = None) -> dict[str, datetime]:
-        """{name: when it was first published} for every str name in the wos list of the published log's rows
-        (read_published_rows, with zone as there): the earliest "time" of the rows naming it. A row whose time is missing,
-        not a str, not an ISO time or naive (no UTC offset) names nothing, as does a row whose wos is not a list."""
-        times: dict[str, datetime] = {}
-        for row in self.read_published_rows(t, zone):
-            wos, when = row.get("wos"), row.get("time")
-            if not isinstance(wos, list) or not isinstance(when, str):
-                continue
-            try:
-                when = datetime.fromisoformat(when)
-            except ValueError:
-                continue
-            if when.utcoffset() is None:
-                continue
-            for name in wos:
-                if isinstance(name, str) and (name not in times or when < times[name]):
-                    times[name] = when
-        return times
-
     def published_wos(self, t, zone: str | None = None) -> frozenset[str]:
         """Every name in the wos list of the rows of the team's published log (read_published_rows), for v55_wo_finished
         and v55_req_finished. With zone None every row counts; with a zone, only rows whose own zone field equals it
@@ -46,8 +25,7 @@ class Published(Resources):
         )
 
     def read_published_rows(self, t, zone: str | None = None) -> list[dict]:
-        """The dict rows of the team's published log (<root>/land/PUBLISHED_FILE), in file order, for published_wos and
-        published_times. With zone None every row counts; with a zone, only rows whose own zone field equals it. No root,
+        """The dict rows of the team's published log (<root>/land/PUBLISHED_FILE), in file order, for published_wos. With zone None every row counts; with a zone, only rows whose own zone field equals it. No root,
         or a log that is missing or cannot be read, gives []; a line that is not valid JSON (nesting too deep to parse
         included) or not a dict is skipped, while the other lines still count."""
         root = getattr(t, "root", None)
@@ -68,7 +46,7 @@ class Published(Resources):
         return rows
 
     def v55_req_finished(self, t):
-        """finished(ref) for branch_leftovers, drop_request_branches, sweep_closed_requests and sweep_landed_branches
+        """finished(ref) for branch_leftovers and sweep_closed_requests
         with [land] enabled: whether the request a req/<zone>/rwt-<request> ref names
         is finished. zone is everything between req/ and the last /, request the last part without its rwt- prefix. A
         live record <root>/land/wo/<request>.json or the request's folder <root>/wo/<zone>/<request> -> not finished;

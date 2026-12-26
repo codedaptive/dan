@@ -6,8 +6,22 @@ def branch_team(manifest, repo):
     return SimpleNamespace(
         m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
         integration="integration", prefix="lane/", product="codeteam",
-        backup=False, target="exchange",
+        origin_cleanup=False, target="exchange",
     )
+
+
+def list_origin_heads(programs, *branches):
+    """Make the installed git program list these branches on origin, each at commit a."""
+    from dan.model.process import Result
+
+    answer = programs["git"]
+    listed = "".join(f"a\trefs/heads/{b}\n" for b in branches).encode()
+
+    def program(request):
+        reply = answer(request)
+        return (0, Result(0, listed)) if request.argv[3] == "ls-remote" else reply
+
+    programs["git"] = program
 
 
 def git_program(respond):

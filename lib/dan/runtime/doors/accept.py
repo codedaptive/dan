@@ -115,12 +115,12 @@ def cmd_remove_worktree(session: Session, t, args):
             sys.exit(f"{b} is checked out in the lane's own worktree; not removing it")
         if git(ports, wt, "status", "--porcelain", "--untracked-files=no").stdout.strip():
             sys.exit(f"{wt} has uncommitted changes; they stay, and so does the worktree")
-        r = git(ports, t.repo, "worktree", "remove", "--force", wt, check=False)   # --force: untracked build output only
+        r = git(ports, t.repo, "worktree", "remove", "--force", wt, check=False)
         if r.returncode:
             sys.exit(f"{wt} was left in place: {r.stderr.strip()}")
     git(ports, t.repo, "worktree", "prune", check=False)
     git(ports, t.repo, "branch", "-D", b)
-    if t.backup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
+    if t.origin_cleanup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
         git(ports, t.repo, "push", "-q", "origin", "--delete", b, check=False)
     print(f"removed {wt or '(no worktree)'} and branch {b}", file=session.ports.stdout())
 

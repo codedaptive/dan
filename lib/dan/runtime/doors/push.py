@@ -16,7 +16,6 @@ from dan.runtime.doors.squash import squash_onto
 from dan.runtime.doors.warm_exchange import warm_exchange
 from dan.runtime.lanes import Lanes
 from dan.runtime.records import Records
-from dan.runtime.worktrees import Worktrees
 
 
 def cmd_push_up(session: Session, t, args) -> None:
@@ -31,7 +30,6 @@ def cmd_push_up(session: Session, t, args) -> None:
     push_checks(ports, push, team, t.team_file, t.manifest, t.orc_name(), t.lab, record)
     new = push_squash(ports, push, args.message, args.untested,
                       lambda msg: squash_onto(ports, t, wt, t.target, msg), t.cmd("pull-down"))
-    Worktrees.backup(session, t, t.prefix + args.lane, t.target)
     versions = {"python3": Lanes.tool_version(session, "python3"), "git": Lanes.tool_version(session, "git")}
     push_record(team, f, args.lane, new, versions, t.base if t.lab else None)
     Records.save_json(session, t.team_file, team)

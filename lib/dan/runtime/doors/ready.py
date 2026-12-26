@@ -3,7 +3,6 @@ from __future__ import annotations
 from dan.runtime.records import Records
 from dan.runtime.roles import Roles
 from dan.runtime.say import Say
-from dan.runtime.worktrees import Worktrees
 
 import sys
 
@@ -60,8 +59,6 @@ def cmd_register(session: Session, t, args):
         have.add(c)
         done.append(f"{c[:10]} {f}")
     Records.save_json(session, t.team_file, team)
-    if done:
-        Worktrees.backup(session, t, t.exchange)
     print("\n".join(f"registered {d}" for d in done) if done else "nothing to register", file=session.ports.stdout())
 
 
