@@ -10,6 +10,8 @@ def git_c_folder(ctx, value: str, gcwd: str | None, literal: list[str]) -> tuple
         return None, []
     if unread_tilde(ctx, value):
         unknown_folder(ctx, value)
+        if not quoted_tilde(ctx, value):
+            return None, []
     base = gcwd or ctx.SWT
     folders = [resolve(ctx, value, b) for b in literal]
     if quoted_tilde(ctx, value):
