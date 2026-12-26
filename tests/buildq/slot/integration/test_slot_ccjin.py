@@ -138,22 +138,24 @@ def test_run_tool_held_prove(tmp_path, exits, expected, remains):
     import sys
 
     root = Path(__file__).resolve().parents[4]
-    tool = tmp_path / "tool.py"
+    tool = tmp_path / "ccjin"
     counter = tmp_path / "counter"
     tool.write_text("\n".join([
+        f"#!{sys.executable}",
         "import os, signal, sys",
         "from pathlib import Path",
-        "counter = Path(sys.argv[1])",
+        "counter = Path(sys.argv[2])",
         "n = int(counter.read_text()) if counter.exists() else 0",
         "counter.write_text(str(n + 1))",
         f"codes = {exits!r}",
         "code = codes[n] if n < len(codes) else 99",
         "os.kill(os.getpid(), signal.SIGTERM) if code == -15 else sys.exit(code)",
     ]))
+    tool.chmod(0o755)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(root / "bin"), str(root / "lib")])}
     result = subprocess.run([sys.executable, str(root / "bin/buildq/slot/run_tool.py"), "--held-prove",
-                             sys.executable, str(tool), str(counter)], cwd=tmp_path, env=env, capture_output=True, text=True)
+                             str(tool), "prove", str(counter)], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert result.returncode == expected
     assert ("Work remains in" in result.stderr) is remains
     assert int(counter.read_text()) == len(exits)
