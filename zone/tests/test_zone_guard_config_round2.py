@@ -231,7 +231,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("tee", 'tee "$LOG"'),
             ("rg", 'rg -e "$PAT"'),
         )
-        if seat == "kong" or name != "tee"
+        if seat != "zoned" or name != "tee"
     ],
     *[
         pytest.param(seat, command, False, id=f"{seat}-target-first-control-{name}")
