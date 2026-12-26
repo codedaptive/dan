@@ -2,10 +2,11 @@ import json
 import os
 from pathlib import Path
 
-from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal                    # the item of a relative DIR refused (D577)
+from dan.hooks.zone_guard.make_dir_refusal import make_dir_refusal
 
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.check_clean_folder import check_clean_folder
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
 from dan.hooks.zone_guard.lane_copy import lane_copy
@@ -116,6 +117,7 @@ def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> N
         folder = os.path.dirname(path)
         _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
     _check_make_vars(ctx, assigned)
+    check_clean_folder(ctx, targets, mdir)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     for value in _values(assigned, "DIR"):
