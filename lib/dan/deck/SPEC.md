@@ -20,7 +20,7 @@ Every keyword is optional. A falsy value (`None`, `""`) takes the default for ev
 over a fixture passes its own. A path given as an argument (`teams_dir`, `queue_dir`, `queue_conf`, `metrics_dir`,
 `projects_dir`, `tasks_dir`, `state_dir`) or by a variable (`$CODETEAM_QUEUE_DIR`, `$CODETEAM_QUEUE_CONF`,
 `$CLAUDE_METRICS_DIR`, `$CODETEAM_DECK_LOG`) may start with `~`, read as the user's home; so may a manifest's `repo`
-and `worktree_root`. No default names a fixed user's folder: each home default is under the running user's home.
+and `worktree_root`. An unknown `~user` in the path arguments, these variables or a manifest's `repo` stays literal and does not stop a refresh. No default names a fixed user's folder: each home default is under the running user's home.
 
 - `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
   `teams`; `savings` places lines under every manifest's team whatever `names` is.
@@ -37,7 +37,8 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
 - `queue_dir`: a build queue folder, or a list or tuple of them, read in that order and only those. Default:
   `$CODETEAM_QUEUE_DIR` (one folder, or several joined by `os.pathsep`), else `run/queue` under the codeteam checkout
   and then `<repo>/run/queue` for each manifest's top-level `repo` (of the manifests `teams_dir` gives) naming a
-  folder not already listed; a manifest that cannot be read or has no `repo` adds none.
+  folder not already listed; a manifest that cannot be read or has no `repo` adds none. A relative `queue_dir`,
+  `$CODETEAM_QUEUE_DIR` or manifest `repo` resolves against the process's working folder.
 - `queue_conf`: the first queue folder's config; a caller-supplied value takes precedence. Default:
   `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's parent. The default is resolved by
   `dan.paths.queue_conf_path`. For either the caller's value or the default, a relative path is joined to the deck
@@ -69,7 +70,7 @@ counts for every team, as land's `running_batch_wos` and `stage_holders` do, and
 
 It takes or tests no flock (the queue runner's included) and runs no git command. Alongside `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per pass, it runs at most one `lsof -Fpfn` for the tool pids on each live `ps` run, with a five-second timeout. If `lsof` fails, the `ps` data is still used without its details. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
 it makes no v2 folder. `collect` itself writes no file. The one file the live deck writes is its error log (`$CODETEAM_DECK_LOG`, else
-`~/Library/Logs/codeteam-deck.log`). A source that fails gives
+`~/Library/Logs/codeteam-deck.log`). A relative log path, including a literal `~nosuchuser/deck.log`, resolves against the process's working folder. Its parent folder is created there; a write failure is ignored. A source that fails gives
 None, an empty value or `"?"`, so one broken source never stops a refresh.
 
 #### Cadences
