@@ -12,6 +12,8 @@ from dan.manifest.save_push_state import save_push_state
     pytest.param(True, "../x.git", ..., False, ("../x.git",), id="relative-remote"),
     pytest.param(True, "heads/x.git", ..., False, ("heads/x.git",), id="slash-remote"),
     pytest.param(True, "./x", ..., False, ("./x",), id="dot-remote"),
+    pytest.param(True, "~/x", ..., False, ("~/x",), id="home-path-remote"),
+    pytest.param(True, "~", ..., False, ("~",), id="home-remote"),
     pytest.param(True, "team/mirror", ..., False, ("team/mirror",), id="slashed-name-remote"),
     pytest.param(True, "../x.git", "https://example.com/x.git", False, ("../x.git",), id="relative-remote-network-url"),
     pytest.param(True, "team/mirror", "https://example.com/x.git", True, (), id="slashed-name-https-url"),
