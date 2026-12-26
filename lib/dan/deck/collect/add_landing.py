@@ -4,19 +4,18 @@ from pathlib import Path
 
 from dan.model.errors import ManifestError
 
+from ..expand_user import expand_user
 from .read_landing import read_landing
 from .read_running_batch import read_running_batch
 
 
 def _landing(ports, manifest, running, now):
-    """read_landing of land's folder for manifest, as the landing team derives it: worktree_root with ~
-    expanded, else ~/devlop/team-<manifest stem>, then land; None when the manifest cannot be read."""
     path = Path(manifest)
     try:
         worktree_root = ports.files.read_manifest(path).get("worktree_root")
     except (OSError, ManifestError):
         return None
-    root = Path(ports.files.expanduser(worktree_root or f"~/devlop/team-{path.stem}"))
+    root = expand_user(ports.files, worktree_root or f"~/devlop/team-{path.stem}")
     return read_landing(ports, root / "land", running, now)
 
 
