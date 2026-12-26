@@ -13,6 +13,7 @@ VALID = '{"landed":"t1","zone":"alpha","ref":"ref-a","sha":"sha-a"}\n'
 
 @pytest.mark.parametrize("log, expected", [
     pytest.param(None, [], id="missing-log"),
+    pytest.param('not json\n[]\n{"landed":"t1","zone":"alpha","ref":42,"sha":"sha-a"}\n', [], id="all-invalid"),
     pytest.param(VALID + 'not json\n', [("ref-a", "sha-a")], id="bad-json"),
     pytest.param(VALID + '[]\n"string"\n42\n', [("ref-a", "sha-a")], id="non-object"),
     pytest.param(VALID + '{"zone":"alpha","ref":"bad","sha":"bad"}\n',
