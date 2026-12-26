@@ -126,26 +126,14 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
                 acts.append(("stop", k, "idle"))
 
-    # Deliveries: one prompt per turn carrying everything queued (see bundle; held mail is not in pending
-    # until the loop releases it, and a session with an open no-turn episode has none in pending either: see
-    # tick; nor has one whose mail waits behind a loop refresh in progress: see tick), only to a ready
-    # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
-    # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
-    # the smoke run, 2026-10-24).
-    for k in kinds:
+    for _, k in sorted((first(k), k) for k in kinds if pending.get(k)):
         s = status.get(k)
-        if (s in READY or k in between_turns) and pending.get(k) and k not in leaving:
+        if (s in READY or k in between_turns) and k not in leaving:
             if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
-                # Not proven yet. A session ready and quiet for READY_STABLE_S, well after its start, has run
-                # its first turn too (a resumed session's short turn can pass uncounted by herdr while it is
-                # still being detected: restart test, 2026-10-26); "a moment" idle before the turn is not that.
                 if not (now - g(k, "state_since", now) >= READY_STABLE_S and now - g(k, "starting_at") >= 2 * READY_STABLE_S):
                     continue
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or last_mids(st.get(k, {}))):
-                continue        # still waiting for the turn, or the last prompt waits for it or is put back first
-            # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
-            # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
-            # 2026-10-25: gathering on every hop made the run 55% slower).
+                continue
             warm = now - g(k, "state_since", now) < warm_s
             mids = bundle(all_pending[k], now, 0 if warm else gather_s)
             if mids:
