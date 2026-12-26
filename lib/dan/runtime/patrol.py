@@ -7,6 +7,7 @@ from dan.model.patrol import BranchLeftovers, branch_lines
 from dan.model.patrol_text import patrol_text
 from dan.model.text_without_credentials import text_without_credentials
 from dan.runtime.api_resume.branches import branch_leftovers
+from dan.runtime.heads_name import heads_name
 
 from .resources import Resources
 from .team import Team
@@ -26,7 +27,8 @@ class Patrol(Resources):
 
     def patrol_preamble(self, heads_remote: str | None) -> str:
         """The patrol post's instructions up to its lines."""
-        return patrol_text(heads_remote)
+        name = heads_name(heads_remote)
+        return patrol_text("none" if name is None else name)
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
