@@ -68,7 +68,8 @@ def cmd_job_submit(args, *, ports):
     o = parse_submit(args, ports=ports)
     deadline = ports.clock.now() + o["wait"] if o["wait"] else None
     root = Path(ports.git.root(str(ports.cwd)))
-    if ports.held_ticket is not None and ports.held_ticket(ports.env):
+    from dan.paths.env_name import env_name
+    if ports.held_ticket is not None and ports.held_ticket({**ports.env, env_name("CODETEAM_BUILDQ_START_WAIT"): "0"}):
         return cmd_test([*o["flags"], "--", *o["cmd"]], ports=ports)
     use_jin = jin_team(ports.env, ports=ports)
     refusal = None
