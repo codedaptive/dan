@@ -1,8 +1,11 @@
 """Poll a job until it is done or broken, or a time limit passes."""
-from dan.zone.ensure_runner import ensure_runner
+import sys
+
 from dan.zone.pause_until import pause_until
 from dan.zone.print_waiting import print_waiting
 from dan.zone.wait_job_poll import wait_job_poll
+from dan.zone.wait_no_runner_lines import wait_no_runner_lines
+from dan.zone.wait_runner_could_not_start import wait_runner_could_not_start
 
 
 def _no_runner(ticket, job, runs_here, why):
@@ -10,8 +13,7 @@ def _no_runner(ticket, job, runs_here, why):
     (run_fallback); else why and the command to wait on again are printed as WAITING lines and (4, job)."""
     if runs_here:
         return None, job
-    print(f"WAITING: {why}")
-    print(f"WAITING: zone-tool job wait {ticket}")
+    sys.stdout.write(wait_no_runner_lines(ticket, why))
     return 4, job
 
 
@@ -19,10 +21,9 @@ def _continue_wait(q, ticket, job, held, runs_here, deadline, *, ports):
     if deadline and ports.clock.now() >= deadline:
         print_waiting(q, job, ports=ports)
         return 4, job
-    if not held:
-        why = ensure_runner(q, deadline=deadline, ports=ports)
-        if why and job["state"] == "queued" and not (runs_here and deadline):
-            return _no_runner(ticket, job, runs_here, f"the runner could not start: {why}")
+    why = wait_runner_could_not_start(q, held, deadline, ports=ports)
+    if why and job["state"] == "queued" and not (runs_here and deadline):
+        return _no_runner(ticket, job, runs_here, why)
     pause_until(deadline, ports=ports)
     return None
 
