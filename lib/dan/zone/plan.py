@@ -3,12 +3,10 @@ import os
 from pathlib import Path
 
 from dan.paths.is_test_name import is_test_name
+from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.pytest_walk import pytest_walk
 from dan.zone.storage import children, is_dir, is_file, matches
-
-TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build", "build", "dist", "venv"}
-
 
 REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")

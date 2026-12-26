@@ -2,6 +2,7 @@
 import re as _re
 from pathlib import Path
 
+from dan.paths.skipped_folder import skipped_folder
 from dan.zone.storage import is_dir, walk
 
 # A string literal in a Rust source that climbs out of its folder: a fixture beside the Swift port read at run time
@@ -19,7 +20,7 @@ def rust_reads(crate, rroot, *, ports):
     crate = ports.files.resolve(crate)
     out = set()
     for folder, dirs, files in walk(crate, ports=ports):
-        dirs[:] = [d for d in dirs if d != "target" and not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not skipped_folder(d, {"target"})]
         for name in files:
             if not name.endswith(".rs"):
                 continue

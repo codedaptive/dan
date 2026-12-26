@@ -18,7 +18,7 @@ def check_repo(zone_ports, tmp_path):
     folder = tmp_path / "wo/pkg/r1"
     p.git.add_worktree(checkout.repo, str(folder), "HEAD", detached=True)
     git_dir = Path(p.git.git_dir(str(folder)))
-    fake_tree(p.files, git_dir, {"wuji-folder.json": '{"kind": "request"}'})
+    fake_tree(p.files, git_dir, {"wuji-folder.json": '{"kind": "request", "zone": "pkg"}'})
     fake_tree(p.files, folder, {".git": f"gitdir: {git_dir}\n", "pkg/a.py": checkout.read("pkg/a.py")})
     p.env = {"ZONE_CHECK_CMD": "check-args"}
     log = []

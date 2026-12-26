@@ -4,6 +4,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from dan.model.errors import FileError, TextError
+from dan.paths.skipped_folder import skipped_folder
 
 
 def write_in_place(path, text, *, ports):
@@ -58,6 +59,13 @@ def walk(path, *, ports):
         child = Path(path) / name
         if not ports.files.is_link(child):
             yield from walk(child, ports=ports)
+
+
+def pruned_walk(path, *, skip_dirs, ports):
+    """Each folder under path, relative to it, with its files; dot folders and skip_dirs are never entered."""
+    for here, dirs, files in walk(path, ports=ports):
+        dirs[:] = sorted(d for d in dirs if not skipped_folder(d, skip_dirs))
+        yield str(Path(here).relative_to(path)), files
 
 
 def matches(path, pattern, *, ports):

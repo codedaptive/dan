@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from dan.zone.plan import TEST_ONE_SKIP_DIRS
+from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.zone.pytest_walk import pytest_walk
 from dan.zone.storage import is_dir, is_file
 

@@ -119,9 +119,7 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # dan.paths.moves reads it) is another group than the run's, the run is the one
 # `CODETEAM_TEST_GROUP=<kind> make zone-test-one DIR=<file>` makes: the job gets CODETEAM_TEST_GROUP=<kind> and the
 # key's group words are test-group=<kind> alone (none for unit; a GROUP's group= word is left out). zone-tool test-one's group then decides the rest, so the file runs as its kind
-# instead of running no tests. A script (a .sh, or a .py not named test_*.py or *_test.py) directly in a tests/<kind>
-# folder is kinded the same way: zone-tool's _test_one_plan runs it whatever the group, and the kind sets the group its
-# gates read. An absolute DIR under ZONE_ROOT is read relative to it. A
+# instead of running no tests. An absolute DIR under ZONE_ROOT is read relative to it. A
 # CODETEAM_TEST_GROUP given on make's command line would reach the job's nested make through MAKEFLAGS and win there,
 # so such a run is refused (exit 2, nothing submitted) with the environment spelling to use instead.
 ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
