@@ -2,11 +2,13 @@ import shlex
 from pathlib import Path
 
 from dan.buildq.folders import real_folder
+from dan.model.errors import GitError
+from dan.paths.build_output import BUILD_OUTPUT_DIRS
 from dan.paths.env_name import env_name
+from dan.paths.is_build_output import is_build_output
 from dan.paths.queue import queue_path
 from dan.buildq.watchdog.busy_land_clones import busy_land_clones
 from dan.buildq.watchdog.constants import (
-    BUILD_DIRS,
     DISK_IDLE_S,
     DISK_MIN_GB,
     LAND_DISK_MIN_GB,
@@ -19,6 +21,19 @@ from dan.buildq.watchdog.queued_trees import queued_trees
 from dan.buildq.watchdog.runs_from import runs_from
 from dan.manifest import reader
 from dan.timefmt.stamp import Stamp, stamp
+
+
+def _sweepable(git, tree, name):
+    """Whether git tracks nothing in the folder; a tree that is not a git checkout tracks nothing, and a checkout git
+    cannot read keeps its folders."""
+    try:
+        return is_build_output(git, str(tree), name)
+    except GitError:
+        pass
+    try:
+        return not git.inside_worktree(str(tree))
+    except GitError:
+        return False
 
 
 def sweep_disk(ports, teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min_gb=None, devlop=None, agents=None):
@@ -58,7 +73,8 @@ def sweep_disk(ports, teams=None, q=None, min_gb=None, idle_s=None, free=None, l
                       if not {(m.stem, kind), ("*", kind)} & held}
         trees |= ports.rules.order_trees(root, files=ports.files)
         for tree in sorted(trees):
-            dirs = [tree / d for d in BUILD_DIRS if real_folder(ports.files, tree / d)]
+            dirs = [tree / d for d in sorted(BUILD_OUTPUT_DIRS)
+                    if real_folder(ports.files, tree / d) and _sweepable(ports.git, tree, d)]
             if not dirs or str(ports.files.resolve(tree)) in busy:
                 continue
             last = last_active(ports, tree, dirs)
