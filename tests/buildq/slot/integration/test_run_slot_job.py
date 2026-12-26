@@ -25,7 +25,7 @@ from dan.paths.env_name import env_name
                  id="jin2-json-exit-four"),
     pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", 1, id="jin1-prove-requeues"),
 ])
-def test_run_slot_job(ports, world, capsys, name, args, first, second, expected, retry, index_mode, jin):
+def test_run_slot_job(ports, world, name, args, first, second, expected, retry, index_mode, jin):
     from dan.buildq.slot.run_slot_job import run_slot_job
 
     ports.cwd = Path("/work/team-x/project")
@@ -102,12 +102,12 @@ def test_run_slot_job(ports, world, capsys, name, args, first, second, expected,
     original = world.read("original")
     assert (original["state"], original["exit"]) == ("done", expected)
     assert calls == [[tool, *args]] * (2 if retry or first == 5 else 1)
-    if first == 5 and second == 5:
-        assert "Work remains in" in capsys.readouterr().err
     assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
         assert any(line.startswith("ccdan slot: waiting for Ting's index") for line in reports)
-    other_reports = [line for line in reports if "Ting's index" not in line]
+    remains = [line for line in reports if "Work remains in" in line]
+    assert len(remains) == int(first == 5 and second == 5)
+    other_reports = [line for line in reports if "Ting's index" not in line and line not in remains]
     if jin == 2:
         assert reports == ["ccdan slot: ccjin prove exited 4: Jin's setup needs creator"]
     elif index_mode == "ready":

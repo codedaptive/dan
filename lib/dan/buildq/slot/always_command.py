@@ -5,21 +5,24 @@ from dan.buildq.slot.always_refused import AlwaysRefused
 from dan.buildq.slot.always_turn import always_turn
 from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.is_slot_wrapper import is_slot_wrapper
+from dan.buildq.slot.owner_repeats import owner_repeats
 from dan.buildq.slot.real_tool import real_tool
+from dan.buildq.slot.subcommand import subcommand
 from dan.model.errors import ToolNotFound
 from dan.paths.env_name import env_name
 
 
 def always_command(ports, deadline: float | None, argv: list[str], *, record: str | None = None) -> list[str]:
-    """The exec arguments of `codeteam-slot --always`: the real tool at once under a verified live ticket (through
-    run_tool.py --held when there is a record file), else run_tool.py with the job file of a ticket taken for it."""
     name, args = argv[0], argv[1:]
     tool = _resolve(ports, name)
     slot = ports.root / "bin" / "buildq" / "slot"
     if ticket := held_ticket(ports):
+        repeat = (Path(tool).name == "ccjin" and subcommand("ccjin", args) == "prove"
+                  and not owner_repeats(ports, ticket))
         if record is None:
-            return [tool, *args]
-        return [ports.python, str(slot / "run_tool.py"), "--held", ticket, record, tool, *args]
+            return [ports.python, str(slot / "run_tool.py"), "--held-prove", tool, *args] if repeat else [tool, *args]
+        flag = ["--repeat"] if repeat else []
+        return [ports.python, str(slot / "run_tool.py"), "--held", ticket, record, *flag, tool, *args]
     jf = always_turn(ports, name, args, binary=tool, deadline=deadline)
     ports.env[env_name("CODETEAM_SLOT_HELD")] = "1"
     ports.env[env_name("CODETEAM_SLOT_TICKET")] = jf.stem
