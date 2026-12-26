@@ -78,9 +78,7 @@ def _url_end(text: str, starts: list[int], index: int) -> int:
     end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
     if opens_password(text[head_end + 1:end], query - head_end - 1):
         return _end_past_last_at(text, head_end, end)
-    if "@" in text[head_end:end]:
-        return end
-    return _end_past_last_at(text, end, end)
+    return _end_past_last_at(text, head_end, end)
 
 
 def _open_piece(text: str, starts: list[int], index: int, position: int) -> tuple[int, int]:
