@@ -3,9 +3,7 @@
 
 from types import SimpleNamespace
 
-from dan.adapters.patrol import SessionLedger
 from dan.model.patrol import BranchLeftovers, LaneStates
-from dan.ports.session import SweepState
 
 
 def test_lane_evidence(evidence):
@@ -51,25 +49,6 @@ def test_occupancy_is_sampled_once_each_round(evidence):
     ledger.begin_round()
     assert ledger.someone_inside(tree)
     assert not ledger.someone_inside(tree.with_name("q2"))
-
-
-def test_new_round_clears_git_read_fault():
-    state = SweepState(cwds=["/x"], git_read_fault="git read failed")
-
-    class Runtime:
-        ports = SimpleNamespace(state=state)
-
-        @property
-        def _CWDS(self):
-            return self.ports.state.cwds
-
-        @_CWDS.setter
-        def _CWDS(self, value):
-            self.ports.state.cwds = value
-
-    SessionLedger(Runtime()).begin_round()
-    assert state.git_read_fault is None
-    assert state.cwds is None
 
 
 def test_lead_tree_search_order(evidence):

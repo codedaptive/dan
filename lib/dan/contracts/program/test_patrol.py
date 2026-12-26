@@ -9,6 +9,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.patrol import FakeLedger
 from dan.model.patrol import BACKUP_PREFIX
+from dan.ports.session import SweepState
 
 
 @pytest.fixture(params=["session", "memory"])
@@ -90,3 +91,22 @@ def test_patrol_team_real_session(tmp_path, shared_files):
     assert team.backup_prefix == "refs/backup/"
     assert (team.root, team.repo, team.m) == (real_team.root, real_team.repo, real_team.m)
     assert team.lane_dir("z") == real_team.lane_dir("z")
+
+
+def test_new_round_clears_git_read_fault():
+    state = SweepState(cwds=["/x"], git_read_fault="git read failed")
+
+    class Runtime:
+        ports = SimpleNamespace(state=state)
+
+        @property
+        def _CWDS(self):
+            return self.ports.state.cwds
+
+        @_CWDS.setter
+        def _CWDS(self, value):
+            self.ports.state.cwds = value
+
+    SessionLedger(Runtime()).begin_round()
+    assert state.git_read_fault is None
+    assert state.cwds is None

@@ -20,7 +20,9 @@ from dan.contracts.test_wuji import _save, land_approved
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
+from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
+from dan.model.process import Result
 from dan.testing.wujiflow import history_store
 
 
@@ -387,3 +389,35 @@ def hold_join(configured):
         timer.join()
     release()
 
+
+def _busy_proc(clock, held):
+    proc = FakeProc(clock)
+    holder = "folders.lock is held by pid 12; nothing ran"
+
+    def attempt(call):
+        if clock.monotonic() < held:
+            answer = {"ok": False, "verb": "folder widen", "lines": [holder], "outcome": "busy"}
+            return 0, Result(4, json.dumps(answer).encode())
+        return 0, Result(0, b'{"ok":true}')
+
+    proc.programs["wuji"] = attempt
+    return proc, holder
+
+
+@pytest.fixture
+def busy_folder(tmp_path):
+    clock = FakeClock()
+    proc, holder = _busy_proc(clock, 10)
+    return Wuji(proc, FakeFiles(tmp_path, clock=clock), clock, binary="wuji", env={}), tmp_path, holder
+
+
+@pytest.fixture
+def held_busy_folder(tmp_path):
+    def build(held):
+        clock = FakeClock()
+        proc, holder = _busy_proc(clock, held)
+        files = FakeFiles(tmp_path, clock=clock)
+        w = Wuji(proc, files, clock, binary="wuji", env={})
+        return w, tmp_path, clock, holder
+
+    return build
