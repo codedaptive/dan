@@ -23,8 +23,8 @@ def _end_retry(ports: SlotPorts, queue: Queue, job_file: Path, reason: Exception
     done = {"state": "done", "finished": ports.clock.now(), "position": None, "hold": None,
             "ting_wait": False, **exit_fields(4, "")}
     try:
-        if not requeued or queue.update(job_file.stem, done, expect="queued", bounded=True) is None:
-            queue.update(job_file.stem, done, expect="running", bounded=True)
+        if not requeued or queue.update(job_file.stem, done, expect="queued") is None:
+            queue.update(job_file.stem, done, expect="running")
     except (LockStall, OSError) as e:
         ports.report(f"{SLOT}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
     return 4
@@ -64,14 +64,14 @@ def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool
         if first is not None:
             retry["first_started"] = first
         try:
-            if queue.update(ticket, retry, expect="running", bounded=True) is None:
+            if queue.update(ticket, retry, expect="running") is None:
                 return code
         except (LockStall, OSError) as e:
             raise _RetryEnded(_end_retry(ports, queue, job_file, e, requeued=False)) from e
         signals.between()
         try:
             wait_for_index(ports, build_worktree(ports) or str(ports.cwd))
-            queue.update(ticket, {"ting_wait": False}, expect="queued", bounded=True)
+            queue.update(ticket, {"ting_wait": False}, expect="queued")
             wait_in_queue(ports, q, job_file, ensure_runner(ports, q))
         except (QueueUnavailable, LockStall, OSError) as e:
             raise _RetryEnded(_end_retry(ports, queue, job_file, e, requeued=True)) from e
