@@ -95,7 +95,8 @@ event (argv[1]):
             The record is <team folder>/team/hand-steps/<name>.toml. The hooks' team folder
             is the manifest's worktree_root with ~ expanded, or ~/devlop/team-<stem> when
             absent, empty, blank or not a string, where stem is the symlink-resolved manifest's
-            filename without its extension. A relative root supplies no team folder; the
+            filename without its extension. A relative root is resolved against the symlink-resolved
+            manifest's directory; a root that cannot be resolved supplies no team folder. The
             orchestrator's package guard still guards the repository checkout. The record has string
             folder, tool, reason and by fields and timezone-aware written and expires
             datetimes; it is live when written <= now < expires and its interval is at

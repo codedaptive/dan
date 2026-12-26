@@ -207,8 +207,9 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   `lib/dan/hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
   refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`;
   a Wuji request folder of this lane (`wuji_kind`,
-  `lib/dan/hooks/zone_guard/wuji_kind.py`; its record is `wuji-folder.json` in the worktree's git dir, read
-  through shared's `dan.paths.folder_record`)), the
+  `lib/dan/hooks/zone_guard/wuji_kind.py`; shared's `dan.paths.record_path` locates its
+  `wuji-folder.json` in the worktree's git dir, and `dan.paths.folder_record` reads it;
+  a `.git` pointer whose first line is exactly `gitdir: ` names no record)), the
   manifest's `[land] generated` table is not
   empty, `generated_crossing` (`lib/dan/paths/walls.py`) lets the path cross given the request's changed paths
   plus the path. The changed paths: git's working tree against the
@@ -297,7 +298,9 @@ reference doc named for another lane, which G1 keeps because it reads that lane'
 no write a process makes after the call returns, no other call's write in the same worktree during this one (counted as
 this call's), nothing after a call that leaves git unable to read the request's changes (a merge, say), and nothing
 after a call during which the request base moved, or HEAD moved to a commit that does not hold the HEAD recorded before the
-call (a reset or rebase, say): that call is logged as skipped, nothing is undone and it is not blocked. A call that only
+call (a reset or rebase, say): that call is logged as skipped, nothing is undone and it is not blocked. If the post-call
+Wuji record cannot be read or is invalid, the check blocks and names the fault without judging or undoing the changes.
+If the record is missing or no longer identifies a request folder of the lane, the check logs a skip instead. A call that only
 moves HEAD forward onto commits holding the recorded HEAD is still judged. G1 still
 judges every path the request lands.
 
