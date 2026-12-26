@@ -28,7 +28,9 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     tokens, §4.6), never by a quiet folder or the processes in it: DEAD LEAD only when they show it ended; BLOCKED LEAD,
     LEAD IN RETRY WAIT or QUIET LEAD when it is alive or not shown ended; HANDED BACK LEAD when it handed back; LEAD NOT
     FOUND when no helper of the lane's current session is named by the row's `agent-` token or names its folder in a
-    prompt. Running leads, which IDLE WITH WORK and SERIAL judge, are the active rows other than wait rows whose lead is
+    prompt. A judged row whose lead ids come only from its stage (stage_only_row: no tree token) gets a line only when
+    its lead is found, so never LEAD NOT FOUND, whether or not v1 lists it; a listed active one still counts as running.
+    Running leads, which IDLE WITH WORK and SERIAL judge, are the active rows other than wait rows whose lead is
     not found, the judged rows whose lead is blocked, in the retry wait or quiet, and the lane's open work orders whose
     lead is at work and whose tree no judged row and no wait row names (open_work_order_leads, which measures the
     tree only when no lead is found; a row's trees are ports.ledger.lead_paths of its tree tokens); only a dead lead counts as
@@ -38,9 +40,10 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     WITH MAIL (an absent lane whose oldest such mail has waited over idle_min) is the one line here a lane with no
     ledger rows can get. v1.lane_states splits the rows by the leads of the lane's current session transcript
     (st[n]["transcript"], the record lead_state reads); with no transcript it gets "", so v1 reads no registry and each
-    judged row reads LEAD NOT FOUND. The queue, which IDLE WITH WORK, SERIAL and ASLEEP WITH WORK name, leaves
-    out retired names, a queued row whose work order the landing tool holds (ports.ledger.landing_holds on
-    <root>/wo/<lane>/<row>) and, for an awake lane given records, a row named by open_work_order_leads."""
+    judged row reads LEAD NOT FOUND, except a stage-only row, which gets no line. The queue, which IDLE WITH
+    WORK, SERIAL and ASLEEP WITH WORK name, leaves out retired names, a queued row whose work order the landing tool
+    holds (ports.ledger.landing_holds on <root>/wo/<lane>/<row>) and, for an awake lane given records, a row
+    named by open_work_order_leads."""
     lane = ports.ledger.lane_states(t, n, r, now, lane_session(st, n))
     rows, active, dead = lane.rows, lane.active, lane.dead
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
