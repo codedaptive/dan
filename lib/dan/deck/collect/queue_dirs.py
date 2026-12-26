@@ -5,15 +5,15 @@ from pathlib import Path
 from dan.paths.env_name import env_name
 from dan.team.constants import CT_HOME
 
+from ..expand_user import expand_user
+
 
 def _repo(ports, manifest):
-    """The folder the manifest's top-level `repo` names, or None when the file cannot be read or has none. A lane
-    table's own `repo` is not read: it names a lane's checkout, which no runner serves."""
     try:
         repo = ports.files.read_manifest(manifest).get("repo")
     except (OSError, ValueError, RuntimeError):
         return None
-    return ports.expand(Path(repo)) if isinstance(repo, str) and repo else None
+    return expand_user(ports.files, repo) if isinstance(repo, str) and repo else None
 
 
 def _discovered(ports, manifests, home):
@@ -32,17 +32,12 @@ def _discovered(ports, manifests, home):
 
 
 def queue_dirs(ports, queue_dir, manifests, *, home=None):
-    """[(label, folder)] of the build queue folders to read, in order. An explicit queue_dir (a path, or a list or
-    tuple of paths) gives exactly those; else $CCDAN_QUEUE_DIR (one path, or several joined by os.pathsep) gives
-    exactly those; else run/queue under home (default CT_HOME) comes first, then each manifest's (_discovered). The
-    label is the checkout the folder sits in: <checkout>/run/queue gives <checkout>'s name. A leading ~ in a given or
-    $CCDAN_QUEUE_DIR path is the user's home."""
     env = ports.environ.get(env_name("CODETEAM_QUEUE_DIR"))
     if queue_dir:
         given = queue_dir if isinstance(queue_dir, (list, tuple)) else [queue_dir]
-        folders = [ports.expand(Path(p)) for p in given]
+        folders = [expand_user(ports.files, p) for p in given]
     elif env:
-        folders = [ports.expand(Path(p)) for p in env.split(os.pathsep) if p]
+        folders = [expand_user(ports.files, p) for p in env.split(os.pathsep) if p]
     else:
         folders = _discovered(ports, manifests, home or CT_HOME)
     return [(folder.parent.parent.name, folder) for folder in folders]
