@@ -156,3 +156,10 @@ class FalsyMarker:
 
     def __bool__(self):
         return False
+
+
+class WujiRecordFault(JjError):
+    def __init__(self, path, reason: str):
+        super().__init__(f"{path} cannot be read ({reason}): cut the folder again")
+        self.path = path
+        self.reason = reason

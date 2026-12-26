@@ -1,26 +1,14 @@
 """Temporary and persistent sparse coverage and request edits."""
-import json
 from pathlib import Path
 
-from dan.model.errors import JjError
+from dan.model.errors import JjError, WujiRecordFault
 from dan.paths import sparse
+from dan.paths.wuji import folder_record_paths
 
 _GITDIR = "gitdir: "
 
 
 def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
-    """Widen a ccwuji folder, never removing a path; the folder's checked-out branch decides how.
-
-    On zone/<z> it runs `ccwuji folder refresh`, which sets the zone paths of ccwuji's config and brings the folder to
-    the zone's tip; paths are not used and the return is the sparse paths the folder holds after that it did not
-    before, in sparse_list's order. On req/<z>/<name> each of uncovered_paths(folder, paths, sparse paths, the paths
-    the request's record holds) is added with its own `ccwuji need`, in order, so the widen lasts, and those are
-    returned: a path the record already holds (itself or a folder over it) and the cone already checks out needs nothing. On zone/ a folder whose
-    sparse set held ".", the whole tree, returns (), and on req/ such a folder runs no `ccwuji need` and returns ().
-    On any other branch, or none, JjError names the folder and nothing runs after the branch read. wait goes to each
-    ccwuji call (`folder refresh`, each `need`): with wait True a refusal on a held Wuji lock is waited out
-    (Wuji); with wait False it raises after one call. A widen for one run uses widen_for_run, which records
-    no need."""
     branch = self.git.current_branch(folder)
     if branch.startswith("zone/"):
         before = set(self.git.sparse_paths(folder))
@@ -33,25 +21,22 @@ def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
     have = set(self.git.sparse_paths(folder))
     missing = tuple(self.uncovered_paths(folder, paths, have, _recorded_paths(self, folder)))
     for path in missing:
-        # need is the request's own verb, so it carries no --actor.
         self.wuji.need(folder, path, wait=wait)
     return missing
 
 
 def _recorded_paths(self, folder) -> list[str]:
-    """The "work_order_paths" then the "needed_paths" of the wuji-folder.json in the git dir that folder/.git names
-    (a file "gitdir: <path>", a relative path resolved against folder). Files only, with no git call: [] when any of
-    it is missing or unreadable."""
+    source = Path(folder) / ".git"
+    if not self.files.exists(source) or self.files.is_dir(source):
+        return []
     try:
-        line = self.files.read_text(Path(folder) / ".git").partition("\n")[0].rstrip("\r")
+        line = self.files.read_text(source).partition("\n")[0].rstrip("\r")
         if not line.startswith(_GITDIR):
             return []
-        record = json.loads(self.files.read_text(Path(folder) / line[len(_GITDIR):] / "wuji-folder.json"))
-    except (OSError, ValueError):   # a .git folder reads as OSError; ValueError: bad JSON or not UTF-8
-        return []
-    if not isinstance(record, dict):
-        return []
-    return [*(record.get("work_order_paths") or []), *(record.get("needed_paths") or [])]
+        source = Path(folder) / line[len(_GITDIR):] / "wuji-folder.json"
+        return folder_record_paths(self.files.read_text(source)) if self.files.exists(source) else []
+    except (OSError, ValueError) as error:
+        raise WujiRecordFault(source, str(error)) from error
 
 
 def uncovered_paths(self, tree, paths, have, recorded, *, recorded_folders=True) -> list[str]:

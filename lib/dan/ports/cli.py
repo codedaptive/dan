@@ -1,6 +1,6 @@
 """Inputs and output sinks supplied to a codeteam2 invocation."""
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -27,7 +27,7 @@ class CommandPorts:
     clock: Clock
     proc: Proc
     git: GitWorktrees
-    env: Mapping[str, str]
+    env: Mapping[str, str] = field(repr=False)
     inbox: Path
     out: Callable
     err: Callable

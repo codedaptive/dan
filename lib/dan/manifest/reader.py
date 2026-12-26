@@ -29,9 +29,11 @@ def landing_root(team: Team, stem: str) -> str:
     return team.get("worktree_root") or f"~/devlop/team-{stem}"
 
 
-def session_root(team: Team) -> str:
-    """A session uses the product when the key is absent. An explicit empty root is significant."""
-    return team["worktree_root"] if "worktree_root" in team else f"~/devlop/{team['product']}-team"
+def session_root(team: Team, stem: str) -> str:
+    """A session uses the manifest filename when the key is absent. An explicit empty root is significant."""
+    if "worktree_root" in team:
+        return team["worktree_root"]
+    return f"~/devlop/team-{stem}"
 
 
 def manifest_data(source: bytes, *, binary: bool = False) -> Team:

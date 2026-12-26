@@ -1,7 +1,7 @@
 """Read-only inputs of one deck, shared by the terminal and the web collector."""
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -18,7 +18,7 @@ class DeckPorts(HomePaths):
     files: Files
     clock: Clock
     proc: Proc
-    environ: Mapping[str, str]
+    environ: Mapping[str, str] = field(repr=False)
     home: Path
     open_panes: Callable[[str], Panes]
     read_mail: Callable[[Path], AbstractContextManager[MailStore]]

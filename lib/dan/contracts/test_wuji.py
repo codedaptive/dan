@@ -1,6 +1,7 @@
 # codechi:test zit
 """Exercise the public protocol only. The program fixtures own the external state."""
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -217,6 +218,38 @@ def test_nonempty_index(stale_request):
     with pytest.raises(JjError, match="index.lock"):
         w.save(folder, ("a/file",), "edited")
     assert lock.read_bytes() == b"content"
+
+
+@pytest.mark.parametrize(
+    ("field", "reason", "exit_code", "moved"),
+    [
+        ("held", Refusal.ZONE_HELD, 3, ["a"]),
+        ("folders_refused", Refusal.FOLDER_NOT_MOVED, 3, ["a", "b"]),
+        ("folders_failed", Refusal.FOLDER_FAILED, 5, ["a", "b"]),
+    ],
+    ids=["held", "folders_refused", "folders_failed"],
+)
+def test_after_publish_stopped(configured, hold_zone, break_zone_folder, field, reason, exit_code, moved):
+    w, repo, write = configured
+    zone = repo.parent / "zone"
+    w.zone_folder(repo, "b", zone)
+    w.widen(zone, ("a",))
+    landed, _ = land_approved(configured)
+    w.add_evidence(repo, "ccjin-proven", landed)
+    w.publish(repo, push=False)
+    if field == "held":
+        hold_zone("b")
+    elif field == "folders_refused":
+        write(zone, "a/file", "dirty")
+    else:
+        break_zone_folder(zone)
+    answer = _refusal(reason, w.after_publish, repo, "a", ("b",))
+    assert answer["exit"] == exit_code
+    assert answer["moved"] == moved
+    if field == "held":
+        assert answer["held"] == ["b"]
+    for name in ("folders_refused", "folders_failed"):
+        assert [Path(path).resolve() for path in answer[name]] == ([zone.resolve()] if field == name else [])
 
 
 def test_paused_zone(configured):
