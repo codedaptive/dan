@@ -1,6 +1,6 @@
 """last_request_model: the model of a transcript's last API request (SPEC-api-retry-wait §3.5)."""
 
-from dan.team.read_tail import read_tail
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.tail import decoded
 
 
