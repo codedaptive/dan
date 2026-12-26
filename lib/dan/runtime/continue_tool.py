@@ -36,8 +36,9 @@ def teams(ports: ContinuePorts):
             d = reader.loads(ports.files.read_text(m))
         except Exception:
             continue
-        name = team_name(d.get("product"), m.stem)
-        root = Path(ports.files.expanduser(d.get("worktree_root") or f"~/devlop/team-{name}"))
+        stem = ports.files.resolve(m).stem
+        name = team_name(d.get("product"), stem)
+        root = Path(ports.files.expanduser(reader.session_root(d, stem)))
         out[name] = root / "team"
     return out
 
@@ -73,7 +74,8 @@ def owner_refused(ports: ContinuePorts, h, product: str, name: str) -> str | Non
     as a Team. A manifest that does not load is skipped: this runs from cron, and one bad manifest must not stop the sweep."""
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
-            if team_name(reader.loads(ports.files.read_text(manifest)).get("product"), manifest.stem) != product:
+            stem = ports.files.resolve(manifest).stem
+            if team_name(reader.loads(ports.files.read_text(manifest)).get("product"), stem) != product:
                 continue
             t = ports.open_team(str(manifest))
         except (SystemExit, Exception):

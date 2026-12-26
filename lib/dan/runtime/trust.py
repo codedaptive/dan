@@ -11,20 +11,15 @@ from .team import Team
 class Trust(Resources):
     def cmd_trust(self, t: Team, args):
         team = self.load_team(t)
-        approved, withheld = self.director_trust(t)
-        ok, _ = self.trust_folders(self.launch_dirs(t, team), includes=approved, withheld=withheld)
+        ok, _ = self.trust_folders(self.launch_dirs(t, team))
         print(f"{t.product}: {ok} launch folders trusted", file=self.ports.stdout())
-
-    def director_trust(self, t: Team) -> tuple[list[str], list[str]]:
-        approved, withheld, lines = director_includes(self.ports.files, t)
-        for line in lines:
-            self.say_line(line)
-        return approved, withheld
 
     def trust_director_homes(self, t: Team) -> None:
         if not t.m.get("trust", True):
             return
-        approved, withheld = self.director_trust(t)
+        approved, withheld, lines = director_includes(self.ports.files, t)
+        for line in lines:
+            self.say_line(line)
         if approved or withheld:
             self.trust_folders(approved + withheld, includes=approved, withheld=withheld)
 

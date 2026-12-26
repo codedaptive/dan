@@ -13,6 +13,19 @@ from dan.runtime.team import Team
 from dan.runtime.watch import Watch
 
 
+@pytest.mark.parametrize("product,expected,title", [
+    pytest.param("", "demo", "Demo", id="absent"),
+    pytest.param('product = ""\n', "demo", "Demo", id="empty"),
+    pytest.param("product = 5\n", "demo", "Demo", id="non-string"),
+    pytest.param('product = "acme"\n', "acme", "Acme", id="string"),
+])
+def test_team_name_from_manifest(runtime_session, shared_files, tmp_path, product, expected, title):
+    manifest = tmp_path / "demo.toml"
+    shared_files.write_text(manifest, product + 'repo = "~/repo"\nbase = "main"\n')
+    team = runtime_session.Team(manifest)
+    assert (team.product, team.title) == (expected, title)
+
+
 @pytest.mark.parametrize("case", ["valid", "bad", "empty"])
 def test_picks_resolve_once_in_file_order(runtime_session, team, shared_files, case):
     picks = team.root / "picks"

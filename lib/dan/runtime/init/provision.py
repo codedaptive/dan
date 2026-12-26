@@ -132,10 +132,7 @@ def trust_step(session: Session, t, team) -> None:
     """Trust the team's launch folders in ~/.claude.json and say how many, or say the step was skipped when the
     manifest sets trust = false."""
     if t.m.get("trust", True):
-        approved, withheld = Trust.director_trust(session, t)
-        ok, _ = Trust.trust_folders(
-            session, Trust.launch_dirs(session, t, team), includes=approved, withheld=withheld
-        )
+        ok, _ = Trust.trust_folders(session, Trust.launch_dirs(session, t, team))
         Output.say_line(session, f"trusted {ok} launch folders in ~/.claude.json")
     else:
         Output.say_line(session, f"trust = false in {t.manifest}: skipped the ~/.claude.json trust step")

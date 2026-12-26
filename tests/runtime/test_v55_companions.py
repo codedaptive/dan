@@ -1,13 +1,15 @@
 # codechi:test zit
 """Companion commands use the session's fake process, files and time."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.manifest import reader
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
-from dan.runtime.check_team.setup import runner_checks
+from dan.runtime.check_team.setup import check, runner_checks
 from dan.runtime.check_team.versions import tool_versions
 from dan.runtime.continue_tool import owner_refused, teams
 from dan.runtime.own import Own
@@ -126,31 +128,76 @@ def test_type_all_exit_dialog(runtime_session, case):
         rt.herdr.agent_send_keys.assert_not_called()
 
 
-@pytest.mark.parametrize("toml_line", [pytest.param('product=""', id="empty"),
-                                       pytest.param("product=5", id="integer"),
-                                       pytest.param("", id="absent"),
-                                       pytest.param('product=["x"]', id="array"),
-                                       pytest.param('product={name="x"}', id="table")])
-def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_files, toml_line):
+@pytest.mark.parametrize("toml_line,symlink", [pytest.param('product=""', False, id="empty"),
+                                               pytest.param("product=5", False, id="integer"),
+                                               pytest.param("", False, id="absent"),
+                                               pytest.param('product=["x"]', False, id="array"),
+                                               pytest.param('product={name="x"}', False, id="table"),
+                                               pytest.param("", True, id="symlink")])
+def test_continue_teams_uses_manifest_stem(runtime_session, tmp_path, shared_files, toml_line, symlink):
     ports = runtime_session.ports
     ports.home = tmp_path
     shared_files.ensure_folder(tmp_path / "teams")
-    shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{toml_line}')
-    assert teams(ports) == {"b": tmp_path / "team"}
+    if symlink:
+        shared_files.ensure_folder(tmp_path / "real")
+        shared_files.write_text(tmp_path / "real/t.toml", toml_line)
+        shared_files.symlink(tmp_path / "teams/link.toml", tmp_path / "real/t.toml")
+        expected = {"t": Path(shared_files.expanduser(reader.session_root(reader.loads(toml_line), "t"))) / "team"}
+    else:
+        shared_files.write_text(tmp_path / "teams/b.toml", f'worktree_root="{tmp_path}"\n{toml_line}')
+        expected = {"b": tmp_path / "team"}
+    assert teams(ports) == expected
 
 
-@pytest.mark.parametrize("case,product", [
-    pytest.param("managed", "b", id="managed"),
-    pytest.param("external", "b", id="external"),
-    pytest.param("none", "b", id="none"),
-    pytest.param("managed", "", id="managed-empty-product"),
+@pytest.mark.parametrize("fields,name", [
+    pytest.param('product = "p"\n', "p", id="present"),
+    pytest.param("", "demo", id="absent"),
+    pytest.param('product = ""\n', "demo", id="empty"),
+    pytest.param("product = 5\n", "demo", id="non-string"),
+    pytest.param('product = "p"\nworktree_root = ""\n', "p", id="empty-root"),
 ])
-def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, case, product):
+def test_team_roots_agree(runtime_session, shared_files, tmp_path, capsys, fields, name):
+    ports = runtime_session.ports
+    ports.home = ports.root = tmp_path
+    ports.catalog = tmp_path / "catalog"
+    ports.expand = runtime_session.expand
+    ports.package_checks = runtime_session.package_checks
+    ports.record_ignore_checks = runtime_session.record_ignore_checks
+    ports.package_rules = ((), lambda *args: None)
+    ports.failure = lambda: None
+    ports.proc.programs["git"] = ports.proc.programs["make"] = lambda req: (0, Result(0))
+    manifest = tmp_path / "teams" / "demo.toml"
+    shared_files.ensure_folder(manifest.parent)
+    source = fields + 'repo = "~/repo"\nbase = "main"\n'
+    shared_files.write_text(manifest, source)
+    root = Path(shared_files.expanduser(reader.session_root(reader.loads(source), "demo")))
+    shared_files.ensure_folder(root / "team")
+    shared_files.write_text(root / "team" / "HALTED", "")
+    check(ports, str(manifest))
+    assert "  INFO HALTED\n" in capsys.readouterr().out
+    assert teams(ports)[name] == root / "team"
+    assert runtime_session.Team(manifest).root == root
+
+
+@pytest.mark.parametrize("case,product,symlink", [
+    pytest.param("managed", "b", False, id="managed"),
+    pytest.param("external", "b", False, id="external"),
+    pytest.param("none", "b", False, id="none"),
+    pytest.param("managed", "", False, id="managed-empty-product"),
+    pytest.param("managed", "", True, id="managed-symlink"),
+])
+def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, shared_files, case, product, symlink):
     ports = runtime_session.ports
     ports.home, ports.log = tmp_path, tmp_path / "continue.log"
     shared_files.ensure_folder(tmp_path / "teams")
     shared_files.write_text(tmp_path / "teams/a.toml", 'product="a"')
-    shared_files.write_text(tmp_path / "teams/b.toml", f'product="{product}"')
+    manifest = tmp_path / "teams" / ("link.toml" if symlink else "b.toml")
+    if symlink:
+        shared_files.ensure_folder(tmp_path / "real")
+        shared_files.write_text(tmp_path / "real/b.toml", f'product="{product}"')
+        shared_files.symlink(manifest, tmp_path / "real/b.toml")
+    else:
+        shared_files.write_text(manifest, f'product="{product}"')
     record = {"identity": {"pid": 123}}
     seat = SimpleNamespace(key="cli")
     team = SimpleNamespace(session=lambda name: None if case == "none" else seat,
@@ -159,7 +206,7 @@ def test_continue_checks_only_the_matching_session(runtime_session, tmp_path, sh
     ports.open_team = Mock(return_value=team)
     ports.identity_refused = Mock(return_value=None)
     assert owner_refused(ports, None, "b", "cli") == (None if case == "managed" else "unknown owner: ?")
-    ports.open_team.assert_called_once_with(str(tmp_path / "teams/b.toml"))
+    ports.open_team.assert_called_once_with(str(manifest))
     if case == "managed":
         team.load_state.assert_called_once_with()
         ports.identity_refused.assert_called_once()
