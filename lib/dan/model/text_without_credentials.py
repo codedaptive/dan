@@ -1,3 +1,5 @@
+import re
+
 from dan.model.next_start import next_start
 from dan.model.opens_password import opens_password
 from dan.model.path_start import path_start
@@ -10,6 +12,7 @@ from dan.model.word_delimiters import WORD_DELIMITERS
 from dan.model.word_end import word_end
 
 _TRAILING = ".,);"
+_TO_AT_PAST_ONE_SPACE = re.compile(r"[^\s@]*(?:\s+[^\s@]*)?@")
 
 
 def _at_before_space(text: str, position: int, limit: int) -> int:
@@ -107,8 +110,8 @@ def _scrubbed_words(text: str) -> str:
 def _joined_end(text: str, starts: list[int], index: int, joiner: int, query: int, end: int) -> int:
     if "@" in text[joiner:end] or not opens_password(text[joiner + 1:end], query - joiner - 1):
         return end
-    at = _at_before_space(text, end, next_start(text, starts, index + 1, end))
-    return end if at < 0 else word_end(text, at + 1, len(text))
+    password = _TO_AT_PAST_ONE_SPACE.match(text, end, next_start(text, starts, index + 1, end))
+    return word_end(text, password.end(), len(text)) if password else end
 
 
 def _url_end(text: str, starts: list[int], index: int) -> int:
