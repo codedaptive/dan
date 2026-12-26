@@ -47,7 +47,7 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
     starts = []
     matched = matched_groups(toks)
     for command, groups, piped, body, inside in zip(
-        commands, group_redirects(toks), piped_segments(toks), function_bodies(toks), enclosed
+        commands, group_redirects(toks, matched), piped_segments(toks), function_bodies(toks), enclosed
     ):
         starts.append(cwd)
         seg = command.seg

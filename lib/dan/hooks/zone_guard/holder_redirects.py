@@ -1,7 +1,6 @@
 from collections.abc import Iterator
-from itertools import takewhile
 
-from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.separator_words import separator_words
 
 
 def holder_redirects(toks: list[str], groups: list[tuple[int, int, int, int]], first: int) -> Iterator[list[str]]:
@@ -12,7 +11,7 @@ def holder_redirects(toks: list[str], groups: list[tuple[int, int, int, int]], f
     ends = [end for _, end, start, _ in groups if start == first]
     while ends:
         end = ends.pop()
-        words = list(takewhile(lambda u: segments([u]), toks[end + 1:]))
+        words = separator_words(toks, end + 1)
         yield words
         opener = end + 1 + len(words)
         if words and words[-1].endswith("$") and opener in closers:
