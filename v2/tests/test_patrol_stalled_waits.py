@@ -2,10 +2,14 @@
 """Unit tests for stalled-wait detection's patrol adapter (dan.patrol.patrol_stalled_waits): its glue, commit times
 and guards. Its reading of lane ledgers and review sets is in test_patrol_stalled_waits_inputs.py."""
 import datetime as dt
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
+from dan.model.process import Result
 from dan.patrol import findings as patrol
 from dan.patrol.ledger_rows import ledger_rows
 from dan.patrol.own_work_time import commit_time
@@ -97,6 +101,33 @@ def test_patrol_reports_bounced_wait_target():
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
+
+
+@pytest.mark.parametrize("landing, expected", [(frozenset(), ["z: STALLED WAIT on B:"]), (None, [])])
+def test_patrol_stalled_waits_unknown_landing(landing, expected):
+    ports, team = wait_evidence(RECORDS, {"z": "A · waits for B · -"}, [], NOW, NOW - 5 * 3600)
+    logged = []
+    lines = patrol_stalled_waits(ports, team, {"z": {}}, RECORDS, frozenset(), landing, NOW, {}, log=logged.append)
+    assert len(lines) == len(expected)
+    assert all(line.startswith(prefix) for line, prefix in zip(lines, expected))
+    assert logged == []
+
+
+def test_findings_unknown_landing_suppresses_stalled_lines():
+    ports, t = wait_evidence(RECORDS, {"z": "A · waits for B · -"}, [], NOW, NOW - 5 * 3600)
+    for rec in RECORDS:
+        base = work_tree(ports, Path(rec["tree"]), int(NOW - 7200), 1)
+        ports.files.write_text(t.root / "land/wo" / f'{rec["wo"]}.json', json.dumps({**rec, "base": base}))
+    ports.proc.programs["ps"] = lambda inv: (0, Result(1))
+    team = SimpleNamespace(t=t, dir=Path("/team/v2"), manifest="fake.toml",
+                           team_json=lambda: {"lanes": {"z": {}}}, held=lambda lane: False,
+                           halted=lambda: False, update_state=lambda key, fields: None)
+    store = SimpleNamespace(pending=lambda held=True: [])
+    logged, state = [], {}
+    lines = patrol.findings(ports, team, {}, state, store, NOW, logged.append)
+    assert all("STALLED WORK ORDER" not in line and "STALLED WAIT" not in line for line in lines)
+    assert len(logged) == 1 and "landing list unknown" in logged[0]
+    assert state["_patrol"] == {}
 
 
 def test_evidence_commit_time_parses_valid_log(patrol_inputs):
