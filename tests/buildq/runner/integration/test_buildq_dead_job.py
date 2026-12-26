@@ -262,6 +262,23 @@ def test_tick_recovers_pid_write_stall_with_live_child(ports, tmp_path, monkeypa
     assert (saved["state"], saved["pid"]) == ("running", pid)
 
 
+@pytest.mark.parametrize("state, exit_code", [("done", 0), ("broken", 4)])
+def test_tick_prunes_settled_child_bookkeeping(world, runner, ports, state, exit_code):
+    pid = child(ports.proc, 0, duration=60)
+    world.put("T", state="running", pid=pid, started=ports.clock.now(), cost=1)
+    runner.children["T"] = pid
+    runner.tick()
+    assert "T" in runner.watches
+    runner.exits["T"] = exit_code
+    world.write(world.q / "T.json", world.read("T") | {
+        "state": state, "exit": exit_code, "reason": "settled", "finished": 1})
+    runner.tick()
+    assert not ports.files.exists(world.q / "T.json")
+    assert "T" not in runner.children
+    assert "T" not in runner.exits
+    assert "T" not in runner.watches
+
+
 @pytest.mark.parametrize("ccjin", [
     pytest.param(False, id="finish-raises"),
     pytest.param(True, id="ccjin-pass"),

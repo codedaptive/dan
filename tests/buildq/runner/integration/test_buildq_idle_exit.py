@@ -8,7 +8,8 @@ import pytest
 from dan.buildq.queue import Queue, store_job
 from dan.buildq.runner import release_when_idle
 from dan.buildq.runner.take_runner_lock import take_runner_lock
-from dan.testing.buildq import job
+from dan.buildq.runner.serve_loop import serve_loop
+from dan.testing.buildq import child, job
 
 
 def queue_of(ports, folder, *states):
@@ -36,6 +37,33 @@ def test_release_when_idle(ports, held, tmp_path, states, keeps):
     if keeps:
         ports.files.unlock(again)
         assert not held(tmp_path)
+
+
+@pytest.mark.parametrize("state, exit_code", [("done", 0), ("broken", 4)])
+def test_tick_is_busy_until_settled_child_exits(world, runner, ports, state, exit_code):
+    pid = child(ports.proc, 0, duration=5)
+    world.put("T", state=state, pid=pid, started=ports.clock.now(), finished=ports.clock.now(),
+              exit=exit_code, reason="settled")
+    runner.children["T"] = pid
+    assert runner.tick() is True
+    ports.clock.sleep(5)
+    assert runner.tick() is False
+    assert "T" not in runner.children
+    assert (world.read("T")["state"], world.read("T")["exit"]) == (state, exit_code)
+
+
+def test_serve_loop_waits_for_settled_child(world, runner, ports, held):
+    ports.env["CODETEAM_BUILDQ_IDLE_EXIT"] = "2"
+    ports.env["CODETEAM_BUILDQ_TICK"] = "1"
+    pid = child(ports.proc, 0, duration=5)
+    world.put("T", state="broken", pid=pid, started=ports.clock.now(), finished=ports.clock.now(),
+              exit=4, reason="settled")
+    runner.children["T"] = pid
+    lock = take_runner_lock(ports, world.q, False)
+    assert serve_loop(runner, world.q, lock, False) == "idle"
+    assert not ports.proc.pid_alive(pid)
+    assert "T" not in runner.children
+    assert not held(world.q)
 
 
 def test_the_lock_is_free_while_the_queue_is_listed(ports, held, tmp_path):

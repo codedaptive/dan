@@ -58,15 +58,15 @@ def test_main_queue(ports, tmp_path):
     assert ports.files.info(written.parent / ".lock").mode == 0o600
 
 
-def test_unbounded_writer_keeps_beating(ports, tmp_path):
-    ports.env.update({env_name("CODETEAM_BUILDQ_TICK"): "1", env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "0"})
+def test_bounded_writer_keeps_beating(ports, tmp_path):
+    ports.env.update({env_name("CODETEAM_BUILDQ_TICK"): "1", env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "5"})
     path = tmp_path / "ticket.json"
     ports.files.write_atomic(path, '{"ticket":"ticket","state":"running","env":{}}')
     token = ports.files.lock(tmp_path / ".lock")
     ports.clock.call_later(2.5, lambda: ports.files.unlock(token))
     beats = []
     queue = Queue(ports, tmp_path)
-    saved = queue.update("ticket", {"state": "done"}, expect="running", bounded=False,
+    saved = queue.update("ticket", {"state": "done"}, expect="running",
                          waiting=lambda: beats.append(ports.clock.monotonic()))
     assert beats == [0, 1, 2]
     assert saved == queue.read("ticket") and saved["state"] == "done"

@@ -115,6 +115,7 @@ def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location)
     pytest.param([4], 4, 1, False, 2, "gone", id="jin2-exit-four-owner-gone"),
     pytest.param([4], 4, 1, False, 2, "different", id="jin2-exit-four-owner-worktree"),
     pytest.param([4], 4, 1, False, 2, "locked", id="jin2-exit-four-owner-lock-wait"),
+    pytest.param([4], 4, 1, False, 2, "queued-locked", id="jin2-queued-owner-lock-wait"),
     pytest.param([4], 4, 1, False, 1, True, id="jin1-exit-four-held-owner"),
 ])
 def test_held_prove(ports, world, capsys, exits, expected, runs, remains, jin, owner):
@@ -132,20 +133,29 @@ def test_held_prove(ports, world, capsys, exits, expected, runs, remains, jin, o
         held_slot(ports, world.q, ticket="O")
         worktree = ports.cwd.parent / "other-worktree" if owner == "different" else ports.cwd
         original = world.put("O", kind="slot", state="running", pid=ports.pid, worktree=str(worktree))
-    if owner == "locked":
+    if owner in ("locked", "queued-locked"):
         ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "5"
     calls = []
     def run(call):
         calls.append(call.argv)
         if owner == "gone":
             ports.files.remove(world.q / "O.json")
-        if owner == "locked":
+        if owner in ("locked", "queued-locked"):
             lock = ports.files.lock(world.q / ".lock")
-            ports.clock.call_later(10, lambda: ports.files.unlock(lock))
+            ports.clock.call_later(5.1 if owner == "queued-locked" else 10, lambda: ports.files.unlock(lock))
         return 0, Result(exits[len(calls) - 1] if len(calls) <= len(exits) else 99)
     ports.proc.programs["/tools/ccjin"] = run
     started = ports.clock.monotonic()
-    assert held_prove(ports, ForwardSignals(ports), "/tools/ccjin", ["prove"]) == expected
+    if owner == "queued-locked":
+        from dan.buildq.slot.run_slot_job import run_slot_job
+
+        result = run_slot_job(ports, ForwardSignals(ports), world.q / "O.json", "/tools/ccjin", ["prove"])
+        job = world.read("O")
+        assert (job["state"], job["exit"], job.get("reason")) == (
+            "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+    else:
+        result = held_prove(ports, ForwardSignals(ports), "/tools/ccjin", ["prove"])
+    assert result == expected
     assert calls == [("/tools/ccjin", "prove")] * runs
     err = capsys.readouterr().err
     assert (f"Work remains in {ports.cwd}" in err) is remains
@@ -158,7 +168,7 @@ def test_held_prove(ports, world, capsys, exits, expected, runs, remains, jin, o
             assert world.read("O") == original
             lines = ports.files.read_text(path).splitlines()
             assert len(lines) == 1 and "lock-wait" in lines[0]
-            assert reason not in lines[0]
+            assert reason in lines[0]
         else:
             if owner and owner != "gone":
                 job = world.read("O")
