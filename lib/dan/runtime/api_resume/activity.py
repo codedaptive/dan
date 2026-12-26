@@ -32,10 +32,8 @@ def _lane_process(ports: RuntimePorts, t, n) -> bool:
                for x in (script, f"--append-system-prompt-file {role}"))
 
 
-def _last_activity(ports: RuntimePorts, path: Path) -> float:
-    """Newest of: the worktree's .git file, the HEAD commit, any uncommitted file, and the build folders two levels
-    down (a build adds files there). A git read that times out or fails to start means the activity is unknown, read
-    as now, so the tree is never taken for idle."""
+def _activity_read(ports: RuntimePorts, path: Path) -> float | None:
+    """The time _last_activity describes, or None when a git read times out or fails to start."""
     times = [0.0]
     try:
         times.append(ports.files.info(path / '.git', follow=False).mtime)
@@ -48,7 +46,7 @@ def _last_activity(ports: RuntimePorts, path: Path) -> float:
                             timeout=PROBE_TIMEOUT_S).text()
     except ProcessError as e:
         print(f"activity unknown in {path}: {e}", file=ports.stderr())
-        return ports.clock.now()
+        return None
     if head.isdigit():
         times.append(float(head))
     for line in st.splitlines()[:500]:
@@ -66,6 +64,13 @@ def _last_activity(ports: RuntimePorts, path: Path) -> float:
             except OSError:
                 pass
     return max(times)
+
+
+def _last_activity(ports: RuntimePorts, path: Path) -> float:
+    """Newest of: the worktree's .git file, the HEAD commit, any uncommitted file, and the build folders two levels
+    down (a build adds files there). Unknown activity reads as now, so the tree is never taken for idle."""
+    activity = _activity_read(ports, path)
+    return ports.clock.now() if activity is None else activity
 
 
 def _someone_inside(ports: RuntimePorts, path: Path) -> bool:

@@ -12,7 +12,7 @@ from dan.policy.ledger import (
     stage_waits,
     tree_tokens,
 )
-from dan.runtime.api_resume.activity import _last_activity
+from dan.runtime.api_resume.activity import _activity_read
 from dan.timefmt.epoch import iso_epoch
 
 from .resources import Resources
@@ -23,7 +23,7 @@ class Ledger(Resources):
     def _landing_holds(self, t, tree: Path) -> bool:
         """Whether the landing tool holds the work order this tree belongs to, so no lead is at work in it: queued for
         landing, held, joined, landed or retired, or sent back by a landing conflict (<wo>.bounce.txt) with nothing done
-        in the tree since."""
+        in the tree since. A request sent back whose tree's activity cannot be read stays held."""
         if not getattr(t, "root", None):
             return False
         d = Path(t.root) / "land" / "wo"
@@ -36,9 +36,11 @@ class Ledger(Resources):
         if rec.get("queued") or rec.get("held") or joined(rec):
             return True
         try:
-            return self.ports.files.info(d / f"{wo}.bounce.txt").mtime >= _last_activity(self.ports, tree)
+            bounced = self.ports.files.info(d / f"{wo}.bounce.txt").mtime
+            activity = _activity_read(self.ports, tree)
         except OSError:
             return False
+        return activity is None or bounced >= activity
 
     def _lead_paths(self, t, n, ids):
         """Worktree paths for the lead ids on a ledger row: a path as written; else lane requests/, then (branch flow v5)
