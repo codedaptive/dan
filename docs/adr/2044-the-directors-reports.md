@@ -112,3 +112,15 @@
   text.
 - **Option not taken:** raise and stop. It turns a bad import line in one Director's file into a stopped seat start,
   and leaves the flag as it was.
+
+## Amendment 8 (2026-12-25): every start runs the one check
+
+- **Who decided:** the designer, on security finding mksotomu#1 and loop's ff-director-start-trust plan as Orc #10765
+  brought them.
+- **What changed in the spec:** herdr-core §14 says the Director seat's check (`dan.seat`) is the only code that sets or
+  clears the includes flag, and every path that starts a Director, loop's start and restart included, runs that check
+  first and writes no flag itself.
+- **Why:** a restart that skipped the check could start a Director under an approval set before its `CLAUDE.md`
+  changed. Having loop clear the flag itself would make a second writer, the case amendment 4 closed. Running the one
+  check at every start clears a stale approval and keeps one writer.
+- **Option not taken:** loop's start withholds or clears the flag on its own. That is a second copy of the rule.
