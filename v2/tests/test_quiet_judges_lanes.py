@@ -6,6 +6,7 @@ import pytest
 from dan.model.patrol import LaneStates
 from dan.patrol.lane_lines import lane_lines
 from dan.patrol.lead_state import open_work_order_leads
+from dan.policy.stage_lead_tokens import stage_lead_tokens
 from dan.testing.patrol_records import quiet_judge_transcript
 
 NOW = 1_000_000.0
@@ -80,20 +81,24 @@ def test_open_work_order_leads(patrol_inputs, tmp_path, monkeypatch, state, insi
     ("quiet", "working", "agent-id", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("quiet", "working", "stage-lead", [
+        "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
 ], ids=["blocked-serial", "retry-serial", "quiet-serial", "dead-serial", "handback-serial",
         "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
         "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped",
-        "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder"])
+        "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder", "stage-lead-brief"])
 def test_lane_lines(patrol_inputs, tmp_path, monkeypatch, shape, state, status, source, expected):
     ports = patrol_inputs(tmp_path)
     tree = tmp_path / "repair"
     ports.files.ensure_folder(tree)
-    rec = quiet_judge_transcript(ports.files, tmp_path)(tree, state)
+    rec = quiet_judge_transcript(ports.files, tmp_path)(tree, state, brief=source == "stage-lead")
     monkeypatch.setattr("dan.patrol.lane_lines.stamp", lambda epoch, style: "12:00")
     rows = [["q1", "queued", "-"], ["q2", "queued", "-"]]
     active, dead, records = [], [], []
-    if source in ("ledger", "agent-id"):
-        rows.insert(0, ["repair", "building", "agent-lead42" if source == "agent-id" else "tree-id"])
+    if source in ("ledger", "agent-id", "stage-lead"):
+        rows.insert(0, ["repair", "lead lead42 (12-26)" if source == "stage-lead" else "building",
+                        "agent-lead42" if source == "agent-id" else "tree-id"])
         if shape == "today" or state == "dead":
             dead = ["repair"]
         else:
@@ -138,3 +143,13 @@ def test_no_transcript_reads_no_registry(patrol_inputs, tmp_path, monkeypatch):
         "alpha: LEAD NOT FOUND on repair: no helper of the lane's current session is named by its agent- token or names its folder",
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
     ]
+
+
+@pytest.mark.parametrize("stage, expected", [
+    pytest.param("lead a9d388fea00d62fcf (12-26)", ["agent-a9d388fea00d62fcf"], id="lead-at-start"),
+    pytest.param("waits for shared publish: a new joining lead after shared publishes", [], id="lead-mid-stage"),
+    pytest.param("building", [], id="building"),
+    pytest.param("queued", [], id="queued"),
+])
+def test_stage_lead_tokens(stage, expected):
+    assert stage_lead_tokens(stage) == expected

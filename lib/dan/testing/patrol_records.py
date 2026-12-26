@@ -45,10 +45,11 @@ def quiet_judge_transcript(files, tmp_path):
     folder = tmp_path / "session" / "subagents"
     files.ensure_folder(folder)
 
-    def write(tree, state, resumed=False):
+    def write(tree, state, resumed=False, *, brief=False):
         stamp = "1970-01-12T11:46:40+00:00"
         prompt = {"type": "user", "timestamp": stamp,
-                  "message": {"content": f"Work in {tmp_path / 'old' if resumed else tree}"}}
+                  "message": {"content": f"Read your brief at {tmp_path / 'briefs' / 'repair.md'}" if brief
+                              else f"Work in {tmp_path / 'old' if resumed else tree}"}}
         tail = {
             "retry wait": {"type": "api-request", "timestamp": stamp},
             "quiet": prompt,
