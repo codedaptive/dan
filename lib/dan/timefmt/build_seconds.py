@@ -1,5 +1,6 @@
 """Measure build time and recover step timings from queue summaries."""
 import re
+from dan.model.strip_colour import lane_strip_colour
 from dan.timefmt.ran import ran_seconds
 
 
@@ -17,10 +18,14 @@ def build_seconds(text: str) -> int | None:
 _CARGO = re.compile(r"    Finished .* target\(s\) in (?:(\d+)h )?(?:(\d+)m )?(\d+(?:\.\d+)?)s")
 _SWIFTPM = re.compile(r"Build complete! \((\d+(?:\.\d+)?)s\)")
 _INVOCATION = "Command line invocation:"
-# `test-without-building` is absent on purpose: it builds nothing.
 _BUILD_ACTIONS = frozenset({"build", "build-for-testing", "test"})
 _CLOSERS = frozenset({"** TEST BUILD SUCCEEDED **", "** TEST BUILD FAILED **",
                       "** BUILD SUCCEEDED **", "** BUILD FAILED **"})
+_CAPTURED_SECTIONS = (
+    (re.compile(r"-{2,} Captured (?:stdout|stderr|log) (?:setup|call|teardown) -{2,}"),
+     re.compile(r"_+ .+ _+|={2,} .+ ={2,}")),
+    (re.compile(r"---- .+ (?:stdout|stderr) ----"), re.compile(r"failures:|test result:.*")),
+)
 
 
 class BuildClock:
@@ -28,10 +33,13 @@ class BuildClock:
 
     def __init__(self) -> None:
         self._total = 0.0
-        self._invoked_at: float | None = None  # an invocation line waiting for its command line
-        self._phase_start: float | None = None  # an open xcodebuild build phase
+        self._invoked_at: float | None = None
+        self._phase_start: float | None = None
+        self._section_end: re.Pattern[str] | None = None
 
     def line(self, t: float, text: str) -> None:
+        plain = lane_strip_colour(text).rstrip()
+        self._section_end = _section_end_after(self._section_end, plain)
         stripped = text.strip()
         if not stripped:
             return
@@ -47,13 +55,22 @@ class BuildClock:
             self._total += t - self._phase_start
             self._phase_start = None
             return
-        self._total += _reported(text.rstrip())
+        if self._section_end is None:
+            self._total += _reported(plain)
 
     def seconds(self, end: float) -> float:
         return float(self._total + (end - self._phase_start if self._phase_start is not None else 0.0))
 
     def record(self, end: float) -> dict:
         return {"build_seconds": round(self.seconds(end), 1)}
+
+
+def _section_end_after(section_end: re.Pattern[str] | None, line: str) -> re.Pattern[str] | None:
+    """The pattern that ends the captured-output section open after this line, or None outside one. Only an open
+    section's own pattern ends it, so another tool's headers inside captured output change nothing."""
+    if section_end is None:
+        return next((end for start, end in _CAPTURED_SECTIONS if start.fullmatch(line)), None)
+    return None if section_end.fullmatch(line) else section_end
 
 
 def _reported(line: str) -> float:
