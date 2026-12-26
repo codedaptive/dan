@@ -1679,7 +1679,7 @@ nothing.
 `lib/dan/zone/widen_request.py` `widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
 name> --tree <root>` and prints its stdout as is; its stderr passes straight through as it is written. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
 under `CODETEAM_LANDING=1` and inside a build-queue job whose ticket verifies: `CODETEAM_BUILDQ_TICKET` is set and
-the held-ticket check (build-queue.md "Inheriting") passes on it. A ticket variable alone, empty or naming a job that
+the held-ticket check (build-queue.md "Inheriting") passes on it. When a named running non-slot job has no pid yet and its runner is alive, zone-tool's held-ticket check waits up to `CODETEAM_BUILDQ_START_WAIT` for the pid before deciding whether the ticket verifies. A ticket variable alone, empty or naming a job that
 fails the check, skips nothing, and the folder is widened as for any other call (ADR 0228). When a widen record exists, the widen takes `<gitdir>/codeteam-widen.json.lock`; if the lock cannot be made it prints `zone-tool: request folder not widened: <error>` and the check and widen run without the lock. Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
 `JjError` before the widen starts, not a stderr line.
 
