@@ -1,10 +1,7 @@
 from dan.buildq.runner.jin_rerun import jin_rerun
 from dan.buildq.runner.runner_log import runner_log
-from dan.failures.append_unless_logged import append_unless_logged
+from dan.buildq.slot.creator_fault import REASON, creator_fault
 from dan.model.exit_fields import exit_fields
-from dan.paths.fault_log import fault_log_path
-
-REASON = "ccjin prove exited 4: Jin's setup needs creator"
 
 
 class RunnerJinRepeat:
@@ -25,9 +22,5 @@ class RunnerJinRepeat:
         written = self.settle(job, "broken", expect="running", reason=REASON, **exit_fields(rc, REASON))
         if written is None:
             return None
-        try:
-            append_unless_logged(self.ports.files, self.ports.clock, fault_log_path(self.ports.home), tool="ccjin",
-                                 version="unknown", reason=REASON, folder=job["worktree"], minutes_lost=0.0)
-        except OSError:
-            pass
+        creator_fault(self.ports, job["worktree"])
         return written
