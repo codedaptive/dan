@@ -1,6 +1,6 @@
 """Vitest failures and file-level rows for outstanding findings."""
 import re
-from .strip_colour import lane_strip_colour
+from dan.model.strip_colour import lane_strip_colour
 
 
 _SUMMARY = re.compile(r"^\s*FAIL\s+(?:\S+\s+)?(\S+\.[A-Za-z0-9]+)(?:( > .+)| \[ .* \])?$")
