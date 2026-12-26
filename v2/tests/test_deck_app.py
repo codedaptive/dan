@@ -65,3 +65,18 @@ def test_deck_command(monkeypatch, capsys, args):
         custom = "--port" in args
         serve.assert_called_once_with(["alpha"] if custom else [], port=9000 if custom else 8770,
                                       interval=2.0, thresholds=None, motion_on=not custom)
+
+
+@pytest.mark.program
+def test_deck_pane_command(monkeypatch):
+    import dataclasses
+
+    from codeteam2 import deck_app, machine
+
+    monkeypatch.setattr(deck_app, "NEW_STORED", dataclasses.replace(deck_app.NEW_STORED, session="probe"))
+    sessions = []
+    panes = FakePanes(loop.clock)
+    monkeypatch.setattr(machine, "open_panes", lambda session: sessions.append(session) or panes)
+    assert deck_app.main(["--pane"]) == 0
+    assert sessions == ["probe"]
+    assert [w["label"] for w in panes.workspaces()] == ["deck"]

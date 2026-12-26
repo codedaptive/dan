@@ -20,6 +20,12 @@ from dan.testing.deck import fake_deck
         pytest.param({"CODETEAM_QUEUE_CONF": "/etc/q/queue.toml"}, "~/o.toml",
                      lambda: loop.files.home / "o.toml", id="override-before-env"),
         pytest.param({}, None, lambda: Path("/srv/team/run/queue.toml"), id="folder-fallback"),
+        pytest.param({"CODETEAM_QUEUE_CONF": "~nosuchuser/q.toml"}, None,
+                     lambda: loop.root / "cwd" / "~nosuchuser/q.toml", id="unknown-user-env"),
+        pytest.param({"CODETEAM_QUEUE_CONF": "/etc/q/queue.toml"}, "~nosuchuser/o.toml",
+                     lambda: loop.root / "cwd" / "~nosuchuser/o.toml", id="unknown-user-override"),
+        pytest.param({}, "o/queue.toml",
+                     lambda: loop.root / "cwd" / "o/queue.toml", id="relative-override"),
     ],
 )
 def test_first_queue_conf(environ, override, expected):
