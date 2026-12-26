@@ -87,7 +87,7 @@ def test_cargo_test_one(checkout, target, group, code, command, token, absent):
     pytest.param(False, True, "integration", 5, id="non-landing-with-tests"),
     pytest.param(False, False, "integration", 5, id="no-test-file-crate-integration"),
     pytest.param(True, True, "unit", 0, id="landing-unit"),
-    pytest.param(True, False, "integration", 0, id="landing-no-tests"),
+    pytest.param(True, False, "integration", 5, id="landing-no-tests"),
 ])
 def test_cargo_crate_integration(checkout, landing, with_tests, group, code):
     p = checkout.ports
@@ -107,8 +107,7 @@ def test_cargo_crate_integration(checkout, landing, with_tests, group, code):
     result = checkout.run(cmd_test_one, target)
     assert result.returncode == code
     if landing and group == "integration":
-        assert "no tests" in (result.stdout + result.stderr).lower()
-        assert "REFUSED" not in result.stderr
+        assert "REFUSED" in result.stderr
         assert calls == []
     elif not landing:
         assert "REFUSED" in result.stderr
