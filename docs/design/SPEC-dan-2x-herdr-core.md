@@ -1054,7 +1054,7 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **A permission prompt** stays Dan's (§4). `blocked` with kind `permission` is what starts the read. The command
   and the No still come from the screen, read with `Terminals.read`, and the answer goes with `Terminals.keys`.
   `permission_prompt`, `plain` and `QUESTION` stay (§7).
-- **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's.
+- **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's. The loop's `confirm_exit` answers a pending stop only when the seat's record has a recorded terminal address; an identity alone is not enough. With no pending stop or no recorded address, it leaves the dialog for a person without reading or sending keys or setting a hold, and records only that the dialog was checked.
 - **The screen pass** of each tick runs only for a seat that is blocked or that has a view hold open.
 - **A reader that stays** reads only what `Terminals.read` returns, which is the screen as plain text with no colours
   (hc's schema, `terminal.read`). The draft reader needed faint text, and it retires. A reader that needs more than
