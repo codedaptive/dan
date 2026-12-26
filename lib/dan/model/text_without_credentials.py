@@ -12,15 +12,9 @@ from dan.model.word_end import word_end
 _TRAILING = ".,);"
 
 
-def _end_past_at(text: str, at: int, end: int) -> int:
+def _end_past_last_at(text: str, position: int, end: int) -> int:
+    at = text.rfind("@", position)
     return end if at < 0 else word_end(text, at + 1, len(text))
-
-
-def _open_password_end(text: str, starts: list[int], index: int, position: int, end: int) -> int:
-    first = text.find("@", position)
-    if first < 0:
-        return end
-    return _end_past_at(text, text.rfind("@", first, next_start(text, starts, index + 1, first)), end)
 
 
 def _scrubbed_url(url: str) -> str:
@@ -78,22 +72,22 @@ def _url_end(text: str, starts: list[int], index: int) -> int:
     head_end = word_end(text, rest, len(text), "/")
     head = text[rest:head_end]
     if ":" in head and "@" not in head:
-        return _open_password_end(text, starts, index, head_end, word_end(text, head_end, len(text)))
+        return _end_past_last_at(text, head_end, word_end(text, head_end, len(text)))
     limit = next_start(text, starts, index + 1, head_end)
     query = word_end(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
     end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
     if opens_password(text[head_end + 1:end], query - head_end - 1):
-        return _open_password_end(text, starts, index, head_end, end)
+        return _end_past_last_at(text, head_end, end)
     if "@" in text[head_end:end]:
         return end
-    return _end_past_at(text, text.rfind("@", end, limit), end)
+    return _end_past_last_at(text, end, end)
 
 
 def _open_piece(text: str, starts: list[int], index: int, position: int) -> tuple[int, int]:
     start = starts[index]
     at = text.rfind("@", position, start)
     piece, opens = _piece_start(text, position if at < 0 else word_end(text, at + 1, start), start)
-    return piece, _open_password_end(text, starts, index, start, start) if opens else start
+    return piece, _end_past_last_at(text, start, start) if opens else start
 
 
 def text_without_credentials(text: str) -> str:
