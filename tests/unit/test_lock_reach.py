@@ -51,7 +51,7 @@ rows = [
     ("unparseable-old", '[[package]', '', {}, (None, "unreadable-lock")),
     ("unparseable-new", '', '[[package]', {}, (None, "unreadable-lock")),
     ("missing-folder", '', a, {}, (None, "unplaced-package:a")),
-    ("missing-folders-sorted", '', sorted_folders, {"b": "crates/b"}, (None, "unplaced-package:a,z")),
+    ("missing-folders-sorted", '', sorted_folders, {"b": "crates/b"}, (["crates/b"], "unplaced-package:a,z")),
     ("duplicate-name-both-folders", '', '[[package]]\nname = "case"\nversion = "1.0.0"\n',
      {"case": ("fixtures/x", "fixtures/y")}, (["fixtures/x", "fixtures/y"], None)),
     ("duplicate-name-root", '', '[[package]]\nname = "case"\nversion = "1.0.0"\n',
