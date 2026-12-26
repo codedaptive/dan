@@ -2,8 +2,10 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+from dan.failures.append_unless_logged import append_unless_logged
 from dan.failures.log_unreadable_records import log_unreadable_records
 from dan.hooks.session import Session
+from dan.model.dan_version import dan_version
 from dan.model.dirty_folder import DirtyFolder
 from dan.model.fault_record import FaultRecord
 from dan.model.new_stored_names import NEW_STORED
@@ -35,18 +37,34 @@ def _one_line(error: Exception) -> str:
     return " ".join(str(error).split())
 
 
+def _log_check_fault(ctx: Session, records: Path | None) -> bool:
+    try:
+        append_unless_logged(ctx.ports.files, ctx.ports.clock, fault_log_path(ctx.HOME), tool="ccdan",
+                             version=dan_version(), reason="dirty-folders-check",
+                             folder=str(records if records is not None else ctx.SWT), minutes_lost=0)
+    except Exception:
+        return False
+    return True
+
+
 def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | None) -> bool:
     if tool_input.get("subagent_type") != "request-lead" or dirty_folders is None:
         return False
+    records = ctx.TEAM_ROOT / "land" / "wo" if ctx.TEAM_ROOT is not None else None
     try:
-        if ctx.TEAM_ROOT is None:
+        if records is None:
             raise ValueError("TEAM_ROOT is unset")
-        records = ctx.TEAM_ROOT / "land" / "wo"
         scan = dirty_folders(ctx.ports.files, ctx.ports.git, records)
+    except Exception as error:
+        unlogged = "" if _log_check_fault(ctx, records) else " The fault line could not be written."
+        print(f"Dirty-folders check could not run: {_one_line(error)}. Allowing the lead start.{unlogged}",
+              file=ctx.stderr)
+        return False
+    try:
         logged = log_unreadable_records(ctx.ports.files, ctx.ports.clock, fault_log_path(ctx.HOME), records, scan)
     except Exception as error:
-        print(f"Dirty-folders check could not run: {_one_line(error)}. Allowing the lead start.", file=ctx.stderr)
-        return False
+        print(f"Could not log the unreadable work order records: {_one_line(error)}.", file=ctx.stderr)
+        logged = ()
     for fault in logged:
         _send_note(ctx, scan.rows, fault)
     if not scan.rows:
