@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dan.buildq.runner.ccjin_run import job_jin
+from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.runner.runner_log import runner_log
 from dan.model.errors import LockStall
 from dan.model.exit_fields import exit_fields
@@ -20,7 +20,7 @@ class RunnerSettleOver:
         if job.get("kind") == "slot":
             return self.settle(job, "broken", **broken)
         try:
-            if rc == 4 and job.get("stopped") is None and job_jin(self.ports, job):
+            if rc == 4 and job.get("stopped") is None and job_uses_jin(self.ports, job):
                 return self.settle_for_creator(job, rc)
             return self.finish_run(job, rc, gone_reason=reason, expect="running")
         except LockStall:
@@ -29,7 +29,7 @@ class RunnerSettleOver:
             return self.settle(job, "broken", **broken)
 
     def run_over(self, job: dict, rc: int | None) -> None:
-        if rc in (4, 5) and job.get("stopped") is None and job_jin(self.ports, job):
+        if rc in (4, 5) and job.get("stopped") is None and job_uses_jin(self.ports, job):
             if self.jin_repeat(job, rc):
                 return
         else:

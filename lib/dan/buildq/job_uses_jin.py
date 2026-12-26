@@ -3,7 +3,7 @@ from dan.manifest.reader import uses_jin
 from dan.paths.env_name import env_name
 
 
-def job_jin(ports, job: dict) -> bool:
+def job_uses_jin(ports, job: dict) -> bool:
     if job.get("kind") == "slot":
         return job.get("tool") == "ccjin"
     if job.get("state") == "running" and "jin2" in job:

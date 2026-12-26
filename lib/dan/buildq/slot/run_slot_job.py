@@ -2,17 +2,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.buildq.creator_reason import REASON
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.queue import Queue
-from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue
-from dan.buildq.slot.creator_fault import REASON
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_prove import held_prove
+from dan.buildq.slot.is_ccjin_prove import is_ccjin_prove
 from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.buildq.slot.run_slot import run_slot
 from dan.buildq.slot.slot_name import SLOT
-from dan.buildq.slot.subcommand import subcommand
+from dan.buildq.slot.team_uses_jin import team_uses_jin
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import LockStall, QueueUnavailable
@@ -53,8 +53,8 @@ def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool
         code = run_once(log)
         if code != 4 or Path(tool).name != "ccjin":
             return code
-        if job_jin(ports, {"env": ports.env}):
-            if subcommand("ccjin", args) != "prove":
+        if team_uses_jin(ports):
+            if not is_ccjin_prove(tool, args):
                 ports.report(f"{SLOT}: {REASON}")
             return code
         if "--json" in args:

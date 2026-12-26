@@ -3,18 +3,19 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from dan.buildq.creator_reason import REASON
 from dan.buildq.dependencies import SlotPorts
-from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.slot.creator_fault import REASON, creator_fault
+from dan.buildq.slot.creator_fault import creator_fault
 from dan.buildq.slot.fault_folder import fault_folder
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_ticket import held_ticket
+from dan.buildq.slot.is_ccjin_prove import is_ccjin_prove
 from dan.buildq.slot.jin_repeats import jin_repeats
+from dan.buildq.slot.needs_creator import needs_creator
 from dan.buildq.slot.owner_job_path import owner_job_path
 from dan.buildq.slot.run_tool import run_tool
 from dan.buildq.slot.settle_for_creator import settle_for_creator
 from dan.buildq.slot.slot_name import SLOT
-from dan.buildq.slot.subcommand import subcommand
 from dan.buildq.slot.worktree import build_worktree
 
 
@@ -32,15 +33,15 @@ def held_prove(ports: SlotPorts, signals: ForwardSignals, tool: str, args: list[
                on_repeat: Callable[[], None] | None = None, repeated: bool = False,
                owner: Path | None = None) -> int:
     code = run_tool(ports, signals, tool, args, log=log)
-    if Path(tool).name != "ccjin" or subcommand("ccjin", args) != "prove":
+    if not is_ccjin_prove(tool, args):
         return code
-    if jin_repeats(code, repeated):
+    if "--json" not in args and jin_repeats(code, repeated):
         if on_repeat:
             on_repeat()
         signals.between()
         code = run_tool(ports, signals, tool, args, log=log)
     if code == 5:
         ports.report(f"{SLOT}: Work remains in {build_worktree(ports) or ports.cwd}")
-    if code == 4 and job_jin(ports, {"env": ports.env}):
+    if needs_creator(ports, code, tool, args):
         _settle_owner(ports, owner, code)
     return code

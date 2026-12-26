@@ -7,11 +7,11 @@ from dan.buildq.slot.declared_levels import declared_levels
 from dan.buildq.slot.env_caps import ENV_CAPS
 from dan.buildq.slot.gated import gated
 from dan.buildq.slot.gated_verbs import GATED
+from dan.buildq.slot.is_ccjin_prove import is_ccjin_prove
 from dan.buildq.slot.jin_off import jin_off
 from dan.buildq.slot.landing_build_path import landing_build_path
 from dan.buildq.slot.real_tool import real_tool
 from dan.buildq.slot.served import Served
-from dan.buildq.slot.subcommand import subcommand
 from dan.buildq.slot.worktree import build_worktree
 from dan.paths.env_name import env_name
 
@@ -50,7 +50,7 @@ def with_jobs(ports, name, args):
 
 
 def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
-    if name != "ccjin" or subcommand(name, args) != "prove" or "--full" in before_separator(args):
+    if not is_ccjin_prove(name, args) or "--full" in before_separator(args):
         return None
     from dan.buildq.slot.plan_estimate import plan_estimate
     return plan_estimate(ports, tool, args)
@@ -63,7 +63,7 @@ def command(ports, name, args):
         raise Served(2)
     tool = real_tool(ports, name)
     levels = None
-    if name == "ccjin" and subcommand(name, args) == "prove":
+    if is_ccjin_prove(name, args):
         levels = declared_levels(ports)
     needs_turn = gated(name, args, levels)
     args = landing_build_path(ports.env, name, args, lambda: build_worktree(ports))
@@ -82,7 +82,7 @@ def command(ports, name, args):
     from dan.buildq.slot.held_ticket import held_ticket
     if ticket := held_ticket(ports):
         from dan.buildq.slot.owner_repeats import owner_repeats
-        if name == "ccjin" and subcommand(name, args) == "prove" and not owner_repeats(ports, ticket):
+        if is_ccjin_prove(name, args) and not owner_repeats(ports, ticket):
             return [ports.python, str(ports.root / "bin" / "buildq" / "slot" / "run_tool.py"), "--held-prove", tool, *args]
         return argv
     from dan.buildq.slot.admission import wait_for_turn
