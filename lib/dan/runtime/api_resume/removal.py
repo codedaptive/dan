@@ -7,7 +7,8 @@ from pathlib import Path
 from dan.ports.session import RuntimePorts, Session
 from dan.runtime.api_resume.activity import _build_dirs
 from dan.runtime.api_resume.is_agent_tree import is_agent_tree
-from dan.runtime.storage import discard, scratch_file
+from dan.runtime.discard_logged import discard_logged
+from dan.runtime.storage import scratch_file
 
 
 def _remove_wt(session: Session, t, rp, why, dry_run, drop_branch=False, branch="") -> int:
@@ -20,7 +21,7 @@ def _remove_wt(session: Session, t, rp, why, dry_run, drop_branch=False, branch=
         Output.say_line(session, f"  would remove {Path(rp).name} ({why}{'; with branch' if drop else ''})")
         return 1
     for d in _build_dirs(ports, Path(rp)):
-        discard(ports.files, d)
+        discard_logged(ports, d)
     cmd = ["git", "-C", str(t.repo), "worktree", "remove", *(["--force", "--force"] if drop_branch else []), rp]
     r = ports.proc.capture(cmd)
     if r.returncode == 0:

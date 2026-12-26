@@ -1,4 +1,5 @@
 # codechi:test zit
+import errno
 import json
 import plistlib
 from types import SimpleNamespace
@@ -60,8 +61,9 @@ def test_children_carry_manifest(runtime_session, shared_files, tmp_path, route)
     assert [p.invocation.env.get(key) for p in ports.proc.processes.values() if p.invocation.argv == argv] == [str(t.manifest)]
 
 
+@pytest.mark.parametrize("prefix", ["dan-proof-", "dan-zit-", "dan-base-reds-", "dan-tool-check-"])
 @pytest.mark.parametrize("state", ["asleep", "running"], ids=["asleep", "running"])
-def test_scratchpad_sweep_keeps_tool_check_trees(runtime_session, shared_files, tmp_path, state):
+def test_scratchpad_sweep_keeps_tool_check_trees(runtime_session, shared_files, tmp_path, state, prefix):
     manifest = tmp_path / "team.toml"
     shared_files.ensure_folder(tmp_path)
     shared_files.write_text(manifest, f'product = "p"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
@@ -74,7 +76,7 @@ def test_scratchpad_sweep_keeps_tool_check_trees(runtime_session, shared_files, 
     ports.process_tools = lambda: Supervisor(ports)
     ports.proc.programs["pgrep"] = lambda request: (0, Result(1))
     pad = t.scratchpad("runtime")
-    protected = pad / "dan-tool-check-abc123"
+    protected = pad / f"{prefix}abc123"
     shared_files.ensure_folder(protected)
     shared_files.write_text(protected / "file", "data")
     shared_files.write_text(pad / "old-notes", "data")
@@ -85,6 +87,38 @@ def test_scratchpad_sweep_keeps_tool_check_trees(runtime_session, shared_files, 
     assert not shared_files.exists(pad / "old-notes")
     assert shared_files.is_dir(protected)
     assert shared_files.exists(protected / "file")
+
+
+def test_scratchpad_sweep_logs_removal_fault(runtime_session, shared_files, tmp_path, monkeypatch):
+    manifest = tmp_path / "team.toml"
+    shared_files.ensure_folder(tmp_path)
+    shared_files.write_text(manifest, f'product = "p"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
+                                     f'worktree_root = "{tmp_path}/root"\nrepo_name = "repo"\n')
+    t = runtime_session.Team(manifest)
+    shared_files.ensure_folder(t.home)
+    shared_files.write_text(Registry.registry_file(t), json.dumps({"runtime": {"state": "running"}}))
+    shared_files.write_text(t.sessions_file, json.dumps({"runtime": {}}))
+    pad = t.scratchpad("runtime")
+    blocked = pad / "blocked"
+    shared_files.ensure_folder(blocked)
+    shared_files.write_text(blocked / "file", "data")
+    shared_files.write_text(pad / "old-notes", "data")
+    shared_files.clock.sleep(6 * 3600 + 1)
+    remove_tree = shared_files.remove_tree
+
+    def fail_blocked(path):
+        if path == blocked:
+            raise OSError(errno.EACCES, "permission denied", str(path))
+        remove_tree(path)
+
+    monkeypatch.setattr(shared_files, "remove_tree", fail_blocked)
+    sweep_scratchpads(runtime_session, t, {"lanes": {"runtime": {}}}, False)
+
+    assert not shared_files.exists(pad / "old-notes")
+    log = runtime_session.home() / ".local/state/code-chi/tool-faults.log"
+    lines = shared_files.read_text(log).splitlines() if shared_files.exists(log) else []
+    assert len(lines) == 1
+    assert str(blocked) in lines[0]
 
 
 @pytest.mark.parametrize("dry", [True, False])

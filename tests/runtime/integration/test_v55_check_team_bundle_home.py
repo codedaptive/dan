@@ -10,12 +10,14 @@ from dan.ports.session import CheckPorts
 from dan.runtime.check_team.setup import check
 
 
-@pytest.mark.parametrize("catalog,missing", [
-    pytest.param(True, None, id="bundle-complete"),
-    pytest.param(True, "agents/beta.md", id="bundle-missing-agent"),
-    pytest.param(False, None, id="generator-without-catalog"),
+@pytest.mark.parametrize("catalog,missing,remote,remote_line", [
+    pytest.param(True, None, "", None, id="bundle-complete"),
+    pytest.param(True, "agents/beta.md", "", None, id="bundle-missing-agent"),
+    pytest.param(False, None, "", None, id="generator-without-catalog"),
+    pytest.param(True, None, "origin https://user:tok@github.com/o/r.git (fetch)",
+                 "  PASS remote origin https://github.com/o/r.git", id="remote-credentials"),
 ])
-def test_check_team_bundle_home(tmp_path, shared_files, catalog, missing):
+def test_check_team_bundle_home(tmp_path, shared_files, catalog, missing, remote, remote_line):
     files = shared_files
     manifest = tmp_path / "example.toml"
     files.write_text(manifest, f'product = "example"\nrepo = {json.dumps(str(tmp_path))}\n'
@@ -38,7 +40,9 @@ def test_check_team_bundle_home(tmp_path, shared_files, catalog, missing):
                     if folder != "skills":
                         files.write_text(path, "installed")
     proc = FakeProc(files.clock, files=files)
-    proc.programs.update({name: lambda request: (0, Result(0)) for name in ("git", "make")})
+    proc.programs["make"] = lambda request: (0, Result(0))
+    proc.programs["git"] = lambda request: (0, Result(
+        0, remote.encode() if tuple(request.argv[3:]) == ("remote", "-v") else b""))
     out = StringIO()
     ports = CheckPorts(files=files, proc=proc, stdout=lambda: out, home=tmp_path,
                        root=tmp_path, catalog=tmp_path / "catalog", uid=0, env={},
@@ -46,6 +50,9 @@ def test_check_team_bundle_home(tmp_path, shared_files, catalog, missing):
                        failure=lambda: None, find_tool=lambda *a: None)
     check(ports, str(manifest), seats=lambda manifest: [])
     lines = out.getvalue().splitlines()
+    if remote_line:
+        assert [line for line in lines if line.startswith("  PASS remote ")] == [remote_line]
+        assert all("tok" not in line for line in lines)
     fixes = [line for line in lines if line.startswith("  FIX ")]
     if catalog:
         if missing:

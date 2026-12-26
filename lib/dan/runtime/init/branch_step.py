@@ -1,6 +1,7 @@
 import sys
 
 from dan.manifest import reader
+from dan.model.without_credentials import without_credentials
 from dan.paths.program_name import program_name
 from dan.ports.session import Session
 from dan.runtime.git import branch_exists
@@ -14,10 +15,10 @@ def _default_answers(session: Session, missing: list[str], record: dict) -> tupl
     remote = _mirror_value(record.get("mirror_remote"))
     branches = {key: record["branches"][key] for key in missing if key != "mirror_remote"}
     top = {"mirror_remote": remote} if remote and "mirror_remote" in missing else {}
-    for key, value in (branches | top).items():
+    for key, value in branches.items():
         Output.say_line(session, f"{key} = {value}")
-    if not remote and "mirror_remote" in missing:
-        Output.say_line(session, "mirror_remote = private mirror")
+    if "mirror_remote" in missing:
+        Output.say_line(session, f"mirror_remote = {without_credentials(remote or 'private mirror')}")
     return branches, top
 
 

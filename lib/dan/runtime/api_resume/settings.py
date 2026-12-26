@@ -12,6 +12,7 @@ CRON_JOBS = ("wake", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rot
 
 SCRATCH_AGE_HOURS = 6
 TOOL_CHECK_PREFIX = "dan-tool-check-"
+CHECK_PREFIXES = ("dan-proof-", "dan-zit-", "dan-base-reds-", TOOL_CHECK_PREFIX)
 
 LAND_TMP_AGE_HOURS = 24
 BUILD_DIRS = ("cargo-target", ".build")

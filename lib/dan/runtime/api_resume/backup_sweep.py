@@ -1,5 +1,7 @@
 from argparse import Namespace
 
+from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.paths.is_zone_head import is_zone_head
 from dan.ports.session import Session
 from dan.runtime.backup_remote import backup_remote
@@ -12,7 +14,8 @@ from dan.runtime.team import Team
 def _listing(session: Session, t: Team, remote: str) -> list[str]:
     result = git(session.ports, t.repo, "ls-remote", remote, "refs/backup/*", check=False)
     if result.returncode:
-        Output.warn(session, f"Cannot list backups on {remote}: {git_error_line(result)}")
+        Output.warn(session, f"Cannot list backups on {without_credentials(remote)}: "
+                             f"{text_without_credentials(git_error_line(result))}")
         raise SystemExit(1)
     return result.stdout.splitlines()
 
@@ -35,15 +38,16 @@ def _kept_on_origin(ref: str) -> bool:
 
 
 def _preview(session: Session, target: str, delete: list[str], kept: dict[str, str]) -> None:
+    shown = without_credentials(target)
     for ref in delete:
         Output.say_line(session, f"would delete {ref} from origin")
     for ref, reason in kept.items():
         if reason == "missing" and _kept_on_origin(ref):
-            Output.say_line(session, f"would copy {ref} to {target}; kept on origin")
+            Output.say_line(session, f"would copy {ref} to {shown}; kept on origin")
         elif reason == "missing":
-            Output.say_line(session, f"would copy {ref} to {target}, then delete it from origin")
+            Output.say_line(session, f"would copy {ref} to {shown}, then delete it from origin")
         else:
-            Output.say_line(session, f"kept {ref} on origin: differs in {target}")
+            Output.say_line(session, f"kept {ref} on origin: differs in {shown}")
 
 
 def _delete(session: Session, t: Team, origin: list[str], delete: list[str]) -> int:
@@ -56,13 +60,15 @@ def _delete(session: Session, t: Team, origin: list[str], delete: list[str]) -> 
             remaining = {ref: sha for sha, ref in map(str.split, _listing(session, t, "origin"))}
         except SystemExit:
             for ref in delete:
-                Output.say_line(session, f"{ref}: could not re-list origin to confirm ({git_error_line(push)})")
+                Output.say_line(session, f"{ref}: could not re-list origin to confirm "
+                                         f"({text_without_credentials(git_error_line(push))})")
             return push.returncode
     for ref in delete:
         if ref not in remaining:
             Output.say_line(session, f"deleted {ref} from origin")
         elif remaining[ref] == listed[ref]:
-            Output.say_line(session, f"kept {ref} on origin: deleting it failed ({git_error_line(push)})")
+            Output.say_line(session, f"kept {ref} on origin: deleting it failed "
+                                     f"({text_without_credentials(git_error_line(push))})")
         else:
             Output.say_line(session, f"kept {ref} on origin: changed on origin")
     return push.returncode
@@ -71,10 +77,11 @@ def _delete(session: Session, t: Team, origin: list[str], delete: list[str]) -> 
 def _finish(session: Session, t: Team, target: str, origin: list[str], missing: list[str]) -> None:
     delete, kept = sweep_plan(origin, _listing(session, t, target))
     status = _delete(session, t, origin, delete) if delete else 0
+    shown = without_credentials(target)
     for ref in missing:
         if ref not in kept and _kept_on_origin(ref):
-            Output.say_line(session, f"copied {ref} to {target}; kept on origin")
-    reasons = {"missing": "not copied", "differs": f"differs in {target}"}
+            Output.say_line(session, f"copied {ref} to {shown}; kept on origin")
+    reasons = {"missing": "not copied", "differs": f"differs in {shown}"}
     for ref, reason in kept.items():
         Output.say_line(session, f"kept {ref} on origin: {reasons[reason]}")
     if status:

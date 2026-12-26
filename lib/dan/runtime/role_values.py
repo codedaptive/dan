@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dan.manifest.landing import landing, landing_branch
 from dan.manifest.seats import seat_name
+from dan.model.without_credentials import without_credentials
 from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
 from dan.runtime.backup_remote import backup_remote
@@ -48,7 +49,7 @@ class RoleValues(Resources):
         if refusal:
             return refusal
         if mirror:
-            mirror = f"`{mirror}`"
+            mirror = f"`{without_credentials(mirror)}`"
         elif not getattr(t, "mirror_remote", "none"):
             mirror = "this team's private backup mirror (made at its first backup)"
         else:

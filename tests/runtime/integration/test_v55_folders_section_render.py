@@ -1,8 +1,11 @@
 # codechi:test zit
 from types import SimpleNamespace
 
+import pytest
 
-def test_folders_section(runtime_session, tmp_path):
+
+@pytest.mark.parametrize("token", ["`dan-proof-*`", "`dan-zit-*`", "`dan-base-reds-*`", "`dan-tool-check-*`"])
+def test_folders_section(runtime_session, tmp_path, token):
     ledger = tmp_path / "ledger"
     runtime_session.ports.files.ensure_folder(ledger)
     runtime_session.ports.files.write_text(ledger / "todo.md", "# Todo\n")
@@ -16,4 +19,4 @@ def test_folders_section(runtime_session, tmp_path):
     assert "task list" in text
     scratchpad_step = next(line for line in text.splitlines() if line.partition(". ")[0].isdigit()
                            and f"`{tmp_path / 'scratchpad'}`" in line)
-    assert "`dan-tool-check-*`" in scratchpad_step
+    assert token in scratchpad_step

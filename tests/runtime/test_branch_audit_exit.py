@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from branch_cases import branch_team
 from dan.runtime.api_resume import branches
+from dan.model.process import Result
 
 
 @pytest.fixture
@@ -12,7 +13,8 @@ def audit(runtime_session, tmp_path, monkeypatch):
     team = SimpleNamespace(home=tmp_path, team_file=tmp_path / "team.json", heads_remote=None)
     runtime_session.ports.files.write_text(team.team_file, '{"lanes": {}}')
 
-    def run(*, behind=(), due=(), missing=(), extra=(), error=None):
+    def run(*, behind=(), due=(), missing=(), extra=(), error=None, heads_remote=None):
+        team.heads_remote = heads_remote
         def inventory(session, t, record):
             if error:
                 raise RuntimeError(error)
@@ -76,6 +78,48 @@ def test_branch_audit_blank_candidate_exits_two(runtime_session, branch_git, tmp
     result = capsys.readouterr()
     assert result.out == ""
     assert result.err == "branch-audit: branches.candidate must be a non-empty string\n"
+
+
+@pytest.mark.parametrize("heads_remote,label", [
+    pytest.param(None, "origin", id="origin"),
+    pytest.param("https://user:s3cr3t@github.com/o/r.git", "https://github.com/o/r.git", id="credentials"),
+])
+def test_branch_audit_remote_labels(audit, capsys, heads_remote, label):
+    assert audit(extra=["stray"], heads_remote=heads_remote) == 1
+    out = capsys.readouterr().out
+    assert f"2 on {label};" in out
+    assert f"on {label}, not allowed" in out
+    assert "s3cr3t" not in out
+
+
+@pytest.mark.parametrize("remote,stderr,expected", [
+    pytest.param("https://user:s3cr3t@github.com/o/r.git",
+                 b"fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/'", None, id="credentials"),
+    pytest.param("https://host/o/r.git",
+                 b"fatal: unable to access 'https://user:s3cr3t@host/o/r.git/': denied",
+                 "branch-audit: git ls-remote --heads https://host/o/r.git: fatal: unable to access 'https://host/o/r.git/': denied\n",
+                 id="clean-remote-credentials"),
+])
+def test_branch_audit_remote_error_scrubs_credentials(runtime_session, tmp_path, capsys, remote, stderr, expected):
+    team = branch_team({}, tmp_path / "repo")
+    team.heads_remote = remote
+    team.team_file = tmp_path / "team.json"
+    runtime_session.ports.files.write_text(team.team_file, '{"lanes": {}}')
+
+    def git(request):
+        args = tuple(request.argv[3:])
+        if args == ("ls-remote", "--heads", remote):
+            return 0, Result(1, stderr=stderr)
+        return 0, Result(0, stdout=b"")
+
+    runtime_session.ports.proc.programs["git"] = git
+    assert branches.cmd_branch_audit(runtime_session, team, None) == 2
+    err = capsys.readouterr().err
+    assert "s3cr3t" not in err
+    if expected is None:
+        assert "https://github.com/o/r.git" in err
+    else:
+        assert err == expected
 
 
 def test_remote_failure_never_reports_clean(audit, capsys):
