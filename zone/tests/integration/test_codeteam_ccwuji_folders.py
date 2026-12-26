@@ -292,6 +292,10 @@ def test_widen_folder_wait(wire, tmp_path, monkeypatch, branch, waits):
 
 @pytest.mark.parametrize("scenario", [
     pytest.param("zone-request", id="zone-request"),
+    pytest.param("keyword-request-slash", id="keyword-request-slash"),
+    pytest.param("keyword-request-blank", id="keyword-request-blank"),
+    pytest.param("keyword-zone-blank", id="keyword-zone-blank"),
+    pytest.param("keyword-zone-slash", id="keyword-zone-slash"),
     pytest.param("folder-symlink", id="folder-symlink"),
     pytest.param("positional-one-match", id="positional-one-match"),
     pytest.param("positional-no-match", id="positional-no-match"),
@@ -321,8 +325,9 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
     other = elsewhere / "real" / "request" if scenario == "folder-relative" else tmp_path / "other"
     other_branch = "a" if scenario == "multiple-matches" else "b"
     other_name = "other" if scenario == "positional-one-match" else "x"
+    folder_branch = "team/zone-a" if scenario == "keyword-zone-slash" else "a"
     listing = (f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
-               f"worktree {folder}\nHEAD 456\nbranch refs/heads/req/a/x\n\n"
+               f"worktree {folder}\nHEAD 456\nbranch refs/heads/req/{folder_branch}/x\n\n"
                f"worktree {other}\nHEAD 789\nbranch refs/heads/req/{other_branch}/{other_name}\n\n")
     events = []
 
@@ -364,6 +369,13 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
         monkeypatch.chdir(tmp_path)
         with pytest.raises(ValueError):
             history.remove_folder(tmp_path, **kwargs)
+    elif scenario in ("keyword-request-slash", "keyword-request-blank", "keyword-zone-blank"):
+        kwargs = {"keyword-request-slash": {"zone": "a", "request": "b/c"},
+                  "keyword-request-blank": {"zone": "a", "request": "   "},
+                  "keyword-zone-blank": {"zone": "   ", "request": "x"}}[scenario]
+        with pytest.raises(ValueError):
+            history.remove_folder(tmp_path, **kwargs)
+        assert events == []
     elif scenario in ("no-match", "multiple-matches"):
         request = "missing" if scenario == "no-match" else "x"
         with pytest.raises(JjError) as caught:
@@ -376,7 +388,8 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
         if scenario == "folder-relative":
             monkeypatch.chdir(elsewhere)
         kwargs = {"folder-symlink": {"folder": tmp_path / "link" / "request"},
-                  "folder-relative": {"folder": "real/request"}}.get(scenario, {"zone": "a", "request": "x"})
+                  "folder-relative": {"folder": "real/request"},
+                  "keyword-zone-slash": {"zone": "team/zone-a", "request": "x"}}.get(scenario, {"zone": "a", "request": "x"})
         assert history.remove_folder(tmp_path, **kwargs) == str(folder)
         assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
                                  str(tmp_path))]
