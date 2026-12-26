@@ -297,6 +297,10 @@ def test_widen_folder_wait(wire, tmp_path, monkeypatch, branch, waits):
     pytest.param("positional-no-match", id="positional-no-match"),
     pytest.param("positional-multiple-matches", id="positional-multiple-matches"),
     pytest.param("positional-empty", id="positional-empty"),
+    pytest.param("positional-blank", id="positional-blank"),
+    pytest.param("positional-slash-inside", id="positional-slash-inside"),
+    pytest.param("positional-slash-leading", id="positional-slash-leading"),
+    pytest.param("positional-slash-trailing", id="positional-slash-trailing"),
     pytest.param("no-match", id="no-match"),
     pytest.param("multiple-matches", id="multiple-matches"),
     pytest.param("bad-form", id="bad-form"),
@@ -330,6 +334,13 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
 
     history = wire(run)
     git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))]
+    invalid_names = {
+        "positional-empty": "",
+        "positional-blank": "   ",
+        "positional-slash-inside": "a/x",
+        "positional-slash-leading": "/x",
+        "positional-slash-trailing": "x/",
+    }
     if scenario == "positional-one-match":
         history.remove_folder(tmp_path, "x")
         assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
@@ -344,9 +355,9 @@ def test_remove_folder(wire, tmp_path, monkeypatch, scenario):
             history.remove_folder(tmp_path, "x")
         assert str(folder) in str(caught.value) and str(other) in str(caught.value)
         assert events == git
-    elif scenario == "positional-empty":
+    elif scenario in invalid_names:
         with pytest.raises(ValueError):
-            history.remove_folder(tmp_path, "")
+            history.remove_folder(tmp_path, invalid_names[scenario])
         assert events == []
     elif scenario in ("bad-form", "empty-folder", "empty-path"):
         kwargs = {"bad-form": {"zone": "a"}, "empty-folder": {"folder": ""}, "empty-path": {"folder": Path("")}}[scenario]
