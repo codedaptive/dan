@@ -66,7 +66,7 @@ def job(tmp_path, *, mirror_min, target, save_push=False):
                  "mirror: pushing 1 branch(es) to https://host/x, then sweep-branches, in the background "
                  "(team/v2/backup.log)", id="url-query-credentials"),
     pytest.param(60, ("", "Cannot create backup mirror " + R + ": denied"), (10 ** 6,), "", [], 1, None,
-                 "mirror: no backup target (Cannot create backup mirror https://host/x: denied); nothing pushed",
+                 "mirror: no backup target (Cannot create backup mirror https://host/x denied); nothing pushed",
                  id="reason-query-credentials"),
     pytest.param(60, RuntimeError("git: " + R + " unreachable"), (10 ** 6,), "", [], 0, None,
                  "backup skipped: RuntimeError: git: https://host/x unreachable", id="error-query-credentials"),
