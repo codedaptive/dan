@@ -12,7 +12,8 @@ session codeteam started (CODETEAM_MANIFEST set), except team-codeteam's, whose 
 Reads are fine unless a stdout redirect (the forms below, on a command that is not git's; git is judged by its own
 outputs, below) sends their output anywhere, even outside the harness, and a harness path is among their words or
 they run in a harness folder (Orc's ruling #10465).
-Sessions outside codeteam (Bob's own) are never touched.
+Sessions outside codeteam (Bob's own) are never touched. An empty or blank worktree_root protects
+~/devlop/team-<stem>/team/... as an absent one does; a relative root supplies no team root.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln and the like, or sed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the

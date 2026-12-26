@@ -93,10 +93,10 @@ event (argv[1]):
             rewrites (check_command_word.py).
             On a Jin team a live hand-step record can lift the direct-runner refusal.
             The record is <team folder>/team/hand-steps/<name>.toml. The hooks' team folder
-            is the manifest's worktree_root, or ~/devlop/team-<stem> when absent, where stem
-            is the symlink-resolved manifest's filename without its extension. An empty,
-            non-string or relative root supplies no team folder; the orchestrator's package
-            guard still guards the repository checkout. The record has string
+            is the manifest's worktree_root with ~ expanded, or ~/devlop/team-<stem> when
+            absent, empty, blank or not a string, where stem is the symlink-resolved manifest's
+            filename without its extension. A relative root supplies no team folder; the
+            orchestrator's package guard still guards the repository checkout. The record has string
             folder, tool, reason and by fields and timezone-aware written and expires
             datetimes; it is live when written <= now < expires and its interval is at
             most four hours. The working folder and resolved run words, including the
@@ -155,7 +155,16 @@ event (argv[1]):
             A write in a folder whose Wuji record is there but cannot be read, or lacks a valid
             kind or a string zone, is refused to every session, naming the file and saying the
             folder must be cut again (wuji_record_refusal.py, via staff_refusal). A lane's Bash
-            call in such a folder is refused, reads included (shell_writes_record.py).
+            call in such a folder is refused, reads included (shell_writes_record.py). The
+            shared folder record reader also refuses invalid path lists or base and deeply
+            nested JSON; its reason is named in the refusal.
+            In a lane session, inner-git reading leaves the message body of `codeteam say`
+            and `codeteam2 say` unjudged: it begins at the seventh argument after every
+            `--no-wake` is dropped. The manifest, channel, sender, type and recipient are
+            judged like other unlisted runner arguments. Command substitutions and backtick
+            expansions anywhere on the line, including the body, are still judged. Two
+            consecutive shell-rewritten words before the body may be refused as a possible
+            git command and subcommand.
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
