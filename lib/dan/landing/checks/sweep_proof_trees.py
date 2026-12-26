@@ -7,6 +7,7 @@ from typing import TypeVar
 
 from dan.landing.checks.claim_proof_folder import OWNER_FILE
 from dan.landing.checks.proof_folder_parent import proof_folder_parent
+from dan.landing.checks.retry_not_empty import retry_not_empty
 from dan.landing.folders.ting_index import forget_folder
 from dan.ports.landing import LandingPorts
 
@@ -44,12 +45,11 @@ def _attempt(warnings: list[str], step: Callable[..., T], *args: object) -> T | 
 
 
 def sweep_proof_trees(ports: LandingPorts) -> None:
-    """Remove each proof folder whose owner is dead, and each one with no owner record past the grace period."""
     warnings: list[str] = []
     for scratch in _attempt(warnings, _proof_folders, ports) or []:
         if _attempt(warnings, _abandoned, ports, scratch):
             _attempt(warnings, forget_folder, ports, scratch / "tree")
-            _attempt(warnings, ports.files.remove_tree, scratch)
+            _attempt(warnings, retry_not_empty, ports, ports.files.remove_tree, scratch)
     if warnings:
         with suppress(Exception):
             detail = " ".join("; ".join(warnings).splitlines())
