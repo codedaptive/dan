@@ -27,6 +27,6 @@ def save_push_words(t) -> dict[str, str]:
             "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps. A question "
             "no document answers, the agent decides and carries on; its save sentence then ends with "
             "`Chose: <what and why>` on the same line, since save takes one line: "
-            '`ccwuji save "<sentence> Chose: <what and why>"`.'
+            '`ccwuji save-push "<sentence> Chose: <what and why>"`.'
         ),
     }
