@@ -2318,7 +2318,9 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
      - `codeteam-question`;
      - MOOT reads, its journal, and filing and retiring facts;
      - filing a report memory (`moot_file_memory`) and the `codeteam2 say ... reports ... REPORT` fallback, as step 2's
-       reports bullet says (ADR 0267);
+       reports bullet says (ADR 0267). The guard permits the memory call only under
+       `directors/<manifest product in lowercase>/reports/`, with no `..` path segment; a missing product or location
+       is refused;
      - code-index reads (Ting), which change nothing;
      - its own task list (TaskList, TaskGet, TaskCreate, TaskUpdate). The list is the seat's working checklist and
        binds no one (charter, always-true 3), so writing it changes no team state. "Changes nothing" in this section
