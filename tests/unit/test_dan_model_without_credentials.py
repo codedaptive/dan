@@ -80,6 +80,9 @@ from dan.model.without_credentials import without_credentials
     pytest.param("https://SEC/https://x@h/r", "https://h/r", id="url-start-in-slash-userinfo"),
     pytest.param("https://SEC/RET@x", "https://x", id="slash-userinfo-at-host"),
     pytest.param("glpat-ZQX://x@h", "h", id="unknown-scheme-token"),
+    pytest.param("https://user:SEC1", "https://", id="non-digit-port-no-at"),
+    pytest.param("glpat-ZQX://user:SEC1", "", id="unknown-scheme-non-digit-port-no-at"),
+    pytest.param("https://h:8080/r", "https://h:8080/r", id="numeric-port-no-at"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
