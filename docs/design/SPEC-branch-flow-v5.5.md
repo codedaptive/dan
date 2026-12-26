@@ -1713,7 +1713,8 @@ has since retired it (creator #8969; ADR 2045). Where this preamble and the step
      It deletes a landed branch's GitHub copy too, as before, unless the team has `local_only = true`, which is now
      the one switch that keeps Dan from changing anything on `origin`.
    - **The audit** (`branch-audit` and the patrol) checks the zone's GitHub copy against §30's refs: the last landing
-     §30 read back must be in the ref it names. A local zone tip ahead of that is normal, since joins the ZIT has not
+     §30 read back must be in the ref it names. Runtime's `zone_copies` obtains those checkpoints from shared's
+     `dan.paths.landed_checkpoints` using the team's `land` folder. A local zone tip ahead of that is normal, since joins the ZIT has not
      yet passed are not pushed, and it is not listed. It never reads `refs/backup`, and never takes
      `origin refs/heads/zone/*` as a zone's copy: a `zone/<lane>` or `zone/orc` branch there is neither required nor
      listed. A `zone/<name>` branch there for a zone that is neither a lane nor orc is a stray copy, and it is listed
