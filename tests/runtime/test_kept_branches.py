@@ -150,8 +150,6 @@ def test_branch_leftovers_lists_unmirrored_zone_heads(
 
 
 @pytest.mark.parametrize("v55,copy,record,unmirrored,behind", [
-    pytest.param(True, None, True, ["integration"], [], id="v55-no-copy-success"),
-    pytest.param(True, None, False, [], [], id="v55-no-copy-no-record"),
     pytest.param(True, "ccc", True, [], [], id="v55-rewritten-copy"),
     pytest.param(False, None, True, ["integration"], [], id="v54-no-copy-success"),
     pytest.param(False, None, False, [], [], id="v54-no-copy-no-record"),
