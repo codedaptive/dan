@@ -152,6 +152,18 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "xargs -0a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-null-a"),
     pytest.param("Widget", "parallel -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-parallel-a"),
     pytest.param("Widget", "parallel git apply :::: list", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-parallel-input-file"),
+    pytest.param("Kong", "git --config-env=alias.zap=V zap", None, 2,
+                 ("`--config-env=alias.zap=V`", "git apply FILE"), id="ff-mwn-no-stdin-unread-env"),
+    pytest.param("Kong", "git -c alias.zap='!git apply' zap", None, 2,
+                 ("`!`", "git apply FILE"), id="ff-mwn-no-stdin-shell"),
+    pytest.param("Orchestrator", "git -C '$X' zap", None, 2,
+                 ("`zap`", "git apply FILE"), id="ff-mwn-no-stdin-missing"),
+    pytest.param("Kong", "echo patch | git --config-env=alias.zap=V zap", None, 2,
+                 "git apply FILE", id="ff-mwn-stdin-unread-env"),
+    pytest.param("Kong", "echo patch | git -c alias.zap='!git apply' zap", None, 2,
+                 "git apply FILE", id="ff-mwn-stdin-shell"),
+    pytest.param("Kong", "echo patch | git zap", None, 2,
+                 "git apply FILE", id="ff-mwn-stdin-missing"),
     pytest.param("Kong", "git -c alias.zap='!git apply' zap", None, 2, "a `!` alias the guard cannot follow", id="kong-no-stdin-shell-alias"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="kong-no-stdin-unset-config-env"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap change.diff", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="kong-no-stdin-unset-config-env-file"),
@@ -266,7 +278,12 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
     result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=cwd)
     assert result.returncode == expected, result.stderr
     if expected:
-        assert token in result.stderr
+        if isinstance(token, tuple):
+            present, absent = token
+            assert present in result.stderr
+            assert absent not in result.stderr
+        else:
+            assert token in result.stderr
         if token == "a name holding":
             assert "write the path out with no $ or backtick" in result.stderr
     else:

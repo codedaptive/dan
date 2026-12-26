@@ -62,6 +62,8 @@ from zone_guard_ref_fixtures import PRIOR, ZONE
     pytest.param("lane", "git fetch origin 'refs/*:refs/*'", True, "refs/*", id="fetch-glob-all"),
     pytest.param("lane", "git push origin 'refs/heads/*:refs/heads/*'", True, "refs/heads/*", id="push-glob"),
     pytest.param("lane", "git config alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-set"),
+    pytest.param("lane", "git config alias.zz '-c a=b update-ref refs/heads/zone/x HEAD'", True,
+                 "refs/heads/zone/x", id="ff-mwn-config-alias-global-option"),
     pytest.param("lane", 'git config alias.zz "update-ref \'refs/heads/zone/x"', True, "", id="malformed-alias-config-set"),
     pytest.param("lane", 'git -c alias.zz="update-ref \'refs/heads/zone/x" zz', True, "", id="malformed-alias-expansion"),
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),

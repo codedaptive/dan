@@ -327,9 +327,15 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
     pytest.param("kong", "-c core.pager=X log", "git -C /tmp config --local alias.x log && git x",
                  "git `x`", id="line-alias-other-folder-kong"),
+    pytest.param("zoned", "update-ref refs/heads/zone/x HEAD",
+                 'cd "$X" && git config --local alias.x log && git -C {clone} x',
+                 "git `x`", id="ff-mwn-unknown-cd-clone-alias"),
+    pytest.param("zoned", "update-ref refs/heads/zone/x HEAD",
+                 "git -c alias.w='config --file f' w alias.x log && git x",
+                 "git `x`", id="ff-mwn-file-write-clone-alias"),
 ])
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat)
     ctx.ports.git.init(cwd)
     ctx.ports.git.set_config(cwd, "alias.x", value)
-    check_config_write((ctx, cwd, packages_only), command, refused)
+    check_config_write((ctx, cwd, packages_only), command.replace("{clone}", shlex.quote(cwd)), refused)
