@@ -76,6 +76,9 @@ from dan.model.without_credentials import without_credentials
     pytest.param("ZQ@host", "host", id="local-token-user"),
     pytest.param("ZQ/x:pw@host:o", "host:o", id="local-slash-password"),
     pytest.param("/srv/r?TOK@x", "x", id="local-path-query-before-at"),
+    pytest.param("ssh://SEC/RET@h", "ssh://h", id="ssh-slash-userinfo"),
+    pytest.param("https://SEC/https://x@h/r", "https://h/r", id="url-start-in-slash-userinfo"),
+    pytest.param("https://SEC/RET@x", "https://x", id="slash-userinfo-at-host"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
