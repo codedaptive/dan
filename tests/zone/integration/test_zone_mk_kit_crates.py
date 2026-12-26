@@ -9,22 +9,114 @@ import sys
 import pytest
 from dan.paths.env_name import env_name
 
+from .kit_crates_asserts import assert_child_dir_commands
 
-def _assert_child_dir_commands(submits, scopes, mode):
-    custom = {
-        "KIT": ["custom-runner", "--dir", "KIT", "DIR=KIT"],
-        "KIT/rust": ["custom-runner", "--dir", "KIT/rust", "DIR=KIT/rust"],
-        "KIT/rust/schema-migrations": ["custom-runner", "--dir", "KIT/rust/schema-migrations",
-                                       "DIR=KIT/rust/schema-migrations"],
-    }
-    for job, scope in zip(submits, scopes):
-        assert job[-3:-1] == ["sh", "-c"]
-        tokens = shlex.split(job[-1])
-        assert f"DIR={scope}" in tokens
-        if mode == "child-dir-custom":
-            assert tokens == custom[scope]
+
+def _clean_env():
+    return {name: value for name, value in os.environ.items()
+            if not name.startswith((env_name("CODETEAM_ZONE").removesuffix("ZONE"), "MAPPED_", "ZONE_", "MAKE", "GIT_"))
+            and name not in ("MFLAGS", "GROUP", "PYTEST_ARGS", "PYTEST_ADDOPTS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")}
+
+
+def _seed_repo(repo, env, nested, tracked):
+    repo.mkdir()
+    files = ["KIT/Package.swift"]
+    if nested:
+        files += ["KIT/rust/Cargo.toml", "KIT/rust/schema-migrations/tests/integration/main.rs"]
+        if tracked:
+            files.append("KIT/rust/schema-migrations/Cargo.toml")
+    for name in files:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("fixture\n")
+    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-f", "--", *files], env=env, check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-q", "-m", "initial"], env=env, check=True)
+    if nested and not tracked:
+        (repo / "KIT/rust/schema-migrations/Cargo.toml").write_text("fixture\n")
+
+
+def _seed_queue(root, tmp_path, repo, env, mode, tickets):
+    queue = tmp_path / "queue"
+    queue.mkdir()
+    env[env_name("CODETEAM_QUEUE_DIR")] = str(queue)
+    env["REAL_WAIT"] = "1"
+    for ticket in tickets:
+        if ticket.isdigit():
+            continue
+        parent = ticket.endswith("003")
+        state = "queued" if (mode in ("parent-queued-child-fail", "parent-queued-child-submit-fail") and parent or
+                             mode == "parent-pass-child-queued" and not parent) else "done"
+        code = 1 if (mode == "parent-fail" or mode == "parent-queued-child-fail" and not parent) else 0
+        job = {"ticket": ticket, "kind": "run", "class": "dev", "state": state, "submitted": 1,
+               "key": "k", "command": [], "worktree": str(repo), "test_flags": [], "record": None,
+               "exit": code, "tool": str(root / "bin/zone-tool"), "env": {}}
+        (queue / f"{ticket}.json").write_text(json.dumps(job))
+
+
+def _assert_submits(submits, scopes, mode, wait, stub):
+    assert [job[job.index("--scope") + 1] for job in submits] == scopes
+    keys = [job[job.index("--key") + 1] for job in submits]
+    assert len(set(keys)) == len(scopes)
+    assert all(key.startswith(f"one {scope}") for key, scope in zip(keys, scopes))
+    if mode in ("child-dir", "child-dir-custom"):
+        assert_child_dir_commands(submits, scopes, mode)
+    if mode == "jin":
+        assert submits[0][-3:] == ["sh", "-c", f"{stub} test-one KIT"]
+    if mode in ("waiting", "mixed", "answered", "parent-waiting", "parent-waiting-children-waiting",
+                "parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail",
+                "child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
+        assert submits[0][submits[0].index("--wait") + 1] == wait
+        assert [job[job.index("--wait") + 1] for job in submits[1:]] == ["1", "1"]
+
+
+def _assert_waits(jobs, result, wait, tickets):
+    waits = [job for job in jobs if job[:2] == ["job", "wait-all"]]
+    assert not any(job[:2] == ["job", "wait"] for job in jobs)
+    if tickets:
+        assert len(waits) == 1
+        assert waits[0][:3] == ["job", "wait-all", "--since"]
+        assert re.fullmatch(r"[0-9]+", waits[0][3])
+        assert waits[0][4:] == ["--max", wait, *tickets]
+        assert "WAITING: zone-tool job wait" not in result.stdout.split("WAIT-ALL-CALLED")[0]
+        assert "WAIT-ALL-CALLED" in result.stdout
+    else:
+        assert waits == []
+
+
+def _assert_waiting_lines(lines, mode):
+    assert not any(line.startswith("zone-test-exit") for line in lines)
+    waiting =[index for index, line in enumerate(lines) if line.startswith("WAITING:")]
+    if waiting:
+        assert all(line.startswith("WAITING:") for line in lines[waiting[0]:])
+    if mode in ("parent-waiting", "parent-waiting-children-waiting"):
+        assert lines.count("WAITING: zone-tool job wait 20260101-000000-000003") == 1
+
+
+def _assert_summary(lines, mode):
+    if mode in ("parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail"):
+        summary = "zone-test: FAIL (exit 1)" if mode in ("parent-fail", "parent-queued-child-fail") else "zone-test: PASS (exit 0)"
+        assert summary in lines
+        if mode == "parent-pass-child-queued":
+            assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000001"
+        elif mode == "parent-queued-child-fail":
+            assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000003"
         else:
-            assert tokens[1:] == ["--no-print-directory", "test-one", f"DIR={scope}"]
+            assert lines[-1] == summary
+    if mode in ("child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
+        assert "zone-test: FAIL (exit 1)" in lines
+    if mode == "parent-queued-child-submit-fail":
+        assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000003"
+
+
+def _assert_exit(result, wait_exit):
+    assert result.returncode == (2 if wait_exit else 0), (result.stdout, result.stderr)
+    errors = result.stderr.splitlines()
+    if wait_exit:
+        assert errors[-1] == f"make: *** [zone-test-one] Error {wait_exit}"
+    else:
+        assert not any(line.startswith("make: ***") for line in errors)
 
 
 @pytest.mark.parametrize("nested, tracked, directory, scopes, mode, wait, wait_exit, tickets", [
@@ -77,26 +169,9 @@ def _assert_child_dir_commands(submits, scopes, mode):
     pytest.param(True, True, "{repo}/", ["{repo}/"], "root", "17", 0, [], id="root-absolute-slash"),
 ])
 def test_zone_test_one_kit_crates(root, tmp_path, nested, tracked, directory, scopes, mode, wait, wait_exit, tickets):
-    env = {name: value for name, value in os.environ.items()
-           if not name.startswith((env_name("CODETEAM_ZONE").removesuffix("ZONE"), "MAPPED_", "ZONE_", "MAKE", "GIT_"))
-           and name not in ("MFLAGS", "GROUP", "PYTEST_ARGS", "PYTEST_ADDOPTS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")}
+    env = _clean_env()
     repo = tmp_path / "repo"
-    repo.mkdir()
-    files = ["KIT/Package.swift"]
-    if nested:
-        files += ["KIT/rust/Cargo.toml", "KIT/rust/schema-migrations/tests/integration/main.rs"]
-        if tracked:
-            files.append("KIT/rust/schema-migrations/Cargo.toml")
-    for name in files:
-        path = repo / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("fixture\n")
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "-f", "--", *files], env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "commit", "-q", "-m", "initial"], env=env, check=True)
-    if nested and not tracked:
-        (repo / "KIT/rust/schema-migrations/Cargo.toml").write_text("fixture\n")
+    _seed_repo(repo, env, nested, tracked)
 
     log = tmp_path / "jobs"
     log.write_text("")
@@ -140,21 +215,7 @@ fi
         env["ZONE_TEST_ONE_CMD"] = "custom-runner --dir $(DIR) DIR=$(DIR)"
     if mode in ("parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail",
                 "child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
-        queue = tmp_path / "queue"
-        queue.mkdir()
-        env[env_name("CODETEAM_QUEUE_DIR")] = str(queue)
-        env["REAL_WAIT"] = "1"
-        for ticket in tickets:
-            if ticket.isdigit():
-                continue
-            parent = ticket.endswith("003")
-            state = "queued" if (mode in ("parent-queued-child-fail", "parent-queued-child-submit-fail") and parent or
-                                 mode == "parent-pass-child-queued" and not parent) else "done"
-            code = 1 if (mode == "parent-fail" or mode == "parent-queued-child-fail" and not parent) else 0
-            job = {"ticket": ticket, "kind": "run", "class": "dev", "state": state, "submitted": 1,
-                   "key": "k", "command": [], "worktree": str(repo), "test_flags": [], "record": None,
-                   "exit": code, "tool": str(root / "bin/zone-tool"), "env": {}}
-            (queue / f"{ticket}.json").write_text(json.dumps(job))
+        _seed_queue(root, tmp_path, repo, env, mode, tickets)
     if mode == "jin":
         manifest = tmp_path / "team.toml"
         manifest.write_text('root_files = ["jin.toml"]\n[land]\njin = 2\n')
@@ -164,53 +225,9 @@ fi
                             cwd=repo, env=env, text=True, capture_output=True)
     jobs = [part.splitlines() for part in log.read_text().split("JOB-END\n") if part]
     submits = [job for job in jobs if job[:2] == ["job", "submit"]]
-    assert [job[job.index("--scope") + 1] for job in submits] == scopes
-    keys = [job[job.index("--key") + 1] for job in submits]
-    assert len(set(keys)) == len(scopes)
-    assert all(key.startswith(f"one {scope}") for key, scope in zip(keys, scopes))
-    if mode in ("child-dir", "child-dir-custom"):
-        _assert_child_dir_commands(submits, scopes, mode)
-    if mode == "jin":
-        assert submits[0][-3:] == ["sh", "-c", f"{stub} test-one KIT"]
-    if mode in ("waiting", "mixed", "answered", "parent-waiting", "parent-waiting-children-waiting",
-                "parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail",
-                "child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
-        assert submits[0][submits[0].index("--wait") + 1] == wait
-        assert [job[job.index("--wait") + 1] for job in submits[1:]] == ["1", "1"]
-    waits = [job for job in jobs if job[:2] == ["job", "wait-all"]]
-    assert not any(job[:2] == ["job", "wait"] for job in jobs)
-    if tickets:
-        assert len(waits) == 1
-        assert waits[0][:3] == ["job", "wait-all", "--since"]
-        assert re.fullmatch(r"[0-9]+", waits[0][3])
-        assert waits[0][4:] == ["--max", wait, *tickets]
-        assert "WAITING: zone-tool job wait" not in result.stdout.split("WAIT-ALL-CALLED")[0]
-        assert "WAIT-ALL-CALLED" in result.stdout
-    else:
-        assert waits == []
+    _assert_submits(submits, scopes, mode, wait, stub)
+    _assert_waits(jobs, result, wait, tickets)
     lines = result.stdout.splitlines()
-    assert not any(line.startswith("zone-test-exit") for line in lines)
-    waiting =[index for index, line in enumerate(lines) if line.startswith("WAITING:")]
-    if waiting:
-        assert all(line.startswith("WAITING:") for line in lines[waiting[0]:])
-    if mode in ("parent-waiting", "parent-waiting-children-waiting"):
-        assert lines.count("WAITING: zone-tool job wait 20260101-000000-000003") == 1
-    if mode in ("parent-pass", "parent-fail", "parent-pass-child-queued", "parent-queued-child-fail"):
-        summary = "zone-test: FAIL (exit 1)" if mode in ("parent-fail", "parent-queued-child-fail") else "zone-test: PASS (exit 0)"
-        assert summary in lines
-        if mode == "parent-pass-child-queued":
-            assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000001"
-        elif mode == "parent-queued-child-fail":
-            assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000003"
-        else:
-            assert lines[-1] == summary
-    if mode in ("child-submit-fail", "parent-queued-child-submit-fail", "parent-broken-child-submit-fail"):
-        assert "zone-test: FAIL (exit 1)" in lines
-    if mode == "parent-queued-child-submit-fail":
-        assert lines[-1] == "WAITING: zone-tool job wait 20260101-000000-000003"
-    assert result.returncode == (2 if wait_exit else 0), (result.stdout, result.stderr)
-    errors = result.stderr.splitlines()
-    if wait_exit:
-        assert errors[-1] == f"make: *** [zone-test-one] Error {wait_exit}"
-    else:
-        assert not any(line.startswith("make: ***") for line in errors)
+    _assert_waiting_lines(lines, mode)
+    _assert_summary(lines, mode)
+    _assert_exit(result, wait_exit)
