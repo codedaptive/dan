@@ -1,5 +1,5 @@
 # codechi:test rit
-"""Halt and down identify a terminal by its recorded address, not a herdr birth token."""
+"""Halt answers Claude Code's exit dialog for a seat at a live recorded address; down sends /exit to that address."""
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -14,20 +14,19 @@ from dan.testing.scheduler_put_seat import put_seat
 from loop_support import SCREEN_EMPTY, Clock, FakeHerdr
 
 
-def test_cmd_halt_dialog_identity(halt_teams):
+def test_cmd_halt_answers_exit_dialog(halt_teams):
     setup = halt_teams("source-and-ledger", False)
     team, rt = setup.teams[0], setup.rt
     session = team.sessions()[0]
     rt.herdr = FakeHerdr({session.agent: "working"})
     rt.herdr.births[session.agent] = 1001.0
     rt.herdr.reads = ["Exit and stop tasks"] * 3
-    team.save_state({session.key: {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
+    team.save_state({session.key: {"starting_at": 1000.0}})
     rt.terminals.report(put_seat(rt, session, "staff"), "working")
     with pytest.raises(SystemExit):
         cmd_halt(replace(setup.commands, clock=Clock()), team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
     assert rt.herdr.keys[0] == (session.agent, "enter")
     assert rt.herdr.prompts == []
-    assert not team.load_state()[session.key].get("unknown_owner")
 
 
 @pytest.mark.parametrize("workspace, closed", [(False, []), (True, ["w1"])])

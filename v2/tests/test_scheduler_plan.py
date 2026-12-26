@@ -134,7 +134,7 @@ class PlanTests(unittest.TestCase):
         sessions = S + [("c", "lane")]
         cases = (
             ("view", {"view": "request-lead", "view_since": NOW - 40 * 60}, [("stop", "b", "swap")], []),
-            ("draft", {}, [("stop", "a", "swap")], [("stop", "a", "idle")]),
+            ("no-hold", {}, [("stop", "a", "swap")], [("stop", "a", "idle")]),
         )
         for name, record, swap, idle in cases:
             with self.subTest(name=name):
