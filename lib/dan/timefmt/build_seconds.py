@@ -14,8 +14,8 @@ def build_seconds(text: str) -> int | None:
     return sum(int(build) for build in builds) if builds else None
 
 
-_CARGO = re.compile(r"\bFinished\b.* target\(s\) in (?:(\d+)h )?(?:(\d+)m )?(\d+(?:\.\d+)?)s$")
-_SWIFTPM = re.compile(r"\bBuild complete! \((\d+(?:\.\d+)?)s\)")
+_CARGO = re.compile(r"    Finished .* target\(s\) in (?:(\d+)h )?(?:(\d+)m )?(\d+(?:\.\d+)?)s")
+_SWIFTPM = re.compile(r"Build complete! \((\d+(?:\.\d+)?)s\)")
 _INVOCATION = "Command line invocation:"
 # `test-without-building` is absent on purpose: it builds nothing.
 _BUILD_ACTIONS = frozenset({"build", "build-for-testing", "test"})
@@ -47,7 +47,7 @@ class BuildClock:
             self._total += t - self._phase_start
             self._phase_start = None
             return
-        self._total += _reported(stripped)
+        self._total += _reported(text.rstrip())
 
     def seconds(self, end: float) -> float:
         return float(self._total + (end - self._phase_start if self._phase_start is not None else 0.0))
@@ -56,12 +56,12 @@ class BuildClock:
         return {"build_seconds": round(self.seconds(end), 1)}
 
 
-def _reported(stripped: str) -> float:
-    """The duration cargo or SwiftPM printed on this line, or 0."""
-    if m := _CARGO.search(stripped):
+def _reported(line: str) -> float:
+    """The duration on cargo's or SwiftPM's own completion line, the whole line as the tool prints it, or 0."""
+    if m := _CARGO.fullmatch(line):
         hours, minutes, secs = m.groups()
         return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(secs)
-    if m := _SWIFTPM.search(stripped):
+    if m := _SWIFTPM.fullmatch(line):
         return float(m.group(1))
     return 0.0
 
