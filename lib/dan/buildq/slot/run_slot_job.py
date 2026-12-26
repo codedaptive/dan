@@ -9,6 +9,7 @@ from dan.buildq.slot.admission import ensure_runner, wait_in_queue
 from dan.buildq.slot.creator_fault import REASON
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_prove import held_prove
+from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.buildq.slot.run_slot import run_slot
 from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.subcommand import subcommand
@@ -27,6 +28,8 @@ def _end_retry(ports: SlotPorts, queue: Queue, job_file: Path, reason: Exception
             queue.update(job_file.stem, done, expect="running")
     except (LockStall, OSError) as e:
         ports.report(f"{SLOT}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
+        if isinstance(e, LockStall):
+            lock_wait_fault(ports, e)
     return 4
 
 
