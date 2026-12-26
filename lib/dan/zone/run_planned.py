@@ -39,7 +39,7 @@ def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
 
 
 def _landing_selector(*, ports) -> str | None:
-    if ports.env.get(env_name("CODETEAM_LANDING")) != "1":
+    if ports.env.get(env_name("CODETEAM_LANDING")) != "1" or test_group(ports.env) == "unit":
         return None
     return ports.env.get(env_name("CODETEAM_RIT_SELECTOR"), "").strip()
 
@@ -88,7 +88,7 @@ def _run_leg(kind: str, cmd: list[str], root: Path, env: dict[str, str], *, port
 
 def _cargo_refusal(cargo_ran: list[bool], target: str, *, ports) -> str | None:
     selector = _landing_selector(ports=ports)
-    if selector is None or test_group(ports.env) == "unit" or not cargo_ran or any(cargo_ran):
+    if selector is None or not cargo_ran or any(cargo_ran):
         return None
     why = f": the selector {selector} filtered out every test" if selector else ""
     return refused_text(f"the cargo targets of {target} ran no test{why}.")

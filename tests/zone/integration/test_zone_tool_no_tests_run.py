@@ -21,6 +21,8 @@ PYTEST = [sys.executable, "-m", "pytest", "-q"]
                  None, [*TEST_ONE, "crates/x"], "REFUSED", 5, "", id="crate-integration-refused"),
     pytest.param({"crates/x/Cargo.toml": '[package]\nname = "x"\n', "crates/x/src/lib.rs": ""},
                  None, [*TEST_ONE, "crates/x/src/lib.rs"], "REFUSED", 5, "REFUSED:", id="cargo-source-refused"),
+    pytest.param({"crates/x/Cargo.toml": '[package]\nname = "x"\n', "crates/x/tests/flush.rs": ""},
+                 None, [*TEST_ONE, "crates/x/tests/flush.rs"], "REFUSED", 5, "REFUSED:", id="cargo-test-source-integration-refused"),
     pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, "", id="test-one-all-skipped"),
     pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0, "",
                  id="test-one-missing-test-id"),
@@ -40,7 +42,7 @@ def test_record_result(checkout, files, scope, command, result, code, message):
     for name, source in files.items():
         checkout.write(name, source)
     install_python(checkout, files)
-    if command[-1] == "crates/x":
+    if command[-1] in ("crates/x", "crates/x/tests/flush.rs"):
         checkout.ports.env[env_name("CODETEAM_TEST_GROUP")] = "integration"
     run = checkout.run(cmd_test, "--key", "k", *(["--scope", scope] if scope is not None else []), "--", *command)
     assert run.returncode == code, run.stdout + run.stderr
@@ -52,6 +54,9 @@ def test_record_result(checkout, files, scope, command, result, code, message):
             "REFUSED: integration has no run for crates/x, since Rust tests run only in the unit group. "
             "There is no Rust test to run in crates/x under the unit group either."
         )
+    if command[-1] == "crates/x/tests/flush.rs":
+        assert ("integration has no run for crates/x/tests/flush.rs, since Rust tests run only in the unit group."
+                in record["reason"])
     if command[-1] == "crates/x/src/lib.rs":
         assert "crates/x/src/lib.rs" in record["reason"]
         assert "tests/<stem>.rs" in record["reason"]

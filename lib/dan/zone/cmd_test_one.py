@@ -68,31 +68,44 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
     if paths is None:
         return 2
     kinds = ports.rules.kinds_mode(ports.env) is not None
+    group = test_group(ports.env)
+    landing = cargo_landing_runs(root, target, group, ports=ports)
+    if landing is None:
+        return REFUSED
     _, environ, words = _pytest_args([], ports.env)
     if not words and paths == [(target, False)]:
         swift = swift_plan(root, target, ports=ports)
         if swift is not None:
-            return run_swift(swift, root, target, ports=ports)
-    group = test_group(ports.env)
+            return _run_swift_and_landing(swift, landing, root, target, group, kinds, environ, ports=ports)
     narrowed = _pytest_files(words, root, group, ports=ports)
     if narrowed is None:
         runs, kind_words = _planned(paths, root, group, kinds, rust_root=root, ports=ports)
-        landing = cargo_landing_runs(root, target, group, ports=ports)
-        if landing is None:
-            return REFUSED
         runs = list(dict.fromkeys([*runs, *landing]))
         if not runs and (runs := _unplanned_runs(root, target, group, ports=ports)) is None:
             return REFUSED
         runs, environ, words = _pytest_args(runs, ports.env)
         if (rc := narrowed_no_run(runs, target, ports=ports)) is not None:
             return rc
+        words = kind_words + words
     else:
         runs, words = narrowed
-        kind_words = []
+        runs = [*runs, *landing]
+    return _run_legs(root, target, group, kinds, runs, environ, words, ports=ports)
+
+
+def _run_swift_and_landing(swift, landing, root: Path, target: str, group: str, kinds: bool, environ, *, ports) -> int:
+    """The worse exit of the two: a failed test (1), then a refusal (5), then a run that ran no test (6)."""
+    codes = [run_swift(swift, root, target, ports=ports)]
+    if landing:
+        codes.append(_run_legs(root, target, group, kinds, landing, environ, [], ports=ports))
+    return min(filter(None, codes), default=0)
+
+
+def _run_legs(root: Path, target: str, group: str, kinds: bool, runs, environ, words: list[str], *, ports) -> int:
     py = zone_python(ports.env)
     pytest, env = ports.rules.child_command({**environ, env_name("CODETEAM_TEST_GROUP"): group}, py, group, kinds)
     with lane_run_tmpdir(env, ports=ports) as run_env:
-        return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + kind_words + words, py, root, run_env, target, ports=ports)
+        return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + words, py, root, run_env, target, ports=ports)
 
 
 def _unplanned_runs(root: Path, target: str, group: str, *, ports) -> list[tuple[str, str]] | None:

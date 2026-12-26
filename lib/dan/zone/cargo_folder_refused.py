@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 from dan.paths.env_name import env_name
+from dan.zone.cargo_outside_worktree import cargo_outside_worktree
 from dan.zone.cargo_unit_pointer import cargo_unit_pointer
 from dan.zone.refused_text import refused_text
 
@@ -13,8 +14,7 @@ def cargo_folder_refused(root: Path, target: str, group: str, *, ports) -> bool:
     base = ports.files.resolve(root)
     crate = ports.files.resolve(root / target)
     if not crate.is_relative_to(base):
-        print(refused_text(f"{target} resolves to {crate}, outside the worktree {base}, "
-                           "so test-one runs no test for it."), file=sys.stderr)
+        print(cargo_outside_worktree(target, crate, base), file=sys.stderr)
         return True
     rel = crate.relative_to(base).as_posix()
     action = cargo_unit_pointer(root, crate, ports=ports)

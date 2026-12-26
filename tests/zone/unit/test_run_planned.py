@@ -88,22 +88,27 @@ def test_run_planned(runs, capsys, case):
         assert out[-1] == case["last"]
 
 
-@pytest.mark.parametrize("path, code, output, result, ending", [
+@pytest.mark.parametrize("path, code, output, result, ending, variables", [
     pytest.param("crates/sink/tests/flush.rs", 0,
                  "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
-                 ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"], id="passed"),
+                 ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"], {}, id="passed"),
     pytest.param("crates/sink/tests/flush.rs", 0,
                  "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
-                 ["test-one: target: no tests"], id="zero-tests"),
+                 ["test-one: target: no tests"], {}, id="zero-tests"),
     pytest.param("crates/sink/tests/flush.rs", 101,
                  "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out", 1,
                  ["FAIL crates/sink/tests/flush.rs (exit 101, 0.0 s)",
-                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/flush.rs"], id="failure"),
+                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/flush.rs"], {}, id="failure"),
     pytest.param("crates/sink/src/lib.rs", 0, None, 1,
                  ["FAIL crates/sink/src/lib.rs (not a cargo test file)",
-                  "test-one: 0 legs ok, 1 failed: crates/sink/src/lib.rs"], id="not-test-file"),
+                  "test-one: 0 legs ok, 1 failed: crates/sink/src/lib.rs"], {}, id="not-test-file"),
+    pytest.param("crates/sink/tests/flush.rs", 0,
+                 "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
+                 ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"],
+                 {env_name("CODETEAM_LANDING"): "1", env_name("CODETEAM_TEST_GROUP"): "unit",
+                  env_name("CODETEAM_RIT_SELECTOR"): "flush_ok"}, id="landing-unit-no-selector"),
 ])
-def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, ending):
+def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, ending, variables):
     files = runs.ports.files
     crate = tmp_path / "crates/sink"
     files.ensure_folder(crate / "tests")
@@ -111,10 +116,12 @@ def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, e
     files.write_text(crate / "tests/flush.rs", "")
     runs.codes, runs.lines = {"flush": code}, {"flush": [output + "\n"] if output else []}
     cargo = str(runs.ports.root / "bin/cargo")
-    rc = module.run_planned([("cargo", path)], PYTEST, "py3", tmp_path, ENV, "target", ports=runs.ports)
+    runs.ports.env.update(variables)
+    env = {**ENV, **variables}
+    rc = module.run_planned([("cargo", path)], PYTEST, "py3", tmp_path, env, "target", ports=runs.ports)
     assert runs.calls == ([] if output is None else [
         ([cargo, "test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "flush"],
-         tmp_path, ENV),
+         tmp_path, env),
     ])
     assert rc == result
     assert capsys.readouterr().out.splitlines() == ([] if output is None else [
