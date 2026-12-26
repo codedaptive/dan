@@ -12,14 +12,22 @@ from dan.model.without_query import without_query
 _KEPT_SCHEMES = frozenset({"ssh", "git", "http", "https", "ftp", "ftps", "file", "git+ssh", "ssh+git"})
 
 
+def _has_non_digit_port(location: str) -> bool:
+    _, colon, port = location.partition("/")[0].rpartition(":")
+    return bool(colon and port) and not (port.isascii() and port.isdigit())
+
+
 def without_credentials(remote: str) -> str:
     scheme, separator, rest = remote.partition("://")
     if not separator or not scheme[:1].isalpha() or not SCHEME_CHARACTERS.issuperset(scheme):
         if is_local_path(remote):
             return without_query(remote.rpartition("@")[2])
         return scp_without_credentials(remote)
-    userinfo, _, location = rest.rpartition("@")
+    userinfo, at, location = rest.rpartition("@")
+    location = without_query(location)
+    if not at and _has_non_digit_port(location):
+        location = ""
     if scheme.lower() not in _KEPT_SCHEMES:
-        return without_query(location)
+        return location
     user = kept_user(userinfo) if scheme.lower() == "ssh" and "@" not in userinfo else ""
-    return scheme + separator + user + without_query(location)
+    return scheme + separator + user + location
