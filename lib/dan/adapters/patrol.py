@@ -22,8 +22,8 @@ class SessionLedger:
         return _SessionPatrolTeam(team.ports.seats.session)
 
     def begin_round(self):
-        # The session library caches one lsof listing per process. A loop lives for days.
         self.runtime._CWDS = None
+        self.runtime.ports.state.git_read_fault = None
 
     def lane_states(self, team, lane, record, now, transcript: str) -> LaneStates:
         return LaneStates(*self.runtime.lane_states(team, lane, record, now, transcript))
