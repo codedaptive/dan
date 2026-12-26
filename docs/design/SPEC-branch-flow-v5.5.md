@@ -652,9 +652,11 @@ Wuji refused").
      - Each is compared by content, before the publish and after.
      - **Who compares settings** (runtime's restart-settings-compare, 084eb0efe; ADR 0266 amendment 1).
        - Runtime owns the one reader (runtime's settings-snapshot-export, a6f3e1547).
-         `dan.runtime.seat_settings_digests(session, t, team)` gives each seat's settings files, links followed, each
-         with the sha256 of its content (`{seat: {path: sha256}}`). `dan.runtime.seats_with_changed_settings(before,
-         after)` takes two such snapshots and names each seat whose settings content changed.
+         `dan.runtime.seat_settings_digests(session, t, team) -> dict[str, dict[str, str]]` gives each seat's settings
+         files, links followed, each with the sha256 of its content (`{seat: {path: sha256}}`).
+         `dan.runtime.seats_with_changed_settings(before: dict, after: dict) -> list[str]` takes two such snapshots and
+         returns each seat in `after` whose digests differ from its entry in `before`, so a seat new in `after` counts
+         as changed and a seat gone from `after` is not named (runtime 2459ae87b).
        - Land's `after_promote` takes the snapshot before the publish moves the live checkout and again after. It calls
          both through `dan.runtime`. The program builds the runtime session and hands it to landing, since only the
          program joins implementations (house rule 3).
