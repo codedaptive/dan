@@ -5,8 +5,10 @@ from pathlib import Path
 
 import dan.landing.checks.owners as checks_owners
 import dan.landing.checks.slots as checks_slots
-from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
+from dan.landing.checks.g7_no_step import g7_no_step
+from dan.landing.landing.checks import TEST_TEMPLATE
 from dan.landing.landing.roots import lane_rec, test_folders
+from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.queue.plan import repo_integration_steps
 from dan.landing.queue.units import lane_test_key
 from dan.landing.reach.dependencies import reach_with_unplaced
@@ -53,20 +55,27 @@ def _placed(ports, team, folder, paths, base, unplaced):
 
 
 def g7_test_commands(ports: LandingPorts, team: Team, folder: Path, zones: list[str],
-                     paths: list[str]) -> list[dict]:
-    tests = ports.zone_steps(
-        team, folder, zones, paths,
+                     paths: list[str], base: str | None = None) -> list[dict]:
+    build = partial(
+        ports.zone_steps, team, folder,
         in_scope=in_scope,
-        zone_tests=partial(zone_tests, ports),
-        test_folders=partial(test_folders, ports),
+        zone_tests=partial(zone_integration_steps, ports, base=base),
+        test_folders=partial(test_folders, ports, base=base),
         rit_roots=ports.rit_roots,
         lane_rec=lane_rec,
         lane_test_key=lane_test_key,
-        repo_integration_steps=partial(repo_integration_steps, ports=ports) if paths else lambda *args: [],
         zone_tool=str(ports.here / "zone-tool"),
         test_template=TEST_TEMPLATE,
     )
-    return _commands(tests)
+    tests = build(zones, paths, repo_integration_steps=(
+        partial(repo_integration_steps, ports=ports) if paths else _no_repo_steps))
+    stepless = g7_no_step(ports, team, folder, zones, paths, tests,
+                          lambda zone: build([zone], paths, repo_integration_steps=_no_repo_steps))
+    return _commands([*tests, *stepless])
+
+
+def _no_repo_steps(*args, **kwargs) -> list:
+    return []
 
 
 def _commands(steps):
@@ -86,7 +95,7 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
                 extra = _placed(ports, step_team, folder, step_paths, base, unplaced)
                 zones = sorted(set(zones) | set(extra))
         checks = _check_steps(ports, team, folder, base, paths, zones, owned, unplaced)
-        commands = _commands(checks) + g7_test_commands(ports, step_team, folder, zones, step_paths)
+        commands = _commands(checks) + g7_test_commands(ports, step_team, folder, zones, step_paths, base)
     if not commands:
         ports.emit("G7: no integration tests reach this landing")
         return []

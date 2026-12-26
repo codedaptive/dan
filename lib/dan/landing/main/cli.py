@@ -169,6 +169,9 @@ def parser():
     p.add_argument("wo")
     p = sp.add_parser("zit")
     p.add_argument("zone")
+    p = sp.add_parser("zone-push")
+    p.add_argument("zone")
+    sp.add_parser("docs-close")
     p = sp.add_parser("squash")
     p.add_argument("zone")
     p.add_argument(

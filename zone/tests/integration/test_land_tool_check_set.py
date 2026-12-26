@@ -12,8 +12,11 @@ from dan.landing.checks.set_check import tool_check_set
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
+from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
+from dan.landing.shared.records import save_record
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
+from test_landing_sets_held import standin_ting
 
 
 @pytest.fixture
@@ -118,8 +121,18 @@ def set_case(tmp_path, monkeypatch):
     return build
 
 
-def test_tool_check_set_pins_compose_once(set_case):
+@pytest.mark.parametrize("state", ["live", "retired"])
+def test_tool_check_set_pins_compose_once(set_case, state):
     case = set_case()
+    if state == "retired":
+        path = case.team.dir / SETS_FILE
+        record = json.loads(path.read_text())["NAME"]
+        record["g4"] = None
+        for member in record["members"]:
+            member["outcome"] = "released"
+        case.ports.files.ensure_folder(case.team.dir / RETIRED_SETS_DIR)
+        save_record(case.ports, case.team.dir / RETIRED_SETS_DIR / "NAME.retired.json", record)
+        save_record(case.ports, path, {})
     before = case.git(case.repo, "worktree", "list", "--porcelain")
     heads = {wo: case.git(tree, "rev-parse", "HEAD") for wo, tree in case.trees.items()}
     snapshots = {wo: case.git(tree, "status", "--porcelain") for wo, tree in case.trees.items()}
@@ -181,10 +194,20 @@ def test_tool_check_set_could_not_run(set_case, capsys, kind, name, token):
     pytest.param("partner-holds-old-copy", False, id="partner-holds-old-copy"),
     pytest.param("member-added-after-check", False, id="member-added-after-check"),
     pytest.param("member-removed-from-set", False, id="member-removed-from-set"),
+    pytest.param("reach-from-move", False, id="reach-from-move"),
+    pytest.param("reach-into-move", False, id="reach-into-move"),
+    pytest.param("no-reach", True, id="no-reach"),
+    pytest.param("unreadable", False, id="unreadable"),
 ])
 def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expected):
     kind = {"base-moved-member-path": "member-path", "base-moved-own-path": "own-path"}.get(scenario, "separate")
     case = set_case(kind)
+    target = {"reach-from-move": "b.txt", "reach-into-move": "unrelated.txt"}.get(scenario)
+    answers = ({target: json.dumps({"affectedTests": [target], "staleFiles": [],
+                                   "completeness": {"complete": True, "reasons": []}})} if target else {})
+    if scenario == "unreadable":
+        answers = {"a.txt": "not JSON", "b.txt": "not JSON", "unrelated.txt": "not JSON"}
+    ting_calls = standin_ting(case.repo.parent, case.ports, answers)
     if kind == "member-path":
         case.team.save_wo({**case.team.wo("A"), "paths": ["a.txt"]})
     assert tool_check_set(case.ports, case.team, "NAME") == 0
@@ -232,6 +255,32 @@ def test_carry_tool_check_set_row(set_case, monkeypatch, capsys, scenario, expec
         path.write_text(json.dumps(sets))
     rec = case.team.wo("A")
     assert carry_tool_check(case.ports, case.team, rec, original) is expected
+    if scenario in ("reach-from-move", "reach-into-move", "no-reach", "unreadable"):
+        captured = capsys.readouterr()
+        calls = [json.loads(line) for line in ting_calls.read_text().splitlines()] if ting_calls.exists() else []
+        assert calls
+        assert all(call["cwd"] == str(case.trees["A"]) for call in calls)
+        if expected:
+            assert {tuple(call["argv"]) for call in calls} == {
+                ("affected", "-j", "-d", "5", "-f", "a.txt", "unrelated.txt"),
+                ("affected", "-j", "-d", "5", "-f", "b.txt", "unrelated.txt"),
+                ("affected", "-j", "-d", "5", "-f", "unrelated.txt", "a.txt", "b.txt"),
+            }
+            assert len(calls) == 3
+            lines = [line for line in captured.out.splitlines() if line.startswith("join A: tool-check carried;")]
+            assert len(lines) == 3
+            assert set(lines) == {
+                "join A: tool-check carried; a.txt (own diff to zone move): ccting affected -j -d 5 -f a.txt unrelated.txt: no reach",
+                "join A: tool-check carried; b.txt (own diff to zone move): ccting affected -j -d 5 -f b.txt unrelated.txt: no reach",
+                "join A: tool-check carried; unrelated.txt (zone move to own diff): ccting affected -j -d 5 -f unrelated.txt a.txt b.txt: no reach",
+            }
+            assert "ccting affected calls" not in captured.out
+        else:
+            assert "tool-check not carried:" in captured.err
+            if target:
+                assert target in captured.err
+                sources = ["unrelated.txt"] if target == "b.txt" else ["a.txt", "b.txt"]
+                assert ["affected", "-j", "-d", "5", "-f", target, *sources] in [call["argv"] for call in calls]
     rows = [json.loads(line) for line in case.records["A"].read_text().splitlines()]
     assert len(rows) == (2 if expected else 1)
     record_set = set_source(case.ports, case.team, rec)

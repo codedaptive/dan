@@ -30,6 +30,10 @@ from dan.testing.landing_folders import folder_case
         pytest.param("refused-no-prior", "app", 3, id="refused-no-prior"),
         pytest.param("refused-all-record", None, 3, id="refused-all-record"),
         pytest.param("refused-all-line", None, 3, id="refused-all-line"),
+        pytest.param("stopped-timeout", "app", 3, id="stopped-timeout"),
+        pytest.param("stopped-signal", "app", 3, id="stopped-signal"),
+        pytest.param("stopped-shell-signal", "app", 3, id="stopped-shell-signal"),
+        pytest.param("killed-after-tests", "app", 3, id="killed-after-tests"),
     ],
 )
 def test_g7_run_step(capsys, scenario, step, exit_code):
@@ -51,7 +55,8 @@ def test_g7_run_step(capsys, scenario, step, exit_code):
         record.update(g7_result={"steps": [{"step": "app", "outcome": "FAIL"},
                                            {"step": "lib", "outcome": "PASS"}], "passed": 1, "failed": 1},
                       g7_failed=["app"], g7_failures=[{"step": "app", "check": None, "tests": []}])
-    if scenario == "rerun-fails" or (scenario.startswith("refused") and scenario != "refused-no-prior"):
+    if (scenario == "rerun-fails" or (scenario.startswith("refused") and scenario != "refused-no-prior")
+            or scenario.startswith("stopped-") or scenario == "killed-after-tests"):
         record.update(g7_result={"steps": [{"step": "app", "outcome": "PASS"},
                                            {"step": "lib", "outcome": "PASS"}], "passed": 2, "failed": 0},
                       g7_failed=[])
@@ -65,6 +70,14 @@ def test_g7_run_step(capsys, scenario, step, exit_code):
         runs.append(invocation)
         if scenario == "rerun-fails" and invocation.argv[-1] == "run lib":
             return 0, Result(1)
+        stopped = {
+            "stopped-timeout": Result(124, b"zone-test: HUNG: no output for 900 s; stopped the run and every process under it\n"),
+            "stopped-signal": Result(-9, b""),
+            "stopped-shell-signal": Result(137, b""),
+            "killed-after-tests": Result(137, b"==== 1 failed, 30 passed in 1.23s ====\n"),
+        }
+        if scenario in stopped and invocation.argv[-1] == "run app":
+            return 0, stopped[scenario]
         if scenario.startswith("refused") and invocation.argv[-1] == "run app" and not (
             scenario == "refused-no-prior" and len(runs) > 1
         ):
@@ -93,6 +106,23 @@ def test_g7_run_step(capsys, scenario, step, exit_code):
         assert not runs and not ports.jin.calls
         return
     assert stop.value.code == exit_code
+    if scenario.startswith("stopped-") or scenario == "killed-after-tests":
+        assert saved["g7_failed"] == ["app"]
+        notes = [text for to, kind, text in team.notifications if to == "creator" and kind == "NOTE"]
+        if scenario == "killed-after-tests":
+            assert saved["g7_failures"] == [{"step": "app", "check": None, "tests": []}]
+            assert "g7_refused" not in saved
+            assert not notes
+        else:
+            tokens = {"stopped-timeout": ("exit 124",), "stopped-signal": ("exit -9", "SIGKILL"),
+                      "stopped-shell-signal": ("exit 137", "SIGKILL")}[scenario]
+            assert saved["g7_failures"] == []
+            assert len(saved["g7_refused"]) == 1
+            assert saved["g7_refused"][0]["step"] == "app"
+            assert all(token in saved["g7_refused"][0]["reason"] for token in tokens)
+            assert len(notes) == 1 and "tool fault at" in notes[0]
+            assert all(token in notes[0] for token in tokens)
+        return
     if scenario == "refused-no-prior":
         assert "g7_failed" not in saved and "g7_failures" not in saved
         assert saved.get("g7_refused") == [{"step": "app", "reason": "REFUSED: queue unavailable"}]

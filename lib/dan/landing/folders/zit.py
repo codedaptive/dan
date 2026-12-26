@@ -9,17 +9,18 @@ from pathlib import Path
 from dan.landing.checks.base_reds import base_reds
 from dan.landing.checks.proof import failures, gate, result_ids
 from dan.landing.checks.proof_cause import proof_cause
+from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.checks.zit_reds_at import zit_reds_at
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.refused_cause import refused_cause
-from dan.landing.folders.selected_nothing_cause import selected_nothing_cause
 from dan.landing.folders.set_member import set_member
 from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
-from dan.landing.folders.validation import plain_zit_run, zone_run_tip
+from dan.landing.folders.validation import plain_zit_run, standing_zit_pass, zone_run_tip
 from dan.landing.folders.zit_partners import zit_partners
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
+from dan.landing.folders.zone_push import zone_push
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
 from dan.landing.shared.commands import GATE, REFUSED, git, now
 from dan.manifest.landing import jin2
@@ -54,6 +55,15 @@ def cmd_zit(ports: LandingPorts, team, a):
         print(f"zit {a.zone}: REFUSED: {fault}")
         sys.exit(REFUSED)
     print(f"zit {a.zone}: PASS")
+    _push_passed(ports, team, folder, a.zone)
+
+
+def _push_passed(ports: LandingPorts, team: Team, folder: Path, zone: str) -> None:
+    """Push the zone's tip when the pass stands for the zone alone; a set run's pass does not."""
+    tip = zone_run_tip(ports, folder, zone)
+    zit_commit = standing_zit_pass(ports, team, zone, tip)
+    if zit_commit is not None and (code := zone_push(ports, team, zone, zit_commit, tip)):
+        sys.exit(code)
 
 
 def _folder_lock(ports: LandingPorts, team: Team, folder: Path, zone: str, partners: list[str]) -> tuple:
@@ -106,7 +116,10 @@ def _origin(ports: LandingPorts, team: Team) -> str | None:
 
 def _jin_cause(ports: LandingPorts, team: Team, folder: Path, zone: str, commit: str, answer: dict) -> str | None:
     if answer["exit"] == 0 and not answer["tests"]:
-        return selected_nothing_cause(ports, team, folder, zone)
+        cause = selected_nothing_cause(ports, team, folder, zone)
+        if cause is None:
+            print(f"zit {zone}: no zone integration tests")
+        return cause
     failed = failures(answer) if answer["exit"] not in (0, 3) else set()
     if answer["exit"] and (not failed or base_reds(ports, team, failed, key=f"zone-{zone}", commit=commit)):
         return proof_cause(answer)

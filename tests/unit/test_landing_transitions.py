@@ -395,7 +395,7 @@ def test_publish_withdraws_void_rework(landing_case, monkeypatch):
     ports.output = Mock()
     monkeypatch.setattr(single, "recorded_base", Mock(return_value="target"))
     monkeypatch.setattr(single.gate, "publish", Mock(return_value=([], None, "target")))
-    for name in ("record_positions", "queue_docs_job", "end_published_set", "file_held_findings",
+    for name in ("record_positions", "queue_docs_job", "file_held_findings",
                  "file_squash_fix_forwards", "notify_dependents", "ask_review"):
         monkeypatch.setattr(single, name, Mock())
     monkeypatch.setattr(single.approval_storage, "mark_approval_published", Mock())
@@ -426,7 +426,7 @@ def test_publish_follows_checked_out_base(landing_case, monkeypatch, scenario):
         monkeypatch.setattr(module, "record_positions", Mock())
         monkeypatch.setattr(module, "move_live_checkout", Mock())
     monkeypatch.setattr(single.gate, "publish", Mock(return_value=([], None, "T")))
-    for name in ("queue_docs_job", "end_published_set", "file_held_findings", "file_squash_fix_forwards",
+    for name in ("queue_docs_job", "file_held_findings", "file_squash_fix_forwards",
                  "notify_dependents", "ask_review", "clear_void_squash_ref"):
         monkeypatch.setattr(single, name, Mock())
     monkeypatch.setattr(single.approval_storage, "mark_approval_published", Mock())
@@ -653,6 +653,7 @@ def test_reach_answer(landing_case, batch, kits, reason, unplaced, answer, refus
     team.m = {"land": {"check": ""}, "lanes": [{"name": "app"}, {"name": "web"}]}
     ports.here = Path("/tools")
     ports.rit_roots = Mock()
+    ports.tree_files = lambda team, folder: []
     ports.zone_steps = lambda team, folder, zones, paths, **kw: [(zone, f"run {zone}") for zone in zones if zone != "app"]
     rec = {"base": "base", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "web"}]}
     if unplaced:

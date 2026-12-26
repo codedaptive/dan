@@ -22,6 +22,7 @@ from dan.landing.checks.tools import cctao_check_run, check_command_run, report_
 from dan.landing.checks.validated_report import CLEAN, validated_report
 from dan.landing.findings.tools import record_tool_findings
 from dan.landing.folders.member_joined import member_joined
+from dan.landing.folders.retired_sets import retired_sets
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import read_record
@@ -45,8 +46,10 @@ def tool_check_set(ports: LandingPorts, team: Team, name: str) -> int:
         return CouldNotRun(str(e)).refuse(ports, f"tool-check --set {name}")
 
 
-def _check_set(ports: LandingPorts, team: Team, name: str) -> int:
+def _set_sources(ports: LandingPorts, team: Team, name: str) -> tuple[list[str], list[dict]]:
     landing_set = read_record(ports.files, team.dir / SETS_FILE, {}).get(name)
+    if landing_set is None:
+        landing_set = next(retired_sets(ports, team, name), None)
     if landing_set is None:
         raise CouldNotRun(f"no landing set {name}")
     members = landing_set["members"]
@@ -55,6 +58,11 @@ def _check_set(ports: LandingPorts, team: Team, name: str) -> int:
                if not member_joined(ports, team, member["zone"], member["wo"])]
     if not sources:
         raise CouldNotRun(f"every member of {name} has joined; no source is left to check")
+    return pins, sources
+
+
+def _check_set(ports: LandingPorts, team: Team, name: str) -> int:
+    pins, sources = _set_sources(ports, team, name)
     rules = check_rules(ports, team)
     with compose_pins(ports, team, [pin.rpartition("@")[2] for pin in pins]) as checkout:
         composed = git_stdout(ports, checkout, "rev-parse", "HEAD^{tree}")

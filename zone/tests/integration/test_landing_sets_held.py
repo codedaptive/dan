@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,24 @@ from dan.landing.shared.records import save_record
 from dan.model.errors import JjError, WujiRefused
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
+
+
+def standin_ting(tmp_path, ports, answers=None, code=0):
+    executable = tmp_path / "fake-ccting"
+    calls = tmp_path / "ting-calls.jsonl"
+    default = json.dumps({"affectedTests": [], "completeness": {"complete": True, "reasons": []}, "staleFiles": []})
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        f"with open({str(calls)!r}, 'a') as out:\n"
+        "    out.write(json.dumps({'cwd': os.getcwd(), 'argv': sys.argv[1:]}) + '\\n')\n"
+        "file = sys.argv[sys.argv.index('-f') + 1]\n"
+        f"print({(answers or {})!r}.get(file, {default!r}))\n"
+        f"sys.exit({code})\n"
+    )
+    executable.chmod(0o755)
+    ports.ting = str(executable)
+    return calls
 
 
 def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) -> tuple:
@@ -197,6 +216,7 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch,
     assert tool_check_set(ports, team, "pair") == 0
     capsys.readouterr()
     if case == "set_replay":
+        standin_ting(tmp_path, ports)
         zone = tmp_path / "zwt/app"
         (zone / "app").mkdir(exist_ok=True)
         (zone / "app/unrelated").write_text("unrelated\n")
@@ -206,7 +226,8 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch,
             joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
         assert moved.value.code == 3
         output = capsys.readouterr().out
-        assert output.startswith("moved APP")
+        assert output.startswith("join APP: tool-check carried; ") and "ccting affected calls" not in output
+        assert "\nmoved APP: rebased onto zone/app; tool-check carried" in output
         assert "tool-check not carried" not in output
     reverse = False
     try:

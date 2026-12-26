@@ -17,13 +17,16 @@ from dan.landing.shared.records import save_record
 from test_landing_sets_held import make_held_set_case
 
 
-@pytest.mark.parametrize("partner", [True, False, "set-partner-not-joined", "with-partner-failing"],
-                         ids=["with-partner", "no-partner", "set-partner-not-joined", "with-partner-failing"])
+@pytest.mark.parametrize("partner", [True, False, "set-partner-not-joined", "with-partner-failing",
+                                     "released-partner-not-joined"],
+                         ids=["with-partner", "no-partner", "set-partner-not-joined", "with-partner-failing",
+                              "released-partner-not-joined"])
 def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     ports, team, git, repo, app, web, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge" if partner else "outside_set",
         Path(__file__).resolve().parents[3] / "bin",
     )
+    team.m["heads_remote"] = "none"
     sets = json.loads((team.dir / SETS_FILE).read_text())
     save_record(ports, team.dir / SETS_FILE, {})
     team.m["land"]["jin"] = 0
@@ -31,13 +34,16 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
     assert tool_check(ports, team, app, wo, []) == 0
     assert tool_check(ports, team, web, "WEB", []) == 0
     joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-    if partner != "set-partner-not-joined":
+    if partner not in ("set-partner-not-joined", "released-partner-not-joined"):
         joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
-    if partner == "set-partner-not-joined":
+    if partner in ("set-partner-not-joined", "released-partner-not-joined"):
         record_path = team.wo_file("APP")
         record = json.loads(record_path.read_text())
         record["partners"] = []
         save_record(ports, record_path, record)
+        if partner == "released-partner-not-joined":
+            sets["pair"]["members"][0].update(outcome="kept", reason="conflict")
+            sets["pair"]["members"][1]["outcome"] = "released"
         save_record(ports, team.dir / SETS_FILE, sets)
     refresh_with = ports.history.refresh_with
     merges = []
@@ -82,6 +88,8 @@ def test_zit_with_request_partner(tmp_path, monkeypatch, capsys, partner):
         return
     assert exit_code == 0, output
     assert "zit app: PASS" in output
+    if partner == "released-partner-not-joined":
+        return
     assert not merges
     rows = read_landing_rows(team, ports=ports)
     assert len(rows) == 1
@@ -97,6 +105,7 @@ def test_zit_set_partner_at_tested_tip(tmp_path, monkeypatch, capsys, case):
     ports, team, git, repo, app, web, _, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin"
     )
+    team.m["heads_remote"] = "none"
     base = git(repo, "rev-parse", "main")
     app_tip = git(repo, "commit-tree", git(app, "rev-parse", "HEAD^{tree}"), "-p", base,
                   "-m", "app work\n\nWuji-Request: APP")

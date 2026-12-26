@@ -2,7 +2,6 @@
 import json
 import os
 import pwd
-import shlex
 import shutil
 import subprocess
 from contextlib import contextmanager, nullcontext
@@ -28,7 +27,7 @@ from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 from real_requests import real_join_case
-from test_landing_sets_held import make_held_set_case
+from test_landing_sets_held import make_held_set_case, standin_ting
 
 
 @pytest.mark.parametrize(
@@ -270,67 +269,6 @@ def test_join_retries_sibling_status_refusal(tmp_path, monkeypatch, capsys, scen
     assert sleeps == [2]
 
 
-@pytest.mark.parametrize("scenario", [pytest.param("joined", id="joined-tip-recorded"), "indexed-ancestor", "dirty", "already-gone"])
-def test_join_keeps_folder_and_tip(tmp_path, monkeypatch, scenario):
-    repo, ports, team, wuji, request, git = real_join_case(tmp_path, monkeypatch)
-    if scenario in ("joined", "indexed-ancestor"):
-        root = request if scenario == "joined" else request.parent
-        index = root / ".ccting" / "ccting.db"
-        index.parent.mkdir(exist_ok=True)
-        (index.parent / ".gitignore").write_text("*\n")
-        index.write_text("own index" if scenario == "joined" else "ancestor index")
-        log = tmp_path / "ccting.log"
-        standin = tmp_path / "ccting"
-        listing = json.dumps({"projects": [{"root": str(root)}]})
-        standin.write_text(
-            "#!/bin/sh\n"
-            f"printf '%s\\n' \"$*\" >> {shlex.quote(str(log))}\n"
-            'if [ "$*" = "project list --json" ]; then\n'
-            f"  printf '%s\\n' {shlex.quote(listing)}\n"
-            "fi\n"
-        )
-        standin.chmod(0o755)
-        monkeypatch.setattr(ports, "find_tool", lambda name: (str(standin), []) if name == "ccting" else (None, []))
-    else:
-        monkeypatch.setattr(ports, "find_tool", lambda name: ("/usr/bin/true", []) if name == "ccting" else (None, []))
-    tip = git(request, "rev-parse", "HEAD")
-    live = team.wo_file("R")
-    retired = live.with_suffix(".retired.json")
-    if scenario == "dirty":
-        (request / "app/own.txt").write_text("unsaved edit\n")
-        with pytest.raises(SystemExit) as stopped:
-            joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-        assert stopped.value.code != 0
-        assert request.is_dir()
-        assert (request / "app/own.txt").read_text() == "unsaved edit\n"
-        assert live.exists() and not retired.exists()
-        assert not git(repo, "for-each-ref", "refs/wuji/dropped/app/rwt-R/")
-        return
-    if scenario == "already-gone":
-        wuji.join(request)
-        ports.history.remove_folder(repo, zone="app", request="rwt-R")
-        rec = team.wo("R")
-        rec["joined"] = "now"
-        team.save_wo(rec)
-        assert cleanup.finish_joined_folder(ports, team, rec) is True
-        assert not request.exists()
-        assert not live.exists()
-        assert json.loads(retired.read_text())["removed_by"] == "join"
-        return
-    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert request.is_dir()
-    assert live.exists() and not retired.exists()
-    record = json.loads(live.read_text())
-    assert record["joined"]
-    assert record["joined_tip"] == git(repo, "rev-parse", "zone/app") == tip
-    assert "removed_by" not in record
-    calls = log.read_text().splitlines() if log.exists() else []
-    assert not any(call.startswith("project remove ") for call in calls)
-    assert index.read_text() == ("own index" if scenario == "joined" else "ancestor index")
-    assert not any(call == "uninit" or call.startswith("uninit ") for call in calls)
-    assert not git(repo, "for-each-ref", "refs/wuji/dropped/app/rwt-R/")
-
-
 @pytest.mark.parametrize("joined,boundary,own,past,expected", [
     (False, "base", "tip", "", "tip"),
     (True, None, "other", "", "tip"),
@@ -469,6 +407,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
 
 def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
     git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch)
+    standin_ting(tmp_path, ports)
 
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
 
@@ -486,6 +425,7 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
 
 def test_join_refused_after_rebase_keeps_carried_row(tmp_path, monkeypatch):
     git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch, recorded=False)
+    standin_ting(tmp_path, ports)
 
     with pytest.raises(SystemExit) as refusal:
         joining.cmd_join(ports, team, SimpleNamespace(wo="R"))

@@ -54,6 +54,7 @@ def test_zit_records_pass_when_restore_is_retried_or_refused(tmp_path, monkeypat
                         '[[lanes]]\nname = "web"\npath = "web"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     team = ports.team(manifest)
+    team.m["heads_remote"] = "none"
     ports.history.wuji.initialize(repo, "main", "integration", {"app": ["app"], "web": ["web"]})
     folder = zones.existing_zone_folder(ports, team, "zit", "app")
     web = zones.existing_zone_folder(ports, team, "zit", "web")

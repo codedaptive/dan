@@ -105,3 +105,49 @@ def test_ting_is_told(tmp_path, capsys, name, call, common, base_index, ccting, 
         assert stderr == ""
     if case and case["index"] == "ancestor":
         assert ports.files.read_text(tmp_path / ".ccting" / "ccting.db") == "ancestor index"
+
+
+@pytest.mark.parametrize("projects,removes,lines", [
+    pytest.param([{"root": "/team/work/gone", "commonDir": "/team/repo/.git"},
+                  {"root": "/team/repo", "commonDir": "/team/repo/.git"}],
+                 [["ccting", "project", "remove", "/team/work/gone"]], [],
+                 id="gone-worktree-of-live-repo-removed"),
+    pytest.param([{"root": "/team/work/gone", "commonDir": "/team/repo/.git"},
+                  {"root": "/team/repo", "commonDir": "/team/repo/.git"},
+                  {"root": "/team/other-wt", "commonDir": "/team/repo/.git"},
+                  {"root": "/team/another-wt", "commonDir": "/team/repo/.git"}],
+                 [["ccting", "project", "remove", "/team/work/gone"]], [],
+                 id="gone-worktree-with-two-live-worktrees-removed"),
+    pytest.param([{"root": "/team/work/gone"}, {"root": "/team/work"}], [],
+                 ["ccting /team/work/gone: left /team/work/gone registered",
+                  "ccting /team/work/gone: left /team/work registered"], id="ancestor-kept-and-named"),
+    pytest.param([{"root": "/team/work/gone"}, {"root": "/team/work/gone/sub"}], [],
+                 ["ccting /team/work/gone: left /team/work/gone registered",
+                  "ccting /team/work/gone: left /team/work/gone/sub registered"], id="nested-kept-and-named"),
+    pytest.param([{"root": "/team/work/gone", "commonDir": "/team/work/gone/.git"},
+                  {"root": "/team/other-wt", "commonDir": "/team/work/gone/.git"}], [],
+                 ["ccting /team/work/gone: left /team/work/gone registered"],
+                 id="gone-base-with-live-worktree-kept"),
+    pytest.param([{"root": "/team/work/gone"}],
+                 [["ccting", "project", "remove", "/team/work/gone"]], [], id="no-common-dir-removed"),
+    pytest.param([{"root": "/team/work/gone-2"}], [], [], id="unrelated-ignored"),
+])
+def test_forget_gone_folder(capsys, projects, removes, lines):
+    ports = folder_case()
+    clone, folder = Path("/team/clone"), Path("/team/work/gone")
+    ports.files.ensure_folder(clone)
+    ports.files.ensure_folder(folder.parent)
+    assert not ports.files.exists(folder)
+    ports.find_tool = lambda name: (name, [])
+    seen = []
+
+    def ccting(call):
+        assert "uninit" not in call.argv
+        seen.append((list(call.argv), call.cwd))
+        return 0, Result(0, json.dumps({"projects": projects}).encode())
+
+    ports.proc.programs["ccting"] = ccting
+    ports.proc.programs["tingclean"] = lambda call: pytest.fail(f"unexpected tingclean: {call.argv}")
+    ting_index.forget_gone_folder(ports, clone, folder)
+    assert seen == [(argv, "/team/clone") for argv in [LIST, *removes]]
+    assert capsys.readouterr().err.splitlines() == lines

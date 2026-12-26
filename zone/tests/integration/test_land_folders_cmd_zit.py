@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from dan.landing.folders import validation, zit
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
+from dan.landing.landing import zone_integration_steps
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
 from dan.model.process import Result
@@ -22,6 +23,7 @@ from dan.testing.landing_jobs import isolate
 def test_zit_passes_prints_refusal(monkeypatch, tmp_path, capsys, reason):
     ports = folder_case(no_check_judge=lambda team, zone, files, then: then)
     isolate(monkeypatch, validation, "no_check_judge", "run_steps", "team_env", "zone_tests")
+    isolate(monkeypatch, zone_integration_steps, "zone_tests")
     repo = tmp_path / "repo"
     ports.files.ensure_folder(repo)
     team = SimpleNamespace(m={}, zones={"land": []}, repo=repo, c=lambda key, default: default)
@@ -60,6 +62,7 @@ def test_cmd_zit_refusal_is_tool_fault(capsys, shape):
         team.m = {"lanes": [{"name": "orc"}]}
         for name in ("refused", "failed"):
             ports.files.ensure_folder(folder / name / "tests")
+            ports.files.write(folder / name / "tests" / "test_a.py", "")
     ports.git_history.log = Mock(return_value=[])
     ports.history.zit_lock = Mock(return_value=nullcontext())
     ports.history.widen_folder = Mock()

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.guards import require_v55
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import root_file_paths
+from dan.landing.folders.save_push_remote import save_push_remote
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import die, git, now
 from dan.landing.shared.records import save_record
@@ -34,7 +34,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
     base = team.m.get("base", "main")
     ccjin = runs_ccjin(team)
     root_files = root_file_paths(ports, team)
-    remote = checkpoint_remote(ports, team)
+    remote = save_push_remote(ports, team)
     ports.history.setup_repo(
         team.repo, base=base, integration=team.integration,
         zones={zone: [p for p in zone_folder_paths(ports, team, zone, None if zone == "orc" else team.zones[zone],

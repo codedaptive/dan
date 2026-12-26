@@ -22,7 +22,9 @@ from dan.landing.moves.move_decision import move_decision
 from dan.landing.moves.owed_published import owed_published
 from dan.landing.moves.running import mark_running
 from dan.landing.moves.save_call_record import save_call_record
+from dan.landing.moves.record_zone_base import record_zone_base
 from dan.landing.review.fixes import carry_fixes
+from dan.landing.shared.commands import git
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -170,6 +172,8 @@ def move_zones_onto(
             calls.append((rest, published))
         ours = _save_pending(ports, path, kept, calls, {published, *unmoved}, previous)
         stopped = set()
+        resolved = git(ports, team.repo, "rev-parse", "--verify", base, check=False)
+        base_commit = resolved.stdout.strip() if not resolved.returncode else None
         for index, (call_folders, named) in enumerate(calls):
             named_key = f"zone/{named}" if named else None
             moves = ports.history.move_zones(
@@ -199,6 +203,8 @@ def move_zones_onto(
                     moves_review.recheck_moved_approval(ports, team, key, base, squashes[key])
                 if move.status != "moved":
                     continue
+                if base_commit:
+                    record_zone_base(ports, team, zone, base_commit)
                 carry_fixes(ports, team, commits.get(key), move.squash_commit)
                 if zone in folders and (
                     stale := moves_worktree.refresh_moved_zone(

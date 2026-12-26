@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import json
 from functools import partial
+from pathlib import Path
 
 import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
 from dan.landing.checks.copy_unplaced import copy_unplaced
 from dan.landing.checks.g7_kept_records import g7_kept_records
+from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.g7_record import g7_record
 from dan.landing.checks.g7_step import g7_step
 from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.outcomes import step_lines
+from dan.landing.landing.refusal_fault import refusal_fault
 from dan.landing.landing.refusal_notice import refusal_notice
 from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import Lock, team_env
@@ -55,7 +58,7 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
-                           on_result=partial(_print_result, ports), keep_text=True)
+                           on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
     failed = any(step_failed(r["outcome"]) for r in results)
     passed = sum(r["outcome"] == "PASS" for r in results)
     _record_failed(ports, team, rec, results, merge=step is not None, second=second)
@@ -107,10 +110,14 @@ def _landing(ports: LandingPorts, team: Team, step: str | None, second: bool) ->
 
 
 def _record_failed(ports: LandingPorts, team: Team, ran: dict, results: list[dict], *, merge: bool, second: bool) -> None:
-    """Notify for newly refused steps and save results only if the same landing still waits."""
+    """Notify for newly refused steps and steps stopped before any test ran, and save results only if the same
+    landing still waits."""
     for result in results:
         if result["outcome"] == "REFUSED":
             refusal_notice(ports, team, ran["position"], result["refused"])
+        elif "pre_test_stop" in result:
+            refusal_fault(ports, team.root / INTEGRATION_FOLDER, result["pre_test_stop"], result["seconds"])
+            refusal_notice(ports, team, ran["position"], result["pre_test_stop"])
     if any("records" in result for result in results):
         results = g7_kept_records(ports, team, ran["position"], results)
     path = team.dir / LANDING_FILE
@@ -142,9 +149,11 @@ def _read(ports: LandingPorts, team: Team) -> dict:
     return json.loads(ports.files.read_text(path))
 
 
-def _print_result(ports: LandingPorts, result: dict) -> None:
-    """Print one finished step's lines at once, so a long run shows each step as it ends: a failed step with its
-    whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+def _judge_and_print(ports: LandingPorts, team: Team, folder: Path, result: dict) -> None:
+    """Judge one finished step by its zone's tests in folder (g7_no_tests), then print its lines at once, so a long
+    run shows each step as it ends: a failed step with its whole output (result["text"], kept by keep_text), not
+    step_lines' last 30 lines."""
+    g7_no_tests(ports, team, folder, result)
     lines = step_lines(result)
     if step_failed(result["outcome"]):
         lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]

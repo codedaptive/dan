@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dan.landing.approval.storage as approval_storage
 import dan.landing.folders.coordinators as folders_coordinators
+from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -13,7 +14,9 @@ def send_back(
     """Keep approval only for partners protected by a set and tell the coordinator why the member returns."""
     cid = member["change_id"]
     zone = member["zone"]
-    if cid in failing or not (member.get("v55_set") or ports.zone_set(team, zone)):
+    if cid in failing or not (
+        member.get("v55_set") or ports.zone_set(team, zone) or retired_zone_set(ports, team, zone)
+    ):
         approval_storage.drop_approval(ports, team, zone, member["commit"])
     if cid in failing:
         message = (

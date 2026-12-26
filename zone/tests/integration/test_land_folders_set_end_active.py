@@ -105,6 +105,9 @@ def test_set_end_after_lead_hands_back(set_with_merges, capsys, active):
         ["lsof", "-a", "-d", "cwd", "-F", "pn"]
     ]
     assert "pair" not in json.loads((team.dir / SETS_FILE).read_text())
+    assert (team.dir / "sets/pair.retired.json").exists()
+    retired = json.loads((team.dir / "sets/pair.retired.json").read_text())
+    assert {m["wo"]: m["outcome"] for m in retired["members"]} == {"APP": "released", "WEB": "released"}
     for wo in folders:
         assert not {"partners", "v55_set", "merge_parents"} & team.wo(wo).keys()
     assert set(releases) == {str(folder) for folder in folders.values()}

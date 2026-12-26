@@ -14,7 +14,6 @@ from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import remove as folders_remove, reviews
-from dan.landing.folders.cleanup import finish_joined_folder
 from dan.landing.queue import commands
 from dan.landing.review.idle_sweep import sweep_idle_folders
 from dan.paths.env_prefix import env_prefix
@@ -169,47 +168,6 @@ def test_sweep_idle_other_branch(other_branch, capsys, joined):
         assert f"kept {paths['web']}:" in text
         assert "refs/heads/req/app/rwt-X" in text
         assert "expected refs/heads/req/web/rwt-X" in text
-
-
-@pytest.mark.parametrize("detached, found", [
-    pytest.param(False, "refs/heads/req/app/rwt-X", id="other-branch"),
-    pytest.param(True, "detached HEAD", id="detached"),
-])
-def test_finish_joined_other_branch(other_branch, capsys, detached, found):
-    ports, team, git, paths, branches = other_branch
-    if detached:
-        git("-C", str(paths["web"]), "switch", "--detach")
-    rec = team.wo("X")
-    rec["joined"] = "2026-01-01T00:00:00Z"
-    team.save_wo(rec)
-    original = team.wo_file("X").read_bytes()
-    locks = _locks(team, paths)
-    target = paths["web"] / "target"
-    target.mkdir()
-    (target / "build-output").write_text("keep")
-    dropped = git("for-each-ref", "refs/wuji/dropped/")
-    assert dropped == ""
-
-    result = finish_joined_folder(ports, team, rec)
-
-    assert result is False
-    if detached:
-        _registration(team, git, paths, branches, ("app",), locks)
-        assert paths["web"].is_dir()
-        assert team.wo_file("X").read_bytes() == original
-        assert not team.wo_file("X").with_suffix(".retired.json").exists()
-    else:
-        _untouched(team, git, paths, branches, original, locks)
-    assert ports.history.wuji.removed == []
-    assert target.is_dir()
-    assert (target / "build-output").is_file()
-    assert (target / "build-output").read_text() == "keep"
-    assert git("for-each-ref", "refs/wuji/dropped/") == dropped
-    kept = capsys.readouterr().out
-    assert kept.startswith("kept X:")
-    assert found in kept
-    assert "expected refs/heads/req/web/rwt-X" in kept
-    assert "folder-remove" not in kept
 
 
 @pytest.mark.parametrize("case, name, expected", [

@@ -1,7 +1,7 @@
 from dan.landing.approval.missing_partners_stale import missing_partners_stale
 from dan.landing.folders.membership import zone_set
 from dan.landing.folders.partners_at_base import partners_at_base
-from dan.landing.folders.zit_partners import zit_partners
+from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import git
 from dan.model.errors import ProcessError
@@ -10,11 +10,10 @@ from dan.ports.team import LandingTeam
 
 
 def set_g4_stale(ports: LandingPorts, team: LandingTeam, zone: str) -> bool:
-    if not zone_set(ports, team, zone):
+    record = zone_set(ports, team, zone) or retired_zone_set(ports, team, zone)
+    if not record or not record["partners"]:
         return False
-    partners = zit_partners(ports, team, zone)
-    if not partners:
-        return False
+    partners = record["partners"]
     row = next((r for r in reversed(read_landing_rows(team, ports=ports)) if r.get("zit") == f"zone/{zone}"), {})
     if row.get("passed") is not True:
         return True

@@ -17,13 +17,13 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict) -> bool:
+def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict) -> list[str] | None:
     record_set = set_source(ports, team, rec)
     if record_set is None or record_set["name"] != row.get("set"):
-        return False
+        return None
     members, unjoined = set_row_members(ports, team, record_set, row)
     if not unjoined <= members <= {f"{member['zone']}:{member['wo']}" for member in record_set["members"]}:
-        return False
+        return None
     from_folder = unjoined | {f"{rec['zone']}:{rec['wo']}"}
     owners = []
     for patch in row["patches"]:
@@ -33,11 +33,10 @@ def set_patches_unchanged(ports: LandingPorts, team: Team, rec: dict, row: dict)
             continue
         member = _unchanged_member(ports, team, rec, row, label, recorded)
         if member is None:
-            return False
+            return None
         owners.append(member)
     tree = Path(rec["tree"])
-    require_own_paths_unmoved(ports, team, tree, row["commit"], tool_check_base(ports, team, tree), owners)
-    return True
+    return require_own_paths_unmoved(ports, team, tree, row["commit"], tool_check_base(ports, team, tree), owners)
 
 
 def _unchanged_member(

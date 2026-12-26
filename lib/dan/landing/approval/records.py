@@ -42,10 +42,10 @@ def approval_record(ports: LandingPorts, team: Team, zone: str, commit: str | No
     records = [record for _, record in zone_approvals(ports, team, zone, commit)]
     superseded = {r[k] for r in records for k in ("previous", "landed") if r.get(k) not in (None, r.get("commit_id"))}
     current = [r for r in records if r.get("commit_id") not in superseded]
-    return max(current or records, key=_newest, default=None)
+    return max(current or records, key=approval_order, default=None)
 
 
-def _newest(record: dict) -> tuple[bool, bool, float]:
+def approval_order(record: dict) -> tuple[bool, bool, float]:
     """The sort key: a record with a zone before an old-form one, then a readable "approved" before an unreadable one,
     then by that time (as a timestamp, so times written under different UTC offsets compare)."""
     try:

@@ -60,27 +60,34 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
     tree = Path(rec["tree"])
     try:
         if "composition" in row:
-            if not set_patches_unchanged(ports, team, rec, row):
+            lines = set_patches_unchanged(ports, team, rec, row)
+            if lines is None:
                 return False
-            append_tool_check(ports, team, rec["wo"], _carried_set_row(ports, tree, row))
-            return True
-        base = tool_check_base(ports, team, tree)
-        require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
-        if "own_patch" in row:
-            if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
+            carried = _carried_set_row(ports, tree, row)
+        else:
+            base = tool_check_base(ports, team, tree)
+            lines = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
+            if "own_patch" in row:
+                if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
+                    return False
+            elif own_diff_hash(ports, team, tree, base, rec.get("paths")) != row["own_diff"]:
                 return False
-        elif own_diff_hash(ports, team, tree, base, rec.get("paths")) != row["own_diff"]:
-            return False
-        append_tool_check(ports, team, rec["wo"], {
-            "tree": git_stdout(ports, tree, "rev-parse", "HEAD^{tree}"), "own_diff": row["own_diff"],
-            **({"own_patch": row["own_patch"]} if "own_patch" in row else {}),
-            "exit": row["exit"], **({"mode": row["mode"]} if "mode" in row else {}),
-            "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
-            "folder": str(tree), "carried_from": row["tree"]})
+            carried = _carried_row(ports, tree, row)
+        append_tool_check(ports, team, rec["wo"], carried)
     except (OSError, RuntimeError, KeyError) as e:
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False
+    for line in lines:
+        print(f"join {rec['wo']}: tool-check carried; {line}")
     return True
+
+
+def _carried_row(ports: LandingPorts, tree: Path, row: dict) -> dict:
+    return {"tree": git_stdout(ports, tree, "rev-parse", "HEAD^{tree}"), "own_diff": row["own_diff"],
+            **({"own_patch": row["own_patch"]} if "own_patch" in row else {}),
+            "exit": row["exit"], **({"mode": row["mode"]} if "mode" in row else {}),
+            "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
+            "folder": str(tree), "carried_from": row["tree"]}
 
 
 def _carried_set_row(ports: LandingPorts, tree: Path, row: dict) -> dict:

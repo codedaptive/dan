@@ -9,14 +9,15 @@ from dan.landing.folders.known_request import refuse_unknown_requests
 from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.named_live_records import named_live_records
 from dan.landing.folders.names_request import names_request
+from dan.landing.folders.record_outcome import record_outcome
 from dan.landing.folders.release_member import release_member
+from dan.landing.folders.retire_set import retire_set
 from dan.landing.folders.unjoined_partners import unjoined_partners
+from dan.landing.folders.waiting_members import waiting_members
 from dan.landing.folders.zones import folder_lock_path
-from dan.landing.land_files import (
-    SETS_FILE,
-)
+from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.commands import git
-from dan.landing.shared.records import read_record, save_record
+from dan.landing.shared.records import read_record
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -34,9 +35,10 @@ def ensure_zone_branch(ports: LandingPorts, team: Team, zone: str) -> str:
 def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: list[str]) -> list[str]:
     refuse_unknown_requests(ports, team, partners)
     record_set = folders_membership.zone_set(ports, team, zone)
+    waiting = waiting_members(record_set["members"]) if record_set else []
     if partners:
         zones = [word.partition("/")[0] for word in partners]
-        if not record_set or not member_zones(record_set["members"]).issuperset(zones):
+        if not member_zones(waiting).issuperset(zones):
             raise ValueError(
                 f"--with {' '.join(partners)} is outside a named set: name a set "
                 f"(codeteam-land {team.manifest} set NAME {zone}:WO {' '.join(f'{z}:WO' for z in zones)}, "
@@ -45,14 +47,14 @@ def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: 
             )
         _refuse_unnamed_request(team, record_set, zone, wo, partners, zones)
     ensure_zone_branch(ports, team, zone)
-    if record_set and names_request(record_set["members"], zone, wo):
-        partners = folders_partners.set_partners(ports, team, zone, record_set["members"], partners, joining=False)
+    if names_request(waiting, zone, wo):
+        partners = folders_partners.set_partners(ports, team, zone, waiting, partners, joining=False)
     return partners
 
 
 def _refuse_unnamed_request(team: Team, record_set: dict, zone: str, wo: str, partners: list[str], zones: list[str]):
     members = record_set["members"]
-    if names_request(members, zone, wo):
+    if names_request(waiting_members(members), zone, wo):
         return
     current = next(f"{m['zone']}:{m['wo']}" for m in members if m["zone"] == zone)
     named = [f"{zone}:{wo}" if m["zone"] == zone else f"{m['zone']}:{m['wo']}" for m in members]
@@ -91,8 +93,8 @@ def member_zones(members: list[dict]) -> set[str]:
 
 def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = None,
             partners: dict[str, list[str]] | None = None) -> list[dict] | None:
-    """Release the set's open requests and end it. Returns the records whose release conflicted, or None when the
-    release was held and the set stays."""
+    """Release the set's open requests and retire its record with their outcomes. Returns the records whose release
+    conflicted, or None when the release was held and the set stays."""
     path = team.dir / SETS_FILE
     if record is None:
         record = read_record(ports.files, path, {}).get(name)
@@ -106,37 +108,42 @@ def end_set(ports: LandingPorts, team: Team, name: str, record: dict | None = No
         current = sets.get(name)
     if current is None:
         ports.emit(f"set {name}: already ended")
-    elif any(current.get(key) != record.get(key) for key in ("named", "members")):
+    elif _identity(current) != _identity(record):
         ports.emit(f"set {name}: replaced during release, kept the new set")
     else:
-        del sets[name]
-        save_record(ports, path, sets)
+        retire_set(ports, team, name, sets)
         ports.emit(f"set {name}: ended")
     return kept
 
 
+def _identity(record: dict) -> tuple:
+    return record.get("named"), [(member["zone"], member["wo"]) for member in record["members"]]
+
+
 def release_set_folders(ports: LandingPorts, team: Team, name: str, records: list[dict],
                         partners: dict[str, list[str]] | None = None) -> list[dict] | None:
-    """Take the records out of the set. Returns those whose release conflicted, or None when a partner request has
-    not joined: then nothing is released and each such partner is printed."""
-    releasing = [(rec, merges) for rec in records if (merges := known_partners(ports, team, rec, partners or {}))]
-    unjoined = [(rec["wo"], word) for rec, merges in releasing for word in unjoined_partners(ports, team, rec, merges)]
+    """Take the records out of the set, saving each one's outcome in it before the next; a kept one keeps its
+    partners. Returns those whose release conflicted, or None when a partner request has not joined: then nothing is
+    released and each such partner is printed."""
+    releasing = [(rec, known_partners(ports, team, rec, partners or {})) for rec in records]
+    unjoined = [(rec["wo"], word) for rec, merges in releasing if merges
+                for word in unjoined_partners(ports, team, rec, merges)]
     for wo, word in unjoined:
         ports.emit(f"set {name}: held, nothing released: {wo}'s partner {word} has not joined")
     if unjoined:
         return None
+    named = read_record(ports.files, team.dir / SETS_FILE, {}).get(name, {}).get("named")
     conflicted = []
     for rec, merges in releasing:
         try:
-            release_member(ports, name, rec, merges)
+            kept = release_member(ports, name, rec, merges) if merges else None
         except JjError as ex:
             if (getattr(ex, "answer", None) or {}).get("exit") != 3:
                 raise
             ports.emit(f"set {name}: {rec['wo']} keeps its partners: its release conflicts in {rec['tree']}")
             conflicted.append(rec)
-            continue
-        for key in ("partners", "v55_set", "merge_parents"):
-            rec.pop(key, None)
-        team.save_wo(rec)
-        ports.emit(f"set {name}: {rec['wo']} taken out of the set")
+            kept = "conflict"
+        record_outcome(ports, team, name, named, rec, kept)
+        if kept is None:
+            ports.emit(f"set {name}: {rec['wo']} taken out of the set")
     return conflicted
