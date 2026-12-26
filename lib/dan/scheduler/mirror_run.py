@@ -13,6 +13,12 @@ from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from dan.scheduler.mirror_job import MirrorJob
 
 
+def _say_lines(text: str, say: Callable[[str], None] | None) -> None:
+    if say:
+        for line in filter(None, text.splitlines()):
+            say(text_without_credentials(line))
+
+
 class _Run:
     def __init__(self, proc: Proc, clock: Clock, job: MirrorJob):
         self.proc = proc
@@ -35,10 +41,9 @@ class _Run:
             if error.timeout is not None:
                 self.killed = True
                 self.spent = left <= self.job.child_s
+            _say_lines(error.output.decode("utf-8", "replace"), say)
             return False
-        if say:
-            for line in filter(None, result.text().splitlines()):
-                say(text_without_credentials(line))
+        _say_lines(result.text(), say)
         return result.returncode == 0
 
     def push(self, say: Callable[[str], None]) -> bool:
@@ -75,7 +80,7 @@ def mirror_run(proc: Proc, files: Files, clock: Clock, job: MirrorJob, say: Call
     run = _Run(proc, clock, job)
     complete = run.push(say)
     if job.manifest and not run.spent:
-        run.child([job.v1, "sweep-branches", job.manifest])
+        run.child([job.v1, "sweep-branches", job.manifest], "merged", say)
     finished = clock.monotonic()
     if run.spent or finished >= run.deadline:
         complete = False
