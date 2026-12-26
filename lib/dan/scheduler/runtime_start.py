@@ -1,9 +1,11 @@
 from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.model.errors import TerminalError
+from dan.model.is_director import is_director
 from dan.model.mail import RUNTIME
 from dan.model.scheduler import START_GRACE_S
 from dan.model.team import Session
+from dan.seat.approve_director_includes import approve_director_includes
 from dan.seat.start_seat import start_seat
 from dan.transcripts.earlier_sids import earlier_sids
 
@@ -88,6 +90,22 @@ def _log_start(rt, s, address, resumed, mail):
     rt.log(text)
 
 
+def _check_director_includes(rt, s) -> bool:
+    data = rt.team.data
+    row = data.assistants.get(s.key, {})
+    if not is_director(row):
+        return True
+    try:
+        _, _, lines = approve_director_includes(
+            rt.files, rt.clock, data.root, {s.key: row}, lambda _name: s.cwd, rt.team.settings.claude_json)
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        rt.log(f"start {s.display} not made: its CLAUDE.md includes check failed: {e}")
+        return False
+    for line in lines:
+        rt.log(line)
+    return True
+
+
 def start(self, s: Session, st, resume=False, reason="mail") -> bool:
     if self.terminals is None:
         self.log(f"start {s.display} not made: no terminals (HC_SESSION is not set)")
@@ -96,6 +114,8 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
     approve = getattr(self.team, "approve_dirs", None)
     if approve:
         approve(warn=self.log)
+    if not _check_director_includes(self, s):
+        return False
     with self.team.state_lock():
         fresh = self.team._read_state()
         disk_rec = fresh.get(s.key, {})

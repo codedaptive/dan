@@ -1,10 +1,13 @@
 # codechi:test rit
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
+from dan.adapters.files import LocalFiles
 from dan.team.team import Team
+from loop_support import make_runtime
 
 INSTALL_YES = {
     "exists": True,
@@ -74,24 +77,83 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
             assert project["hasClaudeMdExternalIncludesWarningShown"] is True
 
 
-def test_approve_dirs_director(tmp_path, team_inputs):
+@pytest.mark.parametrize(
+    "manifest, trust_enabled",
+    [
+        pytest.param({}, True, id="trust-enabled"),
+        pytest.param({"trust": False}, False, id="trust-false"),
+    ],
+)
+def test_approve_dirs_director(tmp_path, team_inputs, manifest, trust_enabled):
     config = tmp_path / "claude.json"
     director, kong = tmp_path / "director", tmp_path / "kong"
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES, manifest=manifest))
     team.data.assistants.update({"Director-Test": {"agent": "director"}, "Kong": {"agent": "spec-guard"}})
     team.sessions = lambda: [SimpleNamespace(key="Director-Test", cwd=director),
                              SimpleNamespace(key="Kong", cwd=kong)]
     files = team.ports.files
     files.write_atomic(config, json.dumps({"projects": {str(director): {"hasTrustDialogAccepted": False}}}))
+    lines = []
 
-    assert Team.approve_dirs(team) == 2
+    assert Team.approve_dirs(team, warn=lines.append) == 2
     projects = json.loads(files.read_text(config))["projects"]
-    assert projects[str(director)]["hasTrustDialogAccepted"] is True
-    assert "hasClaudeMdExternalIncludesApproved" not in projects[str(director)]
-    assert "hasClaudeMdExternalIncludesWarningShown" not in projects[str(director)]
-    assert projects[str(kong)]["hasTrustDialogAccepted"] is True
+    if trust_enabled:
+        assert projects[str(director)] == {"hasTrustDialogAccepted": True}
+        assert projects[str(kong)]["hasTrustDialogAccepted"] is True
+        assert lines == []
+    else:
+        assert projects[str(director)] == {"hasTrustDialogAccepted": False}
+        assert "hasTrustDialogAccepted" not in projects[str(kong)]
+        assert len(lines) == 1
+        assert "trust = false" in lines[0]
     assert projects[str(kong)]["hasClaudeMdExternalIncludesApproved"] is True
     assert projects[str(kong)]["hasClaudeMdExternalIncludesWarningShown"] is True
+
+
+@pytest.mark.parametrize(
+    "manifest, content, expected_start, log_token",
+    [
+        pytest.param({"land": {"enabled": True}}, b"@../../outside.md\n", True,
+                     "../../outside.md", id="outside-import"),
+        pytest.param({"land": {"enabled": True}}, b"@\xff\xfe\n", False,
+                     "not made", id="unreadable-director-file"),
+        pytest.param({"land": {"enabled": True}, "trust": False}, b"@../../outside.md\n", True,
+                     "../../outside.md", id="trust-false-outside-import"),
+    ],
+)
+def test_start_director_include_check(
+        tmp_path, team_inputs, manifest, content, expected_start, log_token):
+    config = tmp_path / "claude.json"
+    manifest, settings, ports = team_inputs(
+        tmp_path, config=config, record=INSTALL_YES, manifest=manifest,
+        assistants={"Director-Test": {"agent": "director", "tier": "integration"}},
+    )
+    files = LocalFiles()
+    ports.seats.files = files
+    ports = replace(ports, files=files)
+    files.ensure_folder(ports.seats.data.home)
+    files.write_text(ports.seats.data.home / "team.json", '{"lanes": {}}')
+    team = Team(manifest, settings, ports)
+    seat = team.session("Director-Test")
+    seat.cwd.mkdir(parents=True)
+    (seat.cwd / "CLAUDE.md").write_bytes(content)
+    (seat.cwd.parent.parent / "outside.md").write_text("outside rules\n")
+    config.write_text(json.dumps({"projects": {str(seat.cwd): {
+        "hasTrustDialogAccepted": True, "hasClaudeMdExternalIncludesApproved": True,
+    }}}))
+    logs = []
+    rt = make_runtime(team, log=logs.append)
+    rt.files = files
+    rt.ports = replace(rt.ports, files=files)
+
+    assert rt.start(seat, team.load_state()) is expected_start
+    if expected_start:
+        project = json.loads(config.read_text())["projects"][str(seat.cwd)]
+        assert project["hasTrustDialogAccepted"] is True
+        assert "hasClaudeMdExternalIncludesApproved" not in project
+    else:
+        assert rt.terminals.list() == []
+    assert any(seat.display in line and log_token in line for line in logs)
 
 
 def _denied(path):
@@ -125,7 +187,6 @@ def test_approve_dirs_config_is_directory(tmp_path, team_inputs):
         pytest.param({**INSTALL_YES, "harness": {}}, {}, "claude_code", id="key-missing"),
         pytest.param("raise", {}, "/tmp/home/.codeteam/install.toml", id="reader-value-error"),
         pytest.param("missing", {}, "codeteam_install_record.py", id="reader-file-missing"),
-        pytest.param(INSTALL_YES, {"trust": False}, "trust = false", id="manifest-trust-false"),
     ],
 )
 def test_approve_dirs_needs_installer_yes(tmp_path, team_inputs, record, manifest, token):
