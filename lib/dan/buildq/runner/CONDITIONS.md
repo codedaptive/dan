@@ -78,3 +78,8 @@
 - A trailing diagnostic preserves the entire large report — tests/buildq/runner/integration/test_buildq_prove.py::test_full_report_before_diagnostic
 - Only a missing log defaults to offset zero — tests/buildq/runner/integration/test_buildq_prove.py::test_log_stat_failure
 - A stalled log offset write cannot start a child or reuse an old report — tests/buildq/runner/integration/test_buildq_prove.py::test_offset_lock_stall
+- The runner settles a run job only while it says running, so an older snapshot never overwrites a job a held prove already settled, and no history or second fault line is written — tests/buildq/runner/integration/test_buildq_prove.py::test_exit4_stale_snapshot_does_not_log_fault
+- A running job with no pid is settled broken with RUNNER_STOPPED only while it says running; a creator settle written meanwhile stays — tests/buildq/runner/integration/test_buildq_dead_job_settle.py::test_tick_preserves_creator_settle_after_snapshot
+- A settled job's live child keeps its hang watch and is stopped by it, while the settled job file stays as it is — tests/buildq/runner/integration/test_buildq_hang.py::test_tick_watches_child_after_settle
+- A settled job's live child keeps the runner busy until it exits; the runner then collects its exit and forgets it, the job file unchanged — tests/buildq/runner/integration/test_buildq_idle_exit.py::test_tick_is_busy_until_settled_child_exits, ::test_serve_loop_waits_for_settled_child, tests/buildq/runner/integration/test_buildq_prove.py::test_broken_job_child_is_collected_after_exit
+- Pruning a settled job forgets its child, exit and hang watch — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_prunes_settled_child_bookkeeping

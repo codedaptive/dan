@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 from pathlib import Path
 
 import pytest
@@ -6,32 +7,45 @@ import pytest
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.model.process import Result
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 
 
-@pytest.mark.parametrize("name,args,first,second,expected,retry,index_mode", [
-    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", id="prove-requeues"),
-    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 4, 4, True, "ready", id="prove-exits-four-twice"),
-    pytest.param("ccjin", ["prove", "--level", "zut", "--json"], 4, 0, 4, False, "ready",
+@pytest.mark.parametrize("name,args,first,second,expected,retry,index_mode,jin,has_worktree", [
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", None, True, id="prove-requeues"),
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 4, 4, True, "ready", None, True, id="prove-exits-four-twice"),
+    pytest.param("ccjin", ["prove", "--level", "zut", "--json"], 4, 0, 4, False, "ready", None, True,
                  id="json-exit-four-not-retried"),
-    pytest.param("ccjin", ["prove"], 0, 0, 0, False, "ready", id="prove-success"),
-    pytest.param("cargo", ["build"], 4, 0, 4, False, "ready", id="cargo-exit-four"),
-    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "never", id="index-deadline"),
-    pytest.param("ccjin", ["prove"], 4, 4, 4, True, "never", id="index-deadline-exits-four-twice"),
-    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "hangs", id="ccting-hangs"),
+    pytest.param("ccjin", ["prove"], 0, 0, 0, False, "ready", None, True, id="prove-success"),
+    pytest.param("ccjin", ["prove"], 5, 0, 0, False, "ready", None, True, id="prove-five-repeat-success"),
+    pytest.param("ccjin", ["prove"], 5, 5, 5, False, "ready", None, True, id="prove-five-repeat-remains"),
+    pytest.param("cargo", ["build"], 4, 0, 4, False, "ready", None, True, id="cargo-exit-four"),
+    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "never", None, True, id="index-deadline"),
+    pytest.param("ccjin", ["prove"], 4, 4, 4, True, "never", None, True, id="index-deadline-exits-four-twice"),
+    pytest.param("ccjin", ["prove"], 4, 0, 0, True, "hangs", None, True, id="ccting-hangs"),
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 4, False, "ready", 2, True, id="jin2-exit-four"),
+    pytest.param("ccjin", ["prove", "--level", "zut", "--json"], 4, 0, 4, False, "ready", 2, True,
+                 id="jin2-json-exit-four"),
+    pytest.param("ccjin", ["plan"], 4, 0, 4, False, "ready", 2, True, id="jin2-non-prove-exit-four"),
+    pytest.param("ccjin", ["prove"], 4, 0, 4, False, "ready", 2, False, id="jin2-no-worktree-exit-four"),
+    pytest.param("ccjin", ["prove", "--level", "zut"], 4, 0, 0, True, "ready", 1, True, id="jin1-prove-requeues"),
 ])
-def test_run_slot_job(ports, world, name, args, first, second, expected, retry, index_mode):
+def test_run_slot_job(ports, world, name, args, first, second, expected, retry, index_mode, jin, has_worktree):
     from dan.buildq.slot.run_slot_job import run_slot_job
 
     ports.cwd = Path("/work/team-x/project")
     ports.git.init(str(ports.cwd))
     ports.env[env_name("CODETEAM_BUILDQ_TICK")] = "0.1"
+    if jin is not None:
+        manifest = ports.home / "example.toml"
+        ports.files.write_text(manifest, f"[land]\njin = {jin}\n")
+        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     reports = []
     ports.report = reports.append
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
     job_file = world.q / "original.json"
     world.put("original", kind="slot", state="running", tool=name, command=[name, *args],
-              worktree=str(ports.cwd), pid=ports.pid, started=1000.0,
+              worktree=str(ports.cwd) if has_worktree else None, pid=ports.pid, started=1000.0,
               lane="team", lane_reason="no stored time")
     calls = []
     index_calls = []
@@ -90,13 +104,29 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     ports.proc.programs[tool] = run
     assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
     original = world.read("original")
-    assert (original["state"], original["exit"]) == ("done", expected)
-    assert calls == [[tool, *args]] * (2 if retry else 1)
+    if jin == 2 and args[0] == "prove":
+        assert (original["state"], original["exit"]) == ("broken", 4)
+        assert original["reason"] == "ccjin prove exited 4: Jin's setup needs creator"
+        lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+        assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+        assert json.loads(lines[0])["tool"] == "ccjin"
+        assert json.loads(lines[0])["folder"] == str(ports.cwd)
+    else:
+        assert (original["state"], original["exit"]) == ("done", expected)
+        if jin == 2:
+            assert original.get("reason") != "ccjin prove exited 4: Jin's setup needs creator"
+            path = fault_log_path(ports.home)
+            assert not ports.files.exists(path) or not ports.files.read_text(path)
+    assert calls == [[tool, *args]] * (2 if retry or first == 5 else 1)
     assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
         assert any(line.startswith("ccdan slot: waiting for Ting's index") for line in reports)
-    other_reports = [line for line in reports if "Ting's index" not in line]
-    if index_mode == "ready":
+    remains = [line for line in reports if "Work remains in" in line]
+    assert len(remains) == int(first == 5 and second == 5)
+    other_reports = [line for line in reports if "Ting's index" not in line and line not in remains]
+    if jin == 2:
+        assert reports == ["ccdan slot: ccjin prove exited 4: Jin's setup needs creator"]
+    elif index_mode == "ready":
         assert other_reports == []
     else:
         assert len(other_reports) == 1

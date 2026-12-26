@@ -97,4 +97,140 @@ def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location)
     held_slot(ports, world.q)
     if manifest_set:
         ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
-    assert command(ports, "ccjin", args) == ["/tools/ccjin", *args]
+    before = ports.files.glob(world.q, "*.json")
+    prefix = [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held-prove"] if args[0] == "prove" else []
+    assert command(ports, "ccjin", args) == [*prefix, "/tools/ccjin", *args]
+    assert ports.files.glob(world.q, "*.json") == before
+
+
+@pytest.mark.parametrize("exits,expected,runs,remains,jin,owner", [
+    pytest.param([5, 0], 0, 2, False, None, False, id="repeat-success"),
+    pytest.param([5, 5], 5, 2, True, None, False, id="repeat-work-remains"),
+    pytest.param([0], 0, 1, False, None, False, id="success"),
+    pytest.param([3], 3, 1, False, None, False, id="failure"),
+    pytest.param([-15], -15, 1, False, None, False, id="signal"),
+    pytest.param([5, -15], -15, 2, False, None, False, id="repeat-signal"),
+    pytest.param([4], 4, 1, False, 2, True, id="jin2-exit-four-held-owner"),
+    pytest.param([4], 4, 1, False, 2, False, id="jin2-exit-four-no-owner"),
+    pytest.param([4], 4, 1, False, 2, "gone", id="jin2-exit-four-owner-gone"),
+    pytest.param([4], 4, 1, False, 2, "different", id="jin2-exit-four-owner-worktree"),
+    pytest.param([4], 4, 1, False, 2, "locked", id="jin2-exit-four-owner-lock-wait"),
+    pytest.param([4], 4, 1, False, 2, "queued-locked", id="jin2-queued-owner-lock-wait"),
+    pytest.param([4], 4, 1, False, 1, True, id="jin1-exit-four-held-owner"),
+])
+def test_held_prove(ports, world, capsys, exits, expected, runs, remains, jin, owner):
+    from dan.buildq.slot.forward_signals import ForwardSignals
+    from dan.buildq.slot.held_prove import held_prove
+    from dan.model.process import Result
+    from dan.paths.fault_log import fault_log_path
+
+    ports.git.init(str(ports.cwd))
+    if jin is not None:
+        manifest = ports.home / "example.toml"
+        ports.files.write_text(manifest, f"[land]\njin = {jin}\n")
+        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    if owner:
+        held_slot(ports, world.q, ticket="O")
+        worktree = ports.cwd.parent / "other-worktree" if owner == "different" else ports.cwd
+        original = world.put("O", kind="slot", state="running", pid=ports.pid, worktree=str(worktree))
+    if owner in ("locked", "queued-locked"):
+        ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "5"
+    calls = []
+    def run(call):
+        calls.append(call.argv)
+        if owner == "gone":
+            ports.files.remove(world.q / "O.json")
+        if owner in ("locked", "queued-locked"):
+            lock = ports.files.lock(world.q / ".lock")
+            ports.clock.call_later(5.1 if owner == "queued-locked" else 10, lambda: ports.files.unlock(lock))
+        return 0, Result(exits[len(calls) - 1] if len(calls) <= len(exits) else 99)
+    ports.proc.programs["/tools/ccjin"] = run
+    started = ports.clock.monotonic()
+    if owner == "queued-locked":
+        from dan.buildq.slot.run_slot_job import run_slot_job
+
+        result = run_slot_job(ports, ForwardSignals(ports), world.q / "O.json", "/tools/ccjin", ["prove"])
+        job = world.read("O")
+        assert (job["state"], job["exit"], job.get("reason")) == (
+            "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+    else:
+        result = held_prove(ports, ForwardSignals(ports), "/tools/ccjin", ["prove"])
+    assert result == expected
+    assert calls == [("/tools/ccjin", "prove")] * runs
+    err = capsys.readouterr().err
+    assert (f"Work remains in {ports.cwd}" in err) is remains
+    reason = "ccjin prove exited 4: Jin's setup needs creator"
+    assert err.count(reason) == int(jin == 2 and expected == 4)
+    path = fault_log_path(ports.home)
+    if jin == 2 and expected == 4:
+        if owner == "locked":
+            assert ports.clock.monotonic() - started == 5
+            assert world.read("O") == original
+            lines = ports.files.read_text(path).splitlines()
+            assert len(lines) == 1 and "lock-wait" in lines[0]
+            assert reason in lines[0]
+        else:
+            if owner and owner != "gone":
+                job = world.read("O")
+                assert (job["state"], job["exit"], job["reason"]) == ("broken", 4, reason)
+            assert ports.files.exists(path)
+            lines = ports.files.read_text(path).splitlines()
+            assert len(lines) == 1 and reason in lines[0]
+            folder = worktree if owner and owner != "gone" else ports.cwd
+            assert str(folder) in lines[0]
+            if owner == "different":
+                assert str(ports.cwd) not in lines[0]
+    else:
+        assert not ports.files.exists(path) or not ports.files.read_text(path)
+        if owner:
+            assert world.read("O") == original
+
+
+@pytest.mark.parametrize("exits,expected,remains", [
+    pytest.param([5, 0], 0, False, id="repeat-success"),
+    pytest.param([5, 5], 5, True, id="repeat-work-remains"),
+    pytest.param([-15], -15, False, id="signal"),
+    pytest.param([4], 4, False, id="jin2-exit-four-no-owner"),
+])
+def test_run_tool_held_prove(tmp_path, exits, expected, remains):
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[4]
+    tool = tmp_path / "ccjin"
+    counter = tmp_path / "counter"
+    tool.write_text("\n".join([
+        f"#!{sys.executable}",
+        "import os, signal, sys",
+        "from pathlib import Path",
+        "counter = Path(sys.argv[2])",
+        "n = int(counter.read_text()) if counter.exists() else 0",
+        "counter.write_text(str(n + 1))",
+        f"codes = {exits!r}",
+        "code = codes[n] if n < len(codes) else 99",
+        "os.kill(os.getpid(), signal.SIGTERM) if code == -15 else sys.exit(code)",
+    ]))
+    tool.chmod(0o755)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text("[land]\njin = 2\n")
+    env = {**os.environ, "HOME": str(tmp_path), env_name("CODETEAM_MANIFEST"): str(manifest),
+           env_name("CODETEAM_QUEUE_DIR"): str(tmp_path / "queue"),
+           "PYTHONPATH": os.pathsep.join([str(root / "bin"), str(root / "lib")])}
+    env.pop(env_name("CODETEAM_SLOT_TICKET"), None)
+    env.pop(env_name("CODETEAM_BUILDQ_TICKET"), None)
+    result = subprocess.run([sys.executable, str(root / "bin/buildq/slot/run_tool.py"), "--held-prove",
+                             str(tool), "prove", str(counter)], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == expected
+    assert ("Work remains in" in result.stderr) is remains
+    assert int(counter.read_text()) == len(exits)
+    if expected == 4:
+        from dan.paths.fault_log import fault_log_path
+
+        reason = "ccjin prove exited 4: Jin's setup needs creator"
+        assert reason in result.stderr
+        path = fault_log_path(tmp_path)
+        assert path.exists()
+        lines = path.read_text().splitlines()
+        assert len(lines) == 1 and reason in lines[0] and str(tmp_path) in lines[0]

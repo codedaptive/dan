@@ -16,6 +16,7 @@ from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.runner_jin_repeat import RunnerJinRepeat
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
+from dan.buildq.runner.runner_settled_child import RunnerSettledChild
 from dan.buildq.slot.slot_name import SLOT
 from dan.model.exit_fields import ADOPTED, NO_FRESH_RECORD, RUNNER_STOPPED, exit_fields
 
@@ -27,8 +28,9 @@ SLOT_GONE = (f"the {SLOT} process ended without recording the tool's exit "
              "(killed by SIGKILL, or its pid was reused)")
 
 
-class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
-    """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle."""
+class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
+    """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle,
+    and a settled job's child is hang-watched until it exits, then forgotten."""
 
     def prune(self, cfg: Config) -> None:
         cutoff = self.ports.clock.now() - cfg.retention_hours * 3600
@@ -40,21 +42,24 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
             for ext in ("json", "log", "out", "err"):
                 self.ports.files.remove(self.q / f"{job['ticket']}.{ext}", missing_ok=True)
             del self.jobs[job["ticket"]]
+            self.forget_child(job["ticket"])
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
-        """Settle under the expected state, recording an unknown exit for a job that never ran."""
+        """Settle under the expected state, recording an unknown exit for a job that never ran. The hang watch is
+        dropped here only when the runner has no child for the job; otherwise forget_child drops it."""
         fields = missing_env_clause(state, fields, lambda: self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job)
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
                                              **fields}, expect=expect)
-        self.watches.pop(job["ticket"], None)
-        self.log_sizes.pop(job["ticket"], None)
+        if job["ticket"] not in self.children:
+            self.watches.pop(job["ticket"], None)
+            self.log_sizes.pop(job["ticket"], None)
         return written
 
     def reconcile(self) -> None:
         table = {}
-        if any(j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
+        if self.children or any(j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
             table = process_table(self.ports.proc)
         for job in list(self.jobs.values()):
             self.guarded(job, lambda j: self.reconcile_job(j, table))
@@ -69,6 +74,8 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
             self.reconcile_slot(job)
         elif state == "running":
             self.reconcile_run(job, table)
+        elif job["ticket"] in self.children:
+            self.reconcile_settled(job, table)
 
     def reconcile_run(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
         """Watch a live child or repeat, requeue or settle an ended run before forgetting its exit."""
@@ -78,26 +85,20 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver):
         if over:
             self.run_over(job, rc)
             return
-        cpu = self.ports.rules.tree_cpu(job["pid"], table, exclude=(self.ports.pid,),
-                                        sample=self.ports.proc.cpu_seconds)
-        self.enforce_hang(job, self.ports.clock.monotonic(), cpu)
+        self.watch_hang(job, table)
 
     def child_pid(self, job: dict) -> dict | None:
         """A running job whose file has no pid: when the runner has its child (the pid write after the spawn did not
         land), the child's pid is written with `started` stamped now, as start() does, and the written job returned;
-        with no child the runner stopped before it started the job, which settles broken. None when there is nothing
-        more to reconcile."""
+        with no child the runner stopped before it started the job, which settles broken while its file still says
+        running. None when there is nothing more to reconcile."""
         if (child := self.children.get(job["ticket"])) is None:
-            self.settle(job, "broken", reason=RUNNER_STOPPED)
+            self.settle(job, "broken", expect="running", reason=RUNNER_STOPPED)
             return None
         return self.write(job["ticket"], {"pid": child, "started": self.ports.clock.now()}, expect="running")
 
-    def forget_child(self, ticket: str) -> None:
-        self.children.pop(ticket, None)
-        self.exits.pop(ticket, None)
-
     def ended(self, job: dict) -> tuple[bool, int | None]:
-        """Whether a running job's process is over, and its exit code when it was the runner's own child: a child is
+        """Whether a job's process is over, and its exit code when it was the runner's own child: a child is
         over once it has exited; with no child, the job is over when its pid is None or not alive, or now names a
         process started after the job's pid_started (a reused pid)."""
         ticket = job["ticket"]

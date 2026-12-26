@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.buildq.admission import busy_teams, pool_totals
 from dan.paths.env_name import env_name
 
 if TYPE_CHECKING:
@@ -46,6 +47,8 @@ class Rules(SlotRules):
     order_trees: Callable
     sweep_stale_targets: Callable
     prune_reused_trees: Callable
+    pool_totals: Callable = pool_totals
+    busy_teams: Callable = busy_teams
 
 
 @dataclass

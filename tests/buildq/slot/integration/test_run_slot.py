@@ -6,6 +6,7 @@ from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.run_slot import run_slot
 from dan.model.exit_fields import exit_fields
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 
 
 @pytest.mark.parametrize("reap,wait_fault,marked,position,unrecorded,expected,calls", [
@@ -19,6 +20,7 @@ from dan.paths.env_name import env_name
     pytest.param("wall-time", False, False, None, False, -9, 1, id="gated-wall-time-stop"),
     pytest.param("queued", False, False, 3, False, 7, 2, id="requeue-queue-full"),
     pytest.param("queued", True, False, None, True, 75, 1, id="requeue-fault-unrecorded"),
+    pytest.param("queued", True, False, None, "locked", 75, 1, id="requeue-fault-lock-wait"),
 ])
 def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, position, unrecorded, expected, calls):
     path = world.q / "slot.json"
@@ -29,6 +31,7 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
     ports.env[env_name("CODETEAM_BUILDQ_TICK")] = "0.1"
     signals = ForwardSignals(ports)
     invocations = []
+    requeued_job = []
 
     def run(p, s, tool, args, log=None):
         invocations.append((p, s, tool, args, log))
@@ -42,7 +45,12 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
             return -9
         if reap and len(invocations) == 1:
             world.write(path, world.read("slot") | {"state": reap, "requeued": 2, "position": position})
-            if unrecorded:
+            if unrecorded == "locked":
+                requeued_job.append(world.read("slot"))
+                ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "5"
+                lock = ports.files.lock(world.q / ".lock")
+                ports.clock.call_later(10, lambda: ports.files.unlock(lock))
+            elif unrecorded:
                 ports.files.read_only.add(world.q)
             if reap == "queued" and not wait_fault:
                 ports.clock.call_later(0.1, lambda: world.write(path, world.read("slot") | {"state": "running"}))
@@ -72,7 +80,13 @@ def test_run_slot(ports, world, tmp_path, capsys, reap, wait_fault, marked, posi
         assert not any(line.startswith("ccdan slot: ") for line in capsys.readouterr().err.splitlines())
     elif wait_fault:
         lines = capsys.readouterr().err.splitlines()
-        if unrecorded:
+        if unrecorded == "locked":
+            assert ports.clock.monotonic() == pytest.approx(5.1)
+            assert saved == requeued_job[0]
+            faults = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+            assert len(faults) == 1
+            assert json.loads(faults[0])["reason"].startswith("lock-wait: gave up waiting for Q/.lock")
+        elif unrecorded:
             assert saved["state"] == "queued"
             assert len(lines) == 2
             assert all(line.startswith("ccdan slot: ") for line in lines)

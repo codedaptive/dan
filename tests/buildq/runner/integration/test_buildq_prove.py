@@ -28,13 +28,17 @@ def queued(world, ports):
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
-@pytest.mark.parametrize("count,passes,code,verdict", [
-    pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
-    (2, True, 0, "PASS"), (2, False, 1, "FAIL"),
-    pytest.param(0, True, 4, None, id="exit-4-settles-broken-for-creator"),
-    pytest.param(2, True, 5, None, id="second-exit-5-settles"),
+@pytest.mark.parametrize("count,passes,code,verdict,clear_worktree", [
+    pytest.param(0, True, 0, "PASS", False, id="no-rows-passes"),
+    pytest.param(1, True, 0, "PASS", False, id="1-True-0-PASS"),
+    pytest.param(1, False, 1, "FAIL", False, id="1-False-1-FAIL"),
+    pytest.param(2, True, 0, "PASS", False, id="2-True-0-PASS"),
+    pytest.param(2, False, 1, "FAIL", False, id="2-False-1-FAIL"),
+    pytest.param(0, True, 4, None, False, id="exit-4-settles-broken-for-creator"),
+    pytest.param(0, True, 4, None, True, id="exit-4-no-worktree"),
+    pytest.param(2, True, 5, None, False, id="second-exit-5-settles"),
 ])
-def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
+def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict, clear_worktree):
     if code == 4:
         ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
         runner.start(world.put("B", cost=1))
@@ -50,6 +54,8 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     assert call.new_session and call.env[env_name("CODETEAM_BUILDQ_TICKET")] == "T"
     assert call.env["PATH"] == "/team" and call.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     if code == 4:
+        if clear_worktree:
+            world.write(world.q / "T.json", first | {"worktree": None})
         runner.tick()
         job = world.read("T")
         assert (job["state"], job["exit"], job["reason"]) == (
@@ -57,6 +63,8 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
         assert not job.get("front") and job.get("repeats", 0) == 0
         lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
         assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+        if clear_worktree:
+            assert json.loads(lines[0])["folder"] == str(ports.cwd)
         return
     runner.reconcile_run(first, {})
     for _ in range(1, count):
@@ -101,16 +109,45 @@ def test_exit4_failure_settles_for_creator(queued, world, runner, ports, monkeyp
     assert json.loads(lines[0])["tool"] == "ccjin"
 
 
-def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch):
-    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+@pytest.mark.parametrize("state,code,repeated", [
+    pytest.param("done", 4, False, id="done-exit4"),
+    pytest.param("broken", 0, False, id="broken-exit0"),
+    pytest.param("broken", 5, True, id="broken-repeat-exit5"),
+])
+def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch, state, code, repeated):
+    if code == 4:
+        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    ports.jin.pending = int(code == 5)
     runner.start(queued)
-    job = world.read("T")
-    settled = job | {"state": "done", "exit": 0, "reason": "already settled"}
+    job = world.read("T") | {"repeated": repeated}
+    reason = "ccjin prove exited 4: Jin's setup needs creator" if state == "broken" else "already settled"
+    settled = job | {"state": state, "exit": 4 if state == "broken" else 0, "reason": reason}
     world.write(world.q / "T.json", settled)
+    path = fault_log_path(ports.home)
+    if state == "broken":
+        ports.files.ensure_folder(path.parent)
+        ports.files.write_text(path, json.dumps({"reason": reason}) + "\n")
     runner.reconcile_run(job, {})
     assert world.read("T") == settled
-    path = fault_log_path(ports.home)
-    assert not ports.files.exists(path) or not ports.files.read_text(path)
+    assert not ports.files.exists(world.history)
+    assert (ports.files.read_text(path).splitlines() if ports.files.exists(path) else []) == (
+        [json.dumps({"reason": reason})] if state == "broken" else [])
+
+
+def test_broken_job_child_is_collected_after_exit(queued, world, runner, ports):
+    runner.start(queued)
+    job = world.read("T")
+    ports.proc.processes[job["pid"]].ends = ports.clock.monotonic() + 60
+    settled = job | {"state": "broken", "exit": 4, "reason": "ccjin prove exited 4: Jin's setup needs creator",
+                     "finished": ports.clock.now()}
+    world.write(world.q / "T.json", settled)
+    runner.tick()
+    assert "T" in runner.children
+    assert world.read("T") == settled
+    ports.clock.sleep(60)
+    runner.tick()
+    assert "T" not in runner.children and "T" not in runner.exits
+    assert world.read("T") == settled
 
 
 @pytest.mark.parametrize("code,refusal,reason", [

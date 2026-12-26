@@ -5,10 +5,11 @@ from dan.buildq.is_always import is_always
 from dan.buildq.queue import Queue
 from dan.buildq.read_json import read_json
 from dan.buildq.slot.admission import wait_in_queue
+from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.buildq.slot.record_exit import record_exit
 from dan.buildq.slot.settle_unused import settle_unused
 from dan.buildq.slot.slot_name import SLOT
-from dan.model.errors import QueueUnavailable
+from dan.model.errors import LockStall, QueueUnavailable
 from dan.model.exit_fields import exit_fields
 
 TOOL_FAULT = 75
@@ -25,9 +26,11 @@ def _requeue_fault(ports, job_file: Path, why: QueueUnavailable) -> int:
         "reason": reason, "fault": "requeue-wait", **exit_fields(None, reason),
     }
     try:
-        Queue(ports, job_file.parent).update(job_file.stem, change, expect="queued", bounded=False)
+        Queue(ports, job_file.parent).update(job_file.stem, change, expect="queued")
     except Exception as e:
         lines.append(f"could not record the fault in {job_file}: {type(e).__name__}: {e}")
+        if isinstance(e, LockStall):
+            lock_wait_fault(ports, e)
     for line in lines:
         ports.report(f"{SLOT}: {line}")
     return TOOL_FAULT
@@ -84,5 +87,5 @@ def run_slot(ports, signals, job_file: Path, run: Callable[..., int], tool: str,
             wait_in_queue(ports, job_file.parent, job_file, ports.clock.now())
         except QueueUnavailable as e:
             return _requeue_fault(ports, job_file, e)
-    record_exit(ports, job_file, code)
+    record_exit(ports, job_file, code, tool=tool, args=args)
     return code

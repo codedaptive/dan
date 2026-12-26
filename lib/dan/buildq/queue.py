@@ -59,18 +59,16 @@ class Queue:
         return [job for name, job in jobs if well_formed(job, name)]
 
     def update(self, ticket: str, change: dict, expect: str | None = None, *,
-               waiting: Callable[[], None] | None = None, bounded: bool = True) -> dict | None:
+               waiting: Callable[[], None] | None = None) -> dict | None:
         """Read the job fresh, apply change, write it, all under Q/.lock; None when the job is gone or no longer in
         state `expect`. A job the change leaves settled is written and returned with env `{}` (D560). While another
-        process holds Q/.lock, `waiting` (the runner's heartbeat) is called every CODETEAM_BUILDQ_TICK seconds. When
-        `bounded` (the runner's writes), the wait is bounded by CODETEAM_BUILDQ_LOCK_WAIT seconds: when it gives up,
-        nothing is written and LockStall is raised. With bounded=False (the slot client's exit record, which only it
-        can know) the wait has no bound and lasts until Q/.lock is free. When Q/.lock cannot be taken at all (opening
-        it or a flock on it fails, the waiting helper's included), nothing is written and LockStall is raised with
-        that error as its cause."""
+        process holds Q/.lock, `waiting` (the runner's heartbeat) is called every CODETEAM_BUILDQ_TICK seconds. The
+        wait is bounded by CODETEAM_BUILDQ_LOCK_WAIT seconds: when it gives up, nothing is written and LockStall is
+        raised. When Q/.lock cannot be taken at all (opening it or a flock on it fails, the waiting helper's
+        included), nothing is written and LockStall is raised with that error as its cause."""
         bound = lock_wait_seconds(self.ports.env)
         try:
-            fd = self._lock(waiting, bound if bounded else None)
+            fd = self._lock(waiting, bound)
         except OSError as error:
             raise LockStall(ticket, bound, cause=error) from error
         if fd is None:
@@ -90,15 +88,14 @@ class Queue:
     def _lock(self, waiting, bound):
         path = self.q / ".lock"
         lock = self.ports.files.lock
-        if waiting is None or (bound is not None and bound <= 0):
+        if waiting is None or bound <= 0:
             return lock(path, timeout=bound)
         if (token := lock(path, timeout=0)) is not None:
             return token
 
         def beat():
             with contextlib.suppress(Exception):
-                waiting()  # A failed heartbeat cannot abort the waiting writer.
+                waiting()
 
-        # Keep our place among blocking flock waiters throughout the wait, even during a slow beat.
         with self.ports.clock.periodic(max(tick_seconds(self.ports.env), 0.001), beat):
             return lock(path, timeout=bound)
