@@ -35,7 +35,7 @@
   reviewers via hooks #55490, taking Orc's pick (a).
 - **What changed (zone guard SPEC).** A program key set for the command by `GIT_CONFIG_COUNT` with a
   `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pair is refused the same way as one set with `-c`. The list now
-  lives in `program_key.py` (`PROGRAM_KEYS`, read through `program_key`), as hooks built it.
+  lives in `program_key.py` (`PROGRAM_KEYS`, read through `is_program_key` in `is_program_key.py`), as hooks built it.
 - **Why.** The pairs are git's third way to set a config key on the line, next to `-c` and `--config-env`, and they
   reach the same keys. Naming two of the three ways left `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager
   GIT_CONFIG_VALUE_0=<program> git log` open on Kong, the hole this ADR closed. The list is the same list, so this

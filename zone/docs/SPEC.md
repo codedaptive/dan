@@ -193,6 +193,8 @@ code package folder, naming the lane whose area covers it or saying it has none 
 the package-manager cases above and ccwuji's landing verbs are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
 worktree; `orchestrator_owns` is not read for it, and `git add` is not judged, except that a path under `workshop_files` is refused to it by `git add` (and `git rm` and `git mv`) as by a write. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, the ccjin receipt refusal and, on the four edit tools, the workshop-file refusal (the designer's session is not refused it). The read-only seats (`spec-guard`, `docs`, `docs-review`) also get git config pointer and include refusals. A git config write outside the clone is refused on every seat. A zoned or walled lane's git command with a config pointer or include on the line or in an expanded alias is refused, including a builtin; the refusal names the source.
 
+Outside a request folder, the docs seat is refused a write, copy or move whose last name component cannot be read because it holds a variable, backtick or substitution, or holds `INTERFACE` in any case. A glob matching nothing is judged by its literal name. Each copy or move source is brace-expanded and its glob matched in its own folder; every matched name is judged. A source the guard cannot expand is refused when the destination folder cannot be read. A destination glob matching nothing is read as placed, not unreadable. These unreadable-name refusals do not apply to readable SPEC and README names (`refuse_unplaced_interface.py`). This includes shell writes such as `tee "$LOG"`.
+
 After each Bash call of a lane and of its subagents in the lane's Wuji request folder (a zone or attempt folder is not checked),
 the zone-guard context check
 (`share/claude-hooks/zone_guard/shell_writes_check.py`; SPEC v5.5 §18.2 and §18.3) judges the paths the call changed there
@@ -1783,14 +1785,18 @@ Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart 
 
 ### share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
-The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
-`updatedInput`, allows the call, and logs each drop. The loop's restart mark `restart_pending` never refuses a call
+The hook handles Claude Code `Agent` and `Task` and Codex `spawn_agent` and `collaborationspawn_agent` calls. Before a `request-lead` start, it asks the shared dirty-folders check for `<team root>/land/wo`. If the scan lists folders, it denies the start with each folder's reason and clean command. It logs each unreadable record once to the shared fault log and sends a NOTE to its zone or orc. If the check cannot run, it allows the start and reports the failure on stderr and in a dirty-folders-check fault line.
+
+Before applying the bake-off exception or dropping a model, the guard resolves the call's model through `dan.model.harness.resolve` (SPEC v5.5 §31 step 4). It supplies the calling harness alone as available and an empty narrow; on Claude Code, `CLAUDE_CODE_SUBAGENT_MODEL` overrides the named model. A broken routing rule refuses the call with exit 2 and its text on stderr, and writes one `tool hooks` line to `~/.local/state/code-chi/tool-faults.log` naming the rule, agent, model and harness. It writes no hook-events or own log entry and sends no NOTE for that refusal. A model excluded by the default narrow is refused as `manifest-narrow`. Allowed calls continue as before.
+
+For an allowed call it drops `model` and `effort` from subagent starts through
+`updatedInput` and logs each drop. The loop's restart mark `restart_pending` never refuses a call
 here: the seat goes on starting leads while it is marked (SPEC v5.5 §9 step 9). The one
 exception to the drop is a `subagent_type` of exactly
 `bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
 unchecked, and its `effort` is kept when it is exactly `medium`, `high` or `xhigh` (case-sensitive; `BAKEOFF_EFFORTS`
 and `bakeoff_effort` in the same file). Any other effort is dropped through `updatedInput`, so the agent file's effort
-applies; a bakeoff-worker start is never refused for its model or effort, and with nothing dropped its input passes
+applies; a bakeoff-worker start that passes the routing and lead-start checks is not refused for its effort, and with nothing dropped its input passes
 unchanged (no hook output). Every bakeoff-worker start that is not refused writes one JSON row
 `{t, session, agent, description, model, action: "kept", effort, effort_action}`, where `model` is the value given or
 `"no model given"`, `effort` is the value given (kept or dropped) or `"no effort given"` (absent or `""`), and
