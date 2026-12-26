@@ -7,7 +7,7 @@ from dan.manifest import reader
 from dan.manifest.integration_branch import integration_branch
 from dan.manifest.launch import expand_value
 from dan.manifest.v54_refusal import v54_refusal
-from dan.model.patrol import BACKUP_PREFIX
+from dan.model.branch_groups import BACKUP_PREFIX
 from dan.paths.state_root import state_root
 from dan.runtime.git import flat, short
 from dan.runtime.refuse_v54 import refuse_v54
