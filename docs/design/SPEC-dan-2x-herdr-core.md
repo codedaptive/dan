@@ -1115,7 +1115,7 @@ sent to it, so a later count needs no migration.
     with no migration and no new store. A message redelivered to a new run starts its attempt count
     again, since the new run is a fresh program.
   - **One lost entry is accepted.** A start by another process in the same tick can overwrite one delivery entry, the
-    same window `last_mids` already accepts. It costs at most one count on one run's row, and the message itself is
+    same window `last_mids` already accepts. It costs at most one count in one run's run-end line, and the message itself is
     still delivered or held as §13.4 says.
 - **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels.
 - **One run at a time.** A seat has at most one live run. A start for a seat whose recorded address is live is
@@ -1173,14 +1173,23 @@ and it may save a report it was asked for.
   `moot_write_journal`, `moot_file_fact` and `moot_retire_fact`, by the same memory check as any seat, and the
   `codeteam-question` command, whose access the command's own check decides (§10.8.3's row for it), not the guard. It
   lets through the Director's own mail (`codeteam2 say`), since a reply is how its answers reach anyone (hooks'
-  port-director-reports, Kong, Orc #9295), and the session's own task list (`TaskCreate`, `TaskUpdate`), which every
+  port-director-reports, Kong, Orc #9295). That mail goes, under the Director's own session and the team's own
+  manifest, only to the team's orchestrator, its designer, `creator`, `codeteam` and the team's users (Bob), one or
+  several of them. Mail to `all`, to a lane or any other seat, on a `link:` channel, or from an external assistant is
+  refused, so the Director's answers reach the workshop and never steer the floor around the orchestrator (Kong
+  #9883, Orc #9886). The guard also lets through the session's own task list (`TaskCreate`, `TaskUpdate`), which every
   seat keeps and which writes nothing outside the session (Orc #9362). Nothing else that writes gets through: no
-  file edit, no other write tool and no other command.
+  file edit, no other write tool and no other command. The guard knows the Director only from the team manifest.
+  When that manifest cannot be read, it fails closed for every staff session but the orchestrator's (SPEC v5.5 §8, "A
+  team manifest the guard cannot read"), so a Director never gets an ordinary seat's writes because of the fault.
 - **The Director's folder and its includes** (as Dan 1.x's Director seat, `e1c24cd97`; loop and runtime, Orc #9425).
   Claude Code's approval of a folder's external `CLAUDE.md` includes (`hasClaudeMdExternalIncludesApproved`) is given
   to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's
   `<root>/team/claude/rules`. Otherwise the approval is withheld, and cleared if it was set, and one line names the
-  Director and the import that is outside. So a read-only seat loads only the team's own rules. Runtime's Director
+  Director and the import that is outside. So a read-only seat loads only the team's own rules. The check reads
+  the Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches. Those rules files are
+  workshop files: the guard keeps every floor agent out of them, and they change only through the designer on Bob's
+  word, so what they import is the workshop's choice (Kong, runtime's svtxstpw, Orc #10084). Runtime's Director
   seat sets or clears that flag, and is the only code that does. Every other writer of trust entries (`approve_dirs`
   in `team up`, `init`) gives a Director's folder the trust entry alone and leaves the includes flag as it is.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks

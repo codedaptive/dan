@@ -71,3 +71,29 @@
   One writer for the flag keeps `team up` from undoing the Director seat's decision, as loop found it would.
 - **Option not taken:** withhold the includes from every Director folder. The team's own rules come in through those
   imports, and the Director needs them.
+
+## Amendment 5 (2026-12-25): whom the Director's mail may reach
+
+- **Who decided:** the designer, on Kong #9883 as Orc #9886 brought it.
+- **What changed in the spec:** herdr-core §14 "The guard" names the recipients of the Director's own mail: the team's
+  orchestrator, its designer, `creator`, `codeteam` and the team's users, sent under its own session and manifest.
+  Mail to `all`, to a lane or other seat, on a `link:` channel, or from an external assistant is refused. This is what
+  hooks' `director_command.py` already allows.
+- **Why:** the Director works for the workshop. Its answers go to Bob, the designer and the orchestrator, and process
+  findings to creator. Mail straight to a lane would steer the floor around the orchestrator, and `all` would reach
+  every seat at once.
+- **Option not taken:** widen the guard to any seat. Nothing the Director does needs it, and it would give a
+  read-only seat a way to direct work.
+
+## Amendment 6 (2026-12-25): the includes check reads the Director's own CLAUDE.md only
+
+- **Who decided:** the designer, on Kong's question from runtime's svtxstpw fix as Orc #10084 brought it, taking
+  Orc's pick (a).
+- **What changed in the spec:** herdr-core §14 "The Director's folder and its includes" says the check reads the
+  Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches.
+- **Why:** the boundary is `<root>/team/claude/rules`, and every file inside it is a workshop file. The guard keeps
+  floor agents out of those files, and they change only through the designer on Bob's word. An import inside one is
+  the workshop's choice, made in the same file it governs. Checking again inside would police the workshop's own
+  files.
+- **Option not taken:** check imports recursively through each rules file. It adds a parser for a case only the
+  workshop can create, and it would refuse a rules import the workshop chose on purpose.

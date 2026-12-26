@@ -25,3 +25,15 @@
 
 - **`~/devlop/<product>-team`,** v1's default. It names no live team's folder, and two teams that share a product
   would share a folder.
+
+## Amendment 1 (2026-12-25): the stem comes from the resolved manifest
+
+- **Who decided:** the designer, on Kong's check of hooks' ff-hand-step-valueerror as Orc #10290 brought it, taking
+  Orc's and Kong's pick.
+- **What changed in the spec:** team-contract.md "The team folder" takes `<stem>` from the manifest's file name after
+  symlinks are resolved, not from the path the caller was given.
+- **Why:** one manifest file is one team. When a symlink's name differs from its target's, the given-path rule would
+  give that one team two folders, depending on which path a tool was handed. Runtime's `Team`, loop's `team_hook` and
+  `seat_of_sid`, and hooks' `team_folder.py` already resolve first, so the code agrees and the text follows it.
+- **Option not taken:** the file name of the path as given. It would need three zones to change one line each, and it
+  would let one team's tools disagree about its folder.
