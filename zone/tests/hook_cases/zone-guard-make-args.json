@@ -1141,71 +1141,6 @@
         "event": {
           "tool_name": "Bash",
           "tool_input": {
-            "command": "make clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/wo/AKit/live-wo"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make zone-clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/wo/AKit/live-wo"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/wo/AKit/done-wo"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make zone-clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/wo/AKit/done-wo"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/wo/BKit/wo1"
-        },
-        "exit": 2,
-        "stdout": "",
-        "stderr": "Zone guard: make in `/home/devlop/fixture/team-x/wo/BKit/wo1` (not one of this lane's worktrees) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
             "command": "make zone-clean CLEAN_DIRS=../other"
           },
           "cwd": "/home/devlop/fixture/team-x/wo/AKit/live-wo"
@@ -1213,32 +1148,6 @@
         "exit": 2,
         "stdout": "",
         "stderr": "Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS\n"
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/zwt/AKit"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
-      },
-      {
-        "mode": "pretool",
-        "event": {
-          "tool_name": "Bash",
-          "tool_input": {
-            "command": "make zone-clean"
-          },
-          "cwd": "/home/devlop/fixture/team-x/zwt/AKit"
-        },
-        "exit": 0,
-        "stdout": "",
-        "stderr": ""
       },
       {
         "mode": "pretool",
@@ -1382,6 +1291,230 @@
         "exit": 0,
         "stdout": "",
         "stderr": ""
+      }
+    ]
+  },
+  {
+    "setup": {
+      "env": {
+        "CODETEAM_ZONE": "crates",
+        "HOME": "/home",
+        "CODETEAM_SWT": "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib",
+        "CODETEAM_SESSION": "lib"
+      },
+      "folders": [
+        "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib/.git",
+        "/home/devlop/fixture/team-srv/zwt/lib/.git",
+        "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first/.git",
+        "/home/devlop/fixture/team-srv/wo/core/wo1/.git"
+      ],
+      "files": {
+        "/home/devlop/fixture/team-srv/team/team.json": "{\"lanes\": {\"lib\": {\"path\": \"crates\", \"owns\": []}, \"core\": {\"path\": \"core\", \"owns\": []}}}\n",
+        "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib/Makefile": "",
+        "/home/devlop/fixture/team-srv/zwt/lib/Makefile": "",
+        "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first/Makefile": "",
+        "/home/devlop/fixture/team-srv/wo/core/wo1/Makefile": "",
+        "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib/crates/Makefile": ""
+      },
+      "tracked": {
+        "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib": [
+          "Makefile",
+          "crates/Makefile"
+        ],
+        "/home/devlop/fixture/team-srv/zwt/lib": [
+          "Makefile"
+        ],
+        "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first": [
+          "Makefile"
+        ],
+        "/home/devlop/fixture/team-srv/wo/core/wo1": [
+          "Makefile"
+        ]
+      },
+      "links": {}
+    },
+    "cases": [
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/zwt/lib clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `clean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/workcrews/lib/repo-lib/crates clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `clean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/core/wo1 clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "(not one of this lane's worktrees)"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/zwt/lib zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `zone-clean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/workcrews/lib/repo-lib/crates zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `zone-clean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/core/wo1 zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "(not one of this lane's worktrees)"
       },
       {
         "mode": "pretool",
@@ -1390,11 +1523,89 @@
           "tool_input": {
             "command": "make tingclean"
           },
-          "cwd": "/home/devlop/fixture/team-x/wo/AKit/live-wo"
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
         },
         "exit": 0,
         "stdout": "",
         "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/zwt/lib tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/lib/wo-m2-drain-first tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/workcrews/lib/repo-lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `tingclean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/workcrews/lib/repo-lib/crates tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "make target `tingclean`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -C /home/devlop/fixture/team-srv/wo/core/wo1 tingclean"
+          },
+          "cwd": "/home/devlop/fixture/team-srv/zwt/lib"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "(not one of this lane's worktrees)"
       }
     ]
   }
