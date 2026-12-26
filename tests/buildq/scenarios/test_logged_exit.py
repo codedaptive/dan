@@ -12,14 +12,14 @@ SIGNALS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
 
 
 @pytest.mark.parametrize(
-    "body_signal, body_error, append_marker, expected_result, expects_system_exit, after_return, expected_text, line_ends",
+    "body_signal, body_error, append_marker, expected_result, expects_system_exit, after_return, expected_text, line_ends, held_at_exit_line",
     [
-        pytest.param(False, False, None, 0, False, False, "exit 0: once", True, id="once"),
-        pytest.param(False, False, "exit 0:", 130, True, False, "exit 0: once", True, id="signal-after-exit-line"),
-        pytest.param(False, False, None, 0, False, True, "exit 0: once", True, id="signal-after-return"),
-        pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT, sender unknown, ppid=none", True, id="second-signal-during-signal-exit"),
-        pytest.param("catch", False, None, 0, False, False, "exit 0: caught 2", True, id="caught-signal-interrupt"),
-        pytest.param(False, True, "exit: RuntimeError", 130, True, False, "exit: RuntimeError: boom", False, id="signal-after-error-line"),
+        pytest.param(False, False, None, 0, False, False, "exit 0: once", True, True, id="once"),
+        pytest.param(False, False, "exit 0:", 130, True, False, "exit 0: once", True, True, id="signal-after-exit-line"),
+        pytest.param(False, False, None, 0, False, True, "exit 0: once", True, True, id="signal-after-return"),
+        pytest.param(True, False, "exit: signal", 130, False, False, "exit: signal 2 SIGINT, sender unknown, ppid=none", True, False, id="second-signal-during-signal-exit"),
+        pytest.param("catch", False, None, 0, False, False, "exit 0: caught 2", True, True, id="caught-signal-interrupt"),
+        pytest.param(False, True, "exit: RuntimeError", 130, True, False, "exit: RuntimeError: boom", False, True, id="signal-after-error-line"),
     ],
 )
 def test_logged_exit(
@@ -31,12 +31,14 @@ def test_logged_exit(
     after_return,
     expected_text,
     line_ends,
+    held_at_exit_line,
     ports,
     world,
     monkeypatch,
 ):
     append = ports.files.append
     signalled = False
+    blocked_at_exit = []
 
     def body():
         if body_signal == "catch":
@@ -52,6 +54,8 @@ def test_logged_exit(
 
     def append_and_signal(path, data, **kwargs):
         nonlocal signalled
+        if "exit 0:" in data or "exit: RuntimeError" in data:
+            blocked_at_exit.append(set(ports.proc.blocked))
         append(path, data, **kwargs)
         if append_marker and not signalled and append_marker in data:
             signalled = True
@@ -78,5 +82,8 @@ def test_logged_exit(
         assert lines[0].endswith(expected_text)
     else:
         assert expected_text in lines[0]
+    if held_at_exit_line:
+        assert len(blocked_at_exit) == 1
+        assert set(SIGNALS) <= blocked_at_exit[0]
     for signum in SIGNALS:
         assert isinstance(signal.getsignal(signum), SignalLatch)
