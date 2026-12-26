@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zut
 """codeteam v2 unit tests: the loop's rules (scheduler plan and bundle)."""
 import unittest
 
