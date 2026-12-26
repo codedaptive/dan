@@ -72,6 +72,11 @@ def test_checkpoint_remote(manifest, expected):
     pytest.param({"heads_remote": "none"}, (None, "heads_remote none"), id="heads-remote-none"),
     pytest.param({"local_only": True, "heads_remote": "mirror"}, (None, "local_only"), id="local-only"),
     pytest.param({"local_only": True, "heads_remote": "none"}, (None, "local_only"), id="local-only-and-none"),
+    pytest.param({"heads_remote": "/srv/repos/x.git"}, (None, "local remote /srv/repos/x.git"), id="absolute-path"),
+    pytest.param({"heads_remote": "../x.git"}, (None, "local remote ../x.git"), id="relative-path"),
+    pytest.param({"heads_remote": "file:///srv/repos/x.git"}, (None, "local remote file:///srv/repos/x.git"), id="file-url"),
+    pytest.param({"heads_remote": "nosuch"}, ("nosuch", None), id="missing-name"),
+    pytest.param({"heads_remote": "https://example.com/x.git"}, ("https://example.com/x.git", None), id="network-url"),
 ])
 def test_checkpoint_remote_reason(manifest, expected):
     assert checkpoint_remote_reason(manifest) == expected
