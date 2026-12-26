@@ -8,8 +8,8 @@ from dan.team._helper_waits import _running, _waits_on
 from dan.team.helper_meta import helper_meta
 from dan.timefmt.epoch import epoch
 from dan.transcripts.helper_scan import scan_helper
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.record_text import blocks, interrupted
-from dan.team.read_tail import read_tail
 
 # A lead's transcript runs to a few MB; the tail bounds a read the loop repeats each minute while the helper lives.
 TAIL = 4_000_000

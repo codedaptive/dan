@@ -1,6 +1,6 @@
 """Runtime.between_turns: whether a session's transcript says its own turn has ended."""
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.state import record_state
 from dan.transcripts.tail import decoded
 

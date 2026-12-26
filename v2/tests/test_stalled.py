@@ -63,13 +63,6 @@ class StalledTest(unittest.TestCase):
         self.assertEqual(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 300}}), [])
         self.assertEqual(len(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 3600}})), 1)
 
-    def test_a_work_order_whose_land_is_running_is_not_stalled(self):
-        """Orc-Moot #4070 (D387): Stage 2 changes nothing in the tree for its whole run (70 min for tooling's land
-        tonight), so a work order a live land names is not stalled, and is judged as before once the land ends."""
-        self.tree("landing")
-        self.assertEqual(self.lines(landing={"landing", "other"}), [])
-        self.assertEqual(len(self.lines(landing={"other"})), 1)
-
     def bounce(self, name, minutes_ago):
         p = self.land / "wo" / f"{name}.bounce.txt"
         self.ports.clock.wall_ns = int((self.now - minutes_ago * 60) * 1e9)
@@ -104,6 +97,21 @@ class StalledTest(unittest.TestCase):
         self.assertEqual(len(woke), 1)
         self.assertIn("STALLED WORK ORDER", woke[0])
         self.assertTrue(any(ride and "BRANCHES" in t for t, ride in sent))
+
+
+@pytest.mark.parametrize("landing, expected", [
+    ({"landing", "other"}, []),
+    ({"other"}, ["eventlog: STALLED WORK ORDER landing"]),
+    (None, []),
+])
+def test_stalled_work_orders_landing(landing, expected):
+    ports = patrol_inputs("/team/land/wo")
+    tree = Path("/team/wo/eventlog/landing")
+    base = work_tree(ports, tree, int(ports.clock.now() - 7200), 1)
+    ports.files.write_text(Path("/team/land/wo/landing.json"), json.dumps({
+        "wo": "landing", "zone": "eventlog", "tree": str(tree), "base": base}))
+    lines = stalled_work_orders(ports, Path("/team/land"), {}, {}, {}, ports.clock.now(), landing=landing)
+    assert [line.split(",", 1)[0] for line in lines] == expected
 
 
 class StalledRangeUnitTest(unittest.TestCase):

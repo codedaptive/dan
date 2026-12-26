@@ -24,14 +24,15 @@ class Team:
         self.expand = partial(expand_value, root=self.data.root, home=self.data.home,
                               expanduser=partial(ports.files.expanduser, strict=True))
         m = self.data.manifest
-        self.cfg = dict(m.get("v2", {}))
         self.product = m["product"]
         self.disk_budget_gb = disk_budget_gb(m)
         self.home = self.data.home
         self.dir = self.home / "v2"
-        ports.files.ensure_folder(self.dir / "launch")
-        vars(self).update(runtime_settings(self.cfg, m.get("session_cache_ttl", "1h"),
+        raw = m.get("v2", {})
+        vars(self).update(runtime_settings(raw, m.get("session_cache_ttl", "1h"),
                                            checkpoint_remote=checkpoint_remote(m)))
+        self.cfg = dict(raw)
+        ports.files.ensure_folder(self.dir / "launch")
 
     # ------------------------------------------------------------------ sessions
     from .team_sessions import sessions

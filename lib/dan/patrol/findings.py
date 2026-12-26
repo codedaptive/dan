@@ -1,21 +1,25 @@
 """findings: the patrol lines for a v2 team."""
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.lists.reports import exception_lines
+from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import landing_branch
 from dan.model.mail import FLAG_NO_WAKE
-from dan.model.patrol import PATROL_IDLE_MIN
+from dan.model.patrol import PATROL_IDLE_MIN, branch_lines
+from dan.model.text_without_credentials import text_without_credentials
 from dan.patrol.patrol_landing import patrol_landing
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.policy.lane_session import lane_session
 from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
-from .branch_lines import branch_lines
+from .covered_tree import covered_tree
 from .lane_lines import lane_lines
+from .ledgered_trees import ledgered_trees
 from .open_prompts import open_prompts
 from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
@@ -39,7 +43,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
     to every lane's lines, to the stalled check (with the trees the lanes' ledgers stage as waiting,
     staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
-    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
+    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. While the landing
+    list is unknown (patrol_landing) neither check gives a line. Who is inside each
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
     and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
 
@@ -66,7 +71,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             retired = retired_work_orders(ports.files, t.root / "land")
     except Exception:
         pass
-    landing = patrol_landing(ports, t, team.manifest)
+    update_state = getattr(team, "update_state", None)
+    landing = patrol_landing(ports, t, team.manifest, meta=st.setdefault("_patrol", {}),
+                             save=update_state and (lambda fields: update_state("_patrol", fields)), log=log)
+    ledgered = ledgered_trees(ports, t, tj["lanes"])
+    covered = partial(covered_tree, ports, ledgered=ledgered)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
@@ -78,14 +87,16 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         if n in held:
             continue
         try:
-            flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits)
+            flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits,
+                                 covered)
         except Exception:
             pass
     try:
         if directory(ports.files, t.root / "land" / "wo"):
             flags += stalled_work_orders(ports, t.root / "land", status, st, pending, now, idle_min,
                                                  landing=landing, held=held, records=records,
-                                                 staged=staged_trees(ports, t, tj["lanes"], held))
+                                                 staged=staged_trees(ports, t, tj["lanes"], held),
+                                                 ledgered=ledgered)
     except Exception:
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
@@ -109,7 +120,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                 k for k, a in (getattr(getattr(team, "data", None), "assistants", None) or {}).items()
                 if "timed_wake_min" in a
             )
-            line = team_idle(ports.files, status, st, now, t.root / "land", held=held, timed=timed)
+            line = team_idle(ports.files, status, st, now, t.root / "land", held=held, timed=timed,
+                             covered=covered)
             if line:
                 flags.append(line)
     except Exception:
@@ -120,29 +132,34 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     try:
-        flags += branch_lines(t, ports.ledger.branch_leftovers(t, tj))
+        left = ports.ledger.branch_leftovers(t, tj)
+        if left.local or left.remote or left.unmirrored:
+            flags += branch_lines(left, heads_remote=t.m.get("heads_remote"), mirror_remote=t.m.get("mirror_remote"),
+                                  lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
+                                  integration=integration_branch(t.m))
     except Exception as e:
-        flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
+        flags.append(f"branch audit skipped ({type(e).__name__}: {text_without_credentials(str(e))})")
     try:
-        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now, covered=covered)
     except Exception:
         pass
     return flags
 
 
-def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits) -> list[str]:
+def _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits, covered) -> list[str]:
     """Lane n's NOT TAKEN UP line. sender_refusal lets a session send as its key, display or agent name, or its
     display name in any case; the store keeps the sender as typed, and recent(target=x) matches target exactly or
     sender in any case, so the rows are fetched under each name the lane sends as, joined by id, and the
     orchestrator's rows (orc: its names and rows, from _orchestrator) are joined to them by id. Work is a ledger
     row or an open work-order record of the lane whose tree exists, queued or held included. commits: the pass's
-    base and landing branch commits, from _commits."""
+    base and landing branch commits, from _commits. covered: record -> whether its tree is no work."""
     s = team.session(n)
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
     rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
     has_work = ports.ledger.has_rows(ports.ledger.patrol_team(team), n, r, now, lane_session(st, n)) \
-        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"])) for rec in records)
+        or any(rec["zone"] == n and directory(ports.files, Path(rec["tree"]))
+               and (rec.get("queued") or rec.get("held") or not covered(rec)) for rec in records)
     return unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
                                        st.get(n, {}).get("state_since"), has_work, now, idle_min,
                                        orc_names=orc_names, commits=commits)
