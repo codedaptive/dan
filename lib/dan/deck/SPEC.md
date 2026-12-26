@@ -97,7 +97,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 #### A team row
 
 A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
-`name`, `manifest` (the manifest's path), `home`, `root` (the manifest's `worktree_root`, else `~/devlop/<product>-team`),
+`name`, `manifest` (the manifest's path), `home`, `root` (the manifest's `worktree_root`, or `~/devlop/team-<manifest stem>` when that key is absent),
 `state` (`"HALTED"`, `"up"`, `"down"` or `"?"`, from the marker files), `heartbeat_age_s` (None when `v2/heartbeat` is
 unreadable), `cap`, `running` (sessions whose herdr status is not `"absent"` or `"?"`), `lanes_running`, `mail_waiting`
 (queued plus held, ride-along mail not counted), `broadcasts_waiting`, `msgs_last_hour`, `messages`, `sessions` and, only when
@@ -149,7 +149,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   `{warm, hit_ratio, expires_in_s}`, `cost` `{session_usd, seat_today_usd, seat_today_partial}`: all five are None
   when the session has no status-line record.
 - `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}` (`waiting`, `held`, `broadcasts` and the oldest ages leave out ride-along mail), None when the team has no messages.db.
-- `draft_since`, `prompt_first_seen` (epoch seconds when the loop first saw the permission question in the session's pane; Nos and retries do not restart it; None when there is none), `prompt_since` (the loop's 2-minute No clock, from state.json; None when there is none), `api_error`, `idle_exit_in_s` (seconds until idle exit, at least zero, when herdr shows the session idle, done or error, its state time is known, idle exit is configured, it is not kept awake and no mail is waiting; otherwise None).
+- `prompt_first_seen` (epoch seconds when the loop first saw the permission question in the session's pane; Nos and retries do not restart it; None when there is none), `prompt_since` (the loop's 2-minute No clock, from state.json; None when there is none), `api_error`, `idle_exit_in_s` (seconds until idle exit, at least zero, when herdr shows the session idle, done or error, its state time is known, idle exit is configured, it is not kept awake and no mail is waiting; otherwise None).
 - `recent`: `{"tools", "trace", "messages"}`: up to 5 `{name, summary}` tool calls, up to 12 tool names, oldest first, and up
   to 5 `{ts, dir, peer, kind, text}` messages (`dir` is `in` or `out`).
 - `turns`: up to 12 entries, oldest first, each the turn's output tokens, or `{"compacted": true}` where a compaction fell;
@@ -158,12 +158,12 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   worktree, started, last_write, last_state, tokens}`. `last_state` is `"ended"`, `"in-turn"` or `"?"` (always `"?"` for a finished
   agent).
 - `flags` (added by `model.derive`): `{between_turns, blocked, blocked_for_s, held, permission_prompt,
-  permission_prompt_for_s, typing, api_error, waiting_on_finished_child}`. Each agent has `flags` too: `{stalled,
+  permission_prompt_for_s, api_error, waiting_on_finished_child}`. Each agent has `flags` too: `{stalled,
   waiting_on_finished_child, orphan, waiting_on_lock}`. For a live agent silent for `stall_s`, `waiting_on_lock` is the zone name when a matching join has the zone's zit lock file open, else None; it suppresses `stalled` and is shown as an amber `waiting on <zone>` badge. An open lock file does not distinguish the holder from a waiter. `permission_prompt` is true when the row's `prompt_first_seen` or `prompt_since` is set;
   `permission_prompt_for_s` is now − `prompt_first_seen`, else now − `prompt_since` (a record from before the loop wrote `prompt_first_seen`), else None. A session at a permission question shows the prompt
   ahead of blocked, since herdr reports a permission dialog as `blocked`. The team-box row badge is the first that
-  applies of: child done, ` prompt <dur>` (amber), blocked, held, typing, api error, mail, exit. The focus box lists,
-  in order: child done, `permission prompt <dur>` (amber), blocked, typing, api error, exit.
+  applies of: child done, ` prompt <dur>` (amber), blocked, held, api error, mail, exit. The focus box lists,
+  in order: child done, `permission prompt <dur>` (amber), blocked, api error, exit.
 
 #### builds
 

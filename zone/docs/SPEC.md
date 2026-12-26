@@ -1538,7 +1538,9 @@ after `one DIR` other than `owns=`, `group=`, `test-group=`, `cmd=` or `env:` me
 The leg plan is `plan_legs(path, rel, owned, group, kinds, *, ports) -> (runs, skipped, words)` in
 `dan.zone.plan_legs`, for one path per call. It calls `plan_tests`, then splits by kind, skipping individually named
 files by group when `kinds` or `owned` is true. `zone-tool test-one` calls it once per DIR path and deduplicates
-runs and ignore words across paths. Land binds the ports in `dan.program.zone.land_zone` and takes the runs.
+runs and ignore words across paths. For an owned path, the planner resolves the path and tree through the files port and uses the real path and tree-relative path when the real path remains inside the real tree; on `OSError` or an outside result it keeps the original values. Land binds the ports in `dan.program.zone.land_zone` and takes the runs.
+
+Land's bound `root_plan(path, rel, group, kinds)` returns `(legs, words, whole, pytest_files)` for one root. It applies the same real-path handling regardless of ownership and lists the sorted pytest test paths relative to the root using `pytest_walk` and `TEST_ONE_SKIP_DIRS`. For a Cargo or Swift manifest at the root, legs and words are empty and `whole` is true when the root's folder kind is unclassified or matches the group. Otherwise it plans the root as unowned: `whole` is true if a shell or script leg is present, or if the walk finds a non-ignored test folder selected for the group. With `kinds` true and a non-unit group, only that group's folders select the root; otherwise unclassified folders also select it.
 
 `dan.zone.pytest_walk.pytest_walk(folder, *, skip_dirs, ports)` yields each visited folder's path relative to
 `folder` and its sorted pytest test names. It visits subfolders in sorted order, skipping dot folders and names in

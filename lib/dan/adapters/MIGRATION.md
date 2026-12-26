@@ -196,7 +196,6 @@ The remaining callers are listed below. W3b moved patrol, agent checks, helper t
 - `bin/land_v55/session/sleep/cmd_sleep.py:34`
 - `bin/land_v55/session/snapshots/cmd_snapshot.py:15`
 - `bin/land_v55/session/teardown/wait_for_exit.py:9,10,13`
-- `bin/land_v55/session/trust/trust_folders.py:35`
 - `bin/land_v55/session/watch/cmd_rotate.py:12,21`
 - `bin/land_v55/session/watch/cmd_watch.py:34,93,96`
 - `bin/land_v55/session/watch_agent/session_ended.py:69,75,93`
@@ -382,7 +381,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/land_v55/session/manifest/save_json.py:10`
 - `bin/land_v55/session/rt/registry.py:14`
 - `bin/land_v55/session/say/drop.py:13`
-- `bin/land_v55/session/trust/trust_folders.py:31`
 - `bin/land_v55/session/watch/cmd_watch.py:82`
 - `bin/land_v55/session/watch_agent/session_ended.py:55`
 - `bin/land_v55/session/worktrees/install_bundle.py:42`
@@ -708,7 +706,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/land_v55/session/sleep/waiting_files.py:11`
 - `bin/land_v55/session/sleep/waiting_for.py:11`
 - `bin/land_v55/session/status/cmd_status.py:45`
-- `bin/land_v55/session/trust/trust_folders.py:49`
 - `bin/land_v55/session/watch/cmd_rotate.py:22`
 - `bin/land_v55/session/watch/cmd_watch.py:30,33,46,54`
 - `bin/land_v55/session/watch_agent/child_state.py:8`
@@ -1229,7 +1226,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `bin/land_v55/session/status/cmd_status.py:20,31,45`
 - `bin/land_v55/session/status/detached_worktrees.py:10`
 - `bin/land_v55/session/teardown/cmd_teardown.py:35,47,55,56,57,60`
-- `bin/land_v55/session/trust/trust_folders.py:16,46`
 - `bin/land_v55/session/type_all/team_list.py:13`
 - `bin/land_v55/session/v55_req_finished.py:23`
 - `bin/land_v55/session/v55_wo_finished.py:43,45`
