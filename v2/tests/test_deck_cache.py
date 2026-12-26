@@ -220,12 +220,11 @@ class CacheRefreshTests(CacheRefreshCase):
         before = self.row(self.refresh(NOW))
         self.assertEqual(before["herdr"]["since"], NOW - 600)
         self.state.write_text(json.dumps(
-            {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1,
-                   "address": self.addresses["a"], "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
+            {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "address": self.addresses["a"],
+                   "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
         self.touch(self.state, NOW + 2)
         after = self.row(self.refresh(NOW + 2))
         self.assertEqual(after["herdr"]["since"], NOW + 1)
-        self.assertNotIn("draft_since", after)
         self.assertNotIn("typing", after["flags"])
         self.assertEqual(after.get("prompt_since"), NOW - 720)
         self.assertEqual(after.get("prompt_first_seen"), NOW - 900)
