@@ -65,6 +65,19 @@ def test_branch_audit_heads_off(runtime_session, branch_git, tmp_path, capsys, l
     assert not any(call[3:5] == ["ls-remote", "--heads"] for call in calls)
 
 
+def test_branch_audit_blank_candidate_exits_two(runtime_session, branch_git, tmp_path, capsys):
+    team = branch_team({"land": {"v55": True}, "branches": {"candidate": ""}}, tmp_path / "repo")
+    team.home = tmp_path
+    team.team_file = tmp_path / "team.json"
+    runtime_session.ports.files.write_text(team.team_file, '{"lanes": {}}')
+    branch_git("", "")
+
+    assert branches.cmd_branch_audit(runtime_session, team, None) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert result.err == "branch-audit: branches.candidate must be a non-empty string\n"
+
+
 def test_remote_failure_never_reports_clean(audit, capsys):
     assert audit(error="git ls-remote: fatal: offline") == 2
     result = capsys.readouterr()
