@@ -47,6 +47,10 @@ Patrol activity reads run `git log`, `git status` and `lsof` with a 10-second ti
 
 When filing a MOOT fact returns its ID but the subsequent read-back fails, the failure retains the filed ID and says the outcome is unknown.
 
+## Patrol landing probe
+
+Patrol saves its start time before collecting findings; a failure to save is logged and does not stop the round. The landing-process list comes from `ps -axo command=` with a 10-second timeout. After a timeout, patrol backs off for one hour and does not start another `ps` while a surviving child remains alive. If the landing list is unknown, patrol logs that fact and does not emit STALLED WORK ORDER lines for the round.
+
 ## Plan check
 
 `plan-check` checks changed paths in saved commits from the selected cut base to HEAD. Unsaved changes to tracked files and untracked files are not included.
