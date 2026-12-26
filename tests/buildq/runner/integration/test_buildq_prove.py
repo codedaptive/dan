@@ -14,6 +14,7 @@ from dan.fakes.proc import FakeProc
 from dan.model.errors import LockStall
 from dan.model.process import Result
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.testing.buildq import locked
 
 
@@ -29,8 +30,7 @@ def queued(world, ports):
 @pytest.mark.parametrize("count,passes,code,verdict", [
     pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
     (2, True, 0, "PASS"), (2, False, 1, "FAIL"),
-    pytest.param(0, True, 4, "REQUEUE", id="exit-4-requeues-front"),
-    pytest.param(0, True, 4, "CAP", id="fourth-exit-4-settles-with-refusal"),
+    pytest.param(0, True, 4, None, id="exit-4-settles-broken-for-creator"),
     pytest.param(2, True, 5, None, id="second-exit-5-settles"),
 ])
 def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
@@ -38,8 +38,6 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
         ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
         runner.start(world.put("B", cost=1))
         monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
-        if verdict == "CAP":
-            world.write(world.q / "T.json", queued := queued | {"repeats": 3})
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
     ports.jin.pending = count if code == 5 else max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
@@ -53,11 +51,11 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     if code == 4:
         runner.tick()
         job = world.read("T")
-        if verdict == "CAP":
-            assert (job["state"], job["reason"], job["exit"], job["repeats"]) == ("broken", "has no test target", 4, 3)
-            return
-        assert (job["state"], job["pid"], job["started"], job.get("front"), job["repeats"]) == (
-            "queued", None, None, True, 1)
+        assert (job["state"], job["exit"], job["reason"]) == (
+            "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+        assert not job.get("front") and job.get("repeats", 0) == 0
+        lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+        assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
         return
     runner.reconcile_run(first, {})
     for _ in range(1, count):
