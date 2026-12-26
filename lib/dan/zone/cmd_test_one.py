@@ -8,6 +8,7 @@ from dan.zone._kind_runs import _kind_runs
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
 from dan.zone.cargo_folder_refused import cargo_folder_refused
+from dan.zone.cargo_landing_runs import cargo_landing_runs
 from dan.zone.cargo_source_refused import cargo_source_refused
 from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.comma_dir_refused import comma_dir_refused
@@ -76,12 +77,8 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
     narrowed = _pytest_files(words, root, group, ports=ports)
     if narrowed is None:
         runs, kind_words = _planned(paths, root, group, kinds, rust_root=root, ports=ports)
-        if not runs:
-            if cargo_folder_refused(root, target, group, ports=ports):
-                return REFUSED
-            if Path(target).suffix == ".rs":
-                cargo_source_refused(root, target, group, ports=ports)
-                return REFUSED
+        if not runs and (runs := _unplanned_runs(root, target, group, ports=ports)) is None:
+            return REFUSED
         runs, environ, words = _pytest_args(runs, ports.env)
         if (rc := narrowed_no_run(runs, target, ports=ports)) is not None:
             return rc
@@ -92,6 +89,19 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
     pytest, env = ports.rules.child_command({**environ, env_name("CODETEAM_TEST_GROUP"): group}, py, group, kinds)
     with lane_run_tmpdir(env, ports=ports) as run_env:
         return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + kind_words + words, py, root, run_env, target, ports=ports)
+
+
+def _unplanned_runs(root: Path, target: str, group: str, *, ports) -> list[tuple[str, str]] | None:
+    """The landing runs of a target the plan holds no run for, or None once a refusal is printed."""
+    runs = cargo_landing_runs(root, target, group, ports=ports)
+    if runs is None or runs:
+        return runs
+    if cargo_folder_refused(root, target, group, ports=ports):
+        return None
+    if Path(target).suffix == ".rs":
+        cargo_source_refused(root, target, group, ports=ports)
+        return None
+    return []
 
 
 def _planned(paths, root, group, kinds, *, rust_root, ports):
