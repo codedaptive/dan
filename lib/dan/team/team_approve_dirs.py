@@ -19,14 +19,16 @@ _FLAGS = ("hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved",
 def approve_dirs(self, warn=None) -> int:
     """Every session folder trusted, and its .claude links (outside the folder) approved as
     imports, so no session starts on a dialog (codeteam v1 trusts only). A Director's folder is
-    only trusted: runtime decides its include flags. Returns the number of
+    only trusted: dan.seat's check decides its include flag. Returns the number of
     session folders; with no sessions nothing is written and 0 is returned. The write needs the
-    installer record's yes for Claude Code ([harness] claude_code) and a manifest that does not
-    set trust = false. Otherwise nothing is written, 0 is returned and one line saying why
-    goes to warn. A missing file is created only when its folder exists. When the file cannot be
-    read or written, or it, its "projects" or a session folder's entry is not a JSON object,
-    nothing more is written (an earlier retry pass may already have written), 0 is returned and
-    one line naming the file and the reason goes to warn. warn is stderr when None."""
+    installer record's yes for Claude Code ([harness] claude_code). Otherwise nothing is
+    written, 0 is returned and one line saying why goes to warn. trust = false in the manifest
+    leaves out only the trust entries: the import approvals are still written, the number of
+    session folders is still returned and one line saying so goes to warn. A missing file is
+    created only when its folder exists. When the file cannot be read or written, or it, its
+    "projects" or a session folder's entry is not a JSON object, nothing more is written (an
+    earlier retry pass may already have written), 0 is returned and one line naming the file and
+    the reason goes to warn. warn is stderr when None."""
     sessions = self.sessions()
     dirs = sorted({str(s.cwd) for s in sessions})
     if not dirs:
@@ -39,10 +41,10 @@ def approve_dirs(self, warn=None) -> int:
         if refusal:
             say(f"trust: {refusal}")
             return 0
-        if not manifest.get("trust", True):
-            say("trust: trust = false in the manifest, no trust entries written")
-            return 0
-        return _approve(self.ports.files, cfg_path, dirs, _directors(self, sessions))
+        trust = manifest.get("trust", True)
+        if not trust:
+            say("trust: trust = false in the manifest, no hasTrustDialogAccepted entries written")
+        return _approve(self.ports.files, cfg_path, dirs, _directors(self, sessions), trust)
     except (OSError, ValueError) as e:
         say(f"trust: {cfg_path}: {e}")
         return 0
@@ -73,9 +75,11 @@ def _unreadable(error):
     return f"installer record not read, no trust entries written: {type(error).__name__}: {error}"
 
 
-def _approve(files: Files, cfg_path: Path, dirs: list[str], directors: set[str]) -> int:
+def _approve(files: Files, cfg_path: Path, dirs: list[str], directors: set[str], trust: bool) -> int:
+    trusted = _FLAGS[:1] if trust else ()
+
     def flags(d):
-        return _FLAGS[:1] if d in directors else _FLAGS
+        return trusted if d in directors else trusted + _FLAGS[1:]
 
     for _ in range(5):
         cfg = _read_config(files, cfg_path)
