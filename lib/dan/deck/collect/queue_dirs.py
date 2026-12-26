@@ -13,7 +13,11 @@ def _repo(ports, manifest):
         repo = ports.files.read_manifest(manifest).get("repo")
     except (OSError, ValueError, RuntimeError):
         return None
-    return expand_user(ports.files, repo) if isinstance(repo, str) and repo else None
+    return expand_user(ports.files, repo) if isinstance(repo, str) and repo and "\0" not in repo else None
+
+
+def _expanded(ports, paths):
+    return [expand_user(ports.files, p) for p in paths if "\0" not in str(p)]
 
 
 def _discovered(ports, manifests, home):
@@ -35,9 +39,9 @@ def queue_dirs(ports, queue_dir, manifests, *, home=None):
     env = ports.environ.get(env_name("CODETEAM_QUEUE_DIR"))
     if queue_dir:
         given = queue_dir if isinstance(queue_dir, (list, tuple)) else [queue_dir]
-        folders = [expand_user(ports.files, p) for p in given]
+        folders = _expanded(ports, given)
     elif env:
-        folders = [expand_user(ports.files, p) for p in env.split(os.pathsep) if p]
+        folders = _expanded(ports, filter(None, env.split(os.pathsep)))
     else:
         folders = _discovered(ports, manifests, home or CT_HOME)
     return [(folder.parent.parent.name, folder) for folder in folders]

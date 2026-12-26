@@ -5,4 +5,7 @@ from dan.ports.files import Files
 
 
 def expand_user(files: Files, path: FilePath) -> Path:
-    return Path(files.expanduser(str(path)))
+    try:
+        return Path(files.expanduser(str(path)))
+    except ValueError:
+        return Path(str(path))
