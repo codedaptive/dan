@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 import json
