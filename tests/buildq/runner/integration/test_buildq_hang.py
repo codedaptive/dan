@@ -6,6 +6,7 @@ import pytest
 from dan.buildq.log_answered import log_answered
 from dan.buildq.runner.runner import Runner
 from dan.model.process import Result
+from dan.testing.buildq import child
 
 PID = 999999
 WAIT = "zone-test: a run is already going in this worktree; waiting for its result\n"
@@ -67,6 +68,33 @@ def test_enforce_hang(queue, ports, monkeypatch, env, runner_window, passes, res
         saved = runner.queue.read("test-ticket")
         assert saved["stopped"] == stop_at
         assert saved["reason"].startswith("hung:")
+
+
+@pytest.mark.parametrize("state, exit_code, reason", [
+    pytest.param("done", 0, "completed", id="done"),
+    pytest.param("broken", 4, "creator settled", id="broken"),
+])
+def test_tick_watches_child_after_settle(world, runner, ports, monkeypatch, state, exit_code, reason):
+    pid = child(ports.proc, 0, duration=60)
+    world.put("T", state="running", pid=pid, started=ports.clock.now(), cost=1,
+              env={"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"})
+    runner.children["T"] = pid
+    kills = []
+    monkeypatch.setattr(ports.proc, "kill_tree", lambda target, sig: kills.append((target, sig)))
+    monkeypatch.setattr(ports.proc, "cpu_seconds", lambda target: 0.0)
+    runner.tick()
+    ports.clock.sleep(10)
+    runner.tick()
+    world.write(world.q / "T.json", world.read("T") | {
+        "state": state, "exit": exit_code, "reason": reason, "finished": ports.clock.now()})
+    ports.clock.sleep(5)
+    runner.tick()
+    assert kills == []
+    ports.clock.sleep(5)
+    runner.tick()
+    assert kills == [(pid, 15)]
+    saved = world.read("T")
+    assert (saved["state"], saved["exit"], saved["reason"]) == (state, exit_code, reason)
 
 
 def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, ports, monkeypatch):

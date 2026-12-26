@@ -52,3 +52,24 @@ def test_tick_settles_stalled_running_job(ports, tmp_path, monkeypatch, case):
         assert "Q/.lock" in saved["exit_reason"]
     else:
         assert (saved["state"], saved["exit"], saved["result"]) == ("done", 0, "PASS")
+
+
+def test_tick_preserves_creator_settle_after_snapshot(world, runner, ports, monkeypatch):
+    world.put("T", state="running", pid=None)
+    path = world.q / "T.json"
+    read = ports.files.read_text
+    settled = []
+
+    def read_with_creator(path_arg, **kwargs):
+        text = read(path_arg, **kwargs)
+        if path_arg == path and not settled:
+            settled.append(True)
+            world.write(path, json.loads(text) | {"state": "broken", "exit": 4,
+                        "reason": "ccjin prove exited 4: Jin's setup needs creator"})
+        return text
+
+    monkeypatch.setattr(ports.files, "read_text", read_with_creator)
+    runner.tick()
+    saved = world.read("T")
+    assert (saved["state"], saved["reason"], saved["exit"]) == (
+        "broken", "ccjin prove exited 4: Jin's setup needs creator", 4)
