@@ -28,8 +28,9 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   `~/devlop/team-<x>/team/manifest/<x>.toml`, then `<CODETEAM_HOME>/teams/<x>.toml`, then
   `~/devlop/team-<x>/design/*/teams/<x>.toml` (first in sorted order).
 - `now`: epoch seconds the snapshot is as of. Default: `ports.clock.now()`.
-- `herdr`: an object with `run(*args)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
-  session; a team whose manifest names another session fetches its own.
+- `herdr`: an object with `run(*args)`, serving every herdr session. Default: a `Herdr` for the session named by
+  `dan.paths.new_stored_names.NEW_STORED.session` (`codeteam` today); a team whose manifest names another session
+  fetches its own. The deck's `--pane` mode also opens this default session.
 - `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
   parsed on every call.
 - `lsof_text`: `lsof -Fpfn` field output to associate cwd and open zit lock files with the supplied `ps_text`. It is used when `ps_text` is supplied; otherwise the live `lsof` result is used.
@@ -37,8 +38,10 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   `$CODETEAM_QUEUE_DIR` (one folder, or several joined by `os.pathsep`), else `run/queue` under the codeteam checkout
   and then `<repo>/run/queue` for each manifest's top-level `repo` (of the manifests `teams_dir` gives) naming a
   folder not already listed; a manifest that cannot be read or has no `repo` adds none.
-- `queue_conf`: the first queue folder's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's
-  parent. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
+- `queue_conf`: the first queue folder's config; a caller-supplied value takes precedence. Default:
+  `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's parent. The default is resolved by
+  `dan.paths.queue_conf_path`: after home expansion, a relative path is joined to the deck ports' working folder.
+  Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
 - `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
   `~/devlop/ddfactory/control/gauntlet/statusline`.
