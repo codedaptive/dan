@@ -55,26 +55,15 @@ def cmd_squash(session: Session, t, args):
     uw = unit_worktree(session, t, team, args.lane, f)
     lw = lane_worktree(session, t, team, args.lane)
     require_clean(ports, uw)
-    lb, ub = t.prefix + args.lane, t.unit_branch(args.lane, f)
+    lb = t.prefix + args.lane
     body = originals(ports, uw, f"{lb}..HEAD")
     new = squash_onto(ports, t, uw, lb, squash_message(args.message, body, [f"Feature: {f}", f"Lane: {args.lane}",
                                                                    *carried_trailers(ports, uw, f"{lb}..HEAD")]))
     if new is None:
         sys.exit(f"{lb} has moved since this worker last pulled. Run:\n  "
                  f"{t.cmd('pull-down')} {args.lane} -f {f}")
-    git(ports, uw, "merge", "--no-edit", "-q", lb)       # same files: keeps the worker in step
-    Worktrees.backup(session, t, lb, ub)
+    git(ports, uw, "merge", "--no-edit", "-q", lb)
     print(f"squashed {f} into {lb} as {new[:10]} ({lw.name})", file=session.ports.stdout())
-
-
-def cmd_backup(session: Session, t, args):
-    team = Records.load_team(session, t)
-    lane_worktree(session, t, team, args.lane)
-    branches = [t.unit_branch(args.lane, args.feature)] if args.feature else [t.prefix + args.lane]
-    if not t.backup:
-        sys.exit("this team keeps its branches local")
-    Worktrees.backup(session, t, *branches)
-    print(f"backed up {', '.join(branches)}", file=session.ports.stdout())
 
 
 def cmd_retire(session: Session, t, args):
@@ -90,7 +79,7 @@ def cmd_retire(session: Session, t, args):
         if r.returncode:
             sys.exit(f"{wt} was left in place: {r.stderr.strip()}")
     git(ports, t.repo, "branch", "-D", b, check=False)
-    if t.backup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
+    if t.origin_cleanup and git(ports, t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
         git(ports, t.repo, "push", "-q", "origin", "--delete", b, check=False)
     team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
                                  if (w["path"] if isinstance(w, dict) else w) != str(wt)]

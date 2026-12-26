@@ -111,10 +111,8 @@ def cmd_sweep(session: Session, t, args):
 
 
 def branches_swept_by_loop(ports: RuntimePorts, t) -> bool:
-    """A team on codeteam v2 has its branch sweep in its loop's hourly backup (`sweep-branches`, after the push, or
-    alone when the loop pushes nothing: backup off, no origin), not in cron's `sweep`: git reaches GitHub from
-    the loop, and from cron it has not since 2026-11-13 14:10 ("could not read Username for 'https://github.com':
-    Device not configured", every team)."""
+    """A team on codeteam v2 has its branch sweep in its loop's hourly job, which runs `sweep-branches`, not in cron's
+    `sweep`."""
     return ports.files.exists(t.home / 'v2' / 'up')
 
 

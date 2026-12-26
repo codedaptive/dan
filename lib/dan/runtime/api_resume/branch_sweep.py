@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from dan.ports.session import Session
 
-from dan.runtime.backups import Backups
 from dan.runtime.output import Output
-from dan.runtime.published import Published
 from dan.runtime.records import Records
 
 from pathlib import Path
@@ -23,15 +21,11 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
     its work has landed: its tip is in a kept branch (kept_branches), or, for worktree-<id>, a
     squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
     unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
-    changed (a squash). Its GitHub copy goes too when
-    that copy has landed as well, and with [land] enabled so does its refs/backup/<branch> copy, by the same test,
-    also when the branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
+    changed (a squash). Its GitHub copy goes too when that copy has landed as well, by the same test, also when the
+    branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
     branch: a moot sweep over 228 such GitHub copies took over ten minutes that way.
-    With [land] enabled a refs/backup/branches/<b> copy goes from GitHub alone (not as a SWEEP_BRANCH_KINDS branch) when <b>
-    is not a branch here and its tip is in the base, and a refs/backup/req/<zone>/rwt-<request> copy goes from GitHub
-    alone when its request is finished (v55_req_finished: named in a published row of its zone, with no live record
-    and no folder). A req/ branch is never deleted here, nor its refs/heads copy on GitHub: a squash never holds its
+    A req/ branch is never deleted here, nor its refs/heads copy on GitHub: a squash never holds its
     commits, so the landed test above cannot judge it."""
     ports = session.ports
     import fnmatch
@@ -41,18 +35,14 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         return [l for l in r.stdout.splitlines() if l] if r.returncode == 0 else []
     local = {l.split()[1]: l.split()[0] for l in git_lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
     keep = [b for b in sorted(kept_branches(session, t, team)) if b in local]
-    # A copy of landing kept before a history rewrite is landed work too, as codeteam-land's landed_refs says: a
-    # branch made before moot's 11-11 trailer rewrite holds the old hashes, which only the archive keeps (#3996).
     archives = git_lines("for-each-ref", "--format=%(refname)", "refs/archive/landing*")
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in git_lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
-    github = t.backup and ports.proc.run(['git', '-C', repo, 'remote', 'get-url', 'origin'], stdin=None).returncode == 0
+    github = t.origin_cleanup and ports.proc.run(['git', '-C', repo, 'remote', 'get-url', 'origin'], stdin=None).returncode == 0
     remote = {}
     if github:
         listed = ports.proc.capture(['git', '-C', repo, 'ls-remote', '--heads', 'origin'])
         if listed.returncode:
-            # A GitHub that cannot be read looked like one with nothing to delete: from 2026-11-13 14:23 the hourly
-            # sweep left every team's landed branches there and said nothing (Orc-Moot #4248).
             Output.warn(session, f"GitHub branches not read ({git_error_line(listed)}); none deleted there")
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
@@ -138,63 +128,39 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
             return any(content_in(sha, k) for k in homes)
         return False
 
-    def where_of(go_local, go_remote, go_backup):
+    def where_of(go_local, go_remote):
         """Where a branch goes from."""
-        return " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote), ("GitHub backup", go_backup))
-                            if on)
+        return " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote)) if on)
 
-    backups = Backups.sweep_backups(session, t, repo) if github else {}
-    legacy = lambda b: (b.startswith("branches/") and b in backups and b.removeprefix("branches/") not in local
-                        and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
-                        and ok("merge-base", "--is-ancestor", backups[b], t.base))
-    req_finished = Published.v55_req_finished(session, t) if landing(t) else None
     n = 0
-    for b in sorted(set(local) | set(remote) | set(backups)):
-        if legacy(b) or swept_request_backup(b, backups, req_finished):
-            go_local, go_remote, go_backup = False, False, True
-        elif not ours(b):
+    for b in sorted(set(local) | set(remote)):
+        if not ours(b):
             continue
-        else:
-            go_local = b in local and landed(b, local[b])
-            go_remote = b in remote and landed(b, remote[b])
-            go_backup = b in backups and landed(b, backups[b])
-        if b in local and not go_local and not swept_request_backup(b, backups, req_finished):
+        go_local = b in local and landed(b, local[b])
+        go_remote = b in remote and landed(b, remote[b])
+        if b in local and not go_local:
             continue
-        if not (go_local or go_remote or go_backup):
+        if not (go_local or go_remote):
             continue
         if dry_run:
-            Output.say_line(session, f"would delete landed branch {b} ({where_of(go_local, go_remote, go_backup)})")
+            Output.say_line(session, f"would delete landed branch {b} ({where_of(go_local, go_remote)})")
             n += 1
             continue
         if go_local:
             ports.proc.run(['git', '-C', repo, 'branch', '-D', b], stdin=None)
-        go_remote, go_backup = delete_github_copies(session, repo, b, go_remote, go_backup)
-        if not (go_local or go_remote or go_backup):
+        go_remote = go_remote and delete_github_copies(session, repo, b)
+        if not (go_local or go_remote):
             continue
-        Output.say_line(session, f"deleted landed branch {b} ({where_of(go_local, go_remote, go_backup)})"); n += 1
+        Output.say_line(session, f"deleted landed branch {b} ({where_of(go_local, go_remote)})")
+        n += 1
     return n
 
 
-def swept_request_backup(b: str, backups: dict, req_finished) -> bool:
-    """Whether branch b is a request's refs/backup/req/... copy that goes from GitHub alone: its request is finished.
-    req_finished is None without [land] enabled, where no request copy goes."""
-    return req_finished is not None and b.startswith("req/") and b in backups and req_finished(b)
-
-
-def delete_github_copies(session: Session, repo: str, b: str, go_remote: bool, go_backup: bool) -> tuple[bool, bool]:
-    """Delete branch b's GitHub copies for sweep_landed_branches and drop_request_branches: its refs/heads
-    copy when go_remote, its refs/backup/<b> copy when go_backup (b = branches/<x> deletes
-    refs/backup/branches/<x>; b = req/<zone>/rwt-<name> deletes refs/backup/req/<zone>/rwt-<name>). Returns
-    (go_remote, go_backup) for the copies now gone; a failed delete says why and keeps that copy."""
-    ports = session.ports
-    if go_remote:
-        gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', 'origin', '--delete', b])
-        if gone.returncode:
-            Output.say_line(session, f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
-            go_remote = False
-    if go_backup:
-        gone = ports.proc.capture(['git', '-C', repo, 'push', '-q', 'origin', '--delete', f'refs/backup/{b}'])
-        if gone.returncode:
-            Output.say_line(session, f"kept {b} on GitHub: deleting refs/backup/{b} there failed ({git_error_line(gone)})")
-            go_backup = False
-    return go_remote, go_backup
+def delete_github_copies(session: Session, repo: str, b: str) -> bool:
+    """Delete branch b's refs/heads copy on origin, for sweep_landed_branches. Returns whether it is gone; a failed
+    delete says why and keeps the copy."""
+    gone = session.ports.proc.capture(['git', '-C', repo, 'push', '-q', 'origin', '--delete', b])
+    if gone.returncode:
+        Output.say_line(session, f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
+        return False
+    return True

@@ -15,7 +15,7 @@ from branch_cases import branch_team as team
     ("landed", "wo/z/item", False, [], []),
     ("live-and-retired", "wo/z/item", False, [], []),
     ("no-record", "wo/z/item", False, [], []),
-    ("retired", "wo/z/item", False, ["wo/z/item"], ["refs/backup/wo/z/orphan", "wo/z/item"]),
+    ("retired", "wo/z/item", False, ["wo/z/item"], ["wo/z/item"]),
     ("integration", "integration", False, [], []),
     ("landing", "landing", False, ["landing"], ["landing"]),
     ("lab-integration", "integration", True, ["integration"], ["integration"]),
@@ -59,10 +59,8 @@ def test_v55_branch_audit_records(runtime_session, tmp_path, branch_git, state, 
     if state in published:
         runtime_session.ports.files.write_text(tmp_path / "land" / "v55-published.jsonl", published[state] + "\n")
     local = f"a {branch}\n"
-    backup = f"a refs/backup/{branch}\n"
     worktrees = ""
     if state not in {"integration", "landing", "lab-integration", "lab-landing"}:
-        backup += "b refs/backup/wo/z/orphan\n"
         for name in ("item", "orphan"):
             record = {"wo": name, "zone": "z", "tree": f"/fixture/{name}",
                       "branch": f"wo/z/{name}", "tip": "a"}
@@ -89,7 +87,7 @@ def test_v55_branch_audit_records(runtime_session, tmp_path, branch_git, state, 
                 runtime_session.ports.files.write_text(wo_dir / f"{name}.landed.json", "[]")
         if state == "retired":
             worktrees = f"worktree /fixture\nbranch refs/heads/{branch}\n\n"
-    branch_git(local, f"a refs/heads/{branch}\n", backup, worktrees=worktrees)
+    branch_git(local, f"a refs/heads/{branch}\n", worktrees=worktrees)
     t = team({"land": {"enabled": True, "landing": "landing"}}, tmp_path)
     t.lab = lab
     t.root = tmp_path

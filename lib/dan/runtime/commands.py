@@ -18,7 +18,6 @@ from dan.runtime.doors.accept import (
 from dan.runtime.doors.cmd_pull_down import cmd_pull_down
 from dan.runtime.doors.features import (
     cmd_approve,
-    cmd_backup,
     cmd_retire,
     cmd_squash,
     cmd_unit,
@@ -122,9 +121,6 @@ class Commands(Resources):
             help="push without a test record; the reason goes in the commit as Untested:. It does not skip the walls check",
         )
         sp = p("pull-down")
-        sp.add_argument("lane")
-        sp.add_argument("-f", "--feature", default="")
-        sp = p("backup")
         sp.add_argument("lane")
         sp.add_argument("-f", "--feature", default="")
         p("nudge")
@@ -256,7 +252,6 @@ class Commands(Resources):
         operation = {
             "accept": cmd_accept,
             "approve": cmd_approve,
-            "backup": cmd_backup,
             "branch-audit": cmd_branch_audit,
             "compact-now": cmd_compact_now,
             "discard": cmd_discard,

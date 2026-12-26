@@ -17,7 +17,7 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
         manifest=root / "team.toml", product="example", title="Example", base="main",
         integration="integration", exchange="exchange", general=root / "general", lab=False,
         builder="Nagatha", guard="Kong", guard_per="push",
-        target="main", backup=False, batch=0, local_only=False,
+        target="main", batch=0, local_only=False,
         assistants={"Backporter": {}}, links=[],
         orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
         int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",

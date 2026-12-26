@@ -2,41 +2,35 @@ from __future__ import annotations
 
 from dan.ports.session import Session
 
-from dan.runtime.backups import Backups
 from dan.runtime.lanes import Lanes
 from dan.runtime.published import Published
 from dan.runtime.records import Records
-from dan.runtime.worktrees import Worktrees
 
 import fnmatch
-from datetime import datetime
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.runtime.api_resume.local_leftovers import local_leftovers
+from dan.runtime.api_resume.zone_copies import zone_copies
 from dan.runtime.detached import detached_wo_branches
 from dan.runtime.git import git_error_line
-
-_SWEEP_DUE_MIN = 60
 
 
 def branch_leftovers(session: Session, t, team):
     """Return local and remote leftovers, unmirrored branches, local, remote and allowed
-    counts, backups behind and sweeps due. A failed git read raises RuntimeError except
-    for merge-base, where failure means ancestry could not be established.
+    counts, and the note zone_copies gives. A failed git read raises RuntimeError.
 
     With [land] enabled, a non-lab team's integration branch is allowed. Work orders
     and requests are allowed until v55_wo_finished or v55_req_finished says otherwise,
-    even when checked out. Finished request backups are never remote leftovers; recent
-    ones appear in sweep due. Differing zone backups and other ancestral backups count
-    as behind. Neither main nor candidate is reported as unmirrored then.
-    Without [land] enabled, backups behind and sweeps due are empty.
+    even when checked out. Unmirrored then holds the base, branch_keep and allow-glob
+    branches origin has at another SHA or lacks, never main, candidate or a local
+    zone/*, and the landed zone refs zone_copies lists.
+    Without [land] enabled, unmirrored compares every allowed branch and the note is empty.
     """
     ports = session.ports
     def lines(*args):
         result = ports.proc.capture(['git', '-C', str(t.repo), *args])
         if result.returncode:
-            if args[0] == "merge-base":
-                return []
             raise RuntimeError(f"git {' '.join(args)}: {git_error_line(result)}")
         return [line for line in result.stdout.splitlines() if line]
 
@@ -59,61 +53,23 @@ def branch_leftovers(session: Session, t, team):
         return (b in keep or b in checked_out or b in team_branches
                 or any(fnmatch.fnmatch(b, g) for g in allow))
 
-    extra_local = Backups.local_leftovers(session, t, local, ok)
+    extra_local = local_leftovers(t, local, ok)
     allowed = {b for b in local if ok(b)}
-    compare = allowed - (checked_out - keep)
+    unmirrored = [b for b in allowed - (checked_out - keep) if remote.get(b) != local[b]]
+    zone_note = ""
     if lands:
-        mirror, candidates, behind = Worktrees.v55_mirror(t, remote, local, allow, lines)
-        extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
-        unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind)
-    else:
-        extra_remote = sorted(b for b in remote if not ok(b))
-        unmirrored = sorted(b for b in compare if remote.get(b) != local[b])
-        backup_behind, sweep_due = [], []
-    return (extra_local, extra_remote, unmirrored, len(local), len(remote), len(allowed),
-            backup_behind, sweep_due)
+        copies, zone_note = zone_copies(session, t, lines)
+        unmirrored = [b for b in unmirrored if _heads_named(t, b, allow)] + copies
+    return (extra_local, sorted(b for b in remote if not ok(b)), sorted(unmirrored),
+            len(local), len(remote), len(allowed), zone_note)
 
 
-def _mirror_status(local, compare, mirror, behind):
-    unmirrored, backup_behind = [], []
-    for branch in sorted(compare):
-        if mirror(branch) == local[branch]:
-            continue
-        if behind(branch, local[branch]):
-            backup_behind.append(branch)
-        elif branch not in {"main", "candidate"}:
-            unmirrored.append(branch)
-    return unmirrored, backup_behind
-
-
-def _remote_leftovers(session: Session, t, candidates, team_branches, ok):
-    extra, finished_backups = [], []
-    for ref in candidates:
-        branch = ref.removeprefix("refs/backup/")
-        if branch in team_branches or (branch.startswith(("wo/", "req/")) and ok(branch)):
-            continue
-        if ref.startswith("refs/backup/req/"):
-            finished_backups.append(ref)
-        else:
-            extra.append(ref)
-    return extra, _sweep_due(session, t, finished_backups)
-
-
-def _sweep_due(session: Session, t, finished_backups):
-    """List finished request backups first published 0 to under _SWEEP_DUE_MIN minutes
-    ago, in sorted order. Read each zone's publication times once."""
-    ports = session.ports
-    now = datetime.fromtimestamp(ports.clock.now()).astimezone()
-    times = {}
-    due = []
-    for r in finished_backups:
-        zone, _, last = r.removeprefix("refs/backup/req/").rpartition("/")
-        if zone not in times:
-            times[zone] = Published.published_times(session, t, zone)
-        when = times[zone].get(last.removeprefix("rwt-"))
-        if when is not None and 0 <= (now - when).total_seconds() < _SWEEP_DUE_MIN * 60:
-            due.append(r)
-    return sorted(due)
+def _heads_named(t, branch, allow):
+    """Whether a landing team's branch is expected on origin under its own name."""
+    if branch.startswith("zone/") or branch in {"main", "candidate"}:
+        return False
+    return (branch == t.base or branch in t.m.get("branch_keep", [])
+            or any(fnmatch.fnmatch(branch, g) for g in allow))
 
 
 def kept_branches(session: Session, t, team):
@@ -133,7 +89,7 @@ def kept_branches(session: Session, t, team):
 
 def cmd_branch_audit(session: Session, t, args):
     """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
-    GitHub mirrors the machine (with [land] enabled as refs/backup/<branch>, see branch_leftovers),
+    GitHub mirrors the machine (with [land] enabled, as branch_leftovers says),
     and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange,
     integration, one lane/<lane> per lane (and, with [land] enabled, one zone/<zone> per lane
     plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
@@ -146,20 +102,20 @@ def cmd_branch_audit(session: Session, t, args):
     req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     Lists, never deletes; exits 1 for cleanup and 2 if git cannot read the branch inventory.
-    With [land] enabled, main and candidate are never reported as unmirrored. Differing zone backups
-    and other ancestral backups are behind, not cleanup. Finished request backups are not
-    cleanup either; those published within the past hour are listed as sweep due."""
+    With [land] enabled, main and candidate are never reported as unmirrored, and a zone's copy is checked on
+    [land] zone_remote; when that is not set, one line says so and the exit code is unchanged."""
     team = Records.load_team(session, t)
     try:
-        (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind,
-         sweep_due) = branch_leftovers(session, t, team)
+        (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed,
+         zone_note) = branch_leftovers(session, t, team)
     except RuntimeError as error:
         print(f"branch-audit: {error}", file=session.ports.stderr())
         return 2
     print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here", file=session.ports.stdout())
+    if zone_note:
+        print(zone_note, file=session.ports.stdout())
     for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
-                         ("allowed but GitHub differs (or lacks it)", unmirrored),
-                         ("backup behind, next push due", backup_behind), ("sweep due", sweep_due)):
+                         ("allowed but GitHub differs (or lacks it)", unmirrored)):
         if items:
             print(f"{title}: {len(items)}", file=session.ports.stdout())
             for b in items[:60]:
@@ -168,12 +124,7 @@ def cmd_branch_audit(session: Session, t, args):
                 print(f"  ... and {len(items) - 60} more", file=session.ports.stdout())
     if extra_local or extra_remote or unmirrored:
         return 1
-    if backup_behind:
-        print("clean: only the allowed branches; GitHub's backups catch up at the next push", file=session.ports.stdout())
-    elif sweep_due:
-        print("clean: only the allowed branches; the next sweep deletes GitHub's backups of published requests", file=session.ports.stdout())
-    else:
-        print("clean: only the allowed branches, and GitHub matches", file=session.ports.stdout())
+    print("clean: only the allowed branches, and GitHub matches", file=session.ports.stdout())
     return 0
 
 

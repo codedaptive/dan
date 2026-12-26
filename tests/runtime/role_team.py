@@ -38,8 +38,6 @@ def lab_roles(runtime_session):
             home=Path("home"),
             target="main",
             guard_per="land",
-            backup=False,
-            mirror_remote="",
         )
 
     return SimpleNamespace(cl=runtime_session, team=team)

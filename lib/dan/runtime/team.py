@@ -284,16 +284,9 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         # guard_per = "feature": the guard reviews a feature once, when the
         # orchestrator names it ready, instead of every push-up.
         self.guard_per = m.get("guard_per", "push")
-        # isolate: sessions load only project settings and no MCP servers,
-        # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
-        # local_only: branches cannot be pushed implicitly, and every role
-        # prompt says the team works locally. No backups are pushed.
         self.local_only = m.get("local_only", False)
-        # backup: codeteam pushes every branch it moves (never the base) to origin.
-        self.backup = m.get("backup", True) and not self.local_only
-        # Environment exported in every launch script. Values may use ~
-        # and {home} (this team's runtime home).
+        self.origin_cleanup = not self.local_only
         self.env = m.get("env", {})
         # Other teams whose orchestrators share a channel with this one.
         self.links = m.get("links", [])

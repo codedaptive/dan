@@ -58,7 +58,7 @@ Post to a linked team: `{{link_say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 ## Where you work
 
-`{{cwd}}`, the checkout of `{{base}}`; every checkout below it when needed. {{backup_note}}
+`{{cwd}}`, the checkout of `{{base}}`; every checkout below it when needed.
 
 ## Branches
 

@@ -63,12 +63,10 @@ def test_session_process_options(tmp_path, monkeypatch):
     session = open_session(runtime_ports(run=lambda *a, **kw: subprocess.run(*a, **kw)), None)
     with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "out", "err")) as run:
         assert session.codegraph_run(["codegraph"]) == (0, "out", "err")
-        assert session.delete_github_copies("/repo", "wo/cli/x", True, True) == (True, True)
+        assert session.delete_github_copies("/repo", "wo/cli/x") is True
         assert run.call_args_list == [
             call(["codegraph"], capture_output=True, text=True),
             call(["git", "-C", "/repo", "push", "-q", "origin", "--delete", "wo/cli/x"], capture_output=True, text=True),
-            call(["git", "-C", "/repo", "push", "-q", "origin", "--delete", "refs/backup/wo/cli/x"],
-                 capture_output=True, text=True),
         ], run.call_args_list
 
 

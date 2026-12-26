@@ -52,7 +52,7 @@ def test_cmd_push_up_characterization(runtime_session, shared_files, team, capsy
     ports = runtime_session.ports
     team.target, team.base, team.prefix = "develop", "main", "lane/"
     team.lab, team.repo, team.repo_name = case == "lab", team.root / "repo", "repo"
-    team.gate, team.backup = None, False
+    team.gate = None
     team.orc_name = lambda: "Orc"
     team.lane_channel = lambda lane: team.root / "channels" / f"{lane}.log"
     team.assistant_channel = lambda name: team.root / "channels" / f"{name}.log"
@@ -186,13 +186,12 @@ def test_cmd_push_up_sequence(runtime_session, team, monkeypatch, needs_record, 
     monkeypatch.setattr(push, "warm_exchange", step("warm"))
     monkeypatch.setattr(push, "push_checks", step("checks"))
     monkeypatch.setattr(push, "push_squash", step("squash", "abc123456789"))
-    monkeypatch.setattr(push.Worktrees, "backup", step("backup"))
     monkeypatch.setattr(push.Lanes, "tool_version", step("version", "v"))
     monkeypatch.setattr(push, "push_record", step("record"))
     monkeypatch.setattr(push.Records, "save_json", step("save"))
     monkeypatch.setattr(push, "push_post", step("post"))
     cmd_push_up(runtime_session, team, SimpleNamespace(lane="cli", feature="f1", message="Ship", untested=untested))
-    assert [e[0] for e in events] == ["landing", "load", "feature", "worktree", "checks", "squash", "backup",
+    assert [e[0] for e in events] == ["landing", "load", "feature", "worktree", "checks", "squash",
                                        "version", "version", "record", "save", "post"]
     checks, squash, record, post = (next(e[1] for e in events if e[0] == name)
                                     for name in ("checks", "squash", "record", "post"))

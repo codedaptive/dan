@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fnmatch
 import json
 import sys
 from pathlib import Path
@@ -39,11 +38,10 @@ class _Plan:
         self._t = t
 
     def branch_line(self, team) -> None:
-        """Integration's branch from the base and its backup; a lab has no branch line."""
+        """Integration's branch from the base; a lab has no branch line."""
         if self._t.lab:
             return
         self.session.ensure_branch(self._t, team, self._t.integration, self._t.base)
-        self.session.backup(self._t, self._t.integration)
 
     def standing_worktree(self, rec) -> bool:
         """Whether the lane gets a standing worktree: every lane but a zone-folder lane."""
@@ -57,41 +55,6 @@ class Worktrees(Resources):
         if landing(t) and repo == t.repo and branch == t.integration:
             sys.exit(f"refusing a worktree on '{branch}': codeteam-land moves that branch")
 
-    @staticmethod
-    def v55_mirror(t, remote, local, allow, lines):
-        """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
-        Compare zone/* on refs/backup even after a rewrite. Other branches use refs/heads
-        for the base, branch_keep and allow globs, otherwise refs/backup. A differing backup
-        counts as behind for any zone branch, but only for ancestors on other branches.
-        branch_leftovers filters the candidates for team, work order and request refs."""
-        backup = {
-            ref.replace("refs/backup/", "", 1): sha
-            for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))
-        }
-        heads_name = lambda b: (
-            b == t.base or b in t.m.get("branch_keep", []) or any(fnmatch.fnmatch(b, g) for g in allow)
-        )
-
-        def mirror(b):
-            return backup.get(b) if b.startswith("zone/") or not heads_name(b) else remote.get(b)
-
-        extra_remote = sorted(
-            [
-                *(b for b in remote if not heads_name(b)),
-                *(f"refs/backup/{b}" for b in backup if b not in local and not heads_name(b)),
-            ]
-        )
-
-        def behind(b, local_sha):
-            sha = backup.get(b)
-            if sha is None or sha == local_sha:
-                return False
-            if b.startswith("zone/"):
-                return True
-            return not heads_name(b) and lines("merge-base", sha, local_sha) == [sha]
-
-        return mirror, extra_remote, behind
-
     def v55_provision(self, t: _V55Team) -> _Plan | None:
         """None without [land] enabled; else the plan."""
         if not landing(t):
@@ -103,24 +66,6 @@ class Worktrees(Resources):
         exists because bin/codeteam puts /opt/homebrew/bin first on PATH when it loads, so a test cannot shadow codegraph with a
         PATH stub; it is the same pattern as CODETEAM_CLAUDE_JSON and CODETEAM_WINDOWS."""
         return self.ports.env.get("CODETEAM_CODEGRAPH") or self.ports.which("codegraph")
-
-    def backup(self, t, *branches):
-        """Push each branch to origin as a backup. The base is never pushed here:
-        the base is shipped by the session that owns shipping. With [land] enabled every branch goes to
-        refs/backup/<branch> on the remote, never refs/heads: origin's fetch refspec maps refs/heads/* only, so
-        a fetch brings back no remote-tracking ref for a backup. Restore with
-        `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
-        if not t.backup:
-            return
-        if git(self.ports, t.repo, "remote", "get-url", "origin", check=False).returncode:
-            return
-        target = "refs/backup" if landing(t) else "refs/heads"
-        for b in branches:
-            if b == t.base:
-                continue
-            r = git(self.ports, t.repo, "push", "-q", "--force", "origin", f"refs/heads/{b}:{target}/{b}", check=False)
-            if r.returncode:
-                self.warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
 
     def ensure_branch(self, t, team, name, start):
         if branch_exists(self.ports, t.repo, name):

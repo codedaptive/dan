@@ -11,11 +11,11 @@ def audit(runtime_session, tmp_path, monkeypatch):
     team = SimpleNamespace(home=tmp_path, team_file=tmp_path / "team.json")
     runtime_session.ports.files.write_text(team.team_file, '{"lanes": {}}')
 
-    def run(*, behind=(), due=(), missing=(), extra=(), error=None):
+    def run(*, missing=(), extra=(), note="", error=None):
         def inventory(session, t, record):
             if error:
                 raise RuntimeError(error)
-            return [], extra, missing, 2, 2, 2, behind, due
+            return [], extra, missing, 2, 2, 2, note
         monkeypatch.setattr(branches, "branch_leftovers", inventory)
         return branches.cmd_branch_audit(runtime_session, team, None)
 
@@ -31,18 +31,16 @@ def test_branch_audit_clean_exits_zero(audit, capsys):
 
 
 def test_branch_audit_behind_and_unmirrored_exits_one(audit, capsys):
-    assert audit(behind=["zone/x"], missing=["zone/y"]) == 1
+    assert audit(missing=["zone/y"]) == 1
     output = capsys.readouterr().out
-    assert output.index("allowed but GitHub differs (or lacks it): 1\n  zone/y") < output.index("backup behind")
+    assert "allowed but GitHub differs (or lacks it): 1\n  zone/y\n" in output
     assert "clean:" not in output
 
 
 @pytest.mark.parametrize("extra", [[], ["stray"]])
-def test_due_and_behind_are_informational(audit, capsys, extra):
-    assert audit(behind=["zone/x"], due=["req/z/rwt-item"], extra=extra) == int(bool(extra))
-    out = capsys.readouterr().out
-    assert out.index("backup behind, next push due: 1") < out.index("sweep due: 1")
-    assert ("clean:" in out) == (not extra)
+def test_zone_note_follows_the_counts_and_keeps_the_exit_code(audit, capsys, extra):
+    assert audit(note="zone copies not checked", extra=extra) == int(bool(extra))
+    assert capsys.readouterr().out.splitlines()[1] == "zone copies not checked"
 
 
 def test_remote_failure_never_reports_clean(audit, capsys):

@@ -113,7 +113,7 @@ def test_cmd_patrol_helper_lines(patrol_setup, monkeypatch, tmp_path, capsys, ca
     monkeypatch.setattr(ct.ports.clock, "now", lambda: now)
     monkeypatch.setattr(ct, "transcript_quiet_min", lambda e, now: 0 if serial or case in extra_rows else ct.PATROL_IDLE_MIN + 1)
     monkeypatch.setattr(ct, "_rt", lambda: SimpleNamespace(alive=lambda pid: True))
-    monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, team: ([], [], []))
+    monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, team: ([], [], [], 0, 0, 0, ""))
     monkeypatch.setattr(ct, "waiting_files", lambda t, n: [])
     ct.cmd_patrol(team, SimpleNamespace(dry_run=True))
     lines = capsys.readouterr().out.splitlines()
