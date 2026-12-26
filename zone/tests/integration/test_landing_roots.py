@@ -126,6 +126,29 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
             ], group
 
 
+@pytest.mark.parametrize(
+    "file, owned, crates, expected",
+    [
+        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], ["kit"], id="lock"),
+        pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], ["app", "kit"], id="manifest"),
+        pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], ["kit/sub"], id="nested-root"),
+    ],
+)
+def test_test_folders_reaches_changed_crates(file, owned, crates, expected):
+    ports = reach_ports()
+    write_files(ports, file, *(f"{root}/Package.swift" for root in owned))
+    team = scope_team()
+    team.zones["owner"] = owned
+    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: [root])
+    with (
+        patch.object(roots, "test_folder", return_value=True),
+        patch.object(ports, "zone_tool", return_value=zt),
+        patch.object(roots, "_kit_crates", return_value=[]),
+        patch("dan.landing.landing.changed_crates.crate_folders", return_value=(crates, None)),
+    ):
+        assert roots.test_folders(ports, team, "/tree", "owner", "unit", [file], base="B") == expected
+
+
 def test_test_folders_dependency_document_reaches_no_dependent_root():
     ports = reach_ports()
     """D509 (Orc-Moot #4458): kit/AGENTS.md is kit's, not app's, though app depends on kit; kit's code still is."""
@@ -216,10 +239,10 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} {zone} {cls}")
     folders = Mock(return_value=["crates/land"])
     monkeypatch.setattr(checks, "test_folders", folders)
-    assert checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None) == [
+    assert checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None, base="B") == [
         ("tests land (crates/land)", "run crates/land land post")
     ]
-    folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", ())
+    folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", (), base="B")
 
 
 def test_zone_tests_lane_command_wins_over_roots(monkeypatch):
