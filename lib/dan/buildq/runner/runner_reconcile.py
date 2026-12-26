@@ -46,20 +46,22 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
         """Settle under the expected state, recording an unknown exit for a job that never ran. The hang watch is
-        dropped here only when the runner has no child for the job; otherwise forget_child drops it."""
+        dropped here only when the runner has no child, started or adopted, for the job; otherwise
+        forget_child drops it."""
         fields = missing_env_clause(state, fields, lambda: self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job)
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
                                              **fields}, expect=expect)
-        if job["ticket"] not in self.children:
+        if not self.has_child(job["ticket"]):
             self.watches.pop(job["ticket"], None)
             self.log_sizes.pop(job["ticket"], None)
         return written
 
     def reconcile(self) -> None:
         table = {}
-        if self.children or any(j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
+        if self.children or self.adopted or any(
+                j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
             table = process_table(self.ports.proc)
         for job in list(self.jobs.values()):
             self.guarded(job, lambda j: self.reconcile_job(j, table))
@@ -74,7 +76,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
             self.reconcile_slot(job)
         elif state == "running":
             self.reconcile_run(job, table)
-        elif job["ticket"] in self.children:
+        elif self.has_child(job["ticket"]):
             self.reconcile_settled(job, table)
 
     def reconcile_run(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
@@ -85,6 +87,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
         if over:
             self.run_over(job, rc)
             return
+        self.adopt(job)
         self.watch_hang(job, table)
 
     def child_pid(self, job: dict) -> dict | None:

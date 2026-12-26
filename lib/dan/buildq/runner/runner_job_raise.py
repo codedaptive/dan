@@ -51,7 +51,7 @@ class RunnerJobRaise:
         place for the next decision."""
         ticket = job["ticket"]
         self.raised.add(ticket)
-        live = job.get("state") == "running" or ticket in self.children
+        live = job.get("state") == "running" or self.has_child(ticket)
         if not live and job.get("state") != "queued":
             return
         count = self.raise_counts[ticket] = self.raise_counts.get(ticket, 0) + 1
