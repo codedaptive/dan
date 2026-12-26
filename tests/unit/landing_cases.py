@@ -70,14 +70,20 @@ def assert_slot_command(command, slot, original, slot_class):
     assert not contains([child, outside], [str(slot)])
 
 
+def bind_zone_tool(ports):
+    zone_ports = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files))
+    ports.zone_ports = lambda: zone_ports
+    ports.zone_tool = lambda: SimpleNamespace(plan_legs=partial(plan_legs, ports=zone_ports))
+    return ports
+
+
 def memory():
     clock = FakeClock()
     files = FakeFiles("/repo", "/repo/bin", "/repo/zone", "/tree", "/gitdir", clock=clock)
     proc = FakeProc(clock, files=files)
     launchd = FakeLaunchctl(clock)
     launchd.files = files
-    zone_ports = SimpleNamespace(files=files, rules=ZoneRules(files))
-    return SimpleNamespace(
+    return bind_zone_tool(SimpleNamespace(
         files=files,
         clock=clock,
         proc=proc,
@@ -88,9 +94,7 @@ def memory():
         environment=dict,
         emit=print,
         stderr=lambda: sys.stderr,
-        zone_ports=lambda: zone_ports,
-        zone_tool=lambda: SimpleNamespace(plan_legs=partial(plan_legs, ports=zone_ports)),
-    )
+    ))
 
 
 def scope_team(selector=None):

@@ -60,6 +60,9 @@ def _team(tree, root, env):
                  {"CODETEAM_KINDS_BY_NAME": "1"}, "integration",
                  ["tests z (lib/dan/integration)", "tests z (lib/dan/contracts/integration)"],
                  {"bin/dan": "../lib/dan"}, id="symlink-overlap-deduplicates-leg"),
+    pytest.param(["ext"], {"/repo/outside/test_u.py": "", "/repo/outside/integration/test_e.py": ""},
+                 {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", ["tests z (ext/integration)"],
+                 {"ext": "/repo/outside"}, id="symlink-out-of-tree-keeps-tree-path"),
 ])
 def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, expected, links):
     ports = memory()

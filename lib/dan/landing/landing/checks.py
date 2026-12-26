@@ -1,7 +1,7 @@
 import shlex
 
 from dan.landing.landing.roots import lane_rec, test_folders
-from dan.landing.landing.roots_of_group import roots_of_group
+from dan.landing.landing.step_folders import step_folders
 from dan.landing.queue.units import lane_test_key
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
@@ -25,8 +25,8 @@ def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(
         return [(f"tests {zone} (its lane's test)", SlotRun.command(slot, cmd, cls))]
     tmpl = team.c("test", TEST_TEMPLATE)
     steps = []
-    folders = (test_folders(ports, team, tree, zone, group, files) if roots is None
-               else roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {}))))
+    folders = step_folders(ports, tree, test_folders(ports, team, tree, zone, group, files) if roots is None else roots,
+                           group, kinds_by_name(team.m.get("env", {})))
     for d in folders:
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
         steps.append((f"tests {zone} ({d})", SlotRun.command(slot, cmd, cls)))

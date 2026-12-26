@@ -1,9 +1,7 @@
 # codechi:test zit
 import os
-from functools import partial
 from pathlib import Path
 import shlex
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -12,17 +10,9 @@ from dan.landing.landing.steps import step_results
 from dan.landing.queue.plan import repo_integration_steps, repo_test_steps
 from dan.landing.queue.timing import stage2_record
 from dan.program.landing import landing_ports
-from dan.program.zone_rules import ZoneRules
 from dan.review.attribution import COULD_NOT_RUN
 from dan.testing.landing_queue import queue_ports
-from dan.zone.plan_legs import plan_legs
-from landing_cases import assert_slot_command
-
-
-def _bind_zone_tool(ports):
-    ports.zone_tool = lambda: SimpleNamespace(
-        plan_legs=partial(plan_legs, ports=SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files)))
-    )
+from landing_cases import assert_slot_command, bind_zone_tool
 
 
 @pytest.mark.parametrize("folder_name,files,group,cls,tool,expected", [
@@ -71,7 +61,7 @@ def _bind_zone_tool(ports):
 def test_repo_test_steps(folder_name, files, group, cls, tool, expected):
     tmp_path = Path("/tree")
     ports = queue_ports(tmp_path)
-    _bind_zone_tool(ports)
+    bind_zone_tool(ports)
     ports.here = Path("/tools")
     if files is not None:
         folder = tmp_path / folder_name
@@ -91,7 +81,7 @@ def test_repo_test_steps(folder_name, files, group, cls, tool, expected):
 def test_b_integration_name_and_key():
     tree = Path("/tree")
     ports = queue_ports(tree / "tests/integration")
-    _bind_zone_tool(ports)
+    bind_zone_tool(ports)
     ports.files.write_text(tree / "tests/integration/check.sh", "")
     ports.here = Path("/tools")
     (name, command), = repo_integration_steps(tree, 'tests/integration', 'land', '/zt', ports=ports)

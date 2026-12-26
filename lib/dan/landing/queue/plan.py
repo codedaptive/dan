@@ -40,9 +40,8 @@ def _planned_files(path: Path, folder: str, group: str, ports: LandingPorts) -> 
 
 def _repo_commands(folder: str, chosen: list[str], all_pytest: set[str], pytest_scripts: set[str]) -> list[str]:
     named = [name for name in chosen if name in all_pytest]
-    whole = named and len(named) == len(all_pytest) and not pytest_scripts.intersection(chosen)
-    explicit = [name for name in chosen if name in pytest_scripts or (not whole and name in all_pytest)]
-    args = [folder] * bool(whole) + [str(Path(folder) / name) for name in explicit]
+    args = ([folder] if named and len(named) == len(all_pytest) and not pytest_scripts.intersection(chosen)
+            else [str(Path(folder) / name) for name in chosen if name in all_pytest | pytest_scripts])
     commands = [f"python3 -m pytest -q {shlex.join(args)}"] if args else []
     commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
                     for name in chosen if name not in all_pytest | pytest_scripts)

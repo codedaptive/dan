@@ -8,8 +8,7 @@ import pytest
 from dan.landing.queue import plan
 from dan.landing.recheck import advance
 from dan.testing.landing_queue import queue_ports
-from landing_cases import assert_slot_command
-from test_land_repo_tests import _bind_zone_tool
+from landing_cases import assert_slot_command, bind_zone_tool
 
 
 @pytest.fixture
@@ -41,7 +40,7 @@ def team():
 ])
 def test_narrowed_scripts_have_distinct_record_key(folder, names, reached, group, expected):
     ports = queue_ports(Path("/tree") / folder)
-    _bind_zone_tool(ports)
+    bind_zone_tool(ports)
     for name in names:
         ports.files.ensure_folder((Path("/tree") / folder / name).parent)
         ports.files.write_text(Path("/tree") / folder / name, "")

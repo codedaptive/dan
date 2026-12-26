@@ -213,6 +213,7 @@ def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
 
 def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     ports = memory()
+    write_files(ports, "crates/land/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} {zone} {cls}")
     folders = Mock(return_value=["crates/land"])
     monkeypatch.setattr(checks, "test_folders", folders)
