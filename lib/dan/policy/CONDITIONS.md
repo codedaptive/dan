@@ -17,10 +17,11 @@
 - Low disk warnings rearm only after sustained recovery — v2/tests/test_disk_watch.py::test_disk_warning_cases
 - The disk alarm converts GiB to GB (GiB × 2^30 / 1e9) and counts exactly 100 GB as not under — v2/tests/test_scheduler_disk_alarm.py::test_disk_alarm
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
-- Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/test_lane_row_waits.py::test_lane_states_non_landing_waits
+- Stage words and awaited tokens exclude waiting rows before lead lookup — tests/runtime/integration/test_lane_row_waits.py::test_lane_states_non_landing_waits
 - The session and patrol read the same ledger rows, tree tokens and lead IDs — tests/runtime/integration/test_lane_work_helper_states.py::test_lane_work_helper_states; a stage-only row (`<wo> · lead <id> (<date>) · <tree>`) gives `agent-<id>` through the one shared reader, parse_rows then stage_lead_tokens, which both patrol and runtime's ledger read (twpwktuu#3; pmqszzoq) — tests/runtime/integration/test_lane_row_waits.py::test_lane_states_stage_lead; without an `agent-` tree token or a tree, a stage-only lead counts in the ledger only when found, otherwise order age applies — v2/tests/test_patrol_stage_lead_tokens.py::test_stage_lead_tokens_of_a_parsed_ledger_row
 - Patrol also takes a row's lead id from the start of its stage (`lead <id>`) — v2/tests/test_patrol_stage_lead_tokens.py::test_stage_lead_tokens
-- A row only its stage's lead id keeps gets a line only when its lead is found — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
+- A row only its stage's lead id keeps (`dan.policy.stage_only_row`: no tree token) gets a line only when its lead is found, whether or not v1 lists it; a listed active one still counts running — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
+- One found-only predicate: a row whose tree field holds no tree token is stage-only — v2/tests/test_stage_only_row.py::test_stage_only_row
 
 ## Scheduler
 

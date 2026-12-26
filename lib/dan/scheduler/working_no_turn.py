@@ -1,5 +1,4 @@
 """Alerts for sessions herdr shows working whose delivered prompt never started a turn."""
-from .constants import COMPACT_GRACE_S
 from .last_mids import last_mids
 
 
@@ -12,7 +11,7 @@ def working_no_turn(kinds, status, st, now, alert_min, leaving):
                 or not rec.get("awaiting_turn") or not last_mids(rec):
             continue
         waited = now - (rec.get("delivered_at") or now)
-        if waited >= max(alert_min * 60, COMPACT_GRACE_S if rec.get("compacting") else 0):
+        if waited >= alert_min * 60:
             mins = waited / 60
             acts.append(("alert", k, round(mins, 1), "working"))
     return acts

@@ -19,6 +19,11 @@ R = "https://user:token@host/x?access_token=y"
         pytest.param(RuntimeError("git ls-remote " + R + " refs/backup/*: denied"),
                      "branch audit skipped (RuntimeError: git ls-remote https://host/x refs/backup/*: denied)",
                      id="raise-query"),
+        pytest.param(RuntimeError("git ls-remote https://mirror:backup/x.git refs/backup/*: denied: "
+                                  "deploy:s3cr3t@host:x.git"),
+                     "branch audit skipped (RuntimeError: git ls-remote https://mirror:backup/x.git refs/backup/*: "
+                     "denied: deploy@host:x.git)",
+                     id="later-part-credentials"),
         pytest.param(None, None, id="clean"),
     ],
 )

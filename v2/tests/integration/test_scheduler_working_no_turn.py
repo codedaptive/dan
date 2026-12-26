@@ -24,9 +24,8 @@ class StaleAwaitingTurnTests(ObservationFreshnessFixture, unittest.TestCase):
             notes = self.store.pending("orc")
             self.assertEqual(len(notes), 1)
             self.assertEqual(notes[0]["kind"], "NOTE")
-            for text in (notes[0]["body"], self.herdr.notifications[0][1]):
-                self.assertIn("working", text.lower())
-                self.assertIn("turn", text.lower())
+            self.assertIn("stuck working", self.herdr.notifications[0][0])
+            self.assertIn("never started a turn", notes[0]["body"])
             self.assertEqual(self.store.get(mid)["state"], "delivered")
             self.assertEqual(self.store.get(waiting)["state"], "queued")
             self.assertEqual(self.herdr.prompts, [])

@@ -26,7 +26,7 @@
 - Malformed open orders count as work and malformed queue entries do not count as holds — v2/tests/test_team_idle_records.py::test_team_idle_records
 - A continuous team idle episode is new once — v2/tests/test_team_idle.py::TeamIdleRecordTest::test_open_work_changing_within_an_episode_is_not_new
 - Broadcast and ride-along mail do not start an absent lane — v2/tests/test_patrol_queue_refusals_findings.py::PatrolCarriesRefusalTest::test_findings_ignore_ride_and_broadcast_for_absent_mail
-- Branch audit failures yield a diagnostic without ending patrol — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
+- Branch audit failures yield a diagnostic without ending patrol; the line scrubs each `: `-separated part of the exception text before joining them, so a credential in any part is dropped and the text around it is kept — v2/tests/test_patrol_branch_audit.py::test_findings_branch_audit
 - Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
 - A seat with timed_wake_min counts toward team idle by neither its state nor its last work — v2/tests/test_team_idle.py::test_timed_wake_excluded
