@@ -153,7 +153,7 @@ class FakeSeats:
         lanes = self.team_json()["lanes"]
         if key in lanes:
             paths = self.lane_paths(key, lanes[key])
-            rows += launch.lane_exports(lanes[key], self._tier("exchange"), paths.worktree, self.tool)
+            rows += launch.lane_exports(lanes[key], paths.exchange, paths.worktree, self.tool)
         return LaunchConfig(flags, settings, rows, self.path_head.copy(), self.tool / "mcp.json")
 
 
