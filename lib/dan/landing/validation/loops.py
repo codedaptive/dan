@@ -5,6 +5,7 @@ import signal
 from pathlib import Path
 
 from dan.landing.shared.seat_recipient import seat_recipient
+from dan.manifest.reader import session_root
 from dan.model.errors import ProcessError
 from dan.model.files import record_text
 from dan.ports.landing import LandingPorts
@@ -30,11 +31,10 @@ def loop_processes(ports: LandingPorts, program: Path) -> dict[Path, list[int]]:
 
 
 def wait_loop_exit(ports: LandingPorts, target: Team) -> bool:
-    lock_path = (target.root if "worktree_root" in target.m else
-                 ports.home / "devlop" / f"{target.m['product']}-team") / "team" / "v2" / "run.lock"
+    lock_path = (Path(ports.files.expanduser(session_root(target.m, target.manifest.stem), strict=True))
+                 / "team" / "v2" / "run.lock")
     if not ports.files.exists(lock_path):
         return True
-    # Promotion has already moved the base; a stuck loop must not hold up all other restarts.
     deadline = ports.clock.monotonic() + 30
     while True:
         token = ports.files.lock(lock_path, timeout=0, mode=0o666)
