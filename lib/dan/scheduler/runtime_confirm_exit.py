@@ -27,13 +27,16 @@ def confirm_exit(self, s: Session, st):
     screen_hold, learns the exit did not happen. Any other stop ("sleep", "idle", "swap", "agents") chooses
     Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S. A lane that stays is not cleaned for
     an idle exit (clean_on_exit None) and its next start is not a seat resume (seat_resume None).
-    A pending stop is answered only when the record names a recorded terminal address (recorded_address):
-    Runtime.stop sends nothing without one. A dialog with no pending stop, or with a pending stop whose record
-    names no address, is left for a person: nothing is read or sent and no hold is set; only dialog_checked is
-    recorded. That covers a halted team or one going down, where the halt answers the dialog itself."""
+    "confirm_exit answers only a pending stop whose check has already passed" (SPEC-gortex-additions-2026-11-28,
+    section 3, "How the loop applies it" point 3): Runtime.stop checks the session's identity before it writes
+    the stop record, so a pending stop whose record holds an identity, or names a live terminal address, has passed
+    it. A pending stop with neither (a record written before identities were recorded) never passed it. A dialog
+    with no pending stop, or with a pending stop that has neither, is left for a person: nothing is read or
+    sent and no hold is set; only dialog_checked is recorded. That covers a halted team or one going down,
+    where the halt answers the dialog itself."""
     rec = st.setdefault(s.key, {})
     rec["dialog_checked"] = rec.get("state_since")
-    if not rec.get("stopping_at") or rec.get("exit_confirmed") or recorded_address(rec) is None:
+    if not rec.get("stopping_at") or rec.get("exit_confirmed") or not (rec.get("identity") or recorded_address(rec)):
         return
     forced = rec.get("stop_reason") == "asked"
     rec["exit_confirmed"] = True

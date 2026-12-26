@@ -960,7 +960,7 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
 
 
 @pytest.mark.parametrize("mode, reason, late, keys, fields", [
-    pytest.param("close", "asked", False, ["1"], {"stopping_at": NOW - 1}, id="asked-close"),
+    pytest.param("close", "asked", False, ["1"], {}, id="asked-close"),
     pytest.param("unchanged", "asked", False, ["1", "enter"], {}, id="asked-unchanged-selected"),
     pytest.param("close", "asked", True, ["1"], {"stopping_at": NOW - 1}, id="asked-dialog-after-confirm"),
     pytest.param("close", "sleep", True, ["3"], {"bg_until": NOW + 600}, id="sleep-dialog-after-confirm"),
@@ -971,8 +971,10 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     setup = exit_dialog_setup
     state = {"extract": {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False,
                          "state_since": NOW - 120}}
+    setup.herdr.births["extract"] = NOW - 120
+    owned(setup.herdr, state, "extract")
     setup.team._write_state(state)
-    address = put_seat(setup.rt, setup.session, "extract")
+    address = put_seat(setup.rt, setup.session, "extract") if late else None
     st = setup.team.load_state()
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     pane = ExitDialogPane(1, mode)
@@ -986,3 +988,16 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
         assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
     assert setup.herdr.keys == [("extract", key) for key in keys]
     assert {k: st["extract"].get(k) for k in fields} == fields
+
+
+def test_real_confirm_exit_recorded_address(exit_dialog_setup, monkeypatch):
+    setup = exit_dialog_setup
+    put_seat(setup.rt, setup.session, "extract")
+    st = setup.team.load_state()
+    st["extract"].update(stop_reason="asked", stopping_at=NOW - 1, exit_confirmed=False, state_since=NOW - 120)
+    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
+    setup.herdr.pane = ExitDialogPane(1, "close")
+    setup.herdr.screen = setup.herdr.pane.screen()
+    setup.rt.confirm_exit(setup.session, st)
+    assert setup.herdr.keys == [("extract", "1")]
+    assert st["extract"]["stopping_at"] == NOW - 1
