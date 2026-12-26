@@ -6,7 +6,8 @@
 
 ## What changed in the spec
 
-lib/dan/deck/SPEC.md, `collect`'s path paragraph: a `~user` path whose user is unknown stays as written. The deck
+lib/dan/deck/SPEC.md, `collect`'s path paragraph and the `queue_conf` and log lines (text already folded by the docs seat, docs-job-74,
+a2c97a129; this ADR records why): a `~user` path whose user is unknown stays as written. The deck
 uses it literally, as a relative path, through collection and in any error line, and the refresh carries on.
 
 ## Why
