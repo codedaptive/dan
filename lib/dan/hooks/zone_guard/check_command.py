@@ -22,10 +22,12 @@ from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.quoted_words import quoted_words
+from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
+from dan.hooks.words.shell_lines import SHELL_LINES
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.trailing_comment import trailing_comment
@@ -63,6 +65,9 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
 def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
     if stdin is not None and empty_su_split(envs[" split"], prefix):
         deny(STDIN_SHELL_REFUSAL)
+    if not words and not envs[" split"].strip():
+        shell = next((name for name in map(os.path.basename, prefix) if name in SHELL_LINES), "sh")
+        refuse_environment_program_keys(ctx, shell, envs)
     if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
         stdin = None
     here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
