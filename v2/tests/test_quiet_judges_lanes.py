@@ -153,7 +153,7 @@ def test_no_transcript_reads_no_registry(patrol_inputs, tmp_path, monkeypatch):
                 ["repair"], [], 0, ["q1", "q2"], {})
 
     monkeypatch.setattr(ports.ledger, "lane_states", lane_states)
-    actual = lane_lines(ports, object(), "alpha", {}, {"alpha": "working"}, {"alpha": {}}, {}, NOW, 20)
+    actual = lane_lines(ports, SimpleNamespace(root=tmp_path), "alpha", {}, {"alpha": "working"}, {"alpha": {}}, {}, NOW, 20)
 
     assert registry_calls == []
     assert actual == [
