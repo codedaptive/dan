@@ -1,5 +1,6 @@
 # codechi:test zut
 import pytest
+from dan.policy.ledger import parse_rows
 from dan.policy.stage_lead_tokens import stage_lead_tokens
 
 
@@ -11,3 +12,9 @@ from dan.policy.stage_lead_tokens import stage_lead_tokens
 ])
 def test_stage_lead_tokens(stage, expected):
     assert stage_lead_tokens(stage) == expected
+
+
+def test_stage_lead_tokens_of_a_parsed_ledger_row():
+    [[_, stage, _]] = parse_rows(
+        "ff-wuv-ssh · lead a9d388fea00d62fcf (12-26) · /Users/bob/devlop/team-dan/wo/hooks/ff-wuv-ssh\n")
+    assert stage_lead_tokens(stage) == ["agent-a9d388fea00d62fcf"]

@@ -1,6 +1,8 @@
 """The patrol's lines for one lane, from v1's reading of its ledger (`lane_states`), the lane's open work-order trees,
 the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
 (lead_state, SPEC-api-retry-wait-2026-12-02 §4.6)."""
+from pathlib import Path
+
 from dan.model.scheduler import READY
 from dan.patrol.judged_rows import judged_rows
 from dan.patrol.lead_state import ALIVE, lead_state, open_work_order_leads
@@ -30,19 +32,22 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     not found, the judged rows whose lead is blocked, in the retry wait or quiet, and the lane's open work orders whose
     lead is at work and whose tree no judged row and no wait row names (open_work_order_leads, which measures the
     tree only when no lead is found; a row's trees are ports.ledger.lead_paths of its tree tokens); only a dead lead counts as
-    dead work for IDLE WITH WORK. Those work orders are counted only for an awake lane given records, the only case
-    either line can fire. The parked line counts v1's parked rows less the wait rows among them (wait_rows_parked) and
+    dead work for IDLE WITH WORK. Those work orders are counted, and their rows left out of the queue, only for an awake
+    lane given records. The parked line counts v1's parked rows less the wait rows among them (wait_rows_parked) and
     the judged rows in neither v1 list whose lead is blocked, in the retry wait or quiet, and is left out at 0. ABSENT
     WITH MAIL (an absent lane whose oldest such mail has waited over idle_min) is the one line here a lane with no
     ledger rows can get. v1.lane_states splits the rows by the leads of the lane's current session transcript
     (st[n]["transcript"], the record lead_state reads); with no transcript it gets "", so v1 reads no registry and each
-    judged row reads LEAD NOT FOUND. The queue excludes retired names."""
+    judged row reads LEAD NOT FOUND. The queue, which IDLE WITH WORK, SERIAL and ASLEEP WITH WORK name, leaves
+    out retired names, a queued row whose work order the landing tool holds (ports.ledger.landing_holds on
+    <root>/wo/<lane>/<row>) and, for an awake lane given records, a row named by open_work_order_leads."""
     lane = ports.ledger.lane_states(t, n, r, now, lane_session(st, n))
     rows, active, dead = lane.rows, lane.active, lane.dead
-    queued = [name for name in lane.queued if name not in retired]
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
     if not rows:
         return stuck
+    queued = [name for name in lane.queued
+              if name not in retired and not ports.ledger.landing_holds(t, Path(t.root) / "wo" / n / name)]
     awake, quiet = _state(n, status, st, now)
     mailed = bool(pending.get(n))
     waiting = wait_rows(rows)
@@ -53,7 +58,9 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     running = _running(waiting, active, leads)
     if records and awake:
         skip = {ports.files.resolve(p) for ts, *_ in judged.values() for p in ts} | _wait_trees(ports, t, n, rows, waiting)
-        running += len(open_work_order_leads(ports, t, n, records, skip, now, st.get(n, {})))
+        at_work = open_work_order_leads(ports, t, n, records, skip, now, st.get(n, {}))
+        running += len(at_work)
+        queued = [name for name in queued if name not in at_work]
     out = _idle(n, awake, quiet, idle_min, running, gone, queued, mailed)
     out += [_lead_line(n, m, lead) for m, lead in leads.items()]
     out += _serial(n, awake, quiet, idle_min, running, queued)
