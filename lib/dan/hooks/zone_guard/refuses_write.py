@@ -15,7 +15,7 @@ def _orchestrator_owned_path(ctx, p):
 def refuses_write(ctx, p):
     """True when the walls refuse a write to p (resolved) for this lane. check_write still lets a
     generated file (generated_write, SPEC v5.5 §18) and a path the allow list lists for writes (guard_allowed)
-    through; check_git's git add, rm and mv go by refuses_write alone and honour neither. An unwalled whole-repo lane
+    through; check_git's git add, rm, mv, restore and checkout go by refuses_write alone and honour neither. An unwalled whole-repo lane
     (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
     "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
     (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
