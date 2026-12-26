@@ -35,7 +35,17 @@ Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v5
 - A finished request backup outside that time window, including one with a missing or invalid publish time, is not listed as a remote leftover.
 - Without v55 the list is empty.
 - Zone branches are compared with their `refs/backup/zone/*` mirrors even when a keep or allow rule matches. An existing mirror at a different commit is reported as "backup behind", including after a rewrite. Main and candidate are not reported as unmirrored.
-- If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A failed merge-base query leaves ancestry unavailable.
+- Under v55, after a successful mirror run, a local `zone/`, `zone-replay/` or `checkpoint/` head without its backup copy is listed as unmirrored.
+- Patrol and `branch-audit` name the configured heads remote rather than assuming GitHub. With no heads remote, patrol says `(here)`; the audit omits the remote count and uses `the remote` in list titles.
+- If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A malformed manifest branch line or candidate also gives one fault line and exit 2. A failed merge-base query leaves ancestry unavailable.
+
+## Activity probes
+
+Patrol activity reads run `git log`, `git status` and `lsof` with a 10-second timeout per call. When a Git activity read times out or fails to start, it reports unknown activity: the last-activity time reads as now and a bounced request stays held. When the `lsof` read times out or fails to start, the process-working-directory list is unknown; all worktrees are treated as potentially occupied for that round, without another `lsof` call. A refresh or new round clears that unknown state.
+
+## Fact read-back
+
+When filing a MOOT fact returns its ID but the subsequent read-back fails, the failure retains the filed ID and says the outcome is unknown.
 
 ## Plan check
 
