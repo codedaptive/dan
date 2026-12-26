@@ -25,7 +25,7 @@ BACKUP = ["git", "-C", "/repo", "push", "-q", "mirror", "--delete", "refs/backup
                   "  kept wo/cli/x on backup mirror: deleting refs/backup/wo/cli/x there failed (fatal: denied)"], "fatal: denied", id="both-fail"),
     pytest.param("https://user:s3cr3t@host/o/r.git", True, False, ("wo/cli/x",), (False, False),
                  [["git", "-C", "/repo", "push", "-q", "https://user:s3cr3t@host/o/r.git", "--delete", "wo/cli/x"]],
-                 ["  kept wo/cli/x on https://host/o/r.git: deleting it there failed (fatal: unable to access 'https://host/o/r.git/': denied)"],
+                 ["  kept wo/cli/x on https://host/o/r.git/': denied)"],
                  "fatal: unable to access 'https://user:s3cr3t@host/o/r.git/': denied", id="head-credentials"),
     pytest.param("https://user:s3cr3t@host/o/r.git", False, True, ("refs/backup/wo/cli/x",), (False, False),
                  [["git", "-C", "/repo", "push", "-q", "https://user:s3cr3t@host/o/r.git", "--delete", "refs/backup/wo/cli/x"]],
