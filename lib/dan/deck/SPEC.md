@@ -20,7 +20,7 @@ Every keyword is optional. A falsy value (`None`, `""`) takes the default for ev
 over a fixture passes its own. A path given as an argument (`teams_dir`, `queue_dir`, `queue_conf`, `metrics_dir`,
 `projects_dir`, `tasks_dir`, `state_dir`) or by a variable (`$CODETEAM_QUEUE_DIR`, `$CODETEAM_QUEUE_CONF`,
 `$CLAUDE_METRICS_DIR`, `$CODETEAM_DECK_LOG`) may start with `~`, read as the user's home; so may a manifest's `repo`
-and `worktree_root`. An unknown `~user` in the path arguments, these variables or a manifest's `repo` stays literal and does not stop a refresh. No default names a fixed user's folder: each home default is under the running user's home.
+and `worktree_root`. An unknown `~user` in the path arguments, these variables or a manifest's `repo` stays literal and does not stop a refresh. A path holding a NUL is read unexpanded and does not stop a refresh; a queue folder holding a NUL (given, `$CODETEAM_QUEUE_DIR`, or a manifest repo) is left out, as a missing folder is. No default names a fixed user's folder: each home default is under the running user's home.
 
 - `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
   `teams`; `savings` places lines under every manifest's team whatever `names` is.
