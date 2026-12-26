@@ -325,6 +325,8 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
     *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
+    pytest.param("kong", "-c core.pager=X log", "git -C /tmp config --local alias.x log && git x",
+                 "git `x`", id="line-alias-other-folder-kong"),
 ])
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat)
