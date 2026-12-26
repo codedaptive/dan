@@ -131,7 +131,6 @@ def parse_make_args(ctx, args: list[str], cwd: str | None, envs: dict[str, str]
             evals.append(value)
             found = _first_line_assignment(value)
             assigned += found
-            given |= {"DIR"} & {name for name, _ in found}
     flags = [value for name, value in assigned if name in _FLAG_VARS]
     flag_words = [word for text in flags for word in _FLAGS_VALUE_END.split(text)]
     given |= {"DIR"} & {name for word in flag_words for name, _ in _whole_assignment(word)}
