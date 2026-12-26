@@ -1,7 +1,6 @@
 from dan.buildq.runner.jin_rerun import jin_rerun
 from dan.buildq.runner.runner_log import runner_log
-from dan.buildq.slot.creator_fault import REASON, creator_fault
-from dan.model.exit_fields import exit_fields
+from dan.buildq.slot.creator_fault import creator_fault, creator_fields
 
 
 class RunnerJinRepeat:
@@ -19,8 +18,8 @@ class RunnerJinRepeat:
         return False
 
     def settle_for_creator(self, job: dict, rc: int) -> dict | None:
-        written = self.settle(job, "broken", expect="running", reason=REASON, **exit_fields(rc, REASON))
+        written = self.settle(job, "broken", expect="running", **creator_fields(rc))
         if written is None:
             return None
-        creator_fault(self.ports, job["worktree"])
+        creator_fault(self.ports, written.get("worktree") or str(self.ports.cwd))
         return written

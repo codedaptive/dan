@@ -10,8 +10,8 @@ from dan.buildq.slot.creator_fault import REASON
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_prove import held_prove
 from dan.buildq.slot.run_slot import run_slot
-from dan.buildq.slot.settle_for_creator import settle_for_creator
 from dan.buildq.slot.slot_name import SLOT
+from dan.buildq.slot.subcommand import subcommand
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
 from dan.model.errors import LockStall, QueueUnavailable
@@ -43,15 +43,16 @@ def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool
         repeated = True
 
     def run_once(log: Path | None) -> int:
-        return held_prove(ports, signals, tool, args, log=log, on_repeat=mark_repeated, repeated=repeated)
+        return held_prove(ports, signals, tool, args, log=log, on_repeat=mark_repeated, repeated=repeated,
+                          owner=job_file)
 
     def run(ports: SlotPorts, signals: ForwardSignals, tool: str, args: list[str], log: Path | None = None) -> int:
         code = run_once(log)
         if code != 4 or Path(tool).name != "ccjin":
             return code
         if job_jin(ports, {"env": ports.env}):
-            ports.report(f"{SLOT}: {REASON}")
-            settle_for_creator(ports, job_file, code)
+            if subcommand("ccjin", args) != "prove":
+                ports.report(f"{SLOT}: {REASON}")
             return code
         if "--json" in args:
             return code
