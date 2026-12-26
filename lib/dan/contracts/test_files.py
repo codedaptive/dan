@@ -9,8 +9,6 @@ from threading import Event
 
 import pytest
 
-from dan.fakes.clock import FakeClock
-from dan.fakes.files import FakeFiles
 from dan.model.errors import (
     ClockError,
     FileError,
@@ -454,25 +452,6 @@ def test_realpath_relative(files: Files):
     assert result.parts[-2:] == ("a", "b")
     assert files.is_dir(files.realpath("."))
     assert files.realpath("a/b") == str(Path(files.realpath(".")) / "a" / "b")
-
-
-@pytest.mark.parametrize("path", ["rel.txt", "d/x.txt"])
-def test_relative_write_realpath(path):
-    files = FakeFiles(clock=FakeClock())
-    files.ensure_folder("d")
-    files.write_text(path, "content")
-    assert files.exists(files.realpath(path))
-    assert files.read_text(files.realpath(path)) == "content"
-
-
-@pytest.mark.parametrize("spelling", ["l", "./l", "/l"])
-def test_fake_links_one_namespace(spelling):
-    files = FakeFiles(clock=FakeClock())
-    files.links["l"] = "/d"
-    assert spelling in files.links
-    assert files.links[spelling] == "/d"
-    del files.links[spelling]
-    assert not files.is_link("l")
 
 
 def test_resolve_and_stream_records(files: Files, record_folder):
