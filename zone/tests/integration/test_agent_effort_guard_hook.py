@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test zit
 """Run agent-effort-guard with fake ports and inspect its output and log."""
 from dan.paths.env_name import env_name
 import json
@@ -221,21 +221,32 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
         assert invocation.new_session
 
 
-@pytest.mark.parametrize("tool, agent, model, env, rule_text, fault_reason", [
-    pytest.param("Agent", "port-coder-1", "fable", {}, None, None, id="claude-fable-allowed"),
-    pytest.param("spawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, id="codex-gpt-allowed"),
+@pytest.mark.parametrize("tool, agent, model, env, rule_text, fault_reason, log_blocked", [
+    pytest.param("Agent", "port-coder-1", "fable", {}, None, None, False, id="claude-fable-allowed"),
+    pytest.param("spawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, False, id="codex-gpt-allowed"),
     pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
-                 "route: agent port-coder-1, model neon-1, harness claude_code", id="claude-neon-route"),
+                 "route: agent port-coder-1, model neon-1, harness claude_code", False, id="claude-neon-route"),
     pytest.param("spawn_agent", "port-coder-1", "fable", {}, "Default narrow excludes codex for fable",
-                 "manifest-narrow: agent port-coder-1, model fable, harness codex", id="codex-fable-narrow"),
+                 "manifest-narrow: agent port-coder-1, model fable, harness codex", False, id="codex-fable-narrow"),
     pytest.param("Agent", "port-coder-1", None, {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
                  "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
-                 id="claude-env-neon-route"),
+                 False, id="claude-env-neon-route"),
     pytest.param("Agent", "bakeoff-worker", "neon-1", {}, "neon-1 cannot run on claude_code",
-                 "route: agent bakeoff-worker, model neon-1, harness claude_code", id="bakeoff-neon-route"),
+                 "route: agent bakeoff-worker, model neon-1, harness claude_code", False, id="bakeoff-neon-route"),
+    pytest.param("Agent", "port-coder-1", "neon-1", {"CLAUDE_CODE_SUBAGENT_MODEL": "fable"},
+                 None, None, False, id="claude-neon-env-fable-allowed"),
+    pytest.param("Agent", "port-coder-1", "fable", {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
+                 "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
+                 False, id="claude-fable-env-neon-route"),
+    pytest.param("collaborationspawn_agent", "port-coder-1", "fable", {}, "Default narrow excludes codex for fable",
+                 "manifest-narrow: agent port-coder-1, model fable, harness codex", False, id="collab-fable-narrow"),
+    pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
+                 "route: agent port-coder-1, model neon-1, harness claude_code", True,
+                 id="claude-neon-route-log-unwritable"),
 ])
-def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reason):
+def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reason, log_blocked):
     from dan.failures.parse_fault_line import parse_fault_line
+    from dan.paths.fault_log import fault_log_path
 
     base = ({"subagent_type": agent, "description": "A task description", "prompt": "Do the task"}
             if tool == "Agent" else
@@ -244,8 +255,14 @@ def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reaso
     if model is not None:
         fields["model"] = model
     data = {"session_id": "session-123", "tool_name": tool, "tool_input": {**base, **fields}}
-    result = run_hook(tmp_path, data, env=env)
-    fault_path = tmp_path / "home" / ".local/state/code-chi/tool-faults.log"
+    fault_path = fault_log_path(tmp_path / "home")
+
+    def prepare(ctx):
+        if log_blocked:
+            ctx.ports.files.ensure_folder(fault_path.parent.parent)
+            ctx.ports.files.write_text(fault_path.parent, "blocked")
+
+    result = run_hook(tmp_path, data, env=env, prepare=prepare)
     if rule_text is None:
         assert_updated(result, base)
         assert not result.files.exists(fault_path)
@@ -255,6 +272,13 @@ def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reaso
     assert result.stdout == ""
     assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
     assert not read_rows(result, legacy_log(tmp_path))
+    if log_blocked:
+        assert not result.files.exists(fault_path)
+        stderr_lines = result.stderr.splitlines()
+        assert len(stderr_lines) == 2
+        assert any(rule_text in line for line in stderr_lines)
+        assert any("fault line" in line and "not written" in line and rule_text not in line for line in stderr_lines)
+        return
     lines = result.files.read_text(fault_path).splitlines()
     assert len(lines) == 1
     fault = parse_fault_line(lines[0])
