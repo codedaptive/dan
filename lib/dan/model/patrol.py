@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 
 from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
+from dan.model.heads_name import heads_name
 from dan.model.without_credentials import without_credentials
 
 LeadState = tuple[str, str, str, str]  # agent id, kind, detail, timestamp
@@ -29,11 +30,12 @@ def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror
                  lane_prefix: str, integration: str) -> list[str]:
     local, heads, unmirrored, backup, legacy = branch_groups(
         leftovers.local, leftovers.remote, leftovers.unmirrored, lane_prefix=lane_prefix, integration=integration)
-    if heads_remote == "none":
+    name = heads_name(heads_remote)
+    if name is None:
         heads = []
         where = f"{len(local)} here"
     else:
-        where = f"{len(local)} here and {len(heads)} on {without_credentials(heads_remote or 'origin')}"
+        where = f"{len(local)} here and {len(heads)} on {name}"
     rest = local + heads + unmirrored
     lines = []
     if rest:
