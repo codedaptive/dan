@@ -25,7 +25,7 @@
 
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
-- A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
+- A truncating run lock empties the file only once the lock is held; a try that does not get the lock, at once or after its timeout, leaves the file's bytes untouched — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/test_files.py::test_output_tree
@@ -74,6 +74,7 @@
 - Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups; the patrol team carries the backup ref prefix and the integration branch — lib/dan/contracts/test_patrol.py::test_lane_evidence
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
+- landing_holds holds on an unreadable tree (a tree it cannot read counts as a hold, never as clear)
 
 ## proc
 

@@ -10,6 +10,7 @@
 - Preserve the working directory, arguments, nonzero status and both text streams — lib/dan/contracts/test_tool_command.py::test_tool_output
 - Report a missing executable as an OS error — lib/dan/contracts/test_tool_command.py::test_missing_command
 - Reject an undecodable stream — lib/dan/contracts/test_tool_command.py::test_bad_text
+- run_tool and ToolCommand take an optional env, the child's whole environment when given
 
 ## Index snapshots
 
@@ -21,7 +22,7 @@
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
-- A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
+- A truncating run lock empties the file only once the lock is held; a try that does not get the lock, at once or after its timeout, leaves the file's bytes untouched — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/test_files.py::test_output_tree
@@ -69,6 +70,7 @@
 - CPU samples are nonnegative when available and absent for a dead process — lib/dan/contracts/test_proc.py::test_signals
 - Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/test_proc.py::test_run[adapter]
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures[adapter]
+- ProcessError carries pid (int | None, keyword-only, default None); LocalProc.run sets it to the child's pid only when the child survives SIGKILL; every other ProcessError has pid None
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached[adapter]
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised[adapter]
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals[adapter]
@@ -107,7 +109,7 @@
 - Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/test_wuji.py::test_stale_index
 - Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/test_wuji.py::test_busy
 - Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/test_wuji.py::test_publication
-- A held-lock Wuji wait retries every 5 s and is never given up; Wuji takes no bound — lib/dan/contracts/test_wuji.py::test_lock_wait_unbounded
+- Wuji takes a bound (seconds, default 1800). Once a held folders lock has been waited on for bound seconds, it writes one lock-wait tool-fault line (tool ccdan, folder = the call's folder) to the injected fault_log and keeps waiting; it writes no second line in that call, and with no fault_log it writes nothing. save_push gives up a held lock at its deadline (600 s by default). The landing workflow passes the team's [land] lock_wait_deadline_s — lib/dan/contracts/program/test_wuji.py::test_lock_wait_fault, lib/dan/contracts/program/test_wuji.py::test_workflow_lock_wait_bound
 - A moved origin retains the exit, found position and integration position — lib/dan/contracts/test_wuji.py::test_origin_moved
 
 ## ccjin

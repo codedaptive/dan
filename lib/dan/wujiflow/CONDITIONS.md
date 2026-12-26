@@ -34,3 +34,5 @@
 - Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
 - Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of
 - move_zones refuses a zone commit that holds both a carried and a held-back request, naming both — zone/tests/integration/test_codeteam_ccwuji_move_zones.py::test_move_zones_retry
+- remove_folder(cwd, name): a name that is empty, only whitespace, or holds "/" raises ValueError before git worktree list runs; nothing is removed — zone/tests/integration/test_codeteam_ccwuji_folders.py::test_remove_folder
+- checkpoint_url(git, repo, manifest) -> str | None: the URL of the manifest's checkpoint remote, read through the GitRemotes port; None when there is no checkpoint remote, its name holds a colon or git has no URL for it. It lives here, not in dan.manifest, since the pure kit may not take a port

@@ -1,5 +1,5 @@
 - A declared seed limits the roots selected for testing — tests/unit/test_codeteam_declared_seed.py::test_declared_seed
-- Cargo lock changes include affected workspace dependants — tests/unit/test_lock_reach.py::test_lock_changed_folders
+- Cargo lock changes include affected workspace dependants; lock_changed_folders answers (folders, cause): unreadable-lock for a lock that does not parse; when some changed crates have no folder, the placed crates' folders are still returned, with cause unplaced-package:<sorted names>, and the answer is None only when no changed crate is placed — tests/unit/test_lock_reach.py::test_lock_changed_folders
 - An incomplete caller or callee answer cannot narrow a test run — tests/unit/test_codeteam_codegraph_complete.py::test_codegraph_complete
 - Only a trimmed value of 1 selects tests by name — tests/unit/test_codeteam_kinds_mode.py::test_only_exactly_one_after_strip_turns_kinds_on
 - Record summaries return unique paths in order — tests/unit/test_codeteam_record_paths.py::test_record_paths

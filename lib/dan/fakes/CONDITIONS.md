@@ -20,7 +20,7 @@
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
-- A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
+- A truncating run lock empties the file only once the lock is held; a try that does not get the lock, at once or after its timeout, leaves the file's bytes untouched — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
 - FakeFiles.glob string forms (pattern only, root_dir, literal folder) keep the pattern's ./ and empty parts, as glob.glob does
@@ -39,6 +39,7 @@
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
 - is_file is true only for a regular file after following links; a fifo, a socket and a link to a fifo are false; link_mode answers the entry's type — lib/dan/contracts/test_files.py::test_regular_file_kind
 - FakeFiles.make_special(path, "fifo" | "socket") makes a special entry for tests — lib/dan/contracts/test_files.py::test_regular_file_kind
+- FakeFiles.realpath returns an absolute path for relative input, anchored at the fake's root /, as the disk port anchors at the process's working folder
 
 ## team
 

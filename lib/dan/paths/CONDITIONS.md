@@ -36,6 +36,7 @@
 - Session sweeps use the published landing log to identify finished requests — tests/runtime/test_v55_request_branch_sweep.py::test_drop_request_branches
 - Lanes and staff use their respective context warning records — tests/unit/test_context_state_path.py::test_context_state_path
 - DirtyScan.unreadable lists the file name of each record in the records folder that cannot be read, agent-* records included — lib/dan/tests/test_paths_dirty_folders.py::test_dirty_folders
+- DirtyScan.unreadable_zones pairs each unreadable record's file name with the zone of the one wo/<zone>/<stem> folder that names it, or None when no zone or more than one has that folder; sorted by name; .unreadable is unchanged — lib/dan/tests/test_paths_dirty_folders.py::test_dirty_folders
 - The tool-check scratch folder prefix is dan-tool-check-, at dan.paths.tool_check_prefix.TOOL_CHECK_PREFIX — lib/dan/tests/test_names_table.py::test_tool_check_prefix
 - Owns entries are stripped of surrounding whitespace and slashes in one pass, empties dropped, order kept — tests/unit/test_dan_paths_clean_owns.py::test_clean_owns
 - A wall refusal names its owner and the step that decided it, and refused_by answers that owner — lib/dan/tests/test_paths_refusal_of.py::test_refusal_of
