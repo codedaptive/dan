@@ -2,6 +2,7 @@
 import errno
 import os
 import threading
+from collections import UserDict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from io import StringIO
@@ -41,7 +42,12 @@ def _error(code: int, path: FilePath) -> FileError:
 
 
 def _path(path: FilePath) -> Path:
-    return Path(os.path.normpath(path))
+    return Path(os.path.normpath(Path("/") / path))
+
+
+class _Links(UserDict[Path, str | Path]):
+    def __setitem__(self, path: FilePath, target: str | Path) -> None:
+        super().__setitem__(_path(path), target)
 
 
 class FakeFiles:
@@ -49,7 +55,7 @@ class FakeFiles:
         self.clock = clock
         self.home = home
         self.umask = umask
-        self.links: dict[Path, str | Path] = {}
+        self.links = _Links()
         self._link_info: dict[Path, _Record] = {}
         self.homes: dict[str, str] = {}
         self.special_modes: dict[Path, int] = {}
@@ -102,12 +108,12 @@ class FakeFiles:
         self._files[_path(destination)] = self._file(_path(source))
 
     def realpath(self, path):
-        return str(self._resolve(Path("/") / path, strict=False))
+        return str(self._resolve(path, strict=False))
 
     def _resolve(self, path, *, strict):
         if "\0" in str(path):
             raise ValueError("embedded null byte")
-        path = Path(path)
+        path = Path("/") / path
         for _ in range(40):
             for parent in (*reversed(path.parents), path):
                 if parent in self.links:
@@ -162,7 +168,7 @@ class FakeFiles:
                 for s, pat in zip(name.parts, mask.parts)
             ):
                 if paths:
-                    matches.append(root / name)
+                    matches.append(Path(os.path.normpath(folder)) / name)
                     continue
                 found = iter(name.parts[1:] if mask.is_absolute() else name.parts)
                 matches.append("/".join(p if p in ("", ".") else next(found) for p in given.split("/")))
@@ -361,7 +367,8 @@ class FakeFiles:
     def walk_files(self, folder):
         root = _path(folder)
         links = (p for p in self.links if p.is_relative_to(root) and self.resolve(p) not in self._folders)
-        return [p for p in self._files if p.is_relative_to(root)] + list(links)
+        files = (p for p in self._files if p.is_relative_to(root))
+        return [Path(folder) / p.relative_to(root) for p in (*files, *links)]
 
     def clone_tree(self, source, target):
         source, target = self.resolve(source), _path(target)
