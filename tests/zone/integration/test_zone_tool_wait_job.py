@@ -1,4 +1,5 @@
 # codechi:test zit
+import fcntl
 import json
 import os
 import subprocess
@@ -56,6 +57,20 @@ def test_wait_job_broken_reports_exit(zone_ports, tmp_path, capsys, exit_code, r
     pytest.param((("queued", 0), ("done", 0)), "1", 4,
                  ["output-1", "zone-test: PASS (exit 0)", "WAITING: zone-tool job wait 20260101-000000-000001"],
                  id="queued-then-pass"),
+    pytest.param((("queued", 0), ("done", 1), ("done", 0), ("queued", 0)), "0", 1,
+                 ["output-1", "zone-test: FAIL (exit 1)", "output-2", "zone-test: PASS (exit 0)",
+                  "WAITING: zone-tool job wait 20260101-000000-000001",
+                  "WAITING: zone-tool job wait 20260101-000000-000004"], id="unlimited-queued-then-fail"),
+    pytest.param((("missing", 0), ("queued", 0)), "0", 2,
+                 ["WAITING: zone-tool job wait 20260101-000000-000002"], id="unlimited-missing-then-queued"),
+    pytest.param((("broken", 3), ("done", 1), ("queued", 0)), "0", 3,
+                 ["BROKEN: fixture (exit 3)", "output-1", "zone-test: FAIL (exit 1)",
+                  "WAITING: zone-tool job wait 20260101-000000-000003"], id="unlimited-broken-then-queued"),
+    pytest.param((8, ("queued", 0)), "0", 8,
+                 ["WAITING: zone-tool job wait 20260101-000000-000002"], id="unlimited-code-eight-then-queued"),
+    pytest.param((("done", 0), ("done", 0)), "0", 0,
+                 ["output-0", "zone-test: PASS (exit 0)", "output-1", "zone-test: PASS (exit 0)"],
+                 id="unlimited-two-passing"),
 ])
 def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
     queue = tmp_path / "queue"
@@ -68,6 +83,8 @@ def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
         state, exit_code = item
         ticket = f"20260101-000000-{index + 1:06d}"
         args.append(ticket)
+        if state == "missing":
+            continue
         job = {"ticket": ticket, "kind": "run", "class": "dev", "state": state, "submitted": 1,
                "key": "k", "command": [], "worktree": str(tmp_path), "test_flags": [], "record": None,
                "exit": exit_code, "reason": "fixture", "tool": str(root / "bin/zone-tool"), "env": {}}
@@ -75,14 +92,25 @@ def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
         (queue / f"{ticket}.log").write_text(f"output-{index}\n")
     env = os.environ.copy()
     env[env_name("CODETEAM_QUEUE_DIR")] = str(queue)
-    result = subprocess.run([sys.executable, str(root / "bin/zone-tool"), "job", "wait-all",
-                             "--since", "1", "--max", maximum, *args],
-                            cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
+    (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": 4102444800}))
+    with (queue / ".runner.lock").open("w") as lock:
+        lock.write("4102444800\n")
+        lock.flush()
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            result = subprocess.run([sys.executable, str(root / "bin/zone-tool"), "job", "wait-all",
+                                     "--since", "1", "--max", maximum, *args],
+                                    cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            pytest.fail("zone-tool job wait-all did not return after a settled non-zero item")
     assert result.returncode == expected, (result.stdout, result.stderr)
     lines = result.stdout.splitlines()
     if items == (("done", 0), ("done", 1)):
         assert lines == ["output-0", "zone-test: PASS (exit 0)", "output-1", "zone-test: FAIL (exit 1)"]
-    positions = [lines.index(line) for line in ordered]
-    assert positions == sorted(positions)
+    if ("missing", 0) in items:
+        assert "no such job 20260101-000000-000001" in result.stdout + result.stderr
+    position = 0
+    for line in ordered:
+        position = lines.index(line, position) + 1
     if ordered[-1].startswith("WAITING:"):
         assert lines[-1] == ordered[-1]
