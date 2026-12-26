@@ -209,6 +209,8 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("reset to main@{yesterday} now", "reset to {yesterday} now", id="reflog-date-dropped"),
     pytest.param("reset to main@{-1} now", "reset to main@{-1} now", id="reflog-negative-unchanged"),
     pytest.param("reset to main@{upstream} now", "reset to main@{upstream} now", id="reflog-upstream-unchanged"),
+    pytest.param("reset to main@{u} or main@{push} now", "reset to main@{u} or main@{push} now",
+                 id="reflog-u-push-unchanged"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected

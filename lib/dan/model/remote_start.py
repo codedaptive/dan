@@ -1,3 +1,5 @@
+import re
+
 from dan.model.after_break import after_break
 from dan.model.query_marks import QUERY_MARKS
 from dan.model.user_colon import user_colon
@@ -23,5 +25,4 @@ def _is_reflog(host: str) -> bool:
     mark, brace, _ = host[1:].partition("}")
     if not host.startswith("{") or not brace:
         return False
-    number = mark.removeprefix("-")
-    return mark in _REFLOG_NAMES or (number.isascii() and number.isdigit())
+    return mark in _REFLOG_NAMES or re.fullmatch("-?[0-9]+", mark) is not None
