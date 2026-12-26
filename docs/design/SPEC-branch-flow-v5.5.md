@@ -640,8 +640,14 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
       file, and that pointer follows the same rule. A folder is not a Wuji folder when it has no `.git`, its `.git` is
       a folder, its `.git` file's first line does not start `gitdir: `, or the git dir it names holds no
       `wuji-folder.json`. A `.git` file that is there but cannot be read or decoded raises a fault naming the file,
-      as an unreadable record does. Shared's `dan.paths.folder_record` reads the pointer and then the record, once,
-      for every reader.
+      as an unreadable record does. Shared's `dan.paths.record_path.record_path(files, folder)` locates the record;
+      it returns no path for an empty `gitdir: ` path or a missing record and raises `WujiRecordFault` naming an
+      unreadable or undecodable `.git` file. `dan.paths.record_name.RECORD_NAME` holds `wuji-folder.json`.
+    - **The shared record parser.** `dan.paths.folder_record.folder_record(text)` parses the record's kind, zone,
+      work-order paths, needed paths and base. Absent path lists are empty. An absent `base` is `None`; a present
+      `base` must be a 40-character lowercase hexadecimal commit, otherwise the parser raises `ValueError`. The
+      parser also raises `ValueError` for invalid or too-deep JSON, a non-object, an unknown kind, a non-string zone,
+      or a path list that is not a list of strings.
   - **A team manifest the guard cannot read** (hooks' ff-director-fail-closed, Orc #9912; ADR 2049). A staff seat's
     rights come from the manifest: who is the Director, the designer, the docs seat, the integrator. When the team
     manifest is missing or cannot be read or parsed, the guard cannot tell them apart. So it fails closed for every

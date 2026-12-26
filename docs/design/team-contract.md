@@ -12,6 +12,11 @@ file name without `.toml` of the manifest after symlinks are resolved. So one ma
 path names it and wherever a tool starts; the product name never decides it (Coord-runtime #8813, ADR 2041). One
 reader in `shared` gives this folder, and every other caller asks it.
 
+The shared `dan.manifest.team_folder.team_folder(files, team, manifest_path)` resolves the manifest through the
+supplied Files port, expands `~` once and returns the absolute or manifest-relative folder. The lower-level
+`session_root(team, stem)` returns the non-blank string as given, or the unexpanded default; `landing_root` delegates
+to it. Callers needing a resolved folder use `team_folder`.
+
 ## Global: every team, set once
 
 | Piece | Where |
