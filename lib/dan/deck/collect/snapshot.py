@@ -4,7 +4,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dan.model.errors import ProcessError
-from dan.paths.env_name import env_name
 from dan.paths.new_stored_names import NEW_STORED
 from dan.ports.deck import DeckPorts
 from dan.team.constants import CT_HOME
@@ -62,21 +61,6 @@ def _read_ps(ports, text, lsof_text=None):
 def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None,
             queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None,
             tasks_dir=None, state_dir=None):
-    """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
-    alerts. Every directory defaults to the live one; tests over a fixture pass their own. "volume"
-    holds the free GiB of the volume holding the home folder, read once per pass. ps (when its 5 s interval is due), and the pane and agent lists of the default herdr session
-    (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
-    queue_dir is the build queue folder, or a list of them (else $CCDAN_QUEUE_DIR, one folder or several joined by
-    os.pathsep, else run/queue under CT_HOME and then under each manifest's repo: queue_dirs); queue_conf configures
-    the first folder (else $CCDAN_QUEUE_CONF), and every other folder reads queue.toml in its own parent. Each
-    runner's state is read from queue-runner.json in its folder's parent. builds["queues"] holds, in folder order,
-    each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
-    or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list (not for task_lists, which loop's functions find themselves). state_dir holds
-    the tools' savings.jsonl folders (else tessera and cctao under ~/.local/state and ccwuji under $XDG_STATE_HOME, or
-    ~/.local/state when that is unset, empty or relative); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings" (no key when none of the lines the deck reads, those with a non-empty `session`, fall in those days). A loaded team whose land folder (the manifest's
-    worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing). A leading ~ in any
-    folder given, or in $CLAUDE_METRICS_DIR, $CCDAN_QUEUE_DIR or $CCDAN_QUEUE_CONF, is the user's home."""
     started = ports.clock.monotonic()
     now = ports.clock.now() if now is None else now
     cache = cache or Cache()
@@ -92,7 +76,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None,
             metrics=ports.expand(Path(metrics_dir or ports.environ.get("CLAUDE_METRICS_DIR") or ports.home / "devlop"
                          / "ddfactory" / "control" / "gauntlet" / "statusline")),
             queue_dirs=partial(queue_dirs, ports, queue_dir, manifests, home=CT_HOME),
-            queue_conf=queue_conf or ports.environ.get(env_name("CODETEAM_QUEUE_CONF")))
+            queue_conf=queue_conf)
         ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, ports, None))
         volume_job = cache.job("volume", lambda: pool.submit(_free_gb, ports, ports.home))
