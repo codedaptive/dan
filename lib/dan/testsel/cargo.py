@@ -1,11 +1,3 @@
-"""The workspace folders a Cargo.lock change reaches (D486, Orc-Tessera #4362).
-
-Reach (bin/codeteam-land) turns a Cargo.lock in no zone's scope into the crates it changes, instead of every zone:
-tessera's lock-tool-status-fork-lines ran 55 steps over 7 zones for one added line. A changed workspace package (no
-`source`) reaches its own folder; a changed external package (with a `source`) reaches every workspace package in the
-new lock that depends on it, directly or through other packages. Packages are keyed on (name, version, source), since
-Cargo can lock one name and version from two sources.
-"""
 import tomllib
 from collections.abc import Mapping
 
@@ -54,13 +46,11 @@ def _reaches(start: Key, targets: set[Key], packages: dict[Key, dict]) -> bool:
 
 
 def lock_changed_folders(old_text: str, new_text: str,
-                         package_folders: Mapping[str, str | tuple[str, ...] | None]) -> list[str] | None:
-    """Sorted unique folders reached by the lock change, including every folder in a reached name's tuple.
-    Return [] for unchanged packages and None for an unreadable lock or package, or a missing or None mapping
-    for a reached name."""
+                         package_folders: Mapping[str, str | tuple[str, ...] | None],
+                         ) -> tuple[list[str] | None, str | None]:
     old, new = _packages(old_text), _packages(new_text)
     if old is None or new is None:
-        return None
+        return None, "unreadable-lock"
     changed = [k for k in old.keys() | new.keys() if old.get(k) != new.get(k)]
     names = {k[0] for k in changed if k[2] is None}
     external = {k for k in changed if k[2] is not None}
@@ -69,11 +59,16 @@ def lock_changed_folders(old_text: str, new_text: str,
     return _reached_folders(names, package_folders)
 
 
-def _reached_folders(names: set[str], package_folders: Mapping[str, str | tuple[str, ...] | None]) -> list[str] | None:
+def _reached_folders(names: set[str], package_folders: Mapping[str, str | tuple[str, ...] | None],
+                     ) -> tuple[list[str] | None, str | None]:
     folders: set[str] = set()
-    for name in names:
+    unplaced: list[str] = []
+    for name in sorted(names):
         paths = package_folders.get(name)
         if paths is None:
-            return None
-        folders.update((paths,) if isinstance(paths, str) else paths)
-    return sorted(folders)
+            unplaced.append(name)
+        else:
+            folders.update((paths,) if isinstance(paths, str) else paths)
+    if unplaced:
+        return None, f"unplaced-package:{','.join(unplaced)}"
+    return sorted(folders), None
