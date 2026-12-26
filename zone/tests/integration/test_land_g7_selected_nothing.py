@@ -13,6 +13,7 @@ from dan.landing.checks import plan
 from dan.landing.checks.selection import zone_integration_tests
 from dan.program.zone_rules import ZoneRules
 from dan.testing.landing_folders import folder_case
+from dan.zone.plan_legs import plan_legs
 from dan.zone.scope_dirs import scope_dirs
 
 
@@ -49,7 +50,8 @@ def test_g7_commands_no_step(tmp_path, content, selector, existing, shared, expe
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
     ports.zone_ports = lambda: zone
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone),
+                                              plan_legs=partial(plan_legs, ports=zone))
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     steps = plan.g7_commands(ports, team, team.repo, "base", ["README.md"])

@@ -15,6 +15,7 @@ from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing import waiting
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
+from dan.zone.plan_legs import plan_legs
 from dan.zone.scope_dirs import scope_dirs
 from landing_cases import case
 
@@ -80,7 +81,8 @@ def test_wait_for_verdict_jin_skips_step_planning(case):
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
     ports.zone_ports = lambda: zone
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone),
+                                              plan_legs=partial(plan_legs, ports=zone))
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     ports.proc.programs["git"] = lambda invocation: (0, Result(0))
@@ -126,7 +128,8 @@ def test_rerun_g7_steps(case, step, recorded, output, has_tests, command_fragmen
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
     ports.zone_ports = lambda: zone
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone),
+                                              plan_legs=partial(plan_legs, ports=zone))
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
     ports.rit_roots = partial(rit_roots, files=ports.files)
     ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
@@ -170,7 +173,8 @@ def test_g7_commands_loose_owned_root(case):
     team.zones = {"app": owns}
     zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
     ports.zone_ports = lambda: zone
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone),
+                                              plan_legs=partial(plan_legs, ports=zone))
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
     ports.loose_owned_tests = lambda *args: True
     ports.rit_roots = lambda *args, **kwargs: []
