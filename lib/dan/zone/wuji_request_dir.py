@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from dan.paths.folder_record import folder_record
+from dan.paths.record_name import RECORD_NAME
 from dan.zone.constants import REFUSED
 
 _GITDIR = "gitdir: "
@@ -16,7 +17,7 @@ def wuji_request_dir(folder: Path, *, ports) -> Path | None:
         git_dir = ports.files.resolve(folder / line[len(_GITDIR):])
     except (OSError, ValueError):
         return None
-    path = git_dir / "wuji-folder.json"
+    path = git_dir / RECORD_NAME
     try:
         record = folder_record(ports.files.read_text(path))
     except (OSError, ValueError) as error:
