@@ -3,9 +3,12 @@
 import pytest
 
 from dan.adapters.wuji import Wuji
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
 from dan.model.wuji import MIN_VERSION, lock_held
+from dan.paths.fault_log import fault_log_path
+from dan.program.wujiflow import workflow
 
 
 def _refusal(reason, action, *args, **kwargs):
@@ -330,8 +333,34 @@ def test_lock_wait_fault(held_busy_folder, held, count, elapsed, bound):
     for record in records:
         assert record is not None
         assert (record.reason, record.tool, record.folder) == ("lock-wait", "ccdan", str(folder))
+        if bound is not None:
+            assert record.minutes_lost == bound / 60
     if elapsed is not None:
         assert clock.monotonic() - start == elapsed
+
+
+@pytest.mark.parametrize(
+    ("manifest", "minutes"),
+    [
+        pytest.param("[land]\nlock_wait_deadline_s = 60\n", [1.0], id="manifest-bound"),
+        pytest.param(None, [], id="no-manifest"),
+    ],
+)
+def test_workflow_lock_wait_bound(held_busy_folder, monkeypatch, manifest, minutes):
+    w, folder, clock, _, _ = held_busy_folder(120)
+    if manifest is None:
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    else:
+        w.files.write_text(folder / "team.toml", manifest)
+        monkeypatch.setenv("CODETEAM_MANIFEST", str(folder / "team.toml"))
+    flow = workflow(proc=w.proc, files=w.files, clock=clock, binary="wuji")
+    assert flow.codeteam_ccwuji(["folder", "widen", str(folder), "docs"], folder)["ok"] is True
+    path = fault_log_path(w.files.expanduser("~"))
+    records = [parse_fault_line(line) for line in w.files.read_text(path).splitlines()] if w.files.exists(path) else []
+    assert len(records) == len(minutes)
+    for record, expected in zip(records, minutes):
+        assert record is not None
+        assert record.minutes_lost == expected
 
 
 def test_save_push_lock_wait_bounded(held_busy_folder):
