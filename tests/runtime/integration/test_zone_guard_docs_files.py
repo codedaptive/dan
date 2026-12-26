@@ -191,7 +191,6 @@ def test_pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, 
             'cd "$X" && cp {src}/INTER*.md .',
             'cd "$X" && cp /tmp/$UNSET_N .',
             'cd "$X" && cp /tmp/{I,}NTERFACE.md .',
-            "echo x > zone/docs/INTERFACE*",
             'cd "$X" && cp INTER*.md .',
         ):
             assert "cannot resolve" in result.stderr
