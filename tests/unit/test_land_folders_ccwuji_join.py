@@ -194,17 +194,7 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_not_called()
 
 
-@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict",
-                                      "docs-between-tries", "intersecting-between-tries",
-                                      "jin0-docs-moved", "jin0-intersecting-moved",
-                                      "jin0-set-partner-docs-moved", "jin0-no-index"])
-def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, request, scenario):
-    jin = 0 if scenario.startswith("jin0-") else 2
-    with_partner = scenario == "jin0-set-partner-docs-moved"
-    case = real_join_case(tmp_path, monkeypatch, request.addfinalizer, jin=jin, partner=with_partner,
-                          indexed=jin == 0 and scenario != "jin0-no-index")
-    repo, git, ports, team = case.repo, case.git, case.ports, case.team
-    old, checks, original = case.old, case.checks, case.original
+def _zone_tip(repo, git, old, scenario):
     tip = old
     if scenario != "on-tip":
         changed = "app/own.py" if scenario == "old-base-conflict" else (
@@ -217,6 +207,21 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, r
         git(repo, "commit", "-m", "zone change")
         tip = git(repo, "rev-parse", "HEAD")
         git(repo, "update-ref", "refs/heads/zone/app", tip, old)
+    return tip
+
+
+@pytest.mark.parametrize("scenario", ["on-tip", "old-base", "old-base-conflict",
+                                      "docs-between-tries", "intersecting-between-tries",
+                                      "jin0-docs-moved", "jin0-intersecting-moved",
+                                      "jin0-set-partner-docs-moved", "jin0-no-index"])
+def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch, request, scenario):
+    jin = 0 if scenario.startswith("jin0-") else 2
+    with_partner = scenario == "jin0-set-partner-docs-moved"
+    case = real_join_case(tmp_path, monkeypatch, request.addfinalizer, jin=jin, partner=with_partner,
+                          indexed=jin == 0 and scenario != "jin0-no-index")
+    repo, git, ports, team = case.repo, case.git, case.ports, case.team
+    old, checks, original = case.old, case.checks, case.original
+    tip = _zone_tip(repo, git, old, scenario)
 
     second_tip = []
     if scenario in ("docs-between-tries", "intersecting-between-tries"):

@@ -1,10 +1,12 @@
 """Folder tests share one in-memory file store, command table and timeline per case."""
 import sys
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
@@ -12,6 +14,9 @@ from dan.fakes.proc import FakeProc
 from dan.fakes.team import RequestTeam
 from dan.fakes.wuji import FakeWuji
 from dan.model.process import Result
+from dan.program.zone_rules import ZoneRules
+from dan.zone.plan_legs import plan_legs
+from dan.zone.scope_dirs import scope_dirs
 
 
 def refuse(message, code=5):
@@ -25,6 +30,24 @@ def folder_case(*roots, **services):
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, child_env=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
                            git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
                            GATE=3, CONFLICT=2, **{"pid": 1, **services})
+
+
+def request_case():
+    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
+    team = RequestTeam(ports)
+    team.lab = False
+    team.m = {"land": {"enabled": True, "jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
+    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
+    ports.jin.files["src"] = "ok"
+    return ports, team
+
+
+def bind_zone_tool(ports):
+    zone_ports = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
+    ports.zone_ports = lambda: zone_ports
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone_ports),
+                                              plan_legs=partial(plan_legs, ports=zone_ports))
+    return ports
 
 
 def disposal_case():

@@ -6,7 +6,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,15 +16,12 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
-from dan.fakes.team import RequestTeam
 from dan.landing.checks.record import record_tool_check
 from dan.landing.documents.jobs import DocumentationJobs
 from dan.landing.folders.ting_index import forget_folder, index_folder
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
-from dan.program.zone_rules import ZoneRules
-from dan.testing.landing_folders import folder_case
-from dan.zone.plan_legs import plan_legs
+from dan.testing.landing_folders import bind_zone_tool, folder_case, request_case
 
 
 ROOT = Path("/team")
@@ -76,13 +72,6 @@ def assert_slot_command(command, slot, original, slot_class):
     assert contains([child], expected)
     assert not contains([outside], expected)
     assert not contains([child, outside], [str(slot)])
-
-
-def bind_zone_tool(ports):
-    zone_ports = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files))
-    ports.zone_ports = lambda: zone_ports
-    ports.zone_tool = lambda: SimpleNamespace(plan_legs=partial(plan_legs, ports=zone_ports))
-    return ports
 
 
 def memory():
@@ -155,13 +144,7 @@ PROOF_5 = {
 
 @pytest.fixture
 def case():
-    ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
-    team = RequestTeam(ports)
-    team.lab = False
-    team.m = {"land": {"enabled": True, "jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
-    ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
-    ports.jin.files["src"] = "ok"
-    return ports, team
+    return request_case()
 
 
 LAYOUT = (b'top = ["app", "scratch", "README.md", "layout.toml"]\n'
