@@ -465,6 +465,16 @@ def test_relative_write_realpath(path):
     assert files.read_text(files.realpath(path)) == "content"
 
 
+@pytest.mark.parametrize("spelling", ["l", "./l", "/l"])
+def test_fake_links_one_namespace(spelling):
+    files = FakeFiles(clock=FakeClock())
+    files.links["l"] = "/d"
+    assert spelling in files.links
+    assert files.links[spelling] == "/d"
+    del files.links[spelling]
+    assert not files.is_link("l")
+
+
 def test_resolve_and_stream_records(files: Files, record_folder):
     path = record_folder / "log"
     assert files.resolve(record_folder / "other/../log") == path
