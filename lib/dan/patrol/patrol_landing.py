@@ -5,11 +5,11 @@ import errno
 import os
 import re
 from collections.abc import Callable
-from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dan.model.errors import ProcessError
+from dan.timefmt.stamp import Stamp, stamp
 
 from .running_lands import PS_TIMEOUT_S, running_lands
 
@@ -35,37 +35,45 @@ def _hold(ports, meta: dict[str, Any], record: Callable[[dict[str, Any]], None])
     pid = meta.get("ps_pid")
     if pid is not None:
         if ports.proc.pid_alive(pid, started=meta.get("ps_pid_at")):
-            return f"earlier ps pid {pid} still alive"
+            return f"earlier ps pid {pid} still alive (outlived its {PS_TIMEOUT_S} s timeout)"
         record({"ps_pid": None})
     until = meta.get("ps_backoff_until") or 0
-    return f"back-off until {until:.0f}" if ports.clock.now() < until else None
+    if ports.clock.now() < until:
+        return f"back-off until {stamp(until, Stamp.MINUTE)} after a ps timeout of {PS_TIMEOUT_S} s"
+    return None
 
 
 def _ps_error(error: ProcessError, now: float, record: Callable[[dict[str, Any]], None]) -> str:
-    """Why ps gave no listing. A timeout also records the back-off and the pid of a ps that outlived its kill."""
-    if error.timeout is None:
-        return f"ps failed: {error}"
-    fields = {"ps_backoff_until": now + PS_BACKOFF_S, "ps_pid_at": now}
+    """Why ps gave no listing."""
+    fields: dict[str, Any] = {}
     survivor = _SURVIVOR.search(str(error))
     if survivor:
-        fields["ps_pid"] = int(survivor[1])
-    record(fields)
+        fields = {"ps_pid": int(survivor[1]), "ps_pid_at": now}
+    if error.timeout is not None:
+        fields |= {"ps_backoff_until": now + PS_BACKOFF_S, "ps_pid_at": now}
+    if fields:
+        record(fields)
+    if error.timeout is None:
+        return f"ps failed: {error}"
     return f"ps timed out after {PS_TIMEOUT_S} s"
 
 
 def patrol_landing(ports, t: PatrolTeam, manifest: str | os.PathLike[str], meta: dict[str, Any] | None = None,
                    save: Callable[[dict[str, Any]], None] | None = None,
                    log: Callable[[str], None] | None = None) -> frozenset[str] | None:
-    """running_lands' names on a team with land/wo, frozenset() on any other, or None when they are unknown (then one
-    line to log). After a timeout no ps starts for PS_BACKOFF_S, nor while a ps that outlived its kill is alive.
+    """running_lands' names on a team with land/wo, frozenset() on any other, or None when they are unknown (the
+    reason goes to log). After a timeout no ps starts for PS_BACKOFF_S, nor while a ps that outlived its kill is alive.
     meta: the patrol's state, which keeps both; save(fields) persists the fields changed in it."""
     meta = {} if meta is None else meta
 
     def record(fields: dict[str, Any]) -> None:
         meta.update(fields)
         if save:
-            with suppress(Exception):
+            try:
                 save(fields)
+            except Exception as e:
+                if log:
+                    log(f"patrol: landing state not saved ({', '.join(fields)}): {e}")
 
     try:
         if not _lands(ports.files, t.root / "land"):
