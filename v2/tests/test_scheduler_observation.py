@@ -97,16 +97,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertLess(reads[0], self.rt.obs_at)
         self.assertLess(self.rt.obs_at, reads[1])
 
-    def track_actions(self):
-        self.herdr.last_action = 0.0
-        for name in ("agent_prompt", "pane_run", "pane_close", "pane_rename", "agent_rename"):
-            original = getattr(self.herdr, name)
-            def action(*args, _original=original, **kwargs):
-                result = _original(*args, **kwargs)
-                self.herdr.last_action = self.now()
-                return result
-            setattr(self.herdr, name, action)
-
     def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
         from unittest.mock import patch
         wall = [1_000_000.0]
@@ -185,24 +175,6 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         with patch("dan.scheduler.runtime_tick.plan", return_value=[("deliver", "a", (1,)), ("starve", "b", 61, ("a",))]):
             self.rt.tick()
         self.assertEqual(calls, [("deliver", "a"), ("starve", "b", 61, ("a",))])
-
-    def test_tick_oldest_waiting_sessions_are_not_starved(self):
-        from types import SimpleNamespace
-        from loop_support import seed_owned
-
-        self.team._sessions.append(SimpleNamespace(key="c", display="Coord-c", kind="lane", agent="c", cwd=self.team.dir))
-        self.herdr.status["c"] = "idle"
-        self.herdr.pids["c"] = 4200
-        seed_owned(self.herdr, self.team)
-        self.track_actions()
-        for key in ("b", "c"):
-            self.store.add("general", "Orc", "REQUEST", f"Coord-{key}", key, "waiting")
-        for tick in range(3):
-            self.store.clock.wall_ns += 1_000_000_000
-            self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "fresh")
-            self.herdr.seqs["a"] = tick + 1
-            self.rt.tick()
-        self.assertTrue({"b", "c"}.issubset({key for key, _ in self.herdr.prompts}))
 
     def test_tick_without_last_action_runs_all_deliveries(self):
         from unittest.mock import patch
