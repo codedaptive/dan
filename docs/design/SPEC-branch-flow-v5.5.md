@@ -2555,7 +2555,17 @@ section governs. ADR 0169 records the calls made here.
    - **Team disk budget as built.** At team open, `[disk] budget_gb` is read as a positive number; if absent the
      budget is `None`. A non-table `[disk]` or a budget that is not a positive number refuses the open with a
      manifest error. This setting is separate from the free-space alarm.
-10. **Done when:**
+10. **The loop delivers the oldest mail first** (creator #55733; ADR 0276). No seat's mail waits behind another
+    seat's, and no seat has priority, the orchestrator included.
+    - **The order.** The loop acts once per fresh observation of the team, so each tick's deliveries go in the order
+      of each session's oldest waiting message, oldest first. That is the order lanes already wake in. A session's
+      place comes from its mail's age, never from its place in the manifest.
+    - **Why it matters.** Before this, deliveries went in manifest order. One delivery ends the tick's acting, so a
+      seat listed early that has new mail at every tick was served at every tick, and lanes listed after it waited.
+      Land and Shared waited over 30 minutes while the orchestrator was served first.
+    - Every other delivery rule stands: mail goes only to a ready session, in one prompt, and held mail waits for
+      its session to change.
+11. **Done when:**
    - the join runs wide when ccting cannot answer, and labels and logs the fault;
    - a request branch has its zone as its upstream, and the join rebases the request before it proves with `--base`;
    - a rule finding passes tool-check as a warning, and is counted;
@@ -2573,7 +2583,9 @@ section governs. ADR 0169 records the calls made here.
    - with land holding its share of the ccjin slots, a dev job still starts, through the team guarantee and the quick
      lane too;
    - a tool install whose smoke prove fails goes back to the previous build;
-   - the orchestrator can run `codeteam-land <manifest> hotfix` itself.
+   - the orchestrator can run `codeteam-land <manifest> hotfix` itself;
+   - with two ready sessions holding mail, the one whose oldest message is older is delivered to first, whatever
+     their order in the manifest.
 
 ## 29. Clean before new work
 
@@ -2822,6 +2834,9 @@ separate review of the push.
      - Creator checks the real setting on each host before switching a team, and tests read it from the per-host
        setting, never from `origin` alone.
      - Dan refuses the switch (step 7) on a host whose checkpoint remote is local, with one fault line naming it.
+     - **A remote name the repository does not have is not one either** (creator #55733; ADR 0276). It is refused
+       the same way, with one fault line naming it, and no `save-push` is called. This is the same sort §5 step 6
+       makes for the zone push: a configured remote, then a URL, then a local path, then a missing remote.
    - On a team with `local_only = true` or `heads_remote = "none"`, Dan makes no checkpoint pushes, and its steps go
      on as before.
 3. **Dan's required checkpoints.**
@@ -2883,6 +2898,12 @@ separate review of the push.
      `zone/docs/SPEC.md`.
    - It writes one fault line, `save-push-<outcome>` (§28 step 5).
    - To retry, run the step again. Dan does not loop on it.
+   - **A held lock is waited on inside the deadline** (creator #55733; ADR 0276). When Wuji's folders lock is held,
+     the checkpoint waits for it only within its own 10 minutes (§28 step 3), never in a retry loop of Dan's. Past
+     that, the step reports `save-push-timeout` and holds, as above.
+   - **No failure is silent.** Every outcome other than `pushed` or `already-pushed` is printed and logged, at a
+     required checkpoint and at an agent's own (step 5). Nothing removes a folder or closes a request on a push
+     that was not read back (§5 step 6).
 5. **The agents' own checkpoints, on a switched team only** (step 7; runtime #45264).
    - There, role text tells leads to use `ccwuji save-push "<sentence>"` before they hand back, and for any unit commit
      worth keeping off the machine.
@@ -2927,6 +2948,10 @@ separate review of the push.
      - The reader answers whether the team is switched in effect: true only when `save_push = true` and the team has
        a checkpoint remote, which rules out `local_only = true` and `heads_remote = "none"` (step 2). So no caller
        checks those keys again.
+     - **It also rules out a checkpoint remote that is not on another machine** (step 2; creator #55733, shared
+       FIX-FORWARD vmnkkuot#201; ADR 0276). A local path, a `file://` URL or a remote name the repository lacks
+       answers not switched, with step 2's one fault line. So land, the loop and runtime give the same answer for
+       the same host: runtime renders no `save-push` text for a team whose required checkpoints push nothing.
      - **`save_push = true` with no checkpoint remote is not switched** (runtime #49978, Orc-Dan #49987; ADR 0239).
        A team such as forge, with `heads_remote = "none"`, pushes nothing, so it is treated as unswitched: the loop
        sweeps its request branches, the cron branch sweep stays off, and the ADR 0195 mirror job runs.
@@ -2937,6 +2962,9 @@ separate review of the push.
 8. **Rollout.** There is none until both paths are proven against an isolated bare remote, through make with Jin off
    (Bob). The two paths are Dan's required checkpoints and an agent's own call. The proof covers success, push
    failure, check failure and retry. Then creator switches teams, as team setup.
+   - **Proven means with the real `ccwuji`** (creator #55733; ADR 0276). A row run against a stand-in proves Dan's
+     side of the contract only. No seat reports a checkpoint path verified until it has run against the installed
+     `ccwuji` and an isolated bare remote, including the missing-remote case of step 2.
 9. **Done when:**
    - each of the three checkpoints pushes and checks the request's tip, and pushes nothing when the tip is the one
      already recorded;
@@ -2949,7 +2977,8 @@ separate review of the push.
    - removing a folder with unsaved paths keeps it and names them;
    - with `[v2] save_push = true`, the team runs no hourly mirror and writes no `refs/backup`, and its local landed
      branches are swept by cron with nothing remote deleted; with it unset, the ADR 0195 job runs;
-   - a host whose checkpoint remote is a local path refuses the switch with one fault line;
+   - a host whose checkpoint remote is a local path, a `file://` URL or a remote name the repository lacks refuses
+     the switch with one fault line, and every reader answers it not switched;
    - once step 6's contract is pinned: after a publish, Dan calls the tidy-up once, deletes nothing itself, and tells
      a failed call (`tidy-up-failed`) from a danger result (`tidy-up-danger`, with Wuji's warnings).
 
