@@ -80,20 +80,24 @@ def test_open_work_order_leads(patrol_inputs, tmp_path, monkeypatch, state, insi
     ("quiet", "working", "agent-id", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("quiet", "working", "stage-lead", [
+        "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
 ], ids=["blocked-serial", "retry-serial", "quiet-serial", "dead-serial", "handback-serial",
         "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
         "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped",
-        "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder"])
+        "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder", "stage-lead-brief"])
 def test_lane_lines(patrol_inputs, tmp_path, monkeypatch, shape, state, status, source, expected):
     ports = patrol_inputs(tmp_path)
     tree = tmp_path / "repair"
     ports.files.ensure_folder(tree)
-    rec = quiet_judge_transcript(ports.files, tmp_path)(tree, state)
+    rec = quiet_judge_transcript(ports.files, tmp_path)(tree, state, brief=source == "stage-lead")
     monkeypatch.setattr("dan.patrol.lane_lines.stamp", lambda epoch, style: "12:00")
     rows = [["q1", "queued", "-"], ["q2", "queued", "-"]]
     active, dead, records = [], [], []
-    if source in ("ledger", "agent-id"):
-        rows.insert(0, ["repair", "building", "agent-lead42" if source == "agent-id" else "tree-id"])
+    if source in ("ledger", "agent-id", "stage-lead"):
+        rows.insert(0, ["repair", "lead lead42 (12-26)" if source == "stage-lead" else "building",
+                        "agent-lead42" if source == "agent-id" else "tree-id"])
         if shape == "today" or state == "dead":
             dead = ["repair"]
         else:
