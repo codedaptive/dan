@@ -91,6 +91,9 @@ def test_mirror_run(refs, missing, pushes, sweep, manifest, budget, expected_cal
                  id="failed-push-userinfo"),
     pytest.param(0, b"To https://user:token@host/x.git\n + 1111111...2222222 a -> a (forced update)\n",
                  "To https://host/x.git", id="pushed-userinfo"),
+    pytest.param(1, ("fatal: unable to access '" + R + "/': The requested URL returned error: 403\n").encode(),
+                 "fatal: unable to access 'https://host/x/': The requested URL returned error: 403",
+                 id="failed-push-query"),
 ])
 def test_mirror_run_push_output(rc, output_bytes, expected):
     clock = FakeClock(100)
