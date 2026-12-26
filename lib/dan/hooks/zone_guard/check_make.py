@@ -9,7 +9,6 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.guard_allow import guard_allowed
 from dan.hooks.zone_guard.in_zone_rel import in_zone_rel
 from dan.hooks.zone_guard.lane_copy import lane_copy
-from dan.hooks.zone_guard.make_set_names import make_set_names
 from dan.hooks.zone_guard.parse_make_args import parse_make_args
 from dan.hooks.zone_guard.protected import protected
 from dan.hooks.zone_guard.refuses_run import refuses_run
@@ -33,10 +32,9 @@ def _zone_targets(ctx):
         return set()
 
 
-def _check_make_vars(ctx, args: list[str], vars_: dict[str, str]) -> None:
-    named = make_set_names(args, vars_)
+def _check_make_vars(ctx, set_names: set[str], vars_: dict[str, str]) -> None:
     for k in sorted(_LOCKED_VARS):
-        if k in named:
+        if k in set_names:
             harm = "delete folders the zone did not name" if k == "CLEAN_DIRS" else "run other code"
             deny(f"{PKG_ROUTE}make with {k}= (it would let a zone target {harm}); run make without setting {k}")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
@@ -96,17 +94,14 @@ def _zone_makefile(ctx, path: str) -> bool:
 
 
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
-    parsed = parse_make_args(ctx, args, cwd, envs)
-    if parsed is None:
-        return
-    mdir, vars_, targets, makefiles = parsed
+    mdir, vars_, targets, makefiles, set_names = parse_make_args(ctx, args, cwd, envs)
     if not any(protected(ctx, p) for p in (mdir, *makefiles)):
         return
     _check_make_folder(ctx, mdir, f"make in `{mdir}`")
     for path in makefiles:
         folder = os.path.dirname(path)
         _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
-    _check_make_vars(ctx, args, vars_)
+    _check_make_vars(ctx, set_names, vars_)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
     _check_make_dir(ctx, vars_, mdir, root, rel_m)
