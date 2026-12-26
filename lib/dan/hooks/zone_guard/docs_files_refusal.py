@@ -18,8 +18,10 @@ _WRITERS = ("the docs seat writes SPEC files from what landed; put nothing about
 
 def _contains_docs(ctx, folder: Path, prefixes: tuple[str, ...]) -> bool:
     for prefix in prefixes:
-        matches = glob_matches(ctx, f"**/{prefix}*", folder)
-        if isinstance(matches, str) or any(ctx.isfile(folder / name) for name in matches):
+        pattern = "".join(f"[{c.lower()}{c.upper()}]" for c in prefix)
+        matches = glob_matches(ctx, f"**/{pattern}*", folder)
+        if isinstance(matches, str) or any(
+                names_protected_doc(Path(name).name, prefixes) and ctx.isfile(folder / name) for name in matches):
             return True
     return False
 
