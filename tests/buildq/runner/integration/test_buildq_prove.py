@@ -28,13 +28,17 @@ def queued(world, ports):
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
-@pytest.mark.parametrize("count,passes,code,verdict", [
-    pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
-    (2, True, 0, "PASS"), (2, False, 1, "FAIL"),
-    pytest.param(0, True, 4, None, id="exit-4-settles-broken-for-creator"),
-    pytest.param(2, True, 5, None, id="second-exit-5-settles"),
+@pytest.mark.parametrize("count,passes,code,verdict,clear_worktree", [
+    pytest.param(0, True, 0, "PASS", False, id="no-rows-passes"),
+    pytest.param(1, True, 0, "PASS", False, id="1-True-0-PASS"),
+    pytest.param(1, False, 1, "FAIL", False, id="1-False-1-FAIL"),
+    pytest.param(2, True, 0, "PASS", False, id="2-True-0-PASS"),
+    pytest.param(2, False, 1, "FAIL", False, id="2-False-1-FAIL"),
+    pytest.param(0, True, 4, None, False, id="exit-4-settles-broken-for-creator"),
+    pytest.param(0, True, 4, None, True, id="exit-4-no-worktree"),
+    pytest.param(2, True, 5, None, False, id="second-exit-5-settles"),
 ])
-def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
+def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict, clear_worktree):
     if code == 4:
         ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
         runner.start(world.put("B", cost=1))
@@ -50,6 +54,8 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     assert call.new_session and call.env[env_name("CODETEAM_BUILDQ_TICKET")] == "T"
     assert call.env["PATH"] == "/team" and call.env[env_name("CODETEAM_SLOT_HELD")] == "1"
     if code == 4:
+        if clear_worktree:
+            world.write(world.q / "T.json", first | {"worktree": None})
         runner.tick()
         job = world.read("T")
         assert (job["state"], job["exit"], job["reason"]) == (
@@ -57,6 +63,8 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
         assert not job.get("front") and job.get("repeats", 0) == 0
         lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
         assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+        if clear_worktree:
+            assert json.loads(lines[0])["folder"] == str(ports.cwd)
         return
     runner.reconcile_run(first, {})
     for _ in range(1, count):

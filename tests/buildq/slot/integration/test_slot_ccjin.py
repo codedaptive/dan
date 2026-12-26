@@ -103,20 +103,31 @@ def test_command_jin_off_allows(ports, world, args, jin, manifest_set, location)
     assert ports.files.glob(world.q, "*.json") == before
 
 
-@pytest.mark.parametrize("exits,expected,runs,remains", [
-    pytest.param([5, 0], 0, 2, False, id="repeat-success"),
-    pytest.param([5, 5], 5, 2, True, id="repeat-work-remains"),
-    pytest.param([0], 0, 1, False, id="success"),
-    pytest.param([3], 3, 1, False, id="failure"),
-    pytest.param([-15], -15, 1, False, id="signal"),
-    pytest.param([5, -15], -15, 2, False, id="repeat-signal"),
+@pytest.mark.parametrize("exits,expected,runs,remains,jin,owner", [
+    pytest.param([5, 0], 0, 2, False, None, False, id="repeat-success"),
+    pytest.param([5, 5], 5, 2, True, None, False, id="repeat-work-remains"),
+    pytest.param([0], 0, 1, False, None, False, id="success"),
+    pytest.param([3], 3, 1, False, None, False, id="failure"),
+    pytest.param([-15], -15, 1, False, None, False, id="signal"),
+    pytest.param([5, -15], -15, 2, False, None, False, id="repeat-signal"),
+    pytest.param([4], 4, 1, False, 2, True, id="jin2-exit-four-held-owner"),
+    pytest.param([4], 4, 1, False, 2, False, id="jin2-exit-four-no-owner"),
+    pytest.param([4], 4, 1, False, 1, True, id="jin1-exit-four-held-owner"),
 ])
-def test_held_prove(ports, capsys, exits, expected, runs, remains):
+def test_held_prove(ports, world, capsys, exits, expected, runs, remains, jin, owner):
     from dan.buildq.slot.forward_signals import ForwardSignals
     from dan.buildq.slot.held_prove import held_prove
     from dan.model.process import Result
+    from dan.paths.fault_log import fault_log_path
 
     ports.git.init(str(ports.cwd))
+    if jin is not None:
+        manifest = ports.home / "example.toml"
+        ports.files.write_text(manifest, f"[land]\njin = {jin}\n")
+        ports.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    if owner:
+        held_slot(ports, world.q, ticket="O")
+        original = world.put("O", kind="slot", state="running", pid=ports.pid, worktree=str(ports.cwd))
     calls = []
     def run(call):
         calls.append(call.argv)
@@ -124,7 +135,20 @@ def test_held_prove(ports, capsys, exits, expected, runs, remains):
     ports.proc.programs["/tools/ccjin"] = run
     assert held_prove(ports, ForwardSignals(ports), "/tools/ccjin", ["prove"]) == expected
     assert calls == [("/tools/ccjin", "prove")] * runs
-    assert (f"Work remains in {ports.cwd}" in capsys.readouterr().err) is remains
+    err = capsys.readouterr().err
+    assert (f"Work remains in {ports.cwd}" in err) is remains
+    reason = "ccjin prove exited 4: Jin's setup needs creator"
+    assert err.count(reason) == int(jin == 2 and expected == 4)
+    path = fault_log_path(ports.home)
+    if jin == 2 and owner:
+        job = world.read("O")
+        assert (job["state"], job["exit"], job["reason"]) == ("broken", 4, reason)
+        lines = ports.files.read_text(path).splitlines()
+        assert len(lines) == 1 and reason in lines[0]
+    else:
+        assert not ports.files.exists(path) or not ports.files.read_text(path)
+        if owner:
+            assert world.read("O") == original
 
 
 @pytest.mark.parametrize("exits,expected,remains", [
