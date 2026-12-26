@@ -18,8 +18,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *(pytest.param(seat, 'git -c "alias.st=-c core.pager=X status" st',
                    ("`-c core.pager=X`", "makes git run a program"), id=f"program-key-alias-{seat}")
       for seat in ("kong", "zoned")),
-    *(pytest.param(seat, "git -c alias.x='!git -c core.pager=X log' x",
-                   ("`-c core.pager=X`", "makes git run a program"), id=f"program-key-shell-alias-{seat}")
+    *(pytest.param(seat, "git -c alias.x='!git -c core.pager=X log' x", "a `!` alias the guard cannot follow",
+                   id=f"program-key-shell-alias-{seat}")
       for seat in ("kong", "docs", "docs-review")),
     *(pytest.param(seat, "git -c core.pager=X status", False, id=f"program-key-unrestricted-{seat}")
       for seat in ("designer", "orc")),
@@ -252,8 +252,8 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
 
 
 @pytest.mark.parametrize("seat,value,command,refused", [
-    pytest.param("zoned", "-c core.pager=X log", "git x",
-                 ("`-c core.pager=X`", "makes git run a program"), id="program-key-clone-alias-zoned"),
+    *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
+                   id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
 ])
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
