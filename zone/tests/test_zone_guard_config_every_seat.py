@@ -21,9 +21,51 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *(pytest.param(seat, "git -c alias.x='!git -c core.pager=X log' x", "a `!` alias the guard cannot follow",
                    id=f"program-key-shell-alias-{seat}")
       for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, "git config --local alias.x '-c core.pager=X log' && git x",
+                   ("`-c core.pager=X`", "makes git run a program"), id=f"program-key-line-alias-{seat}")
+      for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, "git config --local alias.x '!git -c core.pager=X log' && git x",
+                   "a `!` alias the guard cannot follow", id=f"program-key-line-shell-alias-{seat}")
+      for seat in ("kong", "docs", "docs-review")),
+    *(pytest.param(seat, 'cd "$X" && git x', ("git `x`", "cannot tell which folder"),
+                   id=f"alias-unknown-folder-{seat}") for seat in ("kong", "docs", "docs-review")),
+    pytest.param("kong", "git config --local alias.x log && git x", False, id="line-alias-plain-kong"),
+    pytest.param("kong", 'cd "$X" && git status', False, id="unknown-folder-builtin-kong"),
     *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X git status",
                    ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
                    id=f"program-key-environment-pair-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X make build",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-make-{seat}")
+      for seat in ("kong", "docs", "docs-review", "zoned", "walled")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X npm install",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-npm-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X ./script.sh",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-script-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X sh script.sh",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-shell-script-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X; make build",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-exported-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X ccwuji status",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-ccwuji-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X "
+                   "codeteam-land team.toml queue", ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-codeteam-land-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "sh -c 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X make build'",
+                   ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
+                   id=f"program-key-any-command-nested-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_PARAMETERS=\"'core.pager=X'\" make build",
+                   ("GIT_CONFIG_PARAMETERS", "makes git run a program"),
+                   id=f"program-key-any-command-parameters-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=X make build", False,
+                   id=f"program-key-any-command-harmless-{seat}") for seat in ("kong", "zoned", "walled")),
+    *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X make build", False,
+                   id=f"program-key-any-command-unrestricted-{seat}") for seat in ("designer", "orc")),
     *(pytest.param(seat, "git -c core.pager=X status", False, id=f"program-key-unrestricted-{seat}")
       for seat in ("designer", "orc")),
     *(pytest.param(seat, "git status", False, id=f"program-key-status-{seat}")
@@ -33,6 +75,31 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *(pytest.param(seat, "git -c core.sshCommand='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 "
                    "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes' fetch", False,
                    id=f"ssh-seat-command-{seat}") for seat in ("orc", "designer")),
+    *[
+        pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
+        for seat in ("zoned", "orc", "kong", "docs")
+        for environment in ["an ssh -F file" if seat == "orc" else "makes git run a program"]
+        for name, command, refused in (
+            ("env-pair", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand "
+             "GIT_CONFIG_VALUE_0='ssh -F cfg' git fetch", environment),
+            ("env-parameters", "GIT_CONFIG_PARAMETERS=\"'core.sshCommand=ssh -F cfg'\" git fetch", environment),
+            ("ssh-command-env", "GIT_SSH_COMMAND='ssh -F cfg' git fetch", "an ssh -F file"),
+            ("ssh-program-unread", 'GIT_SSH="$X" git fetch', "the guard cannot read the ssh command"),
+            ("clone-c", "git clone -c core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config", "git clone --config core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config-equals", "git clone --config=core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config-abbreviated", "git clone --conf core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("alias", "git -c \"alias.x=-c 'core.sshCommand=ssh -F cfg' fetch\" x", "an ssh -F file"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"ssh-route-{name}-{seat}")
+        for seat in ("orc", "designer")
+        for name, command in (
+            ("command-env-control", "GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o BatchMode=yes' git fetch"),
+            ("program-control", "GIT_SSH=ssh git fetch"),
+        )
+    ],
     pytest.param("kong", 'env -C~/z env -C "~/y" ls $(echo x)', False,
                  id="sec-tilde-kong-chained-quoted-substitution"),
     pytest.param("docs", 'env -C~/z env -C "~/y" ls $(echo x)', False,
@@ -258,6 +325,8 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
     *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
+    pytest.param("kong", "-c core.pager=X log", "git -C /tmp config --local alias.x log && git x",
+                 "git `x`", id="line-alias-other-folder-kong"),
 ])
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat)

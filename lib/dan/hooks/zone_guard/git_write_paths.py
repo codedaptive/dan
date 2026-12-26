@@ -1,6 +1,8 @@
 import os
 from collections.abc import Iterator
 
+from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.orc_git_paths import orc_git_paths
 from dan.hooks.zone_guard.path_args import path_args
 from dan.hooks.zone_guard.resolve import resolve
@@ -27,3 +29,6 @@ def git_write_paths(ctx, sub: str, rest: list[str], gcwd: str | None, *, worksho
             for reading in tilde_readings(ctx, word):
                 if gcwd is not None or os.path.isabs(ctx.expand(reading)):
                     yield word, resolve(ctx, reading, gcwd), destructive
+                elif reading != word and lane_session(ctx):
+                    deny(f"git {sub} on `{word}`: the guard cannot tell which folder git runs in, so it cannot judge "
+                         "the walls there; run it from a literal folder (cd <folder> && ..., or git -C <folder>)")

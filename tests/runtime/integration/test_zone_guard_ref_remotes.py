@@ -96,6 +96,7 @@ def scratch(built):
     pytest.param("git history reword HEAD --dry-run; touch {outside}", None, True, "outside", id="history-dry-run-outside"),
     pytest.param('GIT_CONFIG_GLOBAL="$F" git fetch origin', None, True, "GIT_CONFIG_GLOBAL", id="fetch-config-global-variable"),
     pytest.param("git -c 'alias.f=-c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch' f origin", None, True, "remote.origin.fetch", id="fetch-alias-config-option"),
+    pytest.param("git -c 'alias.f=-cremote.origin.fetch=+refs/heads/*:refs/heads/* fetch' f origin", None, True, "remote.origin.fetch", id="fetch-alias-joined-config-option"),
     pytest.param("git remote add --mirror=fetch m /tmp/x", None, True, "--mirror", id="remote-add-mirror"),
     pytest.param("git send-pack .", None, True, "no ref", id="send-pack-no-ref"),
     pytest.param("git -c 'remote.m.fetch=+refs/heads/*:refs/heads/*' remote add -f m /tmp/x", None, True, "remote.m.fetch", id="remote-add-fetch-config-option"),

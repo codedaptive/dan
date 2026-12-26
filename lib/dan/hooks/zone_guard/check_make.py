@@ -23,6 +23,7 @@ _LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm
                 "test-shape", "test-times", "pg-up", "pg-down", "clean", "zone-clean", "tingclean"}
 _SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
 _LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL", "CLEAN_DIRS"}
+_UNPLAIN_NAME_CHARS = frozenset("$\\(){}")
 
 
 def _zone_targets(ctx):
@@ -32,17 +33,32 @@ def _zone_targets(ctx):
         return set()
 
 
-def _check_make_vars(ctx, set_names: set[str], vars_: dict[str, str]) -> None:
+def _values(assigned: list[tuple[str, str | None]], name: str) -> list[str]:
+    return [value for known, value in assigned if known == name and value is not None]
+
+
+def _check_make_vars(ctx, assigned: list[tuple[str, str | None]]) -> None:
+    """Refuse a name make would expand or join, a locked name, a DIR or ZONE set by define, and any ZONE that is not
+    the lane's."""
+    set_names = {name for name, _ in assigned}
+    for name in sorted(set_names):
+        if not _UNPLAIN_NAME_CHARS.isdisjoint(name):
+            deny(f"{PKG_ROUTE}make with the variable name `{name}` (make expands or joins it, so the guard cannot "
+                 "tell what variable it sets); name the variable plainly")
     for k in sorted(_LOCKED_VARS):
         if k in set_names:
             harm = "delete folders the zone did not name" if k == "CLEAN_DIRS" else "run other code"
             deny(f"{PKG_ROUTE}make with {k}= (it would let a zone target {harm}); run make without setting {k}")
-    if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ctx.ZONE:
-        deny(f"make ZONE={vars_['ZONE']}")
+    for name in ("DIR", "ZONE"):
+        if (name, None) in assigned:
+            deny(f"make {name}= set by define (the guard cannot read the value make gives it)")
+    for value in _values(assigned, "ZONE"):
+        if value.strip().strip("/") != ctx.ZONE:
+            deny(f"make ZONE={value}")
 
 
-def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> None:
-    """Check DIR against lane boundaries.
+def _check_make_dir(ctx, value: str, mdir: str | None, root: str, rel_m: str | None) -> None:
+    """Check one DIR value against lane boundaries.
 
     A DIR containing '$' is not checked here: the folder it names is not known until make
     expands it. The caller's own-Makefile and target checks still apply to it. A relative
@@ -50,9 +66,7 @@ def _check_make_dir(ctx, vars_: dict[str, str], mdir: str | None, root: str, rel
     comma list of dotted Python names an item whose module file is missing or outside.
     A path the allow list lists for runs (guard_allow) counts as inside, for either form of DIR.
     """
-    if "DIR" not in vars_:
-        return
-    d = vars_["DIR"].strip().rstrip("/") or "."
+    d = value.strip().rstrip("/") or "."
     if "$" in d:
         return
     if os.path.isabs(ctx.expand(d)):
@@ -94,31 +108,32 @@ def _zone_makefile(ctx, path: str) -> bool:
 
 
 def check_make(ctx, args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
-    mdir, vars_, targets, makefiles, set_names = parse_make_args(ctx, args, cwd, envs)
+    mdir, assigned, targets, makefiles, given = parse_make_args(ctx, args, cwd, envs)
     if not any(protected(ctx, p) for p in (mdir, *makefiles)):
         return
     _check_make_folder(ctx, mdir, f"make in `{mdir}`")
     for path in makefiles:
         folder = os.path.dirname(path)
         _check_make_folder(ctx, folder, f"make -f `{path}` from `{folder}`")
-    _check_make_vars(ctx, set_names, vars_)
+    _check_make_vars(ctx, assigned)
     root = str(worktree_root(ctx, mdir) or mdir)
     rel_m = repo_rel(ctx, mdir)
-    _check_make_dir(ctx, vars_, mdir, root, rel_m)
+    for value in _values(assigned, "DIR"):
+        _check_make_dir(ctx, value, mdir, root, rel_m)
     if (rel_m and in_zone_rel(ctx, rel_m) and ctx.ports.files.exists(Path(mdir) / 'Makefile')
             and all(_zone_makefile(ctx, path) for path in makefiles)):
         return
-    _check_make_targets(ctx, targets, vars_)
+    _check_make_targets(ctx, targets, given)
 
 
-def _check_make_targets(ctx, targets: list[str], vars_: dict[str, str]) -> None:
+def _check_make_targets(ctx, targets: list[str], given: set[str]) -> None:
     """Refuse unscoped targets and whole-product targets unavailable to the lane."""
     for tgt in targets or ["help"]:
         if tgt.startswith("$"):
             continue
         if tgt in _SCOPED_TARGETS:
             var = _SCOPED_TARGETS[tgt]
-            if var not in vars_:
+            if var not in given:
                 deny(f"make {tgt} without {var}= (it would reach the whole product; give {var}=<a path in your zone>)")
             continue
         if tgt in _zone_targets(ctx):

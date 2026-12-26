@@ -16,9 +16,13 @@ _MAKE_LONGS = {
     "output-sync", "print-data-base", "print-directory", "question", "quiet", "recon", "shuffle", "silent", "stop",
     "touch", "trace", "version", "warn-undefined-variables",
 }
-_MAKE_VAR_RE = re.compile(r"\s*([^\s:#=$]+?)\s*(?::{1,3}|[+?!])?=(.*)", re.DOTALL)
-_DEFINE_RE = re.compile(r"\bdefine\s+(\S+)")
+_MAKE_REF = r"\$(?:\((?:[^()]|\([^()]*\))*\)|\{(?:[^{}]|\{[^{}]*\})*\})"
+_MAKE_VAR_RE = re.compile(rf"\s*((?>{_MAKE_REF}|[^\s:#=])+?)\s*(?::{{1,3}}|[+?!])?=(.*)", re.DOTALL)
+_DEFINE_RE = re.compile(r"\bdefine\s+([^\s=:+?!]+)")
 _FLAG_VARS = ("MAKEFLAGS", "GNUMAKEFLAGS")
+_EVAL_WORD = "eval word"
+_FLAGS_VALUE_END = re.compile(r"(?<!\\)\s")
+_EVAL_VALUE_END = re.compile(r"(?<!\\)#|\n")
 
 
 def _split_long(word: str) -> tuple[str, str | None]:
@@ -52,7 +56,7 @@ def _make_words(args: list[str]) -> Iterator[tuple[str, str | None, str | None]]
     """Yield each word with its option letter and value; the letter is None for a word that is not an option.
 
     `--` is not yielded, and no word after it is an option. The word after a bare eval option is its value and is
-    also yielded as a plain word, never as an option.
+    also yielded with the letter _EVAL_WORD, never as an option.
     """
     i = 0
     while i < len(args):
@@ -62,7 +66,7 @@ def _make_words(args: list[str]) -> Iterator[tuple[str, str | None, str | None]]
         letter, value, width = _read_make_option(args, i) if args[i].startswith("-") else (None, None, 1)
         yield args[i], letter, value
         if letter == "E" and width == 2:
-            yield args[i + 1], None, None
+            yield args[i + 1], _EVAL_WORD, None
         i += width
 
 
@@ -73,37 +77,56 @@ def _make_start_dir(ctx, args: list[str], cwd: str | None) -> str | None:
     return cwd
 
 
-def _assigned_names(text: str) -> set[str]:
-    """Return every variable name the makefile or flags text assigns or defines."""
-    starts = [0, *(gap.end() for gap in re.finditer(r"[\s;]", text))]
+def _whole_assignment(text: str) -> list[tuple[str, str]]:
+    """Return the name and value of a text that is one assignment, or nothing."""
+    found = _MAKE_VAR_RE.fullmatch(text)
+    return [(found[1], found[2])] if found else []
+
+
+def _text_assignments(text: str, value_end: re.Pattern[str]) -> list[tuple[str, str | None]]:
+    """Return every variable the makefile or flags text assigns, with its value up to value_end, or defines, with
+    None. An assignment starts the text or follows a blank, `;` or the `:` of a target."""
+    starts = [0, *(gap.end() for gap in re.finditer(r"[\s;:]", text))]
     assigned = (_MAKE_VAR_RE.match(text, start) for start in starts)
-    return {found.group(1) for found in assigned if found} | set(_DEFINE_RE.findall(text))
+    return [*((found[1], value_end.split(found[2], maxsplit=1)[0].strip()) for found in assigned if found),
+            *((name, None) for name in _DEFINE_RE.findall(text))]
 
 
 def parse_make_args(ctx, args: list[str], cwd: str | None, envs: dict[str, str]
-                    ) -> tuple[str | None, dict[str, str], list[str], list[str], set[str]]:
-    """Return directory, variables, targets, the makefiles named and every variable name the call sets.
+                    ) -> tuple[str | None, list[tuple[str, str | None]], list[str], list[str], set[str]]:
+    """Return directory, every variable set, targets, the makefiles named and the names a scoped target may rely on.
 
     Options are read as GNU make reads them: short ones may be clustered, long ones shortened to a unique prefix.
     Resolve successive directory options against the directory reached so far, and each makefile against the last
     one, since make changes directory before it reads any. A makefile `-` is /dev/stdin.
-    The names set are the variables' own and those assigned inside MAKEFLAGS, GNUMAKEFLAGS and eval text.
+    The variables set are those of envs, the words and the texts: the evals, the MAKEFLAGS and GNUMAKEFLAGS values and
+    the targets. One set twice is listed twice. A value ends at an unescaped blank in the flags values, and at an
+    unescaped `#` or a newline in the other texts. A scoped target may rely on a name from envs or a plain word, and
+    on DIR when an eval's first line assigns it.
     """
-    mdir, vars_, targets, makefiles, evals = _make_start_dir(ctx, args, cwd), dict(envs), [], [], []
+    mdir, assigned, given = _make_start_dir(ctx, args, cwd), [*envs.items()], set(envs)
+    targets, makefiles, evals = [], [], []
     for word, letter, value in _make_words(args):
-        if letter == "C" and value is not None:
-            mdir = resolve(ctx, value, mdir)
-        elif letter == "f" and value is not None:
-            makefiles.append(value)
-        elif letter == "E" and value is not None:
-            evals.append(value)
-        elif letter is None:
-            assigned = _MAKE_VAR_RE.fullmatch(word)
-            if assigned:
-                vars_[assigned.group(1)] = assigned.group(2)
-            else:
+        if letter in (None, _EVAL_WORD):
+            found = _whole_assignment(word)
+            assigned += found
+            if not found:
                 targets.append(word)
-    texts = [*evals, *(vars_.get(flag, "") for flag in _FLAG_VARS)]
-    set_names = set(vars_).union(*map(_assigned_names, texts))
+            elif letter is None:
+                given.add(found[0][0])
+        elif value is None:
+            continue
+        elif letter == "C":
+            mdir = resolve(ctx, value, mdir)
+        elif letter == "f":
+            makefiles.append(value)
+        elif letter == "E":
+            evals.append(value)
+            found = _whole_assignment(_EVAL_VALUE_END.split(value, maxsplit=1)[0])
+            assigned += found
+            given |= {"DIR"} & {name for name, _ in found}
+    texts = [*((text, _EVAL_VALUE_END) for text in (*evals, *targets)),
+             *((value, _FLAGS_VALUE_END) for name, value in assigned if name in _FLAG_VARS)]
+    assigned += [pair for text, end in texts for pair in _text_assignments(text, end)]
     paths = ["/dev/stdin" if f == "-" else resolve(ctx, f, mdir) for f in makefiles]
-    return mdir, vars_, targets, paths, set_names
+    return mdir, assigned, targets, paths, given

@@ -50,6 +50,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
         pytest.param(seat, "git zap", "config-shell", 2, "`!` alias", id=f"r4-1b-{seat.lower()}-config-shell-alias")
         for seat in ("Kong", "Docs")
     ],
+    pytest.param("Kong", '''frob 'git -C "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "SPEC.md",
+                 id="kong-runner-git-c-quoted-tilde-repo-alias"),
+    pytest.param("Kong", '''frob 'git --git-dir "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "cannot read the alias",
+                 id="kong-runner-git-dir-quoted-tilde-alias"),
     pytest.param("Kong", "git -c alias.zap=apply zap", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias"),
     pytest.param("Kong", "git -c alias.a=b -c alias.b=apply a", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias-chain"),
     pytest.param("Kong", "V=apply git --config-env alias.zap=V zap", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias-config-env"),
@@ -141,6 +145,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'xargs -a list sh -c \'git apply "$@"\' sh', "runner-list", 2, "the guard cannot read redirected git config", id="wlq12-xargs-shell"),
     pytest.param("Kong", "env xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-env-xargs"),
     pytest.param("Kong", "sudo xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-sudo-xargs"),
+    pytest.param("Widget", 'xargs -a list sh -c \'git apply "$@"\' sh', "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-shell"),
     pytest.param("Widget", "xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-a"),
     pytest.param("Widget", "xargs --arg-file=list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-arg-file-equals"),
     pytest.param("Widget", "xargs -alist git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-attached-a"),
@@ -218,7 +223,10 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
                                     '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n')
     if session == "Widget":
         env.update(**{env_name('CODETEAM_ZONE'): "."}, **{env_name('CODETEAM_SWT'): str(team / "workcrews/Widget/swt")})
-    if name and name.startswith("config-"):
+    if name == "literal-tilde-alias":
+        (outside / "~/x/.git").mkdir()
+        (outside / "~/x/.git/config").write_text("[alias]\nzap = apply\n")
+    elif name and name.startswith("config-"):
         alias, target = {"config-apply": ("zap", "apply"), "config-log": ("lg", "log"),
                          "config-shell": ("zap", "!echo hi")}[name]
         config = home / ".gitconfig"

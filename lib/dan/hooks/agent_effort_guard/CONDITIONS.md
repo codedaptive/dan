@@ -1,8 +1,9 @@
-- A request-lead start is refused while the dirty-folders check lists a folder, naming each folder, why and the clean command; an unreadable work order record is logged once with one NOTE to its zone, or to orc when no folder is left, and alone refuses nothing; a check that cannot run allows the start — zone/tests/integration/test_agent_effort_guard_hook.py::test_dirty_folders_gate
+- A request-lead start is refused while the dirty-folders check lists a folder, naming each folder, why and the clean command; an unreadable work order record is logged once with one NOTE to its zone, or to orc when no folder is left, and alone refuses nothing; a check that cannot run allows the start — zone/tests/integration/test_agent_effort_guard_lead_start_gate.py::test_dirty_folders_gate
 - A restart mark allows both seat and subagent starts until the next idle restart — tests/runtime/integration/test_zone_restart_refuse.py::test_restart_mark_allows_start
 - Bake-off agents retain only supported overrides and log the choice — zone/tests/integration/test_agent_effort_guard_hook.py::test_bakeoff_start
 - Other agents inherit their own model and effort — zone/tests/integration/test_agent_effort_guard_hook.py::test_other_agent_drops_model_and_effort
 - Unreadable events pass silently — zone/tests/integration/test_agent_effort_guard_hook.py::test_bad_json_is_silent
 - An agent call whose model breaks a SPEC §31 routing rule on the calling harness is refused with exit 2 and the rule text — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules
 - A refused call writes one tool hooks line to the shared fault log and none to hook-events.log — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules
+- A refusal whose fault line cannot be written prints one more stderr line saying so, and still exits 2 — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules[claude-neon-route-log-unwritable]
 - An agent call naming an allowed model starts as before — zone/tests/integration/test_agent_effort_guard_hook.py::test_harness_rules

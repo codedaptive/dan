@@ -12,9 +12,9 @@ from dan.hooks.zone_guard.has_config_option import has_config_option
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.lone_word import lone_word
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
-from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
 from dan.hooks.zone_guard.reparsed_config import reparsed_config
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
+from dan.hooks.zone_guard.runner_text import runner_text
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.unknown_config import unknown_config
 from dan.model.errors import Denied
@@ -84,8 +84,9 @@ def _refeed_line(ctx, raw, cwd):
 
 def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
     """Judges what each of `arguments` (a runner's word and the words after it) may run. A word that is a line of its
-    own is re-fed as one, then its part outside substitutions again under reparsed_config's mark: the shell that runs
-    the runner runs a substitution, with the real config."""
+    own is re-fed as one, then again under reparsed_config's mark without the substitutions the shell that runs the
+    runner runs, with the real config (runner_text). In a word that is one command of one word, the substitutions are
+    re-fed, then those left to the runner's shell again under that mark."""
     for word, after in arguments:
         commands, inside = argument_commands(word)
         if lone_word(commands):
@@ -93,9 +94,13 @@ def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):
                     _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
+                text = runner_text(ctx.state.TOP_LEVEL_COMMAND, word)
+                with reparsed_config(ctx, text):
+                    for inner in substitutions(text):
+                        _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
         elif _line_runs(ctx, commands + inside, cwd, envs):
             raw = ESCAPE.sub("", word)
             _refeed_line(ctx, raw, cwd)
             if unknown_config(raw):
                 with reparsed_config(ctx, raw):
-                    _refeed_line(ctx, outside_substitutions(raw), cwd)
+                    _refeed_line(ctx, ESCAPE.sub("", runner_text(ctx.state.TOP_LEVEL_COMMAND, word)), cwd)

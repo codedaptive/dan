@@ -119,6 +119,8 @@ from zone_guard_ref_fixtures import PRIOR, ZONE
     pytest.param("lane", "KONG_ALIAS='branch -f zone/x HEAD' git --config-env=alias.zz=KONG_ALIAS zz", True, "zone/x", id="b5-config-env-zone"),
     pytest.param("lane", "KONG_ALIAS=status git --config-env=alias.zz=KONG_ALIAS zz", False, None, id="b5-allow-config-env-status"),
     pytest.param("lane", "git --config-env alias.zz=NOPE zz", True, "NOPE", id="b5-config-env-unknown"),
+    pytest.param("lane", "git -c alias.ur=update-ref --config-env alias.zz=NOPE ur refs/heads/zone/x HEAD", True,
+                 "is not set on the command", id="b5-config-env-other-alias-unknown"),
     pytest.param("lane", "git config alias.zz '!echo zone-free'", False, None, id="allow-config-alias-shell-free"),
     pytest.param("lane", "git config alias.zz '!ls zone/docs'", False, None, id="allow-config-alias-shell-read"),
     pytest.param("lane", "git -c 'alias.zz=!ls zone/docs' zz", False, None, id="allow-shell-alias-read"),

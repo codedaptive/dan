@@ -1,7 +1,11 @@
 # codechi:test zut
+import os
+from types import SimpleNamespace
+
 import pytest
 
 from dan.hooks.zone_guard.option_aliases import option_aliases
+from dan.hooks.zone_guard.scratch_folders import scratch_folders
 from dan.hooks.zone_guard.refuse_scratch_commit import refuse_scratch_commit
 from dan.model.errors import Denied
 
@@ -28,3 +32,16 @@ def test_refuse_scratch_commit_unread_alias(args, refused):
         assert "ruling R-1" in str(e)
     else:
         assert not refused
+
+
+@pytest.mark.parametrize("value,expected", [
+    pytest.param("~/x", {"/home/test/x", "/work/~/x"}, id="quoted-tilde-both-folders"),
+])
+def test_scratch_folders_quoted_tilde(value, expected):
+    ctx = SimpleNamespace(
+        state=SimpleNamespace(TILDE_QUOTES={"~/x": True}),
+        ports=SimpleNamespace(files=SimpleNamespace(realpath=os.path.normpath)),
+        expand=lambda path: path.replace("~/", "/home/test/", 1) if path.startswith("~/") else path,
+    )
+    runs_in, _, _ = scratch_folders(ctx, "/work", [value], [], "/scratch")
+    assert expected <= set(runs_in)

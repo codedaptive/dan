@@ -1,3 +1,4 @@
+from dan.hooks.words.long_option import long_option
 from dan.hooks.words.short_value import short_value
 from dan.hooks.zone_guard.as_file import as_file
 from dan.hooks.zone_guard.path_args import path_args
@@ -7,7 +8,7 @@ from dan.hooks.zone_guard.split_rsync_writes import split_rsync_writes
 def _option(arg, letters):
     if arg.startswith("--"):
         name, eq, value = arg.partition("=")
-        if name.startswith("--t") and "--target-directory".startswith(name):
+        if name != "--" and long_option(name, ("--target-directory",)):
             return "t", value if eq else None
         return None, None
     return short_value(arg, letters)

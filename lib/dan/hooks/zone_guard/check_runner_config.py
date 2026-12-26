@@ -1,6 +1,7 @@
 import os
 from functools import partial
 
+from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.deny import deny
 from dan.hooks.words.git_options import git_options
 from dan.hooks.words.shell_lines import SHELL_STDIN
@@ -8,12 +9,13 @@ from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
-from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
+from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
 from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
+from dan.hooks.zone_guard.runner_text import runner_text
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
@@ -22,13 +24,15 @@ from dan.hooks.zone_guard.unknown_config import unknown_config
 
 
 def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
+    git = os.path.basename(words[0]) == "git"
+    if not git and declared_pairs(words) is None:
+        refuse_environment_program_keys(ctx, os.path.basename(words[0]), envs)
     if words[0] == SHELL_STDIN or (not remote and stdin is not None and rewritten_stdin(words)):
         deny(STDIN_SHELL_REFUSAL)
     rewritten = rewritten_program(words[0], words[1:]) or (named and shell_rewrites(words[0]))
     if not rewritten and not named and shell_rewrites(words[0]):
         deny(f"git config write outside the clone: the command word `{words[0]}` is rewritten by the shell, so the "
              f"guard cannot tell whether it changes git config outside the clone (ruling R-1); name the program")
-    git = os.path.basename(words[0]) == "git"
     if rewritten or git:
         i = git_options(["git", *words[1:]])[1] - 1
         unread = not git and i < len(words) - 1 and shell_rewrites(words[1 + i])
@@ -39,8 +43,9 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
                   marked=False):
     """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. When a
     shell parses it again (`reparsed`, or an argument of more than one word, a substitution being one), its commands
-    outside substitutions are judged a second time under unknown_config's mark, unless `line` is itself judged under
-    it (`marked`); second, so a refusal that names more than the mark comes first."""
+    outside the substitutions the outer shell runs (runner_text) are judged a second time under unknown_config's mark,
+    unless `line` is itself judged under it (`marked`); second, so a refusal that names more than the mark comes
+    first."""
     if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
     readable = judged_part(line.replace("\n", " ; "), "")
@@ -55,7 +60,7 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
                               reparsed=" reparsed" in own, marked=marked)
         if command:
             _check_program(ctx, command, cwd, inherited, stdin, named, remote=remote)
-    outside, mark = outside_substitutions(line), unknown_config(line)
+    outside, mark = runner_text(ctx.state.TOP_LEVEL_COMMAND, line), unknown_config(line)
     if mark and not marked and (reparsed or (after is not None and len(outside.split()) > 1)):
         _judge_config(ctx, outside, cwd, envs | mark, after, remote, marked=True)
 
