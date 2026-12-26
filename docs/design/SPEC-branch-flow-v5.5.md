@@ -1720,6 +1720,11 @@ has since retired it (creator #8969; ADR 2045). Where this preamble and the step
      under "on GitHub, not allowed", as any branch on GitHub that Bob's rule (2026-10-23) does not allow. With no
      `zone_remote` set it says so once, as §30 does. A git read that fails ends `branch-audit` with exit 2, naming
      the git command, and is never read as an empty answer.
+     Shared's `dan.paths.landed_checkpoints.landed_checkpoints(files, land_folder)` reads `landed.log` through the
+     supplied files port and returns the last valid `(ref, sha)` for each zone. It skips invalid JSON, non-object
+     rows, and rows whose `landed`, `zone`, `ref` or `sha` is not a string. A later valid row replaces the earlier
+     pair for that zone; results retain the order in which zones first appeared in valid rows. A missing log or a
+     log with no valid rows yields an empty list.
    - **Old keys and commands.** `mirror_remote`, `mirror_min`, `backup` and `backup_min` are read no more, and the
      installer asks no mirror question. `mirror_remote = ""` no longer turns off the sweep's GitHub deletions; a team
      that set it to keep Dan off `origin` gets `local_only = true` from creator instead. `codeteam backup` and teardown's backup warning are gone, the v1
