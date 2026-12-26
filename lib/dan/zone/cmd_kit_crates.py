@@ -1,3 +1,4 @@
+from dan.paths.kit_crates import kit_crates
 from dan.zone.is_repo_root import is_repo_root
 from dan.zone.jin_team import jin_team
 from dan.zone.storage import is_dir
@@ -12,7 +13,6 @@ def cmd_kit_crates(args: list[str], *, ports) -> int:
     if (is_repo_root(ports.cwd, args[0], ports=ports) or not is_dir(ports.cwd / args[0], ports=ports)
             or jin_team(ports.env, ports=ports)):
         return 0
-    from dan.paths.kit_crates import kit_crates
     for folder in kit_crates(args[0], ports.git.files(str(ports.cwd))):
         print(folder)
     return 0
