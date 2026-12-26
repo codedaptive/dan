@@ -54,8 +54,8 @@ def backup_branches(manifest, *, prefix="lane/", lane_heads="lane/v2\nlane/cli\n
                  None, id="legacy-checked-out-lane"),
     pytest.param({"land": {"v55": True}}, {}, None, "zone-query", id="v55-zone-query"),
     pytest.param({"land": {"v55": True}}, {"prefix": "zone/", "lane_heads": "zone/v2\nzone/cli\n",
-                                           "worktree_heads": ("feature/wip",)},
-                 ["zone/v2", "zone/cli", "integration", "feature/wip"], None, id="zone-prefix"),
+                                           "worktree_heads": ("feature/wip", "zone/work")},
+                 ["zone/v2", "zone/cli", "integration", "feature/wip", "zone/work"], None, id="zone-prefix"),
     *[pytest.param(manifest, {}, ["lane/v2", "lane/cli", "exchange", "integration", "feature/wip", "zone/work"],
                    "no-zone-query", id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
 ])
