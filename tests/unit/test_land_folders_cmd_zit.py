@@ -15,6 +15,7 @@ from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
+from landing_cases import bind_zone_tool
 
 
 @pytest.mark.parametrize("failure", ["widen-busy", "widen-other"])
@@ -359,6 +360,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
     ports.history.refresh_with = refresh
     ports.tree_files = lambda *_: []
     ports.zone_integration_tests = lambda *_: ["tests/integration/test_app.py"] if case == "fail" else []
+    bind_zone_tool(ports)
 
     def git_command(inv):
         if case in ("moved", "jin-moved") and "diff" in inv.argv:

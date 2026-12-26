@@ -20,6 +20,7 @@ from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import now
 from dan.landing.validation.changes import changed_since
 from dan.paths.build_output_dirs import BUILD_OUTPUT_DIRS
+from dan.paths.skipped_folder import skipped_folder
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import children
@@ -66,6 +67,7 @@ def plain_zit_run(ports: LandingPorts, team: Team, folder: Path, zone: str, merg
 _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
 # The names make looks for, in its order.
 _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
+_SKIPPED = frozenset(BUILD_OUTPUT_DIRS)
 
 
 def zit_passes(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
@@ -141,7 +143,7 @@ def _walk(ports: LandingPorts, folder: Path, here: Path, rel: str, owned: list[s
     except OSError:
         return
     for entry in entries:
-        if entry.name.startswith(".") or entry.name in BUILD_OUTPUT_DIRS:
+        if skipped_folder(entry.name, _SKIPPED):
             continue
         d = f"{rel}/{entry.name}" if rel else entry.name
         if _inside(d, owned):
