@@ -6,19 +6,11 @@ from pathlib import Path
 import dan.landing.checks.owners as checks_owners
 import dan.landing.checks.slots as checks_slots
 from dan.landing.checks.g7_builder import g7_builder
-from dan.landing.checks.g7_no_step import g7_no_step
+from dan.landing.checks.g7_step_commands import g7_step_commands
 from dan.landing.queue.plan import repo_integration_steps
 from dan.landing.reach.dependencies import reach
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-
-# Stage 2 runs its integration steps with both set in the environment (D360); a printed command exports them itself
-# inside a subshell: every part of a compound command (a RIT step's `export ...; make ...`) sees them, since a prefixed
-# assignment binds to `export` only in bash and zsh, and nothing leaks into a shell that runs the command by hand. The
-# `)` goes on a line of its own, always: a step command ending in a `#` comment would otherwise swallow it, and telling
-# a comment from a `#` inside quotes needs a shell parser. The space after `(` and the newline before `)` keep both as
-# words of their own when the command is split with shlex.
-INTEGRATION_COMMAND = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 
 _CHECK_GUIDE = (
     'G7: a check step that prints "the check could not run:" names no code: hold the verdict and tell '
@@ -61,17 +53,15 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
         checks = _check_steps(ports, team, folder, base, paths, zones, owned)
         build = g7_builder(ports, step_team, folder)
         tests = build(zones, step_paths, repo_integration_steps=partial(repo_integration_steps, ports=ports))
-        stepless = g7_no_step(
+        steps = g7_step_commands(
             ports, step_team, folder, zones, step_paths, tests,
             lambda zone: build([zone], step_paths, repo_integration_steps=lambda *args, **kwargs: []),
+            before=checks,
         )
-        steps = checks + tests + stepless
     if not steps:
         ports.emit("G7: no integration tests reach this landing")
         return []
-    commands = [
-        {"step": name, "command": INTEGRATION_COMMAND.format(command)} for name, command in steps
-    ]
+    commands = [{"step": name, "command": command} for name, command in steps]
     ports.emit(f"G7: run these commands in {folder}, and only these:")
     for i, step in enumerate(commands, 1):
         ports.emit(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
