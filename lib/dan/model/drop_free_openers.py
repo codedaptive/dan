@@ -34,8 +34,7 @@ def _without_open_segments(text: str) -> str:
     position = 0
     for start in url_starts(text):
         segment = _FIRST_SEGMENT.match(text, text.index("://", start) + 3)
-        colon = segment and segment.start(1) + user_colon(segment[1], len(segment[1]))
-        if start >= position and segment and colon > last_at and _segment_opens(segment[1]):
+        if start >= position and segment and segment.start(1) > last_at and _segment_opens(segment[1]):
             kept.append(text[position:segment.start(1)])
             position = segment.end()
     return "".join(kept) + text[position:]

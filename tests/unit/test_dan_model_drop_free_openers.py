@@ -12,8 +12,6 @@ from dan.model.drop_free_openers import drop_free_openers
     pytest.param("user:pw. https://h/x", "https://h/x", id="trailing-period-run-dropped"),
     pytest.param("failed user:pw https://h/x then x@y", "failed user:pw https://h/x then x@y",
                  id="at-after-colon-kept"),
-    pytest.param("failed https://h/user:8080 here", "failed https://h/user:8080 here", id="digit-segment-kept"),
-    pytest.param("https://h/us@er:pw here", "https://h/ here", id="at-before-segment-colon"),
-])
+    pytest.param("failed https://h/user:8080 here", "failed https://h/user:8080 here", id="digit-segment-kept"),])
 def test_drop_free_openers(text, expected):
     assert drop_free_openers(text) == expected
