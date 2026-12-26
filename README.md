@@ -75,7 +75,8 @@ Jin and start the agents.
   messages and landing decisions. Setup can add a documentation agent to the manifest,
   register the team with herdr and install background services.
 - **Agent access.** Agents run with your account's permissions. Setup can mark launch folders
-  as trusted in `~/.claude.json`. Set `trust = false` at the top of the manifest to skip this step.
+  as trusted in `~/.claude.json`. Set `trust = false` at the top of the manifest to skip this step;
+  the Director's external `CLAUDE.md` include check still runs and sets or clears its include approval.
 
 ## Run a team
 

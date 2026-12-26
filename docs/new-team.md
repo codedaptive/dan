@@ -122,7 +122,8 @@ A new landing team also gets a documentation agent if the manifest omits one.
 
 Agents run under your Claude Code account. Review the [hooks](../share/claude-hooks/) and
 the folders the team can edit. Put `trust = false` above the first table to skip marking
-launch folders as trusted in `~/.claude.json`.
+launch folders as trusted in `~/.claude.json`. The Director's external `CLAUDE.md` include check
+still runs and sets or clears its include approval even when trust is false.
 
 The Model Context Protocol (MCP) lets an agent call tools supplied by other programs.
 Dan passes [mcp.json](../mcp.json) to Claude Code. Its server list is empty by default.
