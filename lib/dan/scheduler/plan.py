@@ -34,29 +34,14 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
     all_pending = {k: v for k, v in pending.items() if k not in held}
-    # Only real mail starts, wakes or keeps a session; ride-along mail just waits for the next prompt.
     pending = {k: real(v) for k, v in all_pending.items() if real(v)}
-    # A session found with background work running when it was to be ended for idleness (a training run,
-    # a long build) is left alone until bg_until (aimodel, 2026-10-28: an idle exit stopped a lane's
-    # background work).
     bg = lambda k: (g(k, "bg_until") or 0) > now
-    # A session whose stop the identity check refused waits for stop_retry_at (Runtime.stop backs off); the swap,
-    # the over-cap pass and idle exit pass it over until then, as they pass over bg.
-    retrying = lambda k: (g(k, "stop_retry_at") or 0) > now
     viewed = lambda k: bool(g(k, "view"))
-    # A delivered /compact shows in the transcript only when the compaction ends: it gets the longer wait.
     grace = lambda k: COMPACT_GRACE_S if g(k, "compacting") else TURN_GRACE_S
     unproven = lambda k: () if g(k, "slash_sent") else last_mids(st.get(k, {}))
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
-    # Sent /exit recently (or a forced stop answered its exit question with Exit and stop tasks) and still
-    # there: leaving. Not counted against the cap, never stopped twice.
     leaving = {k for k in kinds if status.get(k, "absent") != "absent" and now - (g(k, "stopping_at") or 0) < STOP_GRACE_S}
-    # Claude's question whether to stop its background work is answered by confirm_exit; the answer depends on
-    # stop_reason. A pending stop (its /exit not yet confirmed) is looked at on each blocked tick: confirm_exit
-    # keeps it pending while its read shows no dialog and its stopping_at is under STOP_GRACE_S old, since the
-    # dialog can show a moment after the /exit. Each blocked episode also calls it once (dialog_checked), but it
-    # reads and sends nothing for a session with no pending stop, or with a pending stop whose record holds no identity: that dialog is left for a person.
     for k in kinds:
         if status.get(k) == "blocked" and (g(k, "stopping_at") and not g(k, "exit_confirmed")
                                            or g(k, "dialog_checked") != g(k, "state_since")):
@@ -82,7 +67,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
                              if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
-                             and not retrying(v) and not viewed(v)
+                             and not viewed(v)
                              and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
@@ -95,7 +80,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
                       if v not in held and status.get(v) in AT_INPUT and not pending.get(v) and not bg(v)
-                      and not retrying(v) and not viewed(v)
+                      and not viewed(v)
                       and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
@@ -104,7 +89,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
-                    or retrying(k) or viewed(k) or g(k, "idle_clear"):
+                    or viewed(k) or g(k, "idle_clear"):
                 continue
             if status.get(k) in AT_INPUT and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:

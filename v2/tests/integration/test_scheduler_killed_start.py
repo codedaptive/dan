@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 """codeteam v2 tests: a start killed part way leaves records the loop recovers from."""
 import unittest
 

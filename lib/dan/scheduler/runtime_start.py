@@ -14,14 +14,8 @@ from .record_delivery import record_delivery
 from .recorded_address import recorded_address
 from .record_start import record_start
 from .runtime_refuse_launch import refuse_launch
+from .take_end import take_end
 from .timed_wake_sent import timed_wake_sent
-
-_END_FIELDS = ("ended_at", "exit_code", "delivered_count", "redelivered_count")
-
-
-def _take_end(rec, ended):
-    rec.pop("deliveries", None)
-    rec.update({field: ended[field] for field in _END_FIELDS})
 
 
 def _last_run_over(rt, s, rec, tick_rec):
@@ -30,7 +24,7 @@ def _last_run_over(rt, s, rec, tick_rec):
         return True
     same_run = tick_rec.get("address") == address
     if same_run and tick_rec.get("ended_at") is not None:
-        _take_end(rec, tick_rec)
+        take_end(rec, tick_rec)
         return True
     try:
         live = rt.terminals.get(address).state == "live"
@@ -44,7 +38,7 @@ def _last_run_over(rt, s, rec, tick_rec):
         return False
     end_run(rt, s, rec, rt.clock.now(), None)
     if same_run:
-        _take_end(tick_rec, rec)
+        take_end(tick_rec, rec)
     return True
 
 
@@ -69,7 +63,7 @@ def _claim_start(rt, key, fresh, seat):
         mail = [m for m in rt.store.pending(key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
     starting_at = rt.clock.now()
     claim = record | {"starting_at": starting_at, "startup_mids": [m["id"] for m in mail],
-                      "first_turn_seen": False, "unrecorded_before_change": None}
+                      "first_turn_seen": False}
     rt.team._write_state(fresh | {key: claim})
     return starting_at, [m for m in mail
                          if rt.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
@@ -125,8 +119,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
                "restart_pending": None,
                "seat_resume": None,
                "idle_clear": None,
-               "identity": None, "identity_owed": True, "unknown_owner": None, "unrecorded_before_change": None,
-               "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
+               "identity": None, "unknown_owner": None, "unknown_owner_since": None,
                "startup_mids": [m["id"] for m in mail]}
         record = fresh[s.key]
         rec.update(timed_wake_sent(record, rec["startup_mids"], starting_at))

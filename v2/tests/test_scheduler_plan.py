@@ -221,28 +221,6 @@ def test_plan_table_redeliver(status, record, expected):
     assert [a for a in acts if a[0] in ("deliver", "redeliver") and a[1] == "a"] == expected
 
 
-@pytest.mark.parametrize("kind, retry_at, expected", [
-    ("idle", NOW + 1, []),
-    ("idle", NOW, [("stop", "a", "idle")]),
-    ("idle", NOW - 1, [("stop", "a", "idle")]),
-    ("swap", NOW + 1, [("stop", "b", "swap")]),
-    ("swap", NOW, [("stop", "a", "swap")]),
-    ("over-cap", NOW + 1, [("stop", "b", "swap")]),
-    ("over-cap", NOW, [("stop", "a", "swap")]),
-])
-def test_plan_stop_retry(kind, retry_at, expected):
-    st = {"a": {"state_since": NOW - 7 * 3600, "stop_retry_at": retry_at},
-          "b": {"state_since": NOW - 25 * 60}}
-    if kind == "idle":
-        acts = P(status={"a": "idle"}, st=st, idle_exit_min=360)
-    elif kind == "swap":
-        acts = P(sessions=S + [("c", "lane")], status={"a": "idle", "b": "idle", "c": "absent"},
-                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
-    else:
-        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-    assert [a for a in acts if a[0] == "stop"] == expected
-
-
 class BundleRideAlongTests(unittest.TestCase):
     def test_ride_alongs_before_a_runtime_command_do_not_block_it(self):
         """Ride-alongs alone before a runtime command: the command goes next (2026-11-06, aimodel's orc stuck 3 h)."""

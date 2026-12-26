@@ -116,8 +116,6 @@ def test_stop_recorded_terminal(tmp_path, recorded, reason, restart, pid):
     assert sent == ([(term.address, "/exit\r")] if recorded else [])
     assert loop.clock.now() == before
     if not recorded:
-        assert not rec.get("stop_retry_at")
-        assert not rec.get("stop_refusals")
         assert any("no recorded terminal address" in line for line in logs)
     if restart:
         terminals.exit(term.address, 0)
