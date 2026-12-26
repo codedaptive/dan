@@ -16,16 +16,11 @@ def _end_past_at(text: str, at: int, end: int) -> int:
     return end if at < 0 else word_end(text, at + 1, len(text))
 
 
-def _password_url_end(text: str, starts: list[int], index: int, head: str, head_end: int) -> int:
-    end = word_end(text, head_end, len(text))
-    if "@" in text[head_end:end]:
+def _open_password_end(text: str, starts: list[int], index: int, position: int, end: int) -> int:
+    first = text.find("@", position)
+    if first < 0:
         return end
-    port = head.partition(":")[2].rstrip(_TRAILING)
-    limit = next_start(text, starts, index + 1, end)
-    if port and not (port.isascii() and port.isdigit()):
-        at = text.rfind("@", end, limit)
-        return _end_past_at(text, at if at >= 0 else text.find("@", end), end)
-    return _end_past_at(text, text.rfind("@", end, limit), end)
+    return _end_past_at(text, text.rfind("@", first, next_start(text, starts, index + 1, first)), end)
 
 
 def _scrubbed_url(url: str) -> str:
@@ -56,28 +51,22 @@ def _scrubbed_paths(text: str) -> str:
     return "".join(scrubbed)
 
 
-def _quotes_remote(text: str, quote: int, at: int) -> bool:
-    closing = ">" if text[quote] == "<" else text[quote]
-    end = word_end(text, at + 1, len(text))
-    return word_end(text, quote + 1, at) == at and text[end:end + 1] == closing
-
-
-def _piece_start(text: str, floor: int, at: int) -> int:
+def _piece_start(text: str, floor: int, limit: int) -> tuple[int, bool]:
     position = floor
-    while (end := word_end(text, position, at)) < at:
-        opens_quote = text[end] in WORD_DELIMITERS and not _quotes_remote(text, end, at)
-        word = text[position:end + opens_quote]
-        if opens_password(word, len(word)):
-            return position
+    while True:
+        end = word_end(text, position, limit)
+        word = text[position:end + (text[end] in WORD_DELIMITERS)]
+        opens = opens_password(word, len(word))
+        if opens or end == limit:
+            return position, opens
         position = end + 1
-    return position
 
 
 def _scrubbed_words(text: str) -> str:
     scrubbed = []
     position = 0
     while (at := text.find("@", position)) >= 0:
-        start = _piece_start(text, position, at)
+        start, _ = _piece_start(text, position, at)
         end = word_end(text, at + 1, len(text))
         scrubbed += [_scrubbed_paths(text[position:start]), _scrubbed_piece(text[start:end])]
         position = end
@@ -89,13 +78,22 @@ def _url_end(text: str, starts: list[int], index: int) -> int:
     head_end = word_end(text, rest, len(text), "/")
     head = text[rest:head_end]
     if ":" in head and "@" not in head:
-        return _password_url_end(text, starts, index, head, head_end)
+        return _open_password_end(text, starts, index, head_end, word_end(text, head_end, len(text)))
     limit = next_start(text, starts, index + 1, head_end)
     query = word_end(text, head_end if "@" in head else rest, limit, QUERY_MARKS)
     end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
+    if opens_password(text[head_end + 1:end], query - head_end - 1):
+        return _open_password_end(text, starts, index, head_end, end)
     if "@" in text[head_end:end]:
         return end
     return _end_past_at(text, text.rfind("@", end, limit), end)
+
+
+def _open_piece(text: str, starts: list[int], index: int, position: int) -> tuple[int, int]:
+    start = starts[index]
+    at = text.rfind("@", position, start)
+    piece, opens = _piece_start(text, position if at < 0 else word_end(text, at + 1, start), start)
+    return piece, _open_password_end(text, starts, index, start, start) if opens else start
 
 
 def text_without_credentials(text: str) -> str:
@@ -103,8 +101,13 @@ def text_without_credentials(text: str) -> str:
     scrubbed = []
     position = 0
     for index, start in enumerate(starts):
-        if start >= position:
+        if start < position:
+            continue
+        piece, end = _open_piece(text, starts, index, position)
+        if end > start:
+            scrubbed += [_scrubbed_words(text[position:piece]), _scrubbed_piece(text[piece:end])]
+        else:
             end = _url_end(text, starts, index)
             scrubbed += [_scrubbed_words(text[position:start]), _scrubbed_url(text[start:end])]
-            position = end
+        position = end
     return "".join(scrubbed) + _scrubbed_words(text[position:])
