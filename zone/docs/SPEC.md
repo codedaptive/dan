@@ -66,7 +66,11 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
-  case folded on both sides; `in_area(rel)`; `in_g1_zone(rel)` is true when `rel` is in the lane's zone as land's G1 builds it (`Team._zones`) and matches it (`touches_zone`): a `.` lane with `owns` has exactly its `owns`, a `.` lane without `owns` the whole repo, any other lane its zone folder and its `owns`; it does not apply `orchestrator_owns` or `refused_by`, callers ask those; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
+  case folded on both sides. An entry holding `*`, `?` or `[` is a glob for every reader (the zone guard,
+  `owned_glob_matches` and land's folder paths alike), whether or not a path of that literal name exists in the
+  tree: `[...]` is a character class and `[!...]` its negation, which live entries such as `zone/docs/[!b]*` rely
+  on. A path whose name holds a bracket is written with the bracket escaped as a class of one, `app/[[]slug]` for
+  the folder `app/[slug]` (vmnkkuot#118; ADR 0272); `in_area(rel)`; `in_g1_zone(rel)` is true when `rel` is in the lane's zone as land's G1 builds it (`Team._zones`) and matches it (`touches_zone`): a `.` lane with `owns` has exactly its `owns`, a `.` lane without `owns` the whole repo, any other lane its zone folder and its `owns`; it does not apply `orchestrator_owns` or `refused_by`, callers ask those; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
   and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
   wall check (`check_work_order`, `bin/land_v55/core/queue/check_work_order.py`) both ask it (R-3, D540). That wall check
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it,
@@ -2013,10 +2017,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     codes, JSON report and stderr are read as `cctao`'s.
     A tool-check limited to some paths is recorded only when those paths cover every non-deleted file in the
     request's own diff.
-  - **Exits.** They are those of whichever command ran (`cctao` or `check_command`). 0 passes, 1 refuses for a quality error, 5 means `cctao` (or `check_command`) exited 5 (an engine failed; passed through), 2 means the check could not run for any other cause. `cctao`'s 0 passes
+  - **Exits.** tool-check exits 0 when it passes, 5 when `cctao` (or `check_command`) exited 5 (an engine failed; passed through), and 2 when the check could not run for any other cause. A rule finding never refuses (SPEC v5.5 §5 step 1 and §28 step 2; vmnkkuot#135; ADR 0272). `cctao`'s 0 passes
     (`tool-check: clean`). `cctao`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `cctao`'s 1 (a kept quality error; `cctao`'s exit 1 wins over
-    4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
+    4, so a run with both exits 1): the findings, security ones included, are recorded, printed as warnings and
+    counted, and tool-check passes with exit 0.
     `cctao`'s 6 (a repository rule covers nothing; `cctao`'s precedence is 1, 5, 3, 4, 6, 0) is recorded and passes like 4,
     provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
@@ -2035,9 +2040,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
       merge base `ccwuji status` reports; none read is a refusal. Else, when HEAD's history holds a merge that
       `zone/<zone>` lacks (`git rev-list --merges HEAD --not zone/<zone>`, a partner merge), the record's `base`, else
       its `zone_boundary`, that heads one of those merges; `ccwuji status` failing, or neither heading one, is a
-      refusal naming the cause, since the zone merge-base would charge the partner's code to the request. Else
-      `git merge-base HEAD zone/<zone>`: the same commit as the recorded `zone_boundary` until the zone moves under
-      the request, and the true start after it does, as the widen record's history above reads it.
+      refusal naming the cause, since the zone merge-base would charge the partner's code to the request. Else the
+      zone guard's request base (`dan.hooks.zone_guard.request_base`, through the zone ports' `request_base`): the
+      merge-base of HEAD with `zone/<zone>`, or, when the folder's Wuji record carries a `base`, the newer of that
+      merge-base and HEAD's merge-base with `base`. None from it (a git error, an unreadable record or `base`, or two
+      bases not in line) is a refusal naming the cause. So the check and the guard read the request's own lines from
+      one function (house rule 1; vmnkkuot#23; ADR 0272).
     - **A record with no `zone`**: its `zone_boundary`, when that is a non-empty string.
     - Else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
       `git merge-base`); else `git merge-base HEAD <base>` run in the top, `<base>` the manifest's `base` (`main` by
@@ -2154,9 +2162,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
   `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
-  printed `closed slow#N (fixed by <change ID>)` after the findings. The entry stays in `land/v55-fixes.json` until
-  every close in it has succeeded; only then are the ids it held removed (ids recorded for the change since stay), so
-  a failed close leaves its ids recorded. After its own entry, every publish retries each leftover entry of another
+  printed `closed slow#N (fixed by <change ID>)` after the findings. Each id is settled on its own (vmnkkuot#98;
+  ADR 0272). An id closed now, or closed earlier by the same change, leaves the entry once every close has returned.
+  An id that could not be closed (missing, unreadable, or not open) stays recorded, with one stderr line,
+  `finding <id> fixed by <change ID> not closed: <reason>`, for the next publish's retry. Ids recorded for the change
+  since stay. When the change keeps ids, the landed squash keeps a `commit/<squash>` snapshot of them, so the retries
+  take those ids and not a later rework's. After its own entry, every publish retries each leftover entry of another
   change already published (its change ID has a row in `land/v55-published.jsonl`), in the file's order, through
   `close_fixes`, printing `closed <id> (fixed by <that change ID>)` for each id closed; the map is read under the
   findings lock, released before any close, and entries of changes squashed but not yet published are left alone. A
@@ -2438,9 +2449,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
     CHANGE is a change ID or a commit ID of the squash. It resolves CHANGE with
     `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
-    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, what)`: the first of `v55_zones` whose
+    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, what)`: the first of `squash_keys` whose
     squash out (`zone_squash_commit`) is at the current commit; none is refused, exit 5 as in `land-change`, with `fix-folder
-    <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
+    <CHANGE>: no zone's squash out is at <commit>`. `dan.landing.folders.squash_keys` is the one list of keys a squash
+    out may stand under, each once: `v55_zones`, then each `docs:<request>` key whose request squash ref is live and
+    whose work order exists and is a docs cut, then the docs key of each approval record not marked published.
+    `zone_for_squash` reads the same list. So a docs seat's squash, which stands under `docs:<request>` and not under
+    `orc`, is found by every command that finds a zone from a squash (vmnkkuot#127; ADR 0272). Mail for a `docs:` key
+    goes to the orchestrator, since the docs seat works as orc (`zone_coordinator`). Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
     before the folder is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
     folder's commit) leaves the folder; and `fix_folder` can leave a parent folder this made empty.
