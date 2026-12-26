@@ -203,6 +203,7 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://SEC/x@tok w@k here", "failed https://k here", id="path-at-then-last-at"),
     pytest.param("failed https://SEC/x@tok https://h2/x@k here", "failed https://k here",
                  id="path-at-then-last-at-past-url"),
+    pytest.param("failed 1https://user:SEC1 ssh://a here", "failed  ssh://a here", id="digit-led-non-digit-port-no-at"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
