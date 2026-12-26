@@ -3,6 +3,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from dan.landing.landing.changed_crates import changed_crates
 from dan.landing.landing.roots_of_group import roots_of_group
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -118,9 +119,10 @@ def _with_rust(ports: LandingPorts, tree, roots, skip):
     return with_rust
 
 
-def _reached(ports: LandingPorts, team, tree, roots, files):
+def _reached(ports: LandingPorts, team, tree, roots, files, base):
     """The roots, in order, that a changed file reaches: code through each root's scope_dirs at reach's depth (cached
-    per folder), a document only through doc_entries."""
+    per folder) or through a crate at or above the root that a changed Cargo.toml or Cargo.lock names
+    (changed_crates; every root when it cannot tell), a document only through doc_entries."""
     zt, depth = ports.zone_tool(), None if team.c("reach", "direct") == "chain" else 1
     scopes = {}
 
@@ -135,14 +137,18 @@ def _reached(ports: LandingPorts, team, tree, roots, files):
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     code = [f for f in files if not f.endswith(docs)]
     papers = [f for f in files if f.endswith(docs)]
-    reached = set(reached_roots(roots, code, scope)) | set(
-        reached_roots(roots, papers, lambda d: doc_entries(d, scope(d), is_package))
+    crates = changed_crates(ports, tree, code, base)
+    if crates is None:
+        return roots
+    reached = set(reached_roots(roots, code, scope, crates)) | set(
+        reached_roots(roots, papers, lambda d: doc_entries(d, scope(d), is_package), [])
     )
     return [d for d in roots if d in reached]
 
 
 def test_folders(
-    ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()
+    ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = (),
+    base: str | None = None,
 ) -> list[str]:
     """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
     tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
@@ -150,12 +156,13 @@ def test_folders(
     rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
     followed by every child package of its package root (_kit_crates). With files, only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
-    folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files
-    (G4's zone_tests, unit_folders' loose-test check), every root."""
-    skip = team.c("skip_tests", []) if group == "unit" else []  # integration folders participate in Stage 2
+    #4379, D491), in both groups, and each root at or below a crate that a changed Cargo.toml or Cargo.lock names
+    against base (changed_crates). A document (docs_only_suffixes) reaches a root only through the root's own folder or
+    a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no
+    files (G4's zone_tests, unit_folders' loose-test check), every root."""
+    skip = team.c("skip_tests", []) if group == "unit" else []
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
     if group == "integration":
         roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
-    return _reached(ports, team, tree, roots, files) if files else roots
+    return _reached(ports, team, tree, roots, files, base) if files else roots

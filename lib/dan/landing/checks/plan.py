@@ -55,12 +55,12 @@ def _placed(ports, team, folder, paths, base, unplaced):
 
 
 def g7_test_commands(ports: LandingPorts, team: Team, folder: Path, zones: list[str],
-                     paths: list[str]) -> list[dict]:
+                     paths: list[str], base: str | None = None) -> list[dict]:
     build = partial(
         ports.zone_steps, team, folder,
         in_scope=in_scope,
-        zone_tests=partial(zone_integration_steps, ports),
-        test_folders=partial(test_folders, ports),
+        zone_tests=partial(zone_integration_steps, ports, base=base),
+        test_folders=partial(test_folders, ports, base=base),
         rit_roots=ports.rit_roots,
         lane_rec=lane_rec,
         lane_test_key=lane_test_key,
@@ -95,7 +95,7 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
                 extra = _placed(ports, step_team, folder, step_paths, base, unplaced)
                 zones = sorted(set(zones) | set(extra))
         checks = _check_steps(ports, team, folder, base, paths, zones, owned, unplaced)
-        commands = _commands(checks) + g7_test_commands(ports, step_team, folder, zones, step_paths)
+        commands = _commands(checks) + g7_test_commands(ports, step_team, folder, zones, step_paths, base)
     if not commands:
         ports.emit("G7: no integration tests reach this landing")
         return []

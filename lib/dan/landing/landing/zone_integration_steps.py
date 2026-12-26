@@ -14,7 +14,7 @@ from dan.testsel.kinds import kinds_by_name
 
 def zone_integration_steps(
     ports: LandingPorts, team: Team, tree: str | Path, zone: str, cls: str, group: str = "integration",
-    files: Iterable[str] = (),
+    files: Iterable[str] = (), base: str | None = None,
 ) -> list[tuple[str, str]]:
     """A named zone's integration steps: one root run when a by-name lane owns tests outside its test folders,
     else zone_tests' steps."""
@@ -25,4 +25,4 @@ def zone_integration_steps(
                                    lambda path, rel: folder_kind(rel) not in ("unit", "validation")
                                    and plan(path, rel)):
             return [root_run_step(team, zone, cls, ports=ports)]
-    return zone_tests(ports, team, tree, zone, cls, group=group, files=files)
+    return zone_tests(ports, team, tree, zone, cls, group=group, files=files, base=base)

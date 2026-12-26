@@ -10,7 +10,7 @@ from dan.testsel.kinds import kinds_by_name
 TEST_TEMPLATE = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 
 
-def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(), roots=None):
+def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(), roots=None, base=None):
     if jin2(team.m):
         return []
     lane = lane_rec(team, zone)
@@ -23,7 +23,7 @@ def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(
     tmpl = team.c("test", TEST_TEMPLATE)
     steps = []
     if roots is None:
-        roots = test_folders(ports, team, tree, zone, group, files)
+        roots = test_folders(ports, team, tree, zone, group, files, base=base)
     elif group == "integration":
         roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
     for d in roots:
