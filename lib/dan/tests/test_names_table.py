@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from dan.paths.check_prefixes import CHECK_PREFIXES
 from dan.paths.checkout_path import checkout_path
 from dan.paths.command_name import command_name
 from dan.paths.env_name import env_name
@@ -12,7 +13,6 @@ from dan.paths.old_stored_names import OLD_STORED
 from dan.paths.program_name import program_name
 from dan.paths.stored_names import StoredNames
 from dan.paths.team import TEAM
-from dan.paths.tool_check_prefix import TOOL_CHECK_PREFIX
 
 
 @pytest.mark.parametrize("tool,expected", [
@@ -87,9 +87,11 @@ def test_team(actual: str, expected: str) -> None:
     assert actual == expected
 
 
-@pytest.mark.parametrize("expected", [pytest.param("dan-tool-check-", id="tool-check-prefix")])
-def test_tool_check_prefix(expected: str) -> None:
-    assert TOOL_CHECK_PREFIX == expected
+@pytest.mark.parametrize("actual,expected", [
+    pytest.param(CHECK_PREFIXES, ("dan-proof-", "dan-tool-check-", "dan-base-reds-", "dan-zit-"), id="check-prefixes"),
+])
+def test_check_prefixes(actual: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    assert actual == expected
 
 
 @pytest.mark.parametrize("team,expected", [
