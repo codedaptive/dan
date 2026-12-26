@@ -47,11 +47,12 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     mailed = bool(pending.get(n))
     waiting = wait_rows(rows)
     judged = judged_rows(ports, t, n, rows, active, dead, waiting)
-    leads = {m: lead_state(ports.files, st.get(n, {}), ts, ids) for m, (ts, ids) in judged.items()}
+    leads = {m: lead for m, (ts, ids, found_only) in judged.items()
+             if (lead := lead_state(ports.files, st.get(n, {}), ts, ids)) or not found_only}
     gone = [m for m, lead in leads.items() if lead and lead["state"] == "dead"]
     running = _running(waiting, active, leads)
     if records and awake:
-        skip = {ports.files.resolve(p) for ts, _ in judged.values() for p in ts} | _wait_trees(ports, t, n, rows, waiting)
+        skip = {ports.files.resolve(p) for ts, *_ in judged.values() for p in ts} | _wait_trees(ports, t, n, rows, waiting)
         running += len(open_work_order_leads(ports, t, n, records, skip, now, st.get(n, {})))
     out = _idle(n, awake, quiet, idle_min, running, gone, queued, mailed)
     out += [_lead_line(n, m, lead) for m, lead in leads.items()]
