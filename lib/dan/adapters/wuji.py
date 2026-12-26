@@ -7,12 +7,16 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.failures.append_fault import append_fault
+from dan.model.dan_version import dan_version
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
+from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 from dan.model.wuji import PUBLISH_EVIDENCE, lock_held, supported_version
 from dan.model.wuji_held_flags import held_flags
 from dan.paths.old_stored_names import OLD_STORED
 
 if TYPE_CHECKING:
+    from dan.model.files import FilePath
     from dan.ports.clock import Clock
     from dan.ports.files import Files
     from dan.ports.proc import Proc
@@ -25,11 +29,12 @@ def _each(option, values):
 class Wuji:
     def __init__(
         self, proc: Proc, files: Files, clock: Clock, *, binary: str, env: dict[str, str],
-        history=False
+        history=False, fault_log: FilePath | None = None
     ):
         self.proc, self.files, self.clock = proc, files, clock
         self.binary = binary
         self.history = history
+        self.fault_log = fault_log
         self.env = env if history else dict(env)
 
     def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True,
@@ -38,15 +43,11 @@ class Wuji:
         argv = self._argv(args, actor, key)
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
-        announced = False
+        started = None
+        faulted = False
         held = None
         while True:
-            if expires is not None:
-                left = expires - self.clock.monotonic()
-                if left <= 0:
-                    raise WujiRefused({"verb": args[0], "ok": False, "outcome": "timeout", "exit": None,
-                                       "lines": [f"folders lock still held after {deadline:g} s: {held}"], "kept": True})
-                timeout = min(timeout, left) if timeout is not None else left
+            timeout = self._time_left(args[0], timeout, expires, deadline, held)
             answer = self._invoke(args[0], argv, cwd, env, timeout)
             if answer.get("ok") is True:
                 return answer
@@ -56,10 +57,31 @@ class Wuji:
             held = lock_held(answer)
             if not wait or not held:
                 raise WujiRefused(answer, verb=args[0] if self.history else "")
-            if not announced:
+            if started is None:
                 print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-                announced = True
-            self.clock.sleep(5 if expires is None else min(5, max(0, expires - self.clock.monotonic())))
+                started = self.clock.monotonic()
+            faulted = self._await_lock(cwd, started, expires, faulted)
+
+    def _time_left(self, verb, timeout, expires, deadline, held):
+        if expires is None:
+            return timeout
+        left = expires - self.clock.monotonic()
+        if left <= 0:
+            raise WujiRefused({"verb": verb, "ok": False, "outcome": "timeout", "exit": None,
+                               "lines": [f"folders lock still held after {deadline:g} s: {held}"], "kept": True})
+        return min(timeout, left) if timeout is not None else left
+
+    def _await_lock(self, cwd, started, expires, faulted):
+        elapsed = self.clock.monotonic() - started
+        if self.fault_log is not None and not faulted and elapsed >= LOCK_WAIT_BOUND:
+            faulted = True
+            try:
+                append_fault(self.files, self.clock, self.fault_log, tool="ccdan", version=dan_version(),
+                             reason="lock-wait", folder=str(cwd), minutes_lost=elapsed / 60)
+            except OSError:
+                pass
+        self.clock.sleep(5 if expires is None else min(5, max(0, expires - self.clock.monotonic())))
+        return faulted
 
     def _argv(self, args, actor, key):
         argv = [self.binary, *args, "--json"]
