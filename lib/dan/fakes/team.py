@@ -27,7 +27,7 @@ class FakeSeats:
         self.path_head = [str(tool / "bin")]
         self.environment = launch.auto_mode_environment(self._path("~"), tool)
         self.role_templates = {}
-        root = self._path(reader.session_root(manifest))
+        root = self._path(reader.session_root(manifest, Path(path).stem))
         home = root / "team"
         assistants = assistants_by_name(manifest)
         managed = tuple(staff(manifest))

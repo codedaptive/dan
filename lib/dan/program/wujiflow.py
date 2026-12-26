@@ -40,10 +40,11 @@ def workflow(*, proc=None, files=None, clock=None, binary=None, codeteam_home=No
     git = GitAdapter(proc, files, env=os.environ, executable=GIT, history=True)
     checkout = GitAdapter(proc, files, env=os.environ, history=True)
     commands = Wuji(proc, files, clock, binary=binary, env=os.environ, history=True)
+    checked_commands = Wuji(proc, files, clock, binary=binary, env=os.environ, history=True, checked=True)
     flow = LandingHistory(
         git,
         checkout,
-        commands,
+        checked_commands,
         files,
         clock,
         proc,

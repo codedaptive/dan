@@ -66,12 +66,14 @@ from dan.contracts.program.test_tool_command import tool_command
 from dan.contracts.program.test_transport import seat_transport
 from dan.contracts.program.test_wuji import (
     advance_origin, approved, approved_seed, configured_seed, request_seed, wuji_seed,
+    break_zone_folder,
     broken_wuji,
     busy_folder,
     configured,
     guard_repo,
     history,
     hold_land,
+    hold_zone,
     stale_request,
 )
 from dan.contracts.program.test_zone import rules

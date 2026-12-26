@@ -172,6 +172,39 @@ def broken_wuji(tmp_path):
 
 
 @pytest.fixture
+def hold_zone(configured):
+    w, repo, _ = configured
+    locks = []
+
+    def hold(zone):
+        name = "join-" + zone
+        if isinstance(w, FakeWuji):
+            w.held.add(name)
+        else:
+            lock = repo / ".git" / "wuji" / "locks" / f"{name}.lock"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            lock.write_text(f"pid={os.getpid()}\nhost={socket.gethostname()}\nkey=test\nsince={int(time.time())}\n")
+            locks.append(lock)
+
+    yield hold
+    for lock in locks:
+        lock.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def break_zone_folder(configured):
+    w, _, _ = configured
+
+    def break_folder(folder):
+        if isinstance(w, FakeWuji):
+            w.folders[folder].broken = True
+        else:
+            (Path(git(folder, "rev-parse", "--absolute-git-dir")) / "index").write_bytes(b"junk")
+
+    return break_folder
+
+
+@pytest.fixture
 def hold_land(configured):
     w, repo, _ = configured
     if isinstance(w, FakeWuji):
