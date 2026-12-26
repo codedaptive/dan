@@ -22,6 +22,3 @@ def __init__(self, team: Team, ports: SchedulerPorts, log=print):
     # Sessions this loop has observed at least once. A session's first tick in this process releases its
     # held mail (a loop start is a change), whether or not the state file remembers an earlier status.
     self.seen = set()
-    # cli/main.py sets this to cli's for_creator (the scheduler may not import cli); an attribute, not an argument,
-    # because tests patch cli.Runtime with `lambda team, log:` (test_cmd_status.py, test_cmd_restart_when_safe.py).
-    self.creator_sender = None

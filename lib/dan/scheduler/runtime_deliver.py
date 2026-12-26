@@ -1,4 +1,4 @@
-from dan.model.errors import HerdrError, Refused
+from dan.model.errors import Refused
 from dan.model.mail import RUNTIME
 from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
@@ -15,21 +15,6 @@ def _hold(self, s: Session, msgs, why: str):
         self.store.mark(m["id"], "held", why)
     self.log(f"deliver {', '.join('#%d' % m['id'] for m in msgs)} to {s.display}: held ({why}) until "
              f"something changes for it")
-
-
-def _typing(self, s: Session, rec: dict) -> bool:
-    """Whether a seat with no run record shows unsent text in its herdr pane, logged once until the text goes."""
-    if "address" in rec:
-        return False
-    try:
-        text = self.herdr.agent_screen(s.agent)
-    except HerdrError:
-        text = None
-    typing = bool(text and self.ports.screen.draft(text))
-    if typing and not rec.get("typing_noted"):
-        self.log(f"{s.display}: unsent text in its input box; holding its mail")
-    rec["typing_noted"] = typing
-    return typing
 
 
 def _delivered(self, rec: dict, msgs, started: bool, slash: bool):
@@ -77,8 +62,7 @@ def deliver(self, s: Session, mids, st):
         return
     rec = st.setdefault(s.key, {})
     if self.terminals is None or recorded_address(rec) is None:
-        if not _typing(self, s, rec):
-            _hold(self, s, msgs, "not_found")
+        _hold(self, s, msgs, "not_found")
         return
     if _mid_refresh_turn(self, rec) or self.screen_hold(s, st, esc_ok=True, leave_view=True):
         return

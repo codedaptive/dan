@@ -6,7 +6,7 @@ turns). `sleep` without --force sends /exit with the reason "sleep" (background 
 stop's exit-dialog answer (Exit and stop tasks), are proven for real in test_cmd_scheduler.py
 (test_real_cmd_sleep). The team and the runtime are fakes."""
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_start
+from dan.scheduler.record_start import record_start
 from dan.testing.commands import commands
 from dan.cli.cmd_sleep import cmd_sleep
 import io
