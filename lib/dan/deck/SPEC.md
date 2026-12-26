@@ -36,7 +36,7 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
 - `queue_dir`: a build queue folder, or a list or tuple of them, read in that order and only those. Default:
   `$CODETEAM_QUEUE_DIR` (one folder, or several joined by `os.pathsep`), else `run/queue` under the codeteam checkout
   and then `<repo>/run/queue` for each manifest's top-level `repo` (of the manifests `teams_dir` gives) naming a
-  folder not already listed; a manifest that cannot be read or has no `repo` adds none.
+  folder not already listed; a manifest that cannot be read, is nested too deeply to parse, or has no `repo` adds none. A discovered queue folder whose path resolution raises an OS error, including a symlink loop, is skipped; discovery continues with the other folders.
 - `queue_conf`: the first queue folder's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's
   parent. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
