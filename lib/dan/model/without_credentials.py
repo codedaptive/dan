@@ -1,7 +1,8 @@
 """A git remote as it is shown: no password, token, query or fragment.
 
 A local path drops everything up to its last "@", then everything from its first "?" or "#". A plain user name
-stays in the scp form and in an ssh URL with a single "@"; every other user is dropped.
+stays in the scp form and in an ssh URL with a single "@"; every other user is dropped. A URL whose scheme is not
+ssh, git, http, https, ftp, ftps, file, git+ssh or ssh+git prints no scheme, only what follows its last "@".
 """
 from dan.model.is_local_path import is_local_path
 from dan.model.kept_user import kept_user
