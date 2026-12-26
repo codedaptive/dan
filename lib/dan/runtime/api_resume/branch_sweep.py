@@ -12,6 +12,7 @@ from pathlib import Path
 
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.runtime.api_resume.branches import (
     kept_branches,
 )
@@ -133,10 +134,11 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         return False
 
     def where_of(b, go_local, go_remote, go_backup):
-        copies = ((target, go_remote), ("backup mirror", go_backup))
+        shown = without_credentials(target)
+        copies = ((shown, go_remote), ("backup mirror", go_backup))
         where = " and ".join(w for w, on in (("here", go_local), *copies) if on)
         if b in retired and (go_remote or go_backup):
-            places = [w for w, on in ((target, go_remote), ("the backup mirror", go_backup)) if on]
+            places = [w for w, on in ((shown, go_remote), ("the backup mirror", go_backup)) if on]
             where += f"; {retired[b]} kept on {' and on '.join(places)}"
         return where
 
@@ -166,7 +168,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         if b in retired and not dry_run:
             refspec = f"{retired[b]}:{retired[b]}"
             if go_remote and not ok("push", "-q", target, refspec):
-                Output.say_line(session, f"kept {b} on {target}: pushing {retired[b]} there failed")
+                Output.say_line(session, f"kept {b} on {without_credentials(target)}: pushing {retired[b]} there failed")
                 go_remote = False
             if go_backup and not ok("push", "-q", backup, refspec):
                 Output.say_line(session, f"kept {b} on the backup mirror: pushing {retired[b]} there failed")

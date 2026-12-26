@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.mirror_target import mirror_target
@@ -27,7 +28,8 @@ class Backups(Resources):
             listed = {fields[1] for fields in map(str.split, r.stdout.splitlines()) if len(fields) == 2}
             found = [ref for ref in wanted if ref in listed]
             if found:
-                self.warn(f"{remote} has a backup of {name} at {', '.join(found)}; {self._delete_hint(remote, name, found)}")
+                shown = without_credentials(remote)
+                self.warn(f"{shown} has a backup of {name} at {', '.join(found)}; {self._delete_hint(shown, name, found)}")
 
     @staticmethod
     def _delete_hint(remote, name, found):

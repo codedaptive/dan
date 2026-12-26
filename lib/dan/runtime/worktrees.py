@@ -8,6 +8,7 @@ from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.model.text_without_credentials import text_without_credentials
+from dan.model.without_credentials import without_credentials
 from dan.paths.env_name import env_name
 from dan.paths.is_zone_head import is_zone_head
 from dan.runtime.backup_remote import backup_remote
@@ -113,7 +114,7 @@ class Worktrees(Resources):
         target, reason = backup_remote(self.ports, t)
         if ":" in target.partition("/")[0]:
             if git(self.ports, t.repo, "ls-remote", target, check=False).returncode:
-                reason = f"Backup mirror {target} is unreachable; nothing pushed."
+                reason = f"Backup mirror {without_credentials(target)} is unreachable; nothing pushed."
                 target = ""
         if not target:
             if required:
