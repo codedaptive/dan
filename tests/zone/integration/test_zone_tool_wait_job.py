@@ -110,6 +110,9 @@ def test_zone_tool_wait_all(root, tmp_path, items, maximum, expected, ordered):
     if ("missing", 0) in items:
         assert "no such job 20260101-000000-000001" in result.stdout + result.stderr
     assert all(lines.count(line) == ordered.count(line) for line in set(ordered))
+    assert sum(line.startswith("WAITING: queued, ") for line in lines) == sum(
+        isinstance(item, tuple) and item[0] == "queued" for item in items
+    )
     position = 0
     for line in ordered:
         position = lines.index(line, position) + 1

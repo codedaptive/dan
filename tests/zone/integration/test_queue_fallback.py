@@ -191,12 +191,19 @@ def test_fallback_cancel_stops_run(runner, path):
     assert job["exit"] == -15
 
 
-def test_valid_nested_job_takes_no_second_ticket(runner, live_zone_pid):
+@pytest.mark.parametrize("pid_arrives_during_wait", [False, True], ids=["already-running", "spawning"])
+def test_valid_nested_job_takes_no_second_ticket(runner, live_zone_pid, pid_arrives_during_wait):
     p = runner.p
     ticket = "20990101-000000-abcdef"
     p.files.ensure_folder(p.queue)
-    runner.save({"ticket": ticket, "kind": "run", "state": "running", "pid": 42, "fallback": True,
-                 "pid_stamp": p.clock.now()})
+    job = {"ticket": ticket, "kind": "run", "state": "running", "fallback": True}
+    if pid_arrives_during_wait:
+        p.files.lock(p.queue / ".runner.lock")
+        runner.beat()
+        p.clock.call_later(0.5, lambda: runner.save(job, pid=42, pid_stamp=p.clock.now()))
+    else:
+        job.update(pid=42, pid_stamp=p.clock.now())
+    runner.save(job)
     p.env[env_name("CODETEAM_BUILDQ_TICKET")] = ticket
     calls = []
     p.proc.programs["mark"] = lambda call: (calls.append(call.argv) or 0, Result(0))
