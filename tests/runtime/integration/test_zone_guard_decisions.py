@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.main import main
 from dan.hooks.zone_guard.memory_file_refusal import memory_file_refusal
@@ -23,6 +25,7 @@ def cases(pattern="*.json"):
 def test_zone_decision(setup, row):
     ctx = Session(**hook_inputs(
         setup["env"], json.dumps(row["event"]), memory_grants=setup.get("memory_grants", []), seats=setup.get("seats", []),
+        files=FakeFiles(clock=FakeClock(), home=Path((setup["env"] or {}).get("HOME", "/home"))),
     ))
     files, git = ctx.ports.files, ctx.ports.git
     ctx.ports.clock.sleep(123)

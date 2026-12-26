@@ -9,6 +9,8 @@ import pytest
 @pytest.mark.parametrize("case", [
     pytest.param("new-outside", id="new-outside"),
     pytest.param("tracked-outside", id="tracked-outside"),
+    pytest.param("refused-folder-record", id="refused-folder-record"),
+    pytest.param("removed-folder-record", id="removed-folder-record"),
     pytest.param("inside-new", id="inside-new"),
     pytest.param("inside-tracked", id="inside-tracked"),
     pytest.param("generated", id="generated"),
@@ -43,7 +45,8 @@ def test_shell_writes(request_tree, case):
             files.remove(request / name, missing_ok=True)
             files.special_modes[request / name] = stat.S_IFIFO | 0o600
         git.working(tree.work).files.pop("other/tracked.txt")
-    rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
+    rel = {"tracked-outside": "other/tracked.txt", "refused-folder-record": "other/tracked.txt",
+           "removed-folder-record": "other/tracked.txt", "inside-new": "zone/new.txt",
            "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
            "dirty-before": "other/tracked.txt", "fifo": "zone/new.txt",
            "owns-inside": "zone/new.txt", "unowned": "unowned/new.txt",
@@ -69,6 +72,10 @@ def test_shell_writes(request_tree, case):
         pre = tree.event("pretool", payload)
         assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
     recorded = files.exists(record) and files.info(record).is_file
+    if case == "refused-folder-record":
+        tree.put(tree.record, json.dumps({"zone": "zone", "base": tree.base}))
+    elif case == "removed-folder-record":
+        files.remove(tree.record)
     if case == "no-worktree":
         tree.put(path, "call changed\n")
     else:
@@ -82,12 +89,17 @@ def test_shell_writes(request_tree, case):
         assert (other.returncode, other.stdout, other.stderr) == (0, "", "")
         assert files.read_text(path) == "call changed\n"
         assert files.exists(record) and files.info(record).is_file
+    if case == "removed-folder-record":
+        audit = tree.home / ".claude/audit/hook-events.log"
+        before_log = files.read_text(audit) if files.exists(audit) else ""
     result = tree.event("context", payload)
     assert result.returncode == 0
     assert result.stderr == ""
     if case in {"inside-new", "inside-tracked", "generated", "unwalled", "no-record",
-                "fifo", "no-worktree", "owns-inside"}:
+                "fifo", "no-worktree", "owns-inside", "removed-folder-record"}:
         assert result.stdout == ""
+        if case == "removed-folder-record":
+            assert "result=skip" in files.read_text(audit)[len(before_log):]
         if case == "no-worktree":
             assert not files.exists(record.parent)
         assert files.read_text(path) == "call changed\n"
@@ -101,6 +113,14 @@ def test_shell_writes(request_tree, case):
     output = json.loads(result.stdout)
     assert output["decision"] == "block"
     reason = output["reason"]
+    if case == "refused-folder-record":
+        assert reason.startswith(f"Bash in `{request}`: ")
+        assert str(tree.record) in reason
+        assert "cannot be read" in reason
+        assert "cut" in reason
+        assert files.read_text(path) == "call changed\n"
+        assert f"result=block | Bash in `{request}`:" in files.read_text(tree.home / ".claude/audit/hook-events.log")
+        return
     assert str(path.relative_to(request)) in reason
     assert str(quarantine) in reason
     if case == "committed-outside":

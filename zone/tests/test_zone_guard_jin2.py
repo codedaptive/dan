@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
 from dan.hooks.session import Session
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.decide import decide
@@ -19,7 +21,7 @@ from dan.testing.hooks import hook_inputs
 def session(tmp_path):
     env = dict(CODETEAM_MANIFEST=str(tmp_path / "team.toml"), CODETEAM_SESSION="cli",
                CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
-    ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
+    ctx = Session(**hook_inputs(env, cwd=str(tmp_path), files=FakeFiles(clock=FakeClock(), home=Path("/home"))))
     ctx.ports.files.ensure_folder(tmp_path)
     ctx.ports.files.write_text(ctx.manifest, "[land]\njin = 2\n")
     return ctx
@@ -68,6 +70,7 @@ def test_notice(session, moot):
     pytest.param("link-none", "cargo test", False, True, "path", id="stem-symlink-manifest"),
     pytest.param("empty-none", "cargo test", False, True, "path", id="empty-default-no-record"),
     pytest.param("empty-live", "cargo test", False, True, "allowed", id="empty-default-live-record"),
+    pytest.param("relative-none", "cargo test", False, True, "path", id="relative-root-no-record"),
     pytest.param("live", "cargo test", False, True, "allowed", id="R2-cargo-folder"),
     pytest.param("live", "cargo test", True, True, "allowed", id="R2-cargo-subfolder"),
     pytest.param("live", "python3 -m pytest", False, True, "allowed", id="R2-pytest-folder"),
@@ -130,6 +133,8 @@ def test_hand_step_direct_run(session, tmp_path, record, command, subfolder, jin
         session.ports.files.symlink(session.manifest, manifest)
     elif record.startswith("empty-"):
         root, home, record = 'worktree_root = ""\n', Path("/home/devlop/team-team"), record[6:]
+    elif record.startswith("relative-"):
+        root, home, record = 'worktree_root = "rel/x"\n', tmp_path / "rel/x", record[9:]
     records = home / "team" / "hand-steps"
     session.ports.files.write_text(manifest, root + ("[land]\njin = 2\n" if jin else ""))
     session.ports.clock.wall_ns = int(datetime(2026, 12, 18, 12, tzinfo=timezone.utc).timestamp() * 1_000_000_000)
@@ -183,7 +188,7 @@ def test_hand_step_record_write(tmp_path, seat, tool):
     env = dict(CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="cli" if seat == "stem" else seat)
     if seat in ("cli", "stem"):
         env.update(CODETEAM_ZONE="cli", CODETEAM_SWT=str(tmp_path / "repo"))
-    ctx = Session(**hook_inputs(env, cwd=str(tmp_path)))
+    ctx = Session(**hook_inputs(env, cwd=str(tmp_path), files=FakeFiles(clock=FakeClock(), home=Path("/home"))))
     ctx.ports.files.ensure_folder(tmp_path)
     root = "" if seat == "stem" else f'worktree_root = "{home}"\n'
     ctx.ports.files.write_text(manifest, root + '[land]\njin = 2\n')

@@ -59,7 +59,7 @@ def guard_decision(harness, command):
         "tool_name": "Bash",
         "tool_input": {"command": command.format(**{key: shlex.quote(str(path)) for key, path in paths.items()})},
         "cwd": str(paths["O"]),
-    }), env=env)
+    }), env=env, configure=lambda ctx: setattr(ctx.ports.files, "home", Path(env["HOME"])))
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     return output.get("hookSpecificOutput", {}).get("permissionDecision", "allow")
@@ -181,6 +181,8 @@ def test_harness_symlink_parent_write(harness, protected, expected):
                  "touch team/roles/x", "allow", id="empty-relative"),
     pytest.param('worktree_root = ""\n', "O", "team/roles",
                  "touch {O}/team/roles/x", "allow", id="empty-absolute"),
+    pytest.param('worktree_root = "O"\n', "O", "team/roles",
+                 "touch {O}/team/roles/x", "deny", id="relative-root"),
 ])
 def test_harness_manifest_team_root(harness, manifest_text, base, folder, command, expected):
     paths, env = harness

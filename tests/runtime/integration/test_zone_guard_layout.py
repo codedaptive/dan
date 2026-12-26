@@ -1,7 +1,12 @@
 # codechi:test zit
 import json
+from pathlib import Path
 
 import pytest
+
+from dan.hooks.session import Session
+from dan.hooks.zone_guard.layout_write_refusal import layout_write_refusal
+from dan.testing.hooks import hook_inputs
 
 
 LAYOUT = '''top = ["zone", "other", "layout.toml", ".gitignore"]
@@ -59,6 +64,23 @@ def test_pretool_allows_layout_exceptions(request_tree, case, rel):
     result = tree.event("pretool", {"tool_name": "Edit" if case == "existing" else "Write",
                                     "tool_input": {"file_path": str(tree.root / rel)}, "cwd": str(tree.root)})
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize("record", [
+    pytest.param('{"zone":"zone","base":"BASE"}', id="plain-repo-refused-record"),
+])
+def test_layout_write_refusal(request_tree, record):
+    tree = request_tree
+    root = Path(tree.repo)
+    tree.git.create_branch(tree.repo, "plain", tree.base)
+    tree.git.checkout(tree.repo, "plain")
+    tree.git.working(tree.repo).files["zone/old.txt"] = b"held at HEAD\n"
+    tree.commit(tree.repo, "add file")
+    tree.put(root / "layout.toml", LAYOUT)
+    tree.put(root / ".git/wuji-folder.json", record.replace("BASE", tree.base))
+    inputs = hook_inputs(tree.env, cwd=tree.repo)
+    inputs["ports"] = tree.ports
+    assert layout_write_refusal(Session(**inputs), str(root / "zone/old.txt"), root) is None
 
 
 @pytest.mark.parametrize("layout", [pytest.param("[invalid", id="invalid-toml"),

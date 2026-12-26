@@ -61,7 +61,11 @@ def _run_hook(case, home):
     from dan.hooks.effort_mode.main import main as effort
     from dan.hooks.metrics import capture
 
-    ctx = Session(**tree_inputs(home, env, json.dumps(data), cwd=str(home)))
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.files import FakeFiles
+
+    ctx = Session(**tree_inputs(home, env, json.dumps(data), cwd=str(home),
+                                files=FakeFiles(clock=FakeClock(), home=home)))
     try:
         if hook == "capture-metrics.sh":
             folder = ctx.expand(env.get("CLAUDE_METRICS_DIR", "~/devlop/ddfactory/control/gauntlet/statusline"))

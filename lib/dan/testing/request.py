@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+from dan.paths.record_name import RECORD_NAME
 from dan.testing.hooks import hook_inputs
 
 
@@ -36,7 +37,7 @@ class Request:
         self.put(folder / ".git", f"gitdir: {gd}\n")
         for rel, data in self.git.working(str(folder)).files.items():
             self.put(folder / rel, data)
-        record = gd / "wuji-folder.json"
+        record = gd / RECORD_NAME
         self.put(record, json.dumps(dict(kind=kind, zone="zone", base=self.base, request=folder.name,
                                          work_order_paths=[], needed_paths=[], parent="zone/zone")))
         return record

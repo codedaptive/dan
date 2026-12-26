@@ -211,24 +211,28 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
     pytest.param(None, "team-product", False, "`scratch/crates/cli`", id="stem-team-root"),
     pytest.param("", "team-product", False, "`scratch/crates/cli`", id="empty-root-default"),
     pytest.param("", "product-team", True, "crates/cli", id="empty-root-repo"),
+    pytest.param("rel/team", "rel/team", False, "`scratch/crates/cli`", id="relative-root"),
 ])
 def test_orc_package_refusal_manifest_root(tmp_path, root, team_name, use_repo, expected):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.files import FakeFiles
     from dan.hooks.session import Session
     from dan.hooks.zone_guard.orc_package_refusal import orc_package_refusal
     from dan.testing.hooks import tree_inputs
 
-    team = tmp_path / "devlop" / team_name
+    team = tmp_path / ("devlop" if not root else "") / team_name
     team.mkdir(parents=True)
     repo = tmp_path / "repo"
-    if use_repo:
+    if use_repo or root:
         (repo / ".git").mkdir(parents=True)
     package = (repo if use_repo else team / "scratch") / "crates/cli"
     package.mkdir(parents=True)
     (package / "Cargo.toml").touch()
     manifest = tmp_path / "product.toml"
-    manifest.write_text('product = "product"\n' + ('' if root is None else 'worktree_root = ""\n')
-                        + (f'repo = {json.dumps(str(repo))}\n' if use_repo else ''))
-    ctx = Session(**tree_inputs(tmp_path, {"HOME": str(tmp_path)}, cwd=str(team)))
+    manifest.write_text('product = "product"\n' + ('' if root is None else f'worktree_root = {json.dumps(root)}\n')
+                        + (f'repo = {json.dumps(str(repo))}\n' if use_repo or root else ''))
+    ctx = Session(**tree_inputs(tmp_path, {"HOME": str(tmp_path)}, cwd=str(team),
+                                files=FakeFiles(clock=FakeClock(), home=tmp_path)))
     reason = orc_package_refusal(ctx, package / "src/x.rs", manifest, tmp_path / "codeteam")
     if expected is None:
         assert reason is None

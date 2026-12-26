@@ -9,7 +9,9 @@ set with another stamp now (gone from the set included). Each such path G1 would
 undone by shell_write_undo: a copy goes first to <LANE_DIR>/ledger/shell-writes/quarantine/<tool_use_id>/, then a new
 untracked file is removed and a tracked path restored to the recorded request base; a path changed before the call, a
 folder, a nested repository or a special file (a FIFO, socket or device) is left and named, and a path the call also
-committed is named as still in HEAD. The answer blocks with one sentence per path.
+committed is named as still in HEAD. The answer blocks with one sentence per path. When the recorded root's Wuji record
+cannot be read after the call, or shared's folder record reader refuses it, the answer blocks naming that file and
+nothing is judged or undone (SPEC v5.5 §8).
 
 Cost: git_changes twice per Bash call in a lane's request folder (here and in shell_writes_record), plus one
 request_base and one `git merge-base --is-ancestor` here, and hashing the paths the request has changed; for a path
@@ -18,13 +20,14 @@ git_changes.
 
 Named limits: an out-of-cone skip-worktree file in a sparse folder is not in git's answer, so a write to one is not
 seen; a write into another worktree (`cd /other`, `make -C`, an absolute path) is not seen, since only the call's own
-worktree is read; an ignored file is not seen either; a process the call starts that writes after the call returns
-is not seen; another call's writes in the same worktree during this call are counted as this call's; a call after
-which git_changes cannot answer (the call made a merge, say) is checked by nothing; a call during which the request
-base moved, or HEAD moved to a commit that does not hold the recorded HEAD (a reset or rebase, say), is not checked
-and is logged as skipped. A rewrite of the worktree alone during a call that moves neither HEAD nor the base (a
-checkout of another commit's files, say) is still judged against the recorded set. G1 still catches what this misses:
-it judges every path the request lands (SPEC v5.5 §18.2-18.3).
+worktree is read; an ignored file is not seen either; a process the call starts that writes after the call returns is
+not seen; another call's writes in the same worktree during this call are counted as this call's; a call after which
+git_changes cannot answer though the Wuji record still names a request folder of this lane (the call made a merge,
+say) is checked by nothing; a call during which the request base moved, or HEAD moved to a commit that does not hold
+the recorded HEAD (a reset or rebase, say), or after which the Wuji record no longer names a request folder of this
+lane (the call removed it, say), is not checked and is logged as skipped. A rewrite of the worktree alone during a
+call that moves neither HEAD nor the base (a checkout of another commit's files, say) is still judged against the
+recorded set. G1 still catches what this misses: it judges every path the request lands (SPEC v5.5 §18.2-18.3).
 """
 import json
 from pathlib import Path
@@ -38,6 +41,8 @@ from dan.hooks.zone_guard.shell_write_undo import shell_write_undo
 from dan.hooks.zone_guard.shell_writes_folder import shell_writes_folder
 from dan.hooks.zone_guard.shell_writes_outside import shell_writes_outside
 from dan.hooks.zone_guard.shell_writes_unplaced import shell_writes_unplaced
+from dan.hooks.zone_guard.wuji_fault import WujiFault
+from dan.hooks.zone_guard.wuji_folder import wuji_folder
 
 
 def _take_record(ctx, folder: Path, tool_use_id: str) -> dict | None:
@@ -69,8 +74,10 @@ def _moved(ctx, root: Path, record: dict) -> bool:
 
 def shell_writes_check(ctx, d) -> str | None:
     """The block reason for Bash call d of a lane session or its agents, one sentence per path it changed outside the
-    walls, after undoing them; None when the call changed nothing outside them, has no record, cannot be read, or
-    moved HEAD or the request base (logged as a skip)."""
+    walls, after undoing them, or the fault of the folder's Wuji record, with nothing undone, when that record cannot
+    be read after the call. None when the call changed nothing outside the walls, has no shell-write record, left
+    changes git_changes cannot answer, or (logged as a skip) moved HEAD or the request base, or left the folder with no
+    Wuji record naming a request folder of this lane."""
     folder = shell_writes_folder(ctx, d.get("tool_use_id"))
     if d.get("tool_name") != "Bash" or not (ctx.SWT and ctx.LANE) or folder is None:
         return None
@@ -78,6 +85,15 @@ def shell_writes_check(ctx, d) -> str | None:
     if record is None:
         return None
     root, base, before = Path(record["root"]), record["base"], record["paths"]
+    kind = wuji_folder(ctx, root)
+    if isinstance(kind, WujiFault):
+        reason = f"Bash in `{root}`: {kind.refusal}"
+        log(ctx, "block", reason)
+        return reason
+    if kind != "request":
+        log(ctx, "skip", "The folder's Wuji record no longer names a request folder of this lane after the call, so "
+                    "the call was not checked; G1 still judges what the request lands.")
+        return None
     after = git_changes(ctx, root)
     if after is None:
         return None

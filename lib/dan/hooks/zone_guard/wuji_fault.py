@@ -5,7 +5,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class WujiFault:
-    """The file that failed (the folder's wuji-folder.json, or its .git file) and why."""
+    """The file that failed (the folder's Wuji record, or its .git file) and why."""
     record: Path
     why: str
 
