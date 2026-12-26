@@ -7,7 +7,7 @@ from pathlib import Path
 from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.queue.followups import step_owner
 from dan.landing.reach.paths import in_scope
-from dan.paths.owners import longest_owners
+from dan.paths.changed_zones import changed_zones
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -21,7 +21,7 @@ def g7_no_step(
     built = {step_owner(team, name, ports=ports) if " (" in name else name for name, _ in steps}
     selector = team.c("rit_selector", None) if paths else None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    changed = {zone for f in paths if not f.endswith(docs) for zone in longest_owners(team.zones, f, in_scope)}
+    changed = changed_zones(team.zones, paths, docs, in_scope)
     failing = []
     for zone in dict.fromkeys(zones):
         if zone in built:
