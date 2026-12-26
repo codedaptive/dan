@@ -20,6 +20,8 @@ class RunnerSettleOver:
         if job.get("kind") == "slot":
             return self.settle(job, "broken", **broken)
         try:
+            if rc == 4 and job.get("stopped") is None and job_jin(self.ports, job):
+                return self.settle_for_creator(job, rc)
             return self.finish_run(job, rc, gone_reason=reason, expect="running")
         except LockStall:
             raise

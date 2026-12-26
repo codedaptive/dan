@@ -18,10 +18,16 @@ class RunnerJinRepeat:
         if step == "settle":
             self.finish_run(job, rc)
             return False
-        self.settle(job, "broken", expect="running", reason=REASON, **exit_fields(rc, REASON))
+        self.settle_for_creator(job, rc)
+        return False
+
+    def settle_for_creator(self, job: dict, rc: int) -> dict | None:
+        written = self.settle(job, "broken", expect="running", reason=REASON, **exit_fields(rc, REASON))
+        if written is None:
+            return None
         try:
             append_unless_logged(self.ports.files, self.ports.clock, fault_log_path(self.ports.home), tool="ccjin",
                                  version="unknown", reason=REASON, folder=job["worktree"], minutes_lost=0.0)
         except OSError:
             pass
-        return False
+        return written
