@@ -307,15 +307,30 @@ def test_lock_notice(busy_folder, capsys):
     assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
 
 
-def test_lock_wait_unbounded(held_busy_folder):
-    w, folder, clock, _ = held_busy_folder(100000)
+@pytest.mark.parametrize(
+    ("held", "count", "elapsed"),
+    [
+        pytest.param(1700, 0, None, id="under-threshold"),
+        pytest.param(1900, 1, None, id="over-threshold"),
+        pytest.param(3700, 1, None, id="long-wait"),
+        pytest.param(100000, 1, 100000, id="unbounded"),
+    ],
+)
+def test_lock_wait_fault(held_busy_folder, held, count, elapsed):
+    w, folder, clock, _, faults = held_busy_folder(held)
     start = clock.monotonic()
     assert w.widen(folder, ("docs",))["ok"] is True
-    assert clock.monotonic() - start == 100000
+    records = faults()
+    assert len(records) == count
+    for record in records:
+        assert record is not None
+        assert (record.reason, record.tool, record.folder) == ("lock-wait", "ccdan", str(folder))
+    if elapsed is not None:
+        assert clock.monotonic() - start == elapsed
 
 
 def test_save_push_lock_wait_bounded(held_busy_folder):
-    w, folder, clock, _ = held_busy_folder(100000)
+    w, folder, clock, _, _ = held_busy_folder(100000)
     start = clock.monotonic()
     with pytest.raises(WujiRefused) as caught:
         w.save_push(folder)
