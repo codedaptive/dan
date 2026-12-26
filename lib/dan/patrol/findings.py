@@ -10,7 +10,7 @@ from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import landing_branch
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.patrol import PATROL_IDLE_MIN, branch_lines
-from dan.model.without_credentials import without_credentials
+from dan.model.text_without_credentials import text_without_credentials
 from dan.patrol.patrol_landing import patrol_landing
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.policy.lane_session import lane_session
@@ -135,7 +135,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                                   lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
                                   integration=integration_branch(t.m))
     except Exception as e:
-        flags.append(f"branch audit skipped ({type(e).__name__}: {without_credentials(str(e))})")
+        flags.append(f"branch audit skipped ({type(e).__name__}: {text_without_credentials(str(e))})")
     try:
         flags += parked_lines(ports.files, ports.clock, team.dir, records, now, covered=covered)
     except Exception:
