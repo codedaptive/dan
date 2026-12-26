@@ -71,9 +71,11 @@ def zone_ports():
 def land_zone():
     from dan.zone.plan_legs import plan_legs
     from dan.zone.review_findings import review_findings
+    from dan.zone.root_plan import root_plan
     from dan.zone.scope_dirs import scope_dirs
 
     ports = zone_ports()
     return SimpleNamespace(plan_legs=partial(plan_legs, ports=ports),
                            review_findings=partial(review_findings, ports=ports),
+                           root_plan=partial(root_plan, ports=ports),
                            scope_dirs=partial(scope_dirs, ports=ports))
