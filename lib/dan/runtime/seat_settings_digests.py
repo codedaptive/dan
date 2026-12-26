@@ -1,8 +1,11 @@
-from typing import Protocol
+from __future__ import annotations
 
-from dan.ports.files import Files
+from typing import TYPE_CHECKING, Protocol
 
 from .settings_digests import settings_digests
+
+if TYPE_CHECKING:
+    from dan.ports.files import Files
 
 
 class _Ports(Protocol):
