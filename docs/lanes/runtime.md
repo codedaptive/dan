@@ -39,7 +39,8 @@ The audit no longer reports "backup behind" or "sweep due". It reports a failed 
 read and exits 2; it exits 1 for leftovers or differing expected copies. The branch sweep
 removes eligible landed branches locally and, unless `local_only = true`, their landed
 `refs/heads` copies on origin. It does not push branch copies or delete existing
-`refs/backup/*` refs.
+`refs/backup/*` refs. The scheduler launches its detached sweep using the
+`SchedulerPorts.sweep_script` field, supplied with the sweep-branches script.
 
 ## Plan check
 
