@@ -16,7 +16,7 @@ from dan.runtime.api_resume.branches import (
     kept_branches,
 )
 from dan.runtime.api_resume.settings import SWEEP_BRANCH_KINDS
-from dan.runtime.heads_label import heads_label
+from dan.runtime.heads_name import heads_name
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.save_push_on import save_push_on
 from dan.runtime.git import content_matches, git_error_line
@@ -39,7 +39,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
         listed = ports.proc.capture(['git', '-C', repo, 'ls-remote', '--heads', target])
         if listed.returncode:
             Output.warn(session, text_without_credentials(
-                f"{heads_label(t)} branches not read ({git_error_line(listed)}); none deleted there"))
+                f"{heads_name(t.heads_remote)} branches not read ({git_error_line(listed)}); none deleted there"))
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
             remote[ref.replace("refs/heads/", "")] = sha
