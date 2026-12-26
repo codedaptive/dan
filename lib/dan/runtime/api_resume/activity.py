@@ -10,6 +10,10 @@ from dan.runtime.git import worktree_records
 PROBE_TIMEOUT_S = 10
 
 
+class _CwdsUnknown(list):
+    pass
+
+
 def _build_dirs(ports: RuntimePorts, path: Path):
     for name in BUILD_DIRS:
         for d in [path / name, *ports.files.glob(path, f'*/*/{name}'), *ports.files.glob(path, f'*/*/*/{name}'), *ports.files.glob(path, f'*/{name}')]:
@@ -65,15 +69,18 @@ def _last_activity(ports: RuntimePorts, path: Path) -> float:
 
 
 def _someone_inside(ports: RuntimePorts, path: Path) -> bool:
-    """A process whose working directory is in this worktree. An lsof that times out or fails to start answers
-    True (someone may be inside) and caches nothing, so the next call lists again."""
+    """A process whose working directory is in this worktree. An lsof that times out or fails to start leaves the
+    listing unknown until the next refresh: every call until then answers True (someone may be inside) and starts no
+    second lsof."""
     if ports.state.cwds is None:
         try:
             out = ports.proc.run(['lsof', '-a', '-d', 'cwd', '-Fn'], stdin=None, timeout=PROBE_TIMEOUT_S).text()
+            ports.state.cwds = [l[1:] for l in out.splitlines() if l.startswith("n")]
         except ProcessError as e:
-            print(f"process cwds unknown, keeping {path}: {e}", file=ports.stderr())
-            return True
-        ports.state.cwds = [l[1:] for l in out.splitlines() if l.startswith("n")]
+            print(f"process cwds unknown until the next round: {e}", file=ports.stderr())
+            ports.state.cwds = _CwdsUnknown()
+    if isinstance(ports.state.cwds, _CwdsUnknown):
+        return True
     root = str(ports.files.resolve(path))
     return any(c == root or c.startswith(root + "/") for c in ports.state.cwds)
 
