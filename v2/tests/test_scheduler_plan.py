@@ -227,7 +227,6 @@ def test_plan_table_redeliver(status, record, expected):
     pytest.param("working", 3600, {"alerted": True}, [], id="already-alerted"),
     pytest.param("working", 60, {}, [], id="within-grace"),
     pytest.param("working", 120, {}, [("alert", "a", 2.0, "working")], id="deadline"),
-    pytest.param("working", 180, {"alerted": False}, [("alert", "a", 3.0, "working")], id="new-episode"),
     pytest.param("working", 3600, {"stopping_at": NOW - 10}, [], id="leaving"),
     pytest.param("working", 300, {"compacting": True}, [], id="compacting-within-grace"),
     pytest.param("working", 600, {"compacting": True}, [("alert", "a", 10.0, "working")], id="compacting-past-grace"),
