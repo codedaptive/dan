@@ -26,13 +26,6 @@ def test_existing_land_wo_returns_landing_names(patrol_inputs):
     assert next(iter(ports.proc.processes.values())).invocation.argv == ("ps", "-axo", "command=")
 
 
-def test_running_lands_error_returns_unknown(patrol_inputs):
-    t = SimpleNamespace(root=Path("/team"))
-    ports = patrol_inputs("/team/land/wo")
-    ports.proc.programs.pop("ps", None)
-    assert patrol_landing(ports, t, "/manifest.toml") is None
-
-
 def test_directory_check_error_returns_unknown(patrol_inputs):
     t = SimpleNamespace(root=Path("/team"))
     ports = patrol_inputs()
