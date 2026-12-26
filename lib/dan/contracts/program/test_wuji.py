@@ -1,3 +1,4 @@
+# codechi:test zit
 """Wire real and in-memory Wuji into the same scenarios."""
 import json
 import os
