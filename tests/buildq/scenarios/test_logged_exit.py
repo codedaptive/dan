@@ -5,6 +5,7 @@ import pytest
 
 from dan.buildq.runner.logged_exit import logged_exit
 from dan.buildq.runner.signal_latch import SignalLatch
+from dan.model.process import Result
 from dan.model.signal_interrupt import SignalInterrupt
 
 
@@ -87,3 +88,27 @@ def test_logged_exit(
         assert set(SIGNALS) <= blocked_at_exit[0]
     for signum in SIGNALS:
         assert isinstance(signal.getsignal(signum), SignalLatch)
+
+
+def test_logged_exit_second_signal_uses_runner_parent(ports, world, monkeypatch):
+    ports.proc.programs["runner"] = lambda call: (60, Result(0))
+    pid = ports.proc.spawn_detached(["runner"])
+    ports.pid = pid
+    append = ports.files.append
+    signalled = False
+
+    def body():
+        signal.raise_signal(signal.SIGINT)
+
+    def append_and_signal(path, data, **kwargs):
+        nonlocal signalled
+        append(path, data, **kwargs)
+        if not signalled and "exit: signal" in data:
+            signalled = True
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(ports.files, "append", append_and_signal)
+    assert logged_exit(ports, world.q, body) == 130
+    lines = ports.files.read_text(world.q.parent / "buildq-runner.log").splitlines()
+    assert len(lines) == 1
+    assert lines[0].endswith(", sender unknown, ppid=1")
