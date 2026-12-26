@@ -1,16 +1,16 @@
 import re
 
+from dan.model.drop_free_openers import drop_free_openers
 from dan.model.next_start import next_start
 from dan.model.opens_password import opens_password
 from dan.model.path_start import path_start
 from dan.model.remote_start import remote_start
+from dan.model.trailing_marks import TRAILING_MARKS
 from dan.model.url_starts import url_starts
 from dan.model.without_credentials import without_credentials
 from dan.model.without_query import without_query
 from dan.model.word_delimiters import WORD_DELIMITERS
 from dan.model.word_end import word_end
-
-_TRAILING = ".,);"
 
 
 def _end_past_last_at(text: str, position: int, limit: int) -> int:
@@ -19,12 +19,12 @@ def _end_past_last_at(text: str, position: int, limit: int) -> int:
 
 
 def _scrubbed_url(url: str) -> str:
-    body = url.rstrip(_TRAILING)
+    body = url.rstrip(TRAILING_MARKS)
     return without_credentials(body) + url[len(body):]
 
 
 def _scrubbed_piece(piece: str) -> str:
-    body = piece.rstrip(_TRAILING)
+    body = piece.rstrip(TRAILING_MARKS)
     starts = [start for start in (path_start(body), remote_start(body)) if start >= 0]
     if not starts:
         return piece
@@ -38,7 +38,7 @@ def _scrubbed_paths(text: str) -> str:
     while position < len(text):
         end = word_end(text, position, len(text))
         word = text[position:end]
-        body = word.rstrip(_TRAILING)
+        body = word.rstrip(TRAILING_MARKS)
         start = path_start(body)
         shown = word if start < 0 else body[:start] + without_query(body[start:]) + word[len(body):]
         scrubbed += [shown, text[end:end + 1]]
@@ -96,6 +96,7 @@ def _open_piece(text: str, position: int, start: int, limit: int) -> tuple[int, 
 
 
 def text_without_credentials(text: str) -> str:
+    text = drop_free_openers(text)
     starts = url_starts(text)
     scrubbed = []
     position = 0
