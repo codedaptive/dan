@@ -48,8 +48,12 @@ def _options(ctx, args, cwd, envs):
     return gcwd, i, c_values, others, literal
 
 
+def _expanded(ctx, args):
+    return [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
+
+
 def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
-    expanded = [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
+    expanded = _expanded(ctx, args)
     i = git_options(["git", *expanded])[1] - 1
     refuse_staff_include(ctx, expanded, i, envs)
     if workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"]):
@@ -65,7 +69,8 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
               config_only: bool = False, stdin: object = None, process: bool = False) -> None:
     envs = envs or {}
     _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process)
-    refuse_program_keys(ctx, args, envs)
+    expanded = _expanded(ctx, args)
+    refuse_program_keys(ctx, args, expanded, _options(ctx, expanded, cwd, envs)[0] or cwd or ctx.SWT, envs)
 
 
 def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
