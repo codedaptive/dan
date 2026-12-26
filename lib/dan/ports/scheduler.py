@@ -57,4 +57,4 @@ class SchedulerPorts(PatrolPorts):
     resume_turn: Callable[[], Path]
     context: Callable[[str], str | None]
     child_env: Callable[[], dict[str, str]]
-    mirror_script: str
+    sweep_script: str

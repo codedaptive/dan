@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.model.errors import JjError, WujiRecordFault
 from dan.paths import sparse
+from dan.paths.record_name import RECORD_NAME
 from dan.paths.wuji import folder_record_paths
 
 _GITDIR = "gitdir: "
@@ -33,7 +34,7 @@ def _recorded_paths(self, folder) -> list[str]:
         line = self.files.read_text(source).partition("\n")[0].rstrip("\r")
         if not line.startswith(_GITDIR):
             return []
-        source = Path(folder) / line[len(_GITDIR):] / "wuji-folder.json"
+        source = Path(folder) / line[len(_GITDIR):] / RECORD_NAME
         return folder_record_paths(self.files.read_text(source)) if self.files.exists(source) else []
     except (OSError, ValueError) as error:
         raise WujiRecordFault(source, str(error)) from error
