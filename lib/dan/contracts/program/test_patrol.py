@@ -1,3 +1,4 @@
+# codechi:test zit
 """The session library and the in-memory ledger observe equivalent lane and process changes."""
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,3 +74,20 @@ def evidence(request, tmp_path, shared_files):
 
     ports.proc.programs.update(git=git, lsof=lsof)
     return SessionLedger(Session(ports)), team, tree, occupied.add
+
+
+def test_patrol_team_real_session(tmp_path, shared_files):
+    from dan.runtime.session import Session
+    from dan.testing.runtime import runtime_ports
+
+    shared_files.ensure_folder(tmp_path)
+    manifest = tmp_path / "team.toml"
+    shared_files.write_text(manifest, f'product = "fixture"\nrepo = "{tmp_path}/repo"\nbase = "main"\nintegration = "int-line"\n')
+    session = Session(runtime_ports(shared_files))
+    real_team = session.Team(manifest)
+    runtime = SimpleNamespace(ports=SimpleNamespace(seats=SimpleNamespace(session=real_team)))
+    team = SessionLedger(session).patrol_team(runtime)
+    assert team.integration_branch == "int-line"
+    assert team.backup_prefix == "refs/backup/"
+    assert (team.root, team.repo, team.m) == (real_team.root, real_team.repo, real_team.m)
+    assert team.lane_dir("z") == real_team.lane_dir("z")
