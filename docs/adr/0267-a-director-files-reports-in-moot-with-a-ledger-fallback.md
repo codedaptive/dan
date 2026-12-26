@@ -1,8 +1,9 @@
 # 0267: A Director files its reports in MOOT, with a fallback file in its own ledger
 
 - **Status:** accepted. Creator's live hotfix ae9be9f66 runs it on every host (bundle
-  `team-dan/creator/dan-hotfixes/director-reports.bundle`). Its port into maintained Dan 1.x and provisioning is
-  Orc-Dan's to route.
+  `team-dan/creator/dan-hotfixes/director-reports.bundle`). Runtime's Director role update landed in
+  lrypynrzkvzqtqxnswrxwxsrluxprrwv, and the maintained loop's report fallback landed in
+  nrvryozpyuzmollupvwummxpxwkxmlmy. These squashes do not establish the required real report and fallback read-backs.
 - **Date:** 2026-12-25
 - **Who decided:** Bob, through his Director report rule as creator carried it (#54338): "Persist explicit Moot report
   filing and readback, Markdown fallback in own ledger/reports only during Moot outage or failed write. Keep source

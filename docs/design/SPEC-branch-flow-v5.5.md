@@ -2608,7 +2608,9 @@ ADR 0182 records the readings below.
 4. **Kept on purpose.** The only override is one line per folder, in the ledger file of the seat that keeps it: the
    zone coordinator's `.ledger.md`, or the orchestrator's for zone `orc`. The line reads
    `kept: <folder path> <YYYY-MM-DD> <reason>`. Shared's check reads these lines. Removing the line ends the keep.
-5. **Zone folders.** A zone folder runs `make zone-clean` after each ZIT run (Stage 3) and each G7.
+5. **Zone folders.** A zone folder runs `make zone-clean` after each ZIT run (Stage 3) and each G7. The loop also
+   starts it after an idle lane exits, and halt runs it in eligible zone folders. Both set `ZONE_CLEAN_NO_WAIT=1` so
+   they do not wait for a held zone ZIT lock. Halt reports a held lock as skipped and other nonzero exits as failures.
 6. **Patrol.** Each day, patrol reports disk use per team and lists every kept-on-purpose line, with its date.
 
 ## 30. Dan's public names: ccdan
