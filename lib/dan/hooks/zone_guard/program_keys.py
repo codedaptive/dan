@@ -1,6 +1,7 @@
 from dan.hooks.session import Session
 from dan.hooks.words.git_options import git_options
-from dan.hooks.zone_guard.program_key import PROGRAM_KEYS, program_key
+from dan.hooks.zone_guard.is_program_key import is_program_key
+from dan.hooks.zone_guard.program_key import PROGRAM_KEYS
 from dan.hooks.zone_guard.read_config import read_config
 
 _ENV = {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR",
@@ -22,7 +23,7 @@ def _command(options, envs):
         if option not in ("-c", "--config-env"):
             continue
         key = value.partition("=")[0] if option == "-c" else value.rpartition("=")[0]
-        if program_key(key):
+        if is_program_key(key):
             return True
     return False
 

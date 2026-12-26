@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.command_config import command_config
 from dan.hooks.zone_guard.option_aliases import option_aliases
-from dan.hooks.zone_guard.program_key import program_key
+from dan.hooks.zone_guard.is_program_key import is_program_key
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.walls import walls
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
@@ -15,7 +15,7 @@ from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
 def _refuse(options, command):
     for word, spec, option in command_config(options):
         key = spec.partition("=")[0] if word == "-c" else spec.rpartition("=")[0]
-        if program_key(key):
+        if is_program_key(key):
             deny(f"{GIT_ROUTE}{command} with `{option}`: the key makes git run a program, which this seat may not "
                  "set on a git line; run git without it")
 
