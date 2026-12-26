@@ -204,6 +204,11 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed https://SEC/x@tok https://h2/x@k here", "failed https://k here",
                  id="path-at-then-last-at-past-url"),
     pytest.param("failed 1https://user:SEC1 ssh://a here", "failed  ssh://a here", id="digit-led-non-digit-port-no-at"),
+    pytest.param("failed " + "ZQX" * 12 + "://h/r here", "failed h/r here", id="scheme-token-past-32"),
+    pytest.param("failed TOK@{x} here", "failed {x} here", id="token-user-brace-host"),
+    pytest.param("reset to main@{yesterday} now", "reset to {yesterday} now", id="reflog-date-dropped"),
+    pytest.param("reset to main@{-1} now", "reset to main@{-1} now", id="reflog-negative-unchanged"),
+    pytest.param("reset to main@{upstream} now", "reset to main@{upstream} now", id="reflog-upstream-unchanged"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
