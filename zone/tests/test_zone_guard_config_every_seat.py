@@ -65,6 +65,30 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *(pytest.param(seat, "git -c core.sshCommand='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 "
                    "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes' fetch", False,
                    id=f"ssh-seat-command-{seat}") for seat in ("orc", "designer")),
+    *[
+        pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
+        for seat in ("zoned", "orc", "kong", "docs")
+        for name, command, refused in (
+            ("env-pair", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand "
+             "GIT_CONFIG_VALUE_0='ssh -F cfg' git fetch", "an ssh -F file"),
+            ("env-parameters", "GIT_CONFIG_PARAMETERS=\"'core.sshCommand=ssh -F cfg'\" git fetch", "an ssh -F file"),
+            ("ssh-command-env", "GIT_SSH_COMMAND='ssh -F cfg' git fetch", "an ssh -F file"),
+            ("ssh-program-unread", 'GIT_SSH="$X" git fetch', "the guard cannot read the ssh command"),
+            ("clone-c", "git clone -c core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config", "git clone --config core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config-equals", "git clone --config=core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-config-abbreviated", "git clone --conf core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("alias", "git -c \"alias.x=-c 'core.sshCommand=ssh -F cfg' fetch\" x", "an ssh -F file"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"ssh-route-{name}-{seat}")
+        for seat in ("orc", "designer")
+        for name, command in (
+            ("command-env-control", "GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o BatchMode=yes' git fetch"),
+            ("program-control", "GIT_SSH=ssh git fetch"),
+        )
+    ],
     pytest.param("kong", 'env -C~/z env -C "~/y" ls $(echo x)', False,
                  id="sec-tilde-kong-chained-quoted-substitution"),
     pytest.param("docs", 'env -C~/z env -C "~/y" ls $(echo x)', False,
