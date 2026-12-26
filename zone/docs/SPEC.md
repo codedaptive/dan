@@ -1537,7 +1537,7 @@ runs and ignore words across paths. Land binds the ports in `dan.program.zone.la
 
 `dan.zone.pytest_walk.pytest_walk(folder, *, skip_dirs, ports)` yields each visited folder's path relative to
 `folder` and its sorted pytest test names. It visits subfolders in sorted order, skipping dot folders and names in
-`skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`. The shared `dan.paths.skipped_folder.skipped_folder(name, skip_dirs=frozenset())` predicate returns true when a folder name starts with `.` or is in `skip_dirs`, with case-sensitive membership. `is_nested_test` and the RIT root walk use this predicate too.
+`skip_dirs`; zone-tool passes `TEST_ONE_SKIP_DIRS`. The shared `dan.paths.skipped_folder.skipped_folder(name, skip_dirs=frozenset())` predicate returns true when a folder name starts with `.` or is in `skip_dirs`, with case-sensitive membership. `is_nested_test` and the RIT root walk use this predicate too. The pytest and cargo-group walks share `dan.zone.storage.pruned_walk`, which lazily yields each visited folder's relative path and files, pruning dot folders and the supplied skip set and visiting subfolders in sorted order.
 
 `ZoneContext` omits `env` from its representation, so the `repr` and `str` of
 `LocalZone`, `Ports` and land's zone-port bindings do not expose the zone
@@ -1552,9 +1552,7 @@ it is honoured only when `ZONE_CHECK_CMD` is set and no `TARGET` is given.
 `ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
 and 7 (COULD_NOT_RUN) when the check command exits 5 (it could not run); it then prints the verdict lines and
 `zone-check: could not run (<command>)`. It exits 5 (REFUSED) when the folder's Wuji record
-(`wuji-folder.json` in its git dir) exists but cannot be read, is not UTF-8, is not JSON or is not a JSON object.
-It prints one line to stderr naming the file and saying the folder needs cutting again. A missing record means the
-folder is not a Wuji request folder.
+(`wuji-folder.json` in its git dir) exists but cannot be read, is not UTF-8, is not a JSON object, is nested too deeply, has an unknown or missing kind, a non-string or missing zone, or path lists that are not lists of strings. It prints one line to stderr naming the file and saying the folder needs cutting again. A missing record means the folder is not a Wuji request folder; a valid record of kind `zone` or `attempt` is not a request record either.
 
 A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
 with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
