@@ -14,6 +14,8 @@ def workshop_word_paths(ctx, word: str, cwd: str | None, *, git: bool, destructi
     for part, known, result in word_readings(ctx, word, cwd, git=git, line=line):
         if isinstance(result, list):
             paths.extend(result)
+            if not result and not git:
+                refuse_unplaced_interface(ctx, known)
             continue
         capped = isinstance(result, str)
         _refuse_interface(ctx, part, known if capped else known or part, cwd)
