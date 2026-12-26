@@ -48,10 +48,13 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST layout [--all]         report layout drift on the base and manifest entries with no place;
                                              --all includes untracked files in zone folders
   codeteam-land MANIFEST join WO                 put the request folder's last commit on its zone
-                                             (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
-                                             paused, or the request or its zone is in a landing set); a joined
-                                             folder stays until `zit <zone>` passes and its zone commit is pushed
-                                             to the remote and read back
+                                             (exit 3: no passing tool-check, a tool-check not carried, a
+                                             refused Jin gate, a move not compared, a partner refusal, a
+                                             changed landing set or a zone move that reaches the request (run
+                                             its tests again); 7: the zone kept moving (join again); 2:
+                                             conflicted, or its zone paused, or the request or its zone is in
+                                             a landing set); a joined folder stays until `zit <zone>` passes
+                                             and its zone commit is pushed to the remote and read back
   codeteam-land MANIFEST zit ZONE [--fresh]     the zone's integration tests under its ZIT lock
                                              (exit 2: a landing set holds the zone); --fresh: every check whose
                                              last receipt is not proven runs fresh; a proven receipt answers;

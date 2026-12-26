@@ -42,7 +42,11 @@ def test_idle_zone_skips_locked_tree_and_checks_next(shared_files, monkeypatch):
     clean.assert_called_once_with(root / "ready", 10, 60, ports=ports)
 
 
-def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys):
+@pytest.mark.parametrize("spent", [False, True], ids=["gate", "kept-moving"])
+def test_rebased_join_keeps_new_zone_boundary(shared_files, monkeypatch, spent):
+    from dan.landing.folders.kept_moving import KEPT_MOVING
+
+    assert KEPT_MOVING == 7
     team, ports = review_case(shared_files)
     rec = {"wo": "work", "tree": str(team.root / "work"), "bookmark": "zone/a", "zone": "a", "zone_boundary": "old"}
     team.save_wo(rec)
@@ -50,15 +54,21 @@ def test_rebased_join_keeps_new_zone_boundary(shared_files, capsys):
     def join(team, args):
         assert args.wo == "work"
         team.save_wo(dict(rec, zone_boundary="new"))
-        raise SystemExit(ports.GATE)
+        raise SystemExit(KEPT_MOVING if spent else ports.GATE)
 
     ports.try_exclusive = Mock()
     ports.tool_check = Mock(return_value=0)
-    ports.cmd_join = join
+    ports.cmd_join = Mock(side_effect=join)
     ports.zit_lock = Mock(return_value=nullcontext())
     ended._finish_ended_folders_join(team, rec, ports=ports)
-    assert team.wo("work") == dict(rec, zone_boundary="new", finish_moved=ports.now())
-    assert capsys.readouterr().out == f"kept work: join exit {ports.GATE}\n"
+    saved = team.wo("work")
+    assert saved == (dict(rec, zone_boundary="new") if spent else
+                     dict(rec, zone_boundary="new", finish_moved=ports.now()))
+    monkeypatch.setattr(ended, "live_cwd_pid", lambda *_: None)
+    monkeypatch.setattr(ended, "_finish_ended_folders_own", lambda *_, **__: "own")
+    ports.uncommitted = Mock(return_value="")
+    ended._finish_ended_folders_finish(team, saved, ports=ports)
+    assert ports.cmd_join.call_count == (2 if spent else 1)
 
 
 @pytest.fixture(autouse=True)
