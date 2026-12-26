@@ -1209,8 +1209,9 @@ and it may save a report it was asked for.
   in `team up`, `init`) gives a Director's folder the trust entry alone and leaves the includes flag as it is.
   If the loop's check fails with an error, the loop logs one line, refuses that Director's start and continues the
   tick. The check runs even when the manifest sets `trust = false`. With that setting, loop's `approve_dirs` omits
-  `hasTrustDialogAccepted` but still writes include approval and onboarding flags for non-Director folders when the
-  installer permits the write; it reports that no trust entries were written.
+  `hasTrustDialogAccepted` but still writes `hasClaudeMdExternalIncludesApproved` and
+  `hasClaudeMdExternalIncludesWarningShown` for non-Director folders when the installer permits the write; it reports
+  that no trust entries were written.
 - **The role text carries it.** Wherever Dan renders the Director's role, the text holds this rule, and it outranks
   the generic memory and handoff guidance. A role regenerated, a new Director seat and an upgrade all keep it. Where
   the role text comes from the agent catalog, which is creator's, creator carries it there.
