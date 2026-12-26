@@ -1050,15 +1050,19 @@ placeholder folder inside a package runs as usual, under that package's group ga
 **A Rust crate outside the unit group** (zonetool 7fd47b28c; Kong via Coord-zonetool #39887; ADR 0170). Outside
 landing, zone-tool plans a crate's `tests/<stem>.rs` only in the unit group; outside it, a crate folder that plans no
 cargo run is refused, exit 5, never recorded as `NO TESTS`. An externally symlinked crate resolving outside the
-worktree is refused, exit 5.
+worktree is refused, exit 5, including when the requested path is an `.rs` file in that crate.
 
 At landing (`CODETEAM_LANDING=1`), outside the unit group, `test-one` on a crate folder adds a cargo leg for each
-`tests/*.rs` and `tests/<dir>/main.rs` integration target, including in a root crate, alongside any planned Python
-or shell legs. `CODETEAM_RIT_SELECTOR`, when set, filters test names on those cargo legs; the ordinary test plan is
-unchanged. A folder with a `Cargo.toml` but no package of its own is refused as a workspace, naming its member crates;
-a crate outside the worktree or with no integration target is also refused. If cargo legs run no tests, the result is
-refused, exit 5, even if another kind ran successfully; an actual failure takes precedence. These cases are never
-recorded as `NO TESTS`. In-crate `zit_*` tests (`src/**/*_tests.rs`) have no zone-tool route yet.
+`tests/*.rs`, `tests/<dir>/main.rs` and in-crate `[[test]]` path with a declared name, including in a root crate,
+alongside planned Python or shell legs. A declared test name takes precedence over the file stem. Cargo legs also run
+after a Swift plan, and alongside a `PYTEST_ARGS` file-narrowed plan. `CODETEAM_RIT_SELECTOR`, when set, filters test
+names on non-unit cargo legs: one word is Cargo's test-name argument; multiple words go after `--` as libtest filters.
+It is not passed to unit-group cargo legs. A folder with a `Cargo.toml` but no package of its own is refused as a
+workspace, naming its member crates; a crate outside the worktree or with no integration target is also refused.
+If cargo legs run no tests, the result is refused, exit 5, even if another kind ran successfully; an actual failure
+takes precedence. When Swift and cargo both run, their combined exit takes the worst of failure (1), refusal (5), and
+no tests (6), in that order. These refusals are never recorded as `NO TESTS`. In-crate `zit_*` tests
+(`src/**/*_tests.rs`) have no zone-tool route yet.
 
 **A changed Swift target in a request folder** (zonetool 9d5644fca; Kong via Coord-zonetool #39917; ADR 0170). In a
 request folder, `test-one` on a declared `Tests/Integration` or `Tests/Validation` target folder that holds a changed
