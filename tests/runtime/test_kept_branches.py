@@ -193,6 +193,33 @@ def test_branch_leftovers_lists_unmirrored_integration(
     assert actual_behind == behind
 
 
+@pytest.mark.parametrize("local_only", [False, True], ids=["mirror-none", "local-only"])
+def test_branch_leftovers_mirror_off_lists_nothing_unmirrored(runtime_session, tmp_path, local_only):
+    team = FakeTeam({"land": {"v55": True}})
+    team.repo = tmp_path
+    team.mirror_remote = "none"
+    team.local_only = local_only
+    path = team.home / "v2" / "mirror-success.json"
+    runtime_session.ports.files.ensure_folder(path.parent)
+    runtime_session.ports.files.write_text(path, '{"started": 1.0, "succeeded": 2.0}')
+
+    def fake_run(args, *, capture_output, text):
+        outputs = {
+            ("worktree", "list", "--porcelain"): f"worktree {tmp_path}\n",
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
+                "aaa main\nbbb integration\nccc zone/cli\nddd lane/cli\n",
+            ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\n",
+            ("remote", "get-url", "origin"): "url\n",
+        }
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
+
+    runtime_session.ports.proc.programs["git"] = git_program(fake_run)
+
+    result = runtime_session.branch_leftovers(team, LANES)
+    assert result[2] == []
+    assert result[6] == []
+
+
 def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(runtime_session, monkeypatch, tmp_path):
     team = FakeTeam({"land": {"enabled": True}})
     team.root = tmp_path
