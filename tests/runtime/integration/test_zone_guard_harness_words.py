@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import shlex
 
+from contextlib import ExitStack
+
 import pytest
 
 from dan.adapters.files import LocalFiles
@@ -162,3 +164,34 @@ def test_harness_symlink_parent_write(harness, protected, expected):
     finally:
         link.unlink()
         target.rmdir()
+
+
+@pytest.mark.parametrize("manifest_text,base,folder,command,expected", [
+    pytest.param("", "home", "devlop/team-probe/team/roles",
+                 "touch {home}/devlop/team-probe/team/roles/x", "deny", id="stem-default"),
+    pytest.param('product = "other"\n', "home", "devlop/team-other/team/roles",
+                 "touch {home}/devlop/team-other/team/roles/x", "allow", id="product-not-root"),
+    pytest.param("worktree_root = {W}\n", "W", "team/roles",
+                 "touch {W}/team/roles/x", "deny", id="explicit-root"),
+    pytest.param("worktree_root = {W}\n", "home", "devlop/team-probe/team/roles",
+                 "touch {home}/devlop/team-probe/team/roles/x", "allow", id="explicit-no-default"),
+    pytest.param('worktree_root = ""\n', "home", "devlop/team-probe/team/roles",
+                 "touch {home}/devlop/team-probe/team/roles/x", "allow", id="empty-no-default"),
+    pytest.param('worktree_root = ""\n', "O", "team/roles",
+                 "touch team/roles/x", "allow", id="empty-relative"),
+    pytest.param('worktree_root = ""\n', "O", "team/roles",
+                 "touch {O}/team/roles/x", "allow", id="empty-absolute"),
+])
+def test_harness_manifest_team_root(harness, manifest_text, base, folder, command, expected):
+    paths, env = harness
+    with ExitStack() as cleanup:
+        directory = paths[base]
+        for part in folder.split("/"):
+            directory = directory / part
+            directory.mkdir()
+            cleanup.callback(directory.rmdir)
+        manifest = paths["O"].parent / "probe.toml"
+        manifest.write_text(manifest_text.format(W=json.dumps(str(paths["W"]))))
+        cleanup.callback(manifest.unlink)
+        env["CODETEAM_MANIFEST"] = str(manifest)
+        assert guard_decision((paths, env), command) == expected

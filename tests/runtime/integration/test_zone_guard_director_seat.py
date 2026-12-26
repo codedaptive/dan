@@ -64,6 +64,39 @@ def test_pretool_director_seat(tmp_path, tool, tool_input, expected):
         assert "a Director seat is read-only" in result.stderr
 
 
+@pytest.mark.parametrize("session,tool,tool_input,expected,mentions_manifest", [
+    pytest.param("Director-Dan", "Edit", {"file_path": "{file}"}, 2, True, id="director-edit"),
+    pytest.param("Director-Dan", "Bash", {"command": "codeteam2 status"}, 2, True, id="director-bash"),
+    pytest.param("Director-Dan", "Agent", {"prompt": "x", "description": "x"}, 2, True, id="director-agent"),
+    pytest.param("Director-Dan", "NewWriteTool", {}, 2, True, id="director-unknown-tool"),
+    pytest.param("Director-Dan", None, {}, 2, True, id="director-no-tool-name"),
+    pytest.param("Director-Dan", "Read", {}, 0, None, id="director-read"),
+    pytest.param("Director-Dan", "Glob", {}, 0, None, id="director-glob"),
+    pytest.param("Director-Dan", "Grep", {}, 0, None, id="director-grep"),
+    pytest.param("Director-Dan", "ToolSearch", {}, 2, True, id="director-toolsearch"),
+    pytest.param("Director-Dan", "TaskCreate", {}, 0, None, id="director-taskcreate"),
+    pytest.param("Director-Dan", "TaskUpdate", {}, 0, None, id="director-taskupdate"),
+    pytest.param("Director-Dan", "TaskList", {}, 0, None, id="director-tasklist"),
+    pytest.param("Director-Dan", "TaskGet", {}, 0, None, id="director-taskget"),
+    pytest.param("Director-Dan", "mcp__ccting__explore", {}, 2, True, id="director-ccting-explore"),
+    pytest.param("Director-Dan", "mcp__plugin_mootx01_memory__moot_memory_search", {}, 2, True, id="director-memory-search"),
+    pytest.param("Director-Dan", "mcp__plugin_mootx01_memory__moot_write_journal", {}, 2, True, id="director-write-journal"),
+    pytest.param("orc", "Edit", {"file_path": "{file}"}, None, False, id="orchestrator-edit"),
+    pytest.param("orc", "Bash", {"command": "parallel ls ::: a"}, None, False, id="orchestrator-parallel"),
+    pytest.param("Widget", "Edit", {"file_path": "{file}"}, None, False, id="lane-edit"),
+])
+def test_pretool_manifest_fault(tmp_path, session, tool, tool_input, expected, mentions_manifest):
+    repo, manifest, env = director_team(tmp_path, session)
+    manifest.unlink()
+    tool_input = {key: value.format(file=str(repo / "x")) for key, value in tool_input.items()}
+    payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, configure=user_ports)
+    if expected is not None:
+        assert result.returncode == expected
+    if mentions_manifest is not None:
+        assert (str(manifest) in result.stderr) is mentions_manifest
+
+
 @pytest.mark.parametrize("tool,policy_allows,expected,text", [
     pytest.param("mcp__plugin_mootx01_memory__moot_file_fact", False, 2, "is a MOOT repo tool", id="fact-policy-refuses"),
     pytest.param("mcp__plugin_mootx01_memory__moot_file_fact", True, 0, None, id="fact-policy-allows"),

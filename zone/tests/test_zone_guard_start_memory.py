@@ -12,6 +12,7 @@ from dan.model.errors import JjError
 from dan.model.handoff import Handoff
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
+from dan.paths.codeteam2 import CODETEAM2
 from dan.testing.hooks import FailingMemoryPorts, hook_inputs
 
 
@@ -89,7 +90,7 @@ def test_mode_start_memory(case):
         assert active(ctx) is False
     result = mode_start(ctx, {"source": "compact" if case.startswith("compact") else "startup"})
     text = inputs["stdout"].getvalue()
-    handoff = "/tools/v2/bin/codeteam2 handoff /config/example.toml --read" if case == "unset-bin" else "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
+    handoff = f"{CODETEAM2} handoff /config/example.toml --read" if case == "unset-bin" else "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
     assert result is None
     assert "reports/handoff.md" not in text
     if case in ("whole-repo", "compact-whole-repo"):

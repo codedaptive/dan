@@ -1,6 +1,8 @@
 from dan.hooks.words.shell_text import code_only
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.moot_allowed import moot_allowed
+from dan.hooks.zone_guard.read_tools import READ_TOOLS
+from dan.hooks.zone_guard.ting_tool import ting_tool
 
 DIRECTOR_REFUSAL = (
     "a Director seat is read-only: {name} refused. Use Read, Glob, Grep, ToolSearch, "
@@ -10,17 +12,8 @@ DIRECTOR_REFUSAL = (
 )
 
 
-def _ting_allowed(name: str) -> bool:
-    match name.split("__"):
-        case ["mcp", server, _] if "ccting" in server:
-            return True
-    return False
-
-
 def director_refusal(ctx, name: str, inp: dict, cwd: str) -> str | None:
-    if (name in ("Read", "Glob", "Grep", "ToolSearch",
-                 "TaskCreate", "TaskUpdate", "TaskList", "TaskGet")
-            or moot_allowed(name or "") or _ting_allowed(name or "")):
+    if name in READ_TOOLS or moot_allowed(name or "") or ting_tool(name or ""):
         return None
     if name == "Bash":
         command = inp.get("command", "")

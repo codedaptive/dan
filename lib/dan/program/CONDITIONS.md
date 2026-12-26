@@ -24,7 +24,6 @@
 
 ## Scheduler
 
-- The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_job
 - Disk sampling can recover at the next interval — v2/tests/test_disk_watch.py::test_disk_read_recovers_on_next_interval
 
 ## Session
