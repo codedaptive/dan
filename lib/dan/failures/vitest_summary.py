@@ -5,7 +5,7 @@ count's words are everything after its number (`3 expected fail`), so a status v
 """
 import re
 
-from dan.failures.strip_colour import lane_strip_colour
+from dan.model.strip_colour import lane_strip_colour
 
 # The label, then one or more `<n> <words>` items joined by ` | `, then ` (<total>)`.
 _LINE = re.compile(r"(Test Files|Tests)\s+(\d+ [A-Za-z]+(?: [A-Za-z]+)*(?: \| \d+ [A-Za-z]+(?: [A-Za-z]+)*)*) \(\d+\)")

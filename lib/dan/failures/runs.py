@@ -1,6 +1,6 @@
 """Recognize executed, skipped and deselected tests in runner output."""
 import re
-from dan.failures.strip_colour import lane_strip_colour
+from dan.model.strip_colour import lane_strip_colour
 from dan.failures.vitest_summary import lane_vitest_summary
 
 
