@@ -44,6 +44,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.exits: dict[str, int] = {}
         self.jobs: dict[str, dict] = {}
         self.watches: dict[str, object] = {}
+        self.hang_settings: dict[str, tuple[float, float]] = {}
         self.log_sizes: dict[str, int] = {}
         self.stops: dict[str, float] = {}
         self.holds: dict[str, tuple] = {}
