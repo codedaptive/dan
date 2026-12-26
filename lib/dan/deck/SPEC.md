@@ -58,7 +58,7 @@ no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers; tr
 subagent folders and status-line logs; each build queue's job files, `queue.toml` and `queue-runner.json`; the warm lock of each session's and running subagent's worktree; the milestone task lists and loop's task-list lines; the savings files; the free space of the volume holding the home folder; the output of `ps`
 and of herdr's `pane list` and `agent list`.
 
-It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json`, `landed.log` and
+It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json` and
 `v55-published.jsonl`, and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batches
 running now, each counted for the team its `team` key names (the stem of that manifest path); a record with no `team` key
 counts for every team, as land's `running_batch_wos` and `stage_holders` do, and one whose `team` is not a string for no team (a record whose pid is not in `ps` is left out). It runs none of land's commands or code.
@@ -125,8 +125,8 @@ messages.db.
   still `"pending"` and a `requested` time (land's "waits: <Name>'s review"). An entry whose "wos" is not a list of strings is damaged: it counts in neither
   `review_waiting` nor `held`, and a review record whose `reviewers` is not a mapping has no pending reviewer. `review_oldest_s` is the seconds since
   the earliest such request, else None. `held` counts the entries with a hold (`true`, or `{by, at, because}`).
-  `promoted_age_s` is the seconds since the newest promote in `landed.log` or publish in `v55-published.jsonl`, else
-  None. `review_waiting` and `held` are None when `land/queue` cannot be listed. The land folder is the one land
+  `promoted_age_s` is the seconds since the newest valid publish time in `v55-published.jsonl`, else
+  None. Deck does not read `landed.log` for this age. `review_waiting` and `held` are None when `land/queue` cannot be listed. The land folder is the one land
   reads (and `codeteam-land queue`): the manifest's `worktree_root` (with `~` expanded), else `~/devlop/team-<stem>`,
   then `land`. The key is present only when the team row loaded, its manifest can be read, and that folder exists.
 
