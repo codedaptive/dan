@@ -229,6 +229,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("docker-i-echo", 'docker exec -i ctr echo "$SHELL" -s'),
             ("podman-latest", 'podman exec --latest ctr "$SHELL"'),
             ("podman-latest-false-container", 'podman exec --latest=false "$SHELL" echo'),
+            ("podman-latest-true-container", 'podman exec --latest=true ctr "$SHELL"'),
             ("parallel-pipe-sh-item", "parallel --pipe sh ::: x"),
             ("sed", "sed 's/.*//'"),
             ("tee", 'tee "$LOG"'),
