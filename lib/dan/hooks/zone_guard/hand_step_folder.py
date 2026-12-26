@@ -5,5 +5,5 @@ from dan.hooks.zone_guard.manifest_table import cached_manifest
 
 
 def hand_step_folder(ctx) -> Path | None:
-    folder = team_folder(ctx, cached_manifest(ctx), Path(ctx.manifest).stem)
+    folder = team_folder(ctx, cached_manifest(ctx), ctx.manifest)
     return folder / "team" / "hand-steps" if folder else None

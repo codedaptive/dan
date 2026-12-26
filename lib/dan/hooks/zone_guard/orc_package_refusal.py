@@ -9,7 +9,7 @@ restore, checkout and stash push name (orc_pathspec.py reads the pathspec) and t
 top of git clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with
 no pathspec (so a bare `git stash` in a tree holding a package is refused), and rm, mv,
 restore (not --staged alone), checkout or stash push with --pathspec-from-file. Only the team's trees count:
-the team root (session_root's: the manifest's worktree_root, else ~/devlop/team-<manifest stem>)
+the team root (session_root's: the manifest's worktree_root, else ~/devlop/team-<resolved manifest's stem>)
 and the repo checkout (its `repo`). A folder is
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
@@ -131,7 +131,7 @@ def orc_package_refusal(ctx, path: str | Path, manifest: str | Path, codeteam_ho
     """The refusal for an orc write to path, naming the package and its lane, or None when the
     path is outside the team root and the repo checkout, or in no tree and outside the team root,
     or neither in nor holding a code package folder. The team root is session_root's: the
-    manifest's worktree_root, else ~/devlop/team-<manifest stem>. An empty or
+    manifest's worktree_root, else ~/devlop/team-<resolved manifest's stem>. An empty or
     relative worktree_root means no team root, and only the repo checkout is guarded. A missing, unreadable or
     bad-TOML manifest gives None. A path with glob characters anywhere is judged by each match in sorted order, the
     first refusal returned, or as written when it matches nothing."""
@@ -139,7 +139,7 @@ def orc_package_refusal(ctx, path: str | Path, manifest: str | Path, codeteam_ho
         m = ctx.ports.files.read_manifest(manifest, binary=True)
     except (OSError, ManifestError):
         return None
-    team_root = team_folder(ctx, m, Path(manifest).stem)
+    team_root = team_folder(ctx, m, manifest)
     paths = (sorted(ctx.ports.files.glob(str(path))) or [path]) if GLOB_CHARS & set(str(path)) else [path]
     return next(filter(None, (_refusal(ctx, ctx.ports.files.realpath(p), m, team_root, codeteam_home)
                              for p in paths)), None)
