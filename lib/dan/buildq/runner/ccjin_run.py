@@ -6,8 +6,8 @@ from dan.paths.env_name import env_name
 def job_jin(ports, job: dict) -> bool:
     if job.get("kind") == "slot":
         return job.get("tool") == "ccjin"
-    if job.get("state") == "running" and job.get("jin2"):
-        return True
+    if job.get("state") == "running" and "jin2" in job:
+        return bool(job["jin2"])
     path = (job.get("env") or {}).get(env_name("CODETEAM_MANIFEST"))
     if not path:
         return False

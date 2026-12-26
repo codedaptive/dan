@@ -102,9 +102,8 @@ class RunnerStart(RunnerChild):
                 runner_log(self.ports, self.q, f"start {ticket} lane {job['lane']}: {job['lane_reason']}")
             return
         prove = job_jin(self.ports, job)
-        marked.update(pid=None, record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
-        if prove or "jin2" in job:
-            marked["jin2"] = prove
+        marked.update(pid=None, jin2=prove,
+                      record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
         if self.write(ticket, marked, expect="queued") is None:
             return
         self.start_child(job | marked, rollback={key: job.get(key) for key in marked})
