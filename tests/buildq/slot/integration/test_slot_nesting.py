@@ -74,7 +74,7 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
     pytest.param("ccjin", env_name("CODETEAM_SLOT_TICKET"), "ancestor", "slot", False, id="slot-ticket-grandchild"),
     pytest.param("ccjin", env_name("CODETEAM_SLOT_TICKET"), "ancestor-prove", "slot", False,
                  id="slot-ticket-prove-owner"),
-    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor-no-jin2", "run", False, id="runner-ticket-no-jin2"),
+    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor-no-jin2", "run", False, id="runner-ticket-no-jin2-held-prove-no-job"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "unrelated", "run", True, id="unrelated-pid-waits"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "reused", "run", True, id="reused-pid-new-ticket"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "dead", "run", True, id="dead-pid-new-ticket"),

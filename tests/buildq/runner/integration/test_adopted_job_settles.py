@@ -13,7 +13,7 @@ from dan.paths.env_name import env_name
 ])
 def test_adopted_job_settles(world, ports, ticket, reason):
     manifest = world.q.parent / "job.toml"
-    ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    ports.files.write_text(manifest, '[land]\njin = 2\n')
     for name, old_report, new_report in (
         ("A", {"exit": 3, "refusal": "old"}, {"exit": 5, "refusal": None, "remaining": 7}),
         ("B", {"exit": 4, "refusal": "not mine"}, None),

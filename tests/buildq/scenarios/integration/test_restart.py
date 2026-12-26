@@ -27,6 +27,31 @@ def test_adopt_after_restart(world, runner, ports):
     assert world.read("J1")["pid"] == first["pid"]
 
 
+def test_tick_watches_adopted_child_after_settle(world, runner, ports, monkeypatch):
+    pid = child(ports.proc, 0, duration=60)
+    world.put("T", state="running", pid=pid, started=ports.clock.now(), cost=1,
+              env={"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"})
+    kills = []
+    monkeypatch.setattr(ports.proc, "kill_tree", lambda target, sig: kills.append((target, sig)))
+    monkeypatch.setattr(ports.proc, "cpu_seconds", lambda target: 0.0)
+    replacement = Runner(ports, world.q, world.conf)
+    assert replacement.tick() is True
+    ports.clock.sleep(10)
+    assert replacement.tick() is True
+    world.write(world.q / "T.json", world.read("T") | {
+        "state": "done", "exit": 0, "reason": "completed", "finished": ports.clock.now()})
+    ports.clock.sleep(5)
+    assert replacement.tick() is True
+    assert kills == []
+    ports.clock.sleep(5)
+    assert replacement.tick() is True
+    assert kills == [(pid, 15)]
+    saved = world.read("T")
+    assert (saved["state"], saved["exit"], saved["reason"]) == ("done", 0, "completed")
+    ports.clock.sleep(40)
+    assert replacement.tick() is False
+
+
 @pytest.mark.parametrize("pid,record", [(None, None), (999, None), (999, "fresh"), (999, "old")])
 def test_missing_child(world, runner, ports, pid, record):
     row = world.put("NP", state="running", started=900, pid=pid,

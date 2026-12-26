@@ -35,7 +35,7 @@ def test_tick_settles_stalled_write(ports, tmp_path, monkeypatch, capsys, state,
     if ccjin:
         ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
-        ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        ports.files.write_atomic(manifest, '[land]\njin = 2\n')
         job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest)}
     path = q / "stalled.json"
     ports.files.write_atomic(path, json.dumps(job))
@@ -267,6 +267,7 @@ def test_tick_prunes_settled_child_bookkeeping(world, runner, ports, state, exit
     pid = child(ports.proc, 0, duration=60)
     world.put("T", state="running", pid=pid, started=ports.clock.now(), cost=1)
     runner.children["T"] = pid
+    runner.hang_settings["T"] = (10.0, 1.0)
     runner.tick()
     assert "T" in runner.watches
     runner.exits["T"] = exit_code
@@ -277,6 +278,7 @@ def test_tick_prunes_settled_child_bookkeeping(world, runner, ports, state, exit
     assert "T" not in runner.children
     assert "T" not in runner.exits
     assert "T" not in runner.watches
+    assert "T" not in runner.hang_settings
 
 
 @pytest.mark.parametrize("ccjin", [
@@ -294,7 +296,7 @@ def test_tick_keeps_raising_child_until_it_exits(ports, tmp_path, monkeypatch, c
     if ccjin:
         ports.files.write_atomic(q / f"{job['ticket']}.log", EMPTY_PROOF)
         manifest = tmp_path / "team.toml"
-        ports.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        ports.files.write_atomic(manifest, '[land]\njin = 2\n')
         job.update(started="bad", env={env_name("CODETEAM_MANIFEST"): str(manifest)})
     else:
         job["stopped"] = "bad"

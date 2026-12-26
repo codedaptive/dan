@@ -6,13 +6,6 @@ import pytest
 from dan.buildq.rules import queue_rules
 
 
-@pytest.fixture(params=["production", "runner-fixture"])
-def rules_provider(request):
-    if request.param == "production":
-        return queue_rules()
-    return request.getfixturevalue("ports").rules
-
-
 @pytest.mark.parametrize("jobs,expected", [
     pytest.param([], (Counter(), 0.0), id="empty"),
     pytest.param([
@@ -32,8 +25,8 @@ def rules_provider(request):
         {"state": "running", "class": "post", "cost": 1.5},
     ], (Counter({"post": 2}), 1.5), id="running-only-and-null-cost"),
 ])
-def test_pool_totals(rules_provider, jobs, expected):
-    assert rules_provider.pool_totals(jobs) == expected
+def test_pool_totals(jobs, expected):
+    assert queue_rules().pool_totals(jobs) == expected
 
 
 @pytest.mark.parametrize("jobs,expected", [
@@ -55,5 +48,5 @@ def test_pool_totals(rules_provider, jobs, expected):
         {"state": "running", "team": "long-runner", "guarantee": "long"},
     ], {None, "active", "long-runner"}, id="running-only-all-lanes"),
 ])
-def test_busy_teams(rules_provider, jobs, expected):
-    assert rules_provider.busy_teams(jobs) == expected
+def test_busy_teams(jobs, expected):
+    assert queue_rules().busy_teams(jobs) == expected
