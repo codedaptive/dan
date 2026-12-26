@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from branch_cases import branch_team  # noqa: E402
-from picks import picks  # noqa: E402
+from dan.testsel.selector_at_word_start import selector_at_word_start  # noqa: E402
 from role_team import lab_roles, render_team  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,8 +18,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     selector = os.environ.get("CODETEAM_RIT_SELECTOR", "")
     if not selector:
         return
-    # pytest needs the test_ prefix, so without dropping it the selector could never start a word in a function name.
-    keep = [picks(selector, item.nodeid) or picks(selector, item.name.removeprefix("test_")) for item in items]
+    keep = [selector_at_word_start(item.nodeid, selector) or selector_at_word_start(item.name.removeprefix("test_"), selector) for item in items]
     dropped = [item for item, kept in zip(items, keep) if not kept]
     if dropped:
         config.hook.pytest_deselected(items=dropped)
