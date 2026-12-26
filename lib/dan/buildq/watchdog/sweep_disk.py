@@ -23,13 +23,16 @@ from dan.manifest import reader
 from dan.timefmt.stamp import Stamp, stamp
 
 
-def _sweepable(git, tree, name):
-    """Whether git tracks nothing in the folder; a tree that is not a git checkout tracks nothing, and a checkout git
-    cannot read keeps its folders."""
+def _sweepable(files, git, tree, name):
+    """Whether git tracks nothing in the folder; a tree with no .git entry that git does not know tracks nothing, and
+    a checkout git cannot read keeps its folders."""
     try:
         return is_build_output(git, str(tree), name)
     except GitError:
         pass
+    marker = tree / ".git"
+    if files.is_link(marker) or files.exists(marker):
+        return False
     try:
         return not git.inside_worktree(str(tree))
     except GitError:
@@ -74,7 +77,7 @@ def sweep_disk(ports, teams=None, q=None, min_gb=None, idle_s=None, free=None, l
         trees |= ports.rules.order_trees(root, files=ports.files)
         for tree in sorted(trees):
             dirs = [tree / d for d in sorted(BUILD_OUTPUT_DIRS)
-                    if real_folder(ports.files, tree / d) and _sweepable(ports.git, tree, d)]
+                    if real_folder(ports.files, tree / d) and _sweepable(ports.files, ports.git, tree, d)]
             if not dirs or str(ports.files.resolve(tree)) in busy:
                 continue
             last = last_active(ports, tree, dirs)
