@@ -210,6 +210,16 @@ class ObservationFreshnessFixture:
         self.monotonic_patch.start()
         self.addCleanup(self.monotonic_patch.stop)
 
+    def track_actions(self):
+        self.herdr.last_action = 0.0
+        for name in ("agent_prompt", "pane_run", "pane_close", "pane_rename", "agent_rename"):
+            original = getattr(self.herdr, name)
+            def action(*args, _original=original, **kwargs):
+                result = _original(*args, **kwargs)
+                self.herdr.last_action = self.now()
+                return result
+            setattr(self.herdr, name, action)
+
 
 class KilledStartSetup:
     def setUp(self):
