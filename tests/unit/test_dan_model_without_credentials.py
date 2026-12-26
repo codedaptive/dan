@@ -63,7 +63,7 @@ from dan.model.without_credentials import without_credentials
     pytest.param("user:pw@h#tok", "user@h", id="non-url-fragment"),
     pytest.param("user:pw@h?token=a:b", "user@h", id="non-url-query-with-colon"),
     pytest.param("https://host/user:pw@x", "https://x", id="colon-in-path-then-at"),
-    pytest.param("a" * 33 + "://h/r?tok=SEC", "a" * 33 + "://h/r", id="long-scheme-query"),
+    pytest.param("a" * 33 + "://h/r?tok=SEC", "h/r", id="long-scheme-query"),
     pytest.param("/srv/a@b/repo", "b/repo", id="local-path-with-at"),
     pytest.param("~/a@b/r", "b/r", id="home-path-with-at"),
     pytest.param("/user:pw@host:o", "host:o", id="slash-then-password"),
@@ -79,6 +79,7 @@ from dan.model.without_credentials import without_credentials
     pytest.param("ssh://SEC/RET@h", "ssh://h", id="ssh-slash-userinfo"),
     pytest.param("https://SEC/https://x@h/r", "https://h/r", id="url-start-in-slash-userinfo"),
     pytest.param("https://SEC/RET@x", "https://x", id="slash-userinfo-at-host"),
+    pytest.param("glpat-ZQX://x@h", "h", id="unknown-scheme-token"),
 ])
 def test_without_credentials(remote, expected):
     assert without_credentials(remote) == expected
