@@ -56,6 +56,18 @@ def test_disk_budget_at_open(tmp_path, team_inputs, manifest, expected):
         assert team.disk_budget_gb == expected
 
 
+@pytest.mark.parametrize("value", [
+    pytest.param("x", id="nonempty-string"),
+    pytest.param("", id="empty-string"),
+    pytest.param([], id="empty-list"),
+])
+def test_v2_must_be_a_table_before_launch_folder(tmp_path, team_inputs, value):
+    inputs = team_inputs(tmp_path, manifest={"v2": value})
+    with pytest.raises(ManifestError, match=re.escape("[v2] must be a table")):
+        Team(*inputs)
+    assert not inputs[2].files.exists(tmp_path / "v2" / "launch")
+
+
 def test_state_lock_and_update(tmp_path, team_inputs):
     team = Team(*team_inputs(tmp_path))
     files = team.ports.files
