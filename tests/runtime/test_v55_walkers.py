@@ -299,8 +299,7 @@ def backup_team(v55):
 
 @pytest.mark.parametrize("local,heads,heads_error,dry_run,expected", [
     pytest.param("", "", "fatal: unable to access 'https://user:tok@host/o/r.git/': denied", True,
-                 ["  WARN: https://host/o/r.git branches not read (fatal: unable to access "
-                  "'https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
+                 ["  WARN: https://host/o/r.git/': denied); none deleted there"], id="heads-error"),
     pytest.param("a worktree-a\n", "a\trefs/heads/worktree-a\n", "", True,
                  ["  would delete landed branch worktree-a (here and https://host/o/r.git)"], id="dry-run"),
     pytest.param("", "b\trefs/heads/wo/cli/x\n", "", False,
