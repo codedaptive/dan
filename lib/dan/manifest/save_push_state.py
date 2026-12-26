@@ -1,6 +1,7 @@
 """Whether a team pushes its saves, and why."""
 from typing import Literal
 
+from dan.manifest.local_remote import local_remote
 from dan.manifest.network_url import network_url
 
 
@@ -20,7 +21,7 @@ def save_push_state(flag: bool, remote: str | None,
         return False, "save_push off"
     if remote is None:
         return False, "no remote"
-    if remote.startswith((".", "/", "file://")) or ("/" in remote.partition(":")[0] and not url):
+    if local_remote(remote) or ("/" in remote.partition(":")[0] and not url):
         return False, f"local remote {remote}: {remote}"
     if url is None and ":" not in remote:
         return False, f"missing remote {remote}: no such remote"
