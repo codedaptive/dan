@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from dan.buildq.admission import busy_teams, pool_totals
 from dan.buildq.runner.ccjin_admits import ccjin_admits
 from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.constants import DEV_CCJIN_SHARE
@@ -24,8 +23,8 @@ class CcjinShare:
         self.ports = ports
         self.slots = cfg.ccjin_slots
         self.running = [j.get("class") for j in jobs if j.get("state") == "running" and self.shared(j)]
-        busy = busy_teams(jobs)
-        count, used = pool_totals(jobs)
+        busy = ports.rules.busy_teams(jobs)
+        count, used = ports.rules.pool_totals(jobs)
 
         def pool_takes(job: dict) -> bool:
             cls = job["class"]
