@@ -18,6 +18,7 @@ from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
 from dan.zone.plan import plan_tests
 from dan.zone.proof import prove
+from dan.zone.refused_text import refused_text
 from dan.zone.run_dir_group import run_dir_group
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
@@ -77,6 +78,10 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
     narrowed = _pytest_files(words, root, group, ports=ports)
     if narrowed is None:
         runs, kind_words = _planned(paths, root, group, kinds, rust_root=root, ports=ports)
+        landing = cargo_landing_runs(root, target, group, ports=ports)
+        if landing is None:
+            return REFUSED
+        runs = list(dict.fromkeys([*runs, *landing]))
         if not runs and (runs := _unplanned_runs(root, target, group, ports=ports)) is None:
             return REFUSED
         runs, environ, words = _pytest_args(runs, ports.env)
@@ -92,11 +97,12 @@ def _run_paths(root: Path, target: str, *, ports) -> int:
 
 
 def _unplanned_runs(root: Path, target: str, group: str, *, ports) -> list[tuple[str, str]] | None:
-    """The landing runs of a target the plan holds no run for, or None once a refusal is printed."""
-    runs = cargo_landing_runs(root, target, group, ports=ports)
-    if runs is None or runs:
-        return runs
     if cargo_folder_refused(root, target, group, ports=ports):
+        return None
+    if (group != "unit" and ports.env.get(env_name("CODETEAM_LANDING")) == "1"
+            and ports.files.exists(root / target / "Cargo.toml")):
+        print(refused_text(f"{target} has no integration target (tests/*.rs or tests/<dir>/main.rs) "
+                           "to run at landing."), file=sys.stderr)
         return None
     if Path(target).suffix == ".rs":
         cargo_source_refused(root, target, group, ports=ports)
