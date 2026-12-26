@@ -11,10 +11,10 @@
 - The manifest checker and zone guard give hooks and shared distinct owners — zone/tests/validation/test_hook_owners.py::test_hook_owners
 - A missing HEAD or ancestor at exit 128 logs a skip and leaves the worktree untouched — tests/runtime/integration/test_zone_guard_shell_writes.py::test_missing_head_logs_skip
 
-- Jin 2 refuses direct test tools, their launchers and legacy run with one message — zone/tests/test_zone_guard_jin2.py::test_prove_only
-- Jin 2 proof, planning and read commands pass the test route — zone/tests/test_zone_guard_jin2.py::test_read_or_prove
-- Other teams keep their receipt and make advice — zone/tests/test_zone_guard_jin2.py::test_legacy_advice
-- Lane notices name the team's proof verb — zone/tests/test_zone_guard_jin2.py::test_notice
+- Jin 2 refuses direct test tools, their launchers and legacy run with one message — tests/runtime/integration/test_zone_guard_jin2.py::test_prove_only
+- Jin 2 proof, planning and read commands pass the test route — tests/runtime/integration/test_zone_guard_jin2.py::test_read_or_prove
+- Teams on Jin 1, with no Jin key, or on Jin 2 are not refused their test commands by the Jin-off rule — tests/runtime/integration/test_zone_guard_jin2.py::test_jin_off_commands
+- Lane notices name the team's proof verb — tests/runtime/integration/test_zone_guard_jin2.py::test_notice
 - Herdr warns the main seat once at the threshold and records the request for turn end — zone/tests/test_zone_guard_context_turn.py::test_turn_end_warning
-- The docs seat is refused a write, copy or move whose target or source name holds a variable, a backtick, a substitution or INTERFACE in any case, or whose source cannot be expanded when the destination cannot be read; a glob matching nothing is judged by its literal name — tests/runtime/integration/test_zone_guard_docs_files.py::test_pretool_docs_files
-- An escaped `$( )` or backtick span in a runner's argument is judged as the runner's shell runs it, under the config mark — zone/tests/test_zone_guard_config_round2.py (frob-escaped, frob-escaped-backtick)
+- The docs seat is refused a write, copy or move whose target or source name holds a variable, a backtick, a substitution or INTERFACE in any case, or whose source cannot be expanded when the destination cannot be read; a glob matching nothing is judged by its literal name; it is also refused rm -r and git rm -r of a folder holding such a file — tests/runtime/integration/test_zone_guard_docs_files.py::test_pretool_docs_files
+- An escaped or single-quoted `$( )` or backtick span in a runner's argument is judged as the runner's shell runs it, under the config mark — zone/tests/test_zone_guard_config_round2.py (frob-escaped, frob-escaped-backtick, frob-single-export, frob-single-span, frob-single-nested)
