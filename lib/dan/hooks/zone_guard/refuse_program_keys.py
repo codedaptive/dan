@@ -6,10 +6,13 @@ from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.alias_expansion import alias_expansion
 from dan.hooks.zone_guard.command_config import command_config
-from dan.hooks.zone_guard.config_includes import config_includes
+from dan.hooks.zone_guard.config_option_words import config_option_words
+from dan.hooks.zone_guard.config_sources import config_sources
 from dan.hooks.zone_guard.environment_config import environment_config
 from dan.hooks.zone_guard.is_program_key import is_program_key
-from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, option_aliases
+from dan.hooks.zone_guard.line_alias import line_alias
+from dan.hooks.zone_guard.line_folder import line_folder
+from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
 from dan.hooks.zone_guard.walls import walls
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
@@ -37,14 +40,15 @@ def refuse_program_keys(ctx: Session, args: list[str], expanded: list[str], fold
     for key, _, source in environment_config(envs):
         _refuse_key(key, f"{source.replace('_VALUE_', '_KEY_')}={key}", command)
     aliases, _ = option_aliases(given, envs)
-    sources = config_includes(given, envs) + [key for key in CONFIG_POINTERS if key in envs]
+    sources = config_sources(given, envs)
 
     def resolve(words, options, lookup):
         _refuse(options, command)
-        extra.extend(part for word, spec, _ in command_config(options) for part in (word, spec))
+        extra.extend(config_option_words(options))
         if words[0] in GIT_BUILTINS:
             return None
         return alias_expansion(ctx, words[0], lookup, folder, expanded, envs, extra, sources, given)
 
-    for _ in alias_chain(args[i:], aliases, envs, includes=sources, resolve=resolve):
+    for words in alias_chain(args[i:], aliases, envs, includes=sources, resolve=resolve):
         pass
+    line_alias(ctx, words, line_folder(given, envs, folder))

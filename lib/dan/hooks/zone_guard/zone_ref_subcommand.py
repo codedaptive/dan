@@ -4,12 +4,14 @@ from dan.hooks.words.git_globals import git_globals
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.alias_expansion import alias_expansion
-from dan.hooks.zone_guard.config_includes import config_includes
+from dan.hooks.zone_guard.config_option_words import config_option_words
+from dan.hooks.zone_guard.config_sources import config_sources
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS, option_aliases
+from dan.hooks.zone_guard.line_alias import line_alias
+from dan.hooks.zone_guard.line_folder import line_folder
+from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.refuse_unsplit_alias import refuse_unsplit_alias
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
-from dan.hooks.zone_guard.zone_ref_config import zone_ref_config
 from dan.hooks.zone_guard.zone_ref_shell import zone_ref_shell
 
 GIT_BUILTINS = frozenset("""
@@ -30,17 +32,12 @@ verify-tag version whatchanged worktree write-tree
 """.split())
 
 
-
-def _record(ctx, words, folder):
-    """When the words `words` are a `git config` setting an alias (zone_ref_config): a shell alias is judged by
-    zone_ref_shell at `folder`, the alias is recorded in _SET_ON_LINE, and each earlier use of its name (_UNSET_USES)
-    is judged again by zone_ref_move with it."""
-    alias = zone_ref_config(words[1:]) if words[:1] == ["config"] else None
+def _record(ctx, words, folder, given, envs):
+    alias = line_alias(ctx, words, line_folder(given, envs, folder))
     if not alias:
         return
     if alias[1].startswith("!"):
         zone_ref_shell(ctx, *alias, folder)
-    ctx.state._SET_ON_LINE[alias[0].lower()] = alias[1]
     zone_ref_move = ctx.zone_ref_move
     for use in ctx.state._UNSET_USES.pop(alias[0].lower(), []):
         zone_ref_move(ctx, *use)
@@ -62,18 +59,6 @@ def _readable(name, unknown):
              "run the git subcommand by its own name (for example git status)")
 
 
-def _config_words(given):
-    """The -c and --config-env options among the global option words `given`, as written (`-c K=V`,
-    `--config-env K=VAR`, `--config-env=K=VAR`)."""
-    found = []
-    for k, word in enumerate(given):
-        if word in ("-c", "--config-env") and k + 1 < len(given):
-            found += [word, given[k + 1]]
-        elif word.startswith("--config-env="):
-            found.append(word)
-    return found
-
-
 def _shell(ctx, name, expansion, words, folder):
     command = " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion
     zone_ref_shell(ctx, name, command, folder)
@@ -83,13 +68,13 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
     start = git_globals(["git", *args], envs)[2] - 1
     given, words = args[:start], args[start:]
     unknown, extra = option_aliases(given, envs)[1], []
-    sources = config_includes(given, envs) + [key for key in CONFIG_POINTERS if key in envs]
+    sources = config_sources(given, envs)
     command = f"git `{words[0]}`" if words else "git"
     shell, unsplit = False, None
 
     def resolve(words, options, lookup):
         nonlocal shell, unsplit
-        extra.extend(_config_words(options))
+        extra.extend(config_option_words(options))
         name = words[0]
         if name in GIT_BUILTINS:
             return None
@@ -110,5 +95,5 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
         refuse_unsplit_alias(f"git `{unsplit}`", "expansion")
     if shell:
         words = []
-    _record(ctx, words, folder)
+    _record(ctx, words, folder, given, envs)
     return words, extra, command, sources
