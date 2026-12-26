@@ -108,7 +108,6 @@ class RenderDeckTests(DeckCase):
 
     def test_session_rows(self):
         snap = snapshot()
-        snap["teams"][0]["sessions"][2]["draft_since"] = NOW - 20
         snap["teams"][0]["sessions"].append(render_session("alpha", "err", "Error-Seat", "lane", status="error"))
         _, row_els = self.render(snap)
         for sid, facts, glyph, glyph_colour, role_colour, bar in (
@@ -142,7 +141,6 @@ class RenderDeckTests(DeckCase):
             with self.subTest(case):
                 snap = snapshot()
                 session = snap["teams"][0]["sessions"][1 if blocked else 2]
-                session["draft_since"] = NOW - 20
                 session["prompt_since"] = NOW - 720
                 if "first sighting" in case:
                     session["prompt_first_seen"] = NOW - 900
