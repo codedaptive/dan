@@ -377,9 +377,9 @@
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
-        "exit": 0,
+        "exit": 2,
         "stdout": "",
-        "stderr": ""
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -390,9 +390,9 @@
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
-        "exit": 0,
+        "exit": 2,
         "stdout": "",
-        "stderr": ""
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
       },
       {
         "mode": "pretool",
@@ -402,6 +402,32 @@
             "command": "make -q build"
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make target `build` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -- -n build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make target `-n` (a whole-product target; lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm) is outside zone `packages/kits/AKit` (AKit lane). You work for the AKit lane, in zone `packages/kits/AKit`, `tests/test_a.py`, and nowhere else. Edit, build and test only what is there, plus your zone's own SPEC and INTERFACE in `docs/reference` or `docs/internal/reference` and their `docs/_public` copies. When other code needs a change, say so in your report (the lane sends Orchestrator a NOTE naming the file and what it needs): its own lane does that work. A guard refuses edits, builds and tests outside the zone. Run tests through `make zone-test-one`.\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -n build"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
         },
         "exit": 0,
         "stdout": "",
@@ -1145,6 +1171,58 @@
             "command": "make zone-clean --eval=CLEAN_DIRS=../other"
           },
           "cwd": "/home/devlop/fixture/team-x/wo/AKit/live-wo"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -kECLEAN_DIRS=x zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make --ev=CLEAN_DIRS=x zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make --eval='CLEAN_DIRS::=x' zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr": "Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS\n"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "make -E 'export CLEAN_DIRS=x' zone-clean"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit"
         },
         "exit": 2,
         "stdout": "",
