@@ -23,6 +23,11 @@ V55 = (
     pytest.param(None, "(here and on origin)", id="default"),
     pytest.param("none", "(here)", id="off"),
     pytest.param("gh", "(here and on gh)", id="named"),
+    pytest.param("/srv/heads.git", "(here)", id="path"),
+    pytest.param("file:///srv/heads.git", "(here)", id="file-url"),
+    pytest.param("~/heads.git", "(here)", id="home-path"),
+    pytest.param("  gh  ", "(here and on gh)", id="padded-name"),
+    pytest.param("https://host/x.git", "(here and on https://host/x.git)", id="https"),
 ])
 def test_patrol_preamble_names_backup_mirror_cases(heads_remote, where):
     patrol = Patrol(SimpleNamespace())
