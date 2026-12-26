@@ -193,11 +193,16 @@ def test_branch_leftovers_lists_unmirrored_integration(
     assert actual_behind == behind
 
 
-@pytest.mark.parametrize("local_only", [False, True], ids=["mirror-none", "local-only"])
-def test_branch_leftovers_mirror_off_lists_nothing_unmirrored(runtime_session, tmp_path, local_only):
+@pytest.mark.parametrize("mirror_remote,local_only,unmirrored", [
+    pytest.param("none", False, [], id="mirror-none"),
+    pytest.param("none", True, [], id="local-only"),
+    pytest.param("origin", False, ["integration", "lane/cli", "zone/cli"], id="refused-mirror"),
+])
+def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, local_only,
+                                                       unmirrored):
     team = FakeTeam({"land": {"v55": True}})
     team.repo = tmp_path
-    team.mirror_remote = "none"
+    team.mirror_remote = mirror_remote
     team.local_only = local_only
     path = team.home / "v2" / "mirror-success.json"
     runtime_session.ports.files.ensure_folder(path.parent)
@@ -216,7 +221,7 @@ def test_branch_leftovers_mirror_off_lists_nothing_unmirrored(runtime_session, t
     runtime_session.ports.proc.programs["git"] = git_program(fake_run)
 
     result = runtime_session.branch_leftovers(team, LANES)
-    assert result[2] == []
+    assert result[2] == unmirrored
     assert result[6] == []
 
 

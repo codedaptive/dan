@@ -67,20 +67,21 @@ class Worktrees(Resources):
     def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
         Branches compare on refs/heads for the base, branch_keep and allow globs, otherwise
-        on refs/backup; with no backup target they match their local head. A differing backup
+        on refs/backup; with backups off (mirror_remote none) they match their local head. A differing backup
         counts as behind only when it is an ancestor. Zone heads (is_zone_head) are never leftover candidates.
         branch_leftovers filters the candidates for team, work order and request refs."""
         backup = {
             ref.replace("refs/backup/", "", 1): sha
             for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
         } if target else {}
+        backups_off = getattr(t, "mirror_remote", None) == "none"
         heads_name = lambda b: (
             b == t.base or b in t.m.get("branch_keep", []) or any(fnmatch.fnmatch(b, g) for g in allow)
         )
 
         def mirror(b):
             if not heads_name(b):
-                return backup.get(b) if target else local.get(b)
+                return local.get(b) if backups_off else backup.get(b)
             return remote.get(b) if heads_enabled else local.get(b)
 
         extra_remote = sorted(
