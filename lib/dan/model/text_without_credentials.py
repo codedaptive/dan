@@ -21,9 +21,11 @@ def _password_url_end(text: str, starts: list[int], index: int, head: str, head_
     if "@" in text[head_end:end]:
         return end
     port = head.partition(":")[2].rstrip(_TRAILING)
+    limit = next_start(text, starts, index + 1, end)
     if port and not (port.isascii() and port.isdigit()):
-        return _end_past_at(text, text.find("@", end), end)
-    return _end_past_at(text, text.find("@", end, next_start(text, starts, index + 1, end)), end)
+        at = text.rfind("@", end, limit)
+        return _end_past_at(text, at if at >= 0 else text.find("@", end), end)
+    return _end_past_at(text, text.rfind("@", end, limit), end)
 
 
 def _scrubbed_url(url: str) -> str:
@@ -93,9 +95,7 @@ def _url_end(text: str, starts: list[int], index: int) -> int:
     end = word_end(text, query, len(text)) if text[query:query + 1] in tuple(QUERY_MARKS) else query
     if "@" in text[head_end:end]:
         return end
-    if "@" in head and not opens_password(text[head_end + 1:end], query - head_end - 1):
-        return end
-    return _end_past_at(text, text.find("@", end, limit), end)
+    return _end_past_at(text, text.rfind("@", end, limit), end)
 
 
 def text_without_credentials(text: str) -> str:
