@@ -2,7 +2,8 @@
 import pytest
 
 from dan.scheduler.recorded_address import recorded_address
-from dan.scheduler.run_record import record_end, record_start
+from dan.scheduler.record_end import record_end
+from dan.scheduler.record_start import record_start
 
 
 @pytest.mark.parametrize(

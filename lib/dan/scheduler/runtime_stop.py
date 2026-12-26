@@ -5,8 +5,6 @@ from dan.policy.at_input import AT_INPUT
 from dan.seat.stop_seat import stop_seat
 
 from .background_tasks import background_tasks
-from .constants import STOP_RETRY_MAX_S, STOP_RETRY_S
-from .identity_refused import identity_refused
 from .recorded_address import recorded_address
 from .runtime_confirm_exit import BG_HOLD_S
 
@@ -20,7 +18,7 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
     rec = st.setdefault(s.key, {})
     address = recorded_address(rec)
     if address is None:
-        _unrecorded(self, s, rec, reason)
+        self.log(f"stop {s.display}: no recorded terminal address")
         return False
     if self.terminals is None:
         self.log(f"stop {s.display}: no terminals (HC_SESSION is not set)")
@@ -46,16 +44,6 @@ def _held_stop(self, s, st, hold, saved):
         self.log(f"stop {s.display}: its exit question went before it was answered; left for a person")
     _restore(st, s, saved)
     return False
-
-
-def _unrecorded(self, s, rec, reason):
-    if reason != "asked" and (rec.get("stop_retry_at") or 0) > self.clock.now():
-        return
-    if "address" not in rec and rec.get("identity") and identity_refused(self, s, rec):
-        rec["stop_refusals"] = (rec.get("stop_refusals") or 0) + 1
-        rec["stop_retry_at"] = self.clock.now() + min(STOP_RETRY_S * 2 ** (rec["stop_refusals"] - 1), STOP_RETRY_MAX_S)
-        return
-    self.log(f"stop {s.display}: no recorded terminal address")
 
 
 def _send_exit(self, s, st, address, reason, saved):

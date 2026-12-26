@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-from functools import partial
 
 from codeteam2.handoff_body import handoff_body
 from codeteam2.parser import parser
@@ -29,7 +28,6 @@ from dan.cli.cmd_tail import cmd_tail
 from dan.cli.cmd_unhalt import cmd_unhalt
 from dan.cli.cmd_up import cmd_up
 from dan.cli.cmd_watch import cmd_watch
-from dan.cli.for_creator import for_creator
 from dan.cli.logger import logger
 from dan.cli.resolve_and_route_away import resolve_and_route_away
 
@@ -50,7 +48,6 @@ def main(argv=None):
         return
     team = Team(a.manifest)
     rt = Runtime(team, log=logger(ports, team))
-    rt.creator_sender = partial(for_creator, ports)
     handoff_body(a, sys.stdin)
     if a.cmd == "nudge":
         a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]

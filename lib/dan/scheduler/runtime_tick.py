@@ -13,14 +13,12 @@ from dan.ports.team import AgentCheck
 from dan.team.check_agents import check_agents
 from dan.transcripts.prompts import prompt_names
 
-from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
-from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
@@ -112,10 +110,6 @@ def tick(self):
     self.ingest_v1_inboxes()
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
-    herdr_seats = {k: s for k, s in sessions.items() if "address" not in st.get(k, {})}
-    capture_identity(self, herdr_seats, status, st, now)
-    recover_unknown_owner(self, herdr_seats, status, st, now)
-    # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.
     for k in exited_idle_lanes(status, st):
         if k in sessions:
             clean_idle_lane(self.ports, self.team, sessions[k], self.log)

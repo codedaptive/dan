@@ -190,12 +190,13 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
     "case,expected_reason",
     [("first", "mail"), ("ended", "mail"), ("live", None), ("finished", "mail"),
      ("swap", "swap"), ("stored_reason", "restart"), ("no_terminals", None),
-     ("mail", "mail"), ("mail_lost_run", "mail")],
+     ("mail", "mail"), ("mail_lost_run", "mail"), ("grace_end", None)],
 )
 def test_runtime_start_records_terminal(case, expected_reason):
     from copy import deepcopy
     from dataclasses import replace
-    from dan.scheduler.run_record import record_end, record_start
+    from dan.scheduler.record_end import record_end
+    from dan.scheduler.record_start import record_start
     from dan.scheduler.runtime import Runtime
 
     setup = KilledStartSetup()
@@ -206,14 +207,18 @@ def test_runtime_start_records_terminal(case, expected_reason):
     inputs = []
     terminals._input = lambda address, text: inputs.append((address, text))
     old_address = None
-    if case in ("ended", "live", "finished", "mail_lost_run"):
+    if case in ("ended", "live", "finished", "mail_lost_run", "grace_end"):
         old = terminals.run("a", str(seat.cwd), ["bash", "old.sh"])
         old_address = old.address
         record = {}
-        record_start(record, old_address, 100.0, "old", None)
+        started_at = rt.clock.now() - START_GRACE_S / 2 if case == "grace_end" else 100.0
+        record_start(record, old_address, started_at, "old", None)
         if case == "mail_lost_run":
             mid = setup.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
             record["deliveries"] = [{"mid": mid, "address": old_address, "attempt": 1}]
+        if case == "grace_end":
+            record.update(starting_at=started_at, deliveries=[{"mid": 1, "address": old_address, "attempt": 1},
+                                                             {"mid": 2, "address": old_address, "attempt": 2}])
         if case != "live":
             terminals.exit(old_address, 0)
         if case == "ended":
@@ -234,7 +239,26 @@ def test_runtime_start_records_terminal(case, expected_reason):
         started = rt.start(seat, state, reason="swap")
     else:
         started = rt.start(seat, state)
-    if case in ("live", "no_terminals"):
+    if case in ("mail_lost_run", "grace_end"):
+        lines = [line for line in setup.logs if line.startswith("run end ")]
+        assert len(lines) == 1
+        assert "Coord-a" in lines[0] and f"at {old_address}:" in lines[0]
+        assert "ended_at 1800000000.0" in lines[0] and "exit code" not in lines[0]
+        if case == "mail_lost_run":
+            assert ", delivered 1" in lines[0] and ", redelivered 0" in lines[0]
+        else:
+            assert ", delivered 2" in lines[0] and ", redelivered 1" in lines[0]
+    if case == "grace_end":
+        assert started is False
+        saved = team.load_state()["a"]
+        assert saved["ended_at"] == 1_800_000_000.0
+        assert "deliveries" not in saved
+        assert (saved["delivered_count"], saved["redelivered_count"]) == (2, 1)
+        assert state["a"]["ended_at"] == 1_800_000_000.0
+        assert "deliveries" not in state["a"]
+        assert rt.start(seat, state) is False
+        assert len([line for line in setup.logs if line.startswith("run end ")]) == 1
+    elif case in ("live", "no_terminals"):
         assert started is False
         assert team.load_state() == before
         assert terminals.list() == ([old] if case == "live" else [])

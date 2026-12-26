@@ -1,8 +1,8 @@
 """Runtime.seat_states: each seat's state, from the events of the terminal its record names."""
 from typing import NamedTuple
 
+from .end_run import end_run
 from .recorded_address import recorded_address
-from .run_record import record_end
 from .seat_status import seat_status
 
 
@@ -63,6 +63,6 @@ def seat_states(self, st: dict, now: float, events: list) -> dict[str, tuple]:
             continue
         run = runs.setdefault(address, gone)
         if run.ended:
-            record_end(rec, now, run.exit_code)
+            end_run(self, s, rec, now, run.exit_code)
         out[s.key] = ("absent" if run.ended else run.status, address, run.seq, run.turn, address)
     return out

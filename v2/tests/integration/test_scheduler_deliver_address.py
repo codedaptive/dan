@@ -1,11 +1,11 @@
-# codechi:test rit
+# codechi:test zit
 from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
-from dan.scheduler.run_record import record_end
+from dan.scheduler.record_end import record_end
 from dan.scheduler.runtime import Runtime
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
@@ -25,7 +25,7 @@ from loop_support import SCREEN_EMPTY, SCREEN_TYPED, make_runtime
     pytest.param("no-turn-redelivered", "queued", 2, id="no-turn-redelivered"),
     pytest.param("no-turn-new-address", "queued", 1, id="no-turn-new-address"),
     pytest.param("no-turn-interleaved", "queued", 2, id="no-turn-interleaved"),
-    pytest.param("no-run-draft", "queued", 0, id="herdr-draft"),
+    pytest.param("no-run-draft", "held", 0, id="herdr-draft"),
     pytest.param("slash-no-turn", "delivered", 1, id="slash-no-turn"),
     pytest.param("slash-started", "delivered", 1, id="slash-started"),
     pytest.param("slash-blocked", "held", 0, id="slash-refused"),
@@ -63,6 +63,7 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         bodies = ("first message",) if case == "no-turn-interleaved" else ("first message", "second message")
         mids = [store.add("general", "Orc", "REQUEST", seat.display, seat.key, body) for body in bodies]
     st = team.load_state()
+    panes.agent_screen = Mock(wraps=panes.agent_screen)
     rt.deliver(seat, mids, st)
     if case == "no-turn-interleaved":
         mids.append(store.add("general", "Orc", "REQUEST", seat.display, seat.key, "second message"))
@@ -110,8 +111,10 @@ def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
         assert inputs == []
     if case in ("no-terminals", "no-run-no-terminals"):
         transport.deliver.assert_not_called()
-    if case in ("no-run", "ended", "no-terminals", "no-run-no-terminals"):
+    if case in ("no-run", "no-run-draft", "ended", "no-terminals", "no-run-no-terminals"):
         assert [store.get(mid)["note"] for mid in mids] == ["not_found", "not_found"]
+    if case.startswith("no-run") or case == "ended":
+        panes.agent_screen.assert_not_called()
     if case == "started":
         assert seen == ["queued", "queued"]
         assert st[seat.key]["awaiting_turn"] is True

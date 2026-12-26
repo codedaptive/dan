@@ -6,7 +6,7 @@ from functools import partial
 
 import pytest
 from dan.scheduler.listed_seats import listed_seats
-from dan.scheduler.run_record import record_start
+from dan.scheduler.record_start import record_start
 from dan.team.up_start import up_start
 from dan.testing.stagger import A_NO_TURN as IDLE_A, A_TURNED as TURNED_A, Clock, FakeRuntime, FakeTeam
 
