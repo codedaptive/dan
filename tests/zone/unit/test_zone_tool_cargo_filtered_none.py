@@ -45,6 +45,10 @@ RAN = ["running 1 test", "test result: ok. 1 passed; 0 failed; 0 ignored; 0 meas
             "crates/c", FILTERED, None, id="cargo-target-skipped",
         ),
         pytest.param(
+            {"CODETEAM_TEST_GROUP": "integration"}, "crates/c", {".hidden/tests/integration/x.rs": TEST},
+            "crates/c", FILTERED, None, id="dot-folder-skipped",
+        ),
+        pytest.param(
             {"CODETEAM_TEST_GROUP": "integration", "CODETEAM_MANIFEST": "team.toml"}, "crates/c",
             {"team.toml": '[land]\ntest_globs = ["*/src/integration/*.rs"]\n',
              "src/integration/flows.rs": PLAIN}, "crates/c", FILTERED,
