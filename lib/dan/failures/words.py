@@ -1,5 +1,5 @@
 """File words from test-one and pytest failure summaries."""
-from .strip_colour import lane_strip_colour
+from dan.model.strip_colour import lane_strip_colour
 
 
 def failure_words(line: str, *, pytest_only: bool = False) -> list[str] | None:
