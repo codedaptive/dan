@@ -31,8 +31,7 @@
 - A queued compaction keeps mail out of the startup prompt — v2/tests/test_refresh_at_point.py::test_start_keeps_mail_behind_queued_compaction
 - Idle clear clears a staff seat or ends a lane only when team memory returns the seat's handoff written at or after the moment the clear began, to the second — v2/tests/test_idle_mode.py::test_idle_clear
 - Only an idle lane that actually exited starts zone cleanup — v2/tests/test_idle_exit_1h.py::test_tick_cleans_only_idle_exited_lanes
-- Mirror selection includes the zone branches of a team with [land] enabled and excludes unrelated refs — v2/tests/test_backup_v55.py::test_backup_branches_selection
-- The detached mirror and sweep respect their shared deadline even when pushing is disabled — v2/tests/test_backup_sweep.py::test_backup_sweep
+- The loop's hourly job runs v1's sweep-branches once an hour and pushes nothing — v2/tests/test_backup_sweep.py::test_backup_sweep
 - Low free space is sampled once a minute and logged once per level — v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
 - The docs seat receives one job at a time and delivery failures retain the job — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch
 - The loop never closes a docs job; the job in flight ends only when the docs queue shows it closed by the seat's docs-done, and a queue or store read error leaves it open and is logged — v2/tests/test_scheduler_docs_dispatch.py::test_docs_dispatch[turn-ends-job-open]

@@ -56,8 +56,5 @@ def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatc
     assert len(args) == 6
     assert args[:5] == ('general', 'codeteam', 'REQUEST', 'Orc-Test', 'orc')
     assert kwargs == {'ride': True}
-    assert "refs/backup/*" in args[5]
     assert "get pushed" not in args[5]
-    assert "never pushed to its branches" in args[5]
-    assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
     assert 'BRANCHES: 1 here' in args[5]
