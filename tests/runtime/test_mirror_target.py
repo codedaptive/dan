@@ -15,16 +15,23 @@ ORIGIN = [["git", "-C", "/repo", "remote", "get-url", "origin"]]
     ({"heads_remote": ""}, 0, "origin", ORIGIN, ""),
     ({"heads_remote": " none "}, 0, "", [], ""),
     ({"heads_remote": "origin"}, 0, "origin", ORIGIN, ""),
+    ({"heads_remote": "  origin  "}, 0, "origin", ORIGIN, ""),
     ({"heads_remote": "mirror"}, 0, "mirror", [["git", "-C", "/repo", "remote", "get-url", "mirror"]], ""),
     ({"heads_remote": "missing"}, 1, "", [["git", "-C", "/repo", "remote", "get-url", "missing"]], "missing"),
     ({"heads_remote": "heads/x.git"}, 0, "", [], "heads/x.git"),
     ({"heads_remote": "git@host:team/x.git"}, 0, "git@host:team/x.git", [], ""),
-    ({"heads_remote": "/srv/heads.git"}, 0, "/srv/heads.git", [], ""),
+    ({"heads_remote": "https://host/team/x.git"}, 0, "https://host/team/x.git", [], ""),
+    ({"heads_remote": "/srv/heads.git"}, 0, "", [], ""),
+    ({"heads_remote": "file:///srv/heads.git"}, 0, "", [], ""),
+    ({"heads_remote": "~/heads.git"}, 0, "", [], ""),
+    ({"heads_remote": "./x:y"}, 0, "", [], ""),
+    ({"heads_remote": "  /srv/heads.git  "}, 0, "", [], ""),
+    ({"heads_remote": "../heads.git"}, 0, "", [], ""),
     ({"mirror_remote": "/srv/mirror.git"}, 0, "origin", ORIGIN, ""),
     ({"mirror_remote": ""}, 0, "origin", ORIGIN, ""),
     ({"local_only": True, "heads_remote": "mirror"}, 0, "", [], ""),
-], ids=["unset", "none", "off", "blank", "padded-off", "origin", "name", "missing", "relative", "url", "path", "mirror-ignored", "mirror-off-ignored",
-        "local-only"])
+], ids=["unset", "none", "off", "blank", "padded-off", "origin", "padded-origin", "name", "missing", "relative", "url", "https", "path",
+        "file-url", "home-path", "dot-path-colon", "padded-path", "parent-path", "mirror-ignored", "mirror-off-ignored", "local-only"])
 def test_mirror_target(runtime_session, capsys, fields, rc, expected, calls, token):
     seen = []
 
