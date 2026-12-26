@@ -3,7 +3,7 @@
 - The loop imports lower logic only and has no return edge into codeteam2 — v2/tests/test_team_graph.py::test_team_graph
 - Mail waits through the gather interval, preserves ride order and prevents idle exit — v2/tests/test_scheduler_deadlines.py::test_gather_then_clear_and_idle_boundary
 - Ordinary and compact prompts receive their full 50 and 600 seconds before redelivery — v2/tests/test_scheduler_deadlines.py::test_turn_retry_boundary
-- A refused stop backs off from 30 seconds to a ten-minute cap without typing — v2/tests/test_scheduler_deadlines.py::test_stop_retry_uses_exact_doubling_deadlines
+- A stop with no recorded terminal address logs the absence, sends nothing and sets no retry backoff — v2/tests/test_stop_background_work.py::test_stop_recorded_terminal
 - Clear and resume are distinct prompts and delivery stamps follow the pane action — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
 - The run lock excludes other loops and only successful ticks replace the heartbeat — v2/tests/test_scheduler_deadlines.py::test_lock_excludes_second_loop_and_heartbeat_follows_tick
 - Valid legacy inbox files move to read once in filename order with broadcast flags intact — v2/tests/test_scheduler_deadlines.py::test_inbox_moves_only_valid_records_once_in_order
@@ -19,7 +19,6 @@
 - Launch staggering and resume settings determine when a start can proceed — v2/tests/test_start_or_hold.py::test_start_or_hold
 - Mail is sent only to the seat's live recorded address, and is held when there is none — v2/tests/integration/test_scheduler_deliver_address.py::test_deliver_address
 - Holds are read and answered only at the seat's live recorded address — v2/tests/test_scheduler_hold_terminals.py::test_screen_hold_reads_recorded_terminal
-- Unknown ownership triggers one recovery check per ten-minute episode — v2/tests/test_scheduler_unknown_owner.py::test_tick_unknown_owner
 - A safe restart waits for work, queued mail and background activity to finish — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
@@ -39,7 +38,6 @@
 - Review dispatch respects the high-water mark and the configured seat — v2/tests/test_scheduler_docs_review.py::test_docs_review
 - Reload retains the prior team until new roles render successfully — v2/tests/test_scheduler_run.py::test_reload_publishes_only_a_rendered_team
 - A permission refusal waits 120 seconds and verifies the selected row before Enter — v2/tests/test_status_permission_prompt.py::test_tick_permission_prompt
-- Missing identity fields abort the tick without holding mail — v2/tests/test_scheduler_kill_by_identity.py::test_malformed_identity_aborts_tick
 - A seat whose [[assistants]] entry sets timed_wake_min gets one REQUEST from codeteam on its own channel every timed_wake_min minutes, never while an earlier one is queued or held, the team is halted or down, or the seat is held; the last one sent is kept in the seat's record (`timed_wake_at`), and a seat with no record starts its clock when the loop first sees it — v2/tests/integration/test_scheduler_timed_wake.py::test_runtime_tick_timed_wake
 - A message is marked delivered only after the transport returns, and a refused delivery leaves it held — v2/tests/integration/test_scheduler_deliver_address.py
 - A seat's pane goes in the tab dan.manifest.tab_of names, and the workspace's first tab is the orchestrator's display name — v2/tests/integration/test_scheduler_tab.py
