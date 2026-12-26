@@ -124,8 +124,7 @@ def tick(self):
                 rec["first_turn_seen"] = True
                 rec["startup_mids"] = []
                 rec["api_error"] = None
-            if s != "blocked":
-                rec["alerted"] = False
+            rec["alerted"] = False
             if s == "absent":
                 # It exited because codeteam stopped it: its pane, now a bare shell, goes a few seconds
                 # later (Bob, 2026-10-29: they are clutter, and Claude's drawing leaves no scrollback).
@@ -264,7 +263,7 @@ def tick(self):
                     restart_unreadable(self, s.key, st[s.key], a[2])
                     self.deliver(s, a[3], st)
             elif a[0] == "alert":
-                self.alert(s, a[2], st)
+                self.alert(s, a[2], st, *a[3:])
             elif a[0] == "starve":
                 self.starve(s, a[2], a[3], st)
             elif a[0] == "confirm_exit":

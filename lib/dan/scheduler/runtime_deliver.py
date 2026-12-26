@@ -21,7 +21,7 @@ def _record_delivery(self, s, rec, msgs, text):
     for m in msgs:
         self.store.mark(m["id"], "delivered")
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": True, "last_mids": [m["id"] for m in msgs],
-                "last_mid": None, "delivered_seq": rec.get("seq"), "sent_text": text,
+                "last_mid": None, "alerted": False, "delivered_seq": rec.get("seq"), "sent_text": text,
                 "compacting": msgs[0]["kind"] == RUNTIME and msgs[0]["body"].startswith("/compact")})
     if rec["compacting"] and msgs[0]["id"] in (rec.get("refresh_mids") or ()):
         rec["refreshed_at"] = rec["delivered_at"]
