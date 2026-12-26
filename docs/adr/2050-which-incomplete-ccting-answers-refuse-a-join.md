@@ -17,8 +17,9 @@
     nothing calls the pick complete while that count is above zero (creator #10313).
 
 - **The same bullet's owner for an unresolved call in this repository's code** is creator, not "the lane that declares
-  the repository's resolution rules in Ting's project config": no tracked file here holds Ting's settings, so no lane
-  owns them (Orc #10311), and team setup is creator's.
+  the repository's resolution rules in Ting's project config": no lane here holds such a config (Orc #10311). Ting
+  reads its Python import roots from pytest's `pythonpath` in the repository's root config (Orc-Ting #10319), and
+  root files are creator's. A call ccting does not follow at all, such as a port bound at program start, goes to Ting.
 
 ## Why
 
