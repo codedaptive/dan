@@ -150,3 +150,20 @@ def test_old_handoff_seat(seats, lookup_raises, expected):
         ctx.ports.team = UnavailableTeam()
     path = "/home/devlop/team-x/workcrews/hooks/ledger/reports/handoff.md"
     assert memory_file_refusal(ctx, path, "read") == expected
+
+
+@pytest.mark.parametrize("manifest_text,expected", [
+    pytest.param('product = "x"\nworktree_root = "/home/devlop/team-x"\n', None, id="explicit-root"),
+    pytest.param('product = "x"\nworktree_root = ""\n', None, id="empty-root-default"),
+])
+def test_memory_file_refusal_team_ledger(manifest_text, expected):
+    manifest = "/home/devlop/team-x/team/x.toml"
+    ctx = Session(**hook_inputs({
+        "HOME": "/home",
+        "CODETEAM_HOME": "/dan",
+        "CODETEAM_MANIFEST": manifest,
+        "CODETEAM_SESSION": "skippy",
+        "CLAUDE_CODE_TMPDIR": "/home/devlop/team-x/design/Skippy/scratchpad",
+    }))
+    populate(ctx.ports.files, [], {manifest: manifest_text}, {})
+    assert memory_file_refusal(ctx, "/home/devlop/team-x/team/ledger/notes.md", "read") == expected

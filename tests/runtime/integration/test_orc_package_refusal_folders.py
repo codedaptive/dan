@@ -209,7 +209,7 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
 
 @pytest.mark.parametrize("root,team_name,use_repo,expected", [
     pytest.param(None, "team-product", False, "`scratch/crates/cli`", id="stem-team-root"),
-    pytest.param("", "product-team", False, None, id="empty-root-cwd"),
+    pytest.param("", "team-product", False, "`scratch/crates/cli`", id="empty-root-default"),
     pytest.param("", "product-team", True, "crates/cli", id="empty-root-repo"),
 ])
 def test_orc_package_refusal_manifest_root(tmp_path, root, team_name, use_repo, expected):

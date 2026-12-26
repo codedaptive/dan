@@ -18,18 +18,11 @@ from dan.hooks.zone_guard.check_command_word import INPUT
 
 FILLED = re.compile(r"\{[^{}]*\}")
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
-# Commands that print, search, compare, copy, describe, make or change the files their arguments name and never run
-# them: lanes search and print prose about git all the time (`echo git branch -D x`), so their arguments are not
-# judged. sed, perl and find are left out: they can run a command; so are less and more (macOS more is less: its `+`
-# and `!` commands), man (its -P pager) and rsync (its -e shell command). rg runs only its --pre value
-# (runner_arguments). awk's words are read as awk, not as shell lines (_AWKS).
 _NOT_RUNNERS = frozenset("""
 echo printf grep egrep fgrep ggrep cat head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
 """.split())
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
-_SAYERS = frozenset(("codeteam", "codeteam2"))
-# The awks: awk_program reads their words as awk, whose braces, `;`, `|` and `>` are data a shell line would not be.
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 
 
@@ -84,16 +77,10 @@ def _refeed(ctx, line, raw, cwd):
         ctx.state.REFEED -= 1
 
 
-def _takes_message(cmd, words):
-    """Whether the arguments of the command `words` (its basename `cmd`) are message text: any of _MESSAGE_TAKERS, or
-    the `say` of one of _SAYERS."""
-    return cmd in _MESSAGE_TAKERS or (cmd in _SAYERS and words[1:2] == ["say"])
-
-
 def inner_git(ctx, cmd, words, cwd, envs):
     """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
-    of _NOT_RUNNERS, nor one that takes message text, _takes_message) may run with its arguments
-    (runner_arguments: rg's --pre value only, and never the code another language's interpreter is given), for a
+    of _NOT_RUNNERS, nor one of _MESSAGE_TAKERS) may run with its arguments (runner_arguments:
+    rg's --pre value only, and never the code another language's interpreter is given or a say's message body), for a
     runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
     its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
     splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
@@ -122,8 +109,10 @@ def inner_git(ctx, cmd, words, cwd, envs):
     file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
     git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
     perl -e, node -e, osascript -e: runner_arguments leaves it out, and judges the interpreter's other arguments), nor
-    are the arguments of codeteam-land and ccwuji (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags) and
-    of `codeteam say` and `codeteam2 say` (_SAYERS), which are message text, nor are the contents of script files
+    are the arguments of codeteam-land and ccwuji (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags),
+    nor is the message body of `codeteam say` and `codeteam2 say` (its words from the seventh argument on, after
+    --no-wake is dropped), which is message text: runner_arguments leaves it out, and a say's other words are judged
+    like any runner's. Nor are the contents of script files
     (sh do.sh, source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
     `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
     option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
@@ -131,7 +120,7 @@ def inner_git(ctx, cmd, words, cwd, envs):
     so that program is judged as INPUT, not as awk."""
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in _NOT_RUNNERS or _takes_message(cmd, words) or not lane_session(ctx):
+    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS or not lane_session(ctx):
         return
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)

@@ -14,6 +14,7 @@ _LANGUAGES = tuple((re.compile(name), re.compile(option), valued, ends) for name
     (r"Rscript", r"-e", set(), False),
     (r"php", r"-r", {"-c", "-d"}, True),
 ))
+_SAYERS = frozenset(("codeteam", "codeteam2"))
 
 
 def _code_index(option, words, k):
@@ -66,16 +67,26 @@ def _closing(words, k):
     return next((j for j in range(k + 1, len(words)) if words[j].count("`") % 2), k)
 
 
+def _said(cmd, words):
+    """The words of a say (_SAYERS) from `say` to its TO word, every --no-wake dropped; `words` for any other
+    command."""
+    said = [w for w in words if w != "--no-wake"]
+    return said[1:7] if cmd in _SAYERS and said[1:2] == ["say"] else words
+
+
 def runner_arguments(cmd, words):
     """The (argument, words after it) pairs of the command `words` (its basename `cmd`) that it may run, for
     inner_git. rg runs only its --pre value (`--pre X` or `--pre=X`); --pre-glob's value names files. The code
     argument of another language's interpreter (_code_words: `python3 -c CODE`, `perl -e CODE`) is data and is left
-    out; its other arguments are not. So is a sed script that runs no command (_sed_scripts). Any other command may
-    run each of its arguments, a backtick span the tokenizer split across words (`` `which git` ``) taken as one
-    argument, its words joined, with the words after its closing backtick."""
+    out; its other arguments are not. So is a sed script that runs no command (_sed_scripts). Of a say
+    (_said), every --no-wake dropped, only the manifest, channel, sender, TYPE and TO words are arguments: `say` and
+    the message body, the seventh argument on, are in no pair and in no words after one. Any other command may run
+    each of its arguments, a backtick span the tokenizer split across words (`` `which git` ``) taken as one argument,
+    its words joined, with the words after its closing backtick."""
     if cmd == "rg":
         pairs = [(words[k + 1], words[k + 2:]) for k in range(len(words) - 1) if words[k] == "--pre"]
         return pairs + [(w.removeprefix("--pre="), words[k + 1:]) for k, w in enumerate(words) if w.startswith("--pre=")]
+    words = _said(cmd, words)
     code, pairs, k = _code_words(cmd, words) | _sed_scripts(cmd, words), [], 1
     while k < len(words):
         if k in code:
