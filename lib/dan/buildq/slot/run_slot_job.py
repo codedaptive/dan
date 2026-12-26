@@ -8,8 +8,8 @@ from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.runner_jin_repeat import REASON
 from dan.buildq.slot.admission import ensure_runner, wait_in_queue
 from dan.buildq.slot.forward_signals import ForwardSignals
+from dan.buildq.slot.held_prove import held_prove
 from dan.buildq.slot.run_slot import run_slot
-from dan.buildq.slot.run_tool import run_tool
 from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.wait_for_index import wait_for_index
 from dan.buildq.slot.worktree import build_worktree
@@ -35,8 +35,17 @@ class _RetryEnded(Exception):
 
 
 def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool: str, args: list[str]) -> int:
+    repeated = False
+
+    def mark_repeated() -> None:
+        nonlocal repeated
+        repeated = True
+
+    def run_once(log: Path | None) -> int:
+        return held_prove(ports, signals, tool, args, log=log, on_repeat=mark_repeated, repeated=repeated)
+
     def run(ports: SlotPorts, signals: ForwardSignals, tool: str, args: list[str], log: Path | None = None) -> int:
-        code = run_tool(ports, signals, tool, args, log=log)
+        code = run_once(log)
         if code != 4 or Path(tool).name != "ccjin":
             return code
         if job_jin(ports, {"env": ports.env}):
@@ -63,7 +72,7 @@ def run_slot_job(ports: SlotPorts, signals: ForwardSignals, job_file: Path, tool
             wait_in_queue(ports, q, job_file, ensure_runner(ports, q))
         except (QueueUnavailable, LockStall, OSError) as e:
             raise _RetryEnded(_end_retry(ports, queue, job_file, e, requeued=True)) from e
-        return run_tool(ports, signals, tool, args, log=log)
+        return run_once(log)
 
     try:
         return run_slot(ports, signals, job_file, run, tool, args)
