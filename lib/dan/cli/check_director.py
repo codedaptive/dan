@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from dan.runtime.is_director import is_director
+from dan.manifest.is_director import is_director
 
 
 def check_director(team, a, env, text) -> None:
