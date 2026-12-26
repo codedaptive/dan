@@ -1,7 +1,6 @@
 # 0265: In a zone-test-one fan-out, a settled failure outranks a job still waiting
 
-- **Status:** accepted. Zonetool builds it (Coord-zonetool #54031, Kong sev 2 at zone/zone.mk:82). Until then the
-  lead keeps first-non-zero-in-order and fixes only the sev 1 (a settled parent's verdict is its exit).
+- **Status:** built in qwyutrylkomqmnwosqxmnlyyutxulluq.
 - **Date:** 2026-12-25
 - **Who decided:** the designer, on Orc-Dan's decision needed 2b480496 (fanout-exit-fail-vs-waiting, #54034),
   taking zonetool's pick (a) and widening it from FAIL to every settled non-zero exit.

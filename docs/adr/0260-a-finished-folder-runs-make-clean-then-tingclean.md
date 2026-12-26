@@ -1,7 +1,7 @@
 # 0260: A finished folder runs make clean, then make tingclean, separately
 
-- **Status:** accepted. zone/zone.mk's `clean: zone-clean` is on develop-1.x. `tingclean` and land's completion step
-  are zonetool's and land's orders under creator's 12-24 messages.
+- **Status:** accepted. zone/zone.mk's `clean: zone-clean` is on develop-1.x, and zonetool's separate `tingclean`
+  target landed in qwyutrylkomqmnwosqxmnlyyutxulluq. Land's completion step remains pending.
 - **Date:** 2026-12-25
 - **Who decided:** Bob, 2026-12-24, through creator (general.log:30947, :30950, :30959). The designer folds it on
   Orc-Dan's decision needed dan hooks-solmypzs-design (3545c38d), from Kong's solmypzs#35 and #37 and Director-Dan
