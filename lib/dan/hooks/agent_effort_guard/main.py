@@ -3,7 +3,9 @@ from collections.abc import Callable
 from io import TextIOBase
 
 from dan.hooks.agent_effort_guard.lead_start_gate import lead_start_gate
+from dan.hooks.harness_of import harness_of
 from dan.hooks.tool_kind import tool_kind
+from dan.model.harness import Harness
 
 _CODEX_NAMES = {"agent_type": "subagent_type", "task_name": "description", "reasoning_effort": "effort"}
 
@@ -16,7 +18,7 @@ def main(stdin: TextIOBase, session: Callable, dirty_folders: Callable | None = 
     if tool_kind(d.get("tool_name")) != "agent":
         return 0
     given = d.get("tool_input") or {}
-    names = {} if d["tool_name"] in ("Agent", "Task") else _CODEX_NAMES
+    names = {} if harness_of(d["tool_name"]) is Harness.CLAUDE_CODE else _CODEX_NAMES
     inp = {names.get(k, k): v for k, v in given.items()}
     ctx = session()
     if lead_start_gate(ctx, inp, dirty_folders):
