@@ -12,7 +12,7 @@ def settle_unused(ports, job_file: Path, reason: str) -> bool:
               **exit_fields(None, reason)}
     queue = Queue(ports, job_file.parent)
     try:
-        return any(queue.update(job_file.stem, change, expect=state, bounded=True) is not None
+        return any(queue.update(job_file.stem, change, expect=state) is not None
                    for state in ("queued", "running"))
     except (LockStall, OSError):
         return False
