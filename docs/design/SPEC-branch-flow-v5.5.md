@@ -121,6 +121,7 @@ The zone coordinator's session starts in its ZWT, where Stage 3 has it work, so 
 - **One writer of `info/exclude`** (house rule 1; shared's info-exclude-one-home, 4a6ec2053; ADR 0266 amendment 2). Every line Dan adds to a repository's `info/exclude` goes through `dan.paths.write_excluded(files, git, root, lines, mark=None)`. Its pure core, `dan.paths.excluded_text`, decides the new text. It appends only the lines still missing, under the optional mark comment, and writes the common directory's file even from a linked worktree. It returns whether it wrote. A git or file error is raised, never swallowed. Runtime's `link_excluded` and zonetool's ledger exclude call it, and no other code writes that file.
 - **The team's settings when `settings.json` is tracked.** They go in as `.claude/settings.local.json`, by the same exclude-and-link step. Claude Code reads both files and runs the hooks of both, so the seat gets the team's hooks and keeps the repository's own settings.
 - **When `settings.local.json` is taken too,** the seat starts without the team's settings. Its setup writes one §28 fault line naming the seat and both files. No other route is built until that happens.
+- **A `.claude` folder that is neither tracked nor the team's** (`provision.py`; lrypynrz#7; ADR 0266 amendment 3). The team's own `.claude` holds a `.gitignore` that reads `*`. In a launch folder other than the repository root, a `.claude` without that file and with nothing git lists under it gets no team links. Setup warns `<folder>: neither tracked by git nor codeteam's; team links not made`, and the seat starts without them. Its files are not the team's, so nothing in it is moved or replaced.
 
 Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting index seed (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
 
@@ -2311,6 +2312,8 @@ checks that each does its own job. ADR 0167 records the calls made here, and ADR
        is filed twice.
      - **The fallback.** Only when MOOT is down or the write fails does the Director save a new Markdown file in its
        own `ledger/reports`: `codeteam2 say <manifest> reports <Director> REPORT <YYYY-MM-DD-topic>.md '<report>'`.
+       `codeteam say` takes the same REPORT form. It hands the report to that same writer before any other step,
+       so both commands write the file the same way (runtime `say.py`; lrypynrz#7; ADR 0267 amendment 1).
        The command sends no mail. It writes only to `<team root>/design/<Director>/ledger/reports/` and only a new
        file, a plain basename ending `.md`. It refuses a link on the path, and it refuses any seat but the team's own
        Director. It reads the file back before it answers. The Director then sends the path with its reply.

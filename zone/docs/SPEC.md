@@ -2419,6 +2419,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`zone_at_commit`, exit 5 when none). Without COMMIT it re-records the approval at the current commit when it is kept
     (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
     --since-approval, then approve <change> <current>`. Each approval `approve` saves, here and with `--with-fix`, sends one READY to the integration builder (the `[[assistants]]` entry whose agent is `integration-builder`; a team with none is told nothing).
+  - **`show CHANGE --since-approval` on a published change is refused** (`approval/inspect.py`; vmnkkuot#2; ADR 0271).
+    An approval is read only while its squash is unpublished, and a published squash is never approved, sent back or
+    withdrawn again (SPEC v5.5 §7). So the call exits 5, prints no diff, and writes one stderr line:
+    `show <change>: published at <commit>; --since-approval reads an unpublished squash; show <change> prints what
+    landed`. `show CHANGE` without the flag still prints the landed diff of a published change.
   - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
     fold, while his fix is its own change FIX on top of the squash. REVIEWED is the squash's current commit, the
     one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the
@@ -2556,7 +2561,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     After a plain publish, land calls `ccwuji after-publish <published> --move <unpublished>...`, one published
     zone as the positional, never a published zone inside `--move`. A zone whose `zone/<zone>` branch does not hold
     its newest published squash (its last `PUBLISHED_FILE` row's landed commit), whether or not `MOVES_FILE` marks
-    it, moves first in an `after-publish` of its own that names it. When a publish's moves fail, the record marks
+    it, moves first in an `after-publish` of its own that names it. So does a zone to be moved whose `zone/<zone>`
+    branch lacks a zone squash the base holds, with or without a `PUBLISHED_FILE` row: a commit in
+    `zone/<zone>..<base>` with the lines `Wuji-Zone: <zone>` and `Wuji-Squash-Of:` and no `Wuji-Squash-Request:` line
+    (`dan.landing.moves.squash_on_origin`; a git error reads as none). That covers a squash the base reached outside the
+    tool before `accept-positions` gave it a row (vmnkkuot#46; ADR 0271). The one list of zones owed this call, in
+    order, is `dan.landing.moves.owed_published`: the zones the record marks published, then the zones with a row,
+    then the zones found only by their squash on the base. When a publish's moves fail, the record marks
     the published zone and every such zone.
     A moved zone leaves the record and its folder, if it has one, is widened
     to its zone's folder paths at the new base (`widen_zone_folder`; best effort, but it waits with no deadline while ccwuji's folders lock is busy), and `move_zones_onto` removes a

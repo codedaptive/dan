@@ -43,3 +43,13 @@ SPEC v5.5 §27:
 - **A Markdown file always, MOOT never.** Bob named MOOT first, and a file in a ledger is not shared with the
   other seats.
 - **Any MOOT memory write.** That would undo step 3's read-only limit for everything but reports.
+
+## Amendment 1 (2026-12-25): codeteam say takes the REPORT form too
+
+- **Who decided:** the designer, on Orc-Dan #55517, from Kong's lrypynrz#7.
+- **What changed (SPEC v5.5 §27 step 2, the fallback).** `codeteam say` takes the same REPORT form as
+  `codeteam2 say`. It hands the report to the same writer before any other step, so the file is written the same
+  way whichever command the Director's text uses.
+- **Why.** Runtime built it this way (`say.py`, the REPORT branch before any routing), and Nagatha's integration
+  test proves the hand-off end to end. The spec named only `codeteam2 say`, so a reader could think the v1 command
+  refuses REPORT or writes the file its own way. It does neither.
