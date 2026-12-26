@@ -10,24 +10,21 @@ def _repo(ports, manifest):
     table's own `repo` is not read: it names a lane's checkout, which no runner serves."""
     try:
         repo = ports.files.read_manifest(manifest).get("repo")
-    except (OSError, ValueError, RuntimeError):
+    except (OSError, ValueError):
         return None
     return ports.expand(Path(repo)) if isinstance(repo, str) and repo else None
 
 
 def _discovered(ports, manifests, home):
-    """home's run/queue, then <repo>/run/queue of each manifest whose repo names a folder not already listed. A runner
-    serves run/queue in the checkout it runs for: production's in the codeteam checkout (home), codeteam-jj's in its
-    manifest's repo. The deck already lists both manifests, so no home folder is written into the code. A folder
-    with no runner is read too; read_queue leaves it out when it holds no job and has no live runner."""
-    folders = [Path(home) / "run" / "queue"]
-    seen = {ports.files.resolve(folders[0])}
-    for repo in filter(None, (_repo(ports, m) for m in manifests)):
-        folder = repo / "run" / "queue"
-        if ports.files.resolve(folder) not in seen:
-            seen.add(ports.files.resolve(folder))
-            folders.append(folder)
-    return folders
+    folders = {}
+    for checkout in (Path(home), *filter(None, (_repo(ports, m) for m in manifests))):
+        folder = checkout / "run" / "queue"
+        try:
+            resolved = ports.files.resolve(folder)
+        except OSError:
+            continue
+        folders.setdefault(resolved, folder)
+    return list(folders.values())
 
 
 def queue_dirs(ports, queue_dir, manifests, *, home=None):
