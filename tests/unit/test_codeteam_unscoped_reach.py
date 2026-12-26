@@ -35,6 +35,8 @@ def unscoped_case(tmp_path, worktree_history):
     first = worktree_history.commit(repo, "Cargo.lock", lock([], []))
     second = worktree_history.commit(repo, "Cargo.lock", lock(["d"], []))
     tip = worktree_history.commit(repo, "Cargo.lock", lock(["d"], ["d"]))
+    unplaced = worktree_history.commit(
+        repo, "Cargo.lock", lock(["d"], ["d"]) + '\n[[package]]\nname = "ghost"\nversion = "1.0.0"\n')
     files.ensure_folder(tmp_path / "no-workspace")
     nested = worktree_history.commit(repo, "no-workspace/Cargo.lock", lock([], []))
     invalid = worktree_history.commit(repo, "Cargo.lock", "not valid toml = [")
@@ -49,7 +51,7 @@ def unscoped_case(tmp_path, worktree_history):
     root = worktree_history.commit(repo, "Cargo.toml", '[package]\nname = "root"\nversion = "1.0.0"\n')
     git.remove_files(repo, ("Cargo.toml",))
     root_deleted = git.commit(repo, "remove root manifest")
-    refs = {"first": first, "second": second, "tip": tip, "nested": nested, "invalid": invalid,
+    refs = {"first": first, "second": second, "tip": tip, "unplaced": unplaced, "nested": nested, "invalid": invalid,
             "added": added, "deleted": deleted, "workspace_added": workspace_added, "owned": owned,
             "owned_deleted": owned_deleted, "root": root, "root_deleted": root_deleted, None: None}
 
@@ -94,6 +96,7 @@ def unscoped_case(tmp_path, worktree_history):
     ("no-workspace/Cargo.lock", "nested", "tip", None, (None, "missing-at-head"), []),
     ("no-workspace/Cargo.lock", "nested", "nested", None, (None, "no-workspace-manifest"), []),
     ("Cargo.lock", "tip", "invalid", None, (None, "unreadable-lock"), []),
+    ("Cargo.lock", "tip", "unplaced", None, (None, "unplaced-package:ghost"), []),
     ("crates/f/Cargo.toml", "invalid", "added", None, (set(), None), []),
     ("crates/f/Cargo.toml", "added", "deleted", None, (set(), None), []),
     ("crates/g/Cargo.toml", "deleted", "workspace_added", None, (None, "missing-at-base"), []),
@@ -150,7 +153,7 @@ def unscoped_case(tmp_path, worktree_history):
     ("Cargo.lock", "first", "second", ("e", "e"), ({"za"}, None), []),
     ("Cargo.lock", "first", "second", ("h", "a"), ({"za"}, "unowned-folder"), []),
 ], ids=["document", "other-file-no-kit", "no-base", "owned-crate", "unowned-crate",
-        "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock",
+        "missing-at-base", "missing-at-head", "no-workspace-manifest", "unreadable-lock", "unplaced-lock-package",
         "new-crate-outside-zones-added", "new-crate-outside-zones-deleted",
         "new-workspace-crate-outside-zones", "owned-crate-manifest-deleted", "root-manifest-missing",
         "deps-entry-changed", "package-field-changed", "profile-release-unplaced", None, "unplaced-sorted-join",
