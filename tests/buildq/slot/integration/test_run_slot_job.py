@@ -195,5 +195,9 @@ def test_run_slot_job_retry_failure(ports, world, scenario):
     assert sum(reason in report for report in reports) == (2 if scenario == "final-settle-stalls" else 1)
     if scenario == "final-settle-stalls":
         assert any(report.startswith("ccdan slot: could not record the build's exit in ") for report in reports)
+        assert ports.files.exists(fault_log_path(ports.home))
+        faults = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+        assert len(faults) == 1
+        assert json.loads(faults[0])["reason"].startswith("lock-wait: gave up waiting for Q/.lock")
     else:
         assert any(report.startswith("ccdan slot: the ccjin retry of ") for report in reports)
