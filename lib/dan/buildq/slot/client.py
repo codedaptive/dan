@@ -80,7 +80,10 @@ def command(ports, name, args):
     if not needs_turn:
         return argv
     from dan.buildq.slot.held_ticket import held_ticket
-    if held_ticket(ports):
+    if ticket := held_ticket(ports):
+        from dan.buildq.slot.owner_repeats import owner_repeats
+        if name == "ccjin" and subcommand(name, args) == "prove" and not owner_repeats(ports, ticket):
+            return [ports.python, str(ports.root / "bin" / "buildq" / "slot" / "run_tool.py"), "--held-prove", tool, *args]
         return argv
     from dan.buildq.slot.admission import wait_for_turn
     jf = wait_for_turn(ports, name, args, binary=tool, estimate=_estimate(ports, name, tool, args))
