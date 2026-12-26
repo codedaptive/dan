@@ -43,6 +43,7 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
 @pytest.mark.parametrize("heads,expected,forbidden", [
     pytest.param({}, "(here and on origin)", "GitHub", id="unset"),
     pytest.param({"heads_remote": "none"}, "(here)", "here and on", id="none"),
+    pytest.param({"local_only": True, "heads_remote": "gh"}, "(here)", "here and on", id="local-only"),
     pytest.param({"heads_remote": "https://user:tok3n@example.com/o/r.git"},
                  "(here and on https://example.com/o/r.git)", "tok3n", id="url"),
 ])
