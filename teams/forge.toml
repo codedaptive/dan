@@ -22,7 +22,6 @@ orc_permission_mode = "bypassPermissions"
 gpt_context_tokens = 1000000
 lane_branch_prefix = "lane/"
 # No pushes to Forge's origin until Bob says (restructure §3).
-backup = false
 mirror_remote = ""   # no mirroring for forge (Orc-Dan #31402; creator 12-11)
 local_only = true
 builder = "Nagatha"
