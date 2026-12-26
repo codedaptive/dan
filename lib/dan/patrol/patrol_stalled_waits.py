@@ -84,13 +84,15 @@ def _quiet(ports, st: Mapping[str, Mapping]) -> Callable[[Mapping], tuple[bool, 
 
 
 def patrol_stalled_waits(ports, t: PatrolTeam, lanes: Mapping[str, Any], records: Iterable[Mapping], held: frozenset,
-                         landing: Iterable[str], now: float, st: Mapping[str, Mapping],
+                         landing: Iterable[str] | None, now: float, st: Mapping[str, Mapping],
                          log: Callable[[str], None] | None = None) -> list[str]:
     """stalled_waits' lines for a team that lands with codeteam-land; [] for any other team, or when the check fails
     (then one line to log, when log is given). records: the open work-order records read this round; held: the lanes
-    the user holds; landing: work orders a live land names; st: the loop's state per session, keyed by lane, whose
-    records show each lane's leads (lead_state). It passes the ledger rows as names, and as `staged` the
-    records whose tree a waiting row of their own lane stages (staged_trees)."""
+    the user holds; landing: work orders a live land names, None when unknown (then []); st: the loop's state per
+    session, keyed by lane, whose records show each lane's leads (lead_state). It passes the ledger rows as names, and
+    as `staged` the records whose tree a waiting row of their own lane stages (staged_trees)."""
+    if landing is None:
+        return []
     try:
         land = t.root / "land"
         if not directory(ports.files, land / "wo") or not is_landing(t):
@@ -100,7 +102,7 @@ def patrol_stalled_waits(ports, t: PatrolTeam, lanes: Mapping[str, Any], records
         trees = staged_trees(ports, t, lanes, held)
         return stalled_waits(records, _waits(ports, t, lanes, held), sets, _quiet(ports, st), now, skip=frozenset(landing),
                              staged=frozenset(r["wo"] for r in records if Path(r["tree"]) in trees))
-    except Exception as e:      # a patrol never fails on one check
+    except Exception as e:
         if log:
             log(f"patrol stalled waits skipped: {type(e).__name__}: {e}")
         return []

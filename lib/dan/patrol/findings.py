@@ -43,7 +43,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
     to every lane's lines, to the stalled check (with the trees the lanes' ledgers stage as waiting,
     staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
-    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
+    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. While the landing
+    list is unknown (patrol_landing) neither check gives a line. Who is inside each
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
     and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
 
@@ -70,7 +71,9 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             retired = retired_work_orders(ports.files, t.root / "land")
     except Exception:
         pass
-    landing = patrol_landing(ports, t, team.manifest)
+    update_state = getattr(team, "update_state", None)
+    landing = patrol_landing(ports, t, team.manifest, meta=st.setdefault("_patrol", {}),
+                             save=update_state and (lambda fields: update_state("_patrol", fields)), log=log)
     ledgered = ledgered_trees(ports, t, tj["lanes"])
     covered = partial(covered_tree, ports, ledgered=ledgered)
     for n, r in sorted(tj["lanes"].items()):
