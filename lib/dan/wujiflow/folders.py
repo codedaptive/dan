@@ -152,6 +152,8 @@ def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | No
         target = os.path.realpath(os.path.join(cwd, folder))
         matches = [tree.path for tree in self.git.worktrees(cwd) if os.path.realpath(tree.path) == target]
     elif folder is None and zone and request:
+        if not zone.strip() or _malformed(request):
+            raise ValueError(f"malformed zone {zone!r} or request {request!r}")
         target = f"refs/heads/req/{zone}/{request}"
         matches = [tree.path for tree in self.git.worktrees(cwd) if tree.branch == target]
     else:
@@ -164,8 +166,12 @@ def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | No
     return found
 
 
+def _malformed(name: str) -> bool:
+    return not name.strip() or "/" in name
+
+
 def _remove_named(self, cwd, name: str) -> str:
-    if not name.strip() or "/" in name:
+    if _malformed(name):
         raise ValueError(f"malformed request folder name {name!r}")
     found = [tree.path for tree in self.git.worktrees(cwd) if tree.branch
              and tree.branch.startswith("refs/heads/req/") and tree.branch.endswith(f"/{name}")]
