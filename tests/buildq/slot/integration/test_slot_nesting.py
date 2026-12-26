@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.slot.client import command
 from dan.paths.env_name import env_name
 from dan.testing.buildq import child, held_slot
@@ -117,6 +118,10 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
         job["pid_stamp"] = submitted
     if kind == "run" and owner != "ancestor-no-jin2":
         job["jin2"] = True
+    if owner == "ancestor-no-jin2":
+        manifest = world.q.parent / "job.toml"
+        ports.files.write_text(manifest, '[land]\njin = 2\n')
+        job.update(jin2=False, env={env_name("CODETEAM_MANIFEST"): str(manifest)})
     if owner == "ancestor-prove":
         job["command"] = ["ccjin", "prove", "--level", "zut"]
     if owner not in ("flag", "missing"):
@@ -161,6 +166,8 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
                   if name == "ccjin" and owner != "ancestor-prove"
                   and (kind == "slot" or owner == "ancestor-no-jin2") else [])
         assert argv == [*prefix, tool, *expected_args]
+    if owner == "ancestor-no-jin2":
+        assert job_uses_jin(ports, world.read(ticket)) is False
 
 
 def test_parallel_clippy_tickets_nested_check_held(ports, world, tmp_path):

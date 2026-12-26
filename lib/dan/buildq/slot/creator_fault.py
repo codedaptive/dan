@@ -1,7 +1,6 @@
+from dan.buildq.creator_reason import REASON
 from dan.failures.append_unless_logged import append_unless_logged
 from dan.paths.fault_log import fault_log_path
-
-REASON = "ccjin prove exited 4: Jin's setup needs creator"
 
 
 def creator_fault(ports, folder: str) -> None:

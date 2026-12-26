@@ -28,6 +28,29 @@ def queued(world, ports):
                      test_flags=["--scope", "ignored"], command=["pytest"])
 
 
+@pytest.fixture
+def queued_without_jin(world, ports):
+    manifest = world.q.parent / "job.toml"
+    ports.files.write_text(manifest, '[land]\njin = 0\nroot_files = ["jin.toml"]\n')
+    return world.put("T", env={env_name("CODETEAM_MANIFEST"): str(manifest)}, command=["pytest"])
+
+
+def test_run_keeps_jin_off_when_manifest_changes(queued_without_jin, world, runner, ports):
+    ports.proc.programs["zone-tool"] = lambda call: (0, Result(5))
+    runner.start(queued_without_jin)
+    first = world.read("T")
+    assert first.get("jin2") is False
+    manifest = Path(queued_without_jin["env"][env_name("CODETEAM_MANIFEST")])
+    ports.files.write_text(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+    world.write(queued_without_jin["record"], {"result": "FAIL", "exit": 23})
+    runner.reconcile_run(first, {})
+    job = world.read("T")
+    assert (job["state"], job["result"], job["exit"]) == ("done", "FAIL", 23)
+    assert job.get("repeats", 0) == 0 and not job.get("repeated")
+    assert len([p for p in ports.proc.processes.values() if p.invocation.argv[0] == "zone-tool"]) == 1
+    assert ports.jin.calls == []
+
+
 @pytest.mark.parametrize("count,passes,code,verdict,clear_worktree", [
     pytest.param(0, True, 0, "PASS", False, id="no-rows-passes"),
     pytest.param(1, True, 0, "PASS", False, id="1-True-0-PASS"),

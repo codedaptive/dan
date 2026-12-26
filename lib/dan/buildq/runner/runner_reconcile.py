@@ -4,13 +4,13 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.log_answered import log_answered
 from dan.model.job_alive import job_alive
 from dan.model.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
 from dan.buildq.read_json import read_json
-from dan.buildq.runner.ccjin_run import job_jin
 from dan.buildq.runner.missing_env_clause import missing_env_clause
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
@@ -116,7 +116,7 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
         ran = exit_fields(rc, ADOPTED)
         if job.get("stopped") is not None:
             return self.settle(job, "broken", expect, reason=job["reason"], **ran)
-        if job_jin(self.ports, job):
+        if job_uses_jin(self.ports, job):
             fields = proof_fields(self.ports.files, self.q / f"{job['ticket']}.log", job, ran["exit"])
             return self.settle(job, expect=expect, **fields, **ran)
         record = read_json(self.ports.files, Path(job["record"])) if job.get("record") else None
