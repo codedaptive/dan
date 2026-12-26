@@ -162,6 +162,12 @@ from dan.model.text_without_credentials import text_without_credentials
     pytest.param("failed [/srv/r?tok here", "failed [/srv/r here", id="bracket-break-path-query"),
     pytest.param("failed {/srv/r?tok here", "failed {/srv/r here", id="brace-break-path-query"),
     pytest.param("failed @bob here", "failed bob here", id="empty-user-at"),
+    pytest.param("see https://h/r,user:p w@host:o end", "see https://host:o end", id="joined-space-in-password"),
+    pytest.param("failed https://tok@h/r,user:p<w@host:o here", "failed https://host:o here",
+                 id="user-url-joined-angle-password"),
+    pytest.param("failed error:https://h/r?token=SEC here", "failed error:https://h/r here",
+                 id="colon-label-url-query"),
+    pytest.param("failed error:https://u:pw@h/r here", "failed error@h/r here", id="colon-label-url-password"),
 ])
 def test_text_without_credentials(text, expected):
     assert text_without_credentials(text) == expected
