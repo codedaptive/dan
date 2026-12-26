@@ -35,5 +35,5 @@ class RunnerSettleOver:
         else:
             if job["ticket"] not in self.children:
                 runner_log(self.ports, self.q, f"adopt {job['ticket']}: no exit to collect, settled once")
-            self.finish_run(job, rc)
+            self.finish_run(job, rc, expect="running")
         self.forget_child(job["ticket"])

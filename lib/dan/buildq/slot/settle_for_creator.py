@@ -1,22 +1,30 @@
 from pathlib import Path
 
 from dan.buildq.queue import Queue
-from dan.buildq.slot.creator_fault import creator_fault, creator_fields
+from dan.buildq.slot.creator_fault import creator_fault
+from dan.buildq.slot.creator_fields import creator_fields
+from dan.buildq.slot.fault_folder import fault_folder
+from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.buildq.slot.slot_name import SLOT
 from dan.model.errors import LockStall
 
 
 def settle_for_creator(ports, job_file: Path, rc: int) -> None:
     """Settles the job broken with the tool's exit and the creator reason, under Q/.lock and only while it still says
-    running, then writes the fault line only when that settle wrote. It waits for Q/.lock with no bound, as
-    record_exit does: a wait that gave up would let record_exit write done with no fault line. A LockStall or
-    OSError from the settle is reported as one stderr line and swallowed; any other error is raised."""
+    running. It writes the creator fault line when that settle wrote, naming the job's worktree, or when the job file
+    is gone, naming the caller's folder; a job in another state gets no line. The wait for Q/.lock is bounded by
+    CODETEAM_BUILDQ_LOCK_WAIT seconds. A LockStall or OSError from the settle is reported as one stderr line and
+    swallowed, and the job is left as it is; a LockStall also writes the lock-wait fault line. Any other error is
+    raised."""
+    queue = Queue(ports, job_file.parent)
     change = {"state": "broken", "finished": ports.clock.now(), "position": None, "hold": None,
               **creator_fields(rc)}
     try:
-        written = Queue(ports, job_file.parent).update(job_file.stem, change, expect="running", bounded=False)
+        written = queue.update(job_file.stem, change, expect="running", bounded=True)
     except (LockStall, OSError) as e:
         ports.report(f"{SLOT}: could not record the build's exit in {job_file}: {type(e).__name__}: {e}")
+        if isinstance(e, LockStall):
+            lock_wait_fault(ports)
         return
-    if written is not None:
-        creator_fault(ports, written.get("worktree") or str(ports.cwd))
+    if written is not None or queue.read(job_file.stem) is None:
+        creator_fault(ports, fault_folder(ports, written))

@@ -5,23 +5,26 @@ from pathlib import Path
 
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.runner.ccjin_run import job_jin
-from dan.buildq.slot.creator_fault import REASON
+from dan.buildq.slot.creator_fault import REASON, creator_fault
+from dan.buildq.slot.fault_folder import fault_folder
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.buildq.slot.held_ticket import held_ticket
 from dan.buildq.slot.jin_repeats import jin_repeats
+from dan.buildq.slot.owner_job_path import owner_job_path
 from dan.buildq.slot.run_tool import run_tool
 from dan.buildq.slot.settle_for_creator import settle_for_creator
 from dan.buildq.slot.slot_name import SLOT
 from dan.buildq.slot.subcommand import subcommand
 from dan.buildq.slot.worktree import build_worktree
-from dan.paths.queue import queue_path
 
 
 def _settle_owner(ports: SlotPorts, owner: Path | None, code: int) -> None:
     ports.report(f"{SLOT}: {REASON}")
     if owner is None and (ticket := held_ticket(ports)):
-        owner = queue_path(ports.env, ports.expand, lambda: ports.root) / f"{ticket}.json"
-    if owner is not None:
+        owner = owner_job_path(ports, ticket)
+    if owner is None:
+        creator_fault(ports, fault_folder(ports, None))
+    else:
         settle_for_creator(ports, owner, code)
 
 
