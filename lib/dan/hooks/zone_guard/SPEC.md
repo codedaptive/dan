@@ -217,7 +217,11 @@ event (argv[1]):
             request's base; a folder, a special file, a path changed before the
             call or one git cannot restore is left. When the call changed the
             request base or moved HEAD to a commit not holding the recorded
-            HEAD, it logs a skip, undoes nothing and does not block.
+            HEAD, it logs a skip, undoes nothing and does not block. After the
+            call it reads the folder's Wuji record again: an unreadable or
+            invalid record blocks with the fault, without judging or undoing
+            changes. If the record no longer names a request folder of this
+            lane, the call is not checked and the skip is logged.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push
