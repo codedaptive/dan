@@ -290,7 +290,9 @@ prints the bytes freed per folder and in total.
   settings from the job's submitted `env` only, the environment handed to the child; the runner's own environment
   does not supply missing settings. The runner requires both no growth in the job's log
   and tree CPU below the threshold over twice the configured window, giving zone-tool's own watchdog the first
-  chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window.
+  chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window. For a
+  child the runner started, it retains the two hang settings from start until the child is forgotten, even if the job
+  settles and its env is cleared before the first observation; it does not retain the env itself.
   One process table is shared by the run jobs at each decision, excluding the runner and its subtree from CPU.
   A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
 - **The environment.** In `queue.toml`'s `[job_env]`, `drop_affixes` and `drop_parts` are read independently. A key
@@ -391,9 +393,9 @@ without `Q/.lock`. A decision that raises, including one whose lock wait gave up
 and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
 goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
 job sits out its own steps and the others go on. Every queue update, including the slot client's exit record and owner
-settle, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner settle, exit record and requeue write record a lock-wait
-fault line when they give up, naming whether the lock could not be taken or the wait was exhausted, and leave the job
-unchanged. When the slot client waits for
+settle, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner settle, exit record, requeue write, retry's final settle
+and unused-job settle record one lock-wait fault line when they give up, naming whether the lock could not be taken or
+the wait was exhausted, and leave the job unchanged. When the slot client waits for
 admission or observes a joined job, a missing or unreadable runner beat,
 including a boolean or non-finite beat, is treated as stale.
 
@@ -464,12 +466,13 @@ A Jin 2 prove job that exits 5 repeats once, as SPEC v5.5 §1 says of exit 5 (wt
 The job's `repeats` counts the repeat. A second exit 5 settles the job `broken` with the reason
 `Work remains in <worktree>`. A `ccjin prove` the slot client runs itself has no queue job. That is a prove run at once
 inside a held slot (`CODETEAM_SLOT_HELD`), or an admitted slot prove the client runs through `run_tool`. The slot client
-gives it the same single repeat, and a second exit 5 ends the call with that exit and the same `Work remains` line.
-So every gated `ccjin prove` gets exactly one repeat (ADR 0240 amendment 2). All these paths call one repeat function
-(house rule 1), and each call is repeated at most once:
-the build queue is the one place the repeat happens, so a caller does not repeat it again (ADR 0240 amendment 1).
-A held prove is not repeated by the slot client when its owner already repeats: a Jin 2 run job or a slot job whose
-own command is a `ccjin prove`.
+gives a gated prove the same single repeat, and a second exit 5 ends the call with that exit and the same `Work remains`
+line. A held prove with `--json` that exits 5 is not repeated: it returns exit 5 with Jin's single report. An ungated
+prove on the held `--always` path is not repeated either. Otherwise a gated `ccjin prove` gets one repeat (ADR 0240
+amendment 2). Each call is repeated at most once: the build queue is the one place the repeat happens, so a caller
+does not repeat it again (ADR 0240 amendment 1). A held prove is not repeated by the slot client when its owner already
+repeats: a Jin 2 run job or a slot job whose own command is a `ccjin prove`. The runner records Jin 2 status for every
+run job at start and uses that recorded status while settling it, even if the manifest changes during the run.
 
 A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
