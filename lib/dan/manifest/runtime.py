@@ -1,5 +1,5 @@
 """Interpret [v2] without creating a team folder or starting a session."""
-from dan.manifest.save_push_state import save_push_state
+from dan.manifest.save_push_state import UNRESOLVED, Unresolved, save_push_state
 from dan.model.errors import ManifestError
 from dan.model.new_stored_names import NEW_STORED
 from dan.model.team import RuntimeSettings
@@ -17,7 +17,7 @@ def default_warm_s(cache_ttl):
 
 
 def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None = None,
-                     checkpoint_url: str | None = None) -> RuntimeSettings:
+                     checkpoint_url: str | None | Unresolved = UNRESOLVED) -> RuntimeSettings:
     """The runtime attributes of a team. Gather and warm times are seconds, idle exit is in minutes."""
     if not isinstance(cfg, dict):
         raise ManifestError(f"[v2] must be a table, not {cfg!r}")
