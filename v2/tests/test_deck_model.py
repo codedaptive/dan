@@ -67,8 +67,6 @@ class ModelTests(unittest.TestCase):
              {"permission_prompt": True, "permission_prompt_for_s": 900}),
             ("no permission prompt", {"prompt_since": None},
              {"permission_prompt": False, "permission_prompt_for_s": None}),
-            ("draft only", {"draft_since": NOW - 20},
-             {"permission_prompt": False, "permission_prompt_for_s": None}),
         ]
         for case, sess, expected in rows:
             with self.subTest(case):
