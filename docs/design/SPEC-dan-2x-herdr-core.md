@@ -589,7 +589,7 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
     - Program code that acts for a seat passes its own manifest's team.
     - The verbs read `CODETEAM_SESSION` and `CODETEAM_TEAM` from the environment as given. A command-line prefix that
       sets either one to another seat or team is a deliberate act, not an accident. The guard's scope is accidents
-      (SPEC v5.5 §8; ADR 2033), so the zone guard does not refuse such a prefix. §10.8.7's preflight relies on it:
+      (SPEC v5.5 §11; ADR 2033), so the zone guard does not refuse such a prefix. §10.8.7's preflight relies on it:
       it runs `CODETEAM_SESSION=<seat> codeteam2 decisions`. What the check stops is the ordinary mistake: a seat
       running a verb against another team's manifest (Orc #6304; ADR 2034).
   - **A named target is one seat.** `handoff --read <seat>` names its target by seat key, or by a display name only
@@ -1175,13 +1175,14 @@ and it may save a report it was asked for.
   lets through the Director's own mail (`codeteam2 say`), since a reply is how its answers reach anyone (hooks'
   port-director-reports, Kong, Orc #9295). That mail goes, under the Director's own session and the team's own
   manifest, only to the team's orchestrator, its designer, `creator`, `codeteam` and the team's users (Bob), one or
-  several of them. Mail to `all`, to a lane or any other seat, on a `link:` channel, or from an external assistant is
-  refused, so the Director's answers reach the workshop and never steer the floor around the orchestrator (Kong
-  #9883, Orc #9886). The guard also lets through the session's own task list (`TaskCreate`, `TaskUpdate`), which every
-  seat keeps and which writes nothing outside the session (Orc #9362). Nothing else that writes gets through: no
-  file edit, no other write tool and no other command. The guard knows the Director only from the team manifest.
-  When that manifest cannot be read, it fails closed for every staff session but the orchestrator's (SPEC v5.5 §8, "A
-  team manifest the guard cannot read"), so a Director never gets an ordinary seat's writes because of the fault.
+  several of them. A message is refused whole when any recipient is `all`, a lane or any other seat, or when it is
+  sent on a `link:` channel or on an external assistant's channel (Kong, nsoowusx), so the Director's answers reach
+  the workshop and never steer the floor around the orchestrator (Kong #9883, Orc #9886). The guard also lets through
+  the session's own task list (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`), which every seat keeps and which
+  writes nothing outside the session (Orc #9362; nsoowusx#1). Nothing else that writes gets through: no file edit, no
+  other write tool and no other command. The guard knows the Director only from the team manifest. When that manifest
+  cannot be read, it fails closed for every staff session but the orchestrator's (SPEC v5.5 §11, "A team manifest the
+  guard cannot read"), so a Director never gets an ordinary seat's writes because of the fault.
 - **The Director's folder and its includes** (as Dan 1.x's Director seat, `e1c24cd97`; loop and runtime, Orc #9425).
   Claude Code's approval of a folder's external `CLAUDE.md` includes (`hasClaudeMdExternalIncludesApproved`) is given
   to a Director's folder only when every `@` import in its `CLAUDE.md`, outside code fences, resolves inside the team's

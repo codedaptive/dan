@@ -33,8 +33,10 @@
 - **What changed in the spec:** team-contract.md "The team folder" takes `<stem>` from the manifest's file name after
   symlinks are resolved, not from the path the caller was given.
 - **Why:** one manifest file is one team. When a symlink's name differs from its target's, the given-path rule would
-  give that one team two folders, depending on which path a tool was handed. Runtime's `Team`, loop's `team_hook` and
-  `seat_of_sid`, and hooks' `team_folder.py` already resolve first, so the code agrees and the text follows it.
+  give that one team two folders, depending on which path a tool was handed. At the base set team-folder-default
+  started from (437a66150), only runtime's `Team` resolved the manifest first; that set added the resolve step to
+  loop's `team_hook` and `seat_of_sid` (1bb56c609) and to hooks' `team_folder.py` (54f7e4162), so the code on
+  develop-2.x agrees and the text follows it (Kong, nsoowusx).
 - **Option not taken:** the file name of the path as given. It would need three zones to change one line each, and it
   would let one team's tools disagree about its folder.
 
@@ -53,3 +55,17 @@
   the rule, and every other caller asks that reader.
 - **Option not taken:** refuse an empty `worktree_root` when the manifest loads. It would stop a team over a value
   whose meaning is plain, and the default already gives the right folder.
+
+## Amendment 3 (2026-12-25): a relative worktree_root is taken from the manifest's folder
+
+- **Who decided:** the designer, on Kong's question on sslwpmuw (#10708) as Orc #10713 brought it, taking Orc's pick (a).
+- **What changed in the spec:** team-contract.md "The team folder" says an absolute `worktree_root` is used as given
+  and a relative one is taken from the folder holding the manifest after symlinks are resolved, never from the working
+  directory. It also takes Kong's two wording fixes: the absent case reads "absent, counting empty, blank or
+  non-string as absent", and "blank" means only whitespace.
+- **Why:** shared's `session_root` took a relative value as given, so the folder followed the working directory, and
+  runtime, which reads through it, got a different folder depending on where a tool started. That is the fault
+  amendment 2 removed for an empty value. The manifest's own folder is fixed for a given manifest, and amendment 1
+  already resolves the manifest to one file, so one manifest gives one folder.
+- **Options not taken:** refuse a relative value as a manifest fault, which stops a team over a value with a plain
+  stable meaning; leave it relative to the working directory, which is the fault itself.

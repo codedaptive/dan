@@ -4,11 +4,13 @@ A codeteam team is `codeteam/teams/<team>.toml` plus `~/devlop/team-<x>/`. This 
 says which layer each piece of configuration lives in, so a fix made for one team
 reaches every team. Started 2026-10-21; extend it as the contract grows.
 
-**The team folder** is the manifest's `worktree_root`, with `~` expanded. A `worktree_root` that is empty, only
-blank, or not a string counts as absent (Kong #10514, ADR 2041). A manifest with no `worktree_root` has
-`~/devlop/team-<stem>`, where `<stem>` is the file name without `.toml` of the manifest after symlinks are resolved,
-so one manifest file gives one folder whatever path names it; the product name never decides it (Coord-runtime #8813,
-ADR 2041). One reader in `shared` gives this folder, and every other caller asks it.
+**The team folder** is the manifest's `worktree_root`, with `~` expanded. An absolute value is used as given; a
+relative one is taken from the folder holding the manifest after symlinks are resolved, never from the working
+directory (Kong #10708, ADR 2041). When `worktree_root` is absent, counting a value that is empty, blank (only
+whitespace) or not a string as absent (Kong #10514), the team folder is `~/devlop/team-<stem>`, where `<stem>` is the
+file name without `.toml` of the manifest after symlinks are resolved. So one manifest file gives one folder whatever
+path names it and wherever a tool starts; the product name never decides it (Coord-runtime #8813, ADR 2041). One
+reader in `shared` gives this folder, and every other caller asks it.
 
 ## Global: every team, set once
 

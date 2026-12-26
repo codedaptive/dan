@@ -24,7 +24,6 @@ lane_effort = "medium"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 8   # raised for the conversion's eight lanes (Bob #7653, plan section 2)
-backup = true
 guard = "Kong"
 guard_per = "feature"
 review = "fix-forward"   # Bob, 2026-11-30 (creator #22052): fix-forward review on every team
@@ -112,7 +111,6 @@ owns = [
         "lib/dan/runtime/CONDITIONS.md",
         "lib/dan/runtime/api_resume",
         "lib/dan/runtime/approvals.py",
-        "lib/dan/runtime/backups.py",
         "lib/dan/runtime/bundle.py",
         "lib/dan/runtime/check_manifests.py",
         "lib/dan/runtime/check_team",
@@ -229,14 +227,10 @@ owns = [
         "tests/runtime/test_record_*",
         "tests/runtime/test_refresh_live_cwds.py",
         "tests/runtime/test_refuse_*",
-        "tests/runtime/test_remote_backup_warning.py",
         "tests/runtime/test_seed_*",
         "tests/runtime/test_shell_words.py",
         "tests/runtime/test_status_summary.py",
-        "tests/runtime/test_sweep_backups.py",
-        "tests/runtime/test_teardown_backup_warning.py",
         "tests/runtime/test_tmux_add.py",
-        "tests/runtime/test_v1_backup.py",
         "tests/runtime/test_v55_*",
         "tests/runtime/test_walls_refusals.py",
         "tests/runtime/test_watch_agent_default_max.py",

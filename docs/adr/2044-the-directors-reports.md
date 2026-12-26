@@ -124,3 +124,15 @@
   changed. Having loop clear the flag itself would make a second writer, the case amendment 4 closed. Running the one
   check at every start clears a stale approval and keeps one writer.
 - **Option not taken:** loop's start withholds or clears the flag on its own. That is a second copy of the rule.
+
+## Amendment 9 (2026-12-26): the mail refusal and task list say what the guard does
+
+- **Who decided:** the designer, on Kong's nsoowusx review (#10537) and finding nsoowusx#1 as Orc #10804 brought them.
+- **What changed in the spec:** herdr-core §14 "The guard" says a Director message is refused whole when any
+  recipient is `all`, a lane or another seat, or when it is sent on a `link:` channel or on an external assistant's
+  channel. Amendment 5's "from an external assistant" named the sender, but the check reads the channel. The
+  session's own task list is named as all four tools: `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet`. The
+  unreadable-manifest rule is cited as SPEC v5.5 §11, where it sits.
+- **Why:** hooks' `director_command.py` refuses by channel and needs every recipient allowed, and the hooks allow-list
+  and SPEC v5.5 §11 name four task tools. The text now says what the code and the other spec already do; no rule
+  changed.

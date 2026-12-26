@@ -3,7 +3,7 @@
 - **Status:** accepted.
 - **Date:** 2026-12-25
 - **Who decided:** the designer, on land's join-rebase-inputs as Orc #10259 brought it (creator #10234), amending land's
-  and Orc's pick. The interim on unresolved names is out to Bob as `join-unresolved-interim-2`.
+  and Orc's pick. The interim on unresolved names is not decided: it waits for Bob on `join-unresolved-interim-2`.
 
 ## What changed in the spec
 
@@ -16,12 +16,13 @@
     Ting;
   - *not indexed:* refuses only for a file of Z or R missing from the index, owner Ting;
   - *unresolved:* names from outside the repository never count; an unresolved call into the repository's own code
-    refuses. While ccting reports both as one count, the join does not refuse on this reason and records the count, and
-    nothing calls the pick complete while that count is above zero (creator #10313).
+    refuses. ccting reports both as one count. The designer's interim (do not refuse on this reason, record the count)
+    is pending Bob's ruling on `join-unresolved-interim-2`. It is not approved policy, and it is not switched on until
+    he rules (creator #10544). Nothing calls the pick complete while that count is above zero (creator #10313).
 
-- **The same bullet's owner for an unresolved call in this repository's code** is creator, not "the lane that declares
-  the repository's resolution rules in Ting's project config": no lane here holds Ting's settings (Orc #10311). Such a
-  call, a `host.<name>` call or a port bound at program start, is Ting's to follow, and creator carries it there.
+- **The same bullet's owner for an unresolved call in this repository's code** is Ting, and creator carries it there,
+  not "the lane that declares the repository's resolution rules in Ting's project config": no lane here holds Ting's
+  settings (Orc #10311). That covers a `host.<name>` call and a port bound at program start.
 
 - **New bullet "With Jin off"** (land #10376, Orc #10377): with `land.jin = 0` the covers clause does not apply. G1 is
   one check, the tool-check through Make, whose cover is R and the tests ccting names for R. The join reruns it when
