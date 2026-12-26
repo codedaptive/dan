@@ -1,8 +1,7 @@
 """Runtime.backup_branches: the team's branches to mirror."""
 from dan.manifest.landing import land_v55, landing, landing_branch
 from dan.model.errors import GitError
-
-_ZONE_PREFIXES = ("zone/", "zone-replay/", "checkpoint/")
+from dan.paths.is_zone_head import ZONE_HEAD_PREFIXES
 
 
 def backup_branches(self):
@@ -16,7 +15,7 @@ def backup_branches(self):
     git = self.ports.session_git
     repo = str(t.repo)
     if land_v55(t):
-        heads = [h for prefix in _ZONE_PREFIXES for h in _heads(git, repo, prefix)]
+        heads = [h for prefix in ZONE_HEAD_PREFIXES for h in _heads(git, repo, prefix)]
         heads += [t.integration] if t.integration else []
     else:
         heads = _heads(git, repo, t.prefix)
