@@ -165,8 +165,8 @@ def remove_folder(self, cwd, name: str | None = None, *, folder: str | Path | No
 
 
 def _remove_named(self, cwd, name: str) -> str:
-    if not name:
-        raise ValueError("a folder name is required")
+    if not name.strip() or "/" in name:
+        raise ValueError(f"malformed request folder name {name!r}")
     found = [tree.path for tree in self.git.worktrees(cwd) if tree.branch
              and tree.branch.startswith("refs/heads/req/") and tree.branch.endswith(f"/{name}")]
     if len(found) > 1:
