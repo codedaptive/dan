@@ -131,6 +131,22 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "echo patch | git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="widget-pipe-unset-config-env"),
     pytest.param("Widget", "echo patch | git zap", "config-apply", 2, "git apply or git am reading a pipe the guard cannot read", id="widget-pipe-config-apply"),
     pytest.param("Kong", "echo evil.diff | xargs git zap", "config-apply", 2, "the guard cannot read the diff", id="kong-xargs-config-apply"),
+    pytest.param("Kong", "xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-xargs-a"),
+    pytest.param("Kong", "xargs --arg-file=list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-xargs-arg-file-equals"),
+    pytest.param("Kong", "xargs --arg-file list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-xargs-arg-file"),
+    pytest.param("Kong", "xargs -alist git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-xargs-attached-a"),
+    pytest.param("Kong", "xargs -0a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-xargs-null-a"),
+    pytest.param("Kong", "parallel -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-parallel-a"),
+    pytest.param("Kong", "parallel git apply :::: list", "runner-list", 2, "the guard cannot read the diff", id="wlq12-parallel-input-file"),
+    pytest.param("Kong", 'xargs -a list sh -c \'git apply "$@"\' sh', "runner-list", 2, "the guard cannot read redirected git config", id="wlq12-xargs-shell"),
+    pytest.param("Kong", "env xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-env-xargs"),
+    pytest.param("Kong", "sudo xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-sudo-xargs"),
+    pytest.param("Widget", "xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-a"),
+    pytest.param("Widget", "xargs --arg-file=list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-arg-file-equals"),
+    pytest.param("Widget", "xargs -alist git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-attached-a"),
+    pytest.param("Widget", "xargs -0a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-null-a"),
+    pytest.param("Widget", "parallel -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-parallel-a"),
+    pytest.param("Widget", "parallel git apply :::: list", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-parallel-input-file"),
     pytest.param("Kong", "git -c alias.zap='!git apply' zap", None, 2, "a `!` alias the guard cannot follow", id="kong-no-stdin-shell-alias"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="kong-no-stdin-unset-config-env"),
     pytest.param("Kong", "git --config-env=alias.zap=V zap change.diff", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="kong-no-stdin-unset-config-env-file"),
@@ -208,6 +224,11 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
         config = home / ".gitconfig"
         config.write_text(f"[alias]\n{alias} = {target}\n")
         env["GIT_CONFIG_GLOBAL"] = str(config)
+    elif name == "runner-list":
+        env.pop("GIT_CONFIG_GLOBAL")
+        runner_folder = folder if session == "Widget" else outside
+        (runner_folder / "list").write_text("change.diff\0" if "-0a" in command else "change.diff\n")
+        (runner_folder / "change.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
     elif name and name.startswith(("include-", "file-")):
         config = home / ("inc/config" if name.startswith("include-") else ".gitconfig")
         config.parent.mkdir(parents=True, exist_ok=True)
