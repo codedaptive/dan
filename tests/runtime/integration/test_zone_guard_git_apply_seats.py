@@ -141,6 +141,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'xargs -a list sh -c \'git apply "$@"\' sh', "runner-list", 2, "the guard cannot read redirected git config", id="wlq12-xargs-shell"),
     pytest.param("Kong", "env xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-env-xargs"),
     pytest.param("Kong", "sudo xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-sudo-xargs"),
+    pytest.param("Widget", 'xargs -a list sh -c \'git apply "$@"\' sh', "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-shell"),
     pytest.param("Widget", "xargs -a list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-a"),
     pytest.param("Widget", "xargs --arg-file=list git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-arg-file-equals"),
     pytest.param("Widget", "xargs -alist git apply", "runner-list", 2, "the guard cannot read the diff", id="wlq12-lane-xargs-attached-a"),
