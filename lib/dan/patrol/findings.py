@@ -140,7 +140,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                               lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
                               integration=integration_branch(t.m))
     except Exception as e:
-        flags.append(f"branch audit skipped ({type(e).__name__}: {text_without_credentials(str(e))})")
+        scrubbed = ": ".join(text_without_credentials(part) for part in str(e).split(": "))
+        flags.append(f"branch audit skipped ({type(e).__name__}: {scrubbed})")
     try:
         flags += parked_lines(ports.files, ports.clock, team.dir, records, now, covered=covered)
     except Exception:
