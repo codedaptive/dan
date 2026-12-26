@@ -27,6 +27,10 @@ from dan.zone.root_plan import root_plan
         ([("sh", "pkg/tests/check.sh")], [], True, []), id="shell-leg-whole",
     ),
     pytest.param(
+        "pkg", "unit", False, ("tests/unit/tool.py",),
+        ([("script", "pkg/tests/unit/tool.py")], [], True, []), id="script-leg-whole",
+    ),
+    pytest.param(
         "pkg", "unit", True, ("tests/unit/test_u.py",),
         ([("py", "pkg")], [], True, ["tests/unit/test_u.py"]), id="group-pytest-whole",
     ),
