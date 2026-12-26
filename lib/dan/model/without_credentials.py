@@ -13,13 +13,13 @@ _KEPT_SCHEMES = frozenset({"ssh", "git", "http", "https", "ftp", "ftps", "file",
 
 
 def _has_non_digit_port(location: str) -> bool:
-    _, colon, port = location.partition("/")[0].rpartition(":")
+    _, colon, port = location.partition("/")[0].rpartition("]")[2].rpartition(":")
     return bool(colon and port) and not (port.isascii() and port.isdigit())
 
 
 def without_credentials(remote: str) -> str:
     scheme, separator, rest = remote.partition("://")
-    if not separator or not scheme[:1].isalpha() or not SCHEME_CHARACTERS.issuperset(scheme):
+    if not separator or not scheme or not SCHEME_CHARACTERS.issuperset(scheme):
         if is_local_path(remote):
             return without_query(remote.rpartition("@")[2])
         return scp_without_credentials(remote)
