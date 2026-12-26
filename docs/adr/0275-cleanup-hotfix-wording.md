@@ -46,3 +46,20 @@
 - **The NOTE for a differing path.** The hotfix prints the keep line but sends no NOTE. §5 step 5 gives a kept folder
   one NOTE to its coordinator, so develop-1.x sends it once per HEAD, as the own-branch keep does. This is not a
   hotfix blocker.
+
+## Amendment 1 (2026-12-25): a pass with set partners pushes its zone tip
+
+- **Who decided:** the designer, on Orc-Dan #55901 from creator #55894. Land builds it as zit-push-partnered-pass
+  (#55899).
+- **What changed (SPEC v5.5 §5 step 6, "A pass with set partners pushes too").** A `zit` pass run with recorded set
+  partners pushes the zone tip its row names, reads it back and closes by ancestry, as a standalone pass does. It
+  never pushes the merge with the partners' sides or a combined tree.
+- **Why.** §5 step 6 already said a passing `zit` pushes its zone tip, with no exception for partners. The deployed
+  `zit.py` `_push_passed` accepted standalone passes only, so at Dan 2.x a runtime pass with partners pushed nothing
+  and its requests stayed open, against "no request retained". The row's tip is the zone's own verified commit, so
+  pushing it carries exactly the work that is on the zone. The merge with partners is a test tree, not a zone commit:
+  pushing it to `zone/<line>/<zone>` would put other zones' work on this zone's branch, and closing by ancestry
+  against it could close a request whose work is only on a partner.
+- **With ADR 0261 amendment 2.** A member's request now closes at its own pass, and its folder goes. The set stays
+  open through the partnered landing whatever happens to the folders, so a closed member is never a reason to end
+  the set.
