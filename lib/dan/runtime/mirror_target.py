@@ -1,10 +1,12 @@
+from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.paths.backup_target import INVALID_MIRROR
 from dan.runtime.git import git
 
 
 def mirror_target(ports, t) -> str:
-    remote = getattr(t, "heads_remote", None) or "origin"
-    if getattr(t, "local_only", False) or remote == "none":
+    remote, _ = checkpoint_remote_reason({"heads_remote": getattr(t, "heads_remote", None),
+                                          "local_only": getattr(t, "local_only", False)})
+    if remote is None:
         return ""
     if ":" in remote or remote.startswith("/"):
         return remote
