@@ -31,7 +31,7 @@ from dan.testing.hooks import hook_inputs
     pytest.param(True, "plain", "scratchpad", "git add -A && git commit -m x", True, id="add-then-commit"),
     pytest.param(True, "plain", "scratchpad",
                  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=x git add -A && git commit -m x",
-                 False, id="add-prefix-config"),
+                 "`GIT_CONFIG_KEY_0=core.fsmonitor`: the key makes git run a program", id="add-prefix-config"),
     pytest.param(True, "plain", "scratchpad", "git -c core.worktree={swt} commit -a -m x", False, id="c-worktree"),
     pytest.param(True, "config-worktree", "scratchpad", "git commit -m x", False, id="config-worktree"),
     pytest.param(True, "gitdir-file", "scratchpad", "git commit -m x", False, id="gitdir-file"),
@@ -109,8 +109,8 @@ def test_upstream_prs(tmp_path, marked, setup, folder, command, allowed):
         refusal = None
     except Denied as error:
         refusal = str(error)
-    if allowed:
+    if allowed is True:
         assert refusal is None
     else:
         assert refusal is not None
-        assert "ruling R-1" in refusal
+        assert (allowed or "ruling R-1") in refusal
