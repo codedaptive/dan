@@ -30,6 +30,9 @@
 - Launch settlement records the process ID and birth time together — tests/runtime/integration/test_v55_ownership.py::test_launching_records_pid_and_birth_together
 - A bounced request waits until the tree changes — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity
 - A joined request is held — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity[joined-True]
+- A bounced request whose tree's activity cannot be read (a git read that times out or fails to start) stays held — tests/runtime/integration/test_v55_maintenance.py::test_landing_holds_until_new_activity[stalled-True]
+- The scratchpad sweep never removes a dan-proof-, dan-zit-, dan-base-reds- or dan-tool-check- entry, asleep or running — tests/runtime/integration/test_v55_maintenance.py::test_scratchpad_sweep_keeps_tool_check_trees
+- A folder the sweep cannot remove leaves one fault line — tests/runtime/integration/test_v55_maintenance.py::test_scratchpad_sweep_logs_removal_fault
 - Bundle updates leave local files that are absent from the catalog alone — tests/runtime/integration/test_v55_setup.py::test_bundle_replaces_only_recorded_names
 - A matching v2 seat supplies the launch environment — tests/runtime/integration/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
 - A session expands manifest paths under its own home — tests/runtime/integration/test_v55_launch.py::test_manifest_paths_use_the_session_home

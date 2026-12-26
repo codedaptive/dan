@@ -1,6 +1,8 @@
 # Resume and maintenance
 
 - Refresh invalidates the process directory cache until the next lookup — tests/runtime/integration/test_refresh_live_cwds.py::test_refresh_live_cwds_reloads_the_cached_process_listing
+- A timed-out git read leaves a tree's activity unknown, so the tree is never taken for idle and a bounced request stays held — tests/runtime/integration/test_refresh_live_cwds.py::test_a_timed_out_git_read_reads_as_active_now
+- A timed-out lsof keeps the tree — tests/runtime/integration/test_refresh_live_cwds.py::test_a_timed_out_lsof_keeps_the_tree
 - A failed heads deletion still allows the backup deletion — tests/runtime/integration/test_delete_github_copies.py::test_heads_failure_still_attempts_backup
 - Old temp entries are removed while locks and active trees survive — tests/runtime/integration/test_v55_maintenance.py::test_old_entries_go_and_fresh_ones_and_locks_stay
 - An unmirrored branch makes branch audit exit one — tests/runtime/test_branch_audit_exit.py::test_branch_audit_behind_and_unmirrored_exits_one
