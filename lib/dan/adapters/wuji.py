@@ -32,12 +32,21 @@ class Wuji:
         self.history = history
         self.env = env if history else dict(env)
 
-    def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True, timeout: float | None = None):
+    def command(self, args, cwd, *, actor=OLD_STORED.made_by, key=None, wait=True,
+                timeout: float | None = None, deadline: float | None = None) -> dict:
+        expires = self.clock.monotonic() + deadline if deadline is not None else None
         argv = self._argv(args, actor, key)
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
         self._clear_stale_lock(cwd)
         announced = False
+        held = None
         while True:
+            if expires is not None:
+                left = expires - self.clock.monotonic()
+                if left <= 0:
+                    raise WujiRefused({"verb": args[0], "ok": False, "outcome": "timeout", "exit": None,
+                                       "lines": [f"folders lock still held after {deadline:g} s: {held}"], "kept": True})
+                timeout = min(timeout, left) if timeout is not None else left
             answer = self._invoke(args[0], argv, cwd, env, timeout)
             if answer.get("ok") is True:
                 return answer
@@ -45,13 +54,12 @@ class Wuji:
                 answer.setdefault("verb", args[0])
                 answer.setdefault("outcome", "failed")
             held = lock_held(answer)
-            if wait and held:
-                if not announced:
-                    print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-                    announced = True
-                self.clock.sleep(5)
-                continue
-            raise WujiRefused(answer, verb=args[0] if self.history else "")
+            if not wait or not held:
+                raise WujiRefused(answer, verb=args[0] if self.history else "")
+            if not announced:
+                print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
+                announced = True
+            self.clock.sleep(5 if expires is None else min(5, max(0, expires - self.clock.monotonic())))
 
     def _argv(self, args, actor, key):
         argv = [self.binary, *args, "--json"]
@@ -214,7 +222,7 @@ class Wuji:
     def save_push(self, folder: Path, paths: tuple[str, ...] = (), sentence: str | None = None, *,
                   timeout: float = 600) -> dict:
         args = ["save-push", *([sentence] if sentence is not None else []), *_each("--path", paths)]
-        return self.command(args, folder, actor=None, timeout=timeout)
+        return self.command(args, folder, actor=None, timeout=timeout, deadline=timeout)
 
     def commit_files(self, folder, paths, message, *, wait=True):
         return self.command(["commit-files", *paths, f"--message={message}"], folder, wait=wait)
