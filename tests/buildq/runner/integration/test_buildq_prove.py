@@ -109,16 +109,45 @@ def test_exit4_failure_settles_for_creator(queued, world, runner, ports, monkeyp
     assert json.loads(lines[0])["tool"] == "ccjin"
 
 
-def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch):
-    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+@pytest.mark.parametrize("state,code,repeated", [
+    pytest.param("done", 4, False, id="done-exit4"),
+    pytest.param("broken", 0, False, id="broken-exit0"),
+    pytest.param("broken", 5, True, id="broken-repeat-exit5"),
+])
+def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch, state, code, repeated):
+    if code == 4:
+        monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    ports.jin.pending = int(code == 5)
     runner.start(queued)
-    job = world.read("T")
-    settled = job | {"state": "done", "exit": 0, "reason": "already settled"}
+    job = world.read("T") | {"repeated": repeated}
+    reason = "ccjin prove exited 4: Jin's setup needs creator" if state == "broken" else "already settled"
+    settled = job | {"state": state, "exit": 4 if state == "broken" else 0, "reason": reason}
     world.write(world.q / "T.json", settled)
+    path = fault_log_path(ports.home)
+    if state == "broken":
+        ports.files.ensure_folder(path.parent)
+        ports.files.write_text(path, json.dumps({"reason": reason}) + "\n")
     runner.reconcile_run(job, {})
     assert world.read("T") == settled
-    path = fault_log_path(ports.home)
-    assert not ports.files.exists(path) or not ports.files.read_text(path)
+    assert not ports.files.exists(world.history)
+    assert (ports.files.read_text(path).splitlines() if ports.files.exists(path) else []) == (
+        [json.dumps({"reason": reason})] if state == "broken" else [])
+
+
+def test_broken_job_child_is_collected_after_exit(queued, world, runner, ports):
+    runner.start(queued)
+    job = world.read("T")
+    ports.proc.processes[job["pid"]].ends = ports.clock.monotonic() + 60
+    settled = job | {"state": "broken", "exit": 4, "reason": "ccjin prove exited 4: Jin's setup needs creator",
+                     "finished": ports.clock.now()}
+    world.write(world.q / "T.json", settled)
+    runner.tick()
+    assert "T" in runner.children
+    assert world.read("T") == settled
+    ports.clock.sleep(60)
+    runner.tick()
+    assert "T" not in runner.children and "T" not in runner.exits
+    assert world.read("T") == settled
 
 
 @pytest.mark.parametrize("code,refusal,reason", [
