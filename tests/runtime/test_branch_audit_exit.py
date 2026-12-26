@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from branch_cases import branch_team
 from dan.runtime.api_resume import branches
+from dan.runtime.heads_name import heads_name
 from dan.model.process import Result
 
 
@@ -130,3 +131,19 @@ def test_remote_failure_never_reports_clean(audit, capsys):
     result = capsys.readouterr()
     assert not result.out
     assert result.err == "branch-audit: git ls-remote: fatal: offline\n"
+
+
+@pytest.mark.parametrize("remote,expected", [
+    pytest.param(None, "origin", id="none-default"),
+    pytest.param("", "origin", id="empty"),
+    pytest.param("origin", "origin", id="origin"),
+    pytest.param("https://host/o/r.git", "https://host/o/r.git", id="url"),
+    pytest.param("https://user:tok@host/o/r.git", "https://host/o/r.git", id="credentials"),
+    pytest.param("none", None, id="disabled"),
+    pytest.param(" none ", None, id="disabled-padded"),
+    pytest.param("/srv/heads.git", None, id="absolute-path"),
+    pytest.param("./x", None, id="relative-path"),
+    pytest.param("../x", None, id="parent-path"),
+])
+def test_heads_name(remote, expected):
+    assert heads_name(remote) == expected
