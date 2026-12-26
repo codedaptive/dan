@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from dan.buildq.slot.forward_signals import ForwardSignals
 from dan.model.process import Result
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 
 
 @pytest.mark.parametrize("name,args,first,second,expected,retry,index_mode,jin", [
@@ -100,7 +102,14 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     ports.proc.programs[tool] = run
     assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
     original = world.read("original")
-    assert (original["state"], original["exit"]) == ("done", expected)
+    if jin == 2:
+        assert (original["state"], original["exit"]) == ("broken", 4)
+        assert original["reason"] == "ccjin prove exited 4: Jin's setup needs creator"
+        lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+        assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+        assert json.loads(lines[0])["tool"] == "ccjin"
+    else:
+        assert (original["state"], original["exit"]) == ("done", expected)
     assert calls == [[tool, *args]] * (2 if retry or first == 5 else 1)
     assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
