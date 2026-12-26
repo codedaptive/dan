@@ -27,18 +27,19 @@ The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. RE
   "Zone guard: <text>" like the package-manager rule): disk space is the tools' job, so no session checks it or
   stops work for it (Bob's disk ruling).
 
-## Branch audit: sweep due
+## Branch audit and sweep
 
-Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v55/session/api_resume/branch_leftovers.py) list as "sweep due" each GitHub backup `refs/backup/req/<zone>/rwt-<request>` that is finished and was first published from 0 to under 60 minutes ago.
+With landing enabled, `branch-audit` and the patrol check each zone's last landed ref and SHA
+from `land/landed.log` against `[land] zone_remote`. If that remote is unset, the audit says
+zone copies were not checked without changing its exit code. Main and candidate are not
+reported as unmirrored, and an origin `zone/*` branch is not used as a zone copy. An origin
+zone branch that belongs to neither a lane nor orc is reported as not allowed.
 
-- Finished: `v55_req_finished` (the request is named in the wos of a published row of its zone, with no live record and no folder wo/<zone>/<request>).
-- First published: the earliest "time" of the rows of its zone in land/v55-published.jsonl that name the request (`published_times`).
-- The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop passes the team’s manifest to the sweep even when there is nothing to push (`lib/dan/scheduler/runtime_backup.py` and `lib/dan/program/mirror.py`).
-- A sweep-due backup is not "on GitHub, not allowed": it makes no exit 1 in `branch-audit` and raises no BRANCHES patrol line. `branch-audit` prints it under "sweep due".
-- A finished request backup outside that time window, including one with a missing or invalid publish time, is not listed as a remote leftover.
-- Without v55 the list is empty.
-- Zone branches are compared with their `refs/backup/zone/*` mirrors even when a keep or allow rule matches. An existing mirror at a different commit is reported as "backup behind", including after a rewrite. Main and candidate are not reported as unmirrored.
-- If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A failed merge-base query leaves ancestry unavailable.
+The audit no longer reports "backup behind" or "sweep due". It reports a failed Git inventory
+read and exits 2; it exits 1 for leftovers or differing expected copies. The branch sweep
+removes eligible landed branches locally and, unless `local_only = true`, their landed
+`refs/heads` copies on origin. It does not push branch copies or delete existing
+`refs/backup/*` refs.
 
 ## Plan check
 
