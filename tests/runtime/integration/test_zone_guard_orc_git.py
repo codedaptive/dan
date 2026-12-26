@@ -20,6 +20,8 @@ def built(tmp_path_factory):
     root = home / "devlop/team-product"
     repo = root / "wo/orc/request"
     (repo / "crates/cli/src").mkdir(parents=True)
+    (repo / "crates/cli/~/x").mkdir(parents=True)
+    (home / "x").mkdir()
     (repo / "crates/cli/Cargo.toml").touch()
     (repo / "docs").mkdir()
     (repo / ".git").mkdir()
@@ -63,6 +65,7 @@ def _pretool(run_hook, team, command, subdir):
 
 
 @pytest.mark.parametrize("command,subdir,existing,exit_code,token", [
+    pytest.param('git -C "~/x" rm f', "crates/cli", False, 2, None, id="orc-git-c-quoted-tilde-package"),
     ("git rm crates/cli/src/main.rs", False, False, 2, None),
     ("git mv crates/cli/src/main.rs crates/cli/src/b.rs", False, False, 2, None),
     ("git rm -r .", False, False, 2, None),

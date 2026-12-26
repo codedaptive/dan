@@ -20,6 +20,10 @@ import pytest
     pytest.param("tilde", 'git rm "~/x"', "git rm on `~/x`", id="git-rm-quoted-tilde"),
     pytest.param("tilde", 'git mv "~/x" {d}', "git mv on `~/x`", id="git-mv-quoted-tilde"),
     pytest.param("lane", 'git add "~/x"', None, id="git-add-quoted-tilde-inside"),
+    pytest.param("lane", 'git -C "$UNSET_X" add "~/x"', "~/x", id="git-add-quoted-tilde-unknown-folder"),
+    pytest.param("lane", "git restore ../../BKit/app/f", "../../BKit/app/f", id="git-restore-outside-walls"),
+    pytest.param("lane", "git checkout -- ../../BKit/app/f", "../../BKit/app/f", id="git-checkout-path-outside-walls"),
+    pytest.param("lane", "git checkout branch-not-a-file", None, id="git-checkout-branch-allowed"),
     pytest.param("tilde", "env -S 'rm -f ~/x/f'", "BKit/app/~/x", id="env-split-tilde-rm"),
     pytest.param("tilde", "env -S 'patch -d ~/x -p0' < {d}", "BKit/app/~/x", id="env-split-tilde-patch"),
     pytest.param("tilde", "rm -f ~/x/f", None, id="unquoted-tilde-rm"),
@@ -97,7 +101,8 @@ import pytest
     pytest.param("staff-workshop", "git -C ~+ rm f", "cannot resolve 'f' to rule out workshop files",
                  id="git-c-staff-workshop-dir-stack"),
 ])
-def test_patch_security(guard, run_hook, seat, command, refused):
+def test_patch_security(guard, run_hook, monkeypatch, seat, command, refused):
+    monkeypatch.delenv("UNSET_X", raising=False)
     a, b = guard.a, guard.b
     inside = "--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n"
     (a / "d").write_text(inside)
