@@ -71,6 +71,7 @@ def test_cctao_runs_without_turn(ports, tmp_path, args, held):
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-unstamped", "run", True, id="no-start-time-not-verified"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "fallback-stamped", "run", False, id="fallback-stamped-held"),
     pytest.param("ccjin", env_name("CODETEAM_SLOT_TICKET"), "ancestor", "slot", False, id="slot-ticket-grandchild"),
+    pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "ancestor-no-jin2", "run", False, id="runner-ticket-no-jin2"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "unrelated", "run", True, id="unrelated-pid-waits"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "reused", "run", True, id="reused-pid-new-ticket"),
     pytest.param("ccjin", env_name("CODETEAM_BUILDQ_TICKET"), "dead", "run", True, id="dead-pid-new-ticket"),
@@ -112,7 +113,7 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
         job["fallback"] = True
     if owner == "fallback-stamped":
         job["pid_stamp"] = submitted
-    if kind == "run":
+    if kind == "run" and owner != "ancestor-no-jin2":
         job["jin2"] = True
     if owner not in ("flag", "missing"):
         world.write(world.q / f"{ticket}.json", job)
@@ -152,7 +153,9 @@ def test_gated_tool_uses_held_ticket(ports, world, tmp_path, name, marker, owner
         watch = ["--watch"] if name == "xcodebuild" else []
         assert argv == [ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), str(new_jobs[0]), *watch, tool, *expected_args]
     else:
-        assert argv == [tool, *expected_args]
+        prefix = ([ports.python, str(ports.root / "bin/buildq/slot/run_tool.py"), "--held-prove"]
+                  if name == "ccjin" and (kind == "slot" or owner == "ancestor-no-jin2") else [])
+        assert argv == [*prefix, tool, *expected_args]
 
 
 def test_parallel_clippy_tickets_nested_check_held(ports, world, tmp_path):
