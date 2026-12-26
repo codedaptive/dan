@@ -1,6 +1,8 @@
 # codechi:test zut
 from types import SimpleNamespace
 
+import pytest
+
 from dan.runtime.patrol import Patrol
 
 V55 = (
@@ -10,13 +12,18 @@ V55 = (
     "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the row. "
     "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
     "SERIAL: tell the lane to start a lead for each queued request. "
-    "BRANCHES: find whose they are; finished work's branches go (here and on GitHub); live work's are copied to "
+    "BRANCHES: find whose they are; finished work's branches go {where}; live work's are copied to "
     "refs/backup/* on the team's backup mirror (the private mirror when mirror_remote is blank), never pushed to its "
     "branches; they are not copied when backups are off (mirror_remote none) or the mirror is refused (it names origin, "
     "is a name with no configured remote, or has origin's URL). Lines: "
 )
 
 
-def test_patrol_preamble_names_backup_mirror_cases():
+@pytest.mark.parametrize("heads_remote,where", [
+    pytest.param(None, "(here and on origin)", id="default"),
+    pytest.param("none", "(here)", id="off"),
+    pytest.param("gh", "(here and on gh)", id="named"),
+])
+def test_patrol_preamble_names_backup_mirror_cases(heads_remote, where):
     patrol = Patrol(SimpleNamespace())
-    assert patrol.patrol_preamble() == V55
+    assert patrol.patrol_preamble(heads_remote) == V55.format(where=where)
