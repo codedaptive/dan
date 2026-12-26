@@ -13,8 +13,6 @@ def print_waiting(q, job, *, ports):
         held = f", held: {job['hold']}" if job.get("hold") else ""
         print(f"WAITING: queued, number {job.get('position') or ahead + 1} in class {job['class']}, "
               f"estimated start {at}{held}")
-        print(f"WAITING: queued, number {job.get('position') or ahead + 1} in class {job['class']}, "
-              f"estimated start {at}{held}")
     else:
         print(f"WAITING: running for {int((ports.clock.now() - job['started']) / 60)} min")
     print(f"WAITING: zone-tool job wait {job['ticket']}")
