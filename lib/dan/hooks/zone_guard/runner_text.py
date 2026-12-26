@@ -1,8 +1,9 @@
 from collections.abc import Iterator
 
 from dan.hooks.words.substitution_scan import SubstitutionScan
+from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
-from dan.hooks.zone_guard.outside_substitutions import outside_substitutions
+from dan.hooks.zone_guard.outside_substitutions import SUBSTITUTION, outside_substitutions
 from dan.hooks.zone_guard.span_end import span_end
 
 
@@ -30,19 +31,20 @@ def _left_words(line: str) -> list[str]:
     scan.code(nested=False)
     out, start = [], 0
     for begin, end in _outer_spans(scan.steps, SubstitutionScan(scan.cmd)):
-        out += scan.cmd[start:begin], "SUBSTITUTION"
+        out += scan.cmd[start:begin], SUBSTITUTION
         start = end
     return tokens("".join([*out, scan.cmd[start:]]))
 
 
 def _left(line: str, word: str, span: str) -> bool:
-    """Whether the shell reading `line` leaves the substitution `span` of `word` as text. A word of `line` with `word`
-    inside it is read as a line in turn. A line that cannot be read leaves it."""
+    """Whether the shell reading `line`, or one running a substitution of it, leaves the substitution `span` of `word`
+    as text. A word of `line` with `word` inside it is read as a line in turn. A line that cannot be read leaves it."""
     try:
-        words = _left_words(line)
+        words, inners = _left_words(line), substitutions(line)
     except (ValueError, RecursionError):
         return True
-    return any(span in own and (own == word or word not in own or _left(own, word, span)) for own in words)
+    return (any(span in own and (own == word or word not in own or _left(own, word, span)) for own in words)
+            or any(_left(inner, word, span) for inner in inners))
 
 
 def runner_text(line: str, word: str) -> str:
