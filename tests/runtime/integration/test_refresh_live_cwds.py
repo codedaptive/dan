@@ -48,10 +48,20 @@ def _bare_ports(root):
 def test_a_timed_out_lsof_keeps_the_tree():
     root = Path("/nonexistent-root-xyz")
     ports, err = _bare_ports(root)
-    ports.proc.programs["lsof"] = lambda request: (30, Result(0, b""))
+    calls = []
+
+    def stalled(request):
+        calls.append(request.argv)
+        return 30, Result(0, b"")
+
+    ports.proc.programs["lsof"] = stalled
     assert _someone_inside(ports, root / "first") is True
-    assert ports.state.cwds is None
+    assert _someone_inside(ports, root / "second") is True
+    assert len(calls) == 1
     assert err.getvalue().count("\n") == 1
+    refresh_live_cwds(ports)
+    ports.proc.programs["lsof"] = lambda request: (0, Result(0, f"p1\nn{root}/first\n".encode()))
+    assert _someone_inside(ports, root / "second") is False
 
 
 @pytest.mark.parametrize("stalled", ["log", "status"])
