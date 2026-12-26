@@ -6,3 +6,4 @@
 - A unit refusal names the affected keys and commands — tests/unit/test_unit_record_refusal.py::UnitRecordRefusalTests::test_keys_and_commands_are_actionable
 - Unnamed tests outside the unit collection can run in another group — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_named_and_unnamed_selection
 - A collection probe preserves user arguments and removes its own options — tests/unit/test_kinds_switch.py::KindsSwitchTests::test_probe_preserves_user_options_only
+- `selector_at_word_start(text, selector)` in `dan.testsel.selector_at_word_start` is true when `selector` occurs literally in `text` with no ASCII letter, digit or underscore before it — tests/unit/test_dan_testsel_selector_at_word_start.py::test_selector_at_word_start

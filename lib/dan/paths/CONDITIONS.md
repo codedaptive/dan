@@ -8,6 +8,9 @@
 - The single owner is the first most specific match, or None — tests/unit/test_dan_owning_zone.py::test_owning_zone
 - All zones tied at the longest matching entry are owners — tests/unit/test_dan_owning_zone.py::test_longest_owners
 - `is_nested_test(path, skip_dirs=frozenset())` in `dan.paths.nested_test_file` is true only for a POSIX path with at least one folder and a filename matching `test_*.py` or `*_test.py` case-sensitively. No folder may start with `.` or belong to the caller's `skip_dirs`. A top-level file is never a nested test — tests/unit/test_dan_paths_is_nested_test.py::test_is_nested_test
+- `skipped_folder(name, skip_dirs=frozenset())` in `dan.paths.skipped_folder` is true for a folder name that starts with `.` or is in the caller's `skip_dirs` (case-sensitive) — tests/unit/test_dan_paths_skipped_folder.py::test_skipped_folder
+- `TEST_ONE_SKIP_DIRS` in `dan.paths.skip_dirs` is the one set of folder names test walks skip: `__pycache__`, `node_modules`, `cargo-target`, `.build`, `build`, `dist`, `venv` — lib/dan/paths/skip_dirs.py
+- `changed_zones(zones, files, docs, in_scope)` in `dan.paths.changed_zones` gives every zone tied at the longest owned entry holding a changed file, unioned over the files; a file ending in a docs suffix, or in no zone, adds nothing — tests/unit/test_dan_paths_changed_zones.py::test_changed_zones
 - `PACKAGE_MARKERS` in `dan.paths.package_markers` is the one package marker tuple — lib/dan/paths/package_markers.py
 - Test files are recognized by folder, name or configured glob — tests/unit/test_dan_is_test_file.py::test_is_test_file
 - The module check rejects test names and pytest globs only outside test folders — tests/unit/test_dan_is_test_file.py::test_misplaced_test_modules

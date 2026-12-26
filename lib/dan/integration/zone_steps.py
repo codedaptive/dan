@@ -10,7 +10,7 @@ as in (b). codeteam-land passes its own step builders in.
 from collections.abc import Callable, Iterable
 
 from dan.integration.rit_steps import rit_steps
-from dan.paths.owners import longest_owners
+from dan.paths.changed_zones import changed_zones
 from dan.testsel.kinds import reached_zone_steps
 
 
@@ -25,8 +25,7 @@ def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, find_t
     files = list(files)
     selector = team.c("rit_selector", None) if files else None
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    changed = ({zone for f in files if not f.endswith(docs) for zone in longest_owners(team.zones, f, in_scope)}
-               if selector else set())
+    changed = changed_zones(team.zones, files, docs, in_scope) if selector else set()
     steps = reached_zone_steps(
         list(zones), changed, selector,
         lambda z: zone_tests(team, tree, z, "land", group="integration", files=files),
