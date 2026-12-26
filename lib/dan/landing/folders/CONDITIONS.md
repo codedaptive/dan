@@ -16,7 +16,7 @@
 - Rebase overlap contains only files both sides changed, excluding root Jin output
 - Reject incomplete or unresolved Ting results before selecting checks
 - Receipts replay creates, changes and deletes files idempotently
-- Zone refresh retries release the run lock before waiting — tests/unit/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
+- Zone refresh retries release the run lock before waiting — zone/tests/integration/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
 - A ZIT records its tested tip, left-out paths and receipts
 - ZIT prints summaries from fresh records and preserves test timing order — tests/unit/test_land_folders_validation.py::test_step_results_reach_slow_tests_in_order, tests/unit/test_land_folders_validation.py::test_worked_log_example_prints_only_test_summaries
 - Join leaves the request folder and its record in place — tests/unit/test_land_folders_remove_joined.py::TestJoinRemoval::test_join_keeps_folder
@@ -43,8 +43,8 @@
 - Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — tests/unit/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
 - A carried tool check names the previous tree and requires the same own diff — tests/unit/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
 - A clean partner move preserves a pass only outside the unchanged zone’s scope — tests/unit/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
-- A set run restores its zone before releasing the lock and refuses a pass if restoration fails — tests/unit/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
-- A set run attempts to restore its zone before releasing the ZIT lock. If a held Wuji lock blocks the restore, it retries after releasing the ZIT lock, never killed and never giving up. A wait that reaches the team's lock-wait deadline ([land] lock_wait_deadline_s, 30 min by default) writes one fault line naming the holder at that point, or the last holder seen when the attempt at or past the deadline succeeds or meets another refusal, and keeps waiting. A shorter wait writes none. In either case the pass stands. A lasting non-lock refusal after green tests writes its own fault line and is a tool fault (exit 5), not a failed ZIT — tests/unit/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
+- A set run restores its zone before releasing the lock and refuses a pass if restoration fails — zone/tests/integration/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
+- A set run attempts to restore its zone before releasing the ZIT lock. If a held Wuji lock blocks the restore, it retries after releasing the ZIT lock, never killed and never giving up. A wait that reaches the team's lock-wait deadline ([land] lock_wait_deadline_s, 30 min by default) writes one fault line naming the holder at that point, or the last holder seen when the attempt at or past the deadline succeeds or meets another refusal, and keeps waiting. A shorter wait writes none. In either case the pass stands. A lasting non-lock refusal after green tests writes its own fault line and is a tool fault (exit 5), not a failed ZIT — zone/tests/integration/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
 - Expand tracked check covers once against the requested commit
 - Explicit cuts still include dependencies, lockfiles and build scripts — tests/unit/test_land_folders_zone_folder_paths.py::test_locked_build_keeps_dependencies_and_root_inputs
 - Orchestrator checks exclude configured vendor roots — tests/unit/test_land_folders_validation.py::test_orc_skips_only_configured_vendor_roots
