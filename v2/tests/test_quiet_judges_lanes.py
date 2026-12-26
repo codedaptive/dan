@@ -89,11 +89,19 @@ def test_open_work_order_leads(patrol_inputs, tmp_path, monkeypatch, state, insi
     ("quiet", "working", "stage-unlisted", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
         "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("dead", "working", "stage-unlisted", [
+        "alpha: DEAD LEAD on repair: helper lead42 (repair) last wrote at 12:00 (interrupt)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)']),
+    ("handed back", "working", "stage-unlisted", [
+        "alpha: HANDED BACK LEAD on repair: helper lead42 (repair) handed back, last wrote at 12:00",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)']),
 ], ids=["blocked-serial", "retry-serial", "quiet-serial", "dead-serial", "handback-serial",
         "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
         "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped",
         "landing-wait-open", "nonlanding-wait-open", "agent-id-gone-folder", "stage-lead-brief",
-        "stage-unlisted-missing", "stage-unlisted-quiet"])
+        "stage-unlisted-missing", "stage-unlisted-quiet", "stage-unlisted-dead", "stage-unlisted-handback"])
 def test_lane_lines(patrol_inputs, tmp_path, monkeypatch, shape, state, status, source, expected):
     ports = patrol_inputs(tmp_path)
     tree = tmp_path / "repair"
