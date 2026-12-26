@@ -1,13 +1,9 @@
 import shlex
-from collections.abc import Iterable
 from pathlib import Path
 
 from dan.landing.shared.group_of_path import group_of_path
 from dan.landing.shared.slot_run import SlotRun
 from dan.landing.shared.slot_tool_until_buildq import SlotToolUntilBuildq
-from dan.paths.is_test_name import is_test_name
-from dan.paths.nested_test_file import is_nested_test
-from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.ports.landing import LandingPorts
 from dan.zone.storage import is_file
 
@@ -18,13 +14,6 @@ def make_has_check(returncode: int, stderr: str) -> bool:
 
 def has_zone_check(check_cmd: str, make_check: bool) -> bool:
     return bool(check_cmd) or make_check
-
-
-def _repo_pytest_files(path: Path, ports: LandingPorts) -> Iterable[str]:
-    for p in ports.files.walk_files(path):
-        rel = p.relative_to(path)
-        if is_test_name(p.name) and (not rel.parent.parts or is_nested_test(rel.as_posix(), TEST_ONE_SKIP_DIRS)):
-            yield rel.as_posix()
 
 
 def _planned_files(path: Path, folder: str, group: str, ports: LandingPorts) -> tuple[set[str], set[str]]:
@@ -53,7 +42,7 @@ def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_to
     if not ports.files.is_dir(path):
         return []
     planned, pytest_scripts = _planned_files(path, folder, group, ports)
-    all_pytest = set(_repo_pytest_files(path, ports))
+    all_pytest = set(ports.zone_tool().root_plan(path, folder, group, False)[3])
     scripts = sorted(name for name in planned | pytest_scripts | all_pytest
                      if group_of_path(str(Path(folder) / name)) == group)
     if not scripts:
