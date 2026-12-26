@@ -218,10 +218,10 @@ class Session(
     _TeamSessions = _TeamSessions
     _TeamPaths = _TeamPaths
     _TeamTiers = _TeamTiers
-    TMUX_START_WAIT_S = 60  # 10 seconds missed at load 54.6.
+    TMUX_START_WAIT_S = 60
     CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
-    MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
     REPORT_TYPE = "REPORT"
+    MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY", REPORT_TYPE)
     REPORT_CHANNEL = "reports"
     TERMINAL_APP = "Terminal"
     _TEAM_LOCK = None
