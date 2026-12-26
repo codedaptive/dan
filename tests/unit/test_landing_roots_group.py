@@ -63,6 +63,12 @@ def _team(tree, root, env):
     pytest.param(["ext"], {"/repo/outside/test_u.py": "", "/repo/outside/integration/test_e.py": ""},
                  {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", ["tests z (ext/integration)"],
                  {"ext": "/repo/outside"}, id="symlink-out-of-tree-keeps-tree-path"),
+    pytest.param(["kit", "shared"],
+                 {"kit/pyproject.toml": "", "shared/tests/integration/land_x.py": "def test_a():\n    assert True\n"},
+                 {"CODETEAM_KINDS_BY_NAME": "1"}, "integration",
+                 ["tests z (shared/tests/integration/land_x.py)"],
+                 {"kit/tests/integration/land_x.py": "../../../shared/tests/integration/land_x.py"},
+                 id="symlinked-leg-deduplicates-with-target-root"),
 ])
 def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, expected, links):
     ports = memory()
