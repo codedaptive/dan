@@ -170,6 +170,7 @@
 ## Zone command dependencies
 
 - Directory links can be identified and resolved even with a missing child — lib/dan/contracts/test_files.py::test_directory_link
+- Resolve on a self-loop link raises FileError with errno ELOOP on both adapters, checked by errno only — lib/dan/contracts/test_files.py::test_resolve_loop
 - A prefixed temporary directory stays under the requested parent — lib/dan/contracts/test_files.py::test_named_temporary_folder
 - Piped output can be drained after exit — lib/dan/contracts/test_proc.py::test_drain_after_exit
 - A background reader delivers each line — lib/dan/contracts/test_proc.py::test_background_output

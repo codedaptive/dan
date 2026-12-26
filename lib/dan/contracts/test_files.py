@@ -322,6 +322,14 @@ def test_directory_link(files, record_folder, folder_link):
     assert not files.is_link(record_folder / "missing")
 
 
+def test_resolve_loop(files, record_folder, make_link):
+    loop = record_folder / "loop"
+    make_link(loop, loop.name)
+    with pytest.raises(FileError) as caught:
+        files.resolve(loop)
+    assert caught.value.errno == errno.ELOOP
+
+
 def test_named_temporary_folder(files, record_folder):
     folder = Path(files.temporary_folder(parent=record_folder, prefix="zt-"))
     try:

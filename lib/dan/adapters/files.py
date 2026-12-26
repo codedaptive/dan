@@ -238,7 +238,13 @@ class LocalFiles:
 
     def resolve(self, path: FilePath) -> Path:
         with _file_errors(path):
-            return Path(path).resolve()
+            resolved = os.path.realpath(path)
+            try:
+                os.stat(resolved)
+            except OSError as error:
+                if error.errno == errno.ELOOP:
+                    raise
+            return Path(resolved)
 
     def is_link(self, path):
         return Path(path).is_symlink()
