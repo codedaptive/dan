@@ -22,7 +22,9 @@ foreground runs to the end, and its caller waits. This file says which time limi
    or a socket probe. Each one kept is listed for creator.
 2. Before it restarts a team's loop after a publish, the landing tool waits up to 30 s for that loop's run lock
    (`wait_loop_exit`). When the wait runs out, it skips that loop's restart, so one stuck loop cannot hold up the
-   other teams' restarts.
+   other teams' restarts. The lock is `team/v2/run.lock` under the manifest's `worktree_root` when that key is
+   present (including an empty value), otherwise under `~/devlop/team-<manifest stem>`, with `~` expanded. The stem
+   is the symlink-resolved manifest's filename without its extension.
 
 ## 3. What is not a time limit on a command
 1. A stop that acts on a run that is both silent and idle, never on elapsed time alone, as the hang rule of
