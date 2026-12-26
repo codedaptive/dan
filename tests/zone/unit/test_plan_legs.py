@@ -46,3 +46,18 @@ def test_plan_legs(zone_ports, tmp_path, bin_dan_sources, rel, owned, group, kin
         "pkg/tests/validation/test_v.py", "shell/tests/check.sh",
     ), ""))
     assert plan_legs(tmp_path / rel, rel, owned, group, kinds, ports=zone_ports) == expected
+
+
+def test_plan_legs_symlinked_root(zone_ports, tmp_path):
+    fake_tree(zone_ports.files, tmp_path, {
+        "lib/dan/test_a.py": "",
+        "lib/dan/tests/integration/test_i.py": "",
+    })
+    zone_ports.files.ensure_folder(tmp_path / "bin")
+    zone_ports.files.symlink(tmp_path / "bin/dan", tmp_path / "lib/dan")
+    result = plan_legs(tmp_path / "bin/dan", "bin/dan", True, "unit", False, ports=zone_ports)
+    assert result == (
+        [("py", "lib/dan")],
+        [("lib/dan/tests/integration/test_i.py", "integration")],
+        ["--ignore=lib/dan/tests/integration"],
+    )
