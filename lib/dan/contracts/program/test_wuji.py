@@ -24,6 +24,8 @@ from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 from dan.model.process import Result
+from dan.paths.fault_log import fault_log_path
+from dan.program.wujiflow import workflow
 from dan.testing.wujiflow import history_store
 
 
@@ -427,3 +429,55 @@ def held_busy_folder(tmp_path):
         return w, tmp_path, clock, holder, faults
 
     return build
+
+
+@pytest.mark.parametrize(
+    ("held", "count", "elapsed", "bound"),
+    [
+        pytest.param(1700, 0, None, None, id="under-threshold"),
+        pytest.param(1900, 1, None, None, id="over-threshold"),
+        pytest.param(3700, 1, None, None, id="long-wait"),
+        pytest.param(100000, 1, 100000, None, id="unbounded"),
+        pytest.param(50, 0, None, 60, id="bound-under"),
+        pytest.param(120, 1, None, 60, id="bound-over"),
+    ],
+)
+def test_lock_wait_fault(held_busy_folder, held, count, elapsed, bound):
+    w, folder, clock, _, faults = held_busy_folder(held)
+    if bound is not None:
+        w = Wuji(w.proc, w.files, clock, binary="wuji", env={}, fault_log=w.fault_log, bound=bound)
+    start = clock.monotonic()
+    assert w.widen(folder, ("docs",))["ok"] is True
+    records = faults()
+    assert len(records) == count
+    for record in records:
+        assert record is not None
+        assert (record.reason, record.tool, record.folder) == ("lock-wait", "ccdan", str(folder))
+        if bound is not None:
+            assert record.minutes_lost == bound / 60
+    if elapsed is not None:
+        assert clock.monotonic() - start == elapsed
+
+
+@pytest.mark.parametrize(
+    ("manifest", "minutes"),
+    [
+        pytest.param("[land]\nlock_wait_deadline_s = 60\n", [1.0], id="manifest-bound"),
+        pytest.param(None, [], id="no-manifest"),
+    ],
+)
+def test_workflow_lock_wait_bound(held_busy_folder, monkeypatch, manifest, minutes):
+    w, folder, clock, _, _ = held_busy_folder(120)
+    if manifest is None:
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    else:
+        w.files.write_text(folder / "team.toml", manifest)
+        monkeypatch.setenv("CODETEAM_MANIFEST", str(folder / "team.toml"))
+    flow = workflow(proc=w.proc, files=w.files, clock=clock, binary="wuji")
+    assert flow.codeteam_ccwuji(["folder", "widen", str(folder), "docs"], folder)["ok"] is True
+    path = fault_log_path(w.files.expanduser("~"))
+    records = [parse_fault_line(line) for line in w.files.read_text(path).splitlines()] if w.files.exists(path) else []
+    assert len(records) == len(minutes)
+    for record, expected in zip(records, minutes):
+        assert record is not None
+        assert record.minutes_lost == expected
