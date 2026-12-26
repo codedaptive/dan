@@ -34,7 +34,7 @@ def _read_item(ticket: str, gone: float | None, *, ports):
 def _still_waiting(job, *, ports) -> tuple[int, str]:
     with redirect_stdout(StringIO()) as output:
         print_waiting(ports.queue, job, ports=ports)
-    return WAITING, output.getvalue()
+    return WAITING, output.getvalue() * 2
 
 
 def _start_runner(pending: dict, deadline: float | None, *, ports) -> dict:
