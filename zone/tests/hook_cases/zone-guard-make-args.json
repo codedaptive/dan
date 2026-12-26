@@ -1013,6 +1013,26 @@
         "mode": "pretool",
         "event": {"tool_name": "Bash", "tool_input": {"command": "make '-EDIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit #/../AKit' zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
         "exit": 2, "stdout": "", "stderr_contains": "make DIR="
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'WINDOWS_PKGS=x' check-windows"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make check-windows without WINDOWS_PKGS="
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "make -E 'define DIR' zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make DIR="
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "GNUMAKEFLAGS=DIR=/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit make zone-test-one"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make DIR="
+      },
+      {
+        "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "MAKEFLAGS=ZONE=other make zone-test"}, "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"},
+        "exit": 2, "stdout": "", "stderr_contains": "make ZONE="
       }
     ]
   },
