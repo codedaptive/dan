@@ -186,5 +186,7 @@ python3 v2/bin/codeteam2 status "$manifest"
 ```
 
 The first command clears the halt and starts the scheduler and standing agents.
-The second shows sessions and waiting messages. See [Run a team](../README.md#run-a-team)
-for sending work, following messages and stopping the team.
+The second shows sessions and waiting messages. For a team with a mirror and manifest,
+the scheduler starts a branch sweep in the background at most once per hour; the sweep
+job does not push branches. See [Run a team](../README.md#run-a-team) for sending work,
+following messages and stopping the team.
