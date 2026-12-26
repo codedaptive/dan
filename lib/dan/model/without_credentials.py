@@ -9,6 +9,8 @@ from dan.model.scheme_characters import SCHEME_CHARACTERS
 from dan.model.scp_without_credentials import scp_without_credentials
 from dan.model.without_query import without_query
 
+_KEPT_SCHEMES = frozenset({"ssh", "git", "http", "https", "ftp", "ftps", "file", "git+ssh", "ssh+git"})
+
 
 def without_credentials(remote: str) -> str:
     scheme, separator, rest = remote.partition("://")
@@ -17,5 +19,7 @@ def without_credentials(remote: str) -> str:
             return without_query(remote.rpartition("@")[2])
         return scp_without_credentials(remote)
     userinfo, _, location = rest.rpartition("@")
+    if scheme.lower() not in _KEPT_SCHEMES:
+        return without_query(location)
     user = kept_user(userinfo) if scheme.lower() == "ssh" and "@" not in userinfo else ""
     return scheme + separator + user + without_query(location)
