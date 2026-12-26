@@ -33,7 +33,10 @@ def test_check(free, unknown, raises, ports, capsys):
     for name in ("target", "cargo-target"):
         files.ensure_folder(tree / name)
         files.write_atomic(tree / name / "output", "build")
-    files.write_atomic(tree / ".git", "gitdir: x\n")
+    files.ensure_folder(tree / ".git")
+    files.write_atomic(tree / ".git/index", "")
+    ports.git.init(str(tree))
+    ports.git.commit(str(tree), "initial", allow_empty=True)
     files.write_atomic(ports.root / "teams/t.toml", f'worktree_root = "{root}"\n[env]\n{env_name("CODETEAM_CARGO_TARGET")} = "1"\n')
     ports.clock.sleep(7200)
     tmutil = Snapshots("")
