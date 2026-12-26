@@ -116,7 +116,7 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
     the_team = scope_team()
     the_team.zones["owner"] = ["kit", "unrelated"]
     scopes = {"kit": ["kit!rust"], "kit/rust": ["kit/rust"], "unrelated": ["unrelated"]}
-    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: scopes[root])
+    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: scopes[root], root_plan=ports.zone_tool().root_plan)
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
@@ -134,7 +134,8 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
     the_team = scope_team()
     the_team.zones["owner"] = ["app"]
     write_files(ports, "app/Package.swift")
-    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"])
+    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"],
+                         root_plan=ports.zone_tool().root_plan)
     packages = {"/tree/app/Package.swift", "/tree/kit/Package.swift"}
     with (
         patch.object(roots, "test_folder", return_value=True),
@@ -250,8 +251,9 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     write_files(ports, "tools/packager/Package.swift", "tools/packager/Plugins/gen/Package.swift",
                 "tools/guardian/Cargo.toml", "scripts/helper/tests/test_x.py", "scripts/setup/pyproject.toml",
                 "scripts/setup/tests/test_a.py")
-    plan_legs = ports.zone_tool().plan_legs
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder], plan_legs=plan_legs)
+    tool = ports.zone_tool()
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=lambda tree, folder, depth: [folder], plan_legs=tool.plan_legs,
+                                              root_plan=tool.root_plan)
     files = ["tools/packager/Plugins/gen/x.swift", "tools/packager/foo", "tools/guardian/src/lib.rs",
              "scripts/helper/tests/test_x.py", "scripts/setup/run.py", "scripts/plain.sh"]
     for folder in (".", "tools/*"):
