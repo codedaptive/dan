@@ -143,14 +143,19 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 - Fixtures and helpers:
 - Run: `make zone-test-one DIR=<folder>`, or `make zone-test` for the zone suite. On a team without Jin, `test-one`
   runs a crate's `tests/<stem>.rs` as `cargo test -p <package> --test <stem>` in the unit group, whether the lane owns
-  the crate as a folder or file by file; a landing's unit plan runs no cargo. Rust tests run only in the unit group.
-  In a repo with its own test-one, a Rust integration target runs as `make zone-test-one DIR=<crate>/tests/<target>`
-  outside a request folder (it records `integration`), or by file with `GROUP=integration`; `zone-tool test-one` refuses
-  a Rust target outside unit.
-  Outside unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
+  the crate as a folder or file by file; a landing's unit plan runs no cargo. Outside landing, Rust tests run only in
+  the unit group. In a repo with its own test-one, a Rust integration target runs as
+  `make zone-test-one DIR=<crate>/tests/<target>` outside a request folder (it records `integration`), or by file with
+  `GROUP=integration`; outside landing, `zone-tool test-one` refuses a Rust target outside unit.
+  Outside landing and unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
   The refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run,
-  joining multiple commands with `; ` and never using `DIR=.`. At landing (`CODETEAM_LANDING=1`), a crate folder
-  or root workspace with no run records `NO TESTS`. Integration tests run at G4 and landing; validation runs after landing.
+  joining multiple commands with `; ` and never using `DIR=.`.
+  At landing (`CODETEAM_LANDING=1`), outside unit, a crate folder runs each `tests/*.rs` and `tests/<dir>/main.rs`
+  Cargo integration target, root crates included, alongside planned Python or shell tests. `CODETEAM_RIT_SELECTOR`
+  filters test names on those Cargo legs. A workspace-only folder is refused with its members named, as are a crate
+  outside the worktree and a crate with no integration targets. If no Cargo leg runs a test, test-one refuses with
+  exit 5, even if other tests ran; a real failure wins. These cases never record `NO TESTS`. Integration tests run at
+  G4 and landing; validation runs after landing.
 - Example test:
 
 ## Python

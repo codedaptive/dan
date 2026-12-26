@@ -1047,10 +1047,18 @@ untracked files included) is a placeholder (`.gitkeep`, `.keep`, `.DS_Store`), a
 `Package.swift`, `pyproject.toml`, `setup.py`, `package.json`) lies at any depth; a folder with no files counts. A
 placeholder folder inside a package runs as usual, under that package's group gate.
 
-**A Rust crate outside the unit group** (zonetool 7fd47b28c; Kong via Coord-zonetool #39887; ADR 0170). zone-tool
-plans a crate's tests only in the unit group (`tests/<stem>.rs`). Outside it, a crate folder that plans no cargo run is
-refused, exit 5, never recorded as `NO TESTS`: a run that tested nothing is no pass. The refusal names no command,
-since none exists outside the unit group. In-crate `zit_*` tests (`src/**/*_tests.rs`) have no zone-tool route yet.
+**A Rust crate outside the unit group** (zonetool 7fd47b28c; Kong via Coord-zonetool #39887; ADR 0170). Outside
+landing, zone-tool plans a crate's `tests/<stem>.rs` only in the unit group; outside it, a crate folder that plans no
+cargo run is refused, exit 5, never recorded as `NO TESTS`. An externally symlinked crate resolving outside the
+worktree is refused, exit 5.
+
+At landing (`CODETEAM_LANDING=1`), outside the unit group, `test-one` on a crate folder adds a cargo leg for each
+`tests/*.rs` and `tests/<dir>/main.rs` integration target, including in a root crate, alongside any planned Python
+or shell legs. `CODETEAM_RIT_SELECTOR`, when set, filters test names on those cargo legs; the ordinary test plan is
+unchanged. A folder with a `Cargo.toml` but no package of its own is refused as a workspace, naming its member crates;
+a crate outside the worktree or with no integration target is also refused. If cargo legs run no tests, the result is
+refused, exit 5, even if another kind ran successfully; an actual failure takes precedence. These cases are never
+recorded as `NO TESTS`. In-crate `zit_*` tests (`src/**/*_tests.rs`) have no zone-tool route yet.
 
 **A changed Swift target in a request folder** (zonetool 9d5644fca; Kong via Coord-zonetool #39917; ADR 0170). In a
 request folder, `test-one` on a declared `Tests/Integration` or `Tests/Validation` target folder that holds a changed
