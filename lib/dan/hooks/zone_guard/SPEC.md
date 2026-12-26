@@ -92,7 +92,11 @@ event (argv[1]):
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).
             On a Jin team a live hand-step record can lift the direct-runner refusal.
-            The record is <worktree root>/team/hand-steps/<name>.toml, with string
+            The record is <team folder>/team/hand-steps/<name>.toml. The hooks' team folder
+            is the manifest's worktree_root, or ~/devlop/team-<stem> when absent, where stem
+            is the symlink-resolved manifest's filename without its extension. An empty,
+            non-string or relative root supplies no team folder; the orchestrator's package
+            guard still guards the repository checkout. The record has string
             folder, tool, reason and by fields and timezone-aware written and expires
             datetimes; it is live when written <= now < expires and its interval is at
             most four hours. The working folder and resolved run words, including the
@@ -292,6 +296,12 @@ Hooks cost no tokens; only the text they add to a context does.
 ```
 
 ## The Director seat
+
+When the team manifest cannot be read or parsed, a staff session other than the
+orchestrator keeps only Read, Glob, Grep, TaskCreate, TaskUpdate, TaskList and
+TaskGet. Other tools are refused with a line naming the manifest and creator;
+lane sessions and the orchestrator are exempt from this manifest-fault refusal
+(SPEC v5.5 §8).
 
 A session whose `CODETEAM_SESSION` names an `[[assistants]]` entry with `agent = "director"` is read-only (herdr-core §14). The guard allows Read, Glob, Grep, ToolSearch, the task list (TaskCreate, TaskUpdate, TaskList, TaskGet) and Ting. It also allows the specified MOOT reads, memory filing, journal and fact tools, subject to the memory check except as stated below.
 
