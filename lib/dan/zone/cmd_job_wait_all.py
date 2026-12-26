@@ -4,13 +4,14 @@ import sys
 from contextlib import redirect_stdout
 from io import StringIO
 
-from dan.zone.ensure_runner import ensure_runner
 from dan.zone.job_ticket import TICKET
 from dan.zone.pause_until import pause_until
 from dan.zone.print_waiting import print_waiting
 from dan.zone.submit_exit import submit_exit
 from dan.zone.usage_error import usage_error
 from dan.zone.wait_job_poll import wait_job_poll
+from dan.zone.wait_no_runner_lines import wait_no_runner_lines
+from dan.zone.wait_runner_could_not_start import wait_runner_could_not_start
 from dan.zone.wait_seconds import wait_seconds
 
 USAGE = "usage: zone-tool job wait-all --since EPOCH --max SECONDS|auto <ticket|exit>..."
@@ -24,14 +25,10 @@ def _read_item(ticket: str, gone: float | None, *, ports):
         code, job, gone, held, why = wait_job_poll(ports.queue, ticket, gone, ports=ports)
     result = None
     if why:
-        result = _no_runner(ticket, why)
+        result = WAITING, wait_no_runner_lines(ticket, why)
     elif code is not None:
         result = submit_exit(code, job, ports.env, ports=ports), output.getvalue()
     return result, (job, gone, held)
-
-
-def _no_runner(ticket: str, why: str) -> tuple[int, str]:
-    return WAITING, f"WAITING: {why}\nWAITING: zone-tool job wait {ticket}\n"
 
 
 def _still_waiting(job, *, ports) -> tuple[int, str]:
@@ -43,9 +40,10 @@ def _still_waiting(job, *, ports) -> tuple[int, str]:
 def _start_runner(pending: dict, deadline: float | None, *, ports) -> dict:
     """Start the runner when the last read found none; the answers of the queued tickets when it could not start."""
     _, _, held = list(pending.values())[-1]
-    if held or not (why := ensure_runner(ports.queue, deadline=deadline, ports=ports)):
+    why = wait_runner_could_not_start(ports.queue, held, deadline, ports=ports)
+    if why is None:
         return {}
-    return {ticket: _no_runner(ticket, f"the runner could not start: {why}")
+    return {ticket: (WAITING, wait_no_runner_lines(ticket, why))
             for ticket, (job, _, _) in pending.items() if job["state"] == "queued"}
 
 
