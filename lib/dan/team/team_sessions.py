@@ -1,7 +1,7 @@
 """Team.sessions, bound in the class body in team/team.py."""
 
+from dan.manifest.agent_name import agent_name
 from dan.model.team import Session
-from .agent_name import agent_name
 
 
 def sessions(self):

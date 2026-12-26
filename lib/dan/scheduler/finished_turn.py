@@ -1,7 +1,7 @@
 """finished_turn: the last turn a transcript shows answered by a model (SPEC-api-retry-wait §2.1)."""
 
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.tail import decoded
 
 
