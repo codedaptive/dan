@@ -100,5 +100,5 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
-        context=os.getenv, child_env=os.environ.copy, mirror_script=SWEEP_BRANCHES)
+        context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES)
     return Runtime(team, ports, log)

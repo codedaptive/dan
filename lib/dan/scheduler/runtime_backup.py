@@ -16,7 +16,7 @@ def backup(self, st, now):
         logf = self.team.dir / "backup.log"
         self.files.append(logf, f"{stamp(self.clock.now(), Stamp.LOG)} sweep-branches\n")
         env = {**self.ports.child_env(), "CT_V1": str(CT_HOME / "bin" / "codeteam"), "CT_MANIFEST": str(manifest)}
-        self.ports.proc.spawn_detached(["/bin/sh", "-c", self.ports.mirror_script, "backup"], env=env, log=str(logf))
+        self.ports.proc.spawn_detached(["/bin/sh", "-c", self.ports.sweep_script, "backup"], env=env, log=str(logf))
         self.log("sweep-branches started in the background (team/v2/backup.log)")
     except Exception as e:
         self.log(f"backup skipped: {type(e).__name__}: {e}")
