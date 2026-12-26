@@ -981,8 +981,10 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **The recorded address.** `start_seat` returns the address `run` gave. The loop writes it in the seat's record
   (§13.7) before it sends anything. `send`, `keys`, `interrupt`, `read` and the stop go to that address only.
 - **Not live is absent.** A run whose record has `ended_at` (§13.7), or whose address `get` does not report live, is
-  an absent seat, and nothing is sent to it. A transport opens no stream, so it cannot see a `finished` or `lost`
-  event itself: it relies on the record, and checks with `get` before it sends (Coord-shared #7477).
+  an absent seat, and nothing is sent to it. A seat with no recorded address is absent too: the loop holds its mail
+  as `not_found`, without reading a herdr pane for a draft. A stop logs `no recorded terminal address` and returns
+  without setting a retry backoff. A transport opens no stream, so it cannot see a `finished` or `lost` event itself:
+  it relies on the record, and checks with `get` before it sends (Coord-shared #7477).
 - **Delivery uses the record too.** §11.3 piece 3's transport finds the seat's address from the seat's record, not
   from a label search. The record is on disk, so delivery still works after the loop restarts.
 - **Labels are for people and for step 5.** `hc ls` and the Herdr app show who a terminal is by its labels. A live
@@ -1111,13 +1113,16 @@ sent to it, so a later count needs no migration.
     next start replaces, so the counts last there only until then. Their history is one run-end line the loop writes
     through its log (`Runtime.log`) wherever it sets `ended_at` (the state watcher and the start that replaces an
     ended run; loop #9765). The line names the seat, the run's address, `ended_at`, its exit code when one came, and
-    the two counts. So the record stays bounded, and the count the Director's item D asks for is in those log lines
+    the two counts. A run ended by the state watcher and started again in the same tick gets one end line, not a
+    second one from the start; a start that finds a run lost while the loop was down records and logs its end. If the
+    start is refused by its grace period, that end remains on disk. So the record stays bounded, and the count the Director's item D asks for is in those log lines
     with no migration and no new store. A message redelivered to a new run starts its attempt count
     again, since the new run is a fresh program.
   - **One lost entry is accepted.** A start by another process in the same tick can overwrite one delivery entry, the
     same window `last_mids` already accepts. It costs at most one count in one run's run-end line, and the message itself is
     still delivered or held as §13.4 says.
-- **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels.
+- **Recovery.** After the loop restarts, it reads the records back. It never rebuilds them from labels. When a newer
+  on-disk start is merged into state, its `slash_sent` value comes with the other start fields.
 - **One run at a time.** A seat has at most one live run. A start for a seat whose recorded address is live is
   refused.
 
