@@ -94,6 +94,17 @@ def test_recursive_glob_cap(tmp_path, shared_files, monkeypatch):
     pytest.param("rsync-temp-dir-cluster-glued", "no-grant", False, id="rsync-temp-dir-cluster-glued"),
     pytest.param("rsync-write-batch-space", "no-grant", False, id="rsync-write-batch-space"),
     pytest.param("rsync-temp-dir-inside", "no-grant", True, id="rsync-temp-dir-inside"),
+    pytest.param("rsync-temp-dir-equals", "no-grant", False, id="rsync-temp-dir-equals"),
+    pytest.param("rsync-temp-dir-equals-inside", "no-grant", True, id="rsync-temp-dir-equals-inside"),
+    pytest.param("rsync-write-batch-sh", "no-grant", False, id="rsync-write-batch-sh"),
+    pytest.param("rsync-write-batch-sh-space", "no-grant", False, id="rsync-write-batch-sh-space"),
+    pytest.param("rsync-only-write-batch-sh", "no-grant", False, id="rsync-only-write-batch-sh"),
+    pytest.param("rsync-only-write-batch-sh-space", "no-grant", False, id="rsync-only-write-batch-sh-space"),
+    pytest.param("rsync-write-batch-sh-inside", "no-grant", True, id="rsync-write-batch-sh-inside"),
+    pytest.param("rsync-temp-prefix", "no-grant", False, id="rsync-temp-prefix"),
+    pytest.param("rsync-temp-prefix-space", "no-grant", False, id="rsync-temp-prefix-space"),
+    pytest.param("rsync-write-batch-prefix", "no-grant", False, id="rsync-write-batch-prefix"),
+    pytest.param("rsync-temp-prefix-inside", "no-grant", True, id="rsync-temp-prefix-inside"),
 ])
 def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, grant, allowed):
     decide, home, allow_file = guard.decide, guard.home, guard.allow_file
@@ -143,6 +154,9 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
     if operation == "rsync-log-file-tilde-twice":
         (other / "~").mkdir()
         (other / "~/x").touch()
+    if operation in ("rsync-write-batch-sh", "rsync-write-batch-sh-space",
+                     "rsync-only-write-batch-sh", "rsync-only-write-batch-sh-space"):
+        (cwd / "b.sh").symlink_to(other / "b.sh")
     production = guard.make_production()
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
@@ -158,6 +172,17 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         "rsync-temp-dir-cluster-glued": (f"rsync -avT{shlex.quote(str(other))} a b", cwd),
         "rsync-write-batch-space": (f"rsync --write-batch {shlex.quote(str(other / 'b'))} a b", cwd),
         "rsync-temp-dir-inside": (f"rsync -T {shlex.quote(str(cwd))} a b", cwd),
+        "rsync-temp-dir-equals": (f"rsync -T={shlex.quote(str(other))} a b", cwd),
+        "rsync-temp-dir-equals-inside": (f"rsync -T={shlex.quote(str(cwd))} a b", cwd),
+        "rsync-write-batch-sh": ("rsync --write-batch=b a dest", cwd),
+        "rsync-write-batch-sh-space": ("rsync --write-batch b a dest", cwd),
+        "rsync-only-write-batch-sh": ("rsync --only-write-batch=b a dest", cwd),
+        "rsync-only-write-batch-sh-space": ("rsync --only-write-batch b a dest", cwd),
+        "rsync-write-batch-sh-inside": ("rsync --write-batch=b a dest", cwd),
+        "rsync-temp-prefix": (f"rsync --temp={shlex.quote(str(other))} a b", cwd),
+        "rsync-temp-prefix-space": (f"rsync --temp {shlex.quote(str(other))} a b", cwd),
+        "rsync-write-batch-prefix": (f"rsync --write-b={shlex.quote(str(other / 'b'))} a b", cwd),
+        "rsync-temp-prefix-inside": (f"rsync --temp={shlex.quote(str(cwd))} a b", cwd),
         "quoted-parens-subshell-write": (f"(echo x > {shlex.quote(str(other / 'f'))})", cwd),
         "quoted-parens-substitution-target": (f'echo x > "$(echo {shlex.quote(str(other / "f"))})"', cwd),
         "substitution-rm-other": (f"rm $(echo {shlex.quote(str(other / 'f'))})", cwd),
