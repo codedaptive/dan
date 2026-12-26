@@ -1,6 +1,6 @@
 """ended_on_api_error: a transcript whose last answer is Claude Code's API error record (SPEC-api-retry-wait §3.1)."""
 
-from dan.team.read_tail import read_tail
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.tail import decoded
 
 

@@ -5,6 +5,7 @@ from contextlib import suppress
 from dan.failures.append_fault import append_fault
 from dan.model.errors import ProcessError
 from dan.model.process import Capture
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.proc import Proc
@@ -22,19 +23,23 @@ class _Run:
         self.killed = False
         self.spent = False
 
-    def child(self, argv: list[str], capture: Capture = "inherit") -> bool:
+    def child(self, argv: list[str], capture: Capture = "inherit",
+              say: Callable[[str], None] | None = None) -> bool:
         left = self.deadline - self.clock.monotonic()
         if self.spent or left <= 0:
             self.spent = True
             return False
         try:
-            return self.proc.run(argv, timeout=min(self.job.child_s, left), stdin=b"",
-                                 capture=capture).returncode == 0
+            result = self.proc.run(argv, timeout=min(self.job.child_s, left), stdin=b"", capture=capture)
         except ProcessError as error:
             if error.timeout is not None:
                 self.killed = True
                 self.spent = left <= self.job.child_s
             return False
+        if say:
+            for line in filter(None, result.text().splitlines()):
+                say(text_without_credentials(line))
+        return result.returncode == 0
 
     def push(self, say: Callable[[str], None]) -> bool:
         git = ["git", "-C", self.job.repo]
@@ -47,7 +52,7 @@ class _Run:
         if not kept:
             return False
         push = [*git, "push", "--force", self.job.remote]
-        if self.child([*push, *kept]):
+        if self.child([*push, *kept], "merged", say):
             return True
         if self.spent or len(kept) == 1:
             return False
@@ -57,7 +62,7 @@ class _Run:
         say(f"backup: the push of {len(kept)} branches failed; pushing each on its own")
         complete = True
         for ref in kept:
-            if not self.child([*push, ref]):
+            if not self.child([*push, ref], "merged", say):
                 say(f"backup: not pushed: {ref.partition(':')[0]}")
                 complete = False
             if self.spent:

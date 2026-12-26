@@ -2,6 +2,7 @@ import json
 import sys
 from hashlib import sha1
 
+from dan.model.text_without_credentials import text_without_credentials
 from dan.team.constants import CT_HOME
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -12,7 +13,7 @@ def _target(self, meta) -> str:
     if remote:
         meta.pop("warning", None)
         return remote
-    detail = f" ({reason})" if reason else ""
+    detail = f" ({text_without_credentials(reason)})" if reason else ""
     warning = f"mirror: no backup target{detail}; nothing pushed"
     if meta.get("warning") != warning:
         self.log(warning)
@@ -67,8 +68,8 @@ def _launch(self, repo, remote, branches, manifest, record, budget) -> None:
     finally:
         self.files.unlock(token)
     if remote:
-        self.log(f"mirror: pushing {len(branches)} branch(es) to {remote}{then}, in the background "
-                 f"(team/v2/backup.log)")
+        self.log(f"mirror: pushing {len(branches)} branch(es) to {text_without_credentials(remote)}{then}, "
+                 "in the background (team/v2/backup.log)")
 
 
 def _save_push(self) -> bool:
@@ -103,4 +104,4 @@ def backup(self, st: dict, now: float) -> None:
         if branches or manifest:
             _launch(self, t.repo, remote, branches, manifest, record, budget)
     except Exception as e:
-        self.log(f"backup skipped: {type(e).__name__}: {e}")
+        self.log(f"backup skipped: {type(e).__name__}: {text_without_credentials(str(e))}")

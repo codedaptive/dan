@@ -24,3 +24,22 @@ def test_say_routes_bare_team_names(tmp_path, name):
     assert resolve_and_route_away(ports, args, tmp_path, argv.copy())
     assert args.manifest == expected
     ports.route_away.assert_called_once_with(tmp_path, expected, argv)
+
+
+@pytest.mark.parametrize("kind,expected", [
+    pytest.param("REPORT", False, id="report"),
+    pytest.param("NOTE", True, id="note-control"),
+])
+def test_resolve_and_route_away_report(tmp_path, kind, expected):
+    ports = commands()
+    manifest = tmp_path / "team.toml"
+    ports.files.ensure_folder(manifest.parent)
+    ports.files.write_text(manifest, "")
+    ports.route_away.return_value = True
+    args = Namespace(cmd="say", type=kind, manifest=str(manifest))
+    argv = ["say", str(manifest), "reports", "Director-Test", kind, "2026-12-25-topic.md", "body"]
+    assert resolve_and_route_away(ports, args, tmp_path, argv) is expected
+    if kind == "REPORT":
+        ports.route_away.assert_not_called()
+    else:
+        ports.route_away.assert_called_once_with(tmp_path, str(manifest), argv)

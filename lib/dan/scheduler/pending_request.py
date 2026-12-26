@@ -1,7 +1,7 @@
 """pending_request: a transcript ending on an unanswered API request (SPEC-api-retry-wait §1.2, §4.2)."""
 
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.tail import decoded
 
 

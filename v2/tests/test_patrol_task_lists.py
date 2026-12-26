@@ -3,6 +3,7 @@
 import pytest
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
+from dan.model.process import Result
 from dan.team.team import Team
 from dan.testing.team import patrol_manifest, write_tasks
 
@@ -27,6 +28,27 @@ def list_patrol(tmp_path, team_inputs, bind_patrol):
         return team, task, FakeMailStore(clock), clock.now()
 
     return build
+
+
+def test_integration_patrol_persists_start_before_findings_and_restart(list_patrol):
+    team, _, store, _ = list_patrol(True)
+    rt = make_runtime(team, log=lambda line: None, store=store)
+    rt.files.ensure_folder(team.t.root / "land" / "wo")
+    observed = []
+
+    def ps(request):
+        observed.append(team.load_state().get("_patrol", {}).get("at"))
+        return 0, Result(0)
+
+    rt.ports.proc.programs["ps"] = ps
+    rt.patrol({"core": "working"}, team.load_state(), 1_800_000_000)
+
+    restarted_team = Team(team.manifest, team.settings, team.ports)
+    restarted_team.t = patrol_manifest(restarted_team)
+    restarted = make_runtime(restarted_team, log=lambda line: None, store=store)
+    restarted.patrol({"core": "working"}, restarted_team.load_state(), 1_800_000_005)
+
+    assert observed == [1_800_000_000]
 
 
 @pytest.mark.parametrize(("enabled", "subject", "expected"), [

@@ -17,13 +17,13 @@ IDLE_MIN = 60                   # Bob's (a): no session of the team has worked f
 QUIET = ("idle", "done", "absent")
 
 
-def _open_work(files, land_dir, held=frozenset()):
+def _open_work(files, land_dir, held=frozenset(), covered=None):
     """(work orders open, not queued and not held with wo-hold; queued landings held by land-hold), from the landing
     tool's records. Joined, landed and retired records are left out, as are the landing tool's own docs- and revert-
     work orders and orders in zones the user holds (team/held/<lane>): those lanes stop on purpose. A work order
     held with wo-hold is left out too: it waits on purpose. A held landing still counts: the landing tool runs it, not
     the lane. A wo record that cannot be parsed as an object counts as an open work order with no zone, and a queue
-    entry like that is not a hold."""
+    entry like that is not a hold. An order whose record covered accepts is left out; None covers none."""
     land = Path(land_dir)
     orders = 0
     for f in sorted(entries(files, land / "wo", "*.json")):
@@ -33,9 +33,7 @@ def _open_work(files, land_dir, held=frozenset()):
             rec = _object(files.read_bytes(f))
         except OSError:
             continue
-        if (not joined(rec) and not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
-                and not str(rec.get("wo", f.stem)).startswith(("docs-", "revert-"))):
-            orders += 1
+        orders += _is_open(rec, f.stem, held) and not (covered is not None and covered(rec))
     holds = 0
     for f in sorted(entries(files, land / "queue", "*.json")):
         try:
@@ -43,6 +41,12 @@ def _open_work(files, land_dir, held=frozenset()):
         except OSError:
             continue
     return orders, holds
+
+
+def _is_open(rec, name, held):
+    """Whether a work-order record, from the file called name, is open work of a lane the user does not hold."""
+    return (not joined(rec) and not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
+            and not str(rec.get("wo", name)).startswith(("docs-", "revert-")))
 
 
 def _object(data):
@@ -55,20 +59,22 @@ def _object(data):
     return rec if isinstance(rec, dict) else {}
 
 
-def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset(), timed=frozenset()):
+def team_idle(files, status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset(), timed=frozenset(),
+              covered=None):
     """The TEAM IDLE WITH WORK line, or None. status: session key -> herdr state; st: the loop's record per session.
     Idle means every session is idle, done or asleep, and the newest work of any of them (worked_at, which the loop
     sets while a session works or completes a turn; state_since for a session not seen working since that was added)
     is idle_min or more ago. Work means a work order open, not queued and not held with wo-hold, whose zone is not in
     held (the lanes the user holds), or a queued landing held. A blocked session is not idle: it has its own
-    alert. Timed seats count neither for state nor for last work."""
+    alert. Timed seats count neither for state nor for last work. An order whose record
+    covered accepts is not open work."""
     status = {k: v for k, v in status.items() if k not in timed}
     if not status or any(s not in QUIET for s in status.values()):
         return None
     last = max((st.get(k, {}).get("worked_at") or st.get(k, {}).get("state_since") or 0) for k in status)
     if not last or now - last < idle_min * 60:
         return None
-    if not any(_open_work(files, land_dir, held)):
+    if not any(_open_work(files, land_dir, held, covered)):
         return None
     since = stamp(last, Stamp.IDLE)
     return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while a work "

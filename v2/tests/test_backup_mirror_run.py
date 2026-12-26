@@ -10,6 +10,8 @@ from dan.model.process import Result
 from dan.scheduler.mirror_job import MirrorJob
 from dan.scheduler.mirror_run import mirror_run
 
+R = "https://user:token@host/x?access_token=y"
+
 
 @pytest.mark.parametrize("refs,missing,pushes,sweep,manifest,budget,expected_calls,success,record,faults,lines", [
     pytest.param(("a:a", "b:b"), (), [(9, 0), (0, 0), (0, 0)], (0, 0), "/m", 20,
@@ -81,3 +83,32 @@ def test_mirror_run(refs, missing, pushes, sweep, manifest, budget, expected_cal
     fault_lines = files.read_text("/work/faults").splitlines() if files.exists("/work/faults") else []
     assert len(fault_lines) == faults
     assert all("mirror-overrun" in line and "codeteam2" in line for line in fault_lines)
+
+
+@pytest.mark.parametrize("rc, output_bytes, expected", [
+    pytest.param(1, b"fatal: unable to access 'https://user:token@host/x.git/': The requested URL returned error: 403\n",
+                 "fatal: unable to access 'https://host/x.git/': The requested URL returned error: 403",
+                 id="failed-push-userinfo"),
+    pytest.param(0, b"To https://user:token@host/x.git\n + 1111111...2222222 a -> a (forced update)\n",
+                 "To https://host/x.git", id="pushed-userinfo"),
+    pytest.param(1, ("fatal: unable to access '" + R + "/': The requested URL returned error: 403\n").encode(),
+                 "fatal: unable to access 'https://host/x': The requested URL returned error: 403",
+                 id="failed-push-query"),
+])
+def test_mirror_run_push_output(rc, output_bytes, expected):
+    clock = FakeClock(100)
+    files = FakeFiles("/work", clock=clock)
+    proc = FakeProc(clock, files=files)
+    out = []
+
+    def git(request):
+        if request.argv[3] == "rev-parse":
+            return 0, Result(0)
+        assert request.argv == ("git", "-C", "/repo", "push", "--force", R, "a:a")
+        return 0, Result(rc, b"", output_bytes)
+
+    proc.programs["git"] = git
+    job = MirrorJob("/repo", R, ("a:a",), "/v1", "", 2, 20, "/work/record", "/work/faults", "/work")
+    mirror_run(proc, files, clock, job, out.append)
+    assert expected in out
+    assert all(secret not in line for line in out for secret in ("user:", "token", "access_token"))
