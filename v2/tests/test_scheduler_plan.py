@@ -222,6 +222,23 @@ def test_plan_table_redeliver(status, record, expected):
     assert [a for a in acts if a[0] in ("deliver", "redeliver") and a[1] == "a"] == expected
 
 
+@pytest.mark.parametrize("status, age, extra, expected", [
+    pytest.param("working", 3600, {}, [("alert", "a", 60.0, "working")], id="stuck"),
+    pytest.param("working", 3600, {"alerted": True}, [], id="already-alerted"),
+    pytest.param("working", 60, {}, [], id="within-grace"),
+    pytest.param("working", 120, {}, [("alert", "a", 2.0, "working")], id="deadline"),
+    pytest.param("working", 180, {"alerted": False}, [("alert", "a", 3.0, "working")], id="new-episode"),
+    pytest.param("working", 3600, {"stopping_at": NOW - 10}, [], id="leaving"),
+    pytest.param("idle", 3600, {}, [], id="ready"),
+])
+def test_plan_working_awaiting_turn_alert(status, age, extra, expected):
+    record = {"awaiting_turn": True, "last_mids": [4], "delivered_at": NOW - age, **extra}
+    acts = P(status={"a": status}, st={"a": record}, pending={"a": [(9, NOW - 5)]}, between_turns={"a"})
+    assert [a for a in acts if a[0] == "alert" and a[1] == "a"] == expected
+    if status == "idle":
+        assert ("redeliver", "a", (4,)) in acts
+
+
 @pytest.mark.parametrize("kind, retry_at, expected", [
     ("idle", NOW + 1, []),
     ("idle", NOW, [("stop", "a", "idle")]),
