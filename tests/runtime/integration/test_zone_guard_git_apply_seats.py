@@ -50,8 +50,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
         pytest.param(seat, "git zap", "config-shell", 2, "`!` alias", id=f"r4-1b-{seat.lower()}-config-shell-alias")
         for seat in ("Kong", "Docs")
     ],
-    pytest.param("Kong", 'git -C "~/x" zap x.diff', "literal-tilde-alias", 2, "SPEC.md",
-                 id="kong-git-c-quoted-tilde-repo-alias"),
+    pytest.param("Kong", '''parallel 'git -C "~/x" zap x.diff' ::: x''', "literal-tilde-alias", 2, "SPEC.md",
+                 id="kong-runner-git-c-quoted-tilde-repo-alias"),
     pytest.param("Kong", "git -c alias.zap=apply zap", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias"),
     pytest.param("Kong", "git -c alias.a=b -c alias.b=apply a", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias-chain"),
     pytest.param("Kong", "V=apply git --config-env alias.zap=V zap", "/tmp/x/README.md", 2, "cannot read the diff", id="kong-alias-config-env"),
