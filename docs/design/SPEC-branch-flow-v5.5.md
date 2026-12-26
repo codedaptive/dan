@@ -350,6 +350,9 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
        folder is on that ref, so it tests the tree that publishes.
      - **Did not move:** the squash leaves the record, as a skipped squash does, and waits for the next batch.
      - **Unknown:** the script reads the integration ref and goes by what it finds.
+   - **Copied Stage 2 records.** When landing copies test records under `land/stage2-records`, retention keeps up to
+     200 folders in each of three separate families: G7 keys, batch keys and other request keys. A copy in one family
+     never evicts another family's folders; the current folder is kept. This is separate from Jin's own evidence store.
    - **A record that loses members** (land's backout-clears-record, fbdfbef72; ADR 0172). When members are no longer on integration, as after a back-out, the record over the rest drops the old G7 evidence and is marked added, so `land-verdict pass` is refused until a `g7-run` covers the rest: no pass publishes a tree G7 never tested. While a live G7 holds the record, nothing is trimmed: `land-verdict` refuses, exit 5, naming the members no longer on integration.
    - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
    - Conflicted only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4): never sent back to a zone, whatever the conflict, the same entry included (Bob, 2026-11-30, creator #22110 (2), #22158 and #22176 (2); see §20). Kong resolves it at landing, and the batch goes on with the resolved merge. If he cannot finish it, he approves the squash and passes it to Nagatha with the resolution, and she makes it at landing. On a team with approval by the landing tool, Nagatha makes it (§21 step 2). A squash that also conflicts in any other file goes back for that file, as above.
