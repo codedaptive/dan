@@ -30,13 +30,13 @@ def test_cmd_halt_answers_exit_dialog(halt_teams):
 
 
 @pytest.mark.parametrize("workspace, closed", [(False, []), (True, ["w1"])])
-def test_cmd_down_close_identity(exit_dialog_setup, workspace, closed):
+def test_cmd_down_close_at_recorded_address(exit_dialog_setup, workspace, closed):
     setup = exit_dialog_setup
     setup.herdr.screen = SCREEN_EMPTY
     setup.herdr.births["extract"] = 1001.0
     if not workspace:
         setup.herdr.workspaces = lambda: []
-    setup.team.save_state({"extract": {"starting_at": 1000.0, "identity": {"pid": 4100, "birth": 1000.0}}})
+    setup.team.save_state({"extract": {"starting_at": 1000.0}})
     sent = []
     terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
     rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
