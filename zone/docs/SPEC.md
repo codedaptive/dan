@@ -1654,13 +1654,8 @@ Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart 
 ### share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
 The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
-`updatedInput`, allows the call, and logs each drop. It also refuses a seat's own Agent or Task call (one without `agent_id`) while
-the loop's restart mark `restart_pending` stands on that seat (SPEC v5.5 §9 step 9): it prints a PreToolUse `deny`
-whose reason says not to retry, before any drop or log row. The mark is the seat's record in
-`<worktree_root>/team/v2/state.json`, keyed by `CODETEAM_SESSION` (`worktree_root` from the manifest `CODETEAM_MANIFEST`
-names, default `~/devlop/<product>-team`), with a truthy `restart_pending`. A subagent's call (it carries `agent_id`),
-any other tool, a seat with no such mark, and an unreadable manifest or state pass: the guard fails open. The one
-exception to the drop is a `subagent_type` of exactly
+`updatedInput`, allows the call, and logs each drop. A pending restart mark does not refuse an Agent or Task start;
+the loop may restart the seat when it becomes idle. The one exception to the drop is a `subagent_type` of exactly
 `bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
 unchecked, and its `effort` is kept when it is exactly `medium`, `high` or `xhigh` (case-sensitive; `BAKEOFF_EFFORTS`
 and `bakeoff_effort` in the same file). Any other effort is dropped through `updatedInput`, so the agent file's effort
@@ -1678,7 +1673,7 @@ field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (h
 field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
 Tests: integration `zone/tests/integration/test_agent_effort_guard_hook.py` (25 cases that run the hook as a subprocess);
-the restart refusal: `tests/runtime/test_zone_restart_refuse.py` (9 cases that run the hook's `main` in process).
+restart-mark behavior: `tests/runtime/test_zone_restart_refuse.py` (4 cases that run the hook's `main` in process).
 
 ### share/claude-hooks/zone-guard.py: the hotfix notice file
 
