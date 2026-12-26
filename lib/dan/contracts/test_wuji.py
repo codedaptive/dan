@@ -314,6 +314,15 @@ def test_lock_wait_unbounded(held_busy_folder):
     assert clock.monotonic() - start == 100000
 
 
+def test_save_push_lock_wait_bounded(held_busy_folder):
+    w, folder, clock, _ = held_busy_folder(100000)
+    start = clock.monotonic()
+    with pytest.raises(WujiRefused) as caught:
+        w.save_push(folder)
+    assert caught.value.answer["outcome"] == "timeout"
+    assert 595 <= clock.monotonic() - start <= 600
+
+
 def test_prechecked_request(configured):
     """A private Git repository and a real request verify the prechecked CLI path."""
     w, repo, _ = configured
