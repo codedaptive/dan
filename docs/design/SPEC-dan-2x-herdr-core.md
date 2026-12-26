@@ -1199,7 +1199,11 @@ and it may save a report it was asked for.
   the Director's own `CLAUDE.md` only, not the imports inside the rules files it reaches. Those rules files are
   workshop files: the guard keeps every floor agent out of them, and they change only through the designer on Bob's
   word, so what they import is the workshop's choice (Kong, runtime's svtxstpw, Orc #10084). The Director
-  seat's check (`dan.seat`) sets or clears that flag, and is the only code that does. Every path that starts a
+  seat's check (`dan.seat`) sets or clears that flag, and is the only code that does. It merges the flag changes
+  into a fresh read of the supplied Claude configuration and moves the result in atomically, with up to five attempts
+  and a 1.5-second sleep after each write. A missing configuration is created when a flag must be set, with one line;
+  an invalid or non-object JSON configuration is left untouched, with one line. The writer changes no other key.
+  Every path that starts a
   Director, loop's start and restart included, runs that check first and writes no flag of its own, so a restart
   never keeps a stale approval (security finding mksotomu#1, Orc #10765, ADR 2044). Every other writer of trust entries (`approve_dirs`
   in `team up`, `init`) gives a Director's folder the trust entry alone and leaves the includes flag as it is.

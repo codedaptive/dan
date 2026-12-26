@@ -62,7 +62,12 @@ and designer, and `decide_cmd`, `decisions_cmd` and `milestone_cmd`, which use
 `codeteam2` with the team's manifest. During trust setup, init and launch, a
 Director home's `CLAUDE.md` imports outside fenced blocks are checked against
 `team/claude/rules`: the home is trusted, but external-include approval is
-withheld if any import lies outside that folder; otherwise it is approved.
+withheld and any earlier approval cleared if an import lies outside that folder
+or cannot be resolved; otherwise it is approved. The Director seat performs the
+check and writes the include flag.
+
+The shared `Files.resolve` port raises `FileError` with errno `ELOOP` for a
+symlink loop on both the local and fake adapters. A missing path is not an error.
 
 `codeteam-type-all` reads a herdr seat's pane before applying its dialog,
 agent-view and draft checks. It does not type into an unreadable screen; it
