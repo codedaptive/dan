@@ -703,6 +703,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
         `zsh -c`, `eval`, or `echo` or `printf` text piped into a shell, as in `echo '...' | sh`). So
         `python3 -c '... sys.argv[1] ...'`, a `codeteam2 say` message that quotes such a line, or an `echo` whose
         output goes to a file (`echo '...' >> <ledger file>`), is not judged for command words (hooks #7069). The file such an `echo` writes is judged as any write is.
+      - For `codeteam say` and `codeteam2 say`, the inner-git reading judges the manifest, channel, sender, type and
+        recipient arguments like another runner's arguments. After `--no-wake` words are dropped, it excludes the
+        message body, beginning with the seventh argument, from that reading. Shell substitutions executed in the
+        command line remain subject to the guard.
       - Inside quotes, `#` starts no comment, and an escaped character such as `\$` is just that character.
       - Only a word in command position is a command word. A `case` pattern such as `*/validation/*` is not one, and
         neither is an argument.
