@@ -2,6 +2,7 @@ import re
 
 from dan.hooks.zone_guard.span_end import span_end
 
+SUBSTITUTION = "SUBSTITUTION"
 _ESCAPED = re.compile(r'\\([$`"\\])')
 
 
@@ -21,6 +22,6 @@ def outside_substitutions(text: str) -> str:
             del out[-(backslashes // 2 + 1):]
             out.append(_ESCAPED.sub(r"\1", text[i:end]))
         else:
-            out.append("SUBSTITUTION")
+            out.append(SUBSTITUTION)
         i = end
     return "".join(out)
