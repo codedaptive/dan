@@ -85,3 +85,17 @@
 - **Options not taken:** count every unindexed file on either side as overlap, which reruns G1 at nearly every
   rebased join, since manifests and fixtures change often; give the join's give-up a new number, which costs a code
   change and buys nothing once each command names its own code.
+
+## Amendment 2 (2026-12-26): Bob approves the unresolved-reference exception
+
+- **Who decided:** Bob, through creator #12178, on the designer's question `join-unresolved-interim-2`.
+- **What changed in the spec (SPEC v5.5 §5 step 2):** the pending interim is replaced by Bob's exception. When ccting
+  returns a selection, the unresolved reason alone no longer refuses the join. The join records the unresolved count
+  and marks the selection incomplete while the count is above zero. It keeps the repo's test-file filter, runs the
+  selected checks, and still requires the zone's tests. It never widens the run, and never reads an answer ccting
+  could not give as a selection. Every other reason to refuse stands.
+- **Expiry:** the exception ends when ccting tells references from outside the repository apart from unresolved calls
+  into its own code.
+- **Why:** ccting counts the two kinds as one number, so refusing on it refused nearly every rebased join, and every
+  rebase reran the request's tests (land's finding kuxwulmv#4). A test hidden behind an unresolved call into our own
+  code is still caught by the zone's tests after the join.
