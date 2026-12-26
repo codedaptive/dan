@@ -68,8 +68,8 @@ Jin and start the agents.
 - **Repository.** Setup creates the integration branch and configures Wuji's Git guard.
   The team can publish to the manifest's `base` branch without a manual prompt. Choose a dedicated
   base branch if you want to review the result before merging it into a release branch.
-- **Remotes.** Wuji normally pushes the published base to `origin`. Branch backups are separate.
-  The runtime mirrors work under `refs/backup/`. Review [the remote settings](docs/new-team.md#2-choose-the-repository-and-remotes)
+- **Remotes.** Wuji normally pushes the published base to `origin`. Dan no longer makes
+  hourly Git copies of working branches. Review [the remote settings](docs/new-team.md#2-choose-the-repository-and-remotes)
   before setup.
 - **Team files.** Under `worktree_root`, Dan stores working folders, roles, session records,
   messages and landing decisions. Setup can add a documentation agent to the manifest,

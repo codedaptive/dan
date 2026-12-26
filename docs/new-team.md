@@ -35,13 +35,16 @@ The usual layout is a checkout named after the repository and branch under the t
 Setup checks that the Git remote `origin` is reachable and that the GitHub CLI is signed in.
 Use an HTTPS remote for GitHub. Check the account with `gh auth status`.
 
-Decide separately where published work and backups go.
+Decide where published work goes.
 
 | Operation | Setting |
 |---|---|
 | Publish the integration commit | Wuji advances `base` and normally pushes it to `origin`. To move only the local base, run `git config --local codeteam.publishPush false` in the product checkout. |
-| Back up working branches | The scheduler mirrors them under `refs/backup/` on `origin` by default. Set the top-level `mirror_remote` to another remote or to `""` to turn off the mirror. |
-| Keep a practice team isolated | Use a disposable remote, set `local_only = true` to disable branch backups and set the Git publication option above. |
+| Keep a practice team isolated | Use a disposable remote, set `local_only = true` to disable the sweep's GitHub deletions and set the Git publication option above. |
+
+Dan no longer makes hourly Git copies of working branches. The retired `mirror_remote` and
+`mirror_min` settings are ignored; `mirror_remote = ""` no longer disables the sweep's GitHub
+deletions. Use `local_only = true` for that instead.
 
 ## 3. Assign zones
 
