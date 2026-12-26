@@ -3,31 +3,19 @@ from pathlib import Path
 from dan.buildq.dependencies import SlotPorts
 from dan.buildq.read_json import read_json
 from dan.buildq.slot.runner_alive import runner_alive
-from dan.buildq.slot.start_wait_seconds import start_wait_seconds
 from dan.model.errors import ProcessError
 from dan.model.job_alive import job_alive
 from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
+from dan.timefmt.start_wait_seconds import start_wait_seconds
 
 
 def _ancestor_holds(ports: SlotPorts, owners: dict[int, str]) -> str | None:
     try:
-        result = ports.proc.run(["ps", "-A", "-o", "pid=,ppid="])
-        if result.returncode:
-            return None
-        parents = {}
-        for line in result.text().splitlines():
-            child, parent = map(int, line.split())
-            parents[child] = parent
-    except (ProcessError, ValueError):
+        ancestors = ports.proc.ancestors(ports.pid)
+    except ProcessError:
         return None
-
-    pid = ports.pid
-    while pid > 1:
-        if pid in owners:
-            return owners[pid]
-        pid = parents.pop(pid, 0)
-    return None
+    return next((owners[pid] for pid in ancestors if pid in owners), None)
 
 
 def _job_past_spawn(ports: SlotPorts, queue: Path, ticket: str) -> object:

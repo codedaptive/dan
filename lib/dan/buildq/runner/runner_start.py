@@ -10,7 +10,6 @@ from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
 from dan.buildq.runner.job_cost import job_cost
 from dan.buildq.runner.long_lane import long_lane
-from dan.buildq.runner.pool_jobs import pool_jobs
 from dan.buildq.runner.record_mtime import record_mtime
 from dan.buildq.runner.round_robin import round_robin
 from dan.buildq.runner.runner_child import RunnerChild
@@ -83,7 +82,7 @@ class RunnerStart(RunnerChild):
             if quick:
                 return min(quick, key=lambda j: j.get("submitted") or 0), "quick"
         job = self.ports.rules.class_pick(
-            {cls: self.head(cls, jobs, rules.startable) for cls in CLASSES}, pool_jobs(jobs), cfg)
+            {cls: self.head(cls, jobs, rules.startable) for cls in CLASSES}, jobs, cfg)
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:

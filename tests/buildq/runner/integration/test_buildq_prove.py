@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from dan.adapters.ccjin import Ccjin
+from dan.buildq.runner.constants import JOB_RAISES
 from dan.buildq.runner.job_jin import JobJin
 from dan.buildq.runner.proof import log_offset, proof_fields
 from dan.fakes.ccjin import Check
@@ -14,6 +15,7 @@ from dan.fakes.proc import FakeProc
 from dan.model.errors import LockStall
 from dan.model.process import Result
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.testing.buildq import locked
 
 
@@ -29,8 +31,7 @@ def queued(world, ports):
 @pytest.mark.parametrize("count,passes,code,verdict", [
     pytest.param(0, True, 0, "PASS", id="no-rows-passes"), (1, True, 0, "PASS"), (1, False, 1, "FAIL"),
     (2, True, 0, "PASS"), (2, False, 1, "FAIL"),
-    pytest.param(0, True, 4, "REQUEUE", id="exit-4-requeues-front"),
-    pytest.param(0, True, 4, "CAP", id="fourth-exit-4-settles-with-refusal"),
+    pytest.param(0, True, 4, None, id="exit-4-settles-broken-for-creator"),
     pytest.param(2, True, 5, None, id="second-exit-5-settles"),
 ])
 def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, code, verdict):
@@ -38,8 +39,6 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
         ports.env[env_name("CODETEAM_BUILD_BUDGET")] = "1"
         runner.start(world.put("B", cost=1))
         monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
-        if verdict == "CAP":
-            world.write(world.q / "T.json", queued := queued | {"repeats": 3})
     ports.jin.tests = {f"case{i}": Check((), lambda files: passes) for i in range(count)}
     ports.jin.pending = count if code == 5 else max(0, count - 1)
     world.write(queued["record"], {"result": "FAIL", "exit": 42})
@@ -53,11 +52,11 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     if code == 4:
         runner.tick()
         job = world.read("T")
-        if verdict == "CAP":
-            assert (job["state"], job["reason"], job["exit"], job["repeats"]) == ("broken", "has no test target", 4, 3)
-            return
-        assert (job["state"], job["pid"], job["started"], job.get("front"), job["repeats"]) == (
-            "queued", None, None, True, 1)
+        assert (job["state"], job["exit"], job["reason"]) == (
+            "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+        assert not job.get("front") and job.get("repeats", 0) == 0
+        lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+        assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
         return
     runner.reconcile_run(first, {})
     for _ in range(1, count):
@@ -76,6 +75,42 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     else:
         assert job["state"] == "broken" and job["reason"] == f"Work remains in {queued['worktree']}"
         assert "result_ids" not in job
+
+
+@pytest.mark.parametrize("failure", ["stall", "raise"])
+def test_exit4_failure_settles_for_creator(queued, world, runner, ports, monkeypatch, failure):
+    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    runner.start(queued)
+    job = world.read("T")
+    if failure == "stall":
+        ports.env[env_name("CODETEAM_BUILDQ_LOCK_WAIT")] = "0"
+        with locked(ports.files, world.q / ".lock"), pytest.raises(LockStall):
+            runner.write("T", {"hold": "waiting"}, expect="running")
+        runner.settle_stall()
+    else:
+        for _ in range(JOB_RAISES):
+            runner.new_decision()
+            runner.guarded(job, lambda j: int("bad"))
+    saved = world.read("T")
+    assert (saved["state"], saved["exit"], saved["reason"]) == (
+        "broken", 4, "ccjin prove exited 4: Jin's setup needs creator")
+    path = fault_log_path(ports.home)
+    assert ports.files.exists(path)
+    lines = ports.files.read_text(path).splitlines()
+    assert len(lines) == 1 and "ccjin prove exited 4: Jin's setup needs creator" in lines[0]
+    assert json.loads(lines[0])["tool"] == "ccjin"
+
+
+def test_exit4_stale_snapshot_does_not_log_fault(queued, world, runner, ports, monkeypatch):
+    monkeypatch.setattr(ports.jin, "prove", lambda *args, **kwargs: {"exit": 4, "refusal": "has no test target"})
+    runner.start(queued)
+    job = world.read("T")
+    settled = job | {"state": "done", "exit": 0, "reason": "already settled"}
+    world.write(world.q / "T.json", settled)
+    runner.reconcile_run(job, {})
+    assert world.read("T") == settled
+    path = fault_log_path(ports.home)
+    assert not ports.files.exists(path) or not ports.files.read_text(path)
 
 
 @pytest.mark.parametrize("code,refusal,reason", [

@@ -7,7 +7,6 @@
 - Zone enqueue stores a job through the build queue with built-in and configured secret names dropped, prior dropped names preserved, and the submitted job unchanged — tests/integration/test_rit_zone_enqueue_store_job.py::test_rit_zone_enqueue_uses_buildq_store_job
 - Queue updates preserve env_dropped and merge newly dropped names in sorted order — tests/buildq/runner/integration/test_job_env_keep_runner.py::test_queue_update_preserves_env_dropped
 - At every start the runner refills each env_dropped name from its own environment for the child only, logs missing names and writes the record’s env_missing ([] when none). Requeue clears env_missing — tests/buildq/runner/integration/test_job_env_keep_runner.py::test_runner_start_refills_dropped_env
-- A requeued run's env_missing is cleared — tests/buildq/runner/integration/test_job_env_keep_runner.py::test_requeue_clears_missing_env
 - A job fails when it settles broken, its result is FAIL or its exit is an integer other than 0. An "unknown" exit alone does not count. The settle reason then ends with the missing names. The runner reads them from the current record only on failure and only if the settle fields omit env_missing — tests/buildq/runner/test_missing_env_clause.py::test_missing_env_clause
 - A failed settle writes the missing-env clause into the job record — tests/buildq/runner/integration/test_job_env_keep.py::test_failed_settle_names_missing_env
 

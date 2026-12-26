@@ -2,7 +2,7 @@
 import errno
 import json
 
-from dan.jin.proof import read_proof
+from dan.jin.proof import proved_nothing, read_proof
 from dan.model.errors import JinError
 
 
@@ -37,11 +37,6 @@ def _proof(report, code):
     except JinError:
         return None
     return proof if proof["exit"] == code else None
-
-
-def _proved_nothing(proof):
-    tests = proof["tests"]
-    return not proof["answered"] and bool(tests) and all(row["outcome"] == "skipped" for row in tests)
 
 
 def _refusal(report):
@@ -83,7 +78,7 @@ def _adopted_reason(report):
 def proof_fields(files, log, job, code):
     report = _last_object(files, log, job.get("log_offset") or 0) if code in (0, 1, 3, 4, "unknown") else {}
     if code in (0, 1) and (proof := _proof(report, code)) is not None:
-        if code == 0 and _proved_nothing(proof):
+        if code == 0 and proved_nothing(proof):
             return dict(state="broken", result="SKIPPED", reason=(
                 f"ccjin prove proved nothing: all {len(proof['tests'])} tests were skipped."))
         ids = [row["result_id"] for row in proof["tests"]

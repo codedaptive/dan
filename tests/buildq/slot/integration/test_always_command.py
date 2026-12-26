@@ -25,7 +25,6 @@ from dan.paths.env_name import env_name
 ])
 def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, queue_key, local, with_record):
     from dan.buildq.slot.always_command import always_command
-    from dan.model.process import Result
     from dan.testing.buildq import child
 
     tool = (ports.home / ".local" / "bin" if local else tmp_path / "tools") / "custom-tool"
@@ -57,8 +56,9 @@ def test_always_command(ports, world, tmp_path, marker, owner, state, inherits, 
         if owner != "no-pid":
             job["pid"] = pid
         world.write(queue / "ticket-1.json", job)
-    parent = 1 if owner == "unrelated" else pid
-    ports.proc.programs["ps"] = lambda call: (0, Result(0, f"{ports.pid} 700\n700 {parent}\n{pid} 1\n1 0\n".encode()))
+    middle = child(ports.proc, 0, 60)
+    ports.proc.processes[ports.pid].parent = middle
+    ports.proc.processes[middle].parent = 1 if owner == "unrelated" or pid == ports.pid else pid
     world.files.lock(queue / ".runner.lock")
     world.write(queue.parent / "queue-runner.json", {"beat": ports.clock.now()})
 

@@ -8,8 +8,8 @@ from dan.buildq.launch import start_runner
 from dan.buildq.queue import queue_lock, store_job
 from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.always_refused import AlwaysRefused
+from dan.buildq.slot.beat_age_seconds import beat_age_seconds
 from dan.buildq.slot.fault_reason import fault_reason
-from dan.buildq.slot.heartbeat_age import heartbeat_age
 from dan.buildq.slot.job_origin import job_origin
 from dan.buildq.slot.lock_take_time import lock_take_time
 from dan.buildq.slot.no_fallback_refusal import no_fallback_refusal
@@ -18,7 +18,6 @@ from dan.buildq.slot.runner_alive import runner_alive
 from dan.buildq.slot.join_running_twin import join_running_twin
 from dan.buildq.slot.served import Served
 from dan.buildq.slot.slot_name import SLOT
-from dan.buildq.slot.start_wait_seconds import start_wait_seconds
 from dan.buildq.slot.stamp_fingerprint import stamp_fingerprint
 from dan.buildq.slot.tree_fingerprint import tree_fingerprint
 from dan.buildq.slot.worktree import build_worktree
@@ -28,6 +27,7 @@ from dan.paths.env_name import env_name
 from dan.paths.program_name import program_name
 from dan.paths.queue import queue_path
 from dan.timefmt.env_seconds import env_seconds
+from dan.timefmt.start_wait_seconds import start_wait_seconds
 from dan.timefmt.stamp import Stamp, stamp
 
 
@@ -123,8 +123,9 @@ def wait_in_queue(ports, q, jf, quiet_until, deadline: float | None = None):
         if place and place > 1 and place != told:
             ports.report(f"The build queue is full: you are number {place} among the queued jobs of its class.")
             told = place
-        if ports.clock.now() > quiet_until and heartbeat_age(ports, q) > stale:
-            raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")
+        if ports.clock.now() > quiet_until:
+            if beat_age_seconds(ports, q) > stale:
+                raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")
         if deadline is not None and ports.clock.now() > deadline:
             raise AlwaysRefused(4, "no ticket before the deadline")
         ports.clock.sleep(tick)

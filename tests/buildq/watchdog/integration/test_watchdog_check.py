@@ -221,3 +221,4 @@ def test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator(ports
 def test_tell_orchestrator_expands_checkout_home(ports, messages):
     tell_orchestrator(ports, "~/jj", ports.home / "demo.toml", ports.home, "demo", DOWN[0])
     assert messages[0][0] == str(ports.home / "jj/v2/bin/codeteam2")
+    assert f"ccdan land {ports.home / 'demo.toml'} service install" in messages[0][7]

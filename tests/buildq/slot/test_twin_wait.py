@@ -4,6 +4,26 @@ import pytest
 from dan.buildq.slot.twin_step import twin_step
 
 
+@pytest.mark.parametrize("beat,action,code", [
+    pytest.param(None, "wait", None, id="fresh"),
+    pytest.param("no-beat", "end", 75, id="no-beat"),
+    pytest.param(float("nan"), "end", 75, id="nan"),
+    pytest.param(float("inf"), "end", 75, id="inf"),
+])
+def test_twin_observe(world, beat, action, code):
+    from dan.buildq.slot.twin_observe import twin_observe
+
+    ports = world.ports
+    if beat != "no-beat":
+        if beat is None:
+            beat = ports.clock.now() - 1
+        world.write(world.beat, {"beat": beat})
+    job = {"ticket": "twin", "state": "running", "pid": 42, "started": ports.clock.now()}
+    result = twin_observe(ports, world.q / "twin.json", job, waited=11)
+    assert result.action == action
+    assert result.code == code
+
+
 @pytest.mark.parametrize(
     "job,pid_alive,runner_alive,beat_age,waited,stale,start_wait,action,code,tokens",
     [

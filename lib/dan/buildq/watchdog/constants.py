@@ -9,12 +9,8 @@ STALE_S = 600
 # again opens a new episode (D497).
 TELL_ORC_S = 6 * 3600
 RUNNER_JOBS = {"landing": "land", "recheck": "recheck", "validation": "validate"}
-# Disk (Bob, 2026-11-09: the disk reached 99% full; tessera's work order trees held 18-28 GB of build output each, and
-# moot's gate died with "No space left on device"). Below DISK_MIN_GB free, the build output of work order trees idle
-# DISK_IDLE_S is removed, oldest first; it is rebuilt (through sccache and the compile caches) when its lead returns.
 DISK_MIN_GB = 150
 DISK_IDLE_S = 1800
-BUILD_DIRS = ("target", "cargo-target", ".build", "DerivedData")
 # Below this, the landing tool's own long-lived clones lose their idle build output too (Orc-Tessera #4139, D409:
 # tessera's land/validate/target held 50 GiB and land/itest/target 23 GiB while the disk filled for the third time on
 # 11-13). Stages 5 and 6 reuse that warm output, and new work order trees copy it from land/itest, so the clones are

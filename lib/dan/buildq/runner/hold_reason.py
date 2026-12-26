@@ -1,13 +1,10 @@
-"""Why a queued job the start loop left waiting did not start: the first hold that applies, in the order of
-dan.paths.worktree.startable, then the shared pool's. This
-asks them which one held the job, with the pool counted as next_job and class_pick count it."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dan.buildq.runner.pool_totals import pool_totals
+from dan.buildq.admission import pool_totals
 
 if TYPE_CHECKING:
     from dan.buildq.runner.guard import Guard
@@ -39,9 +36,6 @@ def hold_reason(rules, job: dict, jobs: list[dict], heads: dict[str, dict | None
 
 def _pool_hold(pool_admits, cls: str, job: dict, jobs: list[dict], heads: dict[str, dict | None],
                cfg: Config) -> tuple[str, str | None, object] | None:
-    """The shared pool's hold on class cls, as class_pick counts it (no quick job). None when the pool admits the
-    head with the real shares. The ceiling is why when the same head would be admitted with that class's ceiling
-    lifted; otherwise the budget is."""
     head = heads[cls]
     behind = head["ticket"] if head["ticket"] != job["ticket"] else None
     count, used = pool_totals(jobs)

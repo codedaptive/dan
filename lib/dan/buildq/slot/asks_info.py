@@ -1,7 +1,7 @@
 from collections.abc import Set
 
 from dan.buildq.slot.before_separator import before_separator
-from dan.buildq.slot.ccjin_info import CCJIN_INFO
+from dan.manifest.ccjin_info import CCJIN_INFO
 
 
 def asks_info(sub: str, args: list[str], flags: Set[str] = CCJIN_INFO) -> bool:
