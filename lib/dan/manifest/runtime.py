@@ -1,5 +1,6 @@
 """Interpret [v2] without creating a team folder or starting a session."""
-from dan.manifest.save_push_state import UNRESOLVED, Unresolved, save_push_state
+from dan.manifest.save_push_state import save_push_state
+from dan.manifest.unresolved import UNRESOLVED, Unresolved
 from dan.model.errors import ManifestError
 from dan.model.new_stored_names import NEW_STORED
 from dan.model.team import RuntimeSettings
