@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from landing_cases import real_join_case
+from dan.testing.real_join_case import real_join_case
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import join as joining
 from dan.landing.folders import join_save

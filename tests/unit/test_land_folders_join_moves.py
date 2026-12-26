@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from landing_cases import real_join_case
+from dan.testing.real_join_case import real_join_case
 
 from dan.landing.folders import join as joining
 
