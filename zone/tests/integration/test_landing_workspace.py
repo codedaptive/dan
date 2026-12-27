@@ -2,6 +2,8 @@
 """The prepare digest, temporary environment and landing lock use the same file and process contracts."""
 
 import errno
+import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -186,18 +188,36 @@ def test_clean_dirs_reads_zone_makefile():
     assert clean_dirs(ports) == ("dist", "cargo-target")
 
 
-def test_team_environment():
+@pytest.mark.parametrize("tier,expected", [(None, "rit"), ("zit", "zit")])
+def test_team_environment(tier, expected):
     ports = memory()
     team = SimpleNamespace(
         root=TREE,
         manifest=TREE / "team.toml",
         cfg={},
-        m={"env": {"CARGO_INCREMENTAL": "1", "A": "{root}/moot/current", "B": "{home}/x", "C": "~/y", "TMPDIR": "/tmp/"}},
+        m={"env": {"CARGO_INCREMENTAL": "1", "A": "{root}/moot/current", "B": "{home}/x", "C": "~/y", "TMPDIR": "/tmp/", "TIER": "manifest"}},
     )
-    env = workspace.team_env(ports, team)
+    env = workspace.team_env(ports, team, **({"tier": tier} if tier else {}))
+    assert env["TIER"] == expected
     assert env["CARGO_INCREMENTAL"] == "0"
     assert [env[k] for k in "ABC"] == ["/tree/moot/current", "/tree/team/x", "/home/user/y"]
     assert not ports.files.exists("/tree/tmp") and not ports.proc.processes
+
+
+def test_make_cache_key_distinguishes_tiers(tmp_path):
+    ports = memory()
+    ports.here = Path(__file__).resolve().parents[3] / "bin"
+    ports.environment = lambda: dict(os.environ)
+    team = SimpleNamespace(root=TREE, manifest=TREE / "team.toml", m={"env": {"TMPDIR": str(tmp_path)}})
+    makefile = tmp_path / "Makefile"
+    makefile.write_text("show-tier:\n\t@printf '%s\\n%s\\n' '$(TIER)' '$(ZONE_TEST_ONE_KEY)'\n")
+    outputs = [subprocess.check_output(["make", "-s", "-f", str(makefile), "-f", str(ports.here.parent / "zone/zone.mk"),
+                                        "show-tier", "DIR=tests/unit"], cwd=tmp_path, text=True,
+                                       env=workspace.team_env(ports, team, tier=tier) | {"ZONE_TEST_KEY_VARS": "TIER"}).splitlines()
+               for tier in ("zit", "rit")]
+    assert [output[0] for output in outputs] == ["zit", "rit"]
+    assert "env:TIER=zit" in outputs[0][1] and "env:TIER=rit" in outputs[1][1]
+    assert outputs[0][1] != outputs[1][1]
 
 
 def test_target_is_not_cloned_and_cargo_target_is():
