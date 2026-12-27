@@ -10,7 +10,7 @@ from dan.model.team import TeamView
 
 
 def test_task_files(tmp_path, team_inputs):
-    _, _, ports = team_inputs(tmp_path)
+    _, _, ports = team_inputs(tmp_path, env={"HOME": str(tmp_path)})
     files, root = ports.files, ports.tasks
     tasks = root / "p-a"
     files.ensure_folder(tasks)
@@ -24,7 +24,7 @@ def test_task_files(tmp_path, team_inputs):
 
 
 def test_reports(tmp_path, team_inputs):
-    _, _, ports = team_inputs(tmp_path)
+    _, _, ports = team_inputs(tmp_path, env={"HOME": str(tmp_path)})
     files, root = ports.files, ports.tasks
     view = TeamView("p", {"status_lists": True, "lists_stale_h": 1}, {"a": "p-a", "b": "p-a"})
     assert list_ids(view) == ["p-a"]

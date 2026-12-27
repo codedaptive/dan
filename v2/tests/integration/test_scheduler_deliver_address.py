@@ -31,7 +31,7 @@ from loop_support import SCREEN_EMPTY, SCREEN_TYPED, make_runtime
     pytest.param("slash-blocked", "held", 0, id="slash-refused"),
 ])
 def test_deliver_address(tmp_path, team_inputs, case, expected, attempt):
-    team = Team(*team_inputs(tmp_path, lanes=["a"]))
+    team = Team(*team_inputs(tmp_path, lanes=["a"], env={"HOME": str(tmp_path)}))
     seat = team.session("a")
     panes = FakeHerdr({seat.agent: "idle"})
     panes.births[seat.agent] = 1000.0

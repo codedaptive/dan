@@ -8,7 +8,7 @@ def script_lines(team_inputs, root, *, remove=True):
     manifest = {"land": {"enabled": True}, "env": {"BASE_ONLY": "/x/base.toml", "JJ_CONFIG": "/x/jj.toml",
                                                "FAKE_ONLY": "{root}/from-session"}}
     cfg = {"session_env": {"orc": {"BASE_ONLY": ""}}} if remove else {}
-    team = Team(*team_inputs(root, product="Test", manifest=manifest, cfg=cfg))
+    team = Team(*team_inputs(root, env={"HOME": str(root)}, product="Test", manifest=manifest, cfg=cfg))
     team.ports.seats.path_head.insert(0, str(CT_HOME / "share/head"))
     path, _ = team.write_launch_script(team.session("orc"))
     return team.ports.files.read_text(path).splitlines()

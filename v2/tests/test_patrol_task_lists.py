@@ -19,7 +19,8 @@ def list_patrol(tmp_path, team_inputs, bind_patrol):
     def build(enabled):
         team = Team(*team_inputs(tmp_path, product="demo", lanes=["core"],
                                  assistants={"Designer-Demo": {"role": "designer"}},
-                                 cfg={"status_lists": enabled, "patrol_min": 30}))
+                                 cfg={"status_lists": enabled, "patrol_min": 30},
+                                 env={"HOME": str(tmp_path)}))
         team.t = patrol_manifest(team)
         bind_patrol(team)
         clock = team.ports.clock

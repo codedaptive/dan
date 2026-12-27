@@ -11,7 +11,7 @@ from dan.team.team import Team
 ])
 def test_team_product_falls_back_to_manifest_stem(tmp_path, team_inputs, product):
     manifest, settings, ports = team_inputs(
-        tmp_path, lanes=["alpha"], assistants={"Backporter": {"external": True}},
+        tmp_path, env={"HOME": str(tmp_path)}, lanes=["alpha"], assistants={"Backporter": {"external": True}},
         manifest={"product": product} if product is not None else None,
     )
     if product is None:
@@ -64,7 +64,7 @@ def test_session_and_managed(external_seat_team, tmp_path, name, expected_sessio
                  id="assistant-before-lane"),
 ])
 def test_session_shared_display(tmp_path, team_inputs, name, expected, manifest, assistants):
-    team = Team(*team_inputs(tmp_path, lanes=["alpha"], manifest=manifest, assistants=assistants))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, lanes=["alpha"], manifest=manifest, assistants=assistants))
     if manifest == {"seats": {"orchestrator": "alpha"}}:
         assert team.session("orc").display == "alpha"
     assert team.session(name).key == expected

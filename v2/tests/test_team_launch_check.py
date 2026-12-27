@@ -26,7 +26,7 @@ from dan.team.team import Team
 def test_write_launch_script_checks_line(tmp_path, team_inputs, key, manifest, resume, tokens, source):
     cwd = tmp_path / "zwt" / "alpha"
     manifest = {**manifest, "lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}
-    team = Team(*team_inputs(tmp_path, manifest=manifest))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, manifest=manifest))
     files = team.ports.files
     if resume:
         slug = re.sub("[^A-Za-z0-9]", "-", str(cwd))

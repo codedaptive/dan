@@ -24,7 +24,7 @@ def test_start_director_include_check(
         tmp_path, team_inputs, manifest, content, expected_start, log_token):
     config = tmp_path / "claude.json"
     manifest, settings, ports = team_inputs(
-        tmp_path, config=config, record=INSTALL_YES, manifest=manifest,
+        tmp_path, config=config, record=INSTALL_YES, manifest=manifest, env={"HOME": str(tmp_path)},
         assistants={"Director-Test": {"agent": "director", "tier": "integration"}},
     )
     files = LocalFiles()

@@ -30,7 +30,7 @@ def timed_wake_case(tmp_path, monkeypatch):
 
     def build(assistants, external=False, absent=False, terminals=None):
         if external:
-            team = Team(*make_inputs(tmp_path, assistants=assistants))
+            team = Team(*make_inputs(tmp_path, assistants=assistants, env={"HOME": str(tmp_path)}))
         else:
             team = FakeTeam(tmp_path, ["Director"])
             team.data = SimpleNamespace(root=team.dir, manifest={}, assistants=assistants)

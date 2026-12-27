@@ -16,7 +16,8 @@ from dan.team.team import Team
 @pytest.mark.parametrize("transcript_at_launch_cwd", [False, True], ids=["no-transcript", "transcript"])
 def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, team_inputs, transcript_at_launch_cwd):
     cwd = tmp_path / "zwt" / "alpha"
-    team = Team(*team_inputs(tmp_path, manifest={"lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)},
+                            manifest={"lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}))
     files = team.ports.files
     other_cwd = tmp_path / "old-cwd"
     slug = re.sub("[^A-Za-z0-9]", "-", str(cwd if transcript_at_launch_cwd else other_cwd))
@@ -45,7 +46,7 @@ def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, 
 @pytest.mark.parametrize("check", ["env-expanded", "no-real-home"])
 def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check):
     home = tmp_path
-    team = Team(*team_inputs(home, lanes=["alpha"], manifest={"env": {"EXAMPLE_PATH": "~/e"}}))
+    team = Team(*team_inputs(home, env={"HOME": str(home)}, lanes=["alpha"], manifest={"env": {"EXAMPLE_PATH": "~/e"}}))
     path, _ = team.write_launch_script(team.session("alpha"))
     script = team.ports.files.read_text(path).replace(str(CT_HOME), "")
     if check == "env-expanded":
@@ -59,7 +60,7 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check):
 
 
 def launch_exports(team_inputs, d, key, land=False, env=None):
-    team = Team(*team_inputs(d, product="smoke", lanes=["alpha"],
+    team = Team(*team_inputs(d, env={"HOME": str(d)}, product="smoke", lanes=["alpha"],
                              manifest={"env": env or {}, "land": {"enabled": land}}))
     path, _ = team.write_launch_script(team.session(key))
     out = {}

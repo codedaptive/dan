@@ -14,7 +14,7 @@ from dan.testing.scheduler_put_seat import put_seat
 
 @pytest.mark.parametrize("case", ["terminals", "environment"])
 def test_open_runtime_transport(tmp_path, team_inputs, monkeypatch, case):
-    team = Team(*team_inputs(tmp_path, product="dan-2x"))
+    team = Team(*team_inputs(tmp_path, product="dan-2x", env={"HOME": str(tmp_path)}))
     seat = team.sessions()[0]
     panes = FakeHerdr({seat.agent: "idle"})
     sent = []

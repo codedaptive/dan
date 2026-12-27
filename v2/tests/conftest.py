@@ -95,7 +95,7 @@ def team_inputs():
 def external_seat_team(tmp_path):
     manifest, settings, ports = make_inputs(
         tmp_path, assistants={"Helper": {}, "Backporter": {"external": True, "home": str(tmp_path / "backporter")},
-                              "Drifter": {"external": True}}, lanes=["alpha"])
+                              "Drifter": {"external": True}}, lanes=["alpha"], env={"HOME": str(tmp_path)})
     return Team(manifest, settings, ports)
 
 
@@ -159,7 +159,7 @@ def exit_dialog_setup(tmp_path):
 
 def _halt_team(root, enabled):
     """A team at root with lanes alpha and beta and each lane's ledger file; returns it and its zone folders."""
-    team = Team(*make_inputs(root, product="fake", lanes=["alpha", "beta"],
+    team = Team(*make_inputs(root, product="fake", lanes=["alpha", "beta"], env={"HOME": str(root)},
                              manifest={"repo_name": "fixture", "land": {"enabled": enabled}}))
     team.poll_s = 0
     files = team.ports.files
@@ -287,7 +287,7 @@ def lists_case(tmp_path):
 
     def build(settings, tasks):
         team = Team(*make_inputs(tmp_path, lanes=["alpha"], assistants={"designer": {"role": "designer"}},
-                                cfg=tomllib.loads(settings)))
+                                cfg=tomllib.loads(settings), env={"HOME": str(tmp_path)}))
         write_tasks(team.ports, tasks)
         return team
 

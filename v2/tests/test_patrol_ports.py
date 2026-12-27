@@ -10,7 +10,7 @@ from dan.team.resume_turn import read_resume_turn, update_resume_turn
 
 
 def test_turn_is_exclusive_and_a_failed_change_preserves_the_record(team_inputs, tmp_path):
-    _, _, ports = team_inputs(tmp_path)
+    _, _, ports = team_inputs(tmp_path, env={"HOME": str(tmp_path)})
     path = tmp_path / "turn/record.json"
     files = ports.files
     assert update_resume_turn(files, path, lambda _: {"at": 17}) == {"at": 17}
@@ -32,7 +32,7 @@ def test_turn_is_exclusive_and_a_failed_change_preserves_the_record(team_inputs,
 
 
 def test_first_prompt_reads_physical_records(team_inputs, tmp_path):
-    _, _, ports = team_inputs(tmp_path)
+    _, _, ports = team_inputs(tmp_path, env={"HOME": str(tmp_path)})
     path = tmp_path / "agent.jsonl"
     line = json.dumps({"type": "user", "message": {"content": "one\u2028two"}}, ensure_ascii=False)
     ports.files.write_text(path, "bad\n" + line + "\n")

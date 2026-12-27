@@ -4,7 +4,7 @@ from dan.team.team import Team
 
 
 def test_save_moves_newer_start_whole(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}))
     team.save_state({"a": {"sid": "old", "starting_at": 100, "first_turn_seen": False,
                            "startup_mids": [3], "awaiting_turn": False, "last_mids": [],
                            "deliveries": [{"mid": 3, "address": "t1", "attempt": 1}],

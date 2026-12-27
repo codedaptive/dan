@@ -14,7 +14,8 @@ def test_plugin_config_path_expands_home():
 def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
     from dan.team.team import Team
     team = Team(*team_inputs(tmp_path, manifest={"repo": str(tmp_path / "session")}, config="~/c.json",
-                             record={"exists": True, "harness": {"claude_code": True}}))
+                             record={"exists": True, "harness": {"claude_code": True}},
+                             env={"HOME": str(tmp_path)}))
     files = team.ports.files
     files.write_text(tmp_path / "c.json", '{"marker": "home"}')
     files.ensure_folder("~")

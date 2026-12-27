@@ -177,7 +177,7 @@ def delivered(acts, key):
 class DiskTeam(Team, FakeTeam):
     def __init__(self, d, keys):
         FakeTeam.__init__(self, d, keys)
-        _, self.settings, self.ports = make_inputs(self.dir)
+        _, self.settings, self.ports = make_inputs(self.dir, env={"HOME": str(self.dir)})
         self.ports.seats.inbox = self.t.inbox
         self.team_json = self.ports.seats.team_json
         self.home = self.dir

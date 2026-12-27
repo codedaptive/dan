@@ -16,7 +16,7 @@ def test_start_refused_launch(tmp_path, team_inputs, key, model_field):
     model = "gemini-4-neon-high"
     manifest = {"model": "claude-opus-5-5", model_field: model,
                 "seats": {"orchestrator": "Custom Orc"}}
-    team = Team(*team_inputs(tmp_path, lanes=["alpha"], manifest=manifest))
+    team = Team(*team_inputs(tmp_path, lanes=["alpha"], manifest=manifest, env={"HOME": str(tmp_path)}))
     session = team.session(key)
     herdr = FakeHerdr({session.agent: "idle"})
     store = FakeStore()

@@ -26,8 +26,9 @@ def session(key, kind):
     pytest.param({}, "gone", "lane", None, False, id="unknown"),
 ])
 def test_session_agent_file(team_inputs, cfg, key, kind, expected, check_calls):
-    _, _, ports = team_inputs(Path("/w"), manifest={"repo": "/w/repo", "lane_coder": "zone-coordinator",
-                                                  "orc_agent": "repo-orchestrator"},
+    _, _, ports = team_inputs(Path("/w"), env={"HOME": "/w"},
+                              manifest={"repo": "/w/repo", "lane_coder": "zone-coordinator",
+                                          "orc_agent": "repo-orchestrator"},
                               assistants={"designer": {"tier": None, "home": "/w/design", "agent": "repo-designer"},
                                           "bare": {"tier": None, "home": "/w/bare"}})
     team = SimpleNamespace(ports=ports, cfg=cfg, team_json=lambda: TEAM_JSON)
@@ -40,7 +41,7 @@ def test_session_agent_file(team_inputs, cfg, key, kind, expected, check_calls):
 
 @pytest.mark.parametrize("missing", ["ports", "team_json"])
 def test_session_agent_file_without_v1_parts(team_inputs, tmp_path, missing):
-    _, _, ports = team_inputs(tmp_path)
+    _, _, ports = team_inputs(tmp_path, env={"HOME": str(tmp_path)})
     team = SimpleNamespace(ports=ports, cfg={}, team_json=lambda: TEAM_JSON)
     setattr(team, missing, None)
     with patch.object(ports.seats, "launch_target", wraps=ports.seats.launch_target) as target:
