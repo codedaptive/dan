@@ -59,6 +59,8 @@ def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
     pytest.param("echo ${{x@\\\nP}}", "message:expands a prompt string", id="prompt-expansion-joined"),
     pytest.param('echo "$(echo ${{x@P}})"', "message:expands a prompt string", id="prompt-expansion-in-substitution"),
     pytest.param("echo '${{x@P}}'", "message:expands a prompt string", id="prompt-expansion-single-quoted"),
+    pytest.param("a[0]='$(touch {bf})'; i=0; echo \"${{a[${{i}}]@P}}\"", "message:expands a prompt string", id="prompt-expansion-nested-subscript"),
+    pytest.param("echo \"${{a[\"}}\"]@P}}\" > /dev/null", "message:expands a prompt string", id="prompt-expansion-quoted-brace-subscript"),
     pytest.param('echo "${{x@Q}}" > /dev/null', None, id="prompt-expansion-quote-transform-allowed"),
     pytest.param("cat <<EOF\nit's $(rm {bf})", "message:command substitution", id="u1-unterminated-heredoc"),
     pytest.param("echo " + "$(echo " * 600 + "true" + ")" * 600, "message:command substitution", id="u1-deep-nesting"),

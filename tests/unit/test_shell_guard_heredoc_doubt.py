@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 
 import pytest
 
@@ -20,7 +20,7 @@ from dan.hooks.words.tokens import tokens
     pytest.param('cat <<E; echo "abc\n$(git branch -D zone/x)\nE\n"', id="open-quote-on-opener"),
 ])
 def test_tokens_doubt_unreadable(command):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="doubtful here-doc opener"):
         tokens(command)
 
 
