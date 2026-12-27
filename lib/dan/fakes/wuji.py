@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from hashlib import sha1
 from pathlib import Path
 
+from dan.fakes.base_checkouts import base_checkouts
 from dan.fakes.clock import FakeClock
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
@@ -485,6 +486,12 @@ class FakeWuji:
         return _ok("back-out", "backed-out", integration=self.integration)
 
     def publish(self, repo, *, push=True):
+        self._require("publish", self.integration, PUBLISH_EVIDENCE)
+        if paths := self.git and base_checkouts(self.git, repo, self.config[1]):
+            reason = Refusal.CHECKED_OUT.value
+            raise WujiRefused({"verb": "publish", "ok": False, "exit": 3, "outcome": reason,
+                               "lines": [reason, *(f"git -C {path} switch --detach, then repeat" for path in paths)],
+                               "branch": self.config[1], "checked_out": list(paths), "pushed": False})
         if push and self.git:
             _, base, _, _, remote, *_ = self.config
             head = self.git.remote_refs(repo, remote).get("refs/heads/" + base)
@@ -497,7 +504,6 @@ class FakeWuji:
         if self.landing_base != self.origin:
             self.back_out(repo)
             _refuse("publish", Refusal.ORIGIN_MOVED, found=self.origin, integration=self.origin, pushed=False)
-        self._require("publish", self.integration, PUBLISH_EVIDENCE)
         self.origin, self.landing_base = self.integration, None
         self._ref("refs/heads/" + self.config[1], self.origin)
         if push:

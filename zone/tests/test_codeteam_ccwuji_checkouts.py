@@ -77,8 +77,8 @@ def test_widen_folder(history, tmp_path, joined_zone, scenario):
         assert git.working(zone).files["a/joined"] == b"joined work\n"
         assert git.sparse_paths(zone) == ("a",)
     else:
-        if scenario == "detached":
-            git.checkout(tmp_path, "main", detached=True)
+        if scenario == "other-branch":
+            git.checkout(tmp_path, "main")
         before = git.resolve(tmp_path)
         with pytest.raises(JjError) as error:
             history.widen_folder(tmp_path, ["b"])

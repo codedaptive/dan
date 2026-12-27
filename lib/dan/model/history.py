@@ -19,6 +19,7 @@ class Refusal(StrEnum):
     CONFLICT = "conflict"
     CONFLICTED = "conflicted"
     NOTHING_TO_SQUASH = "nothing-to-squash"
+    CHECKED_OUT = "checked-out"
 
 
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so

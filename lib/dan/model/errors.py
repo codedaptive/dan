@@ -9,11 +9,15 @@ class JjError(Exception):
 
 
 class PublishRefused(JjError):
-    def __init__(self, base, expected, position):
-        super().__init__(f"base {base} is at {position}, not {expected}; nothing moved")
+    def __init__(self, base, expected, position, checked_out: tuple[str, ...] = ()):
+        detach = ", ".join(f"git -C {path} switch --detach" for path in checked_out)
+        super().__init__(
+            f"base {base} is checked out in {', '.join(checked_out)}; {detach}, then repeat" if checked_out
+            else f"base {base} is at {position}, not {expected}; nothing moved")
         self.base = base
         self.expected = expected
         self.position = position
+        self.checked_out = checked_out
 
 
 class TerminalError(Exception):

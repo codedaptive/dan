@@ -330,8 +330,11 @@ class GitAdapter:
         self._run(repo, "worktree", "prune")
 
     def checkout(self, repo, revision, *, detached=False, force=False):
-        flags = (["--detach"] if detached else []) + (["-f"] if force else [])
-        self._run(repo, "checkout", "-q", *flags, revision)
+        if detached:
+            command = ["switch", "-q", "--detach", *(["--discard-changes"] if force else [])]
+        else:
+            command = ["checkout", "-q", *(["-f"] if force else [])]
+        self._run(repo, *command, revision)
 
     def stage(self, repo, paths=(), *, tracked_only=False):
         self._run(repo, "add", "-u" if tracked_only else "-A", "--", *paths)

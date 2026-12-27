@@ -21,6 +21,7 @@ from dan.contracts.program.test_files import (
     wait_clock,
 )
 from dan.contracts.program.test_git import committed_seed, empty_repository, history_calls, repository
+from dan.contracts.program.test_git_detach import working_file
 from dan.contracts.program.test_index_backup import database
 from dan.contracts.program.test_launchd import (
     delayed_job,
@@ -76,6 +77,7 @@ from dan.contracts.program.test_wuji import (
     hold_zone,
     stale_request,
 )
+from dan.contracts.program.test_wuji_checked_out import base_checked_out
 from dan.contracts.program.test_zone import rules
 
 

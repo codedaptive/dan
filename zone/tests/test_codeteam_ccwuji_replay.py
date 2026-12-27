@@ -127,6 +127,45 @@ def test_publish_refuses_when_origin_moved(history, tmp_path):
     assert error.value.position == moved
 
 
+def test_publish_refuses_when_base_checked_out(history, tmp_path):
+    git, wuji = history.git, history.wuji
+    joined_request(wuji, tmp_path)
+    squash = wuji.squash(tmp_path, "a", "review a")
+    approved_landing(wuji, tmp_path, squash["commit"])
+    expected = git.resolve(tmp_path, "main")
+    remote = git.remotes(tmp_path)["origin"]
+    remote_expected = git.resolve(remote, "main")
+    path = tmp_path / "base-worktree"
+    git.checkout(str(tmp_path), "main")
+    git.add_worktree(str(tmp_path), str(path), "main", force=True)
+    with pytest.raises(PublishRefused) as error:
+        history.publish(tmp_path, "main", "integration", expected)
+    assert error.value.base == "main"
+    assert error.value.expected == expected
+    assert error.value.checked_out == (str(tmp_path), str(path))
+    assert error.value.position == expected
+    assert f"git -C {tmp_path} switch --detach" in str(error.value)
+    assert f"git -C {path} switch --detach" in str(error.value)
+    assert "nothing moved" not in str(error.value)
+    assert git.resolve(tmp_path, "main") == expected
+    assert git.resolve(remote, "main") == remote_expected
+
+
+def test_publish_ignores_prunable_base_checkout(history, tmp_path):
+    git, wuji = history.git, history.wuji
+    joined_request(wuji, tmp_path)
+    squash = wuji.squash(tmp_path, "a", "review a")
+    approved_landing(wuji, tmp_path, squash["commit"])
+    expected = git.resolve(tmp_path, "main")
+    integration = git.resolve(tmp_path, "integration")
+    assert expected != integration
+    path = tmp_path / "base-worktree"
+    git.add_worktree(str(tmp_path), str(path), "main")
+    git.working(path).missing = True
+    assert history.publish(tmp_path, "main", "integration", expected) == integration
+    assert git.resolve(tmp_path, "main") == integration
+
+
 def test_move_zones_vanished(history, tmp_path):
     wuji, files = history.wuji, history.files
     joined_request(wuji, tmp_path)

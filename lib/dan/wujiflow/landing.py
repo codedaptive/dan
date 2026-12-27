@@ -109,10 +109,7 @@ def publish(self, cwd, base, integration, expected) -> str:
 
     The base branch is read with git. cwd's git config codeteam.publishPush decides the push: exactly "false" runs
     `ccwuji publish --no-push`, which moves the local base only, and the remote base is pushed outside this call;
-    otherwise `ccwuji publish` runs, which pushes integration to origin and the base ends on it locally.
-    PublishRefused before any write when the base is not at expected; when ccwuji refuses because origin's base
-    moved (outcome "origin-moved"), with the base where ccwuji left it; and after the publish when the base did not
-    end on integration. Any other ccwuji refusal raises its JjError unchanged."""
+    otherwise `ccwuji publish` runs, which pushes integration to origin and the base ends on it locally."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
@@ -125,12 +122,13 @@ def publish(self, cwd, base, integration, expected) -> str:
     try:
         self.wuji.publish(cwd, push=not _push_off(self, cwd))
     except JjError as error:
-        if not (isinstance(error.answer, dict) and error.answer.get("outcome") == "origin-moved"):
-            # The public publish contract distinguishes an ordinary refusal by exact type.
+        answer = error.answer if isinstance(error.answer, dict) else {}
+        if answer.get("outcome") not in (Refusal.ORIGIN_MOVED, Refusal.CHECKED_OUT):
             refused = JjError(str(error))
             refused.answer = error.answer
             raise refused from error
-        raise PublishRefused(base, expected, self.git.revision(cwd, base)) from error
+        raise PublishRefused(base, expected, self.git.revision(cwd, base),
+                             tuple(answer.get("checked_out", ()))) from error
     target = self.git.revision(cwd, integration)
     position = self.git.revision(cwd, base)
     if position != target:

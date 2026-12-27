@@ -8,6 +8,7 @@ from dan.fakes.clock import FakeClock
 from dan.model.errors import GitError
 from dan.model.git import Change, Commit, Worktree
 
+from .git_detach import detach
 from .git_objects import Checkout, Repository, oid, selected
 from .git_patch import file_patch
 
@@ -425,6 +426,9 @@ class FakeGit:
                 raise GitError("branch already checked out")
         else:
             ref = None
+        if detached and not force:
+            detach(self, repo, key)
+            return
         if not force and self.status(repo, untracked="no"):
             raise GitError("local changes")
         w.branch, w.detached = ref, "" if ref else key

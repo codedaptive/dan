@@ -96,6 +96,7 @@
 - Scoped cleanup removes ignored output only when requested and preserves tracked files — lib/dan/contracts/test_git.py::test_clean_generated_files
 - Local settings, ignore rules, attributes and sparse paths follow repository state — lib/dan/contracts/test_git.py::test_settings
 - Linked worktrees share refs, isolate files and protect dirty checkouts — lib/dan/contracts/test_git.py::test_worktrees
+- Detaching HEAD keeps staged and unstaged changes and leaves the branch where it was; when a change would be overwritten it raises GitError and HEAD stays on the branch, in FakeGit and the real git — lib/dan/contracts/test_git_detach.py::test_detach_keeps_changes
 - Previewing a merge preserves HEAD and records both parents on a successful merge — lib/dan/contracts/test_git.py::test_merge
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay

@@ -31,6 +31,8 @@
 - A vanished request folder permits one immediate retry — zone/tests/test_codeteam_ccwuji_move_zones.py::test_move_zones_retry
 - A later request stays outside an already approved squash during replay — zone/tests/test_codeteam_ccwuji_replay.py::test_move_zones_carried_only
 - A moved remote resets integration and preserves the pending squash — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_origin_moved
+- Publish refuses while the base branch is checked out: PublishRefused names every worktree holding it in checked_out, with a `git -C <path> switch --detach` step for each, and neither the local nor the remote base moves — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_refuses_when_base_checked_out
+- A prunable worktree holding the base does not refuse publish — zone/tests/test_codeteam_ccwuji_replay.py::test_publish_ignores_prunable_base_checkout
 - Receipt replay preserves the published receipts and refuses dirty zone folders — zone/tests/test_codeteam_ccwuji_receipts.py::test_receipt_conflicts
 - Promotion accepts only Git commits and rejects the working copy — zone/tests/test_codeteam_jj_revisions.py::test_commit_of
 - Workflow has a required env (the program passes os.environ); land's cut and fix-retry cleanup runs make zone-clean with clean_make_env(env) — tests/unit/test_dan_wujiflow_folders.py::test_add_request_folder
