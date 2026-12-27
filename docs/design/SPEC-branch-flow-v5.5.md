@@ -1944,6 +1944,10 @@ words, not numbered shorthand.
    section heading (§4 to §10): request, join, zone integration tests, approval, landing and combined integration
    tests, after publication, validation run. Zone integration tests and combined integration tests are never both
    called "integration tests", and review, landing and publication are named apart.
+   The zone guard's shell-write undo message names the request tests' walls check when a committed outside-walls
+   change remains in HEAD: that check will refuse it before the request joins. If the after-call check is skipped
+   because the folder no longer names a request of the lane, or HEAD or the request base moved during the call, its
+   message says the request tests still judge every path the request lands. The stored log kinds do not change.
 3. **An update stands on its own.** A report, message or status line names the change, what ran, the result, what
    is blocked and who acts next, so a reader who saw nothing before it can act on it.
 4. **Commands.** A command whose name carries a number gets a descriptive name (`g7-run` becomes
