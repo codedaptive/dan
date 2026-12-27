@@ -39,7 +39,8 @@ $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions s
 #    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
 # 2. Init writes a login launchd agent for up --resume --if-was-up and a minute agent for
 #    ensure-loop. They take effect at the next login; ensure-loop starts no seat.
-#    v1's cron wake, tick and patrol skip the team while team/v2/up exists; sweep and rotate still run.
+#    While team/v2/up exists, v1's cron wake delegates to ensure-loop (except with --plan);
+#    tick and patrol skip the team, and sweep and rotate still run.
 # 3. After a reboot, `up --if-was-up --resume` brings the team back with its staff resumed, when it
 #    was up and is neither down nor halted.
 # 4. Back to v1:
