@@ -9,6 +9,8 @@ from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
+from dan.hooks.zone_guard.kept_spans import kept_spans
+from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
 from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
 from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
@@ -41,19 +43,23 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
 
 def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False, reparsed=False,
                   marked=False):
-    """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. When a
-    shell parses it again (`reparsed`, or an argument of more than one word, a substitution being one), its commands
-    outside the substitutions the outer shell runs (runner_text) are judged a second time under unknown_config's mark,
-    unless `line` is itself judged under it (`marked`); second, so a refusal that names more than the mark comes
-    first."""
+    """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. In an
+    argument, a substitution the outer shell runs is judged without the exports `line` makes (kept_spans). A runner
+    that runs no line the guard reads has its config pairs judged (refuse_blank_split). When a shell parses `line`
+    again (`reparsed`, or an argument of more than one word, a substitution being one), its commands outside the
+    substitutions the outer shell runs (runner_text) are judged a second time under unknown_config's mark, unless
+    `line` is itself judged under it (`marked`); second, so a refusal that names more than the mark comes first."""
     if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
-    readable = judged_part(line.replace("\n", " ; "), "")
+    readable = judged_part(line, "")
     if readable is None:
         return
-    commands, named = config_commands(readable, after)
-    for _, own, command in commands:
+    kept = None if marked or after is None else [own for _, _, own in kept_spans(ctx.state.TOP_LEVEL_COMMAND, readable)]
+    commands, named = config_commands(readable, after, kept)
+    for words, own, command in commands:
         inherited = envs | own
+        if not command and not own.get(" split", "$").strip():
+            refuse_blank_split(ctx, words, inherited)
         for key in (" split", " shell"):
             if own.get(key) and not (remote and key == " split" and own[key] == SHELL_STDIN):
                 _judge_config(ctx, own[key], cwd, inherited, remote=remote, stdin=stdin,

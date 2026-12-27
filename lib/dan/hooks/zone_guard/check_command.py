@@ -6,7 +6,7 @@ import shlex
 
 from dan.hooks.words.joined_line import joined_line
 from dan.hooks.zone_guard.config_exports import config_exports
-from dan.hooks.zone_guard.segment_prefix import segment_prefix
+from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, segment_prefix
 from dan.hooks.zone_guard.cd_folder import cd_folder
 from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
@@ -22,15 +22,15 @@ from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.quoted_words import quoted_words
-from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
+from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
-from dan.hooks.words.shell_lines import SHELL_LINES
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.trailing_comment import trailing_comment
+from dan.hooks.zone_guard.unknown_base import unknown_base
 from dan.hooks.zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
@@ -66,8 +66,7 @@ def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, p
     if stdin is not None and empty_su_split(envs[" split"], prefix):
         deny(STDIN_SHELL_REFUSAL)
     if not words and not envs[" split"].strip():
-        shell = next((name for name in map(os.path.basename, prefix) if name in SHELL_LINES), "sh")
-        refuse_environment_program_keys(ctx, shell, envs)
+        refuse_blank_split(ctx, prefix, envs)
     if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
         stdin = None
     here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
@@ -78,12 +77,10 @@ def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, p
 
 
 def _folder(ctx, d, cwd, prefix):
-    """The folder an env -C or sudo -D folder `d` (None when there is none: `cwd`) runs its command in, from `cwd`:
-    None when it holds `$` (sudo -i's `$HOME`, sudo -R's `$CHROOT`) or a backtick, else cd_folder's, globbing off
-    behind noglob."""
     if d is None or "$" in d or "`" in d:
         return cwd if d is None else None
-    return cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
+    folder = cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
+    return None if unknown_base(ctx, d, cwd) else folder
 
 
 def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None,
@@ -122,7 +119,9 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined)
     finally:
         ctx.state._depth -= 1
-        exported.update(ctx.state.EXPORTED)
+        exported.update(_shell_vars(ctx.state.EXPORTED))
+        if ALLEXPORT in ctx.state.EXPORTED:
+            exported[ALLEXPORT] = "1"
         ctx.state.EXPORTED = exported
 
 

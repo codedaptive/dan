@@ -1,7 +1,7 @@
 import re
 
 _PYTHON = (re.compile(r"-[bBdEiIOPqsSuvx]*c"), frozenset(("-W", "-X")), re.compile(r"-[bBdEiIOPqsSuvx]+"))
-_NODE = (re.compile("-e"), frozenset(("-r", "--require", "--import")), re.compile(r"--[a-z].*"))
+_NODE = (re.compile("-e"), frozenset(("-r", "--require", "--import")), re.compile(r"--[a-z].*", re.S))
 _INTERPRETERS = {"python": _PYTHON, "python3": _PYTHON, "node": _NODE}
 
 

@@ -1,0 +1,69 @@
+# codechi:test zit
+import pytest
+
+from zone_guard_config_seats import check_config_write, config_seat
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    *[
+        pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
+        for seat in ("zoned", "walled", "orc", "kong", "docs", "designer")
+        for name, command, refused in (
+            ("parameters-unreadable", "GIT_CONFIG_PARAMETERS=\"'core.sshCommand=ssh -F cfg' 'x\" git fetch",
+             ("GIT_CONFIG_PARAMETERS", "the guard cannot read")),
+            ("clone-bundled", "git clone -qc core.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+            ("clone-bundled-glued", "git clone -qccore.sshCommand='ssh -F cfg' host:r d", "an ssh -F file"),
+        )
+    ],
+    *(pytest.param(seat, "git -c \"alias.x=!git -c 'core.sshCommand=ssh -F cfg' fetch\" x", "an ssh -F file",
+                   id=f"ssh-route-shell-alias-{seat}") for seat in ("zoned", "designer")),
+    *(pytest.param(seat, "git -c \"alias.x=!git -c 'core.sshCommand=ssh -F cfg' fetch\" x",
+                   "a `!` alias the guard cannot follow",
+                   id=f"ssh-route-shell-alias-{seat}") for seat in ("kong", "docs")),
+    *[
+        pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
+        for seat, refused in (("zoned", "an ssh -F file"), ("walled", "an ssh -F file"),
+                              ("designer", "an ssh -F file"), ("packages-lane", "an ssh -F file"),
+                              ("orc", "a `!` alias the guard cannot follow"))
+        for name, command in (
+            ("alias-body-shell", "git -c \"alias.x=!sh -c 'git -c core.sshCommand=\\\"ssh -F cfg\\\" fetch'\" x"),
+            ("alias-body-ssh", "git -c alias.x='!ssh -F cfg host' x"),
+            ("alias-body-runner", "git -c \"alias.x=!xargs git -c 'core.sshCommand=ssh -F cfg' fetch\" x"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, "an ssh -F file", id=f"ssh-route-{name}-{seat}")
+        for seat in ("zoned", "walled", "designer", "packages-lane")
+        for name, command in (
+            ("alias-carry-argv", "git -c alias.y='-c core.sshCommand=\"ssh -F cfg\" fetch' -c alias.x='!git y' x"),
+            ("alias-carry-count", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.y "
+             "GIT_CONFIG_VALUE_0='-c core.sshCommand=\"ssh -F cfg\" fetch' git -c alias.x='!git y' x"),
+            ("alias-carry-parameters", "GIT_CONFIG_PARAMETERS=\"'alias.y=-c core.sshCommand=\\\"ssh -F cfg\\\" fetch'\" "
+             "git -c alias.x='!git y' x"),
+        )
+    ],
+    *[
+        pytest.param(seat, command, False, id=f"ssh-route-{name}-{seat}")
+        for seat in ("zoned", "designer")
+        for name, command in (
+            ("alias-body-recursion-control", "git -c alias.x='!git x' x"),
+            ("alias-carry-status-control", "git -c alias.y=status -c alias.x='!git y' x"),
+        )
+    ],
+    *(pytest.param(seat, 'GIT_CONFIG_PARAMETERS="$X" git fetch',
+                   ("GIT_CONFIG_PARAMETERS", "the guard cannot read"),
+                   id=f"ssh-route-parameters-unread-value-git-{seat}")
+      for seat in ("orc", "designer", "packages-lane")),
+    *(pytest.param(seat, 'GIT_CONFIG_PARAMETERS="$X" make build',
+                   ("GIT_CONFIG_PARAMETERS", "the guard cannot read"),
+                   id=f"ssh-route-parameters-unread-value-make-{seat}")
+      for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_PARAMETERS=\"'core.pager=X' 'y\" make build",
+                   ("GIT_CONFIG_PARAMETERS", "the guard cannot read"),
+                   id=f"ssh-route-make-parameters-unreadable-{seat}") for seat in ("kong", "zoned")),
+    *(pytest.param(seat, "GIT_CONFIG_PARAMETERS=\"'user.name=x'\" git status", False,
+                   id=f"ssh-route-parameters-readable-{seat}") for seat in ("kong", "designer")),
+    pytest.param("orc", "git clone -b main host:r d", False, id="ssh-route-clone-branch-control-orc"),
+])
+def test_ssh_routes(tmp_path, seat, command, refused):
+    check_config_write(config_seat(tmp_path, seat), command, refused)

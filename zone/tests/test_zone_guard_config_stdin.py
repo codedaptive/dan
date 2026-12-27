@@ -5,6 +5,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", "echo 'git config --global x.y z' | parallel --pipe 'sh -s \"a\nb\"' ::: a",
+                 REMOTE, id="kong-stdin-shell-quoted-newline"),
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", True, id=f"{seat}-fed-{n}")
         for seat in ("orc", "kong", "designer", "docs", "packages-lane")

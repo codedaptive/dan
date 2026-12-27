@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 import shlex
 
 import pytest
@@ -62,6 +62,8 @@ from zone_guard_ref_fixtures import PRIOR, ZONE
     pytest.param("lane", "git fetch origin 'refs/*:refs/*'", True, "refs/*", id="fetch-glob-all"),
     pytest.param("lane", "git push origin 'refs/heads/*:refs/heads/*'", True, "refs/heads/*", id="push-glob"),
     pytest.param("lane", "git config alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-set"),
+    pytest.param("lane", "git config alias.zz '-c a=b update-ref refs/heads/zone/x HEAD'", True,
+                 "refs/heads/zone/x", id="ff-mwn-config-alias-global-option"),
     pytest.param("lane", 'git config alias.zz "update-ref \'refs/heads/zone/x"', True, "", id="malformed-alias-config-set"),
     pytest.param("lane", 'git -c alias.zz="update-ref \'refs/heads/zone/x" zz', True, "", id="malformed-alias-expansion"),
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),
@@ -133,6 +135,8 @@ from zone_guard_ref_fixtures import PRIOR, ZONE
     pytest.param("lane", "git config alias.zz '!$G branch -D zone/x'", True, 'zone/x', id='config-alias-shell-variable-command'),
     pytest.param("lane", 'git -c "$K=branch -f zone/x HEAD" zz', True, '$K=branch -f zone/x HEAD', id='config-key-variable'),
     pytest.param("lane", 'git config alias.zz \'!"gi"t branch -D zone/x\'', True, 'zone/x', id='config-alias-shell-quoted-git'),
+    pytest.param("lane", 'git config alias.zz \'!X="a\nb" gi"t" branch -D zone/x\'', True, "zone/x",
+                 id="config-alias-shell-newline-assignment"),
     pytest.param("lane", "git config alias.zz '!g\\it branch -D zone/x'", True, 'zone/x', id='config-alias-shell-escaped-git'),
     pytest.param("lane", "git -c user.name='$X' lg", False, None, id="allow-config-dollar-other-key"),
     pytest.param("lane", "git -c include.path=$F lg", True, "include.path=$F", id="config-include-variable"),

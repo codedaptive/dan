@@ -1,9 +1,9 @@
 import re
 
-from dan.hooks.zone_guard.segment_prefix import segment_prefix
+from dan.hooks.words.substitution_spans import SUBSTITUTION_WORD, substitution_spans
 from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.segment_prefix import segment_prefix
 from dan.hooks.zone_guard.segments import segments
-from dan.hooks.zone_guard.substitution_spans import SUBSTITUTION_WORD, substitution_spans
 from dan.hooks.zone_guard.zone_ref_shell import QUOTING, SEPARATORS
 
 ESCAPE = re.compile(r"^\s*\+?\s*!?")
@@ -16,16 +16,18 @@ def _commands(text):
         return [part.split() for part in SEPARATORS.split(QUOTING.sub("", text)) if part.strip()]
 
 
-def argument_commands(word: str, *, after: list[str] | None = None,
-                      exported: dict[str, str] | None = None) -> tuple[list, list]:
+def argument_commands(word: str, *, after: list[str] | None = None, exported: dict[str, str] | None = None,
+                      kept: list[bool] | None = None) -> tuple[list, list]:
     """Read each quoted span and command substitution as one word. Return the outer commands
     and those inside substitutions, each with its words as written, its prefix environment and the words after its
     prefix, `after` added to the last outer command's. The commands start with the exports `exported`; those inside a
     substitution also have the exports of the commands before the one holding it, or of every outer command when the
-    holders cannot be told."""
+    holders cannot be told, unless `kept`, which says of each outermost substitution in order whether the shell that
+    runs `word` runs it (all of them by default), says it does not."""
     text, inners = substitution_spans(word)
     found, inside, held = [], [], []
-    exported = dict(exported or {})
+    incoming = exported or {}
+    exported = dict(incoming)
     commands = _commands(text)
     for index, words in enumerate(commands):
         held += [dict(exported)] * " ".join(words).count(SUBSTITUTION_WORD)
@@ -38,7 +40,7 @@ def argument_commands(word: str, *, after: list[str] | None = None,
         found.append((words, *segment_prefix(words + added, exported)))
     if len(held) != len(inners):
         held = [exported] * len(inners)
-    for inner, before in zip(inners, held):
-        outer, nested = argument_commands(inner, exported=before)
+    for inner, before, own in zip(inners, held, kept or [True] * len(inners)):
+        outer, nested = argument_commands(inner, exported=before if own else incoming)
         inside += outer + nested
     return found, inside

@@ -31,6 +31,11 @@ def built(tmp_path_factory):
     (root / "wo/orc/other/.git").mkdir()
     (root / "team").mkdir()
     (root / "team/team.json").write_text(json.dumps({"lanes": {"cli": {"path": "crates/cli"}}}))
+    whole = home / "devlop/team-whole"
+    (whole / "workcrews/whole/swt/.git").mkdir(parents=True)
+    (whole / "team").mkdir()
+    (whole / "team/team.json").write_text(json.dumps({"lanes": {"whole": {"path": "."}}}))
+    (whole / "team.toml").write_text('orchestrator_owns = ["private"]\n')
     manifest = root / "team.toml"
     manifest.write_text(f"worktree_root = {json.dumps(str(root))}\nrepo = {json.dumps(str(repo))}\n")
     env = {key: value for key, value in os.environ.items()
@@ -56,6 +61,11 @@ def _pretool(run_hook, team, command, subdir):
     repo, env, tmp = team
     cwd = tmp if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
         else repo / "docs" if subdir else repo
+    if subdir == "whole-lane":
+        whole = Path(env["HOME"]) / "devlop/team-whole"
+        cwd = whole / "workcrews/whole/swt"
+        env.update({env_name('CODETEAM_SESSION'): "whole", env_name('CODETEAM_ZONE'): ".",
+                    env_name('CODETEAM_SWT'): str(cwd), env_name('CODETEAM_MANIFEST'): str(whole / "team.toml")})
     text = command.format(repo=repo, tmp=tmp, other=repo.parent / "other")
     payload = {"tool_name": "Bash", "tool_input": {"command": text}, "cwd": str(cwd)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
@@ -66,6 +76,7 @@ def _pretool(run_hook, team, command, subdir):
 
 @pytest.mark.parametrize("command,subdir,existing,exit_code,token", [
     pytest.param('git -C "~/x" rm f', "crates/cli", False, 2, None, id="orc-git-c-quoted-tilde-package"),
+    pytest.param("git add .", "whole-lane", False, 0, None, id="orc-only-git-add-own-root-allowed"),
     ("git rm crates/cli/src/main.rs", False, False, 2, None),
     ("git mv crates/cli/src/main.rs crates/cli/src/b.rs", False, False, 2, None),
     ("git rm -r .", False, False, 2, None),

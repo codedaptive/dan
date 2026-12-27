@@ -6,10 +6,12 @@ from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.check_git_apply import check_git_apply
+from dan.hooks.zone_guard.current_shell_runners import CURRENT_SHELL_RUNNERS
 from dan.hooks.zone_guard.filled import FILLED
 from dan.hooks.zone_guard.git_routed import git_routed
 from dan.hooks.zone_guard.has_config_option import has_config_option
 from dan.hooks.zone_guard.judged_part import judged_part
+from dan.hooks.zone_guard.kept_spans import kept_spans
 from dan.hooks.zone_guard.lone_word import lone_word
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.reparsed_config import reparsed_config
@@ -19,7 +21,7 @@ from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.unknown_config import unknown_config
 from dan.model.errors import Denied
 
-_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
+_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>\n]|\$\(|`)")
 
 
 def _judge_patch(ctx, args, cwd, envs):
@@ -54,7 +56,7 @@ def _line_runs(ctx, commands, cwd, envs):
     for _, own, rest in commands:
         if rest and shell_rewrites(rest[0]):
             _judge(ctx, rest[0], rest[1:], cwd, envs)
-        elif own.get(" split") or (rest and os.path.basename(rest[0]) not in NOT_RUNNERS):
+        elif " split" in own or (rest and os.path.basename(rest[0]) not in NOT_RUNNERS):
             runs = True
     return runs
 
@@ -82,11 +84,26 @@ def _refeed_line(ctx, raw, cwd):
         _refeed(ctx, line, raw, cwd)
 
 
-def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
-    """Judges what each of `arguments` (a runner's word and the words after it) may run. A word that is a line of its
-    own is re-fed as one, then again under reparsed_config's mark without the substitutions the shell that runs the
-    runner runs, with the real config (runner_text). In a word that is one command of one word, the substitutions are
-    re-fed, then those left to the runner's shell again under that mark."""
+def _own_text(word, spans):
+    """`word` with each of its `spans` (kept_spans) that is not kept emptied of its commands."""
+    out, start = [], 0
+    for begin, end, kept in spans:
+        if not kept:
+            out += word[start:begin], "``" if word[begin] == "`" else "$()"
+            start = end
+    return "".join([*out, word[start:]])
+
+
+def judge_arguments(ctx, cmd: str, arguments: list[tuple[str, list[str]]], cwd: str | None, envs: dict) -> None:
+    """Judges what each of `arguments` (a word of the runner `cmd` and the words after it) may run. A word that is a
+    line of its own is re-fed as one, then again under reparsed_config's mark without the substitutions the shell that
+    runs the runner runs, with the real config (runner_text). In a word that is one command of one word, the
+    substitutions are re-fed, then those left to the runner's shell again under that mark. A substitution of a line
+    that kept_spans says the outer shell runs is re-fed on its own before that line, which is re-fed with it emptied.
+    Once a line held one, the exports `arguments` make end with them, unless `cmd` runs its text in the current shell
+    (CURRENT_SHELL_RUNNERS): those stay for the segments after it."""
+    exported = dict(ctx.state.EXPORTED)
+    outer = False
     for word, after in arguments:
         commands, inside = argument_commands(word)
         if lone_word(commands):
@@ -99,8 +116,14 @@ def judge_arguments(ctx, arguments: list[tuple[str, list[str]]], cwd: str | None
                     for inner in substitutions(text):
                         _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
         elif _line_runs(ctx, commands + inside, cwd, envs):
-            raw = ESCAPE.sub("", word)
+            spans = kept_spans(ctx.state.TOP_LEVEL_COMMAND, word)
+            outer = outer or not all(kept for _, _, kept in spans)
+            for inner in (inner for begin, end, kept in spans if not kept for inner in substitutions(word[begin:end])):
+                _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
+            raw = ESCAPE.sub("", _own_text(word, spans))
             _refeed_line(ctx, raw, cwd)
             if unknown_config(raw):
                 with reparsed_config(ctx, raw):
                     _refeed_line(ctx, ESCAPE.sub("", runner_text(ctx.state.TOP_LEVEL_COMMAND, word)), cwd)
+    if outer and cmd not in CURRENT_SHELL_RUNNERS:
+        ctx.state.EXPORTED = exported

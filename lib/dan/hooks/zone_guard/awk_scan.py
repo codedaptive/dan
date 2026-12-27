@@ -7,8 +7,7 @@ _BLANK = re.compile(r"(?:[ \t\r]|\\\r?\n|#[^\n]*)*")
 _TOKEN = re.compile(r"""(?P<nl>\n)|(?P<str>"(?:\\.|[^"\\\n])*")|(?P<name>[A-Za-z_]\w*)"""
                     r"""|(?P<num>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"""
                     r"""|(?P<op>\|\||\|&|&&|>>|[<>!=+\-*/%^]=|\+\+|--|.)""", re.S)
-# A regex literal: `/`, then escapes, bracket expressions (a `/` inside one does not end it) and other characters.
-_REGEX = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])*/?")
+_REGEX = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])*/?", re.S)
 # Names after which an operand may still start, so a `/` after them opens a regex literal.
 _KEYWORDS = frozenset("print printf return case do else in getline".split())
 # Tokens a newline after them does not end the statement of.

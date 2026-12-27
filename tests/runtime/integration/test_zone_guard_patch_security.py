@@ -4,8 +4,12 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 
 import pytest
+
+from dan.program.hooks import LocalPorts
+from zone_guard_outside_root_fixtures import outside_root_command
 
 
 @pytest.mark.parametrize("seat,command,refused", [
@@ -24,6 +28,35 @@ import pytest
     pytest.param("lane", "git restore ../../BKit/app/f", "../../BKit/app/f", id="git-restore-outside-walls"),
     pytest.param("lane", "git checkout -- ../../BKit/app/f", "../../BKit/app/f", id="git-checkout-path-outside-walls"),
     pytest.param("lane", "git checkout branch-not-a-file", None, id="git-checkout-branch-allowed"),
+    pytest.param("git-repo", "git checkout ../../BKit/app/gone", "../../BKit/app/gone", id="git-checkout-deleted-tracked"),
+    pytest.param("git-repo", "git -C ../../BKit/app checkout release-branch", None, id="git-checkout-real-branch-outside"),
+    pytest.param("git-repo", "git -C ../../BKit/app checkout not-a-revision", "not-a-revision", id="git-checkout-nonrevision-outside"),
+    pytest.param("git-repo", "git -C ../../BKit/app checkout HEAD gone", "`gone`", id="git-checkout-later-word-is-path"),
+    pytest.param("git-repo", 'git -C "$UNSET_X" checkout release-branch', "`release-branch`",
+                 id="git-checkout-revision-unknown-folder"),
+    pytest.param("git-repo", "git -C ../../BKit/app restore :/", "`:/`", id="git-restore-worktree-root-outside"),
+    pytest.param("git-repo", "git -C ../../BKit/app add :/", None, id="git-add-worktree-root-allowed"),
+    pytest.param("git-repo", "git -C ../../../.. add .", None, id="git-add-own-root-allowed"),
+    pytest.param("outside-root", 'git -C "{outside_root}" add .', "git add on `.`",
+                 id="git-add-outside-claude-worktree-root"),
+    pytest.param("outside-root", 'git -C "{newline_root}" add .', "git add on `.`",
+                 id="git-add-outside-claude-worktree-root-newline"),
+    pytest.param("outside-root", 'git -C "{outside_root}" add packages', "git add on `packages`",
+                 id="git-add-outside-claude-worktree-root-packages"),
+    pytest.param("outside-root", 'git -C "{no_git_root}" add .', "git add on `.`",
+                 id="git-add-outside-claude-worktree-root-no-git"),
+    pytest.param("lane", 'git -C "$UNSET_X" add f', "`f`", id="git-add-relative-unknown-folder"),
+    pytest.param("lane", 'git -C "$UNSET_X" rm f', "`f`", id="git-rm-relative-unknown-folder"),
+    pytest.param("lane", 'git -C "$UNSET_X" restore f', "`f`", id="git-restore-relative-unknown-folder"),
+    pytest.param("lane", 'git -C "$UNSET_X" add {af}', None, id="git-add-absolute-unknown-folder-inside"),
+    pytest.param("lane", "git -C ../../BKit/app restore .", "`.`", id="git-restore-dot-outside"),
+    pytest.param("lane", "git -C ../../BKit/app rm -r .", "`.`", id="git-rm-dot-outside"),
+    pytest.param("lane", "git -C ../../BKit/app mv . {af}", "`.`", id="git-mv-dot-outside"),
+    pytest.param("lane", "git -C ../../BKit/app checkout -- .", "`.`", id="git-checkout-dot-outside"),
+    pytest.param("lane", "git -C ../../BKit/app add .", "`.`", id="git-add-dot-outside"),
+    pytest.param("lane", "git restore ../..", "../..", id="git-restore-ancestor"),
+    pytest.param("lane", "git add ../..", None, id="git-add-ancestor-allowed"),
+    pytest.param("lane", "git add .", None, id="git-add-dot-inside"),
     pytest.param("tilde", "env -S 'rm -f ~/x/f'", "BKit/app/~/x", id="env-split-tilde-rm"),
     pytest.param("tilde", "env -S 'patch -d ~/x -p0' < {d}", "BKit/app/~/x", id="env-split-tilde-patch"),
     pytest.param("tilde", "rm -f ~/x/f", None, id="unquoted-tilde-rm"),
@@ -87,6 +120,8 @@ import pytest
     pytest.param("tilde", 'cp {d} --targ="~/x"', "BKit/app/~/x", id="sev1-cp-target-quoted-tilde"),
     pytest.param("lane", 'echo "$(patch -p0)" < {d}', "cannot read the diff", id="sev1-patch-substitution-holder-stdin"),
     pytest.param("lane", 'cat {d} | echo "$(patch -p0)" < {d}', "cannot read the diff", id="sev1-patch-substitution-pipe-holder-stdin"),
+    pytest.param("lane", 'cat {d} | echo "a\nb $(patch -p0)"', None, id="held-stdin-quoted-newline-allowed"),
+    pytest.param("lane", 'cat {e} | echo "a\nb $(patch -p0)"', "BKit/app/f", id="held-stdin-quoted-newline-outside"),
     pytest.param("lane", 'echo "$(patch -p0 < {d})"', None, id="sev1-patch-substitution-own-stdin"),
     pytest.param("lane", 'cd "~/x" && touch f', "the folder `~/x`", id="sev1-cd-double-quoted-tilde"),
     pytest.param("lane", "cd '~/x' && touch f", "the folder `~/x`", id="sev1-cd-single-quoted-tilde"),
@@ -104,6 +139,17 @@ import pytest
 def test_patch_security(guard, run_hook, monkeypatch, seat, command, refused):
     monkeypatch.delenv("UNSET_X", raising=False)
     a, b = guard.a, guard.b
+    root = a.parents[3]
+    if seat == "git-repo":
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        (b / "gone").write_text("tracked\n")
+        subprocess.run(["git", "-C", str(root), "add", "packages/kits/BKit/app/gone"], check=True)
+        subprocess.run(["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-q", "-m", "base"], check=True)
+        subprocess.run(["git", "-C", str(root), "branch", "release-branch"], check=True)
+        subprocess.run(["git", "-C", str(root), "branch", "gone"], check=True)
+        (b / "gone").unlink()
+        (b / "release-branch").mkdir()
     inside = "--- f\n+++ f\n@@ -1 +1 @@\n-old\n+new\n"
     (a / "d").write_text(inside)
     (a / "e").write_text("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n@@ -1 +1 @@\n-old\n+new\n")
@@ -113,6 +159,8 @@ def test_patch_security(guard, run_hook, monkeypatch, seat, command, refused):
     (guard.home / "x" / "f").write_text(absolute)
     (b / "~" / "x").mkdir(parents=True)
     (b / "~" / "x" / "f").write_text(absolute)
+    if seat == "outside-root":
+        command = outside_root_command(guard, command)
     paths = {"d": a / "d", "e": a / "e", "x": a / "x", "af": a / "f"}
     command = command.format(**{k: shlex.quote(str(v)) for k, v in paths.items()})
     if seat in ("staff", "staff-workshop"):
@@ -128,6 +176,16 @@ def test_patch_security(guard, run_hook, monkeypatch, seat, command, refused):
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(guard.outside / "w")}
         result = run_hook(Path("zone-guard.py"), ("pretool",), input=json.dumps(payload), env=env, cwd=guard.outside / "w")
         result = result.stderr if result.returncode else None
+    elif seat == "git-repo":
+        def configure(ctx):
+            ports = LocalPorts(dict(os.environ))
+            ctx.ports.guarded = ports.guarded
+            ctx.ports.git = ports.git
+
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(a)}
+        result = run_hook(Path("zone-guard.py"), ("pretool",), input=json.dumps(payload), env=dict(os.environ), cwd=a,
+                          configure=configure)
+        result = result.stderr if result.returncode else None
     else:
         result = guard.decide("Bash", {"command": command}, str(b if seat == "tilde" else a))
     if refused is None:
@@ -135,7 +193,9 @@ def test_patch_security(guard, run_hook, monkeypatch, seat, command, refused):
     else:
         assert result is not None
         assert refused in result
-        if refused == "strip count":
+        if refused == "`release-branch`":
+            assert "cannot tell which folder" in result
+        elif refused == "strip count":
             assert "use a literal strip count" in result
         elif refused == "ed script":
             assert "write the change with Edit" in result

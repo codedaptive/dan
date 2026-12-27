@@ -1,8 +1,7 @@
 import os
 from collections.abc import Iterator
 
-from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.lane_session import lane_session
+from dan.hooks.zone_guard.lane_top import lane_top
 from dan.hooks.zone_guard.orc_git_paths import orc_git_paths
 from dan.hooks.zone_guard.path_args import path_args
 from dan.hooks.zone_guard.resolve import resolve
@@ -18,17 +17,21 @@ def _words(sub, rest):
     return []
 
 
-def git_write_paths(ctx, sub: str, rest: list[str], gcwd: str | None, *, workshop: bool) -> Iterator[tuple[str, str, bool]]:
+def _lane_paths(ctx, word: str, gcwd: str | None) -> Iterator[str | None]:
+    if word == ":/":
+        yield lane_top(ctx, gcwd)
+    elif word != "-A" and not word.startswith((":", "$")):
+        for reading in tilde_readings(ctx, word):
+            known = gcwd is not None or os.path.isabs(ctx.expand(reading))
+            yield resolve(ctx, reading, gcwd) if known else None
+
+
+def git_write_paths(ctx, sub: str, rest: list[str], gcwd: str | None, *,
+                    workshop: bool) -> Iterator[tuple[str, str | None, bool]]:
     words = _words(sub, rest)
     for i, word in enumerate(words):
         destructive = sub != "add" and (sub != "mv" or i < len(words) - 1)
-        if workshop:
-            for path in staff_write_paths(ctx, word, gcwd, git=True, destructive=destructive):
-                yield word, path, destructive
-        elif word not in (".", ":/", "-A") and not word.startswith((":", "$")):
-            for reading in tilde_readings(ctx, word):
-                if gcwd is not None or os.path.isabs(ctx.expand(reading)):
-                    yield word, resolve(ctx, reading, gcwd), destructive
-                elif reading != word and lane_session(ctx):
-                    deny(f"git {sub} on `{word}`: the guard cannot tell which folder git runs in, so it cannot judge "
-                         "the walls there; run it from a literal folder (cd <folder> && ..., or git -C <folder>)")
+        paths = (staff_write_paths(ctx, word, gcwd, git=True, destructive=destructive) if workshop
+                 else _lane_paths(ctx, word, gcwd))
+        for path in paths:
+            yield word, path, destructive

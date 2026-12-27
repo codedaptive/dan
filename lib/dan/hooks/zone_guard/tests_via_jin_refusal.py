@@ -4,6 +4,7 @@ import shlex
 from dan.hooks.words.cargo_subcommand import cargo_subcommand
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.words.substitution_spans import substitution_spans
 from dan.hooks.zone_guard.argument_commands import argument_commands
 from dan.hooks.zone_guard.cargo_alias import cargo_alias
 from dan.hooks.zone_guard.jin_off_refusal import jin_off_refusal
@@ -15,7 +16,6 @@ from dan.hooks.zone_guard.package_script import package_script
 from dan.hooks.zone_guard.parallel_command import parallel_command
 from dan.hooks.zone_guard.reparsed_config import reparsed_config
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
-from dan.hooks.zone_guard.substitution_spans import substitution_spans
 
 _GO_VALUED = {"-C"}
 _SWIFT_VALUED = {"--package-path", "--scratch-path", "--build-path", "-c", "--configuration"}
