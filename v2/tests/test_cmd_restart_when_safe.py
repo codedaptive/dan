@@ -22,7 +22,8 @@ from dan.testing.team import team_inputs
 ])
 def test_restart_when_safe(tmp_path, capsys, names, marked, unknown):
     team = Team(*team_inputs(tmp_path, product="demo", lanes=["core"],
-                             assistants={"Designer-Demo": {"role": "designer"}}))
+                             assistants={"Designer-Demo": {"role": "designer"}},
+                             env={"HOME": str(tmp_path)}))
     messages = []
     store = FakeStore()
     store.add("general", "Orc", "NOTE", "Coord-core", "core", "existing")

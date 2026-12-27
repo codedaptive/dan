@@ -28,7 +28,8 @@ TWO = ("# Layout drift\n\n- extra.txt: untracked in alpha, outside the layout (t
 ])
 def test_layout_drift_patrol(tmp_path, team_inputs, bind_patrol, ticks):
     team = Team(*team_inputs(tmp_path, product="demo", lanes=["alpha"],
-                             manifest={"seats": {"orchestrator": "Orc-Test"}}))
+                             manifest={"seats": {"orchestrator": "Orc-Test"}},
+                             env={"HOME": str(tmp_path)}))
     team.t = patrol_manifest(team)
     team.t.repo = team.data.manifest["repo"]
     team.t.base = team.data.manifest["base"]

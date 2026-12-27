@@ -19,7 +19,7 @@ from dan.team.team import Team
     ],
 )
 def test_team_seat_record_live_address(tmp_path, team_inputs, state, seat, expected):
-    team = Team(*team_inputs(tmp_path, product="demo", lanes=["writer"]))
+    team = Team(*team_inputs(tmp_path, product="demo", lanes=["writer"], env={"HOME": str(tmp_path)}))
     sessions = {session.key: session for session in team.sessions()}
     records = team.load_state()
     if state != "empty":

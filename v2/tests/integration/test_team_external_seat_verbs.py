@@ -34,7 +34,7 @@ from loop_support import make_runtime
 def test_team_external_seat_verbs(external_seat_verbs, case, tmp_path, team_inputs):
     team, ports, output = external_seat_verbs
     if case in ("read-shared", "decide-shared", "handoff-shared-caller", "milestone-shared"):
-        team = Team(*team_inputs(tmp_path, lanes=["alpha"], manifest={
+        team = Team(*team_inputs(tmp_path, lanes=["alpha"], env={"HOME": str(tmp_path)}, manifest={
             "seats": {"orchestrator": "Orchestrator-alpha", "coordinator": "Orchestrator"},
         }))
         team.memory = FakeTeamMemory()

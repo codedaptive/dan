@@ -27,7 +27,7 @@ def scenario(tmp_path, monkeypatch):
 
 
 def test_team_idle_mode_default(tmp_path):
-    assert Team(*team_inputs(tmp_path, product="scratch")).idle_mode == "compact"
+    assert Team(*team_inputs(tmp_path, product="scratch", env={"HOME": str(tmp_path)})).idle_mode == "compact"
 
 
 def test_tick_compact_uses_refresh(scenario, monkeypatch):

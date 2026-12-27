@@ -38,7 +38,8 @@ NOW = 1_800_000_000.0
 ])
 def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
-                             cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0, gather_s=10**10, warm_s=0)))
+                             cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0, gather_s=10**10, warm_s=0),
+                             env={"HOME": str(tmp_path)}))
     team.disk_check_s = 0
     team.ports.files.write_text(team.settings.claude_json, "{}")
     rec = {"restart_pending": True, "status": status, "state_since": NOW - 120}

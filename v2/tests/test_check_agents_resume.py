@@ -167,7 +167,7 @@ def test_check_agents_resume_one_at_a_time(patrol_inputs, team_inputs, tmp_path,
         team = Team.__new__(Team)
         team.dir = tmp_path / key
         from dan.testing.team import team_inputs
-        _, _, team.ports = team_inputs(team.dir)
+        _, _, team.ports = team_inputs(team.dir, env={"HOME": str(team.dir)})
         ports.files.ensure_folder(team.dir)
         team.ports = seats(team_inputs, tmp_path)
         team.manifest = f"/teams/{key}.toml"
@@ -227,7 +227,8 @@ def test_check_agents_resume_one_at_a_time(patrol_inputs, team_inputs, tmp_path,
 def seats(team_inputs, root):
 
     _, _, ports = team_inputs(root, assistants={key: {"agent": "seat"} for key in ("a", "b", "c")},
-                              manifest={"repo": str(root), "orc_agent": "seat", "seats": {"orchestrator": "Orc-Fake"}})
+                              manifest={"repo": str(root), "orc_agent": "seat", "seats": {"orchestrator": "Orc-Fake"}},
+                              env={"HOME": str(root)})
     return ports
 
 

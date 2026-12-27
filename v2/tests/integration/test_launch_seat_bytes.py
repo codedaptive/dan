@@ -14,7 +14,7 @@ from dan.testing.team import team_inputs
 
 @pytest.mark.parametrize("key,kind", [("alpha", "lane"), ("orc", "staff")])
 def test_write_launch_script_bytes(tmp_path, key, kind):
-    team = Team(*team_inputs(tmp_path, lanes=["alpha"],
+    team = Team(*team_inputs(tmp_path, lanes=["alpha"], env={"HOME": str(tmp_path)},
                              manifest={"worktree_root": str(tmp_path / "team"),
                                        "env": {"REMOVE_ME": "original", "KEEP_ME": "hello",
                                                "EXPANDED": "{root}/shared"}},

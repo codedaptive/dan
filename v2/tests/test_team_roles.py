@@ -4,7 +4,7 @@ from dan.team.team import Team
 
 
 def test_render_roles_preserves_owner_role(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path, product="codeteam-jj", assistants={"x": {}}))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, product="codeteam-jj", assistants={"x": {}}))
     role = team.home / "roles/x.md"
     text = "# Owner role\n\nOwner process rules.\n"
     team.ports.seats.role_templates["x"] = text

@@ -16,7 +16,7 @@ from loop_support import ExitDialogPane, FakeHerdr, FakeStore, FakeTeam, make_ru
 
 @pytest.mark.parametrize("setting, expected", [("", 60.0), ("idle_exit_h = 3\n", 180.0)], ids=["default", "override"])
 def test_team_idle_exit_min(tmp_path, monkeypatch, setting, expected):
-    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting)))
+    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting), env={"HOME": str(tmp_path)}))
     assert team.idle_exit_min == expected
 
 
@@ -76,7 +76,8 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
 ])
 def test_clean_idle_lane_folder(tmp_path, manifest, relative):
     module = importlib.import_module("dan.scheduler.clean_idle_lane")
-    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest=manifest))
+    team = Team(*team_inputs(tmp_path / "team", lanes=["alpha"], manifest=manifest,
+                             env={"HOME": str(tmp_path / "team")}))
     folder = team.data.root / relative
     rt = make_runtime(team)
     rt.files.ensure_folder(folder)

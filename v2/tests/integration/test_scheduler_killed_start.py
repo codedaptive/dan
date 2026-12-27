@@ -124,7 +124,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         team = object.__new__(Team)
         team.dir = loop.root
         from dan.testing.team import team_inputs
-        _, _, team.ports = team_inputs(team.dir)
+        _, _, team.ports = team_inputs(team.dir, env={"HOME": str(team.dir)})
         team.save_state({"a": {"sid": "new", "starting_at": 200, "startup_mids": [7], "wake_requested": 300}})
         team.save_state({"a": {"sid": "old", "starting_at": 100, "startup_mids": [3], "wake_requested": 150,
                                "status": "absent"}})
@@ -165,7 +165,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         team = object.__new__(Team)
         team.dir = loop.root
         from dan.testing.team import team_inputs
-        _, _, team.ports = team_inputs(team.dir)
+        _, _, team.ports = team_inputs(team.dir, env={"HOME": str(team.dir)})
         team.save_state({"a": {"starting_at": 100, "wake_requested": 200}})
         team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)

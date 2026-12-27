@@ -34,7 +34,7 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
         initial = json.dumps({"projects": {str(dirs[0]): 1}}).encode()
     elif initial == "unreadable":
         initial = b'{}'
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, config=config, record=INSTALL_YES))
     files = team.ports.files
     if initial is not None:
         files.write_atomic(config, initial)
@@ -78,7 +78,7 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
 def test_approve_dirs_director(tmp_path, team_inputs, manifest, trust_enabled):
     config = tmp_path / "claude.json"
     director, kong = tmp_path / "director", tmp_path / "kong"
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES, manifest=manifest))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, config=config, record=INSTALL_YES, manifest=manifest))
     team.data.assistants.update({"Director-Test": {"agent": "director"}, "Kong": {"agent": "spec-guard"}})
     team.sessions = lambda: [SimpleNamespace(key="Director-Test", cwd=director),
                              SimpleNamespace(key="Kong", cwd=kong)]
@@ -107,7 +107,7 @@ def _denied(path):
 
 def test_approve_dirs_config_is_directory(tmp_path, team_inputs):
     config = tmp_path / "claude.json"
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, config=config, record=INSTALL_YES))
     files = team.ports.files
     files.ensure_folder(config)
     team.sessions = lambda: [SimpleNamespace(key="first", cwd=tmp_path / "first")]
@@ -140,7 +140,7 @@ def test_approve_dirs_needs_installer_yes(tmp_path, team_inputs, record, manifes
     elif record == "raise":
         record = ValueError("/tmp/home/.codeteam/install.toml: bad TOML")
     config = tmp_path / "claude.json"
-    team = Team(*team_inputs(tmp_path, config=config, record=record, manifest=manifest))
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, config=config, record=record, manifest=manifest))
     files = team.ports.files
     files.write_atomic(config, b'{"marker": "keep"}')
     team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / name) for name in ("first", "second")]

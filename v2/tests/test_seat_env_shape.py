@@ -17,7 +17,8 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
         "orc_agent": "test-agent", "lane_coder": "test-agent", "permission_mode": "acceptEdits",
         "model": "test-model", "session_cache_ttl": "5m", "compact_window": 123456,
         "env": {"BASE_ONLY": "/x/base.toml", "KEEP_ME": "{home}/value"},
-        "v2": {"mcp": False, "session_env": {display: {"BASE_ONLY": ""}}}}))
+        "v2": {"mcp": False, "session_env": {display: {"BASE_ONLY": ""}}}},
+                             env={"HOME": str(tmp_path)}))
     result = team.seat_env(Session(key, display, kind, key, tmp_path))
     assert set(result) == {"flags", "exports", "settings"}
     prefix = ["--agent", "test-agent", "--model", "test-model", "--permission-mode", "acceptEdits"]
@@ -58,7 +59,8 @@ def test_seat_env_shape(tmp_path, team_inputs, key, kind, display):
 def test_seat_env_model(tmp_path, team_inputs, docs_model, key, agent, expected):
     team = Team(*team_inputs(tmp_path, assistants={"docs": {"agent": "docs"}, "Helper": {"agent": "test-agent"}},
                              cfg={"staff_model": "staff-model"}, manifest={"land": tomllib.loads(docs_model),
-                             "permission_mode": "acceptEdits", "model": "test-model"}))
+                             "permission_mode": "acceptEdits", "model": "test-model"},
+                             env={"HOME": str(tmp_path)}))
     result = team.seat_env(Session(key, key, "staff", key, tmp_path))
     if expected is None:
         assert "--model" not in result["flags"]

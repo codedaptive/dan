@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dan.manifest.tab import Tab
 from dan.model.team_session import team_session
 from dan.seat.seat_labels import seat_labels
 from dan.team.constants import CODETEAM2
@@ -23,4 +24,4 @@ def ensure_loop(self) -> Terminal | None:
             self.terminals.kill(terminal.address)
         self.terminals.rm(terminal.address)
     return self.terminals.run("loop", str(self.team.data.root), [str(CODETEAM2), "run", str(self.team.manifest)],
-                              labels=labels | {"herdr.tab": "Team"})
+                              labels=labels | {"herdr.tab": Tab.TEAM})

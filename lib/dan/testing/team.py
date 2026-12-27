@@ -11,7 +11,7 @@ from dan.ports.team import TeamPorts
 
 
 def team_inputs(root, *, product="fixture", lanes=(), assistants=None, cfg=None, manifest=None,
-                cap="16", config=None, record=None, log=None, tool=None, env=None):
+                cap="16", config=None, record=None, log=None, tool=None, env):
     clock = FakeClock(1_800_000_000)
     files = FakeFiles(root, clock=clock, home=root)
     path = root / "team.toml"
@@ -21,8 +21,7 @@ def team_inputs(root, *, product="fixture", lanes=(), assistants=None, cfg=None,
               "assistants": [{"name": k, "tier": "design", **a} for k, a in (assistants or {}).items()],
               "model": "claude-opus-5-5", **(manifest or {})}
     seats = FakeSeats(values, path, files, tool or Path(__file__).parents[3])
-    ports = TeamPorts(files, clock, seats, root / ".claude/tasks", log or [].append,
-                      {"HOME": str(root)} if env is None else env)
+    ports = TeamPorts(files, clock, seats, root / ".claude/tasks", log or [].append, env)
     settings = TeamSettings(cap, Path(files.expanduser(str(config or "~/.claude.json"), strict=True)),
                             {"exists": False} if record is None else record)
     return str(path), settings, ports
