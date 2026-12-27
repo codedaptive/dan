@@ -20,6 +20,7 @@ from dan.hooks.zone_guard.parallel_options import LONGS, OPTIONAL, VALUED
     pytest.param("--plus 'echo ${x}' ::: a", ["echo ${x} a"], id="plus-shell-expansion"),
     pytest.param("--plus '{ echo a; }' ::: a", ["{ echo a; } a"], id="plus-shell-group"),
     pytest.param("'echo {%a b}' ::: a", ["echo {%a b} a"], id="without-plus-unknown-braces"),
+    pytest.param("--rpl '{g} s/a/b/' 'echo {g}' ::: a", ["echo $RUNNER_INPUT"], id="rpl-braced-word-tag"),
 ])
 def test_parallel_command(rest, expected):
     args = shlex.split(rest)
