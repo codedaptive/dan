@@ -19,7 +19,7 @@ _SKIPPED = (NOT_RUNNERS - {"sort", "uniq"}) | set(
 _MAILERS = ("codeteam", "codeteam2", "ccdan")
 
 
-def _outputs(ctx, cmd, args, cwd):
+def _outputs(ctx, cmd, args, cwd, process):
     options = list(writer_options(cmd, args))
     for key, value in options:
         if key == "unknown" and lane_session(ctx):
@@ -28,7 +28,7 @@ def _outputs(ctx, cmd, args, cwd):
         return [value for key, value in options if key == "o"], None
     if cmd == "uniq":
         return [value for key, value in options if key == "operand"][1:2], None
-    return sed_write_targets(ctx, options, args, cwd)
+    return sed_write_targets(ctx, options, args, cwd, process)
 
 
 def _target_refusal(ctx, cmd, word, cwd, explicit):
@@ -43,13 +43,14 @@ def _target_refusal(ctx, cmd, word, cwd, explicit):
     return None
 
 
-def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object) -> str | None:
+def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object,
+                      process: bool = False) -> str | None:
     """Judge sort, uniq and sed outputs, or protected names in other potential writers' command text."""
     if cmd in _SKIPPED or (cmd in _MAILERS and first_operand(args) == "say"):
         return None
     explicit = cmd in ("sed", "gsed", "sort", "uniq")
     if explicit:
-        targets, reason = _outputs(ctx, cmd, args, cwd)
+        targets, reason = _outputs(ctx, cmd, args, cwd, process)
         if reason:
             return reason
     else:

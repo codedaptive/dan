@@ -1,4 +1,3 @@
-import re
 from os.path import basename
 
 from dan.hooks.words.declared_pairs import declared_pairs
@@ -8,15 +7,13 @@ from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.arithmetic_targets import arithmetic_targets
 from dan.hooks.zone_guard.option_aliases import CONFIG_POINTERS
 from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.setter_names import _NAME_OPTIONS, _SETTERS, setter_names
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
 _CONFIG = (*CONFIG_POINTERS, "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS")
 _GLOBAL = "GIT_CONFIG_GLOBAL"
-_SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
-_READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
-_NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 
 
 def _dynamic(text: str) -> bool:
@@ -25,22 +22,6 @@ def _dynamic(text: str) -> bool:
 
 def _config(name: str) -> bool:
     return name in _CONFIG or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
-
-
-def _names(command: str, args: list[str]) -> list[str]:
-    if command == "let":
-        return [arg.partition("=")[0] for arg in args]
-    if command == "getopts":
-        return args[1:2]
-    if command == "read":
-        return [arg for flag, arg in zip(["", *args], args) if flag not in _READ_VALUES]
-    if command in _NAME_OPTIONS:
-        return [flag[found.end():] or arg for flag, arg in zip(args, [*args[1:], ""])
-                if (found := _NAME_OPTIONS[command].match(flag))]
-    declared = declared_pairs([command, *args])
-    if declared is not None:
-        return [name for name, _, _ in declared]
-    return args if command in _SETTERS else []
 
 
 def _worktree_file(path: str) -> bool:
@@ -53,7 +34,7 @@ def _unknown_command(words: list[str]) -> bool:
     command = basename(words[0])
     if command in (".", "source"):
         return len(words) > 1 and not _worktree_file(words[1])
-    return any(_dynamic(name) for name in _names(command, words[1:]))
+    return any(_dynamic(name) for name in setter_names(command, words[1:]))
 
 
 def _env_unsets(raw: list[str]) -> bool:

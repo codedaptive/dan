@@ -1,9 +1,12 @@
+from os.path import basename
+
 from dan.hooks.words.allexport import allexport
 from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.expands import expands
 from dan.hooks.words.exports import exports
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.eval_commands import eval_commands
+from dan.hooks.zone_guard.setter_names import setter_names
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 ALLEXPORT = " allexport"
@@ -43,6 +46,15 @@ def _allexport(words, enabled):
     return enabled or inside
 
 
+def _record_setters(words, exported, declared):
+    if not words or not exported:
+        return
+    for target in setter_names(basename(words[0]), words[1:]):
+        name = target.partition("=")[0].partition("[")[0]
+        if name not in declared and (name in exported or (ALLEXPORT in exported and name.isidentifier())):
+            exported[name] = "$" + name
+
+
 def _record(raw, words, own, exported, assigned):
     if not words and all("=" in word for word in raw):
         if assigned is not None:
@@ -52,6 +64,7 @@ def _record(raw, words, own, exported, assigned):
     declared = exports(words, variables=assigned)
     if assigned is not None:
         assigned.update(declared)
+    _record_setters(words, exported, declared)
     exported.update(declared)
 
 

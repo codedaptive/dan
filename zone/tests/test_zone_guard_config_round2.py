@@ -5,6 +5,23 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("zoned", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-zoned-echo"),
+    pytest.param("zoned", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-zoned-outside"),
+    pytest.param("orc-only", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-echo"),
+    pytest.param("orc-only", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-outside"),
+    pytest.param("designer", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-designer-profile"),
+    pytest.param("designer", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-designer-parallel"),
+    pytest.param("designer", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-designer-home"),
+    pytest.param("nagatha", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-nagatha-profile"),
+    pytest.param("nagatha", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-nagatha-parallel"),
+    pytest.param("nagatha", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-nagatha-home"),
+    pytest.param("orc", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-orc-profile"),
+    pytest.param("orc", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-orc-parallel"),
+    pytest.param("orc", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-orc-home"),
+    pytest.param("kong", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-kong-profile"),
+    pytest.param("kong", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-kong-parallel"),
+    pytest.param("kong", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-kong-home"),
+    pytest.param("orc", "sem echo x", False, id="setters_sem-orc-echo-control"),
     pytest.param("kong", "frob 'export GIT_CONFIG_GLOBAL=\"a\nb\"; git status'", "GIT_CONFIG_GLOBAL",
                  id="kong-runner-config-quoted-newline"),
     *[
@@ -114,7 +131,13 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     *[
         pytest.param(seat, "echo 'git config --global x.y z' | parallel '{}' ::: '$SHELL -s'", token,
                      id=f"{seat}-round2-template-item")
-        for seat, token in (("orc", True), ("kong", "cannot tell what `parallel` runs"), ("zoned", REMOTE))
+        for seat, token in (("orc", True), ("kong", "cannot tell what `parallel` runs"),
+                            ("zoned", ("command word `$RUNNER_INPUT`",)))
+    ],
+    *[
+        pytest.param(seat, "export $X=1; parallel echo ::: a", ("inherits `PARALLEL`",),
+                     id=f"{seat}-round2-parallel-unread-export")
+        for seat in ("designer", "nagatha", "orc-only")
     ],
     *[
         pytest.param(seat, command, False, id=f"{seat}-round2-{name}")
