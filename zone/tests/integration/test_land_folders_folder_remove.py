@@ -36,7 +36,11 @@ class FolderRemoveTests(unittest.TestCase):
         self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
 
     def test_force_failure_reports_work_order_and_keeps_record(self):
-        self.team.save_wo(dict(self.team.wo("wo-b"), joined="2026-01-01T00:00:00Z"))
+        history = self.ports.git_history
+        history.init(str(self.team.repo))
+        history_store(history, self.team.repo, {"app/a": "base"}, remote=False)
+        self.team.save_wo(dict(self.team.wo("wo-b"), joined="2026-01-01T00:00:00Z",
+                               joined_tip=history.resolve(self.team.repo, "refs/heads/main")))
         error = JjError("jj workspace remove exited 1: Error: Permission denied")
         with patch.object(self.ports.history.wuji, "remove", side_effect=error):
             with self.assertRaises(SystemExit) as caught:

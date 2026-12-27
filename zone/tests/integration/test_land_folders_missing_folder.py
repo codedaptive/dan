@@ -20,6 +20,7 @@ def missing_request(request, tmp_path, monkeypatch):
            "tree": str(tree), "zone_boundary": base, "paths": ["app"]}
     if request.param == "joined-registered":
         rec["joined"] = "2026-01-01T00:00:00Z"
+        rec["joined_tip"] = base
     team.save_wo(rec)
     if request.param == "pruned":
         git(repo, "worktree", "remove", "--force", "--force", str(tree))
