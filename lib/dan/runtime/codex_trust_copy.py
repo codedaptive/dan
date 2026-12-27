@@ -43,11 +43,18 @@ def _replaced_header(header: dict, tables: dict) -> bool:
     return "tui" in header and "tui" in tables
 
 
-def _replace_tables(path: Path, text: str, tables: dict) -> str:
+def _expected_config(path: Path, text: str, tables: dict) -> dict:
     original = tomllib.loads(text)
-    expected = original | tables
-    if isinstance(original.get("hooks"), dict):
-        expected["hooks"] = original["hooks"] | tables["hooks"]
+    hooks = original.get("hooks")
+    if isinstance(hooks, dict):
+        forbidden = sorted(hooks.keys() - {"state"})
+        if forbidden:
+            raise ValueError(f"{path}: hooks.{forbidden[0]} is not allowed in config.toml")
+    return original | tables
+
+
+def _replace_tables(path: Path, text: str, tables: dict) -> str:
+    expected = _expected_config(path, text, tables)
     kept = []
     lines = text.splitlines(keepends=True)
     start = 0
