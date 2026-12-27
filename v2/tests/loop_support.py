@@ -282,14 +282,25 @@ def starts_turns(terminals):
 
 def docs_review_steps(tmp_path, monkeypatch, case, land):
     """The docs review scenario's steps and its first context, with its runtime (rt) and terminal input (sent)."""
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.files import FakeFiles
+    from dan.landing.documents.jobs import DocumentationJobs
     from dan.testing.docs_review import docs_review_scenario
     runtimes = []
+
+    def _docs_jobs(verdicts: dict[Path, str]) -> DocumentationJobs:
+        clock = FakeClock()
+        files = FakeFiles(clock=clock)
+        for report, verdict in verdicts.items():
+            files.ensure_folder(report.parent)
+            files.write_text(report, verdict + "\n")
+        return DocumentationJobs(files, clock)
 
     def build(*args, **kwargs):
         runtimes.append(make_runtime(*args, **kwargs))
         return runtimes[-1]
 
-    steps = docs_review_scenario(tmp_path, monkeypatch, build, SCREEN_EMPTY)(case, land)
+    steps = docs_review_scenario(tmp_path, monkeypatch, build, SCREEN_EMPTY, _docs_jobs)(case, land)
     ctx = next(steps)
     ctx.rt, = runtimes
     ctx.sent = starts_turns(ctx.rt.terminals)

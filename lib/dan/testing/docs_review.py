@@ -10,7 +10,7 @@ from dan.testing.scheduler_team import FakeTeam
 from dan.testing.stagger import Clock
 
 
-def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
+def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen, docs_jobs):
     from unittest.mock import Mock
 
     def scenario(case, land):
@@ -29,9 +29,11 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
         rt = make_runtime(team, log=logs.append, herdr=herdr, store=store)
         monkeypatch.setattr(loop.clock, "now", clock.now)
         reports = tmp_path / "land" / "docs-review"
-        queue = DocsQueueStandIn("2026-12-01T00:00:00Z", {
-            reports / f"{commit}.md": "GOOD" for commit in ("c0ffee1", "c0ffee2", "c0ffee3")
-        })
+        reviewed = "c0ffee0"
+        fix_report = reports / f"{reviewed}.md"
+        verdicts = {reports / f"{commit}.md": "GOOD" for commit in ("c0ffee1", "c0ffee2", "c0ffee3")}
+        verdicts[fix_report] = "FIX"
+        queue = DocsQueueStandIn(docs_jobs(verdicts))
         record = Mock(wraps=queue.record_docs_review)
         queue.record_docs_review = record
 
@@ -51,7 +53,7 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
 
         if case == "fix-and-docs":
             st["_docs_review"] = {"high_water": 0}
-            queue.land_fix(tmp_path, "fix-sq", "f1")
+            queue.land_fix(tmp_path, "fix-sq", "f1", reviewed, fix_report)
             queue.land_docs(tmp_path, "sq1", "c0ffee1")
             tick()
             yield ctx
@@ -72,7 +74,7 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
             yield ctx
             return
         if case == "fix-then-docs":
-            queue.land_fix(tmp_path, "fix-sq", "f1")
+            queue.land_fix(tmp_path, "fix-sq", "f1", reviewed, fix_report)
             tick()
             yield ctx
         queue.land_docs(tmp_path, "sq1", "c0ffee1")
@@ -95,7 +97,7 @@ def docs_review_scenario(tmp_path, monkeypatch, make_runtime, empty_screen):
         tick()
         yield ctx
         if case == "fix-last":
-            queue.land_fix(tmp_path, "fix-sq", "f2")
+            queue.land_fix(tmp_path, "fix-sq", "f2", reviewed, fix_report)
         clock.t += 1
         tick()
         yield ctx
