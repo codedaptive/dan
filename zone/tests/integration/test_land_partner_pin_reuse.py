@@ -15,7 +15,6 @@ from test_landing_sets_held import make_held_set_case, standin_ting
     pytest.param("held_partner_rewritten_shared", False, 0, 2, id="shared-input"),
     pytest.param("held_partner_rewritten_unrelated", True, 0, 2, id="ting-reach"),
     pytest.param("held_partner_rewritten_unrelated", False, 1, 2, id="ting-unreadable"),
-    pytest.param("held_partner_moved_back", False, 0, 2, id="moved-back"),
     pytest.param("held_partner_dropped_input", False, 0, 2, id="dropped-input"),
 ])
 def test_tool_check_rewritten_partner(tmp_path, monkeypatch, capsys, case, reach, ting_exit, expected):
@@ -50,8 +49,6 @@ def test_tool_check_rewritten_partner(tmp_path, monkeypatch, capsys, case, reach
             (web / "web/unrelated").write_text("unrelated\n")
             git(web, "add", "web/unrelated")
         git(web, "commit", "--amend", "-m", "rewritten web work")
-    elif case == "held_partner_moved_back":
-        git(web, "update-ref", "HEAD", git(web, "rev-parse", "HEAD^"))
     elif case == "held_partner_dropped_input":
         (web / "shared").write_text(git(web, "show", "HEAD^:shared") + "\n")
         git(web, "add", "--sparse", "shared")

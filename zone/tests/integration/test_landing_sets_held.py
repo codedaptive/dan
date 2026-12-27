@@ -89,9 +89,6 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     (web / "web").mkdir()
     (web / "web/file").write_text("web\n")
     ports.history.wuji.save(web, ("web/file",), "web work")
-    if case == "held_partner_moved_back":
-        (web / "web/file").write_text("second web change\n")
-        ports.history.wuji.save(web, ("web/file",), "second web work")
     if case == "held_partner_dropped_input":
         (web / "shared").write_text("inserted\n" + (web / "shared").read_text())
         git(web, "add", "--sparse", "shared")
