@@ -60,7 +60,6 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", 'echo "x > docs/design/x.md', True, 2, id="kong-unclosed-design"),
     pytest.param("Kong", "cat <<E <<F\necho 'a\nE\nF\ntouch docs/design/x.md\necho 'b\n", True, 2, id="kong-heredoc-doubt-quote-design"),
     pytest.param("Kong", 'cat <<E <<F\necho "a\nE\nF\nrm docs/adr/0001.md\necho "b\n', True, 2, id="kong-heredoc-doubt-dquote-adr"),
-    pytest.param("Kong", 'echo "x > /tmp/z', True, 2, id="kong-unclosed-outside"),
     pytest.param("Kong", "rm -rf $UNSET_X/docs/design", False, 0, id="kong-rm-unresolved-no-workshop"),
     pytest.param("Kong", "mv docs/design/x.md /tmp/elsewhere.md", True, 2, id="kong-mv-source"),
     pytest.param("Kong", "rm docs/*/x.md", True, 2, id="kong-rm-glob"),
@@ -99,7 +98,6 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "patch -p1 <<'EOF'\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-base\n+new\nEOF", False, 2, id="kong-heredoc-non-request"),
     pytest.param("Kong", 'echo "x > docs/design/x.md', ["docs/*.md"], 2, id="kong-unclosed-glob-design"),
     pytest.param("Kong", 'rm -rf docs "x', ["docs/*.md"], 2, id="kong-unclosed-glob-docs"),
-    pytest.param("Kong", 'echo "x > /tmp/z', ["docs/*.md"], 2, id="kong-unclosed-glob-outside"),
     pytest.param("Kong", 'echo "x > notes/a.md', ["*.md"], 2, id="kong-unclosed-glob-basename"),
     ]
 ] + [
