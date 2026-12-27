@@ -1,7 +1,6 @@
 import re
 
-
-_SED_SCRIPT_OPTIONS = ("-e", "-f", "--expression", "--file")
+from dan.hooks.zone_guard.writer_options import writer_options
 
 
 def _perl_inplace_files(args: list[str]) -> list[str]:
@@ -30,26 +29,19 @@ def _perl_inplace_files(args: list[str]) -> list[str]:
     return rest if has_script else rest[1:]
 
 
-def _sed_inplace(args: list[str]) -> bool:
-    if any(a == "--in-place" or a.startswith("--in-place=") for a in args):
-        return True
-    return any(re.match(r"-[a-zA-Z]*i", a) for a in args)
-
-
 def sed_perl_inplace_files(cmd: str, args: list[str]) -> list[str]:
     if cmd == "perl":
         return _perl_inplace_files(args)
-    if not _sed_inplace(args):
+    inplace = False
+    has_script = False
+    operands = []
+    for key, value in writer_options(cmd, args):
+        if key in ("i", "I", "in-place"):
+            inplace = True
+        elif key in ("e", "f"):
+            has_script = True
+        elif key == "operand" and value:
+            operands.append(value)
+    if not inplace:
         return []
-    rest = []
-    words = iter(args)
-    for a in words:
-        if a in _SED_SCRIPT_OPTIONS:
-            next(words, None)
-        elif a and not a.startswith("-"):
-            rest.append(a)
-    has_script = any(
-        a in _SED_SCRIPT_OPTIONS or a.startswith(("-e", "-f", "--expression=", "--file="))
-        for a in args
-    )
-    return rest if has_script else rest[1:]
+    return operands if has_script else operands[1:]
