@@ -56,7 +56,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
-    shared = case in ("held_partner_moved_shared", "held_partner_rewritten_shared")
+    shared = case in ("held_partner_moved_shared", "held_partner_rewritten_shared", "held_partner_dropped_input")
     if shared or case == "lone_shared":
         (repo / "shared").write_text("".join(f"line {i}\n" for i in range(20)))
         git(repo, "add", "shared")
@@ -89,6 +89,13 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     (web / "web").mkdir()
     (web / "web/file").write_text("web\n")
     ports.history.wuji.save(web, ("web/file",), "web work")
+    if case == "held_partner_moved_back":
+        (web / "web/file").write_text("second web change\n")
+        ports.history.wuji.save(web, ("web/file",), "second web work")
+    if case == "held_partner_dropped_input":
+        (web / "shared").write_text("inserted\n" + (web / "shared").read_text())
+        git(web, "add", "--sparse", "shared")
+        git(web, "commit", "--amend", "--no-edit")
     team.save_wo({"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "bookmark": "zone/web",
                   "tree": str(web), "paths": ["web"]})
     extra_zones = ("api", "core") if case == "set_partner_order" else ("api",) if case == "partner_order_flips" else ()
