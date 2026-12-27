@@ -132,6 +132,22 @@ def test_join_lock_order(tmp_path, monkeypatch, capsys, zone, members, partners,
         join_mock.side_effect = error
     ports.history.zit_lock = zit_lock
     ports.history.join = join_mock
+
+    def ccwuji(args, tree, *, actor):
+        assert args == ["status"]
+        assert tree == str(tmp_path / f"tree-{zone}")
+        assert actor is None
+        rows = []
+        for partner in partners:
+            name, _, tip = partner.partition("@")
+            partner_zone, _, request = name.partition("/")
+            row = {"zone": partner_zone, "tip": tip or "a" * 40}
+            if request:
+                row["request"] = f"rwt-{request}"
+            rows.append(row)
+        return {"partners": rows}
+
+    ports.history.codeteam_ccwuji = ccwuji
     ports.request_partners = lambda team, zone, wo: team.wo(wo)["partners"]
     ports.zone_set = lambda *_: next((dict(value, name=name) for name, value in
                                      json.loads(ports.files.read_text(sets_file)).items()), None) if members else None
@@ -284,10 +300,11 @@ def test_join_sibling_status_refusal(tmp_path, monkeypatch, capsys, scenario):
 
 
 def test_join_refuses_pin_saved_during_proof(tmp_path, monkeypatch, capsys):
-    ports, team, git, _, _, web, wo, _ = make_held_set_case(
+    ports, team, git, _, app, web, wo, _ = make_held_set_case(
         tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin")
     standin_ting(tmp_path, ports)
     assert tool_check_set(ports, team, "pair") == 0
+    old_app_pin = git(app, "rev-parse", "HEAD")
     old_pin = git(web, "rev-parse", "HEAD")
     team.m["land"]["jin"] = 2
 
@@ -300,10 +317,15 @@ def test_join_refuses_pin_saved_during_proof(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     with pytest.raises(SystemExit) as stopped:
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
+    new_app_pin = git(app, "rev-parse", "HEAD")
     new_pin = git(web, "rev-parse", "HEAD")
+    assert new_app_pin != old_app_pin
     assert new_pin != old_pin
     assert stopped.value.code == 3
-    assert f"tool-check not carried: its pin moved: web:WEB {old_pin[:12]} -> {new_pin[:12]}" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "tool-check not carried: its pin moved: " in output
+    assert f"app:APP {old_app_pin[:12]} -> {new_app_pin[:12]}" in output
+    assert f"web:WEB {old_pin[:12]} -> {new_pin[:12]}" in output
 
 
 def test_partner_base_ignores_vanished_folder(tmp_path, monkeypatch):
