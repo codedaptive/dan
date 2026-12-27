@@ -127,7 +127,10 @@ session whose turn ended on an API error.
    - A helper inside another helper is named together with the session's own helper that it runs under.
    - The session stops each of its own helpers that is named, or that holds a named one, and starts it again. Bob: "a
      stuck background agent is stopped by its parent and started again".
-   - The NOTE is mail, so it reaches the session as every message does.
+   - The NOTE is mail, so it reaches the session as every message does. The tick scans for hung helpers after its
+     delivery actions; a NOTE produced by that scan enters a later tick's delivery snapshot.
+   - The loop caches helper transcript scan results by file size and nanosecond modification time, rereading new or
+     changed transcripts. It still reevaluates the age of a cached pending request on each scan.
    - A helper is named once. A helper named later goes in a NOTE of its own.
 4. **A quiet helper: handed back, in the retry wait, blocked or dead.** A helper that writes nothing for a while is one
    of these, read from its records and its session's. Neither quiet nor a missing process proves anything:
