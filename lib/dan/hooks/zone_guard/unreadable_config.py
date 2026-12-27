@@ -20,7 +20,6 @@ def _blind_words(given):
         if not ("$" in shell or "`" in shell):
             continue
         key = value.partition("=")[0] if value is not None else ""
-        # A key the shell makes (`-c "$K=..."`) cannot be shown to be outside ALIAS_KEYS, so it counts too.
         if value is None or value.lower().startswith(ALIAS_KEYS) or "$" in key or "`" in key:
             blind.append(shell)
     return blind
@@ -33,11 +32,11 @@ def unreadable_config(args, envs, extra):
     `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) whose value holds `$`, a backtick or `~`; a
     global option word, or an `extra` word, holding `$` or a backtick (_blind_words: a `-c` value only for an
     alias., include., includeIf. or remote. key); a --config-env for one of those keys whose variable `envs` does not
-    set, or sets from `$` or a backtick (option_aliases); a -C, --git-dir, --work-tree or `-c core.worktree` value
-    starting with `~`."""
-    folders, trees, start, _, _ = git_globals(["git", *args], envs)
+    set, or sets from `$` or a backtick (option_aliases); a --git-dir, --work-tree or `-c core.worktree` value
+    starting with `~`. The caller places and judges each reading of a -C folder."""
+    _, trees, start, _, _ = git_globals(["git", *args], envs)
     unknown = sorted(k for k, v in envs.items()
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     given = args[:start - 1] + extra
     unknown += _blind_words(given) + [unread.option for unread in option_aliases(given, envs)[1]]
-    return unknown + [v for v in folders + trees if v.startswith("~")]
+    return unknown + [v for v in trees if v.startswith("~")]
