@@ -91,7 +91,7 @@ def prepare(ports: LandingPorts, team, tree):
         ports.files.write_text(mark, digest + "\n")
 
 
-def team_env(ports: LandingPorts, team, group="unit"):
+def team_env(ports: LandingPorts, team, group="unit", tier="rit"):
     """The team environment, explicit test group and build-queue hang settings, with CARGO_INCREMENTAL=0 whatever the
     team's [env] says. None leaves the suite to choose its group."""
     env = dict(ports.environment(), ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
@@ -108,6 +108,7 @@ def team_env(ports: LandingPorts, team, group="unit"):
     if "PYTHONDONTWRITEBYTECODE" not in explicit:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["CARGO_INCREMENTAL"] = "0"
+    env["TIER"] = tier
     if group and not jin2(team.m):
         env["GROUP"] = env[env_name("CODETEAM_TEST_GROUP")] = group
     else:

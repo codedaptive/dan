@@ -62,7 +62,7 @@ def gate(
     timing: tuple[str, str, str] | None = None,
 ) -> Proof:
     try:
-        proof = ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None))
+        proof = ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None, tier="zit" if level == "zit" else "rit"))
     except JinError as exc:
         if faults:
             raise ToolFault(str(exc)) from exc

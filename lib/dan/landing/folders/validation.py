@@ -107,7 +107,7 @@ def _run_and_report(
     start = ports.clock.now()
     step_results = []
     judge = no_check_judge(ports, team, lambda name: zone, lambda: ports.tree_files(team, folder), step_results.append)
-    ok, lines = run_steps(ports, folder, steps, team_env(ports, team, "integration"), team=team, on_result=judge)
+    ok, lines = run_steps(ports, folder, steps, team_env(ports, team, "integration", tier="zit"), team=team, on_result=judge)
     if refused is not None:
         refused.extend(step["refused"] for step in step_results if step["outcome"] == "REFUSED")
     for line in lines:
