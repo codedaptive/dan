@@ -3,6 +3,7 @@ import re
 from dan.hooks.words.shell_keywords import KEYWORDS
 from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.span_end import span_end
+from dan.hooks.zone_guard.glob_closable import glob_closable
 from dan.hooks.zone_guard.glob_unread import GlobUnread
 
 _RANGE = re.compile(r"<\d*-\d*>")
@@ -12,7 +13,7 @@ _KEYWORDS = KEYWORDS | {"!", "{"}
 _KEEPS_START = _KEYWORDS | {"", ")"}
 _CLOSERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
 _PLAIN = re.compile(
-    r"%[bc]|[-/F.@=p*%rwxAIERWXsStUG^MTNDn,]|[oO][nLlamcdN]|f[=+-]?[0-7?]+|[ugdY]\d+|[amc][Mwhmsd]?[-+]?\d+"
+    r"%[bc]|[-/F.@=p*%rwxAIERWXsStUG^MTNDn,]|[oO][nLlamcdN]|f[=+-]?[0-7?]+|[ugd]\d+|Y\d*|[amc][Mwhmsd]?[-+]?\d+"
     r"|f[=+-][rwxstX]*|L[kKmMpPgGtT]?[-+]?\d+|l[-+]?\d+|\[[^]]*\]"
 )
 _DELIMITED = re.compile(r"([oO]?e|[fugP])(.)", re.S)
@@ -117,14 +118,9 @@ def _bodies(shown, text, rest):
             i = plain.end()
             continue
         m = _DELIMITED.match(text, i)
-        if not m:
-            if rest or _MAY_RUN.search(text, i):
-                raise GlobUnread(shown, bodies, text.startswith(("+", "o+", "O+"), i),
-                                 closable=_EXPANSION.match(text, i) is not None)
-            return bodies
-        end = text.find(_CLOSERS.get(m[2], m[2]), m.end())
+        end = text.find(_CLOSERS.get(m[2], m[2]), m.end()) if m else -1
         if end < 0:
-            return _unclosed(shown, bodies, m, rest)
+            return _stopped(shown, bodies, text, i, m, rest)
         if m[1].endswith("e"):
             bodies.append(text[m.end():end])
         i = end + 1
@@ -133,12 +129,11 @@ def _bodies(shown, text, rest):
     return bodies
 
 
-def _unclosed(shown, bodies, m, rest):
-    expansion = _EXPANSION.search(m.string, m.start())
-    if not expansion and not rest:
+def _stopped(shown, bodies, text, i, m, rest):
+    if not (rest or (_EXPANSION if m else _MAY_RUN).search(text, i)):
         return bodies
-    before = m.string[m.start():expansion.start() if expansion else None]
-    raise GlobUnread(shown, bodies, closable=not m[2].isalnum() or not re.search(r"\s", before))
+    by_name = not m and text.startswith(("+", "o+", "O+"), i)
+    raise GlobUnread(shown, bodies, by_name, closable=glob_closable(text, i, rest, m[2] if m else ""))
 
 
 def _unquoted(piece):
