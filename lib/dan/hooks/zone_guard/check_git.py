@@ -58,7 +58,7 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
     i = git_options(["git", *expanded])[1] - 1
     refuse_staff_include(ctx, expanded, i, envs)
     if stdin is None:
-        refuse_designer_include(ctx, expanded, i)
+        refuse_designer_include(ctx, expanded, i, envs)
 
     def _aliases():
         placed = [home if j < i and expanded[j - 1] == "-C" else word

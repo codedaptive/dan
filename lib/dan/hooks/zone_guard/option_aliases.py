@@ -15,6 +15,13 @@ def _config_env(spec, envs):
     return key, value, None
 
 
+def _config_option(spec, option):
+    key, _, value = spec.partition("=")
+    if unread_value(key) or (key.lower().startswith("alias.") and unread_value(value)):
+        return key, value, UnreadOption(key.lower(), option, "", False)
+    return key, value, None
+
+
 def _aliases(given, envs, argv_only):
     if not argv_only:
         for key, value, source in environment_config(envs):
@@ -23,8 +30,7 @@ def _aliases(given, envs, argv_only):
                                    if unread_value(value) else None)
     for word, spec, option in command_config(given):
         if word == "-c":
-            key, _, value = spec.partition("=")
-            yield key, value, UnreadOption(key.lower(), option, "", False) if unread_value(key) else None
+            yield _config_option(spec, option)
         else:
             yield _config_env(spec, envs)
 
