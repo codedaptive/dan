@@ -1721,11 +1721,12 @@ folder failing a check is kept with one `kept <wo>: …` line and retried on the
 next `docs-done` or direct landing. Notes without a request and unpublished or
 withdrawn squashes are skipped.
 
-Current limitation: cleanup recognizes only ZIT log rows whose `passed` field
-is exactly true. Jin-backed ZIT runs log `result_ids` without `passed`, even
-when successful, so they do not qualify. Without an older qualifying row
-holding the commit, the folder is kept with a no-passing-run diagnostic. A
-land fix-forward tracks this limitation.
+Cleanup recognizes only ZIT log rows whose `passed` field is exactly true. Jin-backed
+runs now record that field; older rows without it do not qualify. The request branch
+is left for ccwuji's drop. When a docs-seat squash is published, its docs-landed row
+is recorded before cleanup. A cleanup error does not undo the record: it names the
+error and says a later `docs-done` or docs-seat publish retries, or `folder-remove
+<request>` removes one folder now.
 
 While a zone's squash is a landed, unpublished integration member, `squash`
 refuses its rework and `approve` refuses a different patch, both with exit 5.
@@ -2567,7 +2568,7 @@ use the published fallback.
     files, untracked ones included; never from `git diff`), reads the tested zone tip and the left-out paths with git and commits the receipts `receipts: G4` on the zone
     through `ccwuji commit-files` (`commit_receipts`). Any other difference is
     listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
-    paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
+    paths left out) goes in landed.log, on a fail too (receipts null). Jin-backed ZIT rows also record `zit` as `zone/<zone>`, `commit`, `result_ids`, `exit`, and `passed` (true only on exit 0). Docs cleanup and standing-pass checks require `passed` to be exactly true; older rows without it do not pass. G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
     (exit 3). When the zone has no zone-level check id and holds no test file, G4 prints `zit <zone>: no zone tests`,
     passes and never calls `ccjin run` (no `ccjin status` is asked). With a test file and no zone check it fails with
     `zit <zone>: FAIL: holds test file <first> and selects no zone check; the zone needs a zone check for its tests`
