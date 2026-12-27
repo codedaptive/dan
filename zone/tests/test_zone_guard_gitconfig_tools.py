@@ -18,7 +18,7 @@ SEATS = ("orc", "kong", "designer", "docs", "docs-review", "nagatha",
     for place, target, real_target in (
         ("home", "~/.gitconfig", "home/.gitconfig"),
         ("default", "~/.config/git/config", "home/.config/git/config"),
-        ("xdg", "$XDG_CONFIG_HOME/git/config", "xdg/git/config"),
+        ("xdg", "$XDG_CONFIG_HOME/git/config", "home/xdg/git/config"),
     )
     for verb, command in (
         ("cp", "cp a.txt {target}"),
@@ -37,7 +37,7 @@ SEATS = ("orc", "kong", "designer", "docs", "docs-review", "nagatha",
 def test_gitconfig_tool_writes(tmp_path, seat, command, target, real_target):
     home = tmp_path / "home"
     setup = config_seat(tmp_path, seat, home=home)
-    setup[0].env["XDG_CONFIG_HOME"] = str(tmp_path / "xdg")
+    setup[0].env["XDG_CONFIG_HOME"] = str(home / "xdg")
     files = setup[0].ports.files
     files.ensure_folder((tmp_path / real_target).parent)
     files.write_text(tmp_path / real_target, "x\n")
