@@ -41,7 +41,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `tests/unit/land-v55-report_moved_zone.py` → `tests/unit/test_landing_transitions.py::test_paused_move_notifies_once`, `tests/unit/test_landing_batch_decisions.py::test_move_notifications_reset`
 - `tests/unit/land-v55-rerecord_approval.py` → `tests/unit/test_land_review_save_kept_approval.py::test_save_kept_approval`
 - `tests/unit/land-v55-reset_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
-- `tests/unit/land-v55-send-back.py` → `tests/unit/test_landing_review_commands.py::test_bad_finding`, `tests/unit/test_landing_review_commands.py::test_comments_never_send_back`, `tests/unit/test_landing_review_commands.py::test_publication_guard`
+- `tests/unit/land-v55-send-back.py` → `tests/unit/test_landing_review_commands.py::test_bad_finding`, `tests/unit/test_landing_review_commands.py::test_comment_and_security_findings_never_send_back`, `tests/unit/test_landing_review_commands.py::test_publication_guard`
 - `tests/unit/land-v55-sent-back-open.py` → `tests/unit/test_landing_review_commands.py::test_open_rounds`
 - `tests/unit/land-v55-setup.py` Deleted. Entry namespace loader and script globals.
 - `tests/unit/land-v55-slow-fixes.py` → `tests/unit/test_landing_review_commands.py::test_mixed_fixes`
@@ -77,7 +77,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-cmd_fix_folder.py` → `tests/unit/test_landing_review_commands.py::test_fix_folder`
 - `zone/tests/integration/land-v55-comment-only-squash.py` → `tests/unit/test_landing_transitions.py::test_comment_only_squash`, `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`
 - `zone/tests/integration/land-v55-comment-only.py` → `tests/unit/test_landing_transitions.py::test_stamp_before_verdict`
-- `zone/tests/integration/land-v55-comment-send-back.py` → `tests/unit/test_landing_review_commands.py::test_comments_never_send_back`
+- `zone/tests/integration/land-v55-comment-send-back.py` → `tests/unit/test_landing_review_commands.py::test_comment_and_security_findings_never_send_back`
 - `zone/tests/integration/land-v55-docs-queue.py` → `tests/unit/test_landing_external_publication.py::test_docs_publish_skips_own_work_and_preserves_request_order`, `tests/unit/test_landing_documentation.py::test_next_and_done`
 - `zone/tests/integration/land-v55-fail_batch-off-path.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`, `tests/unit/test_landing_batch_decisions.py::test_frame_fallback`
 - `zone/tests/integration/land-v55-fixes-on-main-real.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`, `tests/unit/test_land_review_drop_fixes.py::test_withdrawn_fixes_close_on_next_squash_publish`
