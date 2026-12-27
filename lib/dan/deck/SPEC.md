@@ -23,7 +23,7 @@ product of the manifest whose stem matches that name, in that team's session, wi
 that session with the `dan.seat=deck` label. A live terminal with the selected labels is reused; otherwise the deck
 starts a new terminal. `--no-motion` is passed on when requested.
 
-`collect(ports, names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None, queue_conf=None,
+`collect(ports, names=(), *, teams_dir=None, now=None, ps_text=None, lsof_text=None, queue_dir=None, queue_conf=None,
 metrics_dir=None, projects_dir=None, cache=None, thresholds=None, tasks_dir=None, state_dir=None)`
 
 Every keyword is optional. A falsy value (`None`, `""`) takes the default for every keyword except `teams_dir` and `ps_text`, which take it only when `None`; `now` is defaulted only when `None`. Every folder defaults to the live one; a test
@@ -38,8 +38,6 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   `~/devlop/team-<x>/team/manifest/<x>.toml`, then `<CODETEAM_HOME>/teams/<x>.toml`, then
   `~/devlop/team-<x>/design/*/teams/<x>.toml` (first in sorted order).
 - `now`: epoch seconds the snapshot is as of. Default: `ports.clock.now()`.
-- `herdr`: an object with `run(*args)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
-  session; a team whose manifest names another session fetches its own.
 - `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
   parsed on every call.
 - `lsof_text`: `lsof -Fpfn` field output to associate cwd and open zit lock files with the supplied `ps_text`. It is used when `ps_text` is supplied; otherwise the live `lsof` result is used.
