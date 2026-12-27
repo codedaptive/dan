@@ -2,9 +2,8 @@ import os
 from pathlib import Path
 
 from dan.hooks.words.brace_words import brace_words
-from dan.hooks.words.config import PKG_ROUTE
-from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.check_git import check_git
+from dan.hooks.zone_guard.check_interpreter_writes import check_interpreter_writes
 from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.copy_destination import copy_destination
@@ -12,7 +11,7 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
-from dan.hooks.zone_guard.named_request_doc import named_request_doc
+from dan.hooks.zone_guard.refuse_named_doc import refuse_named_doc
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
@@ -68,11 +67,6 @@ def _judge_landings(ctx, cmd, sources, dest, cwd):
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
 
 
-def _refuse_named_doc(ctx, cmd, args, cwd, stdin, process):
-    if reason := named_request_doc(ctx, cmd, args, cwd, stdin, process):
-        deny(PKG_ROUTE + reason)
-
-
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
                            process: bool = False, envs: dict | None = None) -> None:
     if cmd == "git":
@@ -82,10 +76,12 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         expanded = [session_value(ctx, word, ctx.state.TOP_LEVEL_COMMAND) or word for word in args]
         check_staff_diff(ctx, cmd, expanded, cwd, stdin, process, envs)
         return
+    words = [cmd, *args]
     if cmd in ("sed", "gsed", "perl"):
         for word in sed_perl_inplace_files(cmd, args):
             check_staff_write(ctx, word, cwd, f"{cmd} -i on")
-        _refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
+        refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
+        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write)
         return
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
         _check_rsync_writes(ctx, cmd, args, cwd)
@@ -96,5 +92,6 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
                 refuse_global_gitconfig(ctx, word, cwd, "writing")
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
-        _refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
-        inner_git(ctx, cmd, [cmd, *args], cwd, envs or {}, workshop_only=True, stdin=stdin)
+        refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
+        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write)
+        inner_git(ctx, cmd, words, cwd, envs or {}, workshop_only=True, stdin=stdin)

@@ -29,6 +29,8 @@ from zone_guard_scratch_fixtures import guard, scratch, workshop_guard
                  None, id="zoned-perl-inside-write"),
     pytest.param('python3 -c "open(\'packages/Widget/x\',\'w\').write(\'1\')"', False, False,
                  None, id="zoned-python-inside-write"),
+    pytest.param('python3 -c "import json; print(json.load(open(\'package.json\'))[\'x\'].replace(\'a\',\'b\'))"', False,
+                 False, None, id="zoned-python-read-mode-letters"),
 ])
 def test_interpreter_writes(guard, command, walled, refused, token):
     guard(command, refused, token, walled=walled)

@@ -2,14 +2,16 @@ import re
 
 _PYTHON = (re.compile(r"-[bBdEiIOPqsSuvx]*c"), frozenset(("-W", "-X")), re.compile(r"-[bBdEiIOPqsSuvx]+"))
 _NODE = (re.compile("-e"), frozenset(("-r", "--require", "--import")), re.compile(r"--[a-z].*", re.S))
-_INTERPRETERS = {"python": _PYTHON, "python3": _PYTHON, "node": _NODE}
+_PERL_SWITCH = r"(?:[acdfgnpstuTUwWX]|[0l][0-7]{0,3}+)"
+_PERL = (re.compile(rf"-{_PERL_SWITCH}*[eE]"), frozenset(("-I",)),
+         re.compile(rf"-{_PERL_SWITCH}*(?:[MmI].+|i.*)|-{_PERL_SWITCH}+", re.S))
+_INTERPRETERS = {"python": _PYTHON, "python3": _PYTHON, "node": _NODE, "perl": _PERL}
 
 
 def program_text_index(cmd: str, words: list[str]) -> int | None:
-    """The index in `words` of the code argument of `python -c`, `python3 -c` (a cluster ending in c too, `-Bc`) or
-    `node -e`, which is program text and not shell words; None when there is none. Only the
-    interpreter's own options are read: a script, a module or an option not known here ends them, since a later `-c`
-    or `-e` is that program's."""
+    """Index of inline code for python or python3 -c, node -e, or perl -e/-E, including Python and Perl
+    clusters ending in the code switch. A script, Python module or unknown option ends the search: a later
+    switch belongs to the program. Return None if there is no separate code argument."""
     if cmd not in _INTERPRETERS:
         return None
     flag, valued, plain = _INTERPRETERS[cmd]

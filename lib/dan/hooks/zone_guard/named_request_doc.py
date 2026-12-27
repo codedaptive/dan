@@ -9,6 +9,8 @@ from dan.hooks.zone_guard.mentioned_docs import PROTECTED_PREFIXES, mentioned_do
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
+from dan.hooks.zone_guard.shows_write import shows_write
 from dan.hooks.zone_guard.sed_write_targets import sed_write_targets
 from dan.hooks.zone_guard.stdin_file import PIPED, UNREAD
 from dan.hooks.zone_guard.unknown_folder_refusal import unknown_folder_refusal
@@ -43,9 +45,18 @@ def _target_refusal(ctx, cmd, word, cwd, explicit):
     return None
 
 
+def _written_docs(ctx, cmd, args, stdin):
+    text = " ".join(args)
+    if stdin is UNREAD or stdin is PIPED:
+        text = f"{text} {ctx.state.TOP_LEVEL_COMMAND}"
+    if shows_write(text) or (cmd == "perl" and sed_perl_inplace_files(cmd, args)):
+        return mentioned_docs(text)
+    return []
+
+
 def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object,
                       process: bool = False) -> str | None:
-    """Judge sort, uniq and sed outputs, or protected names in other potential writers' command text."""
+    """Judge sort, uniq and sed outputs and protected names in other writes. Reading a protected name is allowed."""
     if cmd in _SKIPPED or (cmd in _MAILERS and first_operand(args) == "say"):
         return None
     explicit = cmd in ("sed", "gsed", "sort", "uniq")
@@ -54,10 +65,7 @@ def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: ob
         if reason:
             return reason
     else:
-        text = " ".join(args)
-        if stdin is UNREAD or stdin is PIPED:
-            text = f"{text} {ctx.state.TOP_LEVEL_COMMAND}"
-        targets = mentioned_docs(text)
+        targets = _written_docs(ctx, cmd, args, stdin)
     for word in targets:
         if reason := _target_refusal(ctx, cmd, word, cwd, explicit):
             return reason
