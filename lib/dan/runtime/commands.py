@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from dan.runtime.api_resume.branches import cmd_branch_audit
 from dan.runtime.api_resume.builds import sweep_builds_and_units
@@ -26,6 +27,7 @@ from dan.runtime.doors.integration import cmd_discard, cmd_integrate, cmd_promot
 from dan.runtime.doors.push import cmd_push_up
 from dan.runtime.doors.ready import cmd_ready, cmd_register
 from dan.runtime.guides import cmd_link_guides
+from dan.runtime.init.agent_label import agent_label
 from dan.runtime.init.create import cmd_init
 
 from .resources import Resources
@@ -226,21 +228,14 @@ class Commands(Resources):
                 # nothing else of the sweep runs: no worktree or branch is removed while it is halted.
                 sweep_builds_and_units(self, t, self.load_team(t), False, builds_only=True)
             return  # a halted team: no cron job acts (a --dry-run only reads, so it still runs)
-        # A team running on codeteam v2 has its runtime in herdr: `codeteam2 up` writes team/v2/up and
-        # `codeteam2 down` removes it. v1's runtime jobs leave that team alone; its process jobs (sweep,
-        # rotate) still run (2026-10-25, team-forge moving to v2).
         if self.ports.files.exists(t.home / "v2" / "up"):
             if a.cmd == "wake":
                 if getattr(a, "plan", False):
                     print(
-                        f"{t.product} runs on codeteam v2: v1's wake stands aside (cron runs codeteam2 ensure-loop)",
+                        f"{t.product} runs on codeteam v2: v1's wake stands aside "
+                        f'({agent_label(Path(t.manifest), "minute")} runs codeteam2 ensure-loop)',
                         file=self.ports.stdout(),
                     )
-                    return
-                # cron's minute: keep the team's herdr server and v2 loop running (after a crash or a reboot).
-                self.ports.run(
-                    [self.ports.python, str(self.TOOL_DIR / "v2" / "bin" / "codeteam2"), "ensure-loop", t.manifest]
-                )
                 return
             if a.cmd in ("tick", "patrol"):
                 return
