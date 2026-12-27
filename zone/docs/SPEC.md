@@ -1965,10 +1965,12 @@ use the published fallback.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
-  v5.4 one prints its work orders.
+  v5.4 one prints its work orders. In human-readable finding lines, stored `G7` in `by`, `also`, or `where` is
+  displayed as `combined integration tests`; JSON retains the stored values.
 - **`codeteam-land <m> findings-count [--zone <z>] [--until <time>] [--json]`** counts, on demand, every finding in
   `land/findings/*.json` (any state) and every finding of every round in the well-formed
-  `land/sent-back/<change_id>.json` records (approved since or not). `send-back` keeps every round in that file: the
+  `land/sent-back/<change_id>.json` records (approved since or not), and findings in well-formed change review rows in
+  `reviews/*.jsonl`. `send-back` keeps every round in that file: the
   top-level fields are the latest round, and an optional `earlier` list holds the prior rounds oldest first, each
   `{commit_id, zone, findings, time, previous_approval}`, plus `dropped` when that round was dropped; a file without `earlier` is one round. It refuses (exit 5,
   naming the file, nothing written, approval kept) when the existing file is not a sent-back record. One file is read
@@ -1976,7 +1978,7 @@ use the published fallback.
   included), its rounds by `sent_back_records.py`, which `sent_back_open` reads through: `findings` lists a round's
   findings until an approval of the round's zone (published or not, or an old-form one of its change) is at or after
   that round's time, a later round's non-null `previous_approval` counting as one. A round carrying a `dropped` entry is not listed; its `previous_approval` still closes the earlier rounds. It
-  prints four lines: `findings <total>: land/findings <n>, change review <m>`,
+  prints four lines: `findings <total>: land/findings <n>, sent-back <m>, change review <k>`,
   `by kind: ...`, `by Reason: ...` and `by raiser: ...`, each `<name> <count>` ordered by count descending, then name.
   The human-readable raiser label maps stored `G7` to `combined integration tests`; `--json` retains `G7`. Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
   `(none)` and raiser Kong. The rows `record_tool_findings` files are counted with the rest, raiser `cctao`.
@@ -2248,7 +2250,7 @@ use the published fallback.
   with a key whose first words are `one <d>` and group `integration`), counts only records started at or after
   `land-change`, each once. Each record gives a row with its start (the record's `time`), its end (start plus `seconds`) and, when `build_seconds` is a number, its build. `slow_tests_flag` measures the union of the rows' run intervals, so G7 steps that ran side by side count once and serial steps add, and each step's build is left out. A record's `seconds` is the run, build included: zone-tool starts that clock inside the job, after the queue and lock waits. It applies production's `slow_tests_flag` (900 s, R-26/R-35) and, over the
   limit, logs `{"time", "g7": <the squash's change, or a batch's changes joined ", " in approval order>, "commit": <the squash's commit, or a batch's position>, "slow_tests"}` to `land/landed.log` and calls
-  `report_slow_tests` with stage `G7` and `slow_squash_request` (its source `wo` is the squash's `zone/<zone>`, or every member's, joined ", "), the same follow-up as G4 (closed by
+  `report_slow_tests` with note head `landing <name>`, stage `combined integration tests` and `slow_squash_request` (its source `stage` is `combined integration tests` and `wo` is the squash's `zone/<zone>`, or every member's, joined ", "), the same follow-up as G4 (closed by
   `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
 - **`codeteam-land <m> combined-tests-check ZONE=FOLDER ...`** (`bin/land_v55/cmd_g7_check.py`), run by each G7 check step
   (`g7_check_step`, under G7's commands). It runs the pinned `ZONE_CHECK_CMD` once in the current folder as

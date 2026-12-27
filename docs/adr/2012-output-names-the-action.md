@@ -1,6 +1,6 @@
 # 2012: Dan's output names the action, never a numbered gate or stage
 
-- **Status:** accepted, not built
+- **Status:** accepted, not built; the hidden-alias promise is superseded by ADR 2029 (see amendment 1)
 - **Date:** 2026-12-23
 - **Who decided:** Bob, through creator (dan-2x #2697, #2698, #2722). The designer chose the names with Orc-Dan2x
   (#2716, #2726).
