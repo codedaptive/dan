@@ -12,7 +12,7 @@ from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.refuse_named_doc import refuse_named_doc
-from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
+from dan.hooks.zone_guard.refuse_config_file_writes import refuse_config_file_writes
 from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
@@ -69,6 +69,7 @@ def _judge_landings(ctx, cmd, sources, dest, cwd):
 
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
                            process: bool = False, envs: dict | None = None) -> None:
+    refuse_config_file_writes(ctx, cmd, args, cwd)
     if cmd == "git":
         check_git(ctx, args, cwd, envs, workshop_only=True, stdin=stdin, process=process)
         return
@@ -88,8 +89,6 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         _check_copy(ctx, cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
         for word in copy_operands(cmd, args):
-            if cmd == "tee":
-                refuse_global_gitconfig(ctx, word, cwd, "writing")
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
         refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
