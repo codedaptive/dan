@@ -86,6 +86,7 @@ def _carried_row(ports: LandingPorts, tree: Path, row: dict) -> dict:
     return {"tree": git_stdout(ports, tree, "rev-parse", "HEAD^{tree}"), "own_diff": row["own_diff"],
             **({"own_patch": row["own_patch"]} if "own_patch" in row else {}),
             "exit": row["exit"], **({"mode": row["mode"]} if "mode" in row else {}),
+            **{name: row[name] for name in ("rules_hash", "cctao_version", "added_lines") if name in row},
             "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
             "folder": str(tree), "carried_from": row["tree"]}
 

@@ -49,9 +49,12 @@ def _pin_valid(ports: LandingPorts, team: Team, rec: dict, tip: str | None, side
     try:
         if _is_ancestor(ports, rec["tree"], tip, side):
             return True
+        if _is_ancestor(ports, rec["tree"], side, tip):
+            return False
         base = git_stdout(ports, tree, "merge-base", tip, side)
         if patch_hash(ports, tree, tip, base) != patch_hash(ports, tree, side, base):
             require_own_paths_unmoved(ports, team, tree, tip, side, [rec])
+            require_own_paths_unmoved(ports, team, tree, side, tip, [rec])
         return True
     except RuntimeError:
         return False
