@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from dan.runtime.save_push_on import save_push_on
 
+if TYPE_CHECKING:
+    from dan.ports.git import GitRemotes
 
-def save_push_words(t) -> dict[str, str]:
-    if not save_push_on(t):
+
+def save_push_words(git: GitRemotes, t) -> dict[str, str]:
+    if not save_push_on(git, t):
         return {}
     return {
         "lead_verbs": (

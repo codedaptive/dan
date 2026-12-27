@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from dan.adapters.backup import mark
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.is_terminal import is_terminal
 from dan.adapters.net import HttpNet
 from dan.adapters.proc import ProcAdapter
@@ -188,6 +189,7 @@ def runtime_ports(*, checkout=ROOT, run=None):
         package_rules=(PACKAGE_MARKERS, code_package_folder),
         process_tools=lambda: supervisor(ports),
     )
+    ports.git = GitAdapter(ports.proc, files, env=ports.env)
     return ports
 
 

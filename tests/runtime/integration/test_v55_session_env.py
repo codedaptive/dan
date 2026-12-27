@@ -54,6 +54,14 @@ def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
     assert 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"' in script_text(runtime_session, team).splitlines()
 
 
+@pytest.mark.parametrize("lab,has_exchange", [(True, False), (False, True)], ids=["lab", "non-lab"])
+def test_launch_exports_lane_exchange(runtime_session, team, tmp_path, lab, has_exchange):
+    team.lab, team.repo_name, team.target = lab, "repo", "main"
+    runtime_session.ports.files.write_text(team.team_file, '{"lanes": {"z": {"path": "zz"}}}')
+    exports = runtime_session.launch_exports(team, "z", "Z-Test", "model")
+    assert [v for k, v in exports if k == "CODETEAM_EXCHANGE"] == ([str(tmp_path)] if has_exchange else [])
+
+
 @pytest.mark.parametrize(
     "manifest,expected",
     [(LANDING_V55, "perkins-v55.md"), ({"land": {"enabled": True}}, "perkins-v55.md"), ({}, None), (ON, None)],

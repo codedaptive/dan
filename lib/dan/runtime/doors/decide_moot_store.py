@@ -113,7 +113,7 @@ class MootDecideStore:
         ]
 
     def milestone(self, product: str) -> DecideEntry | MootFailure | None:
-        facts = self._active_facts(product)
+        facts = self._active_facts(product, milestone_predicate(product))
         if isinstance(facts, MootFailure):
             return facts
         matches = [

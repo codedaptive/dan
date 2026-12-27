@@ -340,6 +340,8 @@ def test_sweep_deletes_landed_local_and_backup(runtime_session, backup_sweep, re
     t.mirror_remote = remote
     if switched:
         t.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(t.repo))
+        runtime_session.ports.git.set_config(str(t.repo), "remote.origin.url", "https://host/o/r.git")
     runtime_session.sweep_landed_branches(t, {"lanes": {}}, False)
     assert ["git", "-C", "/fixture", "branch", "-D", "worktree-a"] in calls
     if switched:
@@ -362,6 +364,8 @@ def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_session, backup_
     t = backup_team(True)
     if switched:
         t.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(t.repo))
+        runtime_session.ports.git.set_config(str(t.repo), "remote.origin.url", "https://host/o/r.git")
     runtime_session.sweep_landed_branches(t, {"lanes": {}}, False)
     if switched:
         assert not any(call[3:4] == ["push"] for call in calls)

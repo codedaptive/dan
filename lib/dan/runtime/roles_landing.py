@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dan.manifest.landing import landing
 from dan.manifest.seats import seat_name
@@ -13,6 +14,9 @@ from dan.runtime.policy import (
 from dan.runtime.landing_validation_sentence import landing_validation_sentence
 from dan.runtime.orc_validation_paragraph import orc_validation_paragraph
 from dan.runtime.save_push_words import save_push_words
+
+if TYPE_CHECKING:
+    from dan.ports.git import GitRemotes
 
 
 def land_template(ports: RuntimePorts, t, folder: Path, stem: str) -> Path | None:
@@ -73,7 +77,7 @@ def landing_promotion_v55(session: Session, t) -> str:
             "\n\n"
             f"1. `{L} wo-cut orc <name> --paths <path> ... "
             '--goal "<what it is for>" --done "<how to tell it is done>"`, '
-            f"then edit and {history_words(t)['verb_save']} in that folder. If you change an input of a "
+            f"then edit and {history_words(session.ports.git, t)['verb_save']} in that folder. If you change an input of a "
             "generated file (the manifest's `[land.generated]` table), cut with no `--paths` (still with `--goal` "
             "and `--done`) instead; that whole-tree folder already holds every generated file, so run its generator "
             "there before you commit.\n"
@@ -113,7 +117,7 @@ def designer_landing(session: Session, t) -> str:
             "instead; that whole-tree folder already holds every generated file, so run its generator there "
             "before you commit. "
             "Edit and commit in that folder "
-            f"({history_words(t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`"
+            f"({history_words(session.ports.git, t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`"
             + (" and `squash` are " if approval_mode(t) == "scripted" else
                f", `squash` and the message to {seat_name(t.m, 'reviewer')} are ")
             + f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
@@ -174,7 +178,5 @@ _WORDS = {
 }
 
 
-def history_words(t) -> dict[str, str]:
-    """Use save-push words only for teams switched to save-push by shared's RuntimeSettings.save_push
-    (SPEC v5.5 §32)."""
-    return {**_WORDS, **save_push_words(t)}
+def history_words(git: GitRemotes, t) -> dict[str, str]:
+    return {**_WORDS, **save_push_words(git, t)}

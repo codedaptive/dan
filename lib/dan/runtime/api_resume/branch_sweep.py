@@ -148,7 +148,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
                         and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
                         and ok("merge-base", "--is-ancestor", backups[b], t.base))
     req_finished = Published.v55_req_finished(session, t) if land_v55(t) else None
-    local_only = save_push_on(t)
+    local_only = save_push_on(session.ports.git, t)
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
         if legacy(b) or swept_request_backup(b, backups, req_finished):

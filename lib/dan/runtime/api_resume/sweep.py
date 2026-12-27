@@ -111,7 +111,7 @@ def cmd_sweep(session: Session, t, args):
 
 
 def branches_swept_by_loop(ports: RuntimePorts, t) -> bool:
-    return not save_push_on(t) and ports.files.exists(t.home / 'v2' / 'up')
+    return not save_push_on(ports.git, t) and ports.files.exists(t.home / 'v2' / 'up')
 
 
 def cmd_sweep_branches(session: Session, t, args):

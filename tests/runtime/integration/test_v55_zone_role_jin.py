@@ -15,6 +15,8 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, a
     seat_role_team.m["land"]["jin"] = jin
     if switched:
         seat_role_team.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(seat_role_team.repo))
+        runtime_session.ports.git.set_config(str(seat_role_team.repo), "remote.origin.url", "https://host/o/r.git")
     seat_role_team.mirror_remote = "none"
     values = runtime_session.common_values(seat_role_team)
     values.update(runtime_session.ccjin_values(seat_role_team, {"path": "lib/app"}, values["ccjin"]))

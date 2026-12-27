@@ -137,7 +137,8 @@ def test_milestone_read(response, expected_output, expected_error, moot_script):
     assert output.getvalue() == expected_output
     assert len(net.requests) == 1
     assert json.loads(net.requests[0][2])["params"] == {
-        "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "limit": 100}}
+        "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
+                                                   "limit": 100}}
 
 
 @pytest.mark.parametrize("response, expected_error", [

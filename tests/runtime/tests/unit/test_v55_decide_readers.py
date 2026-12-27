@@ -36,8 +36,9 @@ def test_md_milestone(content, expected):
     ("retire-timeout", DecideEntry("2026-12-17", "milestone status", "codeteam-jj", "codeteam-jj", "M1 done")),
     ("hand-form", DecideEntry("2026-12-17", "milestone status", "codeteam-jj", "codeteam-jj", "M1 done")),
     ("hand-form-only", None),
+    ("scoped-non-milestone", None),
     ("reader-timeout", "search: timed out"),
-], ids=["replaced", "incomplete-search", "retire-timeout", "hand-form", "hand-form-only", "reader-timeout"])
+], ids=["replaced", "incomplete-search", "retire-timeout", "hand-form", "hand-form-only", "scoped-non-milestone", "reader-timeout"])
 def test_moot_milestone_round_trip(case, expected, moot_script):
     old = {"fact_id": "1", "subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
            "object": "M1 open", "state": "active", "event_time": "2026-12-16T00:00:00Z"}
@@ -55,6 +56,8 @@ def test_moot_milestone_round_trip(case, expected, moot_script):
         "retire-timeout": (facts([new, old]), 0),
         "hand-form": (facts([new, hand]), 0),
         "hand-form-only": (facts([hand]), 0),
+        "scoped-non-milestone": (facts([{"fact_id": "4", "subject": "codeteam-jj", "predicate": "decided",
+                                         "object": "unrelated", "state": "active"}]), 0),
         "reader-timeout": (EMPTY, 61),
     }[case]
     answers = [(facts([old]), 0), (filed, 0), (facts([old, new]), 0), (OK, 61 if case == "retire-timeout" else 0)]
@@ -76,7 +79,8 @@ def test_moot_milestone_round_trip(case, expected, moot_script):
     method, url, body, headers, timeout = net.requests[-1]
     assert (method, url, timeout) == ("POST", "http://127.0.0.1:4242", 60)
     assert json.loads(body)["params"] == {
-        "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "limit": 100}}
+        "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
+                                                   "limit": 100}}
     assert json.loads(net.requests[2][2])["params"] == {
         "name": "moot_fact_search", "arguments": {"subject": "codeteam-jj", "predicate": "milestone status codeteam-jj",
                                                    "object": "M1 done", "limit": 100}}

@@ -15,8 +15,12 @@ from dan.runtime.roles_landing import history_words
     pytest.param({"land": {"history": "ccwuji"}, "v2": {"save_push": True}}, True,
                  id="switched-ccwuji-history"),
 ])
-def test_decide_and_save(manifest, switched):
-    words = history_words(SimpleNamespace(m=manifest))
+def test_decide_and_save(runtime_session, tmp_path, manifest, switched):
+    git = runtime_session.ports.git
+    git.init(str(tmp_path))
+    if switched:
+        git.set_config(str(tmp_path), "remote.origin.url", "https://host/o/r.git")
+    words = history_words(git, SimpleNamespace(m=manifest, repo=tmp_path))
     assert "save-push" not in words["vcs_rule"]
     if switched:
         assert '`ccwuji save-push "<sentence>"`' in words["vcs_rule_zone"]

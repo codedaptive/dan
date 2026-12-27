@@ -32,6 +32,7 @@ def _code_package_folder(files, path, repo_root):
 
 
 def runtime_ports(shared_files: FakeFiles) -> SimpleNamespace:
+    from dan.fakes.git import FakeGit
     from dan.fakes.net import FakeNet
     from dan.fakes.proc import FakeProc
     from dan.fakes.session import CommandFailed, FakeCommand, FakeOwnedSpawn
@@ -52,6 +53,7 @@ def runtime_ports(shared_files: FakeFiles) -> SimpleNamespace:
 
     ports = SimpleNamespace(
         files=shared_files, clock=clock, proc=proc, run=FakeCommand(proc), net=FakeNet(clock),
+        git=FakeGit(clock, files=shared_files),
         backup=Backup(lambda: "Darwin", list),
         env={}, checkout=Path("/tools"), agents=Path("/agents"), state=SweepState(),
         plugin_writer=None, open_team=None, open_panes=None, stdout=lambda: sys.stdout, stderr=lambda: sys.stderr,

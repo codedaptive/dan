@@ -17,8 +17,6 @@ from .resources import Resources
 
 
 class RoleValues(Resources):
-    history_words = staticmethod(history_words)
-
     def branch_rows(self, t, lane_branch="Lane branches"):
         if landing(t):
             return (
@@ -27,7 +25,7 @@ class RoleValues(Resources):
                 "landing script moves it. |\n"
                 "| `zone/<zone>` | One per zone, orc included: the zone's work since "
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
-                f"| Request folder | One request: {self.history_words(t)['request_folder_kind']} cut from its zone's "
+                f"| Request folder | One request: {history_words(self.ports.git, t)['request_folder_kind']} cut from its zone's "
                 "newest commit, joined with `join`. |"
             )
         if t.lab:
@@ -167,7 +165,7 @@ class RoleValues(Resources):
             **jin_role_values(t),
             **self.land_role_values(t),
             **validate_role_values(t, self.land_cmd(t)),
-            **self.history_words(t),
+            **history_words(self.ports.git, t),
         }
 
     def _is_tool_dir(self, repo) -> bool:

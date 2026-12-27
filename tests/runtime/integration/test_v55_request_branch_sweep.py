@@ -30,6 +30,8 @@ def test_drop_request_branches(runtime_session, request_sweep, state, deleted, s
     t, path, calls = request_sweep
     if switched:
         t.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(t.repo))
+        runtime_session.ports.git.set_config(str(t.repo), "remote.origin.url", "https://host/o/r.git")
     records = t.root / "land" / "wo"
     runtime_session.ports.files.ensure_folder(records)
     zone = "other" if state == "published-other-zone" else "z"
@@ -107,6 +109,8 @@ def test_cmd_sweep(runtime_session, cmd_sweep_team, capsys, switched):
     t, trees, calls = cmd_sweep_team
     if switched:
         t.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(t.repo))
+        runtime_session.ports.git.set_config(str(t.repo), "remote.origin.url", "https://host/o/r.git")
     runtime_session.cmd_sweep(t, SimpleNamespace(dry_run=False))
     assert any(c[3:] == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]
                for c in calls) is switched
