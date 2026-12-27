@@ -36,6 +36,7 @@ def case(tmp_path, monkeypatch):
 
     git("init", "-b", "main")
     (top / "a.py").write_text("value = 0\n")
+    (top / "outside.py").write_text("value = 0\n")
     git("add", ".")
     git("commit", "-m", "base")
     base = git("rev-parse", "HEAD")
@@ -85,6 +86,8 @@ def case(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("change,checks_expected", [
     pytest.param("unchanged", 1, id="unchanged"),
+    pytest.param("own-file", 1, id="own-diff-file"),
+    pytest.param("outside-file", 2, id="outside-own-diff"),
     pytest.param("rules", 2, id="rules-changed"),
     pytest.param("version", 2, id="version-changed"),
     pytest.param("failed", 2, id="failed-row"),
@@ -102,12 +105,13 @@ def test_tool_check_reuses_a_matching_pass(case, capsys, change, checks_expected
     elif change == "failed":
         case.state.write_text("clean")
     capsys.readouterr()
-    assert tool_check(case.ports, case.team, case.top, "R", []) == 0
+    paths = {"own-file": [str(case.top / "a.py")], "outside-file": [str(case.top / "outside.py")]}.get(change, [])
+    assert tool_check(case.ports, case.team, case.top, "R", paths) == 0
     output = capsys.readouterr().out
-    assert ("reused the recorded pass" in output) is (change == "unchanged")
+    assert ("reused the recorded pass" in output) is (change in ("unchanged", "own-file"))
     assert len(case.count.read_text().splitlines()) == checks_expected
     rows = [json.loads(line) for line in case.record.read_text().splitlines()]
-    assert len(rows) == checks_expected
+    assert len(rows) == (1 if change == "outside-file" else checks_expected)
     assert rows[-1]["rules_hash"] == ("01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
                                           if change == "rules" else
                                           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")

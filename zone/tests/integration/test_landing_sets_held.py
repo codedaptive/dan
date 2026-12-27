@@ -56,7 +56,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
-    shared = case == "held_partner_moved_shared"
+    shared = case in ("held_partner_moved_shared", "held_partner_rewritten_shared")
     if shared or case == "lone_shared":
         (repo / "shared").write_text("".join(f"line {i}\n" for i in range(20)))
         git(repo, "add", "shared")
@@ -146,8 +146,14 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
         else:
             (web / "web/file").write_text("web updated\n")
         ports.history.wuji.save(web, ("shared",) if shared else ("web/file",), "more web work")
-    if case == "held_partner_rewritten":
+    if case in ("held_partner_rewritten", "held_partner_rewritten_unrelated", "held_partner_rewritten_shared"):
         recorded = git(web, "rev-parse", "HEAD")
+        if case == "held_partner_rewritten_unrelated":
+            (web / "web/unrelated").write_text("unrelated\n")
+            git(web, "add", "web/unrelated")
+        elif case == "held_partner_rewritten_shared":
+            (web / "shared").write_text("inserted\n" + (web / "shared").read_text())
+            git(web, "add", "--sparse", "shared")
         git(web, "commit", "--amend", "-m", "rewritten web work")
         side = sets.partner_side(ports, team, "web/WEB")
         assert side == "refs/heads/req/web/rwt-WEB"
@@ -295,7 +301,7 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch,
     assert "joined APP" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("held_set_case", ["held_partner_moved_refused", "held_partner_rewritten", "held_partner_missing"], indirect=True)
+@pytest.mark.parametrize("held_set_case", ["held_partner_moved_refused", "held_partner_missing"], indirect=True)
 def test_tool_check_held_partner_merge(held_set_case, request, capsys):
     ports, team, _, _, app, _, wo, marker = held_set_case
     case = request.node.callspec.params["held_set_case"]
