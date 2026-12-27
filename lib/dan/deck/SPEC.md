@@ -11,7 +11,15 @@ snapshot it returns.
 
 The program builds the inputs with `codeteam2.deck_ports.deck_ports()` and calls
 `dan.deck.collect.snapshot.collect(ports, ...)`. The result is plain JSON data (str paths, epoch floats,
-ints, bools, None). `codeteam2 deck --json` prints one snapshot.
+ints, bools, None). `codeteam2 deck --json` prints one snapshot. For codeteam2 teams, a refresh lists terminals
+once per hc session `dan-<product>` and matches each team's seats against its own session; a missing or failed session
+adds one session-specific error. `HC_SESSION` does not select the team's session.
+
+`codeteam2 deck --pane` runs the deck in an hc terminal instead of a herdr pane. With one team name it uses the
+product of the manifest whose stem matches that name, in that team's session, with `dan.team=<product>` and
+`dan.seat=deck` labels; a missing manifest is an error. With no team names or several, it ensures `dan-deck` and uses
+that session with the `dan.seat=deck` label. A live terminal with the selected labels is reused; otherwise the deck
+starts a new terminal. `--no-motion` is passed on when requested.
 
 `collect(ports, names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None, queue_conf=None,
 metrics_dir=None, projects_dir=None, cache=None, thresholds=None, tasks_dir=None, state_dir=None)`
