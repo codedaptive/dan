@@ -41,7 +41,7 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     def on_input(target, text):
         inputs.append((target, text))
         if pane is not None:
-            rt.terminals._screens[target] = pane.press(text)
+            rt.terminals.set_screen(target, pane.press(text))
 
     rt = make_runtime(team, log=logs.append, herdr=herdr, store=FakeStore(),
                       terminals=FakeTerminals(on_input=on_input))

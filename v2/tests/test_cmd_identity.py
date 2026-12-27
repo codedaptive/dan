@@ -35,7 +35,7 @@ def test_cmd_halt_answers_exit_dialog(halt_teams, read_error, expected):
     def on_input(target, text):
         sent.append((target, text))
         if text == "/exit\r":
-            rt.terminals._screens[target] = ExitDialogPane(1, "unchanged").screen()
+            rt.terminals.set_screen(target, ExitDialogPane(1, "unchanged").screen())
         elif text == "\r":
             rt.terminals.exit(target, 0)
 
@@ -44,7 +44,8 @@ def test_cmd_halt_answers_exit_dialog(halt_teams, read_error, expected):
             raise TerminalError("finished", "gone")
         return read(target, lines, machine)
 
-    rt.terminals._input, rt.terminals.read = on_input, read_screen
+    rt.terminals.set_input(on_input)
+    rt.terminals.read = read_screen
     ports = replace(setup.commands, clock=Clock(), out=output.append)
     args = SimpleNamespace(reason="test", wait=6, grace=0 if read_error else 100)
     cmd_halt(ports, team, rt, args)
