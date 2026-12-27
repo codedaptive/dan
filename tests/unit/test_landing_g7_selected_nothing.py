@@ -5,12 +5,12 @@ import pytest
 
 from dan.integration.rit_roots import rit_roots
 from dan.integration.zone_steps import zone_steps
+from dan.landing.cases.bind_zone_tool import bind_zone_tool
 from dan.landing.checks import g7, plan
 from dan.landing.checks.selection import zone_integration_tests
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing import waiting
 from dan.model.process import Result
-from dan.testing.landing_folders import bind_zone_tool
 from landing_cases import case
 
 

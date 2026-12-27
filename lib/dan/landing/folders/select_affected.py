@@ -1,17 +1,16 @@
 import json
 from pathlib import Path
 
+from dan.landing.folders.affected_selection import AffectedSelection
 from dan.landing.folders.affected_verdict import affected_verdict
 from dan.ports.landing import LandingPorts
 
 DEFAULT_TEST_GLOBS = ("test_*.py", "*_test.*", "*_tests.*", "*Tests.swift", "tests.rs")
 
 
-def affected_tests(ports: LandingPorts, folder: Path, sets: list[list[str]], globs: list[str]) -> list[list[str]]:
-    """The test files, by DEFAULT_TEST_GLOBS and globs, Ting says each set of files reaches in folder.
-    Raises RuntimeError when Ting fails or an answer cannot decide (affected_verdict)."""
+def select_affected(ports: LandingPorts, folder: Path, sets: list[list[str]], globs: list[str]) -> AffectedSelection:
     if not any(sets):
-        return [[] for _ in sets]
+        return AffectedSelection([[] for _ in sets], 0)
     _ting(ports, "checkpoint", "--fresh", str(folder))
     listing = json.loads(_ting(ports, "files", "-p", str(folder), "-j", "--format", "flat"))
     indexed = {row["path"] for row in listing["files"]}
@@ -20,6 +19,7 @@ def affected_tests(ports: LandingPorts, folder: Path, sets: list[list[str]], glo
     suffixes = {Path(name).suffix for name in indexed}
     filters = dict.fromkeys([*DEFAULT_TEST_GLOBS, *globs])
     tests = []
+    unresolved = 0
     for files in sets:
         missing = [name for name in files if name not in indexed and Path(name).suffix in suffixes
                    and ports.files.exists(folder / name)]
@@ -27,11 +27,14 @@ def affected_tests(ports: LandingPorts, folder: Path, sets: list[list[str]], glo
         for glob in filters if files else ():
             answer = json.loads(
                 _ting(ports, "affected", "-p", str(folder), "-j", "-d", "1000", "--filter", glob, *files))
-            if refusal := affected_verdict(answer["completeness"]["reasons"], missing):
+            reasons = answer["completeness"]["reasons"]
+            if refusal := affected_verdict(reasons, missing):
                 raise RuntimeError(f"ccting affected for {', '.join(files)}: {refusal}")
+            unresolved = max([unresolved, *(int(reason["detail"].partition(" ")[0]) for reason in reasons
+                                            if reason["kind"] == "unresolved")])
             found.update(dict.fromkeys(answer["affectedTests"]))
         tests.append(list(found))
-    return tests
+    return AffectedSelection(tests, unresolved)
 
 
 def _ting(ports: LandingPorts, *args: str) -> str:

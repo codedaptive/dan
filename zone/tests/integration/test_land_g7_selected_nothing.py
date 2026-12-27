@@ -10,13 +10,14 @@ from dan.fakes.team import RequestTeam
 from dan.integration.loose_owned import loose_owned_tests
 from dan.integration.serial_results import serial_results
 from dan.integration.zone_steps import zone_steps
+from dan.landing.cases.bind_rit_roots import bind_rit_roots
+from dan.landing.cases.bind_zone_tool import bind_zone_tool
 from dan.landing.checks import plan
 from dan.landing.checks.failures import rerun_g7_steps
 from dan.landing.checks.selection import zone_integration_tests
 from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.model.process import Result
-from dan.testing.landing_folders import (RIT_SELECTOR, bind_rit_roots, bind_zone_tool, folder_case, request_case,
-                                        set_rit_selector)
+from dan.testing.landing_folders import RIT_SELECTOR, folder_case, request_case, set_rit_selector
 
 
 @pytest.fixture

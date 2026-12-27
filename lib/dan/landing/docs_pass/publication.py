@@ -18,7 +18,7 @@ from dan.landing.land_files import STAMPS_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import MADE_BY, git, now, out
-from dan.landing.shared.land_subject import land_subject
+from dan.model.land_subject import land_subject
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -85,8 +85,6 @@ def published_doc_rows(ports: LandingPorts, team: Team, rows: list[dict], target
 
 
 def _land_merges(ports: LandingPorts, team: Team, target: str) -> dict[tuple[str, str], str]:
-    """{(change_id, zone): commit} of the land merges (land_subject) on target's first-parent history; the newest
-    wins a repeated key."""
     merges = {}
     for line in out(ports, team.repo, "log", "--first-parent", "--merges", "--format=%H %s", target).splitlines():
         commit, _, subject = line.partition(" ")
