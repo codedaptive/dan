@@ -1,6 +1,6 @@
 # 0285: A declared Rust module file runs in the repo's own test-one
 
-- **Status:** accepted. Zonetool built it (zt-rust-module-gate, 2f1db92e6..34af1e043). Off on every team until
+- **Status:** built in yynvomnqnquoyppkzlystvwvnulurxlk. Off on every team until
   creator sets the key, which creator does only when the deployed zone-tool and the repo's test-one both support it.
 - **Date:** 2026-12-27
 - **Who decided:** creator, under Bob's standing instruction to use focused Make testing (#61316, #61345, #61435).

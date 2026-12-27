@@ -1126,6 +1126,16 @@ takes precedence. When Swift and cargo both run, their combined exit takes the w
 no tests (6), in that order. These refusals are never recorded as `NO TESTS`. In-crate `zit_*` tests
 (`src/**/*_tests.rs`) have no zone-tool route yet.
 
+**A Cargo test module file** (zonetool yynvomnqnquoyppkzlystvwvnulurxlk). Zone-tool's own test-one can plan
+an `.rs` module under a crate's `tests/<target>/` as `cargo test --test <target-name> <module-path>::`, rather than
+running the entire target. Path segments must be identifiers, and the target root and each enclosing module must
+declare the next module. For deeper modules, the declaring source is the enclosing `mod.rs` when present, otherwise
+its sibling `.rs`. The owner is `tests/<target>/main.rs` when present, using its declared `[[test]]` name or else
+`<target>`; without it, a declared `[[test]]` root in that folder can own the module. A selector's positive filter
+words gain the module prefix, so they narrow the selection. An unowned file, undeclared chain or invalid module path
+plans no run and is refused, exit 5, naming the file. A `[[test]]` name also takes precedence over a file stem for a
+standalone test file in the unit group.
+
 **A changed Swift target in a request folder** (zonetool 9d5644fca; Kong via Coord-zonetool #39917; ADR 0170). In a
 request folder, `test-one` on a declared `Tests/Integration` or `Tests/Validation` target folder that holds a changed
 file runs as that one target (`lib/dan/zone/whole_set_swift_target.py`). It holds only in a request folder; landing's
