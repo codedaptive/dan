@@ -49,7 +49,7 @@ class Scripts(Resources):
         lanes = self.load_json(t.team_file, {}).get("lanes", {})
         if name in lanes:
             lane = lanes[name]
-            exports += launch.lane_exports(lane, None if t.lab else t.ex_wt(), self.lane_wt(t, name, lane), self.TOOL_DIR)
+            exports += launch.lane_exports(lane, t.lane_exchange(), self.lane_wt(t, name, lane), self.TOOL_DIR)
         return exports
 
     @staticmethod

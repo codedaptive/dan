@@ -7,7 +7,7 @@ import pytest
 @pytest.fixture
 def seat_role_team(tmp_path):
     root = tmp_path / "seat-team"
-    return SimpleNamespace(
+    ns = SimpleNamespace(
         m={"land": {"enabled": True, "v55": True}, "seats": {"reviewer": "Rev-Q", "lander": "Land-Q"}},
         home=root, root=root, repo=root / "repo", manifest=root / "team.toml", team_file=root / "team.json",
         product="example", title="Example", base="main", integration="integration", exchange="exchange",
@@ -23,6 +23,8 @@ def seat_role_team(tmp_path):
         tier_dir=lambda tier: root / tier, tiers=lambda: [], managed=lambda name: True,
         display=lambda name: name, staff=lambda: ["orc", "Docs"],
     )
+    ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
+    return ns
 
 
 @pytest.fixture

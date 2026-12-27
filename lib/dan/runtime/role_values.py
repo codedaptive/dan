@@ -76,7 +76,7 @@ class RoleValues(Resources):
             "repo": t.repo,
             "design_wt": t.repo,
             "integration_worktree": "" if t.lab else t.int_wt(),
-            "exchange_worktree": "" if t.lab else t.ex_wt(),
+            "exchange_worktree": t.lane_exchange() or "",
             "push_up": t.cmd("push-up"),
             "pull_down": t.cmd("pull-down"),
             "land": self.land_cmd(t),

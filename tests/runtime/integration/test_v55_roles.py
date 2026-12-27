@@ -11,7 +11,7 @@ from seat_role_team import seat_role_team  # noqa: F401
 @pytest.fixture
 def lab_roles(runtime_session):
     def team(lab):
-        return SimpleNamespace(
+        ns = SimpleNamespace(
             manifest="example.toml",
             lab=lab,
             base="main",
@@ -43,6 +43,8 @@ def lab_roles(runtime_session):
             guard_per="land",
             mirror_remote="none",
         )
+        ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
+        return ns
 
     return SimpleNamespace(cl=runtime_session, team=team)
 

@@ -153,7 +153,6 @@ class _TeamSessions:
 class _TeamTiers:
     """Team's tiers and where each session works. A base of Team."""
 
-    # ---- tiers: one checkout each, shared by the sessions working in it
     def tiers(self):
         return ["design"] if self.lab else ["design", "integration", "exchange"]
 
@@ -180,6 +179,9 @@ class _TeamTiers:
 
     def ex_wt(self):
         return self.tier_wt("exchange")
+
+    def lane_exchange(self) -> Path | None:
+        return None if self.lab else self.ex_wt()
 
     def tier_of(self, name):
         if name == "orc":

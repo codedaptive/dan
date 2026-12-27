@@ -22,12 +22,10 @@ from pathlib import Path
 
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
-from dan.paths.env_name import env_name
 from dan.paths.mail_outbox import mail_outbox
-from dan.paths.new_stored_names import NEW_STORED
+from dan.runtime.doors.entries.say import say
 from dan.runtime.link_log import link_log
 from dan.program.mail import mail_route
-from dan.team.constants import CODETEAM2, TEAMS
 from dan.team.mail_route import remote_command
 
 
@@ -41,7 +39,7 @@ def _log(text: str) -> None:
         fh.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
 
 
-def _fault(box: str) -> None:
+def _fault(box: str) -> bool:
     try:
         from dan.failures.append_fault import append_fault
         from dan.paths.fault_log import fault_log_path
@@ -50,13 +48,22 @@ def _fault(box: str) -> None:
                      version="5.5", reason="forward-failed", folder=box, minutes_lost=0)
     except Exception as error:
         _log(f"fault line not written: {error}")
+        return False
+    return True
 
 
 def _keep_failed(machine, path, out):
     name = path.name
     marker = FAILED / name
     if not marker.exists():
-        _fault(str(path.parent))
+        if _fault(str(path.parent)):
+            try:
+                from dan.failures.raise_repeated_fault import raise_repeated_fault
+                from dan.paths.fault_log import fault_log_path
+                raise_repeated_fault(LocalFiles(), SystemClock(), fault_log_path(HOME), "forward-failed", "Orc-Dan",
+                                     lambda to, text: say(to, f"{text}; owner Dan"))
+            except Exception as error:
+                _log(f"repeated fault not raised: {error}")
         marker.write_text(json.dumps({"first": time.time(), "machine": machine, "later_accepted": False}))
         _log(f"FORWARD FAILED on {machine} {name} (kept; retried next run): {out}")
         return True
@@ -94,9 +101,7 @@ def _refuse(machine, path, entry, out):
     _log(f"REFUSED on {machine} {path.name} (moved to refused/): {out}")
     args = entry.get("args")
     words = [a if isinstance(a, str) else "~/" + a["home"] for a in args] if isinstance(args, list) else []
-    subprocess.run([str(CODETEAM2), "say", str(TEAMS / "codeteam-jj.toml"), "general", NEW_STORED.sender, "NOTE", "creator",
-                    f"Mail refused on {machine}, not delivered: {' '.join(words[1:6])}: {out[:300]}"],
-                   capture_output=True, text=True, timeout=60, env={**os.environ, env_name("CODETEAM_MAIL_FORWARDED"): "1"})
+    say("creator", f"Mail refused on {machine}, not delivered: {' '.join(words[1:6])}: {out[:300]}")
 
 
 def _runnable(entry):

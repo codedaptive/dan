@@ -5,24 +5,14 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from .records_cache import RecordsCache
 from .resources import Resources
 from dan.ports.files import is_file
 from dan.transcripts.record_text import interrupted
 
-# Only a startup or a resume begins a new session. A compaction writes a SessionStart record too, but the same
-# session goes on, and so do the helpers it started.
 STARTS = ("SessionStart:startup", "SessionStart:resume")
-
-
-# The records that are entries. Attachments, queue operations, system records and the api-request blobs and shapes
-# are written around entries and never count as the last one.
 ENTRIES = ("user", "assistant", "api-request")
-
-
 NOTIFIED = re.compile(r"<tool-use-id>(.*?)</tool-use-id>")
-
-
-# A build-queue job's ticket as zone-tool prints it: date, time and six hex digits.
 TICKET = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
 
 
@@ -30,6 +20,8 @@ OUTPUT = re.compile(r"Output is being written to: (\S+)")
 
 
 class Transcript(Resources):
+    _records_cache: RecordsCache | None = None
+
     def child_state(self, meta_path, seen):
         """(kind, line) of one child helper: its state from helper_state on its own transcript, and a line naming its id,
         its description, that state and since when. A child already in seen is a cycle in the meta files: it is not read
@@ -130,18 +122,12 @@ class Transcript(Resources):
             return "blocked", "its turn ended while these still run: " + "; ".join(running), since
         return "quiet", named, since
 
-    def records_of(self, path):
+    def records_of(self, path: Path) -> list[dict]:
         """Every JSON record of a transcript, in order; [] when there is no transcript. A line that does not parse is
         skipped: the last line may be half written."""
-        if not self.ports.files.exists(path):
-            return []
-        records = []
-        for line in self.ports.files.read_text(path, errors="replace").splitlines():
-            try:
-                records.append(json.loads(line))
-            except ValueError:
-                continue
-        return [record for record in records if isinstance(record, dict)]
+        if self._records_cache is None:
+            self._records_cache = RecordsCache()
+        return self._records_cache.read(self.ports.files, path)
 
     def _completed(self, records):
         """The tool_use ids of background commands Claude Code has reported finished: a <task-notification> in a queued

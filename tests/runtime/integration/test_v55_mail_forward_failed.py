@@ -80,21 +80,22 @@ def forwarder(tmp_path_factory):
         ("outcome", "bad", "success"),
         ("run", [], [], 0, 1),
         ("put", "a.json", "bad", "failed"),
-        ("run", ["a.json"], [], 0, 2),
+        ("run", ["a.json"], [], 1, 2),
     ], id="later-success"),
     pytest.param([
         ("put", "a.json", "bad", "failed"),
         ("put", "b.json", "other", "failed"),
-        ("run", ["a.json", "b.json"], [], 0, 2),
-        ("run", ["a.json", "b.json"], [], 0, 2),
+        ("run", ["a.json", "b.json"], [], 1, 2),
+        ("run", ["a.json", "b.json"], [], 1, 2),
     ], id="one-fault-line-per-entry"),
     pytest.param([
-        ("unwritable",),
+        ("seed-faults", 2),
+        ("read-only-faults",),
         ("put", "a.json", "bad", "failed"),
         ("put", "b.json", "good", "success"),
-        ("run", ["a.json"], [], 0, 0),
+        ("run", ["a.json"], [], 0, 2),
         ("forward-log", "fault line not written"),
-    ], id="fault-log-unwritable"),
+    ], id="no-fault-line-no-notice"),
     pytest.param([
         ("put", "a.json", "bad", "plain"),
         ("run", [], ["a.json"], 1, 0),
@@ -184,9 +185,16 @@ esac
             data = json.loads(marker.read_text())
             data["first"] = time.time() - 25 * 60 * 60
             marker.write_text(json.dumps(data))
-        elif step[0] == "unwritable":
-            faults.parent.parent.mkdir(parents=True, exist_ok=True)
-            faults.parent.write_text("")
+        elif step[0] == "seed-faults":
+            faults.parent.mkdir(parents=True, exist_ok=True)
+            fault = {
+                "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "tool": "ccdan mail-forward", "version": "5.5", "reason": "forward-failed",
+                "folder": str(home / ".local/state/codeteam/mail-outbox"), "minutes_lost": 0,
+            }
+            faults.write_text((json.dumps(fault) + "\n") * step[1])
+        elif step[0] == "read-only-faults":
+            faults.chmod(0o444)
         elif step[0] == "calls":
             assert len(calls.read_text().splitlines()) == step[1]
         elif step[0] == "ssh-command":
@@ -208,7 +216,10 @@ esac
                        for line in note_lines)
             assert all(line.split()[:5] == ["say", str(forwarder.resolve().parents[1] / "teams/codeteam-jj.toml"),
                                                 "general", "ccdan", "NOTE"] for line in note_lines)
-            assert all(" NOTE creator " in line for line in note_lines)
+            assert all(line.split()[5] == ("Orc-Dan" if "forward-failed" in line else "creator")
+                       for line in note_lines)
+            assert all(line.rsplit("|", 1)[0].endswith("; owner Dan")
+                       for line in note_lines if "forward-failed" in line)
             assert all(line.rsplit("|", 1)[1] == "1" for line in note_lines)
             fault_lines = faults.read_text().splitlines() if faults.exists() else []
             assert len(fault_lines) == fault_count

@@ -152,13 +152,15 @@ def branch_git(runtime_session):
 def team(tmp_path, shared_files):
     """The team object the launch and session-env code reads, rooted in tmp_path with an empty manifest."""
     shared_files.ensure_folder(tmp_path / "launch")
-    return SimpleNamespace(
-        isolate=False, m={}, home=tmp_path, root=tmp_path,
+    ns = SimpleNamespace(
+        lab=False, isolate=False, m={}, home=tmp_path, root=tmp_path,
         team_file=tmp_path / "team.json", manifest=tmp_path / "team.toml", env={},
         ledger=lambda n: tmp_path / "ledger" / n, compact_window_of=lambda n: None,
         effort_of=lambda n: None, lane_dir=lambda n: tmp_path, cmd=lambda v: f"codeteam {v}",
         expand=lambda v: v, scratchpad=lambda n: tmp_path / "scratch" / n, ex_wt=lambda: tmp_path,
     )
+    ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
+    return ns
 
 
 @pytest.fixture

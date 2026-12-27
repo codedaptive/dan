@@ -62,6 +62,9 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, a
         assert "ccjin prove --level zit" in walls
     assert "{{" not in text
     assert "partner" in join
+    assert "Exit 3:" in join
+    assert "refused" in join
+    assert "nothing moved" in join
     assert "--force --drop --reason" in folder_row
     assert "--force --drop --reason" in folder_step
     assert_make_with_lead(lines)
@@ -97,6 +100,9 @@ def test_orchestrator_role_follows_jin(runtime_session, seat_role_team, shared_f
         assert "`ccjin prove --level zit` passes" in text
     join = next(line for line in text.splitlines() if "join <name>`. Exit 3" in line)
     assert "partner" in join
+    assert "rebased" in join
+    assert "refused" in join
+    assert "nothing moved" in join
 
 
 @pytest.mark.parametrize("jin", [0, 2], ids=["jin-0", "jin-2"])
