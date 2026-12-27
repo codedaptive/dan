@@ -77,6 +77,11 @@ _TOKENS = {
     "git status; echo $(sed -f g.sed x)": "run sed -f on its own line",
     "for i in 1 2; do sed -f g.sed x; tar -xf x.tgz; done": "run sed -f on its own line",
     "while true; do sed -f g.sed x; tar -xf x.tgz; done": "run sed -f on its own line",
+    "while sed -f g.sed x; do tar -xf x.tgz; done": "run sed -f on its own line",
+    "until sed -f g.sed x; do tar -xf x.tgz; done": "run sed -f on its own line",
+    "sed -f x.sed x | tee *": "writes the sed script it reads",
+    "sed -f x.sed x | cp y x*": "writes the sed script it reads",
+    "$(sed -f g.sed x)": "is rewritten by the shell",
     "echo $(tar -xf x.tgz) $(sed -f g.sed x)": "run sed -f on its own line",
 }
 
@@ -202,6 +207,11 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "ls *(e:'sed -f g.sed x':)", "request", "", 0, False, id="lane-sed-script-glob-qualifier"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "git status; echo $(sed -f g.sed x)", "request", "", 2, False, id="lane-sed-script-substitution-after-command"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "while true; do sed -f g.sed x; tar -xf x.tgz; done", "request", "", 2, False, id="lane-sed-script-loop-body"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "while sed -f g.sed x; do tar -xf x.tgz; done", "request", "", 2, False, id="lane-sed-script-while-condition"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "until sed -f g.sed x; do tar -xf x.tgz; done", "request", "", 2, False, id="lane-sed-script-until-condition"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x | tee *", "request", "", 2, False, id="lane-sed-script-glob-tee"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x | cp y x*", "request", "", 2, False, id="lane-sed-script-glob-cp"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "$(sed -f g.sed x)", "request", "", 2, False, id="lane-sed-script-substitution-command-word"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo $(tar -xf x.tgz) $(sed -f g.sed x)", "request", "", 2, False, id="lane-sed-script-after-substitution"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):

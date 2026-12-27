@@ -16,6 +16,8 @@ from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
     pytest.param("perl", ["-pe", "1", "-i.save", "/w/f"], ["/w/f"], id="perl-suffix-ending-e-after-script"),
     pytest.param("perl", ["-i.bake", "-pe", "1", "/w/f"], ["/w/f"], id="perl-suffix-ending-e-first"),
     pytest.param("perl", ["-pie", "prog.pl", "/w/f"], ["/w/f"], id="perl-cluster-i-then-e-suffix"),
+    pytest.param("perl", ["-I/tmp/stage", "-i", "-pe", "1", "/w/f"], ["/w/f"], id="perl-include-dir-ending-e"),
+    pytest.param("perl", ["-Mcache", "-i", "-pe", "1", "/w/f"], ["/w/f"], id="perl-module-ending-e"),
     pytest.param("sed", ["--in-place=.b k", "s/a/b/", "/w/f"], ["/w/f"], id="sed-long-inplace"),
     pytest.param("sed", ["--quiet", "p", "/w/f"], [], id="sed-quiet-read"),
     pytest.param("sed", ["-n", "p", "/w/f"], [], id="sed-n-read"),
