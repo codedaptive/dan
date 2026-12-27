@@ -3,8 +3,9 @@ from dan.hooks.words.substitution_scan import SubstitutionScan
 from dan.hooks.words.tokens import _HEREDOC, tokens
 
 
-def substitution_commands(cmd: str, inner: str) -> list[str]:
-    """Judge the inner command and, unless placed in a text slot, its here-doc bodies under the same bindings."""
+def substitution_commands(cmd: str, inner: str, read: bool = True) -> list[str]:
+    """Judge the inner command and, unless placed in a text slot, its here-doc bodies under the same bindings; with
+    `read`, a body tokens() cannot read raises ValueError here."""
     commands = [inner]
     if "<<" not in inner:
         return commands
@@ -15,6 +16,7 @@ def substitution_commands(cmd: str, inner: str) -> list[str]:
         if start >= 0 and (m := _HEREDOC.match(cmd, start + opener)) and house_heredoc(cmd, m, start):
             continue
         body = scan.cmd[left:right]
-        tokens(body)
+        if read:
+            tokens(body)
         commands.append(body)
     return commands

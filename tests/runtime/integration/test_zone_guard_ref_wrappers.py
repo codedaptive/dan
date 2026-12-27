@@ -32,7 +32,7 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param('echo "<<E"\ngit branch -D zone/x\nE', True, "zone/x", id="top-level-double-quoted-heredoc"),
     pytest.param("echo '<<E'\ngit branch -D zone/x\nE", True, "zone/x", id="top-level-single-quoted-heredoc"),
     pytest.param("echo a >#c 'x\n<<E'\ngit branch -D zone/x\nE", True, "zone/x", id="redirect-hash-quote-heredoc"),
-    pytest.param("echo \"`cat <<E\ngit branch -D zone/x\nE\n`\"", False, None, id="backtick-heredoc-kept"),
+    pytest.param("echo \"`cat <<E\ngit branch -D zone/x\nE\n`\"", True, "zone/x", id="backtick-heredoc-kept"),
     pytest.param("(( 1 << x ))\ngit branch -D zone/x\nx", True, "zone/x", id="arithmetic-shift-heredoc"),
     pytest.param("if (( (1) << x ))\ngit branch -D zone/x\nx\nthen :; fi", True, "zone/x", id="arithmetic-nested-shift-heredoc"),
     pytest.param("echo $(( 1 << x ))\ngit branch -D zone/x\nx\n))", True, "zone/x", id="dollar-arithmetic-shift-heredoc"),
