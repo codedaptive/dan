@@ -83,6 +83,12 @@ def test_tool_check_set_and_join_held_partner(tmp_path, monkeypatch, capsys, rec
     if recorded:
         assert row["composed_tree"] == before_tree
         capsys.readouterr()
+        with pytest.raises(SystemExit) as moved:
+            cmd_join(ports, team, SimpleNamespace(wo=wo))
+        assert moved.value.code == 3
+        output = capsys.readouterr().out
+        assert "tool-check carried" in output
+        assert "tool-check not carried" not in output
         assert cmd_join(ports, team, SimpleNamespace(wo=wo)) in (None, 0)
         assert "joined APP" in capsys.readouterr().out
     else:

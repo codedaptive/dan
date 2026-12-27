@@ -33,12 +33,17 @@ def missing_partner_sides(ports: LandingPorts, team: Team, rec: dict, *, forward
         side = sets.partner_side(ports, team, resolved)
         if _is_ancestor(ports, rec["tree"], side, "HEAD"):
             continue
-        if not forward:
+        if not forward and not _joined_partner(ports, team, resolved):
             missing.append(word)
             continue
         if recorded is None:
             recorded = wuji_partners(ports, rec["tree"])
-        if not _pin_valid(ports, team, rec, recorded_tip(recorded, resolved), side):
+        tip = recorded_tip(recorded, resolved)
+        if forward:
+            if not _pin_valid(ports, team, rec, tip, side):
+                missing.append(word)
+        elif not tip or not _is_ancestor(ports, rec["tree"], tip, side) \
+                or not _is_ancestor(ports, rec["tree"], tip, "HEAD"):
             missing.append(word)
     return missing
 
@@ -59,6 +64,11 @@ def _pin_valid(ports: LandingPorts, team: Team, rec: dict, tip: str | None, side
         return True
     except RuntimeError:
         return False
+
+
+def _joined_partner(ports: LandingPorts, team: Team, resolved: str) -> bool:
+    zone, slash, wo = resolved.partition("/")
+    return bool(slash) and member_joined(ports, team, zone, wo)
 
 
 def _is_ancestor(ports: LandingPorts, tree: str, ancestor: str, descendant: str) -> bool:
