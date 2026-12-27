@@ -36,7 +36,8 @@ class SpanMemo:
         """Counts a cut at `at` in the line, `length` long after it, and drops each read whose place or held here-docs
         start before the cut. The heap has the farthest from the end first, so only dropped reads are visited."""
         self.cuts += 1
-        self._kept = {key: read for key, read in self._kept.items() if max((key[0][0], *(h[0] for h in key[1] or ()))) <= length - at}
+        while self._farthest and self._farthest[0][0] < at - length:
+            self._kept.pop(heapq.heappop(self._farthest)[2], None)
 
 
 def _key(length: int, place: _Place, held: list[_Heredoc] | None) -> tuple:
