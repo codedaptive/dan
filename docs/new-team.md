@@ -170,8 +170,11 @@ python3 bin/codeteam init "$manifest" --all-lanes
 ```
 
 Setup installs the agents, renders roles, configures Wuji's branch guard and merge
-attributes, sets up landing services and registers the team with herdr. It leaves a new
-team halted while you check the configuration.
+attributes, sets up landing services and registers the team with herdr. It also writes the
+team's `com.codeteam.dan.<manifest-stem>.login` and `.minute` launch agents in the user
+LaunchAgents folder. Init does not load them; they take effect at the next login. The dry
+run lists both files as `would write`. Setup leaves a new team halted while you check the
+configuration.
 
 ## 11. Check and start the team
 
