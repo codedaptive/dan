@@ -76,6 +76,12 @@ from zone_guard_scratch_fixtures import guard, scratch, workshop_guard
                  "{repo}/packages/Other/x", id="walled-python-versioned-write"),
     pytest.param('perl -e \'open(F, "-|cp a packages/Other/x")\'', True, True,
                  "{repo}/packages/Other/x", id="walled-perl-read-pipe-write"),
+    pytest.param('python3 -c "import subprocess; subprocess.run([\'cp\',\'a\',\'packages/Other/x\'])"', True, True,
+                 "{repo}/packages/Other/x", id="walled-python-list-cp-write"),
+    pytest.param('perl -e "system(\'rm\',\'packages/Other/x\')"', True, True,
+                 "{repo}/packages/Other/x", id="walled-perl-list-rm-write"),
+    pytest.param('python3 -c "import shutil; print(shutil.which(\'packages/Other/t.sh\'))"', True, False,
+                 None, id="walled-python-shutil-which-read"),
 ])
 def test_interpreter_writes(guard, command, walled, refused, token):
     guard(command, refused, token, walled=walled)
