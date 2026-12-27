@@ -3201,6 +3201,9 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
 6. **MCP.** With the installer's yes for Codex, Dan adds a server its seats need with `codex mcp add` or in the
    plugin's MCP entry, and removes one with `codex mcp remove`. Servers already there, such as `ccting` and
    `mootx01`, are left as they are. This is the rule ADR 0140 set for Grok Build.
+   Runtime checks `codex mcp list --json` before adding a named server. After a successful add it records the name in
+   `$CODEX_HOME/dan-mcp-servers.json`, a JSON list; a missing record is treated as an empty list. Runtime removes
+   only a name in that record, and removes it from the record after `codex mcp remove` succeeds.
 7. **Panes and mail.**
    - Loop delivers mail to a Codex seat with `codex queue --thread <thread id> --message <text>`, Codex's own
      interface, not keystrokes into the pane. A queue call that fails falls back to typing into the pane, as on
