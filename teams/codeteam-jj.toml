@@ -483,6 +483,7 @@ owns = [
         "lib/dan/team/append_channel_line.py",
         "lib/dan/team/check_agents.py",
         "lib/dan/team/clear_wake.py",
+        "lib/dan/team/codex_crew_agents.py",
         "lib/dan/team/constants.py",
         "lib/dan/team/entries.py",
         "lib/dan/team/first_prompt.py",
