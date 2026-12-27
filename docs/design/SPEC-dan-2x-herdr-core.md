@@ -1374,9 +1374,11 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 
 - **One command** (§8 item 4): `dan up --if-was-up --resume`. It does nothing when the team was not up, or is down
   or halted. Otherwise it is `up --resume`: the core, the standing seats resumed where they left off, and the loop.
-- **Run at login, without Bob.** A per-user launchd agent, written by `ccdan init` for each team on this Mac, runs
-  that command at login, and `ensure-loop` every minute after. The herdr plugin's startup hook no longer brings a
-  team back. The agent's file names the manifest and nothing else; removing the team removes it.
+- **Run at login, without Bob.** `ccdan init` writes two per-user launchd agents in the user LaunchAgents folder:
+  `com.codeteam.dan.<manifest-stem>.login` uses `RunAtLoad` to run `codeteam2 up <manifest> --resume --if-was-up`,
+  and `com.codeteam.dan.<manifest-stem>.minute` uses `StartInterval` 60 to run `codeteam2 ensure-loop <manifest>`.
+  Init loads neither; launchd loads them at the next login. `codeteam teardown` removes both files. The herdr
+  plugin's startup hook no longer brings a team back.
 - **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
   ensures the core and that the loop is alive (15.2). It starts no seat.
 
