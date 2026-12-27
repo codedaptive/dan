@@ -358,7 +358,7 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
                             ("body", "!ssh -F cfg host"))
     ],
     *(pytest.param(seat, None, "git x", ("git `x`", "cannot read"),
-                   id=f"ff-ssh-config-alias-unread-{seat}") for seat in ("designer", "zoned")),
+                   id=f"ff-ssh-config-alias-unread-{seat}") for seat in ("designer", "zoned", "packages-lane")),
     *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),

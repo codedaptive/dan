@@ -95,15 +95,6 @@ def test_without_home_keeps_a_path_that_climbs_out(tmp_path, without_home, suffi
         assert str(real) not in result
 
 
-def _forbidden_homes() -> set[str]:
-    homes = {os.environ.get("HOME", "")}
-    try:
-        homes.add(pwd.getpwuid(os.getuid()).pw_dir)
-    except KeyError:
-        pass
-    return homes - {"", "/"}
-
-
 @pytest.mark.parametrize("case", [
     pytest.param("zone-context", id="zone-context"),
     pytest.param("harness-write", id="harness-write"),
@@ -117,7 +108,12 @@ def test_hooks_resolve_paths_under_home(case, tmp_path, without_home):
     result = _run_hook(case, home)
     files = result.files
     assert result.returncode == 0, result.stderr
-    for forbidden in _forbidden_homes():
+    homes = {os.environ.get("HOME", "")}
+    try:
+        homes.add(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        pass
+    for forbidden in homes - {"", "/"}:
         assert forbidden not in without_home(result.stdout, home)
         assert forbidden not in without_home(result.stderr, home)
         for folder, _, names in files.walk("/"):

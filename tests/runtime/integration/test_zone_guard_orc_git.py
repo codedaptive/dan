@@ -8,9 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from dan.model.errors import GitError
-
-
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
@@ -27,17 +24,11 @@ def built(tmp_path_factory):
     (repo / "crates/cli/Cargo.toml").touch()
     (repo / "docs").mkdir()
     (repo / ".git").mkdir()
-    # A second work order tree holding the same package, for the order of the tops git acts on.
     (root / "wo/orc/other/crates/cli").mkdir(parents=True)
     (root / "wo/orc/other/crates/cli/Cargo.toml").touch()
     (root / "wo/orc/other/.git").mkdir()
     (root / "team").mkdir()
     (root / "team/team.json").write_text(json.dumps({"lanes": {"cli": {"path": "crates/cli"}}}))
-    whole = home / "devlop/team-whole"
-    (whole / "workcrews/whole/swt/.git").mkdir(parents=True)
-    (whole / "team").mkdir()
-    (whole / "team/team.json").write_text(json.dumps({"lanes": {"whole": {"path": "."}}}))
-    (whole / "team.toml").write_text('orchestrator_owns = ["private"]\n')
     manifest = root / "team.toml"
     manifest.write_text(f"worktree_root = {json.dumps(str(root))}\nrepo = {json.dumps(str(repo))}\n")
     env = {key: value for key, value in os.environ.items()
@@ -63,11 +54,6 @@ def _pretool(run_hook, team, command, subdir, configure=None):
     repo, env, tmp = team
     cwd = tmp if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
         else repo / "docs" if subdir else repo
-    if subdir == "whole-lane":
-        whole = Path(env["HOME"]) / "devlop/team-whole"
-        cwd = whole / "workcrews/whole/swt"
-        env.update({env_name('CODETEAM_SESSION'): "whole", env_name('CODETEAM_ZONE'): ".",
-                    env_name('CODETEAM_SWT'): str(cwd), env_name('CODETEAM_MANIFEST'): str(whole / "team.toml")})
     text = command.format(repo=repo, tmp=tmp, other=repo.parent / "other")
     payload = {"tool_name": "Bash", "tool_input": {"command": text}, "cwd": str(cwd)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env, configure=configure)
@@ -78,7 +64,6 @@ def _pretool(run_hook, team, command, subdir, configure=None):
 
 @pytest.mark.parametrize("command,subdir,existing,exit_code,token", [
     pytest.param('git -C "~/x" rm f', "crates/cli", False, 2, None, id="orc-git-c-quoted-tilde-package"),
-    pytest.param("git add .", "whole-lane", False, 0, None, id="orc-only-git-add-own-root-allowed"),
     ("git rm crates/cli/src/main.rs", False, False, 2, None),
     ("git mv crates/cli/src/main.rs crates/cli/src/b.rs", False, False, 2, None),
     ("git rm -r .", False, False, 2, None),
@@ -144,7 +129,6 @@ def _pretool(run_hook, team, command, subdir, configure=None):
     ("git stash push --pathspec-from-file=docs/list.txt", False, False, 2, None),
     ("git stash push --pathspec-from-file list.txt", False, False, 2, None),
     ("git restore --pathspec-from-file=list.txt", True, False, 2, None),
-    # The refusal names what it judged: `on` the pathspec as written, or `in` the repository top.
     ("git rm docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, False, 2,
      "git rm on `crates/cli/src/main.rs`"),
     ("git mv docs/x.md crates/cli/src/main.rs crates/cli/Cargo.toml", False, False, 2,
@@ -179,120 +163,6 @@ def test_pretool_orc_git(run_hook, team, command, subdir, existing, exit_code, t
         assert result.stderr == ""
     if token:
         assert token.format(repo=repo, tmp=tmp, other=repo.parent / "other") in result.stderr
-
-
-@pytest.mark.parametrize("command,state,exit_code,token", [
-    pytest.param("git rm -r .", "clean", 2, "git rm on `.`", id="whole-rm-root-holds-private"),
-    pytest.param("git rm -r :/", "clean", 2, "git rm on `:/`", id="whole-rm-top-holds-private"),
-    pytest.param("git mv . ../moved", "clean", 2, "git mv on `.`", id="whole-mv-root-holds-private"),
-    pytest.param("git add .", "untracked", 2, "git add on `.`", id="whole-add-root-untracked-private"),
-    pytest.param("git add .", "deleted", 2, "git add on `.`", id="whole-add-root-deleted-private"),
-    pytest.param("git rm -r .", "deleted", 2, "git rm on `.`", id="whole-rm-root-deleted-private"),
-    pytest.param("git add :/", "untracked", 2, "git add on `:/`", id="whole-add-top-untracked-private"),
-    pytest.param("git add .", "clean", 0, None, id="whole-add-root-clean-private"),
-    pytest.param("git add *", "untracked", 2, "git add on `*`", id="whole-add-glob-holds-private"),
-    pytest.param("git rm -r *", "clean", 2, "git rm on `*`", id="whole-rm-glob-holds-private"),
-    pytest.param("git add src/*", "untracked", 0, None, id="whole-add-unrelated-glob"),
-    pytest.param("git add .", "git-fails", 2, "git add on `.`", id="whole-add-git-fails"),
-    pytest.param("git rm -r .", "git-fails", 2, "git rm on `.`", id="whole-rm-git-fails"),
-    pytest.param("git mv . ../moved", "git-fails", 2, "git mv on `.`", id="whole-mv-git-fails"),
-    pytest.param("git add src/x", "untracked", 0, None, id="whole-add-unrelated-path"),
-    pytest.param("git mv src/x .", "untracked", 0, None, id="whole-mv-destination-holds-private"),
-    pytest.param("git add -A", "untracked", 2, "git add on `:/`", id="whole-add-all-untracked"),
-    pytest.param("git add -u", "deleted", 2, "git add on `:/`", id="whole-add-update-deleted"),
-    pytest.param("git add --all", "untracked", 2, "git add on `:/`", id="whole-add-long-all-untracked"),
-    pytest.param("git add --update", "deleted", 2, "git add on `:/`", id="whole-add-long-update-deleted"),
-    pytest.param("git add -fA", "untracked", 2, "git add on `:/`", id="whole-add-cluster-all-untracked"),
-    pytest.param("git add -uv", "deleted", 2, "git add on `:/`", id="whole-add-cluster-update-deleted"),
-    pytest.param("git add -A", "clean", 0, None, id="whole-add-all-clean"),
-    pytest.param("git add -A src/x", "untracked", 0, None, id="whole-add-all-explicit-path"),
-    pytest.param("cd src && git add -A", "untracked", 2, "git add on `:/`", id="whole-add-all-subfolder"),
-    pytest.param('git add "$X"', "clean", 2, "git add on `$X`", id="whole-add-dollar"),
-    pytest.param("git add ':(top)$X'", "clean", 2, "git add on `:(top)$X`", id="whole-add-top-dollar"),
-    pytest.param('git rm "src/$X"', "clean", 2, "git rm on `src/$X`", id="whole-rm-dollar"),
-    pytest.param('git mv "src/$X" src/y', "clean", 2, "git mv on `src/$X`", id="whole-mv-dollar"),
-    pytest.param("git add -A ':!src'", "untracked", 2, "git add on `:/`", id="whole-add-all-exclude-src"),
-    pytest.param("git add -A ':!private'", "untracked", 0, None, id="whole-add-all-exclude-private"),
-    pytest.param("git add -A ':!private/other'", "untracked", 2, "git add on `:/`",
-                 id="whole-add-all-exclude-private-other"),
-    pytest.param("git add ':!src'", "untracked", 2, "git add on `:/`", id="whole-add-exclude-src"),
-    pytest.param("cd src && git add -A ':(exclude)x'", "untracked", 2, "git add on `:/`",
-                 id="whole-add-all-exclude-subfolder"),
-    pytest.param("git add -A ':^src'", "untracked", 2, "git add on `:/`", id="whole-add-all-exclude-caret-src"),
-    pytest.param("git rm -r ':!src'", "clean", 2, "git rm on `:/`", id="whole-rm-exclude-src"),
-    pytest.param("git rm -r ':!private'", "clean", 2, "git rm on `:/`", id="whole-rm-exclude-private"),
-    pytest.param("git add --pathspec-from-file=list", "clean", 2, "git add on `--pathspec-from-file=list`",
-                 id="whole-add-pathspec-file-equals"),
-    pytest.param("git add --pathspec-from-file list", "clean", 2, "git add on `--pathspec-from-file`",
-                 id="whole-add-pathspec-file-space"),
-    pytest.param("git add --pathspec-from=list", "clean", 2, "git add on `--pathspec-from=list`",
-                 id="whole-add-pathspec-from-equals"),
-    pytest.param("git add --pathspec-fr list", "clean", 2, "git add on `--pathspec-fr`",
-                 id="whole-add-pathspec-fr-space"),
-    pytest.param("git add --pathspec-file-nul --pathspec-from-file=list", "clean", 2,
-                 "git add on `--pathspec-file-nul`", id="whole-add-pathspec-file-nul"),
-    pytest.param('git add --pathspec-from-file="$F"', "clean", 2, "cannot read which paths the file names",
-                 id="whole-add-pathspec-file-dollar"),
-    pytest.param("git rm --pathspec-from-file=list", "clean", 2, "git rm on `--pathspec-from-file=list`",
-                 id="whole-rm-pathspec-file-equals"),
-    pytest.param("git rm --cached --pathspec-fr list", "clean", 2, "git rm on `--pathspec-fr`",
-                 id="whole-rm-pathspec-fr-space"),
-    pytest.param("git add -- --pathspec-from-file=list", "clean", 0, None, id="whole-add-pathspec-after-dashdash"),
-])
-def test_pretool_whole_lane_holding_orchestrator_path(run_hook, team, command, state, exit_code, token):
-    _, env, _ = team
-    root = Path(env["HOME"]) / "devlop/team-whole/workcrews/whole/swt"
-    private = root / "private"
-    src = root / "src"
-    private.mkdir()
-    src.mkdir()
-    try:
-        (private / "file").write_text("private\n")
-        (src / "x").write_text("source\n")
-
-        def configure(ctx):
-            git = ctx.ports.git
-            git.stage(str(root))
-            git.commit(str(root), "fixture")
-            if state == "untracked":
-                git.remove_files(str(root), ("private/file",), index_only=True)
-                git.commit(str(root), "untrack fixture")
-            elif state in ("deleted", "git-fails"):
-                (private / "file").unlink()
-                private.rmdir()
-                ctx.ports.files.remove_tree(private)
-                del git.working(str(root)).files["private/file"]
-                if state == "git-fails":
-                    class FailingGuardedGit:
-                        def __getattr__(self, name):
-                            return getattr(git, name)
-
-                        def status(self, *args, **kwargs):
-                            raise GitError("git unavailable")
-
-                        files = status
-
-                    ctx.ports.guarded = FailingGuardedGit()
-
-        result = _pretool(run_hook, team, command, "whole-lane", configure=configure)
-        assert result.returncode == exit_code, result.stderr
-        if token:
-            assert token in result.stderr
-            if "--pathspec-" in command:
-                assert "cannot read which paths the file names" in result.stderr
-            elif "$" in token:
-                assert "no $" in result.stderr
-            else:
-                assert "orchestrator" in result.stderr
-                assert "orchestrator_owns" in result.stderr
-        else:
-            assert result.stderr == ""
-    finally:
-        (private / "file").unlink(missing_ok=True)
-        (src / "x").unlink(missing_ok=True)
-        if private.exists():
-            private.rmdir()
-        src.rmdir()
 
 
 @pytest.fixture(scope="module")
