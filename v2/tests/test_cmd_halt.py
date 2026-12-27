@@ -8,6 +8,7 @@ import pytest
 
 from dan.cli.cmd_halt import cmd_halt
 from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
 from dan.testing.scheduler_put_seat import put_seat
@@ -60,11 +61,15 @@ def test_cmd_halt(halt_teams, capsys, case, enabled):
     [
         pytest.param("interrupt", id="hc-interrupt-then-stop"),
         pytest.param("finished", id="hc-wait-ends-when-not-live"),
-        pytest.param("live", id="hc-still-live-exits-1"),
+        pytest.param("live", id="hc-still-live-killed"),
+        pytest.param("idle", id="hc-idle-no-interrupt"),
+        pytest.param("no-address", id="hc-no-recorded-address"),
+        pytest.param("kill-error", id="hc-kill-refused"),
+        pytest.param("kill-late", id="hc-kill-finishes-after-poll"),
         pytest.param("herdr", id="herdr-seat-unchanged"),
     ],
 )
-def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, case):
+def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, monkeypatch, case):
     if case == "live":
         setup = halt_teams("halted-build-output", False)
         team = setup.teams[0]
@@ -74,31 +79,66 @@ def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, case):
         team = setup.team
     seat, clock = team.sessions()[0], Clock()
     setup.rt.herdr.status[seat.agent] = "working"
-    sent = []
+    sent, sent_times, kill_times = [], [], []
 
     def record(address, text):
         sent.append((address, text))
+        sent_times.append((text, clock.now()))
         if case == "finished" and text == "\x1b":
             terminals.exit(address, 0)
 
     terminals = FakeTerminals(on_input=record)
     rt = Runtime(team, replace(setup.rt.ports, clock=clock, open_terminals=lambda _: terminals), log=setup.rt.log)
-    if case != "herdr":
+    if case not in ("herdr", "no-address"):
         address = put_seat(rt, seat, "staff")
-        terminals.report(address, "working")
+        terminals.report(address, "idle" if case == "idle" else "working")
+    elif case == "no-address":
+        address = terminals.run("unrelated", str(seat.cwd), ["bash"],
+                                labels={"dan.team": team.product, "dan.seat": seat.agent}).address
+    if case == "kill-error":
+        attempts = []
+        def refuse(address, machine=None):
+            attempts.append(address)
+            raise TerminalError("refused", address)
+        monkeypatch.setattr(terminals, "kill", refuse)
+    elif case == "interrupt":
+        kill = terminals.kill
+        def timed_kill(address, machine=None):
+            kill_times.append(clock.now())
+            return kill(address, machine)
+        monkeypatch.setattr(terminals, "kill", timed_kill)
+    elif case == "kill-late":
+        kill, sleep, pending = terminals.kill, clock.sleep, []
+        def delayed_kill(address, machine=None):
+            pending.append((address, machine))
+            return terminals.get(address, machine)
+        def finish_on_sleep(seconds):
+            sleep(seconds)
+            if pending:
+                kill(*pending.pop(0))
+        monkeypatch.setattr(terminals, "kill", delayed_kill)
+        monkeypatch.setattr(clock, "sleep", finish_on_sleep)
     ports = (replace(setup.commands, clock=clock) if case == "live"
              else commands(clock=clock, zone_folders=lambda *_: []))
     exit_code = None
     try:
-        cmd_halt(ports, team, rt, SimpleNamespace(reason="test", wait=15, grace=0))
+        wait, grace = (40, 20) if case == "interrupt" else (15, 0)
+        cmd_halt(ports, team, rt, SimpleNamespace(reason="test", wait=wait, grace=grace))
     except SystemExit as error:
         exit_code = error.code
 
     output = capsys.readouterr().out
-    if case in ("interrupt", "live"):
+    if case in ("interrupt", "live", "idle", "kill-late"):
+        assert exit_code is None
+        assert any(seat.display in line and "killed" in line for line in output.splitlines())
+        assert team.load_state()[seat.key]["stop_reason"] == "killed"
+        assert terminals.get(address).state == "finished"
+        assert terminals.get(address).reason == "killed"
+    elif case == "kill-error":
         assert exit_code == 1
-        assert "still running after 15 s" in output
-        assert f"{seat.display} (working)" in output
+        assert attempts == [address]
+        assert any(seat.display in line and "not ended" in line for line in output.splitlines())
+        assert terminals.get(address).state == "live"
     else:
         assert exit_code is None
         assert "every session has exited" in output
@@ -106,10 +146,20 @@ def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, case):
         assert sent[0] == (address, "/exit\r")
         assert any(sent[i:i + 2] == [(address, "\x1b"), (address, "/exit\r")]
                    for i in range(1, len(sent) - 1))
+        assert len(kill_times) == 1
+        first_exit = next(t for text, t in sent_times if text == "/exit\r")
+        assert next(t for text, t in sent_times if text == "\x1b") - first_exit >= 20
+        assert kill_times[0] - first_exit >= 40
     elif case == "finished":
         assert (address, "\x1b") in sent
     elif case == "live":
         assert not setup.commands.files.exists(setup.zones[0][0] / "target")
+    elif case == "idle":
+        assert (address, "/exit\r") in sent
+        assert (address, "\x1b") not in sent
+    elif case == "no-address":
+        assert sent == []
+        assert terminals.get(address).state == "live"
     elif case == "herdr":
         assert sent == []
     if case in ("interrupt", "finished"):

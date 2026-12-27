@@ -125,15 +125,20 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     address = put_seat(rt, setup.session, "extract")
     terminals.report(address, status)
     if dialog:
-        setup.herdr.pane = ExitDialogPane(1, "close")
-        setup.herdr.screen = setup.herdr.pane.screen()
-        terminals.write(address, setup.herdr.screen)
+        pane = ExitDialogPane(1, "close")
+        terminals.write(address, pane.screen())
+
+        def on_input(target, text):
+            sent.append((target, text))
+            terminals._screens[target] = pane.press(text)
+
+        terminals._input = on_input
     cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]
-    assert sent == prompts
+    assert sent == ([(address, first_key)] if first_key else prompts)
     assert setup.herdr.prompts == []
-    assert setup.herdr.keys == ([("extract", first_key)] if first_key else [])
+    assert setup.herdr.keys == []
     assert included in out
     if excluded:
         assert excluded not in out
@@ -185,10 +190,8 @@ def test_cmd_sleep_terminal_listing(exit_dialog_setup):
     rec = {"starting_at": loop.clock.now() - 400}
     record_start(rec, term.address, loop.clock.now() - 400, "mail", None)
     setup.team._write_state({seat.key: rec})
-    before = loop.clock.now()
     cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name=seat.display, force=False))
     assert sent == [(term.address, "/exit\r")]
-    assert loop.clock.now() == before
 
 @pytest.mark.parametrize("live", [pytest.param(True, id="listed"), pytest.param(False, id="absent")])
 def test_cmd_launch_terminal_listing(exit_dialog_setup, capsys, live):

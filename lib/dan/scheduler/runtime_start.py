@@ -38,7 +38,7 @@ def _last_run_over(rt, s, rec, tick_rec):
     if live:
         rt.log(f"start {s.display} not made: its run at {address} is live")
         return False
-    end_run(rt, s, rec, rt.clock.now(), None)
+    end_run(rt, s, rec, rt.clock.now(), None, "lost")
     if same_run:
         take_end(tick_rec, rec)
     return True

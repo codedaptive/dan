@@ -1,5 +1,5 @@
 """Runtime.screen_hold: why nothing may be typed into a session now, from one read of its screen."""
-from dan.model.errors import HerdrError, TerminalError
+from dan.model.errors import TerminalError
 from dan.model.team import Session
 from dan.policy.real_mail import real_mail
 
@@ -50,7 +50,7 @@ def _exit_dialog(self, s: Session, st: dict, rec: dict) -> None:
             or rec.get("dialog_checked") != rec.get("state_since")):
         try:
             self.confirm_exit(s, st)
-        except HerdrError as e:
+        except TerminalError as e:
             self.log(f"confirm exit {s.display}: {e}")
 
 

@@ -20,6 +20,9 @@ import pytest
     pytest.param({"a": {"starting_at": 100, "slash_sent": False}},
                  {"a": {"starting_at": 200, "slash_sent": True}},
                  {"starting_at": 200, "slash_sent": True}, id="slash-sent"),
+    pytest.param({"a": {"starting_at": 100, "ended_at": 150.0, "exit_code": None, "end_reason": "lost"}},
+                 {"a": {"starting_at": 200, "ended_at": None, "exit_code": None, "end_reason": None}},
+                 {"starting_at": 200, "ended_at": None, "exit_code": None, "end_reason": None}, id="end-reason"),
 ])
 def test_a_newer_disk_start_carries_its_fields(st, disk, expected):
     from dan.team.merge_state import merge_starts

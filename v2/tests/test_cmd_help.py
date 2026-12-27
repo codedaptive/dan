@@ -11,6 +11,7 @@ from codeteam2.cli import main
     (["status", "--help"], ("manifest",), "real state"),
     (["up", "--help"], ("manifest", "targets", "--no-loop"), "hc core"),
     (["down", "--help"], ("manifest", "--close"), "every session"),
+    (["halt", "--help"], ("manifest", "--wait", "--grace"), "killed"),
     (["say", "--help"], ("manifest", "channel", "sender", "type", "to", "text"), "message"),
     (["status", "some.toml", "--help"], ("manifest",), "real state"),
     (["status", "--help", "some.toml"], ("manifest",), "real state"),

@@ -12,6 +12,7 @@ class _Run(NamedTuple):
     turn: int = 0
     ended: bool = False
     exit_code: int | None = None
+    lost: bool = False
 
 
 def _after(run: _Run, event) -> _Run:
@@ -20,8 +21,18 @@ def _after(run: _Run, event) -> _Run:
     if event.type == "turn":
         return run._replace(turn=event.turn)
     if event.type in ("finished", "lost"):
-        return run._replace(ended=True, exit_code=event.exit_code)
+        return run._replace(ended=True, exit_code=event.exit_code, lost=event.type == "lost")
     return run
+
+
+def _apply_events(rt, st: dict, events: list) -> None:
+    runs = rt.seat_runs
+    recorded = {rec.get("address") for rec in st.values() if isinstance(rec, dict)}
+    for event in events:
+        if event.type == "missed" or event.type in ("created", "labels") and event.terminal not in recorded:
+            rt.seats_stale = True
+        if event.terminal is not None:
+            runs[event.terminal] = _after(runs.get(event.terminal, _Run()), event)
 
 
 def _listed(runs: dict[str, _Run], terminals) -> dict[str, _Run]:
@@ -41,19 +52,14 @@ def seat_states(self, st: dict, now: float, events: list) -> dict[str, tuple]:
     self.obs_at = self.clock.monotonic()
     if self.terminals is None:
         return {s.key: ("absent", None, None, None, None) for s in self.team.sessions()}
+    _apply_events(self, st, events)
     runs = self.seat_runs
-    recorded = {rec.get("address") for rec in st.values() if isinstance(rec, dict)}
-    for event in events:
-        if event.type == "missed" or event.type in ("created", "labels") and event.terminal not in recorded:
-            self.seats_stale = True
-        if event.terminal is not None:
-            runs[event.terminal] = _after(runs.get(event.terminal, _Run()), event)
     gone = _Run()
     if self.seats_stale:
         listed = self.terminals.list(labels={"dan.team": self.team.product})
         self.report_strays(st, listed)
         runs = self.seat_runs = _listed(runs, listed)
-        self.seats_stale, gone = False, _Run(ended=True)
+        self.seats_stale, gone = False, _Run(ended=True, lost=True)
     out = {}
     for s in self.team.sessions():
         rec = st.get(s.key, {})
@@ -63,6 +69,6 @@ def seat_states(self, st: dict, now: float, events: list) -> dict[str, tuple]:
             continue
         run = runs.setdefault(address, gone)
         if run.ended:
-            end_run(self, s, rec, now, run.exit_code)
+            end_run(self, s, rec, now, run.exit_code, "lost" if run.lost else None)
         out[s.key] = ("absent" if run.ended else run.status, address, run.seq, run.turn, address)
     return out

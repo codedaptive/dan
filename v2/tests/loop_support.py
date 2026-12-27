@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.fakes.hc_core import FakeHcCore
 from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.testing.stagger import Clock as Clock
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
@@ -313,6 +315,50 @@ class AllTerminals(FakeTerminals):
     def rm(self, terminal, machine=None):
         self.operations.append(("rm", terminal))
         return super().rm(terminal, machine)
+
+
+class CoreTerminals(AllTerminals):
+    def __init__(self):
+        super().__init__()
+        self.running = True
+        self.streams = []
+        self.hc_core = _CoreHc(self)
+
+    def version(self):
+        if not self.running:
+            raise TerminalError("core_unreachable", "core stopped")
+        return super().version()
+
+    def events(self, labels=None, machine=None, idle=None):
+        stream = super().events(labels, machine, idle)
+        self.streams.append(stream)
+        return stream
+
+    def stop(self):
+        self.running = False
+        for stream in self.streams:
+            stream.ended = True
+        self._terms.clear()
+        self._screens.clear()
+        self._streams.clear()
+
+    def start(self):
+        self.running = True
+
+
+class _CoreHc(FakeHcCore):
+    def __init__(self, terminals):
+        super().__init__()
+        self.terminals = terminals
+
+    def stop(self, session):
+        super().stop(session)
+        self.terminals.stop()
+
+    def ensure(self, session):
+        started = super().ensure(session)
+        self.terminals.start()
+        return started
 
 
 def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None, hc_core=None):
