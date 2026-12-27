@@ -5,12 +5,12 @@ from dan.hooks.zone_guard.matched_groups import matched_groups
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
-_PARAMETER = re.compile(r"\$\{([A-Za-z_]\w*)(?:\[[^]]*\])?:?=")
+PARAMETER = re.compile(r"\$\{([A-Za-z_]\w*)(?:\[[^]]*\])?:?=")
 
 
 def _word_targets(part, literal):
     words = [word for word in part if word not in literal and "$" in word]
-    return [name for word in words for name in _PARAMETER.findall(word)] + arithmetic_targets(words)
+    return [name for word in words for name in PARAMETER.findall(word)] + arithmetic_targets(words)
 
 
 def _coproc_name(part, following):

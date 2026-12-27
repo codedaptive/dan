@@ -8,12 +8,16 @@ from dan.hooks.words.exports import exports
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.eval_commands import eval_commands
 from dan.hooks.zone_guard.handed_prefix import handed_prefix
+from dan.hooks.zone_guard.session_guarded import SESSION_GUARDED
 from dan.hooks.zone_guard.setter_names import setter_names
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 ALLEXPORT = " allexport"
 UNREAD_EXPORT = " unread export"
 _NAMEREF = " nameref "
+_SPECIAL_BUILTINS = frozenset({
+    ":", ".", "break", "continue", "exec", "exit", "export", "readonly", "return", "set", "shift", "times", "trap", "unset",
+})
 
 
 def _eval_commands(words: list[str], literal: frozenset[str]) -> tuple[list[list[str]], frozenset[str]] | None:
@@ -49,8 +53,8 @@ def _allexport(words, enabled):
     return enabled or inside
 
 
-def _unknown_exports(exported):
-    for name in exported:
+def _unknown_exports(exported, session):
+    for name in exported.keys() | {key for key in SESSION_GUARDED if key in session}:
         if not name.startswith(" "):
             exported[name] = "$" + name
 
@@ -59,7 +63,7 @@ def _record_setters(targets, exported, session):
     for target in targets:
         name = target.partition("[")[0]
         if not name.isidentifier() or _NAMEREF + name in exported:
-            _unknown_exports(exported)
+            _unknown_exports(exported, session)
         elif name in exported or name in session or ALLEXPORT in exported:
             exported[name] = "$" + name
 
@@ -68,9 +72,21 @@ def _record_command(words, exported, session):
     command, args = basename(words[0]), words[1:]
     names = setter_names(command, args)
     if command in ("declare", "typeset", "local") and any("n" in arg for arg in args if arg.startswith("-")):
-        _unknown_exports(exported)
+        _unknown_exports(exported, session)
         exported.update((_NAMEREF + name, "1") for name in names if name.isidentifier())
     _record_setters((name for name in names if not name.startswith("-")), exported, session)
+
+
+def _special_prefix(raw, own):
+    names = []
+    for word in raw:
+        if "=" not in word:
+            return names if word in _SPECIAL_BUILTINS else []
+        name = word.partition("=")[0].partition("[")[0].removesuffix("+")
+        if name not in own:
+            return []
+        names.append(name)
+    return []
 
 
 def _record(raw, words, own, exported, assigned, session):
@@ -85,22 +101,23 @@ def _record(raw, words, own, exported, assigned, session):
     if words:
         _record_command(words, exported, session)
     exported.update(declared)
+    _record_setters(_special_prefix(raw, own), exported, session)
 
 
-def _prefix(raw, exported, assigned):
+def _prefix(raw, exported, assigned, session):
     own, words = strip_prefix(raw)
     prefix, known = raw[:len(raw) - len(words)], (assigned or {}) | exported
     own |= {name: known[name] + value for name, value in own.items()
             if name in known and not any(word.startswith(f"{name}=") for word in prefix)}
     if any(_NAMEREF + name in exported for name in own):
-        _unknown_exports(exported)
+        _unknown_exports(exported, session)
     return own, words
 
 
 def segment_prefix(raw: list[str], exported: dict[str, str], literal: frozenset[str],
                    assigned: dict[str, str] | None = None, *, session: Container[str] = (),
                    passed: dict[str, str] | None = None, targets: Iterable[str] = ()) -> tuple[dict, list[str]]:
-    own, words = _prefix(raw, exported, assigned)
+    own, words = _prefix(raw, exported, assigned, session)
     if passed is not None:
         passed.update(handed_prefix(own))
     _record_setters(targets, exported, session)

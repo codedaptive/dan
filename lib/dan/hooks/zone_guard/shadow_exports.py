@@ -1,11 +1,11 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator
 from contextlib import contextmanager
 from functools import partial
 
 
 @contextmanager
-def shadow_exports(state, prefix: dict[str, str]) -> Iterator[Callable[[], None]]:
-    shadowed = {k: v for k, v in prefix.items() if k in state.EXPORTED}
+def shadow_exports(state, prefix: dict[str, str], session: Container[str]) -> Iterator[Callable[[], None]]:
+    shadowed = {k: v for k, v in prefix.items() if k in state.EXPORTED or k in session}
     unknown = {name: "$" + name for name in shadowed}
     state.EXPORTED = state.EXPORTED | unknown
     state._depth += 1

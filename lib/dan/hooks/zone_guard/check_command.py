@@ -98,7 +98,7 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.EXPORTED = {}
     exported = ctx.state.EXPORTED
     try:
-        with shadow_exports(ctx.state, _shell_vars(handed or {})) as apply_prefix:
+        with shadow_exports(ctx.state, _shell_vars(handed or {}), ctx.env) as apply_prefix:
             _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix)
     finally:
         for name, value in _shell_vars(ctx.state.EXPORTED).items():
@@ -140,7 +140,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
     literals = literal_words(cmd, toks)
     ctx.state.LITERAL_WORDS = literals & ctx.state.LITERAL_WORDS if rejoined else literals
     try:
-        targets = expansion_targets(toks, ctx.state.LITERAL_WORDS)
+        targets = expansion_targets(toks, ctx.state.LITERAL_WORDS, cmd)
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:
         ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS = previous
