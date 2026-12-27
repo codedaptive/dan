@@ -104,7 +104,7 @@ def _script_refusal(ctx, options, process):
         if (process or _is_stream(word)) and not designer_seat(ctx):
             return (f"sed: the guard cannot read a sed script from stdin: `{word}`; "
                     "write the script to a file or pass it with -e")
-    if designer_seat(ctx) or not ctx.state.AHEAD or all(map(_is_stream, files)):
+    if not ctx.state.AHEAD or all(map(_is_stream, files)):
         return None
     if not process or not _process_scripts(ctx.state.TOP_LEVEL_COMMAND):
         return ("sed: another command runs ahead of sed -f on this line and could write its script; "
