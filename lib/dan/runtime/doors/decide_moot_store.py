@@ -33,15 +33,18 @@ class MootDecideStore:
             return result
         return replace(result, text=f"{step}: {result.text or 'no answer'}")
 
-    def _active_facts(self, subject: str) -> list[dict] | MootFailure:
-        result = self._ask("search", "moot_fact_search", {"subject": subject, "limit": _PAGE}, _CEILING_S)
+    def _active_facts(self, subject: str, predicate: str = "") -> list[dict] | MootFailure:
+        query = {"subject": subject, "limit": _PAGE}
+        if predicate.startswith("milestone status "):
+            query["predicate"] = predicate
+        result = self._ask("search", "moot_fact_search", query, _CEILING_S)
         return result if isinstance(result, MootFailure) else active_facts(result, "search", _PAGE)
 
     def file(self, entry: DecideEntry) -> object:
         predicate = milestone_predicate(entry.team) if entry.kind == "milestone status" else entry.kind
         family = _DECISIONS if predicate in _DECISIONS else (predicate,)
         start = self.clock.monotonic()
-        facts = self._active_facts(entry.subject)
+        facts = self._active_facts(entry.subject, predicate)
         elapsed = self.clock.monotonic() - start
         if isinstance(facts, MootFailure):
             return facts
