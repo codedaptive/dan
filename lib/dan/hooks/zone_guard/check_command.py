@@ -23,6 +23,7 @@ from dan.hooks.zone_guard.prefix_folder import prefix_folder
 from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
+from dan.hooks.zone_guard.refuse_prompt_setting import refuse_prompt_setting
 from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
@@ -47,10 +48,12 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {},
                                 ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED, session=ctx.env,
                                 passed=passed, targets=targets)
-    own = (config or {}) | own
     prefix = raw[:len(raw) - len(words)]
     if packages_only:
         check_director_segment(ctx, redirs, prefix, words, cwd)
+    else:
+        refuse_prompt_setting(own.get("PS4", ""), words)
+    own = (config or {}) | own
     envs = {**outer, **own}
     if " split" in envs:
         check_split(ctx, prefix, words, cwd, packages_only, envs, _shell_vars(envs), stdin, process, passed)
@@ -85,11 +88,9 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     it at 0 and every inner command it judges, at any depth, adds to it. rejoined says `cmd` was put together from the
     words of the line that runs it, not read by a shell as text (quoted_words).
 
-    A line tokens() cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside
-    packages_only: with a hint to drop the comment when it holds a `#` that may start one (trailing_comment), else
-    after its substitutions are judged under `cwd` and `stdin`, so a refusal of one of them names it. Under
-    packages_only, judge substitutions first, then refuse lines naming workshop entries or request docs
-    protected from this seat."""
+    A line tokens() cannot read is refused on every seat. Under packages_only, judge substitutions first, then
+    name any protected workshop or request file. A trailing comment gets a hint to drop it; on lanes that hint
+    precedes substitution checks."""
     if not ctx.state._depth:
         ctx.state.TOP_LEVEL_COMMAND = cmd
         ctx.state.SUBSTITUTIONS_JUDGED = 0
@@ -108,22 +109,19 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
 
 
 def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix):
-    if not packages_only:
-        refuse_prompt_expansion(cmd)
+    refuse_prompt_expansion(cmd)
     try:
         toks = tokens(cmd)
     except ValueError:
-        if trailing_comment(cmd) and not packages_only:
-            log(ctx, "parse_refused_comment", cmd[:200].replace("\n", " "))
+        comment = trailing_comment(cmd)
+        if packages_only or not comment:
+            judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
+        log(ctx, "parse_refused_comment" if comment else "parse_refused", cmd[:200].replace("\n", " "))
+        if packages_only and (reason := unreadable_staff_line(ctx, cmd, cwd)):
+            deny(PKG_ROUTE + reason)
+        if comment:
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
-        judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
-        if packages_only:
-            if reason := unreadable_staff_line(ctx, cmd, cwd):
-                deny(PKG_ROUTE + reason)
-            log(ctx, "parse_fail_open", cmd[:200].replace("\n", " "))
-            return
-        log(ctx, "parse_refused", cmd[:200].replace("\n", " "))
         deny("the guard could not read this command line (an unclosed quote, or a $'...' holding an escaped quote); "
              "quote it with '...' or \"...\", or put the text in a file")
     judged = []
