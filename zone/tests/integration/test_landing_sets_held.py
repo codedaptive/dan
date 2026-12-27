@@ -316,7 +316,7 @@ def test_tool_check_held_partner_merge(held_set_case, request, capsys):
         with pytest.raises(SystemExit) as moved:
             joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
         assert moved.value.code == 3
-        assert "tool-check not carried: its pin moved" in capsys.readouterr().out
+        assert "tool-check not carried: no set row" in capsys.readouterr().out
         assert tool_check_set(ports, team, "pair") == 0
         capsys.readouterr()
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
