@@ -198,9 +198,14 @@ session whose turn ended on an API error.
      coordinator runs now, gets a `LEAD NOT FOUND` line naming the row. A coordinator cleared since it started the
      lead runs under a new session id, and the patrol searches no earlier one (Orc-Codeteam-jj #24031, from loop
      #24028). The line never calls the lead dead: the patrol holds no record of its end (point 4).
-   - **A row's lead** (loop #28819, Orc-Codeteam-jj #28821). It is the helper of the coordinator's session that a
-     row token names as `agent-<id>`, or whose first prompt or any later one names the row's tree. A `SendMessage`
-     resume counts as a later prompt. When several helpers match, the one written most recently is the lead.
+   - **A row's lead** (loop #28819, Orc-Codeteam-jj #28821; ADR 0283). It is the helper of the coordinator's session
+     that a row token names as `agent-<id>`, that the row's stage names as `lead <id>` at its start, or whose first
+     prompt or any later one names the row's tree. A `SendMessage` resume counts as a later prompt. When several
+     helpers match, the one written most recently is the lead.
+   - **A stage-only row** has no `agent-` tree token, and its tree path does not exist (none given, or gone). Such
+     a row gets a line only when its lead is found. With none found it gets no `LEAD NOT FOUND` line and ages as v1
+     parks it, since the coordinator acts on a folder and the row has none (ADR 0059). One predicate decides it,
+     `dan.policy.stage_only_row(trees, tree_exists)`, and the caller answers `tree_exists`.
    - A row whose stage starts with a wait word (`blocked`, `waits`, `waiting`, `held`, `handed` or `accepted`, in any
      case) gets no lead line, since it waits on purpose.
    - `watch-agent` exits 3 only for a helper that point 4 finds dead. For a helper in any other state it goes on
@@ -259,6 +264,8 @@ Loop's tests show:
   waits on;
 - that a lead whose row the patrol holds, and whose helper its coordinator's current session does not hold, gets
   `LEAD NOT FOUND` naming the row, with no search of earlier session ids, and is never named dead;
+- that a stage-only row (no `agent-` tree token, its tree gone or never given) whose lead is not found gets no
+  `LEAD NOT FOUND` line, and that a row whose stage starts `lead <id>` finds that helper;
 - that each action is in the loop's log.
 
 `watch-agent`'s tests show that it exits 3 only for a dead helper. A helper blocked, in the retry wait, or quiet gives
