@@ -1847,10 +1847,9 @@ at promote or publish (step 5).
        - that tested commit is pushed to the remote and read back, as §30 step 2 does for any request;
        - the folder has no uncommitted change.
 
-       Then, as §30 step 3 does, any unique work is checkpointed first, the folder is cleaned (§28) and removed, the
-       request branch is deleted when the tested commit holds its tip, and the record is retired. Otherwise the
-       folder stays with one kept line naming why, and the next `docs-done` tries again. The branch is deleted before
-       the record is retired, so a failed delete leaves the record live and its kept line true.
+       Then any unique work is checkpointed first, the folder is cleaned (§28) and removed, and the record is
+       retired. The request branch is left for ccwuji's drop. Otherwise the folder stays with one kept line naming
+       why, and the next `docs-done` tries again.
 
        The shared `LandingDocs` port records a docs-land note with the team root, squash, optional job ID and work
        order; `record_docs_landed` records the squash and commit and returns the landed row's ID. `docs_folders`
