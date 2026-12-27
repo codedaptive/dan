@@ -1635,6 +1635,7 @@ fails the check skips nothing; a Wuji request folder (one with a land record) is
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts). When zone-tool returns its no-check code on a ccjin team, `make zone-test-one` ends zone-tool's output with the line `zone-test: SKIPPED (no check at this level)` (printed by `zone-tool job submit`, not by zone.mk; see `job submit` above) and keeps zone-tool's exit, so make reports Error 8 and exits 2.
+The default `ZONE_TEST` runs `test-one` for both `$(ZONE)` and `$(ZONE)/rust`, even when the first fails. For each failure it prints `zone-test: <dir> exit <n>`; it returns the first failing sub-make's exit, or zero if both pass. A sub-make normally reports a failed recipe as exit 2, rather than preserving that recipe's own exit. A team can override `ZONE_TEST`.
 When `make zone-test-one` fans out over a kit's crates (`zone-tool kit-crates`; no `ZONE_TEST_ONE_NO_FANOUT`,
 `SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS` or `PYTEST_ARGS`), each child runs the team command with its own crate as `DIR`,
 not the parent's `DIR`. Its exit comes from the parent's job and each crate's, in that order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a job still waiting: make takes the
