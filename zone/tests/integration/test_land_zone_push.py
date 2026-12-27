@@ -270,10 +270,9 @@ def test_cmd_zone_push_closes_after_move(zone_push_case, capsys):
     c.team.log({"zit": "zone/app", "commit": moved_tip, "tip": moved_tip, "passed": True})
     capsys.readouterr()
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
-    assert any(line.startswith(f"closed OTHER: zone-replay/1.x/app/{commit[:12]} ")
-               for line in capsys.readouterr().out.splitlines())
+    assert f"closed OTHER: zone/1.x/app {moved_tip}" in capsys.readouterr().out.splitlines()
     retired = json.loads(c.team.wo_file("OTHER").with_suffix(".retired.json").read_text())
-    assert retired["closed"]["branch"] == "zone-replay/1.x/app/" + commit[:12]
+    assert retired["closed"]["branch"] == "zone/1.x/app"
     assert retired["removed_by"] == "zone-push"
     assert not other_tree.exists()
 
