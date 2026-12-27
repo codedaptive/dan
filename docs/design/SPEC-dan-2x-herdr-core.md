@@ -1322,7 +1322,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   record through `stop_seat` at its recorded address, as now.
 - **The wait.** Step 4 left the wait to step 5 (§13.2). `down`, `sleep` and `halt` wait for a seat to end by reading
   `get` at its recorded address until it is no longer live, within the command's own time limit. They open no
-  stream (§13.1).
+  stream (§13.1). `down` and `sleep` share a 180-second command deadline, polling every two seconds; at the
+  deadline they name seats still running and exit 0. `down` skips this wait when the team is halted because `halt`
+  performs its own wait.
 - **Claude's exit dialog.** `/exit` with background work running shows a dialog and sends no event (§2,
   2026-12-26). So when a stopped seat is still live `STOP_GRACE_S` after its `/exit`, the command or the loop reads
   its screen with `Terminals.read` at the recorded address, and `exit_dialog` decides from the plain text. The answer
@@ -1338,7 +1340,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   `--grace` seconds interrupts a seat still working (`Terminals.interrupt`) and sends `/exit` again.
 - **The kill after a wait.** A seat still live after `--wait` seconds is ended with `Terminals.kill` at its recorded
   address, and its record gets `stop_reason` `killed`. A halt is Bob's "shut it down and keep it down", so it does
-  not leave a seat running for a person. The halt then says which seats it killed.
+  not leave a seat running for a person. The halt then says which seats it killed. If `--wait` is shorter than
+  `--grace`, the kill takes precedence. After attempting kills, halt polls for up to 15 seconds, at five-second
+  intervals; if a seat remains live it names the seat and exits 1.
 - **Then** it removes the build output of each zone folder no process is working in, as now, and exits 0 when every
   seat has ended.
 - **The step 4 bridge** (§13.2, "`halt` on a seat in hc, until step 5") is replaced by this piece.
@@ -1347,7 +1351,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 
 - **A seat's run ends with the core.** When the core stops (`hc_core.stop`, a crash, a reboot), every terminal in it
   ends. The loop's next `list` finds no live terminal at a recorded address; it ends that run in the seat's record
-  with reason `lost` (§13.7), and the seat is absent.
+  with `end_reason` `lost` (§13.7), and the seat is absent. A lost event, a refreshed list missing the recorded
+  address, or a start that finds the last run gone records the loss. A normally finished run retains its exit code
+  with no end reason; a new run clears the end reason. This field is separate from halt's `stop_reason` `killed`.
 - **Terminal fake at core stop.** `FakeTerminals.stop()` ends its open event streams before finishing its live
   terminals with reason `lost`; each ended stream can drain events already queued but receives no later events.
   `FakeTerminals.restart()` stops the fake, clears its terminals and screens, and preserves its address counter.
