@@ -2,9 +2,12 @@ import re
 from os.path import basename
 
 from dan.hooks.words.declared_pairs import declared_pairs
+from dan.hooks.words.literal_words import literal_words
 from dan.hooks.words.shell_lines import SHELL_LINES, SHELL_STDIN
 from dan.hooks.words.strip_prefix import strip_prefix
+from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.matched_groups import matched_groups
+from dan.hooks.zone_guard.segment_targets import segment_targets
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.setter_names import setter_names
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -52,14 +55,41 @@ def _mentions(name, parts):
     return {i for i, part in enumerate(parts) if any(mention.search(word) for word in part)}
 
 
-def _setter_functions(definitions, parts, targets, mentions):
+def _bodies(toks, parts, targets):
+    for name, first, last in _definitions(toks, parts):
+        body = parts[first:last + 1] if first is not None else None
+        if body and any(part in targets or _sets_variable(part) for part in body):
+            body = None
+        yield name, last, body
+
+
+def _eval_bodies(parts):
+    for index, part in enumerate(parts):
+        if "eval" not in part:
+            continue
+        raw, _ = split_redirects(list(part))
+        _, words = strip_prefix(raw)
+        if words[:1] != ["eval"]:
+            continue
+        text = " ".join(words[1:]).removeprefix("-- ")
+        try:
+            inner = tokens(text)
+        except ValueError:
+            for name in re.findall(r"(?:\bfunction\s+([\w-]+)|([\w-]+)\s*\(\s*\))", text):
+                yield name[0] or name[1], index, None
+            continue
+        for name, _, body in _bodies(inner, *segment_targets(inner, literal_words(text, inner))):
+            yield name, index, body
+
+
+def _setter_functions(definitions, names):
     setters, callers = set(), {}
-    for name, first, last in definitions:
-        if first is None or any(part in targets or _sets_variable(part) for part in parts[first:last + 1]):
+    for name, _, body in definitions:
+        if body is None:
             setters.add(name)
             continue
-        for called, indices in mentions.items():
-            if not indices.isdisjoint(range(first, last + 1)):
+        for called in names:
+            if _mentions(called, body):
                 callers.setdefault(called, set()).add(name)
     pending = setters.copy()
     while pending:
@@ -70,12 +100,12 @@ def _setter_functions(definitions, parts, targets, mentions):
 
 
 def function_targets(toks: list[str], parts: list[tuple[str, ...]], targets: dict[tuple[str, ...], list[str]]) -> None:
-    if "function" not in toks and "(" not in toks:
+    if "function" not in toks and "(" not in toks and "eval" not in toks:
         return
-    definitions = list(_definitions(toks, parts))
+    definitions = [*_bodies(toks, parts, targets), *_eval_bodies(parts)]
     mentions = {name: _mentions(name, parts) for name, _, _ in definitions}
-    setters = _setter_functions(definitions, parts, targets, mentions)
-    for name, _, last in definitions:
+    setters = _setter_functions(definitions, mentions)
+    for name, last, _ in definitions:
         if name not in setters:
             continue
         for i in mentions[name]:
