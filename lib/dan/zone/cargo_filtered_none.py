@@ -6,6 +6,7 @@ from dan.failures.strip_colour import lane_strip_colour
 from dan.paths.env_name import env_name
 from dan.zone.cargo_groups import cargo_group_tests
 from dan.zone.package_of import package_of
+from dan.zone.run_group import test_group
 
 FILTERED = _re.compile(r"\b(\d+) filtered out\b")
 
@@ -28,7 +29,7 @@ def cargo_filtered_none(lines: list[str], environ, root: Path, scope: str | None
         return None
     filtered = sum(int(m.group(1)) for line in plain
                    if "test result:" in line and ports.rules.lane_ran_no_tests([line]) and (m := FILTERED.search(line)))
-    group = environ.get(env_name("CODETEAM_TEST_GROUP"), "").strip() or environ.get("GROUP", "").strip() or "unit"
+    group = test_group(environ)
     if group == "unit":
         return f"cargo ran no test: {filtered} filtered out" if filtered else None
     if not any("test result:" in line for line in plain):
