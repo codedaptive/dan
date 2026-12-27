@@ -72,6 +72,12 @@ def test_quoted_literal(command, mode, expected, protected, real):
 
 
 @pytest.mark.parametrize("plain,expected", [
+    pytest.param(["sed", "--in", "s", "f"], (True, {2}), id="sed-long-in-place-prefix"),
+    pytest.param(["sed", "--in-pl=.b", "s", "f"], (True, {2}), id="sed-long-in-place-prefix-suffix"),
+    pytest.param(["sed", "-i", "--fi=g.sed", "f"], (True, {2}), id="sed-long-file-prefix-glued"),
+    pytest.param(["sed", "-i", "--fi", "g.sed", "f"], (True, {3}), id="sed-long-file-prefix"),
+    pytest.param(["sed", "-i", "--expr=s", "f"], (True, {2}), id="sed-long-expression-prefix-glued"),
+    pytest.param(["sed", "-i", "--expr", "s", "f"], (True, {3}), id="sed-long-expression-prefix"),
     pytest.param(["sed", "-i", "s/x//", "f"], (True, {2}), id="sed-i"),
     pytest.param(["sed", "-Ei", "s", "f"], (True, {2}), id="sed-cluster"),
     pytest.param(["sed", "-i.bak", "s", "f"], (True, {2}), id="sed-suffix"),
