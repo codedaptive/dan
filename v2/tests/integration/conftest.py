@@ -33,14 +33,6 @@ def _runtime(herdr=None):
             manifest={"seats": {"lander": "Nagatha"}},
             root=Path("/team"),
         ),
-        team_json=lambda: {},
-        ports=SimpleNamespace(
-            seats=SimpleNamespace(
-                launch_target=lambda team_json, key: SimpleNamespace(
-                    display={"orc": "Orc-Dan2x"}.get(key, key)
-                )
-            )
-        ),
     )
     rt = Runtime.__new__(Runtime)
     rt.team = team

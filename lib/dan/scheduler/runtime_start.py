@@ -1,4 +1,3 @@
-from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
 from dan.model.errors import TerminalError
 from dan.model.is_director import is_director
@@ -11,7 +10,6 @@ from dan.transcripts.earlier_sids import earlier_sids
 
 from .constants import BUNDLE_MAX
 from .end_run import end_run
-from .orchestrator_display import orchestrator_display
 from .record_delivery import record_delivery
 from .recorded_address import recorded_address
 from .record_start import record_start
@@ -73,7 +71,7 @@ def _claim_start(rt, key, fresh, seat):
 
 def _run(rt, s, script):
     data = rt.team.data
-    tab = tab_of(s, data.assistants, orchestrator_display(rt.team), seat_name(data.manifest, "lander"))
+    tab = tab_of(s, data.manifest)
     try:
         return start_seat(rt.terminals, s.agent, str(s.cwd), str(script), rt.team.product, s.kind, tab)
     except TerminalError as e:

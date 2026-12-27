@@ -28,7 +28,7 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
         ) + tail
     lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
              f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
-             "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
+             "[ \"$(cat .claude/.gitignore 2>/dev/null | tr -d '[:space:]')\" = '*' ] && rm -f .claude/settings.local.json",
              f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
     lines += [_export_line(name, value) for name, value in exports]
     lines.append("exec " + " ".join(shlex.quote(x) for x in [target.claude_bin, *flags, first_prompt]))
