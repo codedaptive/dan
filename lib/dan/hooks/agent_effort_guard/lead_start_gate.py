@@ -3,8 +3,8 @@ from pathlib import Path
 
 from dan.failures.append_unless_logged import append_unless_logged
 from dan.failures.log_unreadable_records import log_unreadable_records
-from dan.hooks.agent_effort_guard.deny import deny
 from dan.hooks.agent_effort_guard.one_line import one_line
+from dan.hooks.pretool_deny import pretool_deny
 from dan.hooks.session import Session
 from dan.model.dan_version import dan_version
 from dan.model.dirty_folder import DirtyFolder
@@ -69,5 +69,5 @@ def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | No
 
     lines = [f"{row.folder}: {row.why}; clean with: {row.command}" for row in scan.rows]
     lines.append("Run the clean command(s) above, then start the lead again.")
-    deny(ctx, "\n".join(lines))
+    ctx.output(pretool_deny("\n".join(lines)))
     return True

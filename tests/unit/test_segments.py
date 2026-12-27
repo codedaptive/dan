@@ -39,6 +39,7 @@ def test_segments_examples(command, expected):
     ('cat d | while read l; do patch -p0; done < x', [False, False, False, False]),
     ('cat d | echo for; true; patch -p0; echo done', [False, False, False, False, False]),
     ('cat d | echo $(true; patch -p0)', [False, False, True, True]),
+    ('cat d | echo `true "a\nb"; patch -p0`', [False, False, False]),
     ('cat d | echo `true; patch -p0`', [False, False, True]),
     ('cat d | echo <(true; patch -p0)', [False, False, True]),
     ('cat d | (<(true; patch -p0))', [False, False, True]),

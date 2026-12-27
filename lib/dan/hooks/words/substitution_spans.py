@@ -1,5 +1,6 @@
-from dan.hooks.zone_guard.span_end import span_end
+from dan.hooks.words.span_end import span_end
 
+SUBSTITUTION = "SUBSTITUTION"
 SUBSTITUTION_WORD = "$SUBSTITUTION"
 
 

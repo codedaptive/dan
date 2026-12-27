@@ -3,6 +3,7 @@ import os
 from dan.hooks.zone_guard.cd_folder import cd_folder
 
 from dan.hooks.zone_guard.runs_in_child import runs_in_child
+from dan.hooks.zone_guard.unknown_base import unknown_base
 from dan.hooks.zone_guard.unknown_folder import unknown_folder
 
 
@@ -23,6 +24,6 @@ def cd_move(ctx, args, prefix, cwd):
     if len(dirs) > 1:
         return unknown_folder(ctx, " ".join(dirs))
     tgt = dirs[0] if dirs else str(ctx.HOME)
-    if cwd is None and not os.path.isabs(tgt):
+    if unknown_base(ctx, tgt, cwd):
         return None
     return cd_folder(ctx, tgt, cwd, cwd, "noglob" not in map(os.path.basename, prefix))

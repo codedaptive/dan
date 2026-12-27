@@ -32,7 +32,7 @@ def _named(rest, longs, first_only):
     return next((name for name in (names[:1] if first_only else names) if zone_ref(name)), None)
 
 
-def _config_set(ctx, rest, folder, aliases, envs):
+def _config_set(ctx, rest, folder, aliases, envs, set_in):
     setting = config_set(rest)
     if setting is None:
         return None
@@ -45,7 +45,7 @@ def _config_set(ctx, rest, folder, aliases, envs):
         words = shlex.split(value)
     except ValueError:
         refuse_unsplit_alias(f"git config `{key}`", "value")
-    zone_ref_move(ctx, words, folder, aliases, envs)
+    zone_ref_move(ctx, words, folder, aliases, envs, set_in)
     return None
 
 
@@ -66,13 +66,13 @@ _CHECKS = {
 _REMOTES = ("push", "send-pack", "fetch", "pull")
 
 
-def _check_refs(ctx, args, folder, aliases, envs, words, extra):
+def _check_refs(ctx, args, folder, aliases, envs, words, extra, set_in):
     sub = words[0] if words else None
     where = (folder, args, envs, extra)
     zone_ref_runs(ctx, sub, words[1:], folder, aliases, envs)
     key = None
     if sub == "config":
-        key, word = _config_set(ctx, words[1:], folder, aliases, envs) or (None, None)
+        key, word = _config_set(ctx, words[1:], folder, aliases, envs, set_in) or (None, None)
     elif sub == "remote":
         word = zone_ref_git_remote(ctx, words[1:], where)
     elif sub in _REMOTES:
@@ -89,11 +89,11 @@ def _check_refs(ctx, args, folder, aliases, envs, words, extra):
              f"{program_name('codeteam-land')} join")
 
 
-def zone_ref_move(ctx, args, folder, aliases, envs):
-    words, extra, command, sources = zone_ref_subcommand(ctx, args, folder, aliases, envs)
+def zone_ref_move(ctx, args, folder, aliases, envs, set_in=None):
+    words, extra, command, sources = zone_ref_subcommand(ctx, args, folder, aliases, envs, set_in)
     origin = f"{command} with {', '.join(f'`{source}`' for source in sources)}" if sources else None
     try:
-        _check_refs(ctx, args, folder, aliases, envs, words, extra)
+        _check_refs(ctx, args, folder, aliases, envs, words, extra, set_in)
     except Denied as error:
         if origin:
             raise Denied(f"{error} (from {origin})", error.ask) from None

@@ -10,6 +10,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.git_c_folder import git_c_folder
 from dan.hooks.zone_guard.git_write_paths import git_write_paths
 from dan.hooks.zone_guard.in_lane_scratch import in_lane_scratch
+from dan.hooks.zone_guard.judge_alias_bodies import judge_alias_bodies
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.orc_only import orc_only
@@ -56,7 +57,8 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
     if workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"]):
         check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
         return False
-    placed = next(patch_readings(ctx, expanded))
+    placed = [home if j < i and expanded[j - 1] == "-C" else word
+              for j, (word, home) in enumerate(zip(expanded, next(patch_readings(ctx, expanded))))]
     if all(apply_alias(ctx, placed, i, envs, folder, reads_stdin=False) is None
            for folder in _options(ctx, expanded, cwd, envs)[0]):
         return False
@@ -67,16 +69,20 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
               config_only: bool = False, stdin: object = None, process: bool = False) -> None:
     envs = envs or {}
-    _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process)
+    options = _options(ctx, args, cwd, envs)
+    packages_only = workshop_only or (config_only and not ctx.ORC_ZONE)
+    bodies = [(folder, refuse_ssh_command(ctx, args, folder, envs, packages_only=packages_only))
+              for folder in options[0]]
+    _check_git(ctx, args, cwd, envs, options, workshop_only, config_only, stdin, process)
+    for folder, found in bodies:
+        judge_alias_bodies(ctx, found, folder, packages_only)
     expanded = _expanded(ctx, args)
     for folder in _options(ctx, expanded, cwd, envs)[0]:
         refuse_program_keys(ctx, args, expanded, folder or cwd or ctx.SWT, envs)
 
 
-def _check_git(ctx, args, cwd, envs, workshop_only, config_only, stdin, process):
-    folders, i, c_values, others = _options(ctx, args, cwd, envs)
-    for folder in folders:
-        refuse_ssh_command(ctx, args, folder, envs, packages_only=workshop_only or (config_only and not ctx.ORC_ZONE))
+def _check_git(ctx, args, cwd, envs, options, workshop_only, config_only, stdin, process):
+    folders, i, c_values, others = options
     if (config_only or workshop_only) and _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
         return
     if i >= len(args):
@@ -105,7 +111,8 @@ def _lane_git(ctx, args, i, cwd, folders, c_values, others, envs):
     sub, rest, gcwd = args[i], args[i + 1:], folders[0]
     if lane_session(ctx):
         argv_aliases, _ = option_aliases(args[:i], envs, argv_only=True)
-        zone_ref_move(ctx, args, gcwd or ctx.SWT, argv_aliases, envs)
+        followed = cwd or any(value.startswith("/") for value in c_values)
+        zone_ref_move(ctx, args, gcwd or ctx.SWT, argv_aliases, envs, gcwd if followed else None)
     refuse_config_write(sub, rest, envs)
     if not orc_only(ctx):
         r1 = r1_others(others, envs)

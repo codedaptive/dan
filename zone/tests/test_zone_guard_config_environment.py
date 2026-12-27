@@ -5,6 +5,8 @@ from zone_guard_config_seats import check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", 'export GIT_CONFIG_GLOBAL="a\nb"; git status', "GIT_CONFIG_GLOBAL",
+                 id="kong-export-config-quoted-newline"),
     *[
         pytest.param(seat, command, "`!` alias", id=f"r4-1-{seat}-{form}")
         for seat in ("kong", "docs", "docs-review")

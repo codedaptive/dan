@@ -3,6 +3,7 @@ import re
 from dan.hooks.words.arithmetic_span import arithmetic_span
 from dan.hooks.words.backtick_span import backtick_span
 from dan.hooks.words.brace_span import brace_span
+from dan.hooks.words.dollar_span import dollar_span
 from dan.hooks.words.pending_bodies import pending_bodies
 from dan.hooks.words.shell_keywords import KEYWORDS
 from dan.hooks.words.tokens import _HEREDOC
@@ -24,6 +25,7 @@ class SubstitutionScan:
         self.heredocs = []
         self.joins = True
         self.steps: list[tuple[int, int]] = []
+        self.reads, self.newlines = {}, 0
 
     def code(self, nested):
         """Spans in shell code from self.i: to the end of the text, or (nested) past the `)` closing a $( ) span."""
@@ -50,6 +52,7 @@ class SubstitutionScan:
 
     def _step(self, nested):
         offset = self.i
+        self.newlines += self.cmd[offset] == "\n"
         step = next((s for p, s in _CODE if self.cmd.startswith(p, offset)), None)
         got = step(self, False) if step else None
         if got and not nested:
@@ -65,11 +68,13 @@ class SubstitutionScan:
 
     def glue(self):
         """Joins a backslash-newline right after a `$`, `<` or `(` at self.i or self.i + 1, as bash does before
-        reading `$(`, `$((`, `${`, `$'` or `<<` (in double quotes too)."""
+        reading `$(`, `$((`, `${`, `$'` or `<<` (in double quotes too). A join drops the kept reads:
+        their offsets are of the line before it."""
         for k in (1, 2):
             while self.joins and self.cmd[self.i + k - 1:self.i + k] in ("$", "<", "(") and \
                     self.cmd.startswith("\\\n", self.i + k):
                 self.cmd = self.cmd[:self.i + k] + self.cmd[self.i + k + 2:]
+                self.reads = {}
 
     def expansion(self, dq):
         """The spans of the expansion at self.i (and self.i past it), or None when none starts there."""
@@ -101,14 +106,8 @@ class SubstitutionScan:
         self.i += 2
         return []
 
-    def dollar(self, _dq):
-        start = self.i = self.i + 2
-        self.code(nested=True)
-        return [self.cmd[start:self.i - 1]]
-
-    def dollar_arithmetic(self, dq):
-        found = arithmetic_span(self, self.i + 3, dq)
-        return self.dollar(dq) if found is None else found
+    def dollar(self, dq):
+        return dollar_span(self, dq, subshell=True)
 
     def arithmetic(self, dq):
         return arithmetic_span(self, self.i + 2, dq)
@@ -134,8 +133,7 @@ class SubstitutionScan:
 
 
 _EXPANSIONS = (
-    ("\\", SubstitutionScan.escape), ("$((", SubstitutionScan.dollar_arithmetic), ("$(", SubstitutionScan.dollar),
-    ("${", brace_span), ("`", backtick_span),
+    ("\\", SubstitutionScan.escape), ("$(", dollar_span), ("${", brace_span), ("`", backtick_span),
 )
 _CODE = (
     ("\n", pending_bodies), ("$'", SubstitutionScan.quoted), ("'", SubstitutionScan.quoted),

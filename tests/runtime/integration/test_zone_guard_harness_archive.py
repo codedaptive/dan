@@ -42,6 +42,7 @@ def harness(built):
         "R", "allow", id="c-harness"),
     pytest.param("git -C {R} archive -o {R}/x.tar abc123", "O", "deny", id="output-short"),
     pytest.param("git -C {R} archive -o{R}/x.tar abc123", "O", "deny", id="output-short-glued"),
+    pytest.param('git -C {R} archive -o"{R}/x\ny.tar" abc123', "O", "deny", id="output-short-glued-newline"),
     pytest.param("git -C {R} archive --output={R}/x.tar abc123", "O", "deny", id="output-long"),
     pytest.param("cd {R} && git archive -o x.tar abc123", "O", "deny", id="output-relative"),
     pytest.param("git -C {R} archive abc123 > {R}/x.tar", "O", "deny", id="redirect-harness"),

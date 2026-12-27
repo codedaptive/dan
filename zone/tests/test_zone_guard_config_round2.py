@@ -5,6 +5,39 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", "frob 'export GIT_CONFIG_GLOBAL=\"a\nb\"; git status'", "GIT_CONFIG_GLOBAL",
+                 id="kong-runner-config-quoted-newline"),
+    *[
+        pytest.param(seat, 'frob "export GIT_CONFIG_GLOBAL=/tmp/g; echo $(git status)"', False,
+                     id=f"{seat}-ff26-outer-substitution")
+        for seat in ("kong", "zoned")
+    ],
+    pytest.param("kong", "frob 'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                 "GIT_CONFIG_VALUE_0=x; export X=$(make build)'",
+                 ("`make`", "GIT_CONFIG_KEY_0=core.fsmonitor"), id="kong-ff27-threaded-export"),
+    pytest.param("kong", "frob 'export X=$(make build)'", False, id="kong-ff27-no-export-control"),
+    *[
+        pytest.param("kong", f"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                     f"GIT_CONFIG_VALUE_0=x {runner}", f"`{name}`", id=f"kong-ff17-{name}")
+        for name, runner in (("ionice", "ionice -p 1"), ("taskset", "taskset -p 1"))
+    ],
+    *[
+        pytest.param(seat, "frob 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                     "GIT_CONFIG_VALUE_0=x sh script.sh'", "`sh`", id=f"{seat}-ff18-script")
+        for seat in ("docs", "kong", "zoned")
+    ],
+    *[
+        pytest.param(seat, f"frob '{setting}; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                     f"GIT_CONFIG_VALUE_0=x; make build'", "`make`", id=f"{seat}-ff19-{name}")
+        for seat, name, setting in (("kong", "set-a", "set -a"), ("zoned", "set-a", "set -a"),
+                                    ("kong", "allexport", "set -o allexport"))
+    ],
+    pytest.param("kong", "frob 'set -a; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap "
+                 "GIT_CONFIG_VALUE_0=!echo; git zap'", "`!` alias", id="kong-ff19-git-alias"),
+    pytest.param("kong", "frob 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                 "GIT_CONFIG_VALUE_0=x; make build'", False, id="kong-ff19-no-set-control"),
+    pytest.param("kong", "frob 'set -a; set +a; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                 "GIT_CONFIG_VALUE_0=x; make build'", False, id="kong-ff19-unset-control"),
     *[
         pytest.param(seat, f"echo 'git config --global x.y z' | {form}", REMOTE,
                      id=f"{seat}-round2-shell-{name}")
@@ -41,7 +74,6 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("frob-escaped", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; echo \\$(git status)"', "GIT_CONFIG_GLOBAL"),
             ("frob-escaped-backtick", 'X=\'; export GIT_CONFIG_GLOBAL=/tmp/g\'; frob "echo $X; echo \\`git status\\`"', "GIT_CONFIG_GLOBAL"),
             ("frob-escaped-only", 'frob "echo hi; echo \\$(git status)"', "GIT_CONFIG_GLOBAL"),
-            ("frob-single-export", "frob 'export GIT_CONFIG_GLOBAL=/tmp/g; echo $(git status)'", "GIT_CONFIG_GLOBAL"),
             ("frob-single-span", "frob 'echo hi; echo $(git status)'", "GIT_CONFIG_GLOBAL"),
             ("frob-single-nested", "echo $(frob 'echo hi; echo $(git status)')", "GIT_CONFIG_GLOBAL"),
             ("frob-outer-control", 'frob "echo hi; echo $(git status)"', False),
@@ -293,6 +325,8 @@ def test_config_write_round2(tmp_path, seat, command, refused):
 
 @pytest.mark.parametrize("seat,command,refused", [
     pytest.param("kong", 'python3 -Bc "print([1])"', False, id="kong-program-text-python-Bc"),
+    pytest.param("kong", 'node --title="a\nb" -e "console.log([1])"', False,
+                 id="kong-program-text-node-title-newline"),
     pytest.param("kong", 'python3 -uc "print([1])"', False, id="kong-program-text-python-uc"),
     *[
         pytest.param(seat, f'{prefix}{interp} {flag} "{code}"', False,

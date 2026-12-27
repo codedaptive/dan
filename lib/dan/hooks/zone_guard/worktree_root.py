@@ -26,5 +26,5 @@ def worktree_root(ctx, p: str | Path, *, staff_position: bool = True) -> Path | 
         root = tree_top(cur, team)
     if root is not None:
         return root
-    m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p))
+    m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p), re.S)
     return Path(m.group(1)) if m else None

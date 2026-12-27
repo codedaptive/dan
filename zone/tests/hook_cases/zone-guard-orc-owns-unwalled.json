@@ -119,6 +119,11 @@
       },
       {
         "mode": "pretool",
+        "event": {"tool_name": "Bash", "tool_input": {"command": "X='a\nb' rm teams/x.toml"}, "cwd": "/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget"},
+        "exit": 2, "stdout": "", "stderr_contains": "rm `/home/devlop/fixture/home/devlop/team-x/workcrews/Widget/repo-Widget/teams/x.toml` belongs to the orchestrator"
+      },
+      {
+        "mode": "pretool",
         "event": {
           "tool_name": "Bash",
           "tool_input": {

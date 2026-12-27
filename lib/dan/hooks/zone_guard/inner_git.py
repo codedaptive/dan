@@ -6,7 +6,6 @@ from dan.hooks.zone_guard.awk_program import awk_program
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git_apply import check_git_apply
 from dan.hooks.zone_guard.check_runner_config import check_runner_config
-from dan.hooks.zone_guard.first_operand import first_operand
 from dan.hooks.zone_guard.git_routed import git_routed
 from dan.hooks.zone_guard.judge_arguments import judge_arguments
 from dan.hooks.zone_guard.lane_session import lane_session
@@ -16,13 +15,13 @@ from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
+from dan.hooks.zone_guard.say_body import say_body
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.model.errors import Denied
 
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
-_SAY_PROGRAMS = frozenset(("codeteam", "codeteam2", "ccdan"))
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 
 
@@ -30,8 +29,9 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
               stdin: object = None) -> None:
     if ctx.state.REFEED and words[0] == INPUT:
         placeholder_program(ctx, words[1:], INPUT)
-    if cmd == "git" or cmd in NOT_RUNNERS or _takes_message(cmd, words):
+    if cmd == "git" or cmd in NOT_RUNNERS or cmd in _MESSAGE_TAKERS:
         return
+    words = words[:len(words) - len(say_body(ctx, cmd, words))]
     if workshop_only or ctx.ORC_ZONE or not lane_session(ctx):
         check_runner_config(ctx, cmd, words, cwd, envs, awk=cmd in _AWKS, stdin=stdin)
         return
@@ -43,13 +43,7 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
     if stdin is not None:
         _check_stdin(ctx, cmd, words, stdin, arguments)
         _stdin_git(ctx, arguments, cwd, envs, stdin)
-    judge_arguments(ctx, arguments, cwd, envs)
-
-
-def _takes_message(cmd, words):
-    if cmd in _SAY_PROGRAMS:
-        return first_operand(words[1:]) == "say"
-    return cmd in _MESSAGE_TAKERS
+    judge_arguments(ctx, cmd, arguments, cwd, envs)
 
 
 def _check_stdin(ctx, cmd, words, stdin, arguments):

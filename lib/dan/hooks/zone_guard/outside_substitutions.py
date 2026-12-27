@@ -1,8 +1,8 @@
 import re
 
-from dan.hooks.zone_guard.span_end import span_end
+from dan.hooks.words.span_end import span_end
+from dan.hooks.words.substitution_spans import SUBSTITUTION
 
-SUBSTITUTION = "SUBSTITUTION"
 _ESCAPED = re.compile(r'\\([$`"\\])')
 
 

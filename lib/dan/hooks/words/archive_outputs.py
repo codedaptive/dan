@@ -4,7 +4,7 @@ import re
 
 from dan.hooks.words.git_globals import git_globals
 
-_OUTPUT = re.compile(r"-o(.+)|--output=(.*)")
+_OUTPUT = re.compile(r"-o(.+)|--output=(.*)", re.S)
 
 
 def archive_outputs(words):

@@ -61,6 +61,17 @@ def test_director_command(words, expected):
     assert director_command(ctx, words, "/t") is expected
 
 
+@pytest.mark.parametrize("command,expected", [
+    pytest.param('echo "a\nb" > output', "Bash", id="bash-quoted-newline-redirect"),
+])
+def test_director_refusal_command(command, expected):
+    from dan.hooks.zone_guard.director_refusal import director_refusal
+
+    result = director_refusal(SimpleNamespace(), "Bash", {"command": command}, "/t")
+    assert result is not None
+    assert expected in result
+
+
 @pytest.mark.parametrize("name,expected", [
     pytest.param("TaskList", None, id="tasklist"),
     pytest.param("TaskCreate", None, id="taskcreate"),

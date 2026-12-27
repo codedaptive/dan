@@ -79,6 +79,8 @@ def test_read_or_prove(session, command):
     pytest.param("codeteam-slot ccjin prove --level zut", 0, "set", "team", True, id="codeteam-slot"),
     pytest.param("env X=1 ccjin prove --level zut", 0, "set", "team", True, id="env"),
     pytest.param("bash -c 'ccjin prove --level zut'", 0, "set", "team", True, id="bash"),
+    pytest.param("bash -c 'ccjin prove --level zut --label \"a\nb\"'", 0, "set", "team", True,
+                 id="bash-argument-quoted-newline"),
     pytest.param("sh -c 'ccjin prove --level zut'", 0, "set", "team", True, id="sh"),
     pytest.param("xargs ccjin prove", 0, "set", "team", True, id="xargs"),
     pytest.param("parallel ccjin ::: prove", 0, "set", "team", True, id="parallel"),

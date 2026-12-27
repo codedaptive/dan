@@ -2,6 +2,8 @@ import re
 import shlex
 from collections.abc import Iterator
 
+from dan.hooks.zone_guard.unreadable_parameters import unreadable_parameters
+
 INCLUDE_KEYS = ("include.", "includeif.")
 
 
@@ -25,10 +27,8 @@ def _numbered(envs):
 
 def environment_config(envs: dict[str, str]) -> Iterator[tuple[str, str | None, str]]:
     yield from _numbered(envs)
-    try:
-        parameters = shlex.split(envs.get("GIT_CONFIG_PARAMETERS", ""))
-    except ValueError:
+    if unreadable_parameters(envs):
         return
-    for parameter in parameters:
+    for parameter in shlex.split(envs.get("GIT_CONFIG_PARAMETERS", "")):
         key, _, value = parameter.partition("=")
         yield key, value, "GIT_CONFIG_PARAMETERS"

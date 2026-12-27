@@ -8,7 +8,6 @@ from dan.hooks.zone_guard.config_option_words import config_option_words
 from dan.hooks.zone_guard.config_sources import config_sources
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.line_alias import line_alias
-from dan.hooks.zone_guard.line_folder import line_folder
 from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.refuse_unsplit_alias import refuse_unsplit_alias
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
@@ -32,8 +31,8 @@ verify-tag version whatchanged worktree write-tree
 """.split())
 
 
-def _record(ctx, words, folder, given, envs):
-    alias = line_alias(ctx, words, line_folder(given, envs, folder))
+def _record(ctx, words, folder, given, envs, set_in):
+    alias = line_alias(ctx, words, given, envs, set_in)
     if not alias:
         return
     if alias[1].startswith("!"):
@@ -64,7 +63,7 @@ def _shell(ctx, name, expansion, words, folder):
     zone_ref_shell(ctx, name, command, folder)
 
 
-def zone_ref_subcommand(ctx, args, folder, aliases, envs):
+def zone_ref_subcommand(ctx, args, folder, aliases, envs, set_in):
     start = git_globals(["git", *args], envs)[2] - 1
     given, words = args[:start], args[start:]
     unknown, extra = option_aliases(given, envs)[1], []
@@ -81,7 +80,7 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
         _readable(name, unknown)
         expansion = alias_expansion(ctx, name, lookup, folder, args, envs, extra, sources, given)
         if not expansion:
-            ctx.state._UNSET_USES.setdefault(name.lower(), []).append((args, folder, aliases, envs))
+            ctx.state._UNSET_USES.setdefault(name.lower(), []).append((args, folder, aliases, envs, set_in))
         elif expansion.startswith("!"):
             shell = True
             _shell(ctx, name, expansion, words, folder)
@@ -95,5 +94,5 @@ def zone_ref_subcommand(ctx, args, folder, aliases, envs):
         refuse_unsplit_alias(f"git `{unsplit}`", "expansion")
     if shell:
         words = []
-    _record(ctx, words, folder, given, envs)
+    _record(ctx, words, folder, given, envs, set_in)
     return words, extra, command, sources

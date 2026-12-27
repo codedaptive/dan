@@ -6,7 +6,7 @@ from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 
 
 def stdin_shell_argument(line: str, after: list[str] | None = None, *, fed: bool = False, lone: bool = False) -> bool:
-    readable = judged_part(line.replace("\n", " ; "), "")
+    readable = judged_part(line, "")
     if readable is None:
         return False
     commands, _ = config_commands(readable, after)

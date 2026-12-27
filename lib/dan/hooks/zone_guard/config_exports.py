@@ -104,6 +104,8 @@ def _texts(prefix: dict, words: list[str]):
     command = basename(words[0])
     if command == "eval":
         yield " ".join(words[1:]), True
+    if command == "emulate" and "-c" in words[:-1]:
+        yield words[words.index("-c") + 1], True
     if command == "trap":
         yield next((arg for arg in words[1:] if not arg.startswith("-")), ""), True
 

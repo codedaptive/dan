@@ -31,6 +31,19 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
                    id=f"alias-unknown-folder-{seat}") for seat in ("kong", "docs", "docs-review")),
     pytest.param("kong", "git config --local alias.x log && git x", False, id="line-alias-plain-kong"),
     pytest.param("kong", 'cd "$X" && git status', False, id="unknown-folder-builtin-kong"),
+    *(pytest.param(seat, 'cd "$X" && parallel \'git status\' ::: x', False,
+                   id=f"ff-aub-runner-builtin-{seat}") for seat in ("kong", "docs")),
+    *[pytest.param(seat, command, ("git `x`", "cannot tell which folder"),
+                   id=f"ff-aub-unknown-{form}-{seat}")
+      for seat in ("kong", "docs")
+      for form, command in (
+          ("git-c", 'cd "$X" && git -C . x'),
+          ("env-c", 'cd "$X" && env -C . git x'),
+          ("sudo-d", 'cd "$X" && sudo -D . git x'),
+      )],
+    pytest.param("kong", 'cd "$X" && git -C ~/x status', False, id="ff-aub-home-git-c"),
+    pytest.param("kong", 'cd "$X" && env -C ~/x git status', False, id="ff-aub-home-env-c"),
+    pytest.param("kong", 'cd "$X" && cd ~/x && git x', False, id="ff-aub-home-cd"),
     *(pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=X git status",
                    ("`GIT_CONFIG_KEY_0=core.pager`", "makes git run a program"),
                    id=f"program-key-environment-pair-{seat}") for seat in ("kong", "zoned")),
@@ -70,15 +83,16 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
       for seat in ("designer", "orc")),
     *(pytest.param(seat, "git status", False, id=f"program-key-status-{seat}")
       for seat in ("kong", "zoned")),
-    *(pytest.param(seat, "git -c core.sshCommand='ssh -F cfg' fetch", "-F", id=f"ssh-config-file-{seat}")
-      for seat in ("zoned", "orc", "kong", "docs")),
+    *(pytest.param(seat, "git -c core.sshCommand='ssh -F cfg' fetch",
+                   "an ssh -F file" if seat == "designer" else "-F", id=f"ssh-config-file-{seat}")
+      for seat in ("zoned", "orc", "kong", "docs", "designer")),
     *(pytest.param(seat, "git -c core.sshCommand='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 "
                    "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes' fetch", False,
                    id=f"ssh-seat-command-{seat}") for seat in ("orc", "designer")),
     *[
         pytest.param(seat, command, refused, id=f"ssh-route-{name}-{seat}")
-        for seat in ("zoned", "orc", "kong", "docs")
-        for environment in ["an ssh -F file" if seat == "orc" else "makes git run a program"]
+        for seat in ("zoned", "orc", "kong", "docs", "designer")
+        for environment in ["an ssh -F file" if seat in ("orc", "designer") else "makes git run a program"]
         for name, command, refused in (
             ("env-pair", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand "
              "GIT_CONFIG_VALUE_0='ssh -F cfg' git fetch", environment),
@@ -327,9 +341,22 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
     pytest.param("kong", "-c core.pager=X log", "git -C /tmp config --local alias.x log && git x",
                  "git `x`", id="line-alias-other-folder-kong"),
+    pytest.param("zoned", "update-ref refs/heads/zone/x HEAD",
+                 'cd "$X" && git config --local alias.x log && git -C {clone} x',
+                 "git `x`", id="ff-mwn-unknown-cd-clone-alias"),
+    *[pytest.param("zoned", "update-ref refs/heads/zone/x HEAD", command, "git `x`",
+                   id=f"ff-aub-unknown-clone-alias-{form}")
+      for form, command in (
+          ("env-c", 'cd "$X" && env -C . git config --local alias.x log && git -C {clone} x'),
+          ("sudo-d", 'cd "$X" && sudo -D . git config --local alias.x log && git -C {clone} x'),
+          ("git-c", 'cd "$X" && git -C . config --local alias.x log && git -C {clone} x'),
+      )],
+    pytest.param("zoned", "update-ref refs/heads/zone/x HEAD",
+                 "git -c alias.w='config --file f' w alias.x log && git x",
+                 "git `x`", id="ff-mwn-file-write-clone-alias"),
 ])
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat)
     ctx.ports.git.init(cwd)
     ctx.ports.git.set_config(cwd, "alias.x", value)
-    check_config_write((ctx, cwd, packages_only), command, refused)
+    check_config_write((ctx, cwd, packages_only), command.replace("{clone}", shlex.quote(cwd)), refused)
