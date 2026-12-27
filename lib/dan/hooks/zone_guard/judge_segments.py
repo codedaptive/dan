@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable
 
 from dan.hooks.zone_guard.closer_stdins import closer_stdins
+from dan.hooks.zone_guard.commands_ahead import commands_ahead
 from dan.hooks.zone_guard.function_bodies import function_bodies
 from dan.hooks.zone_guard.group_redirects import group_redirects
 from dan.hooks.zone_guard.holder_redirects import holder_redirects
@@ -30,6 +31,10 @@ def _held_stdins(ctx, seg, cwd, inputs, following):
     return [UNREAD if sin else sin for sin in inputs]
 
 
+def _holds_substitution(seg):
+    return any("$(" in word or "`" in word or word.endswith(("$", "<(", ">(")) for word in seg)
+
+
 def _judge_process(seg, cwd, stdins, judge):
     opens = [i for i, token in enumerate(seg) if token in ('<(', '>(')]
     for start, stop in zip(opens, opens[1:] + [len(seg)]):
@@ -46,6 +51,7 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
     commands = SegmentCommand.line(toks)
     starts = []
     matched = matched_groups(toks)
+    earlier = False
     for command, groups, piped, body, inside in zip(
         commands, group_redirects(toks, matched), piped_segments(toks), function_bodies(toks), enclosed
     ):
@@ -61,12 +67,14 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
         fed = pipe_stdins(ctx, sources, commands, starts, command)
         inputs = _stdins(stdin, group, fed, direct, inside, extra + [PIPED] if body else extra)
         stdins.append(_held_stdins(ctx, seg, cwd, inputs, holder_redirects(toks, matched, len(starts))))
-        _judge_process(seg, cwd, inputs, judge)
-        here = cwd
-        for sin in inputs:
-            for other in other_readings(seg):
-                judge(other, cwd, sin)
-            here = judge(seg, cwd, sin)
+        with commands_ahead(ctx, earlier or _holds_substitution(seg)):
+            _judge_process(seg, cwd, inputs, judge)
+            here = cwd
+            for sin in inputs:
+                for other in other_readings(seg):
+                    judge(other, cwd, sin)
+                here = judge(seg, cwd, sin)
+        earlier = True
         extra.extend(command.later_stdins(ctx, cwd, sources, commands))
         cwd = here
     judge_unquoted_substitutions(ctx, toks, starts, stdins)

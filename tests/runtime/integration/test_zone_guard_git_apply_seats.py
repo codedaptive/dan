@@ -131,9 +131,18 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
                  id="ff-aub-unknown-cd-am"),
     pytest.param("Kong", 'frob "git am change.diff"', "b/docs/design/SPEC.md", 2, "SPEC.md",
                  id="kong-runner-file-workshop-am"),
-    pytest.param("Designer-Dan", "git -c include.path=f status", None, 0, "", id="designer-no-stdin-literal-include"),
-    pytest.param("Widget", "git -c include.path=f status", None, 0, "", id="widget-no-stdin-literal-include"),
-    pytest.param("Designer-Dan", "echo patch | git -c alias.zap=status --config-env=include.path=V zap", None, 0, "", id="designer-pipe-include-config-env"),
+    pytest.param("Designer-Dan", "git -c include.path=f status", None, 2,
+                 "`-c include.path=f`: included config",
+                 id="designer-no-stdin-literal-include-refused"),
+    pytest.param("Designer-Dan", "git --config-env=include.path=V status", None, 2,
+                 "`--config-env=include.path=V`: included config",
+                 id="designer-no-stdin-include-config-env-refused"),
+    pytest.param("Designer-Dan", "git -c includeIf.onbranch:x.path=f status", None, 2,
+                 "`-c includeIf.onbranch:x.path=f`: included config",
+                 id="designer-no-stdin-conditional-include-refused"),
+    pytest.param("Widget", "git -c include.path=f status", None, 2, "include.path", id="widget-no-stdin-literal-include"),
+    pytest.param("Widget", "git zap", "config-include", 2, "include.path", id="widget-no-stdin-config-alias-include"),
+    pytest.param("Designer-Dan", "echo patch | git -c alias.zap=status --config-env=include.path=V zap", None, 2, "`--config-env=include.path=V`, an alias the guard cannot read", id="designer-pipe-include-config-env"),
     pytest.param("Widget", "echo patch | git -c alias.zap='!git apply' zap", None, 2, "a `!` alias the guard cannot follow", id="widget-pipe-shell-alias"),
     pytest.param("Widget", 'echo patch | frob "git -c alias.zap=\'!git apply\' zap"', None, 2, "`!` alias",
                  id="widget-runner-pipe-shell-alias"),
@@ -185,8 +194,29 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Docs", "echo patch | git -c alias.a=b -c alias.b=status a", None, 0, "", id="docs-pipe-readable-status"),
     pytest.param("Widget", "echo patch | git -c alias.a=b -c alias.b=status a", None, 0, "", id="widget-pipe-readable-status"),
     pytest.param("Designer-Dan", "echo patch | git -c alias.zap='!git apply' zap", None, 0, "", id="designer-pipe-shell-alias"),
-    pytest.param("Designer-Dan", "echo patch | git --config-env=alias.zap=V zap", None, 0, "", id="designer-pipe-unset-config-env"),
-    pytest.param("Designer-Dan", "echo patch | git zap", None, 0, "", id="designer-pipe-config-unknown"),
+    pytest.param("Designer-Dan", "echo patch | git --config-env=alias.zap=V zap", None, 2, "`--config-env=alias.zap=V`, an alias the guard cannot read", id="designer-pipe-unset-config-env"),
+    pytest.param("Designer-Dan", "echo patch | git zap", None, 2, "runs an alias from git config the guard cannot read", id="designer-pipe-config-unknown"),
+    *[
+        pytest.param("Designer-Dan", prefix + command, None, expected, token, id=f"designer-unread-{form}-{case}")
+        for form, prefix in (("no-stdin", ""), ("pipe", "echo patch | "))
+        for case, command, expected, token in (
+            *((f"count-{target}", f"GIT_CONFIG_COUNT='$N' GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0={target} git zap", 2, "`alias.zap=GIT_CONFIG_COUNT`") for target in ("apply", "status")),
+            ("config-env", "git --config-env=alias.zap=V zap", 2, "`--config-env=alias.zap=V`, an alias the guard cannot read"),
+            ("pointer", "GIT_CONFIG_GLOBAL='$X' git zap", 2, "`GIT_CONFIG_GLOBAL`"),
+            ("tilde", "git --git-dir '~/x/.git' zap", 2, "`~/x/.git`"),
+            ("plain-apply", "git apply", 0, ""),
+        )
+        if (form, case) not in (("pipe", "config-env"), ("no-stdin", "plain-apply"))
+    ],
+    pytest.param("Kong", "GIT_CONFIG_COUNT='$N' GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!touch x' git zap", None, 2,
+                 "`alias.zap=GIT_CONFIG_COUNT` set from `$`", id="kong-no-stdin-unread-count-alias"),
+    pytest.param("Docs", "GIT_CONFIG_COUNT='$N' GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!touch x' git zap", None, 2,
+                 "`alias.zap=GIT_CONFIG_COUNT` set from `$`", id="docs-no-stdin-unread-count-alias"),
+    pytest.param("Orchestrator", "git --config-env=alias.zap=V zap", None, 2,
+                 "`--config-env=alias.zap=V`, an alias the guard cannot read", id="orc-no-stdin-unset-config-env"),
+    pytest.param("Orchestrator", "HOME='$X' git zap", None, 2, "`HOME`", id="orc-no-stdin-unread-home"),
+    pytest.param("Orchestrator", "GIT_CONFIG_COUNT='$N' GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!touch x' git zap", None,
+                 2, "`alias.zap=GIT_CONFIG_COUNT`", id="orc-no-stdin-unread-count-alias"),
     *[
         pytest.param(seat, command, None, 2, token, id=f"r4r-R4-{seat.lower()}-{form}")
         for seat in ("Kong", "Docs")
@@ -249,7 +279,8 @@ def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, exp
         subprocess.run(["git", "-C", str(home / "x"), "config", "alias.zap", "!echo hi"], env=env, check=True)
     elif name and name.startswith("config-"):
         alias, target = {"config-apply": ("zap", "apply"), "config-log": ("lg", "log"),
-                         "config-shell": ("zap", "!echo hi")}[name]
+                         "config-shell": ("zap", "!echo hi"),
+                         "config-include": ("zap", "-c include.path=f status")}[name]
         config = home / ".gitconfig"
         config.write_text(f"[alias]\n{alias} = {target}\n")
         env["GIT_CONFIG_GLOBAL"] = str(config)

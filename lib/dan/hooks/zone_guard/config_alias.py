@@ -1,5 +1,6 @@
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.read_config import read_config
 from dan.hooks.zone_guard.unreadable_config import unreadable_config
 
@@ -11,9 +12,12 @@ def _same_folder(ctx, one, other):
 def config_alias(ctx, name, folder, args, envs, extra):
     unknown = unreadable_config(args, envs, extra)
     if unknown:
+        reason = "the guard cannot read the alias"
+        if lane_session(ctx):
+            reason += (", and a lane may not move its zone ref (the guard's generated-write check reads "
+                       "the request's base from it)")
         deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)} set from `$`, a backtick or "
-             "`~`: the guard cannot read the alias, and a lane may not move its zone ref (the guard's "
-             "generated-write check reads the request's base from it); "
+             f"`~`: {reason}; "
              "run the git commands the alias stands for by name")
     if not folder:
         deny(GIT_ROUTE + f"git `{name}` after a cd the guard cannot follow (a dir holding `$` or a backtick, or `-`): "
@@ -25,6 +29,9 @@ def config_alias(ctx, name, folder, args, envs, extra):
         if len(here) == 1:
             return here.pop()
     found = read_config(ctx, folder, args, envs, extra, ["--get", f"alias.{name}"])
+    if found.returncode > 1 and ctx.ports.files.is_dir(folder):
+        deny(GIT_ROUTE + f"git `{name}`: the guard cannot read the folder's git config (git config exited "
+             f"{found.returncode}); run the git commands the alias stands for by name")
     configured = found.text().strip() if found.returncode == 0 else None
     choices = set(lines.values()) | ({configured} if configured is not None else set())
     if len(choices) > 1:

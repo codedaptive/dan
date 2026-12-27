@@ -6,13 +6,13 @@ from pathlib import Path
 from dan.hooks.words.glob_matches import glob_matches
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_seat import docs_seat
+from dan.hooks.zone_guard.mentioned_docs import PROTECTED_PREFIXES as _PREFIXES
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
 from dan.hooks.zone_guard.protected_doc_glob import protected_doc_glob
 from dan.hooks.zone_guard.worktree_root import worktree_root
 from dan.hooks.zone_guard.wuji_kind import wuji_kind
 
 
-_PREFIXES = ("SPEC", "INTERFACE")
 _WRITERS = ("the docs seat writes SPEC files from what landed; put nothing about it in your hand-back; "
             "there are no hand-written INTERFACE files")
 

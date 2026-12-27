@@ -8,6 +8,7 @@ from dan.hooks.words.wrapper_options import wrapper_options
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.parallel_no_value import PARALLEL_NO_VALUE
 from dan.hooks.zone_guard.parallel_no_value_letters import PARALLEL_NO_VALUE_LETTERS
+from dan.hooks.zone_guard.parallel_replacements import parallel_replacements
 from dan.hooks.zone_guard.runner_input_markers import RUNNER_INPUT_MARKERS
 
 _VALUED = "jSaIdnNLPsECJ#"
@@ -31,20 +32,32 @@ _LONGS = {
     "--version": "V", "--help": "h",
 }
 _INFO = frozenset("Vh")
+_BRACED = re.compile(r"\{[^}]*\}")
 
 
-def _holds_input(word, opts):
-    """Whether word holds a replacement string: a `{...}` placeholder, or the one -I or -i names."""
-    repl = opts.get("I") or opts.get("i")
-    return bool(re.search(r"\{[^}]*\}", word) or (repl and repl in word))
+def _holds_input(line, replacements):
+    """Whether the template uses a standard, --plus, Perl, -I, -i or --rpl replacement, not just any brace pair."""
+    return replacements.search(line) is not None
 
 
-def _appends_input(words, opts, has_marker):
+def _filled(line, replacements):
+    """Fill all replacements, including --plus, --rpl and multiword Perl spans, and keep their inner commands."""
+    inners = []
+
+    def fill(match):
+        inners.extend(substitution_spans(match.group())[1])
+        return INPUT
+
+    return replacements.sub(fill, line), inners
+
+
+def _appends_input(line, opts, has_marker, replacements):
+    """Append input unless --pipe has no input marker, -n or -N is zero, or the template uses a replacement."""
     if "|" in opts and not has_marker:
         return False
     if opts.get("n") == "0" or opts.get("N") == "0":
         return False
-    return not any(_holds_input(word, opts) for word in words)
+    return not _holds_input(line, replacements)
 
 
 def _trailing_words(group: list[str]) -> list[str]:
@@ -56,32 +69,46 @@ def _trailing_words(group: list[str]) -> list[str]:
     return [shlex.quote(item) for item in items]
 
 
+def _template_lines(line, filled, group, placeholder_refused, append):
+    parts = filled.split()
+    if line == RUNNER_COMMAND or not parts:
+        return None
+    if placeholder_refused and ((filled != line and INPUT in parts[0]) or _BRACED.search(parts[0])):
+        return None
+    if set(parts) == {INPUT}:
+        return []
+    if append:
+        return [f"{filled} {word}" for word in _trailing_words(group)]
+    return [filled]
+
+
 def parallel_command(args: list[str], placeholder_refused: bool = True) -> list[str] | None:
     """The lines to judge for the command GNU parallel runs with its arguments args, its options read through
     wrapper_options with GNU parallel's table: its command line is the words after its options up to the first
-    input marker (`:::`, `::::`, `:::+`, `::::+`), joined with spaces as parallel joins them for its shell. Returned
-    are that line with each command substitution made one word (substitution_spans) and the inner line of each, so
-    a substitution is judged as a line of its own and never as part of the line around it; [] for --version or
-    --help alone. None when the guard cannot tell what runs, since parallel's inputs supply it: an option the table
-    does not name or a command word starting with `-` (runner_command), no command words, or, with
-    placeholder_refused, a first word of the line that holds a replacement string; without it such a line gives [],
-    left to the lane's placeholder check (placeholder_program)."""
+    input marker (`:::`, `::::`, `:::+`, `::::+`), joined with spaces as parallel joins them for its shell.
+    Every possible replacement becomes INPUT, including --plus forms, --rpl tags and multiword Perl spans.
+    Only replacements enabled by the given options suppress the usual input append.
+    Each command substitution becomes one word and its inner line is returned separately (substitution_spans),
+    followed by the inner lines from inside replacement strings. Return None for an unread Perl body or tag,
+    an unknown option, a command word starting with `-`, no command words or, with placeholder_refused, a
+    replacement string or a `{...}` pair in the first word. Return [] for --version or --help alone; only the
+    inner lines when only INPUT words remain and the first word was not refused."""
     i, opts = wrapper_options(args, 0, _VALUED, _OPTIONAL, _LONGS, _FLAGS)
     words = list(itertools.takewhile(lambda w: w not in RUNNER_INPUT_MARKERS, args[i:]))
     if not words and opts and set(opts) <= _INFO:
         return []
     line = runner_command(words, opts, " ".join)
-    first = line.split()[:1]
-    if line == RUNNER_COMMAND or not first:
+    replacements = parallel_replacements(line, args[:i], _LONGS, _VALUED, _OPTIONAL, opts.get("I") or opts.get("i"))
+    if replacements is None:
         return None
-    if _holds_input(first[0], opts):
-        return None if placeholder_refused else []
+    possible, certain = replacements
+    filled, hidden = _filled(line, possible)
     group = args[i + len(words):]
-    lines = [line]
-    if _appends_input(words, opts, has_marker=bool(group)):
-        lines = [f"{line} {word}" for word in _trailing_words(group)]
+    lines = _template_lines(line, filled, group, placeholder_refused, _appends_input(line, opts, bool(group), certain))
+    if lines is None:
+        return None
     result = []
     for command in lines:
         text, inners = substitution_spans(command)
         result.extend((text, *inners))
-    return result
+    return result + hidden

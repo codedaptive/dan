@@ -1,7 +1,9 @@
 import re
 
+from dan.hooks.words.literal_words import literal_words
 from dan.hooks.words.substitution_spans import SUBSTITUTION_WORD, substitution_spans
 from dan.hooks.words.tokens import tokens
+from dan.hooks.zone_guard.advance_exports import advance_exports
 from dan.hooks.zone_guard.segment_prefix import segment_prefix
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.zone_ref_shell import QUOTING, SEPARATORS
@@ -29,6 +31,7 @@ def argument_commands(word: str, *, after: list[str] | None = None, exported: di
     incoming = exported or {}
     exported = dict(incoming)
     commands = _commands(text)
+    literal = literal_words(text, [w for c in commands for w in c]).difference(after or ())
     for index, words in enumerate(commands):
         held += [dict(exported)] * " ".join(words).count(SUBSTITUTION_WORD)
         words[0] = ESCAPE.sub("", words[0])
@@ -37,7 +40,8 @@ def argument_commands(word: str, *, after: list[str] | None = None, exported: di
         if not words:
             continue
         added = after if after and index == len(commands) - 1 else []
-        found.append((words, *segment_prefix(words + added, exported)))
+        found.append((words, *segment_prefix(words + added, dict(exported), literal)))
+        advance_exports(words + added, exported, literal)
     if len(held) != len(inners):
         held = [exported] * len(inners)
     for inner, before, own in zip(inners, held, kept or [True] * len(inners)):

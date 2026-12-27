@@ -5,8 +5,9 @@ import re
 import shlex
 
 from dan.hooks.words.joined_line import joined_line
+from dan.hooks.words.literal_words import literal_words
 from dan.hooks.zone_guard.config_exports import config_exports
-from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, segment_prefix
+from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, UNREAD_EXPORT, segment_prefix
 from dan.hooks.zone_guard.cd_folder import cd_folder
 from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
@@ -18,11 +19,13 @@ from dan.hooks.zone_guard.handed_prefix import handed_prefix
 from dan.hooks.zone_guard.empty_su_split import empty_su_split
 from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.held_substitutions import held_substitutions
+from dan.hooks.zone_guard.judge_glob_qualifiers import judge_glob_qualifiers
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
+from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -42,8 +45,10 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     stdin, process = stdin_file(ctx, seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
     for r in redirs:
+        refuse_global_gitconfig(ctx, r, cwd, "writing")
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
-    own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {}, ctx.state.ASSIGNED)
+    own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {},
+                                ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED)
     own = (config or {}) | own
     prefix = raw[:len(raw) - len(words)]
     if packages_only:
@@ -55,8 +60,9 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     if not words:
         return cwd
     if " cwd" in envs:
-        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only, _shell_vars(envs),
-                       None, stdin, process, passed)
+        marked = {UNREAD_EXPORT: "1"} if UNREAD_EXPORT in envs else {}
+        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
+                       _shell_vars(envs) | marked, None, stdin, process, passed)
         return cwd
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
                          {**(handed or {}), **own})
@@ -150,12 +156,15 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
         judged.append((here, sin))
         return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed)
 
-    previous = ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS
+    previous = ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS
     ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks, literal=literal)
     ctx.state.QUOTED_WORDS = quoted_words(cmd, toks, ctx.state.QUOTED_WORDS, rejoined=rejoined)
+    literals = literal_words(cmd, toks)
+    ctx.state.LITERAL_WORDS = literals & ctx.state.LITERAL_WORDS if rejoined else literals
     try:
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:
-        ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS = previous
+        ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS = previous
     pairs = held_substitutions(cmd).pairs(stdins, [*judged, (cwd, stdin)])
     judge_substitutions(ctx, cmd, pairs, packages_only, envs, process)
+    judge_glob_qualifiers(ctx, cmd, [*judged, (cwd, stdin)], packages_only, envs, process, handed)

@@ -6,6 +6,7 @@ from dan.hooks.words.brace_span import brace_span
 from dan.hooks.words.dollar_span import dollar_span
 from dan.hooks.words.pending_bodies import pending_bodies
 from dan.hooks.words.shell_keywords import KEYWORDS
+from dan.hooks.words.span_memo import SpanMemo
 from dan.hooks.words.tokens import _HEREDOC
 
 # An unquoted one of these puts the next character at a word start, where a `#` starts a comment (drop_comments'
@@ -25,7 +26,7 @@ class SubstitutionScan:
         self.heredocs = []
         self.joins = True
         self.steps: list[tuple[int, int]] = []
-        self.reads, self.newlines = {}, 0
+        self.reads, self.newlines = SpanMemo(), 0
 
     def code(self, nested):
         """Spans in shell code from self.i: to the end of the text, or (nested) past the `)` closing a $( ) span."""
@@ -68,13 +69,13 @@ class SubstitutionScan:
 
     def glue(self):
         """Joins a backslash-newline right after a `$`, `<` or `(` at self.i or self.i + 1, as bash does before
-        reading `$(`, `$((`, `${`, `$'` or `<<` (in double quotes too). A join drops the kept reads:
-        their offsets are of the line before it."""
+        reading `$(`, `$((`, `${`, `$'` or `<<` (in double quotes too). A join drops only the
+        kept reads that start before it."""
         for k in (1, 2):
             while self.joins and self.cmd[self.i + k - 1:self.i + k] in ("$", "<", "(") and \
                     self.cmd.startswith("\\\n", self.i + k):
                 self.cmd = self.cmd[:self.i + k] + self.cmd[self.i + k + 2:]
-                self.reads = {}
+                self.reads.cut(len(self.cmd), self.i + k)
 
     def expansion(self, dq):
         """The spans of the expansion at self.i (and self.i past it), or None when none starts there."""

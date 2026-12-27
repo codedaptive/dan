@@ -4,6 +4,7 @@ from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES
 import json
 import os
+import pwd
 from pathlib import Path
 
 import pytest
@@ -94,6 +95,15 @@ def test_without_home_keeps_a_path_that_climbs_out(tmp_path, without_home, suffi
         assert str(real) not in result
 
 
+def _forbidden_homes() -> set[str]:
+    homes = {os.environ.get("HOME", "")}
+    try:
+        homes.add(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        pass
+    return homes - {"", "/"}
+
+
 @pytest.mark.parametrize("case", [
     pytest.param("zone-context", id="zone-context"),
     pytest.param("harness-write", id="harness-write"),
@@ -107,7 +117,7 @@ def test_hooks_resolve_paths_under_home(case, tmp_path, without_home):
     result = _run_hook(case, home)
     files = result.files
     assert result.returncode == 0, result.stderr
-    for forbidden in {os.environ.get("HOME", ""), "/Users/bob"} - {""}:
+    for forbidden in _forbidden_homes():
         assert forbidden not in without_home(result.stdout, home)
         assert forbidden not in without_home(result.stderr, home)
         for folder, _, names in files.walk("/"):

@@ -1,3 +1,3 @@
 import re
 
-FILLED = re.compile(r"\{[^{}]*\}")
+FILLED = re.compile(r"\{[^{}'\"]*\}")

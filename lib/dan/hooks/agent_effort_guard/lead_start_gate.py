@@ -38,7 +38,7 @@ def _log_check_fault(ctx: Session, records: Path | None) -> bool:
     try:
         append_unless_logged(ctx.ports.files, ctx.ports.clock, fault_log_path(ctx.HOME), tool="ccdan",
                              version=dan_version(), reason="dirty-folders-check",
-                             folder=str(records if records is not None else ctx.SWT), minutes_lost=0)
+                             folder=str(records if records is not None else ctx.SWT), minutes_lost=0, stderr=ctx.stderr)
     except Exception:
         return False
     return True
@@ -58,7 +58,8 @@ def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | No
               file=ctx.stderr)
         return False
     try:
-        logged = log_unreadable_records(ctx.ports.files, ctx.ports.clock, fault_log_path(ctx.HOME), records, scan)
+        logged = log_unreadable_records(ctx.ports.files, ctx.ports.clock, fault_log_path(ctx.HOME), records, scan,
+                                        stderr=ctx.stderr)
     except Exception as error:
         print(f"Could not log the unreadable work order records: {one_line(error)}.", file=ctx.stderr)
         logged = ()

@@ -17,6 +17,8 @@
         "/home/devlop/fixture/team-x/team/team.json": "{\"lanes\": {\"AKit\": {\"path\": \"packages/kits/AKit\"}, \"BKit\": {\"path\": \"packages/kits/BKit\"}}}\n",
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/x": "x\n",
         "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/x": "x\n",
+        "/home/devlop/fixture/team-x/shared/.claude/worktrees/one/packages/kits/AKit/x": "x\n",
+        "/home/devlop/fixture/team-x/workcrews/BKit/codeteam-x-BKit/.claude/worktrees/agent-x/packages/kits/AKit/x": "x\n",
         "/home/devlop/fixture/team-x/wo/AKit/wo1/packages/kits/AKit/x": "x\n",
         "/home/devlop/fixture/team-x/wo/AKit/wo1/packages/kits/BKit/x": "x\n",
         "/home/devlop/fixture/team-x/wo/BKit/wo1/packages/kits/AKit/x": "x\n",
@@ -191,9 +193,22 @@
           },
           "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
         },
-        "exit": 0,
+        "exit": 2,
         "stdout": "",
-        "stderr": ""
+        "stderr_contains": "Zone guard: Edit of `/home/devlop/fixture/team-x/shared/.claude/worktrees/one/packages/kits/AKit/x`"
+      },
+      {
+        "mode": "pretool",
+        "event": {
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "/home/devlop/fixture/team-x/workcrews/BKit/codeteam-x-BKit/.claude/worktrees/agent-x/packages/kits/AKit/x"
+          },
+          "cwd": "/home/devlop/fixture/team-x/workcrews/AKit/repo-AKit"
+        },
+        "exit": 2,
+        "stdout": "",
+        "stderr_contains": "Zone guard: Edit of `/home/devlop/fixture/team-x/workcrews/BKit/codeteam-x-BKit/.claude/worktrees/agent-x/packages/kits/AKit/x`"
       }
     ]
   }

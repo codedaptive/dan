@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 
 from dan.hooks.words.brace_words import brace_words
+from dan.hooks.words.config import PKG_ROUTE
+from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
@@ -10,6 +12,8 @@ from dan.hooks.zone_guard.copy_operands import copy_operands
 from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.glued_operand import glued_operand
 from dan.hooks.zone_guard.inner_git import inner_git
+from dan.hooks.zone_guard.named_request_doc import named_request_doc
+from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_unplaced_interface import refuse_unplaced_interface
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.session_value import session_value
@@ -64,6 +68,11 @@ def _judge_landings(ctx, cmd, sources, dest, cwd):
                 check_staff_write(ctx, str(Path(folder) / Path(src).name), cwd, f"{cmd} into")
 
 
+def _refuse_named_doc(ctx, cmd, args, cwd, stdin):
+    if reason := named_request_doc(ctx, cmd, args, cwd, stdin):
+        deny(PKG_ROUTE + reason)
+
+
 def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object = None,
                            process: bool = False, envs: dict | None = None) -> None:
     if cmd == "git":
@@ -76,12 +85,16 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
     if cmd in ("sed", "gsed", "perl"):
         for word in sed_perl_inplace_files(cmd, args):
             check_staff_write(ctx, word, cwd, f"{cmd} -i on")
+        _refuse_named_doc(ctx, cmd, args, cwd, stdin)
         return
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
         _check_rsync_writes(ctx, cmd, args, cwd)
         _check_copy(ctx, cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "unlink", "tee", "touch", "truncate", "sudoedit"):
         for word in copy_operands(cmd, args):
+            if cmd == "tee":
+                refuse_global_gitconfig(ctx, word, cwd, "writing")
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
+        _refuse_named_doc(ctx, cmd, args, cwd, stdin)
         inner_git(ctx, cmd, [cmd, *args], cwd, envs or {}, workshop_only=True, stdin=stdin)

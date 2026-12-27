@@ -249,7 +249,22 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     ],
     pytest.param("orc", 'echo patch | frob "git -c alias.zap=status -c include.path=f zap"',
                  "include.path", id="orc-runner-frob-include"),
-    pytest.param("orc", "git -c alias.zap=status -c include.path=f status", False, id="orc-no-stdin-include-status"),
+    pytest.param("orc", "git -c alias.zap=status -c include.path=f status", "include.path", id="orc-no-stdin-include-status"),
+    *[
+        pytest.param(seat, command, token, id=f"{seat}-no-stdin-include-{form}")
+        for seat in ("zoned", "walled", "orc")
+        for form, command, token in (
+            ("builtin", "git -c include.path=f status", "include.path"),
+            ("builtin-conditional", "git -c includeIf.gitdir:x.path=f status", "includeIf"),
+            ("builtin-config-env", "git --config-env=include.path=V status", "include.path"),
+            ("alias-expansion", "git -c alias.zap='-c include.path=f status' zap", "include.path"),
+            ("alias-option", "git -c alias.zap=status -c include.path=f zap", "include.path"),
+            ("alias-config-env", "git -c alias.zap='--config-env=include.path=V status' zap", "include.path"),
+            ("environment", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
+             "include.path"),
+        )
+        if form != "environment" or seat != "zoned"
+    ],
     *[
         pytest.param(seat, 'echo patch | frob "git -c alias.a=b -c alias.b=status a"', False,
                      id=f"{seat}-runner-readable-status")
@@ -275,7 +290,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("equals", "echo patch | =git -c alias.zap='!git apply' zap"),
         )
     ],
-    pytest.param("designer", "G=git; $G -c include.path=f status", False, id="designer-rewritten-include"),
+    pytest.param("designer", "G=git; $G -c include.path=f status", "include.path", id="designer-rewritten-include-refused"),
     pytest.param("docs-review", "git -c include.path=f status", "include.path", id="docs-review-include"),
     pytest.param("director", "git -c include.path=f status", "a Director seat is read-only", id="director-include"),
     pytest.param("nagatha", "git -c include.path=f status", False, id="nagatha-include"),
@@ -336,6 +351,14 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
 
 
 @pytest.mark.parametrize("seat,value,command,refused", [
+    *[
+        pytest.param(seat, value, "git x", "an ssh -F file", id=f"ff-ssh-config-alias-{name}-{seat}")
+        for seat in ("zoned", "walled", "designer", "packages-lane")
+        for name, value in (("carry", "-c core.sshCommand='ssh -F cfg' fetch"),
+                            ("body", "!ssh -F cfg host"))
+    ],
+    *(pytest.param(seat, None, "git x", ("git `x`", "cannot read"),
+                   id=f"ff-ssh-config-alias-unread-{seat}") for seat in ("designer", "zoned")),
     *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),
@@ -358,5 +381,8 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
 def test_config_write_clone_alias(tmp_path, seat, value, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat)
     ctx.ports.git.init(cwd)
-    ctx.ports.git.set_config(cwd, "alias.x", value)
+    if value is None:
+        ctx.ports.git.missing_folders.add(cwd)
+    else:
+        ctx.ports.git.set_config(cwd, "alias.x", value)
     check_config_write((ctx, cwd, packages_only), command.replace("{clone}", shlex.quote(cwd)), refused)

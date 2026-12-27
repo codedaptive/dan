@@ -302,7 +302,7 @@
         "/home/devlop/fixture/rows"
       ],
       "files": {
-        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"/Users/bob/devlop/codeteam/bin/codeteam push-up teams/codeteam.toml zone -f feat -m msg\"}}]}}\n"
+        "/turn": "{\"type\": \"user\", \"message\": {\"content\": \"go\"}}\n{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"name\": \"Bash\", \"input\": {\"command\": \"/home/fixture/devlop/codeteam/bin/codeteam push-up teams/codeteam.toml zone -f feat -m msg\"}}]}}\n"
       },
       "tracked": {},
       "links": {}
