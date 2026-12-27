@@ -105,6 +105,10 @@
 
 - The HTTP fixture serves only loopback and skips real exchanges when listener creation is denied — lib/dan/contracts/test_net.py::test_moot_post_and_get
 
+## Landing docs
+
+- The landing_docs fixture runs the LandingDocs contract on the in-memory MemoryLandingDocs — lib/dan/contracts/test_landing_docs.py::test_note_docs_land
+
 ## Zone rules
 
 - Jobs in a common package take turns on disk and in memory — lib/dan/contracts/test_zone.py::test_queue_packages

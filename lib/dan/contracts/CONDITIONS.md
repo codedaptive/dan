@@ -171,6 +171,12 @@
 
 - Both transports send the requested bytes and headers — lib/dan/contracts/test_net.py::test_moot_post_and_get
 
+## Landing docs
+
+- A docs land note is kept with a None job and its landed squash is named by docs_folders — lib/dan/contracts/test_landing_docs.py::test_note_docs_land
+- docs_folders gives {wo, squash, commit} for each landed squash whose job is None or at most the highest done, and leaves out a job above done and a squash never landed — lib/dan/contracts/test_landing_docs.py::test_docs_folders
+- record_docs_landed returns the landed row's id — lib/dan/contracts/test_landing_docs.py::test_record_docs_landed
+
 ## Zone command dependencies
 
 - Directory links can be identified and resolved even with a missing child — lib/dan/contracts/test_files.py::test_directory_link

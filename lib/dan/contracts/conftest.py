@@ -24,6 +24,7 @@ from dan.contracts.program.test_files_resolve import link_tree
 from dan.contracts.program.test_git import committed_seed, empty_repository, history_calls, repository
 from dan.contracts.program.test_git_detach import working_file
 from dan.contracts.program.test_index_backup import database
+from dan.contracts.program.test_landing_docs import landing_docs
 from dan.contracts.program.test_launchd import (
     delayed_job,
     domain,
