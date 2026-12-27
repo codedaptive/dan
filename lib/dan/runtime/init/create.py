@@ -38,6 +38,7 @@ from dan.runtime.init.provision import (
     run_land_entries,
     trust_step,
 )
+from dan.runtime.init.write_login_agents import write_login_agents
 
 
 def cmd_init(session: Session, t, args):
@@ -166,11 +167,11 @@ def cmd_init(session: Session, t, args):
     Roles.render_roles(session, t, team)
     Scripts.write_restart_file(session, t)
     trust_step(session, t, team)
-    # HALTED (step 11) before land (10a), so a failing land verb leaves a new team halted; then herdr (manifest as
-    # given: check-team reads it; in-process callers may omit it) and check-team (11)
     halt_new_team(session, t, new)
     for line in run_land_entries(session, t) + add_herdr_team(session, getattr(args, "manifest", None) or t.manifest):
         Output.say_line(session, f"still to run: {line}")
+    for path in write_login_agents(ports, t.manifest):
+        Output.say_line(session, f"login agent: wrote {path}")
     run_check_team(ports, t)
     if new:
         print(f"Next: after one throwaway work order passes (docs/new-team.md step 11), remove {t.home / 'HALTED'}", file=session.ports.stdout())

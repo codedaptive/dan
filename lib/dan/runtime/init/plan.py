@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.runtime.init.login_agents import login_agents
 from dan.runtime.lanes import Lanes
 from dan.runtime.roles_landing import land_cmd
 
@@ -104,7 +105,7 @@ def _commit(ports: RuntimePorts, repo: Path, ref: str) -> str:
 
 def init_plan(session: Session, t, new: bool) -> list[str]:
     """The --dry-run lines for init's steps from docs/new-team.md (hand steps, detaching a landing team's
-    checkout that is on the base, agents, designer homes, land's entries, the herdr plugin listing, HALTED,
+    checkout that is on the base, agents, designer homes, land's entries, the herdr plugin listing, login agents, HALTED,
     check-team), in the order cmd_init runs them, except HALTED, which cmd_init writes before land's entries.
     The agents line names agents-bundle at the tool root when the manifest has no claude_source and that folder
     exists, since install_catalog then leaves the install to seed_claude_home; otherwise it names generate.py."""
@@ -120,6 +121,7 @@ def init_plan(session: Session, t, new: bool) -> list[str]:
             *(f"  would make the designer's home {home}" for home in designers if not ports.files.exists(home)),
             *(f"  would run {land_cmd(session, t)} {' '.join(verb)}" for verb in land_entries(t)),
             f"  would add {t.manifest} to the herdr plugin's teams.toml",
+            *(f"  would write {path}" for path, _ in login_agents(ports, t.manifest)),
             *([f"  would write {t.home / 'HALTED'}"] if new else []),
             f"  would run codeteam-check-team {t.manifest}"]
 
