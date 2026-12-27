@@ -191,7 +191,15 @@ session whose turn ended on an API error.
    - No NOTE goes for a helper its session stopped itself. None goes for one that the session's first prompt after a
      restart already named (SPEC-branch-flow-v5.5 §9 step 9).
    - A helper is named dead once.
+   - When a helper is found dead but its TaskStop source cannot be read, the loop holds the notice and records when it
+     first found the stop unknown. If the source becomes readable first, the ordinary judgment applies. Otherwise,
+     after 1800 seconds it names the helper once in the dead NOTE, marked `unknown-stop`, without the first-prompt
+     exemption.
    - A helper in any other state gets no NOTE of its own. Point 6 names it where the patrol or `watch-agent` reports.
+   - Each tick has a 16,000,000-byte transcript-read budget, reset at the start of the tick, with an allowance for
+     one read beyond the budget. A deferred read is unknown, not evidence of death; its judgment continues on a
+     later tick. A patrol round with a deferred read records no findings and is rerun, carrying forward eligible
+     judgments and already-read transcript data.
 6. **The patrol and `watch-agent` take the same rule.** Neither judges a helper by a quiet transcript, a quiet folder,
    or the processes in its folder.
    - The patrol's `DEAD LEAD` line names only a lead that point 4 finds dead. A lead in another state gets a line
