@@ -6,7 +6,7 @@ from dan.runtime.lanes import Lanes
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.runtime.save_push_on import save_push_on
+from dan.wujiflow.save_push_switched import save_push_switched
 
 import collections
 import json
@@ -30,7 +30,7 @@ from dan.runtime.api_resume.settings import BUILD_IDLE_HOURS
 
 def retire_approved(session: Session, t, team, dry_run, only_lane="") -> int:
     ports = session.ports
-    local_only = save_push_on(session.ports.git, t)
+    local_only = save_push_switched(session.ports.git, str(t.repo), t.m)
     n = 0; changed = False
     for f, rec in team.get("features", {}).items():
         if not rec.get("approved") or rec.get("retired"):

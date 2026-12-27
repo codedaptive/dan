@@ -4,8 +4,8 @@ from dan.runtime.idle import IDLE_SENDER
 from dan.runtime.lanes import Lanes
 from dan.runtime.output import Output
 from dan.runtime.records import Records
-from dan.runtime.save_push_on import save_push_on
 from dan.runtime.say import Say
+from dan.wujiflow.save_push_switched import save_push_switched
 
 from pathlib import Path
 
@@ -111,7 +111,7 @@ def cmd_sweep(session: Session, t, args):
 
 
 def branches_swept_by_loop(ports: RuntimePorts, t) -> bool:
-    return not save_push_on(ports.git, t) and ports.files.exists(t.home / 'v2' / 'up')
+    return not save_push_switched(ports.git, str(t.repo), t.m) and ports.files.exists(t.home / 'v2' / 'up')
 
 
 def cmd_sweep_branches(session: Session, t, args):

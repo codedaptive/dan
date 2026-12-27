@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dan.runtime.save_push_on import save_push_on
+from dan.wujiflow.save_push_switched import save_push_switched
 
 if TYPE_CHECKING:
     from dan.ports.git import GitRemotes
 
 
 def save_push_words(git: GitRemotes, t) -> dict[str, str]:
-    if not save_push_on(git, t):
+    if not save_push_switched(git, str(t.repo), t.m):
         return {}
     return {
         "lead_verbs": (

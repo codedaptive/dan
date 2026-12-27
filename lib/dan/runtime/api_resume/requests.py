@@ -23,7 +23,7 @@ from dan.runtime.api_resume.removal import (
 )
 from dan.runtime.mirror_target import mirror_target
 from dan.runtime.git import git
-from dan.runtime.save_push_on import save_push_on
+from dan.wujiflow.save_push_switched import save_push_switched
 
 
 def _ledger_rows_for(session: Session, t, team, feature):
@@ -75,7 +75,7 @@ def drop_request_branches(session: Session, t, ids, why, dry_run) -> int:
                    for l in git(ports, t.repo, "worktree", "list", "--porcelain", check=False).stdout.splitlines()
                    if l.startswith("branch ")}
     branches = [b for b in map(_request_branch, ids) if b not in checked_out]
-    local_only = save_push_on(session.ports.git, t)
+    local_only = save_push_switched(session.ports.git, repo, t.m)
     target = None if local_only else mirror_target(ports, t)
     req = [b for b in branches if b.startswith("req/")]
 
