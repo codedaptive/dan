@@ -52,6 +52,7 @@ def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
     pytest.param("cat <<EOF\n$(rm {bf})\nEOF", "f", id="u1-unquoted-heredoc-body"),
     pytest.param("cat <<'A'\nx\nA\ncat <<B\nit's $(rm {bf})\nB", "f", id="u1-second-heredoc-body"),
     pytest.param("cat <<A; cat <<B\nx\nA\nit's $(rm {bf})\nB", "f", id="u1-two-heredocs-one-line"),
+    pytest.param("cat <<E <<F\necho 'a\nE\nF\ntouch {bf}\necho 'b\n", "message:could not read this command line", id="heredoc-doubt-body-quote"),
     pytest.param("cat <<EOF\nit's $(rm {bf})", "message:command substitution", id="u1-unterminated-heredoc"),
     pytest.param("echo " + "$(echo " * 600 + "true" + ")" * 600, "message:command substitution", id="u1-deep-nesting"),
     pytest.param("echo " + "$(" * 600 + "true" + ")" * 600, "message:is rewritten by the shell", id="u1-deep-nesting-command-word"),
