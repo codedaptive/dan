@@ -39,6 +39,18 @@ def test_public_delta_keeps_signature_changes_and_excludes_moves():
     }
 
 
+def test_body_only_change_leaves_interface_unchanged():
+    team = SimpleNamespace(zones={"a": ["src"]})
+    diff = """+++ b/src/a.rs
+-    let x = 1;
++    let x = 2;"""
+
+    def absent(kind, name):
+        return False
+
+    assert api_classify(team, "a", diff, absent, absent) == {"removed": [], "changed": [], "added": []}
+
+
 def test_step_preserves_strict_text_and_newlines():
     ports = memory()
     ports.proc.programs["/bin/sh"] = lambda req: (1, Result(0, b"a\r\nb\r", b"c\n"))
