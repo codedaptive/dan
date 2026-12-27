@@ -205,7 +205,7 @@ $EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it mana
 manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
 ```
 
-`codeteam init` can add the team's `[[team]]` entry through `codeteam2.plugin_ports.register` and `dan.plugin.add_team.add_team`: it
+`codeteam init` can add the team's `[[team]]` entry through `codeteam2.plugin_ports.register` and `dan.plugin.add_team.add_team`: `register` defaults to `autostart=False`, and init passes that value. The entry
 is appended with `autostart = false` only when no entry resolves to the same manifest; the manifest written is the
 absolute path as given (a symlinked `teams/<team>.toml` keeps its name); the file is replaced atomically with its
 mode kept; the rest of the file is left as it was.
