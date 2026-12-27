@@ -1,5 +1,5 @@
 """Seat definitions and the launch inputs shared with the session runtime."""
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -52,6 +52,7 @@ class TeamPorts:
     seats: SeatSource
     tasks: Path
     log: Callable[[str], None]
+    env: Mapping[str, str]
 
 
 @dataclass(frozen=True)

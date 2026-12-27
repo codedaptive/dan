@@ -10,6 +10,12 @@ from dan.model.team import LaunchTarget
 from dan.ports.team import SeatSource
 
 
+def test_process_env(sessions, tmp_path):
+    ports, _, _ = sessions()
+    assert ports.env["HOME"] == str(tmp_path)
+    assert ports.env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "cfg")
+
+
 def test_session_inputs(sessions, tmp_path):
     """The program fixture loads the session modules and opens a disposable team from its manifest."""
     ports, _, _ = sessions()

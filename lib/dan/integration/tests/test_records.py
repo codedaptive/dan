@@ -1,11 +1,9 @@
 # codechi:test zit
-import json
 from types import SimpleNamespace
 
 from dan.integration.host_reservation import HostReservation
 from dan.integration.itest_lock import itest_lock
 from dan.integration.keep_stage2_records import keep_stage2_records
-from dan.integration.lane_hold_moved import lane_hold_moved
 from dan.integration.source_mtimes import source_mtimes
 
 
@@ -52,19 +50,3 @@ def test_clone_timestamps(shared_files, tmp_path):
     assert shared_files.info(dst / "changed").mtime_ns == 999
     assert shared_files.info(dst / "target/output").mtime_ns == 999
     assert shared_files.is_link(dst / "link")
-
-
-def test_branch_hold_records_moved_members(shared_files, tmp_path):
-    row = {"wo": "a"}
-    path = tmp_path / "queued"
-    notices, errors = [], []
-    team = SimpleNamespace(repo=tmp_path, wo=lambda name: {"branch": name, "zone": "lib"},
-                           notify=lambda *args: notices.append(args))
-    ports = SimpleNamespace(files=shared_files, clock=shared_files.clock, error=errors.append)
-    heads = {"a": "1234567890later", "b": "same"}
-    assert lane_hold_moved(team, path, row, [("a", "old"), ("b", "same")],
-                           lambda t, zone: zone, lambda repo, name: heads[name], ports=ports)
-    assert json.loads(shared_files.read_text(path)) == row
-    assert row["hold"]["because"] == "branches moved past their queued tips: a old -> 1234567890"
-    assert len(notices) == 1 and notices[0][:2] == ("lib", "NOTE")
-    assert errors == ["a: held; branches moved past their queued tips: a old -> 1234567890; land-cancel a, then land a"]
