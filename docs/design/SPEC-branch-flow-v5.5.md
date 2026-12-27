@@ -1336,7 +1336,8 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
    - **The milestone status fact has one form** (Orc-Dan #47417, creator #47427, runtime #47388; ADR 0216). The
      orchestrator keeps the team's progress in one fact, and `codeteam milestone` writes it: subject `<product>`,
      predicate `milestone status <product>`. The writer files the new fact, reads it back, and then retires the one
-     it replaces. So one is active at a time.
+     it replaces. So one is active at a time. Before filing, the writer searches MOOT with both the subject and
+     `milestone status <product>` predicate; a decision filing's initial search has no predicate filter.
      - Every reader, the Director included, reads it by that subject and predicate, through the milestone reader in
        the writer's own store. It never reads it through the decisions reader, which takes only `decided` and
        `decision needed`, so decisions and milestones are never mixed.
