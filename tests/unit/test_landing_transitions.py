@@ -261,11 +261,12 @@ def test_withdraw_guard(landing_case, monkeypatch, held):
     assert not ports.files.exists(team.dir / "withdrawn/A.json")
 
 
+@pytest.mark.parametrize("checked_out", [(), ("/team/repo", "/team/zwt/app")], ids=["origin-moved", "checked-out"])
 @pytest.mark.parametrize("grouped", [True, False])
 @pytest.mark.parametrize("step", ["land-change", "land-verdict"])
-def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped, step):
+def test_refused_publish_outcome_decides_reset(landing_case, monkeypatch, capsys, grouped, step, checked_out):
     ports, team = landing_case
-    refused = SimpleNamespace(position="new-origin")
+    refused = SimpleNamespace(base="main", position="new-origin", checked_out=checked_out)
     monkeypatch.setattr(single.gate, "publish", lambda *a, **kw: ([], refused, None))
     reset = Mock()
     monkeypatch.setattr(single.publication_reset, "reset_landing", reset)
@@ -278,7 +279,12 @@ def test_refused_publish_resets_to_new_origin(landing_case, monkeypatch, grouped
         else:
             single.publish_landing(ports, team, "A", rec, team.repo, step)
     assert exc.value.code == 3
-    reset.assert_called_once_with(ports, team, rec, team.repo, origin="new-origin", step=step)
+    if checked_out:
+        reset.assert_not_called()
+        assert ("git -C /team/repo switch --detach; git -C /team/zwt/app switch --detach, then repeat the same command"
+                in capsys.readouterr().err)
+    else:
+        reset.assert_called_once_with(ports, team, rec, team.repo, origin="new-origin", step=step)
 
 
 @pytest.mark.parametrize("previous", [None, {"change_id": "B", "zone": "web", "commit": "prior", "base": "base"}])

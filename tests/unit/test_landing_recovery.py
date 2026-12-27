@@ -31,7 +31,7 @@ def test_dirty_checkout_reports_owed_restarts(monkeypatch, team):
     checkout.move_live_checkout(ports, team, "old", "new")
     move.assert_not_called()
     assert all(word in note.call_args.args[-1] for word in
-               ("changed.py", "codeteam2 loops", "landing runners", "build queue", "checkout --detach main"))
+               ("changed.py", "codeteam2 loops", "landing runners", "build queue", "switch --detach main"))
 
 
 @pytest.mark.parametrize("started, waited", [(1, "set A"), (2, "no job running"), (3, "no job running")])

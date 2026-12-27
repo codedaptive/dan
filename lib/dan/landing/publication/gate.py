@@ -12,7 +12,7 @@ from dan.landing.records.evidence import (
 from dan.landing.shared.commands import GATE, die, out
 from dan.landing.shared.records import save_record
 from dan.manifest.landing import jin2
-from dan.model.errors import PublishRefused
+from dan.model.errors import JjError, PublishRefused
 
 
 def integration_tip(ports, team, folder):
@@ -38,8 +38,17 @@ def prove_landing(ports, team, folder, rec):
     return False
 
 
+def _detach_base(ports, team, base):
+    repo = str(team.repo)
+    try:
+        if ports.git_history.symbolic_ref(repo) == f"refs/heads/{base}":
+            ports.git_history.checkout(repo, "HEAD", detached=True)
+    except JjError as error:
+        reason = " ".join(str(error).split())
+        ports.emit(f"NOTE: could not detach {repo} from {base} before publishing: {reason}", file=ports.stderr())
+
+
 def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no_new_failure):
-    """On a refused move, release the approvals lock before the caller resets integration."""
     base = team.m.get("base", "main")
     current = jin2(team.m)
     if current:
@@ -61,6 +70,7 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             add_evidence(ports, team, "ccjin-proven", tip)
         if current and integration_tip(ports, team, folder) != tip:
             die(ports, "G8: integration moved after proof; nothing published", GATE)
+        _detach_base(ports, team, base)
         try:
             return [], None, ports.history.publish(folder, base, team.integration, expected)
         except PublishRefused as refusal:

@@ -53,7 +53,7 @@ def lfs_pointer_kept(ports: LandingPorts, repo: Path, base: str, line: str) -> s
 
 
 def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: str) -> None:
-    """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
+    """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git switch
     --detach <base>` (SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
     from old to tip owes (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
     that code (restart_repo_loops) when the diff touches loop code; a checkout holding bin/codeteam-land has every
@@ -81,7 +81,7 @@ def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: st
     if paths:
         owed = _owed_wording(*_owed_restarts(ports, team, old, tip))
         promote_note(ports, team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: commit or restore its "
-                           f"uncommitted changes, then run git checkout --detach {base} there{owed}. Changed: "
+                           f"uncommitted changes, then run git switch --detach {base} there{owed}. Changed: "
                            f"{' '.join(paths)}")
         return
     try:
@@ -119,10 +119,10 @@ def _move_live_checkout_error(ports: LandingPorts, team: Team, base: str, kept: 
         for file, pointer in kept.items():
             saved[file] = ports.files.read_bytes(file)
             ports.files.write_text(file, pointer)
-        moved = git(ports, team.repo, "checkout", "-q", "--detach", base, check=False)
+        moved = git(ports, team.repo, "switch", "-q", "--detach", base, check=False)
         if not moved.returncode:
             return ""
-        error = moved.stderr.strip() or f"git checkout exited {moved.returncode}"
+        error = moved.stderr.strip() or f"git switch exited {moved.returncode}"
         restored = git(ports, team.repo, "read-tree", "-q", "--reset", "-u", "HEAD", check=False)
         if restored.returncode:
             return f"{error}; restoring the index failed: {restored.stderr.strip()}"

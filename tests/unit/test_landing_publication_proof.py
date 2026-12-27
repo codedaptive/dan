@@ -6,11 +6,86 @@ from types import SimpleNamespace
 import pytest
 from dan.fakes.clock import FakeClock
 from dan.landing.checks import g7
-from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
-from dan.landing.publication import gate
+from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE
+from dan.landing.publication import batch, gate, single
 from dan.program.landing import landing_ports
 from dan.testing.check_marker import check_marker
+from dan.testing.wujiflow import approved_landing, history_store, joined_request
+from dan.wujiflow.api import Workflow
 from landing_cases import case  # noqa: F401
+
+
+@pytest.fixture
+def publication_worktree(case, monkeypatch):
+    ports, team = case
+    git = ports.git_history
+    git.init(str(team.repo))
+    wuji = history_store(git, team.repo, {"a/file": "base\n"}, remote=False)
+    wuji.initialize(team.repo, "main", team.integration, {"a": ["a"], "b": ["b"]})
+    git.set_config(team.repo, "codeteam.publishPush", "false")
+    joined_request(wuji, team.repo, path="a/file", text="change\n")
+    squash = wuji.squash(team.repo, "a")["commit"]
+    tip = approved_landing(wuji, team.repo, squash)
+    ports.history = Workflow(git, git, wuji, ports.files, ports.clock, ports.proc, lambda: "", lambda: (1, ""),
+                             team.root, {})
+    monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
+    base = git.resolve(team.repo, "main")
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base, "refs/heads/integration": tip}})
+    return ports, team, base, tip, squash
+
+
+@pytest.mark.parametrize("grouped", [False, True], ids=["single", "batch"])
+def test_checked_out_publication_preserves_landing(publication_worktree, capsys, grouped):
+    ports, team, base, tip, squash = publication_worktree
+    git = ports.git_history
+    linked = team.root / "base-checkout"
+    git.add_worktree(team.repo, str(linked), "main")
+    member = {"change_id": "A", "zone": "a", "commit": squash}
+    rec = {"batch": [member]} if grouped else member
+    rec.update(base=base, g7_tested=tip, result_ids=["proof"])
+    landing = team.dir / LANDING_FILE
+    team.save_record(landing, rec)
+    before = ports.files.read_text(landing)
+
+    with pytest.raises(SystemExit) as stop:
+        if grouped:
+            batch.publish_batch(ports, team, rec, team.repo)
+        else:
+            single.publish_landing(ports, team, "A", rec, team.repo)
+
+    assert stop.value.code == 3
+    assert f"git -C {linked} switch --detach, then repeat the same command" in capsys.readouterr().err
+    assert git.resolve(team.repo, "refs/heads/main") == base
+    assert git.resolve(team.repo, "refs/heads/integration") == tip
+    assert ports.files.read_text(landing) == before
+    assert not [note for note in team.notifications if note[1] == "NOTE"]
+
+
+@pytest.mark.parametrize("conflicted", [False, True], ids=["attached", "detach-fails"])
+def test_publish_detaches_base_checkout(publication_worktree, capsys, conflicted):
+    ports, team, base, tip, squash = publication_worktree
+    git = ports.git_history
+    git.checkout(team.repo, "main")
+    if conflicted:
+        git.working(team.repo).conflicts.append("a/file")
+    rec = {"change_id": "A", "zone": "a", "commit": squash, "g7_tested": tip, "result_ids": ["proof"]}
+
+    left, refusal, target = gate.publish(
+        ports, team, rec, team.repo, base, recheck=True, passed=True, comments=False, no_new_failure=False
+    )
+
+    assert left == []
+    if conflicted:
+        assert refusal is not None and refusal.checked_out == (str(team.repo),)
+        assert target is None
+        lines = capsys.readouterr().err.splitlines()
+        assert len(lines) == 1 and "NOTE" in lines[0] and str(team.repo) in lines[0]
+        assert git.resolve(team.repo, "refs/heads/main") == base
+    else:
+        assert refusal is None and target == tip
+        assert git.symbolic_ref(team.repo) is None
+        assert git.resolve(team.repo, "HEAD") == base
+        assert git.resolve(team.repo, "refs/heads/main") == tip
 
 
 def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):

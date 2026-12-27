@@ -19,6 +19,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.publication import gate
+from dan.landing.publication.die_if_checked_out import die_if_checked_out
 from dan.landing.reach.dependencies import reach
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
@@ -43,53 +44,6 @@ def publish_landing(
     published: str | None = None,
     moves: bool = True,
 ) -> None:
-    """G8 (callers hold the landing lock): a Jin landing must still be at its tested tip.
-    Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
-    moved), with recheck the review is read again and, when it stands, base moves to integration only if it is still
-    where this tool recorded it; nothing else runs under the lock. A change sent back, withdrawn, or reworked and
-    approved again at another commit after it landed (unapproved_members) is not published: once the lock is released
-    integration goes back to the recorded base (reset_landing), the zone's coordinator is told it lands again once Kong
-    approves it again (sent back), is retired (withdrawn: its next squash is a new change) or lands at its new commit
-    in the next batch (reworked), and the publish refuses (exit 3) with base unmoved. publish_batch
-    passes recheck=False and published=target for each member, so it neither takes the approvals lock nor moves base
-    again. A refused move (base moved): once the lock is released integration goes back to the base where it is now and
-    the change lands again from G6 after accept-positions (exit 3): base is not recorded, so the next land-change stops
-    at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
-    that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
-    LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
-    after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
-    or finishes a matching move without duplicating the change's row at that commit. When this publish moved base from its recorded position (a
-    batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
-    runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
-    (move_live_checkout) if the diff from the recorded
-    base touches their code (or there is no recorded base, or the diff or a program file cannot be read).
-    After move_live_checkout, pack_refs runs `git pack-refs --all`; a failure prints one stderr line.
-    Then this squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
-    PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
-    (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame
-    searches. Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
-    published (set_published), the set ends (_end_published_set), so a batch's last member ends it. Then §9: the
-    findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
-    entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
-    held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
-    that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
-    coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
-    which never raises), and the placeless failures rec carries in "g7_placeless", with any an earlier landing left
-    in OWED_FILE, are filed to orc (file_placeless: rec's were moved to OWED_FILE, with off_path_fix_forward's
-    owe_only, before LANDING_FILE was removed, so a raise after the removal leaves them owed; a failed filing is one
-    stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
-    reworked, or as base moved, they are filed before the exit, a failed filing again one stderr line before the
-    refusal, and on any other refusal or failure none is). With moves=False, publish_batch handles the moves
-    once after all member rows. Otherwise the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a
-    batch's member zones) moving alone as published (move_published_zones: the publish stands when they fail: exit 1
-    for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
-    SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
-    there instead and run once the landing lock is released. `step`
-    (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
-    `published`, the commit Wuji already moved base to (wuji_published), resumes unfinished bookkeeping:
-    no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as
-    moved to it, from the record's base with recheck (accept-positions may already have recorded it), else from the
-    recorded position, and everything after the move runs as above."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (recorded_positions(ports, team.dir / POSITIONS_FILE) or {}).get(base_ref)
@@ -128,6 +82,7 @@ def publish_landing(
             GATE,
         )
     if refused:
+        die_if_checked_out(ports, refused)
         publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
         die(

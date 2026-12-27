@@ -33,11 +33,11 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `tests/unit/land-v55-landing_list.py` → `tests/unit/test_landing_batch_decisions.py::test_landing_list`
 - `tests/unit/land-v55-move_zones_onto.py` → `tests/unit/test_landing_transitions.py::test_move_rechecks_hold_under_lock`, `tests/unit/test_landing_transitions.py::test_moved_squash_review`
 - `tests/unit/land-v55-orc.py` → `tests/unit/test_landing_batch_decisions.py::test_orc_once`
-- `tests/unit/land-v55-publish_batch.py` → `tests/unit/test_landing_transitions.py::test_published_batch_moves_once`, `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `tests/unit/land-v55-publish_batch.py` → `tests/unit/test_landing_transitions.py::test_published_batch_moves_once`, `tests/unit/test_landing_transitions.py::test_refused_publish_outcome_decides_reset`
 - `tests/unit/land-v55-publish_landing-sets.py` → `tests/unit/test_landing_transitions.py::test_set_ends_after_last_publication`
 - `tests/unit/land-v55-publish_landing.py` → `tests/unit/test_landing_transitions.py::test_publish_notifies_other_zones`
-- `tests/unit/land-v55-refused-again.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
-- `tests/unit/land-v55-refused-publish.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `tests/unit/land-v55-refused-again.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_outcome_decides_reset`
+- `tests/unit/land-v55-refused-publish.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_outcome_decides_reset`
 - `tests/unit/land-v55-report_moved_zone.py` → `tests/unit/test_landing_transitions.py::test_paused_move_notifies_once`, `tests/unit/test_landing_batch_decisions.py::test_move_notifications_reset`
 - `tests/unit/land-v55-rerecord_approval.py` → `tests/unit/test_land_review_save_kept_approval.py::test_save_kept_approval`
 - `tests/unit/land-v55-reset_batch.py` → `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
@@ -71,7 +71,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 - `zone/tests/integration/land-v55-ccwuji-squash-wos-real.py` → `tests/unit/test_landing_publish_moves.py::test_squash_wos`
 - `zone/tests/integration/land-v55-ccwuji-verdict-fail-real.py` → `tests/unit/test_landing_batch_decisions.py::test_failure_includes_set_partners`, `tests/unit/test_landing_batch_decisions.py::test_reset_waiting_landing`
 - `zone/tests/integration/land-v55-ccwuji-withdraw-real.py` → `tests/unit/test_landing_transitions.py::test_withdraw_guard`, `tests/unit/test_landing_publish_moves.py::test_waiting_and_withdrawal`
-- `zone/tests/integration/land-v55-change-naming.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_resets_to_new_origin`
+- `zone/tests/integration/land-v55-change-naming.py` → `tests/unit/test_landing_transitions.py::test_refused_publish_outcome_decides_reset`
 - `zone/tests/integration/land-v55-close-fixes-leftover.py` → `tests/unit/test_landing_transitions.py::test_close_leftovers_only_after_publish`
 - `zone/tests/integration/land-v55-cmd_backfill_wos.py` → `tests/unit/test_landing_batch_decisions.py::test_backfill_order`
 - `zone/tests/integration/land-v55-cmd_fix_folder.py` → `tests/unit/test_landing_review_commands.py::test_fix_folder`

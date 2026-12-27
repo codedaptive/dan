@@ -25,7 +25,7 @@ build="-e cargo-target -e target -e .build -e .codegraph -e node_modules"    # w
 # Python's bytecode caches are ignored files, which `git clean -fd` keeps, so a test that reads the tree saw the last
 # run's (Orc-Aimodel #4014, D367): they go at each checkout, outside the kept folders, and the suite writes none.
 export PYTHONDONTWRITEBYTECODE=1
-git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
+git switch -q --discard-changes --detach "$h" && git clean -q -fd $build $keep &&
   git clean -q -fdx $build -e DerivedData $keep -- ':(glob)**/__pycache__/' ':(glob)**/*.pyc' || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
