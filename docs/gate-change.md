@@ -86,11 +86,11 @@ python3 "$land" "$manifest" approve "$change" "$commit"
 ## Check integration and publication
 
 The integrator lands the approved squash on the integration branch. For a code change,
-Dan waits for the integration check, called G7.
+Dan waits for the combined integration tests.
 
 ```sh
 python3 "$land" "$manifest" land-change "$change"
-python3 "$land" "$manifest" g7-run
+python3 "$land" "$manifest" combined-tests-run
 ```
 
 Dan runs `ccjin prove --level rit` in the integration worktree and records the tested commit and
@@ -106,7 +106,7 @@ python3 "$land" "$manifest" land-verdict "$change" pass
 ```
 
 Before moving the base, Dan verifies that integration still points to the commit
-that passed G7. If the tip changed, publication stops. On success, compare the base with the commit that
+that passed the combined integration tests. If the tip changed, publication stops. On success, compare the base with the commit that
 passed the check.
 
 In the pull request, include the input that triggered the refusal, the reason Dan
