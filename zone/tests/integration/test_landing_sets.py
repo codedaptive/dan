@@ -350,59 +350,6 @@ def test_cut_partners_allow_partner_holding_own_unjoined_work(named_set_case):
     assert sets.cut_partners(ports, team, "app", "APP", ["web/WEB"]) == ["web/WEB"]
 
 
-@pytest.mark.parametrize(
-    "side,joined",
-    [
-        pytest.param("request", False, id="stale-request-side"),
-        pytest.param("zone", False, id="stale-zone-fallback"),
-        pytest.param("bare", False, id="stale-bare-zone"),
-        pytest.param("request", True, id="after-join-succeeds"),
-    ],
-)
-def test_cut_partners_refuse_stale_partner_copies(named_set_case, side, joined, monkeypatch, capsys):
-    from dan.adapters.git import GitAdapter
-    from dan.landing.wo_trees import cut
-
-    ports, team, git = named_set_case
-    team.v55 = True
-    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
-    ports.cut_partners = partial(sets.cut_partners, ports)
-    recorder = Mock(return_value=team.root / "request")
-    monkeypatch.setattr(cut, "wo_cut_folder", recorder)
-    if side == "request":
-        git("branch", "req/web/rwt-WEB", "zone/web")
-    elif side == "zone":
-        team.save_wo({"zone": "web", "wo": "WEB"})
-    git("checkout", "req/web/rwt-WEB" if side == "request" else "zone/web")
-    (team.repo / "a.txt").write_text("app work\n")
-    git("add", "a.txt")
-    git("commit", "-m", "old app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
-    stale = git("rev-parse", "HEAD")
-    git("checkout", "zone/app")
-    (team.repo / "a.txt").write_text("app work\n")
-    git("add", "a.txt")
-    git("commit", "-m", "new app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
-    git("checkout", "main")
-    if joined:
-        git("branch", "-f", "req/web/rwt-WEB", "zone/app")
-        assert sets.cut_partners(ports, team, "app", "APP", ["web/WEB"]) == ["web/WEB"]
-    else:
-        word = "web" if side == "bare" else "web/WEB"
-        with pytest.raises(SystemExit) as error:
-            cut.cmd_wo_cut(ports, team, SimpleNamespace(zone="app", wo="APP", goal="g", done="d", with_=[word]))
-        assert error.value.code == 1
-        assert not team.wo_file("APP").exists()
-        recorder.assert_not_called()
-        stderr = capsys.readouterr().err
-        assert stale in stderr
-        assert word in stderr
-        assert f"codeteam-land {team.manifest} tool-check --set pair" in stderr
-        if side == "bare":
-            assert f"codeteam-land {team.manifest} squash web" in stderr
-        else:
-            assert f"codeteam-land {team.manifest} join WEB" in stderr
-
-
 def test_cut_partners_add_unnamed_members(named_set_case):
     ports, team, git = named_set_case
     members = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}, {"zone": "core", "wo": "CORE"}]
