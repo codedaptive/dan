@@ -17,12 +17,18 @@ _WHOLE_TREE = "*"
 
 
 def _same_port(a: str | None, b: str | None) -> bool:
-    return a == b or _WHOLE_TREE in (a, b)
+    if a == b or _WHOLE_TREE in (a, b):
+        return True
+    if a is None or b is None:
+        return False
+    name_a, _, root_a = a.partition(" ")
+    name_b, _, root_b = b.partition(" ")
+    return name_a == name_b == "swift" and (not root_a or not root_b or root_a == root_b)
 
 
 def tree_busy(jobs: list[dict], job: dict, port: Callable[[dict], str | None]) -> bool:
-    """True when a running job in jobs (the whole queue will do) has job's worktree and the same port: port(other)
-    == port(job), None included, or either port is '*'."""
+    """True when a running job shares job's worktree and has a matching port: equal (including None),
+    either port is '*', or both are swift and their roots match or either root is absent."""
     return any(other.get("state") == "running" and other.get("worktree") == job.get("worktree")
                and _same_port(port(other), port(job)) for other in jobs)
 

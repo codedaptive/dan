@@ -16,10 +16,12 @@ def save_push_state(flag: bool, remote: str | None,
         return False, f"local remote {remote}: {remote}"
     if url is None and ":" not in remote:
         return False, f"missing remote {remote}: no such remote"
-    if "/" in remote.partition(":")[0] and not url:
+    if url is None and "/" in remote.partition(":")[0]:
         return False, f"local remote {remote}: {remote}"
-    if not url:
+    if not isinstance(url, str):
         return True, f"network remote {remote}"
+    if url == "":
+        return False, f"empty remote {remote}: url is empty"
     if network_url(url):
         return True, f"network remote {remote}: {url}"
     return False, f"local remote {remote}: {url}"

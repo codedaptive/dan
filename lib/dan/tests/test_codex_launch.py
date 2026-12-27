@@ -4,7 +4,7 @@ import pytest
 from dan.manifest.codex_policy import CodexPolicy
 from dan.manifest.codex_profile_stem import codex_profile_stem
 from dan.manifest.check_codex_launch import check_codex_launch
-from dan.manifest.codex_launch_refused import CodexLaunchRefused
+from dan.model.codex_launch_refused import CodexLaunchRefused
 
 
 PROFILE = b'developer_instructions = "seat text"\n[plugins."ccdan@dan-toy"]\nenabled = true\n'

@@ -14,7 +14,7 @@ class _GitRemotes:
         self.calls.append((repo, key, overrides))
         if isinstance(self.result, GitError):
             raise self.result
-        return {"remote.mirror.url": self.result}.get(key)
+        return {"remote.mirror.url": self.result, "remote.team/mirror.url": self.result}.get(key)
 
 
 @pytest.mark.parametrize("manifest,result,expected,calls", [
@@ -28,6 +28,8 @@ class _GitRemotes:
                  None, False, [("repo", "remote.mirror.url", ())], id="missing-remote"),
     pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
                  "https://example.com/x.git", True, [("repo", "remote.mirror.url", ())], id="network-url"),
+    pytest.param({"heads_remote": "team/mirror", "v2": {"save_push": True}},
+                 "https://example.com/x.git", True, [("repo", "remote.team/mirror.url", ())], id="slashed-name-network-url"),
     pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
                  "/srv/repos/x.git", False, [("repo", "remote.mirror.url", ())], id="local-path-url"),
     pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},

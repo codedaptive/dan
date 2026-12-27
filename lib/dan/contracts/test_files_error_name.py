@@ -25,3 +25,4 @@ def test_missing_relative(files, tmp_path, monkeypatch, operation):
         getattr(files, operation)("missing-record")
     assert caught.value.errno == errno.ENOENT
     assert caught.value.filename == "missing-record"
+    assert caught.value.__cause__.filename == "missing-record"

@@ -51,7 +51,7 @@ def test_add_request_folder(wire, tmp_path, monkeypatch, scenario):
         if argv[1] == "ls-tree":
             return SimpleNamespace(returncode=0, stdout="\0".join(paths) + "\0", stderr="")
         if "--version" in argv:
-            answer = {"verb": "version", "ok": True, "version": "0.9.5"}
+            answer = {"verb": "version", "ok": True, "version": "1.3.1"}
         elif argv[1:3] == ["folder", "remove"]:
             answer = ({"verb": "folder", "ok": False, "outcome": "refused", "exit": 3,
                        "lines": ["remove blocked"]} if scenario == "git-twice-remove-fails" else
@@ -140,7 +140,7 @@ def test_add_request_folder_collapse(wire, tmp_path, monkeypatch, tree, paths, f
         events.append((list(argv), str(kw["cwd"])))
         if argv[1] == "ls-tree":
             return SimpleNamespace(returncode=int(failed), stdout="\0".join(tree) + "\0", stderr="failed" if failed else "")
-        answer = ({"verb": "version", "ok": True, "version": "0.9.5"} if "--version" in argv else
+        answer = ({"verb": "version", "ok": True, "version": "1.3.1"} if "--version" in argv else
                   {"verb": argv[1], "ok": True, "outcome": "made"})
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 
@@ -183,7 +183,7 @@ def test_add_zone_folder_wait(wire, tmp_path, monkeypatch, refused, waits):
         verb = "version" if "--version" in argv else "folder"
         if verb == refused and calls.count(list(argv)) == 1:
             return SimpleNamespace(returncode=4, stdout=json.dumps(refusal), stderr="")
-        answer = {"verb": "version", "ok": True, "version": "0.9.5"} if verb == "version" else {
+        answer = {"verb": "version", "ok": True, "version": "1.3.1"} if verb == "version" else {
             "verb": "folder", "ok": True, "outcome": "made"}
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 

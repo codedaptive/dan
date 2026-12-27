@@ -1,0 +1,57 @@
+# codechi:test zut
+import pytest
+
+from dan.model.errors import GitError
+from dan.wujiflow.save_push_answer import save_push_answer
+
+
+class _GitRemotes:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def config(self, repo, key, *, overrides=()):
+        self.calls.append((repo, key, overrides))
+        if isinstance(self.result, GitError):
+            raise self.result
+        return {"remote.mirror.url": self.result}.get(key)
+
+
+@pytest.mark.parametrize("manifest,result,expected_url,expected_on,expected_reason,calls", [
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": False}},
+                 "https://example.com/x.git", None, False, "save_push off", [], id="flag-false"),
+    pytest.param({"heads_remote": "mirror", "v2": {}},
+                 "https://example.com/x.git", None, False, "save_push off", [], id="flag-absent"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 GitError("config failed"), None, False, "unreadable remote mirror: config failed",
+                 [("repo", "remote.mirror.url", ())], id="git-error"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 None, None, False, "missing remote mirror: no such remote",
+                 [("repo", "remote.mirror.url", ())], id="missing-remote"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 "", "", False, "empty remote mirror: url is empty",
+                 [("repo", "remote.mirror.url", ())], id="empty-url"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 "git@host:x.git", "git@host:x.git", True, "network remote mirror: git@host:x.git",
+                 [("repo", "remote.mirror.url", ())], id="ssh-url"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 "https://example.com/x.git", "https://example.com/x.git", True,
+                 "network remote mirror: https://example.com/x.git",
+                 [("repo", "remote.mirror.url", ())], id="https-url"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 "/srv/repos/x.git", "/srv/repos/x.git", False, "local remote mirror: /srv/repos/x.git",
+                 [("repo", "remote.mirror.url", ())], id="local-path-url"),
+    pytest.param({"heads_remote": "mirror", "v2": {"save_push": True}},
+                 "file:///srv/repos/x.git", "file:///srv/repos/x.git", False,
+                 "local remote mirror: file:///srv/repos/x.git",
+                 [("repo", "remote.mirror.url", ())], id="file-url"),
+    pytest.param({"heads_remote": "git@example.com:x.git", "v2": {"save_push": True}},
+                 GitError("no repo folder"), None, True, "network remote git@example.com:x.git", [],
+                 id="colon-named-remote"),
+])
+def test_save_push_answer(manifest, result, expected_url, expected_on, expected_reason, calls):
+    git = _GitRemotes(result)
+    answer = save_push_answer(git, "repo", manifest)
+    assert answer == (expected_url, expected_on, expected_reason)
+    assert answer[1] is expected_on
+    assert git.calls == calls

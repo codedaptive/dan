@@ -19,7 +19,7 @@ ORCHESTRATOR = "Sample coordinator"
                  10000, "lock-wait", "ccdan", "Dan", "team-mine", [ORCHESTRATOR], True, id="twice-in-window"),
     pytest.param(((9400, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (10000, "ccjin", "1", "lock-wait", "/w/team-mine/two", 0)),
-                 10000, "lock-wait", "mystery", "mystery", "team-mine", [ORCHESTRATOR], True, id="unknown-owner"),
+                 10000, "lock-wait", "mystery", "Dan", "team-mine", [ORCHESTRATOR], True, id="unknown-owner"),
     pytest.param(((6340, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (10000, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0)),
                  10000, "lock-wait", "ccdan", "Dan", "team-mine", [], False, id="sixty-one-minutes-apart"),
@@ -54,11 +54,19 @@ ORCHESTRATOR = "Sample coordinator"
     pytest.param(((9400, "ccjin", "1", "forward-failed", "/h/outbox/a", 0),
                   (10000, "ccdan mail-forward", "1", "forward-failed", "/h/outbox/b", 0)),
                  10000, "forward-failed", "ccdan mail-forward", "Dan", None, [], False, id="no-team-other-tool"),
+    pytest.param(((9400, "ccdan mail-forward", "1", "forward-failed", "/h/outbox/a", 0),
+                  (10000, "ccdan mail-forward", "1", "unreadable-record", "/h/outbox/b", 0)),
+                 10000, "forward-failed", "ccdan mail-forward", "Dan", None, [], False, id="no-team-mixed-reasons"),
     pytest.param(((9400, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (9410, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (13005, "ccdan", "1", "lock-wait", "/w/team-mine/two", 0)),
                  13005, "lock-wait", "ccdan", "Dan", "team-mine", [], False,
                  id="further-line-within-hour-of-alert"),
+    pytest.param(((9400, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
+                  (9410, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
+                  (13010, "ccdan", "1", "lock-wait", "/w/team-mine/two", 0)),
+                 13010, "lock-wait", "ccdan", "Dan", "team-mine", [ORCHESTRATOR], True,
+                 id="realert-at-hour-boundary"),
     pytest.param(((9400, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (9410, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
                   (9420, "ccdan", "1", "lock-wait", "/w/team-mine/one", 0),
@@ -78,4 +86,4 @@ def test_raise_repeated_fault(seed, now, reason, tool, owner, team, recipients, 
                                   lambda recipient, body: sent.append((recipient, body)), tool=tool, team=team)
     assert result is expected
     assert [recipient for recipient, body in sent] == recipients
-    assert all(reason in body and owner in body for recipient, body in sent)
+    assert all(reason in body and body.endswith(f"; owner {owner}") for recipient, body in sent)
