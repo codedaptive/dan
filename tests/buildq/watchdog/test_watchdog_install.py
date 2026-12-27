@@ -75,7 +75,7 @@ def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exis
             "ProcessType": "Interactive",
             "StandardOutPath": str(root / "run" / "watchdog.log"),
             "StandardErrorPath": str(root / "run" / "watchdog.log"),
-            "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+            "EnvironmentVariables": {"PATH": f"/opt/homebrew/bin:{ports.home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
         }
         assert values == expected
 
