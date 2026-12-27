@@ -393,8 +393,19 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
   - Otherwise the stripped `heads_remote` value, or `origin` when it is unset or blank, with cause `None`. This manifest-only reader does not check whether a named remote exists.
 - `checkpoint_remote(manifest: dict) -> str | None` returns the first item of that pair.
 - `checkpoint_url_key(manifest)` returns `remote.<name>.url` for a checkpoint remote whose name contains no colon, and `None` otherwise. `dan.wujiflow.checkpoint_url(git, repo, manifest)` reads that key through the git port and returns its value, or `None` when there is no key or configured URL.
-- `save_push_state(flag, remote, url=UNRESOLVED)` distinguishes an omitted URL from an explicitly resolved missing URL (`None`). With the switch on, a local remote or a resolved local URL reads off; a resolved missing name without a colon reads off as `missing remote <name>: no such remote`. An unresolved name can read on. A network URL has a colon before its first slash and does not start with `file://`. The loop resolves the checkpoint URL when opening a team and passes it into the team's runtime settings; a Git error, including a missing repository, leaves the URL `UNRESOLVED` rather than preventing the team from opening.
-- `dan.wujiflow.save_push_switched(git, repo, manifest)` checks the configured switch and checkpoint remote, resolves the checkpoint URL through git, and returns whether save-push is on; a git error returns false. Runtime settings also expose the `save_push_reason` returned by `save_push_state`.
+- **One save-push reader** (wuwm#25; SPEC v5.5 §32 step 7). Shared's `dan.wujiflow` holds the only reader of the
+  save-push answer. One call resolves the checkpoint remote's URL through the git port and returns the URL and the
+  answer together, and `dan.wujiflow.save_push_switched(git, repo, manifest)` is built on it. The loop, runtime's
+  settings and every other caller take both from it and build no URL of their own; runtime settings also expose the
+  reason it gives.
+  - With the switch on, the remote is resolved first, as SPEC v5.5 §5 step 6 orders it: a remote the repository has
+    is judged by its configured URL, whatever its name, a slash included. The name's own form is judged only when no
+    such remote exists.
+  - It reads **on** only for a network URL: a colon before the first slash, not `file://`, whether it is a remote's
+    configured URL or a value given as a URL with no such remote.
+  - It reads **off**, with its reason, for a local path or `file://` URL, a remote with no URL, a URL that is the
+    empty string, a name the repository lacks (`missing remote <name>: no such remote`), a missing repository
+    folder, and any Git error. A team still opens in each case; it opens with save-push off.
 - `lock_wait_deadline(team)` reads `[land] lock_wait_deadline_s`, defaulting to 1800 seconds. It accepts numbers below the clock's `DURATION_BOUND` (9223372036.854776 seconds), including zero, negative numbers and negative infinity. It raises `ManifestError` for a non-number, NaN, positive infinity, a value at or above the bound, or a `[land]` value that is not a table.
 
 ### Transcript lines and mail paths
@@ -1672,6 +1683,21 @@ group and the key gains ` test-group=<group>`. A group set to another group refu
 the group unset or `unit`: exit 5, the command never starts, no record answers it, and the record is REFUSED with that
 line (its group is the path's when none was set). A Rust target folder is a folder, so a request folder refuses it as a
 whole folder; the by-file form is its `.rs` file with `GROUP=integration`.
+**A declared Rust module file** (creator #61316, #61435; ADR 0285). One exception to that refusal, opt-in and narrow.
+A team whose repo's own test-one runs Rust module files declares it with `[env] CODETEAM_TEST_ONE_RUST_MODULES = "1"`
+in its manifest; it is on only at exactly `1`, and creator sets it only once the deployed zone-tool and the repo's
+test-one both support it. In such a repo, with the group unset, a module file DIR passes the gate as group
+`integration`, the run's group is set to it and the key gains ` test-group=integration`, and the file goes to the
+repo's test-one. A module file is a `.rs` at any depth under `<crate>/tests/<target>/` whose target root is
+`tests/<target>/main.rs` or a sibling `tests/<target>.rs`, every path segment an identifier, and which is not the
+top-level `main.rs` or `mod.rs` of `tests/<target>/` and not a `[[test]]` root.
+- **Exact selection.** The repo's test-one runs only the tests that module holds, nothing wider: not the whole
+  target and not the crate.
+- **Empty selection is refused.** A run that selects no test (test-one's `<dir>: no tests`, or a cargo run that ran
+  none) is a failure, never a pass, and no record answers it as passed.
+- **The default is unchanged.** Without the key, with any other value, with a group set to another group or
+  `unit`, through zone-tool's own test-one, or for a file that fails the module test above, the refusal stands as
+  written.
 A `ZONE_TEST_ONE_CMD` other than zone.mk's default (`ZONE_TEST_ONE_DEFAULT_CMD`) adds ` cmd=<first 12 hex of the sha256 of the
 expanded command>` after the group terms and before the `env:` words, so each command keeps its own record, log and lock;
 the default adds nothing. The whole-run guard's unlock and its clearing lines compare no command (cmd= is not a group word), so a
