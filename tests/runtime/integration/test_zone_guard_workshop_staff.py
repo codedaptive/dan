@@ -58,6 +58,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "TMPDIR=docs/design; rm -rf $TMPDIR/x", True, 2, id="kong-rm-assigned-tmpdir"),
     pytest.param("Kong", 'rm -rf docs/design "x', True, 2, id="kong-unclosed-design-folder"),
     pytest.param("Kong", 'echo "x > docs/design/x.md', True, 2, id="kong-unclosed-design"),
+    pytest.param("Kong", "cat <<E <<F\necho 'a\nE\nF\ntouch docs/design/x.md\necho 'b\n", True, 2, id="kong-heredoc-doubt-quote-design"),
+    pytest.param("Kong", 'cat <<E <<F\necho "a\nE\nF\nrm docs/adr/0001.md\necho "b\n', True, 2, id="kong-heredoc-doubt-dquote-adr"),
     pytest.param("Kong", 'echo "x > /tmp/z', True, 0, id="kong-unclosed-outside"),
     pytest.param("Kong", "rm -rf $UNSET_X/docs/design", False, 0, id="kong-rm-unresolved-no-workshop"),
     pytest.param("Kong", "mv docs/design/x.md /tmp/elsewhere.md", True, 2, id="kong-mv-source"),
