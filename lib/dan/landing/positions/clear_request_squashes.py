@@ -1,10 +1,11 @@
-from dan.landing.approval.storage import mark_approval_published
 from dan.landing.documents.request_squashes import request_squashes
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
 
 def clear_request_squashes(ports: LandingPorts, team: LandingTeam, accepted: str) -> None:
+    from dan.landing.approval.storage import mark_approval_published
+
     try:
         requests = request_squashes(ports, team)
     except Exception as error:
