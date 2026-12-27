@@ -17,7 +17,7 @@ from dan.team.install import install_record
 
 @pytest.mark.parametrize("case", [
     pytest.param("copy", id="trust-copied"),
-    pytest.param("sibling", id="hooks-sibling-kept"),
+    pytest.param("sibling", id="hooks-sibling-refused"),
     pytest.param("hash", id="hash-recorded"),
     pytest.param("launch", id="launch-trust-stale"),
 ])
@@ -65,6 +65,12 @@ enabled = true
     files = LocalFiles()
     install_path = tmp_path / "install.toml"
     environ = {"CODEX_HOME": str(tmp_path), "PROXY_KEY": "placeholder"}
+    if case == "sibling":
+        with pytest.raises(ValueError, match=r"hooks\.mode"):
+            codex_trust_copy(files, "toy", profile, environ=environ, install_path=install_path)
+        assert config.read_bytes() == config_text.encode()
+        assert not install_path.exists()
+        return
     result = codex_trust_copy(files, "toy", profile, environ=environ, install_path=install_path)
     if case == "copy":
         assert tomllib.loads(config.read_text()) == {
@@ -81,19 +87,6 @@ enabled = true
                     "trusted_hash": "sha256:pre", "trusted_content_hash": "sha256:content"},
             }},
             "tui": {"enabled": True},
-        }
-        return
-    if case == "sibling":
-        assert tomllib.loads(config.read_text())["hooks"] == {
-            "mode": "kept",
-            "state": {
-                "ccdan@dan-toy:hooks/hooks.json:stop:0:0": {
-                    "trusted_hash": "sha256:stop", "trusted_content_hash": "sha256:content"},
-                "ccdan@dan-toy:hooks/hooks.json:session_start:0:0": {
-                    "trusted_hash": "sha256:start", "trusted_content_hash": "sha256:content"},
-                "ccdan@dan-toy:hooks/hooks.json:pre_tool_use:0:0": {
-                    "trusted_hash": "sha256:pre", "trusted_content_hash": "sha256:content"},
-            },
         }
         return
     recorded = install_record(install_path, files=files)["codex_hooks_sha256"]
