@@ -89,7 +89,7 @@ def memory():
         clock=clock,
         proc=proc,
         launchd=launchd,
-        git_index=SimpleNamespace(files=lambda tree, paths=(): []),
+        git_index=SimpleNamespace(files=lambda tree, *, untracked=False, paths=(), literal=False: []),
         uid=501,
         here=Path("/repo/bin"),
         python="/bin/python",
