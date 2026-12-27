@@ -51,6 +51,8 @@ from zone_guard_config_seats import check_config_write, config_seat
             ("alias-carry-status-control", "git -c alias.y=status -c alias.x='!git y' x"),
         )
     ],
+    *(pytest.param(seat, "git -c alias.x='!git x a' x", ("GIT:", "10 deep"),
+                   id=f"ssh-route-growing-alias-{seat}") for seat in ("zoned", "designer")),
     *(pytest.param(seat, 'GIT_CONFIG_PARAMETERS="$X" git fetch',
                    ("GIT_CONFIG_PARAMETERS", "the guard cannot read"),
                    id=f"ssh-route-parameters-unread-value-git-{seat}")
@@ -68,3 +70,23 @@ from zone_guard_config_seats import check_config_write, config_seat
 ])
 def test_ssh_routes(tmp_path, seat, command, refused):
     check_config_write(config_seat(tmp_path, seat), command, refused)
+
+
+@pytest.mark.parametrize("seat,folder,command,refused", [
+    *[
+        pytest.param(seat, "home", command, refused, id=f"ssh-folder-{name}-{seat}")
+        for seat in ("orc", "designer", "packages-lane")
+        for name, command, refused in (
+            ("quoted-tilde-alias", "git -C '~/r' x", ("an ssh -F file",)),
+            ("unquoted-tilde-builtin", "git -C ~/r submodule status", False),
+        )
+    ],
+    pytest.param("zoned", "cwd", 'cd "$X" && git x', ("`x`",), id="ssh-folder-unknown-zoned"),
+])
+def test_ssh_folder_config(tmp_path, seat, folder, command, refused):
+    ctx, cwd, packages_only = config_seat(tmp_path, seat, home=tmp_path / "home")
+    target = str(ctx.HOME / "r") if folder == "home" else cwd
+    ctx.ports.files.ensure_folder(target)
+    ctx.ports.git.init(target)
+    ctx.ports.git.set_config(target, "alias.x", "!ssh -F cfg host")
+    check_config_write((ctx, cwd, packages_only), command, refused)
