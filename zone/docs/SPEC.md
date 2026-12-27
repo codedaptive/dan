@@ -2012,6 +2012,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `cctao`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
     First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
+- **Set pin refusals.** `tool-check --set` refuses with exit 2 before moving anything when set members have stale pins. The check compares each named partner's recorded pin from the newest set-check row that names it with its current pin, and tests whether the member's HEAD already contains the current pin. A partner that only gains commits does not trigger the rewrite test. The current implementation also counts a same-tree rewrite as a move; this discrepancy is filed for correction. Staleness propagates to members that name a stale member, including through cycles. The refusal names the stale members, their request folders and join commands, then the set check command. `join` refuses with exit 3 when a stale member is upstream of its target outside the target's own cycle; the target's own staleness does not by itself refuse its join.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
     `cctao_check_run.py`, `check_command_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py`, `json_or_none.py`, `missing_root_files.py` and `print_tool_findings.py`) is the check a
@@ -2352,7 +2353,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   A `Cargo.lock` in no zone's scope whose reach cannot be read (no base, a side that does not parse or is missing,
   or no workspace manifest) runs every zone present in the tree and writes one
   tool-fault line (tool `ccdan`) to the shared log, once per folder and reason. A changed crate no zone holds adds no
-  zone and widens nothing: the lock still reaches the zones of the crates that are placed (ADR 0279). A lock absent
+  zone and widens nothing: the lock still reaches the zones of the crates that are placed (ADR 0279). When the shared reach answer also reports an unplaced cause, including an unowned crate, landing records the unplaced entry and fault and sends the orchestrator a request; a partial answer keeps its placed zones. A lock absent
   from the tree reaches no zone.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check slot's step for the
   landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
@@ -2374,11 +2375,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   not copied, S-12): without `[land] rit_selector` each zone runs its integration group over the roots the files
   reach; with it a zone that owns a changed non-document file runs that group and every other reached zone only its
   RITs (`share/codeteam_rit_steps.py`).
-  - **A reached by-name lane with loose tests runs its root run** (ADR 0264). G4 and G7 plan a zone's integration
-    steps with the same `zone_integration_steps`. With the kinds switch on, a lane with no `test` command whose owned
+  - **A reached lane with loose tests runs its root run** (ADR 0264; Designer-Dan #57958). G4, G7 and recheck plan a zone's integration
+    steps with the same `zone_integration_steps`. Whether the kinds switch is on or off, a lane with no `test` command whose owned
     tests lie in none of its integration roots has no root for a changed file to reach, so when its zone is reached
-    it gets the one root run G4 gives it (`root_run_step`, class post), never a step over a fixture folder alone.
-    Narrowing is still by zone: a lane that is not reached runs nothing.
+    it gets the one root run G4 gives it (`root_run_step`, class post). The `test_folder` root-selection helper excludes
+    folders with a `fixtures` path component. Recheck also reports a failing no-step reason
+    when a reached zone holds an integration test but no step was built for it. Narrowing is still by zone: a lane that is not reached runs nothing.
   - **A reached zone that selects nothing** follows G4's whole rule (SPEC v5.5 §6 step 2; G4's
     `selected_nothing_cause`; ADR 0264 amendment 1). It has selected nothing when G7 builds no step for it, or when
     every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_no_tests`). Then it fails G7 when it holds a
@@ -2836,6 +2838,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past the deadline succeeds. A shorter wait writes no line. A lasting refusal that is not about a lock, after
   green tests, is a tool fault: one fault line, `zit <zone>: REFUSED: zone folder not brought back to its zone:
   ...`, exit 5.
+- **Zone checkpoint pushes.** If a zone branch push is refused as non-fast-forward, the replay ref is named from the first merge base of the tested tip and the local base branch at push time. If that base-named replay ref is also refused as non-fast-forward, land tries a sibling ref named for both that base and the tip; it never forces the base-named ref. A missing merge base or a failed push or read-back leaves the requests unclosed. Zone-push, docs-close and cleanup output and fault records redact credentials from remote names and git errors; closed-request remote evidence is redacted too. Save-push output and fault reasons likewise redact credentials, while git and Wuji receive the original remote.
 - **zit removes no request folder before the read-back.** A joined request's folder goes at its close, which follows
   the passing run's zone push and its read-back, automatically and in the same step (SPEC v5.5 §5 step 6; ADR 0262
   amendment 1).
@@ -2854,7 +2857,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Moot's `<kit>/rust/schema-migrations`. An untracked build file adds nothing. One reader in shared,
   `dan.paths.kit_crates`, lists these folders for zit and for every other caller (house rule 1), and it covers all
   three build file names. This holds for a zone the manifest
-  names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
+  names, except that a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead, whether the kinds switch is on or off (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`; on a ccjin team G9 runs ccjin, `ccjin_validate`, not `validate-suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
   validation, side by side, each one `zone-tool test` step (`folder_at_once`) that runs every top-level `.py` and
