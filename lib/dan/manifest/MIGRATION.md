@@ -42,7 +42,6 @@ The W8 entries below remain in the landing hosts until that wave.
 | `lib/dan/deck/collect/queue_dirs.py` | `_repo` |
 | `v2/codeteam2/helpers/seat_of_sid.py` | `_state_path` |
 | `lib/dan/plugin/manifest_info.py` | `manifest_info` |
-| `v2/smoke/smoke_restart/run_restart_test.py` | `run_restart_test` |
 | `v2/smoke/smoke_run/run_smoke.py` | `run_smoke` |
 | `v2/tools/status_counts/team_counts.py` | `team_counts` |
 | `scripts/interface/cli_inputs.py` | `cli_inputs` |

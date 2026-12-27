@@ -240,9 +240,6 @@ The remaining callers are listed below. W3b moved patrol, agent checks, helper t
 - `v2/codeteam2/store/store_mark.py:15`
 - `v2/codeteam2/store/store_settle_held.py:13`
 - `v2/codeteam2/team/append_channel_line.py:10`
-- `v2/smoke/smoke_restart/run_restart_test.py:49,53`
-- `v2/smoke/smoke_restart/say.py:6`
-- `v2/smoke/smoke_restart/wait.py:9,10,12,13,14`
 - `v2/smoke/smoke_run/run_smoke.py:28,33,69,70,92`
 - `v2/tools/agentgap.py:36`
 - `v2/tools/statuscount.py:36,44`
@@ -329,7 +326,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_stale_target.py:21`
 - `share/lane_walls_load_walls.py:41`
 - `v2/codeteam2/helpers/seat_of_sid.py:36`
-- `v2/smoke/smoke_restart/run_restart_test.py:25`
 - `v2/smoke/smoke_run/run_smoke.py:60`
 - `v2/tools/status_counts/team_counts.py:27`
 - `zone/zone_tool/configured_manifest.py:21`
@@ -804,7 +800,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/team/team_cap.py:15`
 - `v2/codeteam2/team/team_read_state.py:8`
 - `v2/codeteam2/team/team_render_roles.py:8`
-- `v2/smoke/smoke_restart/run_restart_test.py:25,73`
 - `v2/smoke/smoke_run/run_smoke.py:60`
 - `v2/tools/agentgap.py:20`
 - `v2/tools/status_counts/read_records.py:8`
@@ -1355,7 +1350,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/team/team_held.py:7`
 - `v2/codeteam2/team/team_seat_env.py:29`
 - `v2/codeteam2/team/team_write_launch_script.py:26,67`
-- `v2/smoke/smoke_restart/run_restart_test.py:73,94,102`
 - `v2/smoke/smoke_run/run_smoke.py:31,35`
 - `v2/tools/status_counts/team_counts.py:40,50`
 - `v2/tools/status_counts/team_transcripts.py:26,28,46,56,68`
@@ -1549,7 +1543,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `v2/codeteam2/herdr/herdr_ensure_server.py:50`, `v2/codeteam2/herdr/herdr_ensure_server.py:107`, `v2/codeteam2/herdr/herdr_ensure_server.py:113`, `v2/codeteam2/herdr/herdr_ensure_server.py:125`
 - `v2/codeteam2/herdr/herdr_run.py:19`
 - `v2/codeteam2/herdr/herdr_server_running.py:8`
-- `v2/smoke/smoke_restart/run.py:7`
 - `v2/smoke/smoke_run/run_smoke.py:32`, `v2/smoke/smoke_run/run_smoke.py:82`, `v2/smoke/smoke_run/run_smoke.py:97`
 - `v2/smoke/smoke_run/sh.py:8`
 - `zone/zone_tool/ccjin_command_run.py:26`

@@ -53,7 +53,7 @@ def test_detached_zone_fallback(tmp_path, launch):
 
 @pytest.mark.parametrize("entry", [
     "bin/codeteam-type-all", "scripts/interface_check.py", "scripts/interface_extract.py",
-    "scripts/owners_check.py", "v2/smoke/run.py", "v2/smoke/restart_test.py", "v2/tools/statuscount.py",
+    "scripts/owners_check.py", "v2/smoke/run.py", "v2/tools/statuscount.py",
 ])
 def test_command_imports(launch, entry):
     result = launch(ROOT / entry, "--help")
