@@ -26,6 +26,7 @@ from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
+from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -136,6 +137,8 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
 
 
 def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined):
+    if not packages_only:
+        refuse_prompt_expansion(cmd)
     try:
         toks = tokens(cmd)
     except ValueError:
