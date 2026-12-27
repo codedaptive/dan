@@ -47,8 +47,8 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     stdin, process = stdin_file(ctx, seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
     for r in redirs:
-        refuse_global_gitconfig(ctx, r, cwd, "writing")
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
+        refuse_global_gitconfig(ctx, r, cwd, "writing")
     passed = dict(handed or {})
     own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {},
                                 ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED, session=ctx.env,

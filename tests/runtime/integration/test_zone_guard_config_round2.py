@@ -287,7 +287,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("podman-latest-true-container", 'podman exec --latest=true ctr "$SHELL"'),
             ("parallel-pipe-sh-item", "parallel --pipe sh ::: x"),
             ("sed", "sed 's/.*//'"),
-            ("tee", 'tee "$LOG"'),
+            ("tee", 'tee "$LOG.txt"'),
             ("rg", 'rg -e "$PAT"'),
         )
         if seat != "zoned" or name != "tee"

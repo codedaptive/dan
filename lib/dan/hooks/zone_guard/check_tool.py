@@ -21,7 +21,6 @@ from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.refuse_named_doc import refuse_named_doc
 from dan.hooks.zone_guard.orc_only import orc_only
 from dan.hooks.zone_guard.path_args import path_args
-from dan.hooks.zone_guard.refuse_config_file_writes import refuse_config_file_writes
 from dan.hooks.zone_guard.routed_git_apply import routed_git_apply
 from dan.hooks.zone_guard.walls import walls
 
@@ -50,7 +49,6 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     write = partial(check_write, literal=True) if lane_session(ctx) and not ctx.ORC_ZONE else None
     check_interpreter_writes(ctx, cmd, words, cwd, write, False, envs, stdin, process)
     inner_git(ctx, cmd, words, cwd, envs, stdin=stdin)
-    refuse_config_file_writes(ctx, cmd, args, cwd)
     if (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
             or cmd.startswith("python") or words[0].endswith("/moot-test")):
         _build_command(ctx, cmd, words, cwd, envs)

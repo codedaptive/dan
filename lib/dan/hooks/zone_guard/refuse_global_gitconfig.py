@@ -24,13 +24,16 @@ def _unplaced(ctx, part, known, paths, how):
     if known is None and _NAMES_XDG.search(part):
         deny(f"{how} `{part}`: ${_XDG} is not a value the guard can read, so this may be a global git config file; "
              "write the path out")
-    if known is None or "`" in known or isinstance(paths, str):
-        deny(f"{how} `{part}`: the guard cannot rule out a global git config file; write the path out")
-    path = Path(known.casefold())
-    if path.name in (".gitconfig", "gitconfig") or path.match("git/config"):
-        return True
-    return any(Path(ctx.env[name]).name.casefold() == path.name for name in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM")
-               if ctx.env.get(name))
+    names = {".gitconfig", "gitconfig", "config"}
+    for key in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+        if value := ctx.env.get(key):
+            names.add(Path(value).name.casefold())
+    name = Path(part).name.casefold()
+    suffix = re.split(r"\$[a-z_][a-z_0-9]*|\$[0-9]+|[$`*?\[\]{}]", name)[-1]
+    possible = name in names if suffix == name else any(target.endswith(suffix) for target in names)
+    if possible:
+        reason = f"{paths}; " if isinstance(paths, str) else ""
+        deny(f"{how} `{part}`: {reason}the guard cannot rule out a global git config file; write the path out")
 
 
 def refuse_global_gitconfig(ctx, word: str, cwd: str | None, how: str, *, deleting: bool = False) -> None:
@@ -38,10 +41,10 @@ def refuse_global_gitconfig(ctx, word: str, cwd: str | None, how: str, *, deleti
         return
     targets = _targets(ctx, cwd)
     for part, known, paths in word_readings(ctx, ctx.expand(word), cwd, git=False, line=ctx.state.TOP_LEVEL_COMMAND):
-        if isinstance(paths, list):
-            protected = any(path.casefold() in targets for path in paths)
-        else:
-            protected = not deleting and _unplaced(ctx, part, known, paths, how)
-        if protected:
+        if not isinstance(paths, list):
+            if not deleting:
+                _unplaced(ctx, part, known, paths, how)
+            continue
+        if any(path.casefold() in targets for path in paths):
             deny(f"{how} `{word}`: a global git config file; no seat may write it (as git config --global is refused); "
                  "use git config --local KEY VALUE in your clone")
