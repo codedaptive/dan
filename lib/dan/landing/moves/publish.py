@@ -33,9 +33,8 @@ def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str
     (folderless_failures, reading the record through moves_record, so one that is missing or not a JSON object counts as
     empty) and, for every zone that moves, "failed-after-publish" when its move was running or had failed and "pending"
     when it had not started (raised_record; a zone whose move the library already returned without a failure is left out once its call's save dropped
-    it, and is "pending" while still "running"), carrying PUBLISHED_MARK for `published` and each
-    zone owed a publish move (owed_published: marked or published, its branch missing its newest published squash,
-    or a squash of it on base that its branch is missing)
+    it, and is "pending" while still "running"), carrying PUBLISHED_MARK for `published`, previously marked zones
+    and zones owed a publish move (owed_published)
     for the next queue-run pass, saved through save_moves_record, which
     keeps a value another writer recorded since that read where this call keeps none or the value carries PUBLISHED_MARK
     and this call's does not. move_zones_onto itself first saves every zone it is about to move as "pending" and each
@@ -62,6 +61,7 @@ def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str
             path = team.dir / MOVES_FILE
             previous = moves_records.moves_record(ports, path)
             marked = {published, *owed_published(ports, team, previous, movers, team.m.get("base", "main"))}
+            marked.update(moves_records.unmoved_published(previous))
             kept = folderless_failures(zones, movers, previous) | raised_record(movers, marked, previous, ended)
             moves_records.save_moves_record(ports, path, kept, previous)
             die(

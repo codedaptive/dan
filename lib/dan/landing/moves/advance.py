@@ -46,7 +46,7 @@ def move_zones_onto(
     zone. It is never in another call's --move. The main call holds every other zone that moves, except a held or
     backed-off one.
     A zone whose squash a running landing holds (held_zones) is in no call and not widened: it is kept as "later",
-    with PUBLISHED_MARK when it is `published` or owed a publish move, and printed and told once, until the landing
+    with PUBLISHED_MARK when published, owed or previously marked, and printed and told once, until the landing
     lets it go. Every call passes
     move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
     landing record again, and puts the zone off when a running landing now holds its squash; such a zone is kept and
@@ -59,21 +59,21 @@ def move_zones_onto(
     through paused_move: settled (kept as "settled") when only receipt files conflict and ccwuji resolve finishes, else
     a conflicted move of the paused commit and its files. All of these stay for the next queue-run pass that gets past
     its restart and position checks; _kept_value says what each result prints and tells. A zone that moves, not held
-    or at base, is backed off (backed_off) when its previous value is a refused move under the key it has now: it is
+    or at base, is backed off only for the same refusal key, including whether the zone is named: it is
     in no call and keeps that value, with no print and nothing told, until a new key puts it back in the calls. While
     `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks every zone
     of a call it refuses): each zone the main call would hold waits with it,
     keeping its previous value, or kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it
-    has none (_wait). An unmoved published zone is kept with PUBLISHED_MARK before the value it would otherwise
-    have. A mover not `published`,
-    marked or held and already at base (zone_at_base: its branch, folder and squash out, if any, descend from base) is
+    has none (_wait). Every rewrite keeps a previous PUBLISHED_MARK, even when no published move is owed.
+    A mover not `published`, owed or held and already at base (zone_at_base: its branch, folder and squash out,
+    if any, descend from base) is
     in no call; when it was in the record its folder, if it has one, is refreshed first (refresh_moved_zone), and it
     leaves the record, printed and told as moved, once that widen ran. Every moved zone leaves the record once its
     folder, if it has one, is refreshed to its zone's paths at the new base (refresh_moved_zone: widen_zone_folder,
     waiting while a ccwuji lock is busy); one that was in the previous record is told as "moved onto <base>" only
     after that refresh ran (or when it has no folder). A zone whose widen was skipped on its held ZIT lock is kept
     as "later" with nothing printed or told, and one whose widen failed as "failed: zone folder not refreshed",
-    printed and told once (PUBLISHED_MARK before either for the call's named zone), neither told as moved, so the next pass finds it at base and refreshes it
+    printed and told once, neither told as moved, so the next pass finds it at base and refreshes it
     again. A zone with neither a folder nor
     a branch that these zones name keeps a failure, a conflicted or refused move, or the mark (folderless_failures);
     the final save merges this call's values with
@@ -118,12 +118,14 @@ def move_zones_onto(
     }
     kept = moves_publish.folderless_failures(zones, set(movers), previous)
     unmoved = owed_published(ports, team, previous, movers, base)
+    named_zones = {published, *unmoved} - {None}
+    marked = named_zones.union(moves_records.unmoved_published(previous))
     held = moves_records.held_zones(ports, team) & set(movers)
     decisions = dict.fromkeys(held, "later")
     notes = {}
     try:
         for zone in held:
-            kept[zone] = (PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
+            kept[zone] = (PUBLISHED_MARK if zone in marked else "") + "later"
             moves_records.note_move(
                 ports,
                 notes,
@@ -136,14 +138,15 @@ def move_zones_onto(
         at_base = {
             z
             for z in movers
-            if z != published
-            and z not in {*unmoved, *held}
+            if z not in named_zones | held
             and moves_publish.zone_at_base(ports, team, z, base, folders.get(z), f"zone/{z}" in squashes)
         }
         decisions.update(dict.fromkeys(at_base, "at base"))
         for zone in (z for z in at_base if previous.get(z) is not None):
             if zone in folders and (
-                value := moves_worktree.refresh_moved_zone(ports, team, notes, zone, folders[zone], previous[zone], "")
+                value := moves_worktree.refresh_moved_zone(
+                    ports, team, notes, zone, folders[zone], previous[zone], PUBLISHED_MARK if zone in marked else ""
+                )
             ):
                 kept[zone] = value
                 decisions[zone] = value.removeprefix(PUBLISHED_MARK)
@@ -155,20 +158,22 @@ def move_zones_onto(
             z
             for z in movers
             if z not in held | at_base
-            and moves_worktree.backed_off(ports, team, previous.get(z), squashes.get(f"zone/{z}"))
+            and moves_worktree.backed_off(
+                ports, team, previous.get(z), squashes.get(f"zone/{z}"), named=z in named_zones
+            )
         }
         for zone in backoff:
             kept[zone] = previous[zone]
             decisions[zone] = "refused: " + previous[zone].removeprefix(PUBLISHED_MARK).partition(": ")[2]
-        marked = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
-        calls = [({f"zone/{z}": movers[z]}, z) for z in marked]
-        rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff, *at_base}}
+        alone = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
+        calls = [({f"zone/{z}": movers[z]}, z) for z in alone]
+        rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*alone, *held, *backoff, *at_base}}
         if published in backoff:
-            _wait(ports, notes, kept, rest, previous, unmoved)
+            _wait(ports, notes, kept, rest, previous, marked)
             decisions |= {key.removeprefix("zone/"): "later" for key in rest}
         elif rest or not held | backoff:
             calls.append((rest, published))
-        ours = _save_pending(ports, path, kept, calls, {published, *unmoved}, previous)
+        ours = _save_pending(ports, path, kept, calls, marked, previous)
         stopped = set()
         for index, (call_folders, named) in enumerate(calls):
             named_key = f"zone/{named}" if named else None
@@ -183,11 +188,13 @@ def move_zones_onto(
             ended |= {key.removeprefix("zone/") for key, move in moves.items() if move.status != "failed"}
             for key, move in moves.items():
                 zone = key.removeprefix("zone/")
-                mark = PUBLISHED_MARK if zone == named else ""
+                mark = PUBLISHED_MARK if zone in marked else ""
                 report = (base, squashes.get(key), approved.get(key))
                 move = moves_paused.paused_move(ports, team, key, move, folders.get(zone))
                 decisions[zone] = move_decision(move)
-                value = _kept_value(ports, team, notes, key, move, previous.get(zone), mark, report, zone in stopped)
+                value = _kept_value(
+                    ports, team, notes, key, move, previous.get(zone), mark, report, zone in stopped, named=zone == named
+                )
                 if value:
                     kept[zone] = value
                 if move.status == "moved" and key in unkept:
@@ -233,12 +240,10 @@ def _save_pending(ports: LandingPorts, path: Path, kept: dict, calls: list, mark
     return {zone: record[zone] for zone in pending}
 
 
-def _wait(ports: LandingPorts, notes: dict, kept: dict, rest: dict, previous: dict, unmoved: set) -> None:
-    """Keep each zone of rest, waiting with the backed-off published zone: its previous value, or "later"
-    (PUBLISHED_MARK before it when it is in unmoved), printed as not moved and added to notes as "not moved: busy",
-    when it has none."""
+def _wait(ports: LandingPorts, notes: dict, kept: dict, rest: dict, previous: dict, marked: set) -> None:
+    """Keep waiting zones' previous values or record 'later' with their publication marks."""
     for zone in (key.removeprefix("zone/") for key in rest):
-        kept[zone] = previous.get(zone, (PUBLISHED_MARK if zone in unmoved else "") + "later")
+        kept[zone] = previous.get(zone, (PUBLISHED_MARK if zone in marked else "") + "later")
         moves_records.note_move(
             ports,
             notes,
@@ -260,12 +265,13 @@ def _kept_value(
     mark: str,
     report: tuple[str, str | None, str | None],
     held: bool,
+    named: bool = False,
 ) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone put off (busy: a held ZIT lock, and every zone while the published zone's is held; with `held`, a
     running landing holding its squash; kept as "later"), a paused zone whose receipt-only conflicts paused_move
     settled (kept as "settled"), a failure ("failed: <error>", the library's error) and a move ccwuji refused
-    ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and added to notes
+    ("refused@<key>: <error>", keyed by whether the call named this zone) are printed and added to notes
     (as "not moved: <reason up to its first ';'>", "failed: <error>" or "refused by ccwuji: <error>") only when
     `before` (the previous record's value) is not that value, and touch no approval. Unless `held`, a busy zone
     silently keeps a previous "conflicted" value with the same mark. A conflicted move is kept and
@@ -290,7 +296,7 @@ def _kept_value(
         )
         return value
     if move.status == "refused":
-        value = f"{mark}refused@{moves_worktree.refused_key(ports, team, report[1])}: {move.error}"
+        value = f"{mark}refused@{moves_worktree.refused_key(ports, team, report[1], named)}: {move.error}"
         moves_records.note_move(
             ports,
             notes,
