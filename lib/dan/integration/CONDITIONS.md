@@ -1,6 +1,4 @@
 - A host reservation ends at its deadline and only its owner can release it early — lib/dan/integration/tests/test_records.py::test_hold_expires_at_deadline
-- Repeated checkout failures notify once per episode — lib/dan/integration/tests/test_records.py::test_notice_once_per_episode
-- The landing decision sees holds placed after the batch started — lib/dan/integration/tests/test_records.py::test_queue_rereads_hold
 - Stage 2 retains available records without modifying the source row — lib/dan/integration/tests/test_records.py::test_keep_records
 - A warm clone skips an occupied integration tree — lib/dan/integration/tests/test_records.py::test_warm_lock_is_nonblocking
 - Only identical regular files outside build directories inherit their source modification times — lib/dan/integration/tests/test_records.py::test_clone_timestamps
@@ -11,19 +9,11 @@
 - Individually owned tests outside test roots run once — lib/dan/integration/tests/test_selection.py::test_owned_outside_roots
 - A changed lane manifest is synchronized once and reports the tail on failure — lib/dan/integration/tests/test_selection.py::test_refresh_only_changed_once
 - Restart inputs include transitive imports from a pre-migration checkout — lib/dan/integration/tests/test_selection.py::test_restart_inputs_for_older_checkout
-- A successful batch saves its rows before landing members in order — tests/unit/test_codeteam_queue_batch.py::test_whole_batch_passes_and_saves_rows_before_landing_in_order
-- Held entries stay queued — tests/unit/test_codeteam_batch_landed.py::test_held_entry_is_not_landed
-- Unmatched failures open a finding on the newest feature — tests/unit/test_codeteam_batch_fix_finding.py::test_unmatched_failure_opens_and_routes_finding_on_newest_feature
-- A returned entry loses its queue record and the first zone receives a notice — tests/unit/test_codeteam_batch_send_back.py::test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone
-- Only matching entries are sent back on failure — tests/unit/test_codeteam_batch_verdict.py::test_matching_entry_is_sent_back_and_rest_land
 - Carried commits are checked against the queued and open work orders — tests/unit/test_codeteam_carried_check.py::test_carried_check
 - Incomplete callee results are flagged — tests/unit/test_codeteam_failing_test_callees.py::test_failing_test_callees_incomplete
 - Interface changes account for affected callers — tests/unit/test_codeteam_interface_blast.py::test_interface_blast
-- Entries owing no integration run land under the queue lock — tests/unit/test_codeteam_land_one.py::test_entry_without_integration_lands_under_lock
-- A moved tip identifies the member that needs a new queue entry — tests/unit/test_codeteam_land_one.py::test_moved_line
 - Merged landing checks compare member tips with landed commits — tests/unit/test_codeteam_merged_landing.py::test_merged_landing
 - Recheck holds the lock through checkout and execution — tests/unit/test_codeteam_recheck_at.py::test_checkout_and_run_happen_inside_the_lock
-- The slow report uses matching source records — tests/unit/test_codeteam_recheck_slow_report.py::test_recheck_slow_report_source
 - Seed zones follow the configured selection mode — tests/unit/test_codeteam_seed_zones.py::test_seed_zones
 - Serial execution finishes each step before starting the next — tests/unit/test_codeteam_serial_results.py::test_each_step_finishes_before_the_next_starts_and_results_keep_order
 - Commits already on landing are excluded — tests/unit/test_codeteam_unlanded_commits.py::test_commits_already_on_landing_are_left_out
@@ -36,7 +26,6 @@
 - Obsolete entries are set aside before refusal — tests/unit/test_lane_entry_refused.py::test_non_current_entry_is_set_aside_and_refused
 - Only current unheld entries owing integration are checked for a hold — tests/unit/test_lane_hold_moved_owed.py::test_only_current_unheld_land_owed_entries_are_checked
 - A hold reports only moved members in queue order with ten-character revisions — lib/dan/integration/tests/test_records.py::test_branch_hold_records_moved_members
-- A vanished batch entry with no landing record returns the gate status — lib/dan/integration/tests/test_records.py::test_batch_entry_vanishes
 - Two-dot comparison keeps added line numbers by new-side path — tests/unit/test_land_diff_plus_lines.py::test_diff_plus_lines
 - A missing or unmergeable set of independent bases has no synthetic base — tests/unit/test_land_merged_base.py::test_merged_base_without_result
 

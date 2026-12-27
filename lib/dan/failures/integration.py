@@ -40,7 +40,7 @@ def integration_send_back(wos: list[str], integration: str, M: str, results: lis
     step may carry "failing" test names, "log", "tail" and "callees_incomplete"); frames are the
     [path, line] frames of the failure that the work orders' diff holds (line None: the file only)."""
     matched = f" Its diff holds code on the failure's path: {frames_text(frames)}." if frames else ""
-    return (f"{', '.join(wos)} did not land: Stage 2's integration step failed at queue-run, tested on {integration}'s "
-            f"tip with the queue's other ready work orders, at {M[:10]}.{matched} Failed: "
+    return (f"{', '.join(wos)} did not land: the combined integration tests failed at queue-run, tested on "
+            f"{integration}'s tip with the queue's other ready work orders, at {M[:10]}.{matched} Failed: "
             f"{'; '.join(_failed(results))}. Nothing of it landed and it is out of the queue; its tree is kept. Fix it "
             "in the same work order tree and run land again.")

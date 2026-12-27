@@ -49,7 +49,7 @@ def test_add_zone_folder(history, tmp_path, revision):
         with pytest.raises(JjError) as error:
             history.add_zone_folder(tmp_path, folder, "name", revision, ["a"])
         assert "add_zone_folder" in str(error.value)
-        assert "landing sets wait for Wuji G6/G7" in str(error.value)
+        assert "landing sets wait for Wuji's landing and combined integration tests" in str(error.value)
         assert not history.files.exists(folder)
         assert str(folder) not in history.git.repositories
     else:
