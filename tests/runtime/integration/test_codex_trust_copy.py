@@ -17,12 +17,13 @@ from dan.team.install import install_record
 
 @pytest.mark.parametrize("case", [
     pytest.param("copy", id="trust-copied"),
+    pytest.param("sibling", id="hooks-sibling-kept"),
     pytest.param("hash", id="hash-recorded"),
     pytest.param("launch", id="launch-trust-stale"),
 ])
 def test_codex_trust_copy(tmp_path, case):
     config = tmp_path / "config.toml"
-    config.write_text('''model_provider = "proxy"
+    config_text = '''model_provider = "proxy"
 [model_providers.proxy]
 base_url = "http://proxy.invalid/v1"
 env_key = "PROXY_KEY"
@@ -34,7 +35,10 @@ args = ["--one", "two"]
 startup_timeout_sec = 42
 [hooks.state."ccdan@dan-toy:hooks/hooks.json:stop:0:0"]
 trusted_hash = "old"
-''')
+'''
+    if case == "sibling":
+        config_text = config_text.replace('[hooks.state.', '[hooks]\nmode = "kept"\n[hooks.state.', 1)
+    config.write_text(config_text)
     profile = b'''developer_instructions = "approval text"
 [plugins."ccdan@dan-toy"]
 enabled = true
@@ -77,6 +81,19 @@ enabled = true
                     "trusted_hash": "sha256:pre", "trusted_content_hash": "sha256:content"},
             }},
             "tui": {"enabled": True},
+        }
+        return
+    if case == "sibling":
+        assert tomllib.loads(config.read_text())["hooks"] == {
+            "mode": "kept",
+            "state": {
+                "ccdan@dan-toy:hooks/hooks.json:stop:0:0": {
+                    "trusted_hash": "sha256:stop", "trusted_content_hash": "sha256:content"},
+                "ccdan@dan-toy:hooks/hooks.json:session_start:0:0": {
+                    "trusted_hash": "sha256:start", "trusted_content_hash": "sha256:content"},
+                "ccdan@dan-toy:hooks/hooks.json:pre_tool_use:0:0": {
+                    "trusted_hash": "sha256:pre", "trusted_content_hash": "sha256:content"},
+            },
         }
         return
     recorded = install_record(install_path, files=files)["codex_hooks_sha256"]
