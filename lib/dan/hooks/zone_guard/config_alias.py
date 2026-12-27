@@ -10,7 +10,7 @@ def _same_folder(ctx, one, other):
 
 
 def config_alias(ctx, name, folder, args, envs, extra):
-    unknown = unreadable_config(args, envs, extra)
+    unknown = unreadable_config(ctx, args, envs, extra)
     if unknown:
         reason = "the guard cannot read the alias"
         if lane_session(ctx):

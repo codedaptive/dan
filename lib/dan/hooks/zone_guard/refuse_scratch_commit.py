@@ -14,7 +14,7 @@ from dan.paths.program_name import program_name
 
 
 def _fork_push(ctx, folder, args, i, envs, fork):
-    if unreadable_config(args, envs, []):
+    if unreadable_config(ctx, args, envs, []):
         return False
     found = read_config(ctx, folder, args, envs, [], ["-z", "--get-regexp", FORK_KEYS])
     if found.returncode > 1:

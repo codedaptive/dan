@@ -77,7 +77,7 @@ def refuse_ssh_command(ctx, args: list[str], cwd: str | None, envs: dict[str, st
             return None
         expansion = known.get(name.lower())
         if expansion is None and cwd is not None and not _left_to_apply_alias(
-                unreadable_config(placed, envs, extra), option_aliases(placed_options + extra, envs)[1]):
+                unreadable_config(ctx, placed, envs, extra), option_aliases(placed_options + extra, envs)[1]):
             expansion = config_alias(ctx, name, cwd, placed, envs, extra)
         if expansion and expansion.startswith("!"):
             body = " ".join([expansion[1:], shlex.join(words[1:])]) if words[1:] else expansion[1:]
