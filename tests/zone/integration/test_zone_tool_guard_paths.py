@@ -66,6 +66,11 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
                  id="rust-nested-own-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  ("one crates/folders/tests/folders repeat::", True), True, None, id="rust-nested-cleared"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
+                 (None, True), False, "make zone-test-one DIR=crates/folders CARGO_TEST_ARGS='--test smoke'",
+                 id="rust-test-root-own-makefile"),
+    pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
+                 ("one crates/folders --test smoke", True), True, None, id="rust-test-root-cleared"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  (None, False), True, None, id="rust-nested-no-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
@@ -79,8 +84,11 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     if isinstance(passed, tuple):
         passed, own_makefile = passed
         checkout.write(tail.split()[1], "test\n")
-        if tail.split()[1] == "crates/folders/tests/folders/repeat.rs":
-            checkout.write("crates/folders/Cargo.toml", '[package]\nname = "folders"\n')
+        if tail.split()[1] in ("crates/folders/tests/folders/repeat.rs", "crates/folders/tests/folders/smoke.rs"):
+            manifest = '[package]\nname = "folders"\n'
+            if tail.split()[1] == "crates/folders/tests/folders/smoke.rs":
+                manifest += '\n[[test]]\nname = "smoke"\npath = "tests/folders/smoke.rs"\n'
+            checkout.write("crates/folders/Cargo.toml", manifest)
             checkout.write("crates/folders/tests/folders/main.rs", "mod repeat;\n")
         if own_makefile:
             checkout.write("Makefile", "test-one:\n\t@true\n")
@@ -109,8 +117,10 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
-    if isinstance(tail, str) and "crates/folders/tests/folders/repeat.rs" in tail:
-        assert "DIR=crates/folders/tests/folders/repeat.rs" not in result.stdout
+    if isinstance(tail, str) and any(path in tail for path in (
+        "crates/folders/tests/folders/repeat.rs", "crates/folders/tests/folders/smoke.rs"
+    )):
+        assert f"DIR={tail.split()[1]}" not in result.stdout
     if clearing and isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
         narrow = "make zone-test-one DIR=pk/A/integration/test_i.py"
         if f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key:
