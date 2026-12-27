@@ -1736,6 +1736,12 @@ folder failing a check is kept with one `kept <wo>: …` line and retried on the
 next `docs-done` or direct landing. Notes without a request and unpublished or
 withdrawn squashes are skipped.
 
+Current limitation: cleanup recognizes only ZIT log rows whose `passed` field
+is exactly true. Jin-backed ZIT runs log `result_ids` without `passed`, even
+when successful, so they do not qualify. Without an older qualifying row
+holding the commit, the folder is kept with a no-passing-run diagnostic. A
+land fix-forward tracks this limitation.
+
 While a zone's squash is a landed, unpublished integration member, `squash`
 refuses its rework and `approve` refuses a different patch, both with exit 5.
 An approval at another commit with the same patch is re-recorded for the
