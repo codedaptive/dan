@@ -687,7 +687,6 @@ owns = [
         "lib/dan/runtime/terminal_start.py",
         "tests/unit/test_host_reservation.py",
         "tests/unit/test_kinds_switch.py",
-        "tests/unit/test_land_diff_plus_lines.py",
         "tests/unit/test_land_merged_base.py",
         "tests/unit/test_land_slow_drop.py",
         "tests/unit/test_lock_reach.py",
