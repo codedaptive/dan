@@ -1275,6 +1275,13 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   `HC_SOCKET` pass through only when the caller has them set, as a scratch run does, so the core, `stop` and the
   resolver of §13.2.1 all name one socket. No `CLAUDE_CODE_*` variable and no task list of the caller reaches a
   seat.
+- **Shared pieces landed.** `team_session(product)` returns `dan-<product>`. The socket-path resolver and
+  `SocketTerminals.for_session` take the session explicitly; the deck and continue terminal openers also take a
+  session name. `HcServer.ensure` checks the socket, starts `hc server start` if it does not answer and waits up to
+  ten seconds for an answer; it returns `False` if the socket already answered and `True` after starting the core.
+  `stop` runs `hc server stop` only when the socket answers. An empty session or a socket that still does not answer
+  after start raises `TerminalError` with kind `core_unreachable`. The fake tracks running sessions independently.
+  These shared pieces do not by themselves complete the team lifecycle in §15.
 
 ### 15.2 The loop's own terminal
 
