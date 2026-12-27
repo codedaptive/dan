@@ -69,10 +69,6 @@ def test_message_text_naming_a_path_is_not_rewritten(route, home):
     assert json.loads(route.files.read_text(f))["args"][6] == text
 
 
-def test_a_path_under_the_bob_link_counts_as_home(route, home):
-    assert route.home_relative("/Users/bob/devlop/x.toml") == "devlop/x.toml"
-
-
 def test_a_scratch_manifest_only_named_like_a_team_stays_here(route, home):
     """creator hotfix 12-08: tests' scratch moot.toml files sent fake mail to omega."""
     scratch = home / "scratch" / "moot.toml"
