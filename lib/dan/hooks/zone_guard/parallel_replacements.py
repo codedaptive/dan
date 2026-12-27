@@ -1,13 +1,15 @@
 import re
 
-from dan.hooks.words.long_option import long_option
+from dan.hooks.words.wrapper_options import wrapper_options
 
 _PERL = re.compile(r"\{\d*=\s*\d*(.*?)=\}", re.S)
 _FIELD = r"((?:[^/\\]|\\.)*)/"
 _EDIT = re.compile(r"\s*(s|tr|y)/" + _FIELD + _FIELD + r"([a-zA-Z]*)\s*(?:;|\Z)", re.S)
-_CODE = r"\((?:\?\??|\*)\{|@"
-_PATTERN_CODE = re.compile(_CODE + r"|\$(?![0-9&)|]|\Z)")
-_REPLACEMENT_CODE = re.compile(_CODE + r"|\$(?![0-9&])")
+_CODE = r"\((?:\?\??|\*)\{"
+_PATTERN_CODE = re.compile(_CODE + r"|@|\$(?![0-9&)|]|\Z)")
+_REPLACEMENT_CODE = re.compile(r"(?<!\\)(?:\\\\)*(?:" + _CODE + r"|@\{|\$(?![0-9&]|\Z))")
+_TAG = re.compile(r"\w+|\{\w+\}", re.ASCII)
+_UNKNOWN_PLUS = re.compile(r"(?<!\$)\{[^\s}]")
 _DEFAULT = r"\{\d*\}"
 _STANDARD = r"\{\d*(?:/|//|#|%|\.|/\.)\}"
 _ARGUMENT = r"""[^\s'"{}`$;&|<>()]"""
@@ -33,41 +35,14 @@ def _readable(body):
     return True
 
 
-def _short_takes_next(word, valued, optional):
-    for index, letter in enumerate(word[1:], 2):
-        if letter in valued or letter in optional:
-            return letter in valued and index == len(word)
-    return False
-
-
-def _replacement_options(options, longs, valued, optional):
-    values = []
-    plus = False
-    words = iter(options)
-    for word in words:
-        if not word.startswith("--"):
-            if _short_takes_next(word, valued, optional):
-                next(words, None)
-            continue
-        name, eq, value = word.partition("=")
-        option = long_option(name, longs)
-        if option and not eq and longs[option] in valued:
-            value = next(words, "")
-        if option == "--rpl":
-            values.append(value)
-        if option == "--plus":
-            plus = True
-    return values, plus
-
-
 def _tag_patterns(values, replace):
     tags = [re.escape(replace)] if replace else []
     for value in values:
         fields = value.split(None, 1)
-        if len(fields) != 2 or "(" in fields[0] or not _readable(fields[1]):
+        if len(fields) != 2 or not _TAG.fullmatch(fields[0]) or not _readable(fields[1]):
             return None
         tag = fields[0]
-        if tag.startswith("{") and tag.endswith("}"):
+        if tag.startswith("{"):
             tags.append(r"\{\d*" + re.escape(tag[1:]))
         else:
             tags.append(re.escape(tag))
@@ -79,14 +54,17 @@ def parallel_replacements(line: str, options: list[str], longs: dict[str, str], 
     """Return possible replacements to fill and certain ones that prevent appending input, or None if unread."""
     if any(not _readable(body) for body in _PERL.findall(line)):
         return None
-    values, plus = _replacement_options(options, longs, valued, optional)
-    tags = _tag_patterns(values, replace)
+    named: list[tuple[str, str]] = []
+    wrapper_options(options, 0, valued, optional, longs, named=named)
+    tags = _tag_patterns((value for name, value in named if name == "--rpl"), replace)
     if tags is None:
         return None
-    possible = [_PERL.pattern, _STANDARD, _DEFAULT, _PLUS, *tags]
+    possible = re.compile("|".join([_PERL.pattern, _STANDARD, _DEFAULT, _PLUS, *tags]), re.S)
     certain = [_PERL.pattern, _STANDARD, *tags]
     if not replace:
         certain.append(_DEFAULT)
-    if plus:
+    if any(name == "--plus" for name, _ in named):
+        if _UNKNOWN_PLUS.search(possible.sub(" ", line).rpartition("}")[0]):
+            return None
         certain.append(_PLUS)
-    return re.compile("|".join(possible), re.S), re.compile("|".join(certain), re.S)
+    return possible, re.compile("|".join(certain), re.S)
