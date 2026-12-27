@@ -13,6 +13,7 @@
 - Join, squash and trial merge results are immutable and compare by value — tests/unit/test_dan_model.py::test_result_dataclasses_are_frozen_and_equal
 - Build queue settings default to six landing jobs — tests/unit/test_dan_model.py::test_queue_settings
 - A successful launch job reinstall needs no reason and the result is immutable — zone/tests/test_launchd.py::test_result_is_frozen_and_success_reason_defaults_to_none
+- A landing merge subject gives its change, zone and request, and any other subject gives none — tests/unit/test_dan_model_land_subject.py::test_land_subject
 
 ## clock
 
