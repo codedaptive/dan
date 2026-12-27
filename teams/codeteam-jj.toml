@@ -517,6 +517,7 @@ owns = [
         "v2/tests/integration/test_cmd_say*",
         "v2/tests/integration/test_scheduler_*",
         "v2/tests/integration/test_say_no_wake.py",
+        "v2/tests/test_check_agents_codex.py",
         "v2/tests/test_check_agents_resume.py",
         "v2/tests/integration/test_say_bare_name.py",
         "v2/tests/integration/test_team_*",

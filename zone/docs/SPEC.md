@@ -2846,7 +2846,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   kit-swift-children 62f8945b8, creator #47376, Orc-Dan #47407; ADR 0220). Those are each zone root that holds a
   `Package.swift`, `Cargo.toml` or `pyproject.toml`, followed by every folder beneath it, at any depth, that holds a
   git-tracked one of those files, parents first, each folder once (ADR 0220 amendment 1). A folder whose path below
-  the zone root has a `vendor` component, or a `Tests/Fixtures` pair, is left out. Only the part below the root is
+  the zone root has a `vendor` component, or any component equal to `fixtures` in any case (shared's one guard,
+  `is_fixtures_path`; ADR 0282), is left out. Only the part below the root is
   read: a root the manifest names under `vendor/` still lists its packages, since where the root sits is the
   manifest's choice. So zit runs every package of a kit: a
   two-port kit's Swift root and its `rust/` crate, a Swift kit's child packages, and a crate nested deeper, such as
