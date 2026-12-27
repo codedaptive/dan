@@ -15,7 +15,7 @@ def cmd_board(ports, _):
             out = [f"codeteam board · herdr session {herdr_session_name(ports)} · {stamp(ports.clock.now(), Stamp.SECOND)}   (q closes)\n"]
             if not teams:
                 out.append(f"No teams for this herdr session. List them in {config_path(ports)}.")
-            for mf, product, _ in teams:
+            for mf, product in teams:
                 r = ct2(ports, "status", mf, capture=True)
                 out.append((r.text() or r.error_text()).rstrip() + "\n")
             ports.out("\x1b[H\x1b[2J" + "\n".join(out) , flush=True)

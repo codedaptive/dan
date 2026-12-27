@@ -1021,14 +1021,15 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     assert {k: st["extract"].get(k) for k in fields} == fields
 
 
-@pytest.mark.parametrize("reason, stopping_at, dialog, down, keys, reads, hold", [
-    pytest.param("asked", 999910.0, True, False, ["1", "\r"], True, False, id="asked-at-grace"),
-    pytest.param("sleep", 999910.0, True, False, ["3"], True, True, id="sleep-at-grace"),
-    pytest.param("asked", 999911.0, True, False, [], False, False, id="before-grace"),
-    pytest.param("asked", 999910.0, False, False, [], True, False, id="no-dialog"),
-    pytest.param("asked", 999910.0, True, True, ["1", "\r"], True, False, id="down-marker"),
+@pytest.mark.parametrize("reason, stopping_at, dialog, down, keys, reads, hold, ticks", [
+    pytest.param("asked", 999910.0, True, False, ["1", "\r"], True, False, 1, id="asked-at-grace"),
+    pytest.param("sleep", 999910.0, True, False, ["3"], True, True, 1, id="sleep-at-grace"),
+    pytest.param("asked", 999911.0, True, False, [], False, False, 1, id="before-grace"),
+    pytest.param("asked", 999910.0, False, False, [], True, False, 1, id="no-dialog"),
+    pytest.param("asked", 999910.0, False, False, [], True, False, 2, id="no-dialog-second-tick"),
+    pytest.param("asked", 999910.0, True, True, ["1", "\r"], True, False, 1, id="down-marker"),
 ])
-def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_at, dialog, down, keys, reads, hold):
+def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_at, dialog, down, keys, reads, hold, ticks):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"stop_reason": reason, "stopping_at": stopping_at,
                                          "exit_confirmed": False, "status": "working",
@@ -1058,6 +1059,10 @@ def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_
     assert bool(observed) is reads
     assert all(target == address for target, _ in observed)
     assert setup.herdr.keys == []
+    if ticks == 2:
+        first_reads = len(observed)
+        setup.rt.tick()
+        assert len(observed) == first_reads
     rec = setup.team.load_state()["extract"]
     if hold:
         assert rec["bg_until"] == 1_000_600.0

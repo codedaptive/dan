@@ -5,6 +5,8 @@ from dan.model.errors import TerminalError
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.answer_exit_dialog import answer_exit_dialog
 from dan.scheduler.end_turn import end_turn
+from dan.scheduler.live_at import live_at
+from dan.scheduler.record_kill import record_kill
 from dan.scheduler.recorded_address import recorded_address
 from dan.scheduler.seat_status import seat_status
 from dan.team.constants import CT_HOME
@@ -57,7 +59,7 @@ def _kill_remaining(ports, team, terminals, left, wait):
             terminals.kill(address)
         except TerminalError:
             continue
-        st[seat.key]["stop_reason"] = "killed"
+        record_kill(st[seat.key], ports.clock.now())
         killed.append(seat.display)
     if killed:
         team.save_state(st, base)
@@ -82,13 +84,8 @@ def _running(team, terminals):
         address = recorded_address(st.get(s.key, {}))
         if address is None:
             continue
-        try:
-            terminal = terminals.get(address)
-        except TerminalError as error:
-            if error.kind != "not_found":
-                raise
-            continue
-        if terminal.state == "live":
+        terminal = live_at(terminals, address)
+        if terminal is not None:
             running.append((s, address, seat_status(terminal.status)))
     return running
 

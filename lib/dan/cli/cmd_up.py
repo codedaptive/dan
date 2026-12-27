@@ -10,11 +10,11 @@ from .logger import logger
 
 
 def cmd_up(ports, team, rt, a):
-    log = logger(ports, team)
     marker = team.dir / "up"
-    if a.if_was_up and not ports.files.exists(marker):
-        ports.out(f"{team.product}: was not up; left down")
+    if a.if_was_up and (why := _left_down(ports.files, team, marker)):
+        ports.out(why)
         return
+    log = logger(ports, team)
     ports.files.write_text(marker, stamp(ports.clock.now(), Stamp.NAIVE) + "\n")
     ports.files.remove(team.dir / "down", missing_ok=True)
     session = team_session(team.product)
@@ -36,6 +36,16 @@ def cmd_up(ports, team, rt, a):
     if not a.no_loop:
         term = rt.ensure_loop()
         log(f"loop started in terminal {term.address}" if term else "loop running")
+
+
+def _left_down(files, team, marker) -> str | None:
+    if not files.exists(marker):
+        return f"{team.product}: was not up; left down"
+    if files.exists(team.dir / "down"):
+        return f"{team.product}: down; left down"
+    if team.halted():
+        return f"{team.product}: HALTED; left down"
+    return None
 
 
 def _targets(team, a, log):

@@ -3,19 +3,12 @@
 import json
 
 from dan.plugin.config_path import config_path
-from dan.plugin.cmd_startup import cmd_startup
 from dan.testing.commands import plugin_inputs
 
 
 def test_plugin_config_path_expands_home():
     ports = plugin_inputs(environ={"HERDR_PLUGIN_CONFIG_DIR": "~/cfg"})
     assert config_path(ports) == ports.files.home / "cfg/teams.toml"
-
-
-def test_plugin_startup_log_expands_home():
-    ports = plugin_inputs(environ={"HERDR_PLUGIN_STATE_DIR": "~/s", "HERDR_PLUGIN_CONFIG_DIR": "~/empty"})
-    assert cmd_startup(ports, None) == 0
-    assert "0 autostart teams" in ports.files.read_text(ports.files.home / "s/startup.log")
 
 
 def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):

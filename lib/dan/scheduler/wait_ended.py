@@ -1,8 +1,8 @@
 from collections.abc import Collection
 
-from dan.model.errors import TerminalError
 from dan.ports.clock import Clock
 from dan.ports.terminals import Terminals
+from dan.scheduler.live_at import live_at
 
 
 def wait_ended(terminals: Terminals | None, clock: Clock, addresses: Collection[str], limit: float) -> list[str]:
@@ -10,14 +10,7 @@ def wait_ended(terminals: Terminals | None, clock: Clock, addresses: Collection[
         return []
     deadline = clock.now() + limit
     while True:
-        still = []
-        for address in addresses:
-            try:
-                if terminals.get(address).state == "live":
-                    still.append(address)
-            except TerminalError as error:
-                if error.kind != "not_found":
-                    raise
+        still = [address for address in addresses if live_at(terminals, address) is not None]
         if not still or clock.now() >= deadline:
             return still
         clock.sleep(2)

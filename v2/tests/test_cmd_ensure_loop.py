@@ -11,7 +11,7 @@ from dan.testing.commands import commands
 from loop_support import make_runtime
 
 
-@pytest.mark.parametrize("case", ["not-up", "down", "start", "alive"])
+@pytest.mark.parametrize("case", ["not-up", "down", "halted", "start", "alive"])
 def test_cmd_ensure_loop(exit_dialog_setup, case):
     team = exit_dialog_setup.team
     team.product = "demo"
@@ -30,8 +30,10 @@ def test_cmd_ensure_loop(exit_dialog_setup, case):
         loop.files.write_text(team.dir / "up", "up")
     if case == "down":
         loop.files.write_text(team.dir / "down", "down")
+    if case == "halted":
+        team.ports.files.write_text(team.home / "HALTED", "halted")
     cmd_ensure_loop(commands(), team, rt, SimpleNamespace())
-    if case in ("not-up", "down"):
+    if case in ("not-up", "down", "halted"):
         assert rt.hc_core.running == set()
         assert starts == []
         return

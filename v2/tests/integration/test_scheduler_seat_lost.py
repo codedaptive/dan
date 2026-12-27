@@ -5,12 +5,14 @@ import pytest
 
 from dan.cli.cmd_up import cmd_up
 from dan.fakes.clock import FakeClock
+from dan.fakes.hc_core import FakeHcCore
+from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.testing import scheduler as loop
 from dan.testing.commands import commands
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import CoreTerminals, DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime
 
 
 @pytest.mark.parametrize("case,exit_code,end_reason", [
@@ -29,8 +31,8 @@ def test_tick_seat_lost(case, exit_code, end_reason, monkeypatch):
     team.approve_dirs = lambda warn=None: 0
     for seat in team.sessions():
         seat.kind = "staff"
-    terminals = CoreTerminals()
-    core = terminals.hc_core
+    terminals = FakeTerminals()
+    core = FakeHcCore({"dan-fake": terminals})
     core.ensure("dan-fake")
     logs = []
     rt = make_runtime(team, log=logs.append, herdr=FakeHerdr({"a": "idle", "b": "idle"}),

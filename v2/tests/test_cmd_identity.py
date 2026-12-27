@@ -50,6 +50,8 @@ def test_cmd_halt_answers_exit_dialog(halt_teams, read_error, expected):
     cmd_halt(ports, team, rt, args)
     if not read_error:
         assert f"{session.display}: background work stopped, exiting" in output
+    else:
+        assert f"{team.product}: killed after 6 s: {session.display}" in output
     assert sent == [(address, "/exit\r")] + [(address, key) for key in expected]
     assert rt.herdr.keys == rt.herdr.prompts == []
 

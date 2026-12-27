@@ -1,6 +1,7 @@
 # codechi:test rit
 """Halt cleans only the halted team's disposable zone folders."""
 
+from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -62,6 +63,7 @@ def test_cmd_halt(halt_teams, capsys, case, enabled):
         pytest.param("interrupt", id="hc-interrupt-then-stop"),
         pytest.param("finished", id="hc-wait-ends-when-not-live"),
         pytest.param("live", id="hc-still-live-killed"),
+        pytest.param("killed-then-loop-tick", id="hc-killed-then-loop-tick"),
         pytest.param("idle", id="hc-idle-no-interrupt"),
         pytest.param("no-address", id="hc-no-recorded-address"),
         pytest.param("kill-error", id="hc-kill-refused"),
@@ -70,7 +72,7 @@ def test_cmd_halt(halt_teams, capsys, case, enabled):
     ],
 )
 def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, monkeypatch, case):
-    if case == "live":
+    if case in ("live", "killed-then-loop-tick"):
         setup = halt_teams("halted-build-output", False)
         team = setup.teams[0]
         assert setup.commands.files.exists(setup.zones[0][0] / "target")
@@ -95,7 +97,14 @@ def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, monkeypa
     elif case == "no-address":
         address = terminals.run("unrelated", str(seat.cwd), ["bash"],
                                 labels={"dan.team": team.product, "dan.seat": seat.agent}).address
-    if case == "kill-error":
+    if case == "killed-then-loop-tick":
+        kill, tick_snapshots = terminals.kill, []
+        def snapshot_before_kill(address, machine=None):
+            tick_base = team.load_state()
+            tick_snapshots.append((tick_base, deepcopy(tick_base)))
+            return kill(address, machine)
+        monkeypatch.setattr(terminals, "kill", snapshot_before_kill)
+    elif case == "kill-error":
         attempts = []
         def refuse(address, machine=None):
             attempts.append(address)
@@ -118,7 +127,7 @@ def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, monkeypa
                 kill(*pending.pop(0))
         monkeypatch.setattr(terminals, "kill", delayed_kill)
         monkeypatch.setattr(clock, "sleep", finish_on_sleep)
-    ports = (replace(setup.commands, clock=clock) if case == "live"
+    ports = (replace(setup.commands, clock=clock) if case in ("live", "killed-then-loop-tick")
              else commands(clock=clock, zone_folders=lambda *_: []))
     exit_code = None
     try:
@@ -127,8 +136,13 @@ def test_cmd_halt_seat_transport(exit_dialog_setup, halt_teams, capsys, monkeypa
     except SystemExit as error:
         exit_code = error.code
 
+    if case == "killed-then-loop-tick":
+        tick_base, tick_st = tick_snapshots[0]
+        tick_st[seat.key]["stopping_at"] = None
+        team.save_state(tick_st, tick_base)
+
     output = capsys.readouterr().out
-    if case in ("interrupt", "live", "idle", "kill-late"):
+    if case in ("interrupt", "live", "idle", "kill-late", "killed-then-loop-tick"):
         assert exit_code is None
         assert any(seat.display in line and "killed" in line for line in output.splitlines())
         assert team.load_state()[seat.key]["stop_reason"] == "killed"
