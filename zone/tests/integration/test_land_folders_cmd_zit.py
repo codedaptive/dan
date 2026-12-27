@@ -311,6 +311,7 @@ def test_zit_no_tests_checks_zone_integration_tests(capsys, jin, files, exit_cod
     ("restore-refused", False), ("restore-waits", False),
     pytest.param("restore-waits-past-deadline", False, id="restore-waits-past-deadline"),
     pytest.param("restore-ends-at-set-deadline", False, id="restore-ends-at-set-deadline"),
+    pytest.param("bad-deadline", False, id="bad-deadline"),
     pytest.param("restore-refused", True, id="jin-restore-refused"),
     pytest.param("restore-waits", True, id="jin-restore-waits"),
 ])
@@ -324,6 +325,8 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
     deadline = 60 if result == "restore-ends-at-set-deadline" else 1800
     if result == "restore-ends-at-set-deadline":
         team.m.setdefault("land", {})["lock_wait_deadline_s"] = deadline
+    if result == "bad-deadline":
+        team.m.setdefault("land", {})["lock_wait_deadline_s"] = "soon"
     events = []
     restore_count = 0
 
@@ -354,7 +357,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
                 assert lines == []
             else:
                 assert len(lines) == 1 and "folders.lock is held by pid 5151" in lines[0]
-        if (result == "restore-waits" and restore_count == 1 or
+        if (result in ("restore-waits", "bad-deadline") and restore_count == 1 or
                 result == "restore-waits-past-deadline" and restore_count <= 902 or
                 result == "restore-ends-at-set-deadline" and restore_count <= 30):
             pid = 4242 if ports.clock.monotonic() < deadline else 5151
@@ -419,6 +422,21 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
         else:
             assert len(lines) == 1 and "folders.lock is held by pid 5151" in lines[0]
             assert "pid 4242" not in lines[0]
+    elif result == "bad-deadline":
+        exit_code = None
+        try:
+            zit.cmd_zit(ports, team, args)
+        except SystemExit as failure:
+            exit_code = failure.code
+        except Exception as failure:
+            exit_code = failure
+        assert exit_code == 5
+        assert capsys.readouterr().out == (
+            "zit app: REFUSED: manifest key [land] lock_wait_deadline_s must be a number of seconds, got 'soon'\n"
+        )
+        log = team.dir / "landed.log"
+        rows = [json.loads(line) for line in ports.files.read_text(log).splitlines()] if ports.files.exists(log) else []
+        assert not [row for row in rows if row.get("zit") == "zone/app" and "passed" in row]
     elif result == "pass":
         zit.cmd_zit(ports, team, args)
         assert "zit app: PASS" in capsys.readouterr().out
@@ -432,7 +450,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
             zit.cmd_zit(ports, team, args)
         assert failure.value.code == 3
         assert capsys.readouterr().out == "zit app: FAIL: zone integration steps did not pass\n"
-    expected_events = ["lock", "merge", "test", "restore", "unlock"]
+    expected_events = [] if result == "bad-deadline" else ["lock", "merge", "test", "restore", "unlock"]
     if result in ("restore-waits", "restore-waits-past-deadline", "restore-ends-at-set-deadline"):
         expected_events += ["lock", "restore", "unlock"] * (restore_count - 1)
     assert events == expected_events

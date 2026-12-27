@@ -122,7 +122,7 @@ def _switch_off(c, case):
 
 @pytest.mark.parametrize("case", ["pushed", "already-checked", "push-refused", "remote-unreachable",
                                   "remote-diverged", "dirty", "unswitched", "none", "local-only", "local-remote",
-                                  "missing-remote", "dot-remote", "path-remote"])
+                                  "missing-remote", "dot-remote", "path-remote", "file-url-remote"])
 def test_tool_check_checkpoint(checkpoint, capsys, monkeypatch, case):
     c = checkpoint
     head = c.git(c.tree, "rev-parse", "HEAD")
@@ -145,6 +145,8 @@ def test_tool_check_checkpoint(checkpoint, capsys, monkeypatch, case):
         (c.tree / "app/dirty").write_text("uncommitted")
     if case == "local-remote":
         c.git(c.repo, "remote", "set-url", "backup", c.backup)
+    if case == "file-url-remote":
+        c.git(c.repo, "remote", "set-url", "backup", f"file://{c.backup}")
     before = len(_rows(c))
     result = tool_check(c.ports, c.team, c.tree, c.wo, [])
     output = capsys.readouterr().out
@@ -177,8 +179,8 @@ def test_tool_check_checkpoint(checkpoint, capsys, monkeypatch, case):
         assert len(_faults(c)) == 1
         reason = _faults(c)[0].reason
         if case == "path-remote":
-            assert reason.startswith(f"save-push-local-remote {c.backup}: ")
-            assert f"save-push-local-remote {c.backup}: {c.backup}".startswith(reason)
+            assert json.dumps(str(c.backup)) == f'"{c.backup}"'
+            assert reason == f"save-push-local-remote {c.backup}: {c.backup}"[:254]
         else:
             assert reason == {"missing-remote": "save-push-missing-remote ghost: no such remote",
                               "dot-remote": "save-push-local-remote .: ."}[case]
@@ -197,6 +199,10 @@ def test_tool_check_checkpoint(checkpoint, capsys, monkeypatch, case):
         assert _faults(c)[0].reason.startswith("save-push-local-remote")
         assert "backup" in _faults(c)[0].reason
         assert str(c.backup) in _faults(c)[0].reason
+    if case == "file-url-remote":
+        assert "checkpoint" not in c.team.wo(c.wo)
+        assert len(_faults(c)) == 1
+        assert _faults(c)[0].reason == f"save-push-local-remote backup: file://{c.backup}"
 
 
 @pytest.mark.parametrize("case", ["refused-lines", "unreachable-lines", "error-text", "local-remote-fault", "join-refused"])

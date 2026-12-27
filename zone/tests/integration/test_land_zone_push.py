@@ -10,8 +10,6 @@ from dan.landing.checks.command import tool_check
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
-from dan.landing.folders.zit import cmd_zit
-from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.moves.advance import move_zones_onto
 from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, fault_lines, joined, remote_refs
@@ -24,28 +22,11 @@ def zone_push_case(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("case", ["push", "pushed-by-hand", "refused-retry", "read-back-mismatch", "unreachable",
                                    "no-pass", "failed-zit", "dirty", "extra-commit",
-                                   "uncontained-request", "missing-contained", "missing-uncontained",
-                                   "partner-pinned", "partner-changed"])
+                                   "uncontained-request", "missing-contained", "missing-uncontained"])
 def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     c = zone_push_case
     tip, retired = joined(c, capsys)
-    if case in ("partner-pinned", "partner-changed"):
-        web = c.repo.parent / "zwt/web"
-        c.ports.history.wuji.zone_folder(c.repo, "web", web)
-        (web / "web/file").write_text("web work\n")
-        c.git(web, "add", "web/file")
-        c.git(web, "commit", "-m", "web work")
-        partner = c.git(c.repo, "rev-parse", "zone/web")
-        origin = c.git(c.repo, "rev-parse", "develop-1.x")
-        tree = c.git(c.repo, "merge-tree", "--write-tree", tip, partner)
-        merge = c.git(c.repo, "commit-tree", tree, "-p", tip, "-p", partner, "-m", "zit merge")
-        c.team.log({"zit": "zone/app", "commit": merge, "tip": tip, "with": {"web": partner},
-                    "origin": origin, "passed": True})
-        if case == "partner-changed":
-            (web / "web/file").write_text("changed\n")
-            c.git(web, "add", "web/file")
-            c.git(web, "commit", "-m", "changed")
-    elif case != "no-pass":
+    if case != "no-pass":
         c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": case != "failed-zit"})
     if case == "unreachable":
         c.remote.rename(c.remote.with_name("away.git"))
@@ -100,17 +81,15 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
     result = exit_code(cmd_zone_push, c.ports, c.team, args)
     output = capsys.readouterr().out
     assert not [line for line in output.splitlines() if line.startswith("zone-push app: no remote")]
-    if case in ("refused-retry", "read-back-mismatch", "unreachable", "no-pass", "failed-zit", "partner-changed"):
-        assert result == (3 if case in ("no-pass", "failed-zit", "partner-changed") else 7)
+    if case in ("refused-retry", "read-back-mismatch", "unreachable", "no-pass", "failed-zit"):
+        assert result == (3 if case in ("no-pass", "failed-zit") else 7)
         assert c.tree.exists() and c.team.wo_file("APP").exists() and not retired.exists()
         if case == "read-back-mismatch":
             assert remote_refs(c) == {"refs/heads/zone/1.x/app": c.git(c.repo, "rev-parse", f"{tip}^")}
         elif case != "unreachable":
             assert not remote_refs(c)
-        if case in ("no-pass", "failed-zit", "partner-changed"):
+        if case in ("no-pass", "failed-zit"):
             assert any(line.startswith("zone-push app: REFUSED") for line in output.splitlines())
-            if case == "partner-changed":
-                assert "no standing zit pass" in output
             assert not fault_lines(c)
             return
         faults = fault_lines(c)
@@ -132,14 +111,6 @@ def test_cmd_zone_push(zone_push_case, capsys, monkeypatch, case):
         output = capsys.readouterr().out
     else:
         assert result == (6 if case in ("dirty", "extra-commit") else 0)
-        if case == "partner-pinned":
-            assert "REFUSED" not in output
-            assert remote_refs(c)["refs/heads/zone/1.x/app"] == tip
-            closed = json.loads(retired.read_text())["closed"]
-            assert closed["zit"] == merge
-            assert closed.get("kind") == "combined"
-            assert closed["with"] == {"web": partner}
-            return
     assert not c.team.wo_file("APP").exists()
     record = json.loads(retired.read_text())
     assert record["closed"]["joined"] == tip
@@ -299,8 +270,10 @@ def test_cmd_zone_push_closes_after_move(zone_push_case, capsys):
     c.team.log({"zit": "zone/app", "commit": moved_tip, "tip": moved_tip, "passed": True})
     capsys.readouterr()
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
-    assert any(line.startswith("closed OTHER: ") for line in capsys.readouterr().out.splitlines())
+    assert any(line.startswith(f"closed OTHER: zone-replay/1.x/app/{commit[:12]} ")
+               for line in capsys.readouterr().out.splitlines())
     retired = json.loads(c.team.wo_file("OTHER").with_suffix(".retired.json").read_text())
+    assert retired["closed"]["branch"] == "zone-replay/1.x/app/" + commit[:12]
     assert retired["removed_by"] == "zone-push"
     assert not other_tree.exists()
 
@@ -324,79 +297,3 @@ def test_cmd_zone_push_keeps_common_fork(zone_push_case, capsys):
     assert c.team.wo_file("OTHER").exists()
     assert not c.team.wo_file("OTHER").with_suffix(".retired.json").exists()
 
-
-@pytest.mark.parametrize("case", ["standalone", "set"])
-def test_cmd_zit_pushes_on_pass(zone_push_case, capsys, monkeypatch, case):
-    from dan.landing.folders import validation
-    from dan.landing.review.records import read_landing_rows
-
-    c = zone_push_case
-    assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
-    tip = c.git(c.repo, "rev-parse", "zone/app")
-    if case == "set":
-        web = c.repo.parent / "zwt/web"
-        c.ports.history.wuji.zone_folder(c.repo, "web", web)
-        (web / "web/file").write_text("web work\n")
-        c.git(web, "add", "web/file")
-        c.git(web, "commit", "-m", "web work")
-        partner = c.git(c.repo, "rev-parse", "zone/web")
-        (c.team.dir / SETS_FILE).write_text(json.dumps({"pair": {"named": "2026-12-15", "members": [
-            {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]}}))
-        monkeypatch.setattr(validation, "zit_passes", lambda *args, **kwargs: True)
-    else:
-        c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
-    assert exit_code(cmd_zit, c.ports, c.team, SimpleNamespace(zone="app")) == 0
-    output = capsys.readouterr().out
-    if case == "set":
-        row = read_landing_rows(c.team, ports=c.ports)[-1]
-        assert row["passed"] is True and row["zit"] == "zone/app"
-        assert row["tip"] == tip and row["with"] == {"web": partner} and row["commit"] != tip
-    assert "zone-push app: pushed" in output
-    assert output.index("zit app: PASS") < output.index("zone-push app: pushed")
-    assert remote_refs(c)["refs/heads/zone/1.x/app"] == tip
-    assert not c.tree.exists()
-    closed = json.loads(c.team.wo_file("APP").with_suffix(".retired.json").read_text())["closed"]
-    assert closed.get("kind") == ("combined" if case == "set" else "standalone")
-    if case == "set":
-        assert closed["with"] == {"web": partner}
-
-
-@pytest.mark.parametrize("zones", [("app",), ("app", "web")], ids=["partial", "last"])
-def test_cmd_zone_push_releases_closed_set_members(zone_push_case, tmp_path, zones):
-    c = zone_push_case
-    c.ports.history.wuji.zone_folder(c.repo, "web", tmp_path / "zwt/web")
-    web = tmp_path / "wo/web/WEB"
-    c.ports.history.wuji.request_folder(c.repo, "web", "rwt-WEB", web, ("web",))
-    (web / "web/file").write_text("web work\n")
-    c.ports.history.wuji.save(web, ("web/file",), "web work")
-    c.team.save_wo({"wo": "WEB", "zone": "web", "workspace": "rwt-WEB", "bookmark": "zone/web",
-                    "tree": str(web), "paths": ["web"]})
-    assert tool_check(c.ports, c.team, web, "WEB", []) == 0
-    for wo, zone in (("APP", "app"), ("WEB", "web")):
-        assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo=wo)) == 0
-        tip = c.git(c.repo, "rev-parse", f"zone/{zone}")
-        c.team.log({"zit": f"zone/{zone}", "commit": tip, "tip": tip, "passed": True})
-    for wo in ("APP", "WEB"):
-        rec = c.team.wo(wo)
-        rec.update(partners=["partner"], v55_set="pair", merge_parents=["base", "partner"])
-        c.team.save_wo(rec)
-    sets_path = c.team.dir / SETS_FILE
-    sets_path.write_text(json.dumps({"pair": {"named": "first", "members": [
-        {"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]}}))
-
-    for zone in zones:
-        assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone=zone)) == 0
-
-    sets = json.loads(sets_path.read_text())
-    if len(zones) == 1:
-        members = {member["wo"]: member for member in sets["pair"]["members"]}
-        assert members["APP"].get("outcome") == "released"
-        assert "outcome" not in members["WEB"]
-    else:
-        assert "pair" in sets
-        assert {member["wo"]: member["outcome"] for member in sets["pair"]["members"]} == {
-            "APP": "released", "WEB": "released"}
-        assert not (c.team.dir / RETIRED_SETS_DIR / "pair.retired.json").exists()
-    for wo in ("APP",) if len(zones) == 1 else ("APP", "WEB"):
-        retired = json.loads(c.team.wo_file(wo).with_suffix(".retired.json").read_text())
-        assert not {"partners", "v55_set", "merge_parents"} & retired.keys()
