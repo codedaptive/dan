@@ -1,6 +1,6 @@
 # 2047: a closed docs folder goes once its work is on the remote
 
-- **Status:** accepted.
+- **Status:** accepted; the branch-deletion step was superseded by squash `lxmnxolkzxkwolrusoxtwtvktotkzquy`, which leaves the branch for ccwuji's drop.
 - **Date:** 2026-12-25
 - **Who decided:** creator ordered closed docs folders cleaned up (#9446). Land built it in ff-docs-done-cleanup
   (cfe1cfc31), and Kong asked for the ADR (Orc #9547). The designer wrote it into the spec.
