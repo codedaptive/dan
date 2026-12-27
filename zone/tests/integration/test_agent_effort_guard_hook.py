@@ -33,6 +33,7 @@ from test_agent_effort_guard_support import (HOOK, LOG_SUFFIX, assert_kept_row, 
 ])
 def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reason, log_blocked):
     from dan.failures.parse_fault_line import parse_fault_line
+    from dan.model.process import Result
     from dan.paths.fault_log import fault_log_path
 
     base = ({"subagent_type": agent, "description": "A task description", "prompt": "Do the task"}
@@ -45,11 +46,13 @@ def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reaso
     fault_path = fault_log_path(tmp_path / "home")
 
     def prepare(ctx):
+        ctx.ports.proc.programs[str(tmp_path / "ct/v2/bin/codeteam2")] = lambda invocation: (0.0, Result(0, b""))
         if log_blocked:
             ctx.ports.files.ensure_folder(fault_path.parent.parent)
             ctx.ports.files.write_text(fault_path.parent, "blocked")
 
     result = run_hook(tmp_path, data, env=env, prepare=prepare)
+    assert not result.proc.processes
     if rule_text is None:
         assert_updated(result, base)
         assert not result.files.exists(fault_path)
@@ -73,6 +76,55 @@ def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reaso
     assert fault.tool == "hooks"
     assert fault.reason == fault_reason
     assert not result.files.exists(tmp_path / "home" / ".claude/audit/hook-events.log")
+
+
+@pytest.mark.parametrize("age, seeded_reason, seeded_team, expected_count", [
+    pytest.param(60, "route: agent port-coder-1, model neon-1, harness claude_code", "team-dan", 1, id="same-reason-recent"),
+    pytest.param(3601, "route: agent port-coder-1, model neon-1, harness claude_code", "team-dan", 0, id="same-reason-old"),
+    pytest.param(60, "different reason", "team-dan", 0, id="different-reason-recent"),
+    pytest.param(60, "route: agent port-coder-1, model neon-1, harness claude_code", "team-other", 0, id="other-team-recent"),
+])
+def test_repeated_harness_fault_notice(tmp_path, age, seeded_reason, seeded_team, expected_count):
+    from dan.failures.format_fault_line import format_fault_line
+    from dan.model.fault_record import FaultRecord
+    from dan.model.process import Result
+    from dan.paths.env_name import env_name
+    from dan.paths.fault_log import fault_log_path
+
+    manifest = str(tmp_path / "team/manifest.toml")
+    previous_folder = f"/work/{seeded_team}/previous-work"
+    current_folder = "/work/team-dan/current-work"
+
+    def prepare(ctx):
+        ctx.cwd = current_folder
+        ctx.ports.files.ensure_folder(tmp_path / "team")
+        ctx.ports.files.write_text(manifest, '[seats]\norchestrator = "Orc-Dan"\n')
+        ctx.ports.clock.sleep(10000)
+        log = fault_log_path(ctx.HOME)
+        ctx.ports.files.ensure_folder(log.parent)
+        ctx.ports.files.append(log, format_fault_line(FaultRecord(
+            ctx.ports.clock.now() - age, "hooks", "unknown", seeded_reason, previous_folder, 0.0
+        )), mode=0o600, locked=True)
+        ctx.ports.proc.programs[str(tmp_path / "ct/v2/bin/codeteam2")] = lambda invocation: (0.0, Result(0, b""))
+
+    result = run_hook(tmp_path, payload("port-coder-1", model="neon-1", effort="high"), prepare=prepare,
+                      env={env_name("CODETEAM_MANIFEST"): manifest})
+    assert result.returncode == 2
+    assert "neon-1 cannot run on claude_code" in result.stderr
+    invocations = [process.invocation for process in result.proc.processes.values()]
+    assert len(invocations) == expected_count
+    if expected_count:
+        invocation = invocations[0]
+        argv = invocation.argv
+        assert len(argv) == 8
+        assert argv[0].endswith("v2/bin/codeteam2")
+        assert list(argv[1:6]) == ["say", manifest, "general", "ccdan", "NOTE"]
+        assert argv[6] == "Orc-Dan"
+        assert previous_folder in argv[7]
+        assert current_folder in argv[7]
+        assert "route: agent port-coder-1, model neon-1, harness claude_code" in argv[7]
+        assert argv[7].endswith("; owner Dan")
+        assert invocation.new_session
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [

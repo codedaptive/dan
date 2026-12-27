@@ -14,6 +14,7 @@ from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
 from dan.hooks.zone_guard.refuses_write import refuses_write
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.staff_refusal import staff_refusal
+from dan.hooks.zone_guard.unknown_folder_refusal import unknown_folder_refusal
 from dan.hooks.zone_guard.write_target import write_target
 
 
@@ -36,8 +37,7 @@ def _check_one(ctx, path, cwd, how, destructive):
             if "\0" in path:
                 raise ValueError(f"{how} {path!r}: a path holding a NUL byte")
             return
-        deny(f"{how} `{path}`: a relative path in a folder the guard cannot know (after a cd it cannot read, or under "
-             f"sudo -i or sudo -R); write the path out, or make the change with the Edit tool")
+        deny(unknown_folder_refusal(how, path))
     p = resolve(ctx, path, cwd)
     why = staff_refusal(ctx, p, destructive)
     if why:

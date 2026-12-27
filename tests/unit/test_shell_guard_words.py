@@ -4,6 +4,7 @@ import pytest
 
 
 from dan.hooks.words.segments import segments
+from dan.hooks.words.tokens import tokens
 
 from dan.hooks.harness_guard.echo_only import echo_only
 from dan.hooks.harness_guard.edit_script import edit_script
@@ -94,3 +95,25 @@ def test_loop_readings(headers, readings, variables, expected):
 ])
 def test_echo_only(plain, words, expected):
     assert echo_only(plain, words) is expected
+
+
+@pytest.mark.parametrize("command, expected", [
+    ("(( 1 << x ))\ngit branch -D zone/x\nx",
+     ["((", "1", "<<", "x", ")", ")", ";", "git", "branch", "-D", "zone/x", ";", "x"]),
+    ("echo $(( 1 << x ))\ngit branch -D zone/x\nx\n))",
+     ["echo", "$", "((", "1", "<<", "x", ")", ")", ";", "git", "branch", "-D", "zone/x", ";", "x", ";", ")", ")"]),
+    ("(( 1 << x \ngit branch -D zone/x\nx",
+     ["((", "1", "<<", "x", ";", "git", "branch", "-D", "zone/x", ";", "x"]),
+    ("cat <<<E\ngit branch -D zone/x\nE",
+     ["cat", "<<<", "E", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
+    ("(( x = 1 << 2 )); cat <<'E'\nbody\nE",
+     ["((", "x", "=", "1", "<<", "2", ")", ")", ";", "cat", "<<", "E"]),
+], ids=[
+    "arithmetic-shift",
+    "dollar-arithmetic-shift",
+    "unclosed-arithmetic",
+    "here-string",
+    "heredoc-after-arithmetic",
+])
+def test_tokens(command, expected):
+    assert tokens(command) == expected

@@ -1,5 +1,7 @@
 from dan.hooks.words.deny import deny
+from dan.hooks.zone_guard.commands_ahead import commands_ahead
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.multiple_commands import multiple_commands
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
 
@@ -25,9 +27,10 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
     by decide() and mode_packages(). Once the top-level command's inner commands, by every path its checks take
     (nested substitutions, eval, bash -c, env -C and -S, sudo -s), would be judged more than _BUDGET times, the line
     is refused, in either mode."""
-    check_command = ctx.check_command
     try:
         inners = substitutions(cmd)
+        if not inners:
+            return
         for inner in inners if not packages_only else ():
             tokens(inner)
     except (ValueError, RecursionError) as e:
@@ -37,17 +40,22 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
         _refuse(ctx, cmd, e)
     ctx.state._judging += 1
     try:
-        for (here, sin), bodies in _by_pair(inners, pairs):
-            for inner in bodies:
-                ctx.state.SUBSTITUTIONS_JUDGED += 1
-                if ctx.state.SUBSTITUTIONS_JUDGED > _BUDGET:
-                    deny(f"the guard cannot judge this many command substitutions ({_BUDGET}, counting each under "
-                         "every folder its line runs in); run them on lines of their own")
-                check_command(ctx, inner, here, packages_only, envs, sin, process)
+        with commands_ahead(ctx, multiple_commands(cmd, len(inners))):
+            _judge_pairs(ctx, _by_pair(inners, pairs), packages_only, envs, process)
     except (ValueError, RecursionError) as e:
         _refuse(ctx, cmd, e)
     finally:
         ctx.state._judging -= 1
+
+
+def _judge_pairs(ctx, pairs, packages_only, envs, process):
+    for (here, sin), bodies in pairs:
+        for inner in bodies:
+            ctx.state.SUBSTITUTIONS_JUDGED += 1
+            if ctx.state.SUBSTITUTIONS_JUDGED > _BUDGET:
+                deny(f"the guard cannot judge this many command substitutions ({_BUDGET}, counting each under "
+                     "every folder its line runs in); run them on lines of their own")
+            ctx.check_command(ctx, inner, here, packages_only, envs, sin, process)
 
 
 def _refuse(ctx, cmd, e):

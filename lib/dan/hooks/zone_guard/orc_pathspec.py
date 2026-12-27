@@ -14,33 +14,18 @@ import os
 
 from dan.hooks.words.git_top import git_top
 from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
-
-SHORT_MAGIC = {"/": "top", "!": "exclude", "^": "exclude"}
-
-
-def _magic(arg: str) -> tuple[set[str], str]:
-    """The magic words of arg and the path after them."""
-    if not arg.startswith(":"):
-        return set(), arg
-    if arg.startswith(":("):
-        words, _, path = arg[2:].partition(")")
-        return {w.split(":", 1)[0].strip() for w in words.split(",")}, path
-    i = 1
-    while i < len(arg) and arg[i] in SHORT_MAGIC:
-        i += 1
-    path = arg[i + 1:] if arg[i:i + 1] == ":" else arg[i:]
-    return {SHORT_MAGIC[c] for c in arg[1:i]}, path
+from dan.hooks.zone_guard.pathspec_magic import pathspec_magic
 
 
-def orc_pathspec(ctx, arg: str, cwd: str) -> str | None:
+def orc_pathspec(ctx, arg: str, cwd: str, *, top: str | None = None) -> str | None:
     """The absolute real path arg names when git runs in cwd, or None for exclude magic. For a
     pattern (not literal magic) it is the folder before the first glob character (the base when
-    there is none)."""
-    magic, path = _magic(arg)
+    there is none). `top` magic starts at top when it is given, else at the repository top above cwd."""
+    magic, path = pathspec_magic(arg)
     if "exclude" in magic:
         return None
     real_cwd = ctx.ports.files.realpath(cwd)
-    base = git_top(ctx, real_cwd) if "top" in magic else real_cwd
+    base = (top or git_top(ctx, real_cwd)) if "top" in magic else real_cwd
     cut = min((path.find(c) for c in GLOB_CHARS if c in path), default=len(path))
     if "literal" not in magic and cut < len(path):
         path = path[:cut].rpartition("/")[0]

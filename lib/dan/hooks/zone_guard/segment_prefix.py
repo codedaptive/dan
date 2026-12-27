@@ -1,29 +1,45 @@
 from dan.hooks.words.allexport import allexport
+from dan.hooks.words.declared_pairs import declared_pairs
+from dan.hooks.words.expands import expands
 from dan.hooks.words.exports import exports
 from dan.hooks.words.strip_prefix import strip_prefix
-from dan.hooks.words.tokens import tokens
-from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.eval_commands import eval_commands
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 ALLEXPORT = " allexport"
+UNREAD_EXPORT = " unread export"
+
+
+def _eval_commands(words: list[str], literal: frozenset[str]) -> tuple[list[list[str]], frozenset[str]] | None:
+    result = eval_commands(words, literal)
+    if result is None:
+        return None
+    parts, inner = result
+    return [strip_prefix(strip_keywords(part))[1] for part in parts], inner
+
+
+def _unread(words: list[str], literal: frozenset[str]) -> bool:
+    if words[:1] == ["eval"]:
+        result = _eval_commands(words, literal)
+        if result is None:
+            return True
+        parts, inner = result
+        return any(expands(part[0], inner) or _unread(part, inner) for part in parts if part)
+    pairs = declared_pairs(words, exporting=True)
+    return pairs is not None and any("$" in name or "`" in name for name, _, _ in pairs if not name.startswith("-"))
 
 
 def _allexport(words, enabled):
-    """Whether bare assignments are exported after the command `words`, `enabled` saying it before. The text an eval
-    runs may turn that on for the commands after the eval, as text the guard cannot read or that holds `$` or a
-    backtick is taken to, but never off."""
+    """An eval never disables allexport; unreadable text or any dollar sign or backtick enables it."""
     if words[:1] != ["eval"]:
         return allexport(words, enabled)
-    text = " ".join(words[1:]).removeprefix("-- ")
-    if "$" in text or "`" in text:
+    result = _eval_commands(words, frozenset())
+    if result is None:
         return True
-    try:
-        parts = segments(tokens(text))
-    except ValueError:
-        return True
+    commands, _ = result
     inside = False
-    for part in parts:
-        inside = _allexport(strip_prefix(strip_keywords(part))[1], inside)
+    for command in commands:
+        inside = _allexport(command, inside)
     return enabled or inside
 
 
@@ -39,7 +55,7 @@ def _record(raw, words, own, exported, assigned):
     exported.update(declared)
 
 
-def segment_prefix(raw: list[str], exported: dict[str, str],
+def segment_prefix(raw: list[str], exported: dict[str, str], literal: frozenset[str],
                    assigned: dict[str, str] | None = None) -> tuple[dict, list[str]]:
     own, words = strip_prefix(raw)
     prefix, known = raw[:len(raw) - len(words)], (assigned or {}) | exported
@@ -47,6 +63,8 @@ def segment_prefix(raw: list[str], exported: dict[str, str],
             if name in known and not any(word.startswith(f"{name}=") for word in prefix)}
     current = exported | own
     current.pop(ALLEXPORT, None)
+    if _unread(words, literal):
+        exported[UNREAD_EXPORT] = "1"
     if _allexport(words, ALLEXPORT in exported):
         exported[ALLEXPORT] = "1"
     else:

@@ -1,6 +1,8 @@
 from dan.hooks.words.git_options import git_options
 from dan.hooks.zone_guard.apply_alias import apply_alias
 from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
+from dan.hooks.zone_guard.designer_seat import designer_seat
+from dan.hooks.zone_guard.refuse_include_gate import refuse_include_gate
 from dan.hooks.zone_guard.refuse_ssh_command import refuse_ssh_command
 from dan.hooks.zone_guard.refuse_staff_include import refuse_staff_include
 from dan.hooks.zone_guard.session_value import session_value
@@ -54,16 +56,21 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
     expanded = _expanded(ctx, args)
     i = git_options(["git", *expanded])[1] - 1
     refuse_staff_include(ctx, expanded, i, envs)
-    if workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"]):
-        check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
+
+    def _aliases():
+        placed = [home if j < i and expanded[j - 1] == "-C" else word
+                  for j, (word, home) in enumerate(zip(expanded, next(patch_readings(ctx, expanded))))]
+        for folder in _options(ctx, expanded, cwd, envs)[0]:
+            yield apply_alias(ctx, placed, i, envs, folder, reads_stdin=stdin is not None)
+
+    if designer_seat(ctx):
+        list(_aliases())
         return False
-    placed = [home if j < i and expanded[j - 1] == "-C" else word
-              for j, (word, home) in enumerate(zip(expanded, next(patch_readings(ctx, expanded))))]
-    if all(apply_alias(ctx, placed, i, envs, folder, reads_stdin=False) is None
-           for folder in _options(ctx, expanded, cwd, envs)[0]):
+    direct = workshop_only or stdin is not None or expanded[i:i + 1] in (["apply"], ["am"])
+    if not direct and all(alias is None for alias in _aliases()):
         return False
     check_staff_diff(ctx, "git", expanded, cwd, stdin, process, envs)
-    return True
+    return not direct
 
 
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
@@ -74,6 +81,8 @@ def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only
     bodies = [(folder, refuse_ssh_command(ctx, args, folder, envs, packages_only=packages_only))
               for folder in options[0]]
     _check_git(ctx, args, cwd, envs, options, workshop_only, config_only, stdin, process)
+    if ctx.ORC_ZONE or (packages_only and lane_session(ctx)):
+        refuse_include_gate(ctx, args, cwd, envs, options)
     for folder, found in bodies:
         judge_alias_bodies(ctx, found, folder, packages_only)
     expanded = _expanded(ctx, args)

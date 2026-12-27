@@ -28,6 +28,7 @@ from zone_guard_config_seats import check_config_write, config_seat
         for name, command in (
             ("alias-body-shell", "git -c \"alias.x=!sh -c 'git -c core.sshCommand=\\\"ssh -F cfg\\\" fetch'\" x"),
             ("alias-body-ssh", "git -c alias.x='!ssh -F cfg host' x"),
+            ("alias-args-ssh", "git -c alias.x='!ssh' x -F cfg host"),
             ("alias-body-runner", "git -c \"alias.x=!xargs git -c 'core.sshCommand=ssh -F cfg' fetch\" x"),
         )
     ],

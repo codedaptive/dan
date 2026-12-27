@@ -4,8 +4,8 @@ import pytest
 from zone_guard_config_seats import check_config_write, config_seat
 
 
-_JIN_EDGES_MAIL = "/Users/claude/devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2 say /Users/claude/devlop/team-jin/team/manifest/jin.toml general Coord-edges ANSWER creator 'Guard hotfix dry runs in wo/edges/file-states-by-look-edges, finished, no live lead. (1) make -n clean: allowed; make printed the clean recipe (cargo clean over the folder target, cargo-target and cjin-acceptance/target, with plain-path, symlink and own-folder checks). (2) make -n tingclean: allowed; make printed the recipe (request-folder check, symlink check, ccting project remove, rm -r of the folder .ccting). (3) make -n zone-clean CLEAN_DIRS := x: refused by the guard before make ran, so it never reached a missing-target check. Exact text: Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS. Nothing was removed.'"
-_WUJI_GITIO_MAIL = '/Users/claude/devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2 say /Users/claude/devlop/team-wuji/team/manifest/wuji.toml general Coord-gitio ANSWER creator "Guard hotfix dry runs in zwt/gitio. (1) make -n clean: allowed by the guard, exit 0, output: CARGO_TARGET_DIR=/Users/claude/devlop/team-wuji/zwt/gitio/cargo-target cargo clean. (2) make -n tingclean: allowed by the guard, but Make has no such target: make: *** No rule to make target tingclean.  Stop. exit 2. (3) make -n zone-clean with CLEAN_DIRS := x: refused by the guard before Make ran: Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS. Nothing was cleaned."'
+_SINGLE_QUOTED_MAIL = "/home/test/repo/v2/bin/codeteam2 say /home/test/team-a/manifest/a.toml general Coord-a ANSWER creator 'Dry runs in wo/a/request-one, finished, no live lead. (1) make -n clean: allowed; make printed the clean recipe (cargo clean over the folder target, with plain-path, symlink and own-folder checks). (2) make -n tingclean: allowed; make printed the recipe (request-folder check, symlink check, rm -r of the folder .ccting). (3) make -n zone-clean CLEAN_DIRS := x: refused by the guard before make ran. Exact text: Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS. Nothing was removed.'"
+_DOUBLE_QUOTED_MAIL = '/home/test/repo/v2/bin/codeteam2 say /home/test/team-b/manifest/b.toml general Coord-b ANSWER creator "Dry runs in zwt/b. (1) make -n clean: allowed by the guard, exit 0, output: CARGO_TARGET_DIR=/home/test/team-b/zwt/b/cargo-target cargo clean. (2) make -n tingclean: allowed by the guard, but Make has no such target: make: *** No rule to make target tingclean.  Stop. exit 2. (3) make -n zone-clean with CLEAN_DIRS := x: refused by the guard before Make ran: Zone guard: make with CLEAN_DIRS= (it would let a zone target delete folders the zone did not name); run make without setting CLEAN_DIRS. Nothing was cleaned."'
 _G = "git config --global x.y z"
 _SAY_FORMS = (
     ("codeteam", "codeteam say t.toml {channel} loop NOTE {to}"),
@@ -114,12 +114,18 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
 
 
 @pytest.mark.parametrize("seat,command,refused", [
-    pytest.param("zoned", _JIN_EDGES_MAIL, False, id="zoned-say-mail-jin-zwt-edges"),
-    pytest.param("zoned", _WUJI_GITIO_MAIL, False, id="zoned-say-mail-wuji-zwt-gitio"),
-    pytest.param("kong", _JIN_EDGES_MAIL, False, id="kong-say-mail-jin-zwt-edges"),
-    pytest.param("kong", _WUJI_GITIO_MAIL, False, id="kong-say-mail-wuji-zwt-gitio"),
-    pytest.param("orc", _JIN_EDGES_MAIL, False, id="orc-say-mail-jin-zwt-edges"),
-    pytest.param("orc", _WUJI_GITIO_MAIL, False, id="orc-say-mail-wuji-zwt-gitio"),
+    pytest.param("zoned", _SINGLE_QUOTED_MAIL, False, id="zoned-say-mail-single-quoted"),
+    pytest.param("zoned", _DOUBLE_QUOTED_MAIL, False, id="zoned-say-mail-double-quoted"),
+    pytest.param("kong", _SINGLE_QUOTED_MAIL, False, id="kong-say-mail-single-quoted"),
+    pytest.param("kong", _DOUBLE_QUOTED_MAIL, False, id="kong-say-mail-double-quoted"),
+    pytest.param("orc", _SINGLE_QUOTED_MAIL, False, id="orc-say-mail-single-quoted"),
+    pytest.param("orc", _DOUBLE_QUOTED_MAIL, False, id="orc-say-mail-double-quoted"),
+])
+def test_say_mail_quoting_guard_text_allowed(tmp_path, seat, command, refused):
+    check_config_write(config_seat(tmp_path / "devlop", seat, home=tmp_path), command, refused)
+
+
+@pytest.mark.parametrize("seat,command,refused", [
     pytest.param("zoned", "make zone-clean CLEAN_DIRS=x",
                  ("make with CLEAN_DIRS=", "run make without setting CLEAN_DIRS"),
                  id="zoned-cleanup-make-clean-dirs"),
@@ -133,5 +139,33 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
                  ("rm `", "/workcrews/Other/repo/x`"),
                  id="zoned-cleanup-rm-other-lane"),
 ])
-def test_say_cleanup_mail(tmp_path, seat, command, refused):
+def test_cleanup_command_refused(tmp_path, seat, command, refused):
     check_config_write(config_seat(tmp_path / "devlop", seat, home=tmp_path), command, refused)
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    pytest.param(seat, command, refused, id=f"{seat}-glob-{case}")
+    for seat in ("zoned", "walled", "kong", "docs", "orc")
+    for case, command, refused in (
+        ("exec", f"echo *(e:'{_G}':)", True),
+        ("combined", f"echo *(.e:'{_G}':)", True),
+        ("sort-evaluated", f"echo *(oe:'{_G}':)", True),
+        ("bracket-delimiter", f"echo *(e{{'{_G}'}})", True),
+        ("say-body", f"codeteam2 say t.toml loop loop NOTE Orc *(e:'{_G}':)", True),
+        ("runner-word", f"ccdan up *(e:'{_G}':)", True),
+        ("function", "echo *(+f)", ("glob qualifier",)),
+        ("keyword-word", f"echo then(e:'{_G}':)", True),
+        ("double-paren", f"((echo *(e:'{_G}':)))", True),
+        ("plain", "echo *(.)", False),
+        ("sort-index", "echo *(om[1])", ("command word `om[1]` is rewritten",)),
+        ("size-comparison", "echo *(Lk+3)", False),
+        ("safe-exec", "echo *(e:'ls':)", False),
+        ("quoted-say-body", f'codeteam2 say t.toml loop loop NOTE Orc "see *(e:\'{_G}\':)"', False),
+        ("array-assignment", "a=(e:x: y)", False),
+        ("function-definition", "f() { true; }", False),
+        ("subshell", f"({_G})", True),
+        ("substitution", f"echo $({_G})", True),
+    )
+])
+def test_glob_qualifier_every_seat(tmp_path, seat, command, refused):
+    check_config_write(config_seat(tmp_path, seat), command, refused)

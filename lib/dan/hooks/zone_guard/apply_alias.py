@@ -2,11 +2,13 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.alias_chain import alias_chain
 from dan.hooks.zone_guard.config_alias import config_alias
 from dan.hooks.zone_guard.config_includes import config_includes
+from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.git_am_args import git_am_args
 from dan.hooks.zone_guard.git_apply_args import git_apply_args
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.option_aliases import option_aliases
 from dan.hooks.zone_guard.read_only_seat import read_only_seat
+from dan.hooks.zone_guard.refuse_include import refuse_include
 from dan.hooks.zone_guard.sets_alias import sets_alias
 from dan.hooks.zone_guard.unread_diff_refused import unread_diff_refused
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
@@ -32,12 +34,16 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
         return None
     aliases, unknown = option_aliases(args[:i], envs)
     includes = config_includes(args[:i], envs)
+    if not reads_stdin and designer_seat(ctx):
+        given = config_includes(args[:i], {})
+        if given:
+            refuse_include(f"git `{args[i]}`", given)
     guarded = unread_diff_refused(ctx)
     if guarded and (includes or _expansion_includes(args[i:], aliases, envs)):
         aliases = {}
-    reading = guarded and reads_stdin
+    reading = reads_stdin
     staff_lookup = not reads_stdin and read_only_seat(ctx)
-    quiet = guarded and not reads_stdin
+    quiet = not reads_stdin
     missing = None
 
     def lookup(name: str, extra: list[str]) -> str | None:
@@ -51,8 +57,7 @@ def apply_alias(ctx, args: list[str], i: int, envs: dict[str, str], folder: str 
         missing = name
         return None
 
-    resolve = lookup if reading or quiet else None
-    chain = alias_chain(args[i:], aliases, envs, resolve, unknown, includes)
+    chain = alias_chain(args[i:], aliases, envs, lookup, unknown, includes)
     refuse_shell = guarded and (reads_stdin or not lane_session(ctx))
     result = _inspect(chain, args[i], reading, includes, unknown, refuse_shell, quiet)
     if missing is not None:

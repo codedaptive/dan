@@ -12,12 +12,14 @@ from dan.hooks.zone_guard.moot_test_command import check_moot_test
 from dan.hooks.zone_guard.check_patch import check_patch
 from dan.hooks.zone_guard.check_sed_perl import check_sed_perl
 from dan.hooks.zone_guard.check_write import check_write
-from dan.hooks.words.config import DIR_HELPERS, GIT_ROUTE
+from dan.hooks.words.config import DIR_HELPERS, GIT_ROUTE, PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.inner_git import inner_git
 from dan.hooks.zone_guard.lane_session import lane_session
+from dan.hooks.zone_guard.named_request_doc import named_request_doc
 from dan.hooks.zone_guard.orc_only import orc_only
 from dan.hooks.zone_guard.path_args import path_args
+from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.routed_git_apply import routed_git_apply
 from dan.hooks.zone_guard.walls import walls
 
@@ -40,6 +42,8 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     the git commands another command's arguments may run (inner_git)."""
     _check_wrapper_option(ctx, envs)
     check_command_word(ctx, words[0], words[1:], stdin=stdin)
+    if reason := named_request_doc(ctx, cmd, words[1:], cwd, stdin):
+        deny(PKG_ROUTE + reason)
     inner_git(ctx, cmd, words, cwd, envs, stdin=stdin)
     args = words[1:]
     if (ctx.ORC_ZONE or walls(ctx) or orc_only(ctx)) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
@@ -55,6 +59,7 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
         check_dir_helper(ctx, words, cwd)
     elif cmd == "tee":
         for a in path_args(args):
+            refuse_global_gitconfig(ctx, a, cwd, "writing")
             check_write(ctx, a, cwd, "writing")
     elif cmd in ("sed", "gsed", "perl"):
         check_sed_perl(ctx, cmd, args, cwd)

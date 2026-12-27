@@ -13,7 +13,7 @@ def _has_script(cmd, args):
 def _inplace(cmd, args):
     if cmd != "perl" and any(a == "--in-place" or a.startswith("--in-place=") for a in args):
         return True
-    return any(re.fullmatch(r"-[a-zA-Z]*i\S*", a) for a in args)
+    return any(re.match(r"-[a-zA-Z]*i", a) for a in args)
 
 
 def sed_perl_inplace_files(cmd: str, args: list[str]) -> list[str]:

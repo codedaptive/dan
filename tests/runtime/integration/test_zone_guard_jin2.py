@@ -74,7 +74,7 @@ def test_read_or_prove(session, command):
     pytest.param("ccjin prove -- --help", 0, "set", "team", True, id="prove-help-after-dashes"),
     pytest.param("bin/ccjin prove --level zut", 0, "set", "team", True, id="relative-ccjin"),
     pytest.param("/abs/bin/ccjin prove --level zut", 0, "set", "team", True, id="absolute-ccjin"),
-    pytest.param("/Users/x/.local/bin/ccjin prove --level zut", 0, "set", "team", True, id="local-ccjin"),
+    pytest.param("/home/fixture/.local/bin/ccjin prove --level zut", 0, "set", "team", True, id="local-ccjin"),
     pytest.param("cjin prove --level zut", 0, "set", "team", True, id="cjin"),
     pytest.param("codeteam-slot ccjin prove --level zut", 0, "set", "team", True, id="codeteam-slot"),
     pytest.param("env X=1 ccjin prove --level zut", 0, "set", "team", True, id="env"),
