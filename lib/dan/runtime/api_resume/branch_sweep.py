@@ -19,7 +19,7 @@ from dan.runtime.api_resume.branches import (
 from dan.runtime.api_resume.settings import SWEEP_BRANCH_KINDS
 from dan.runtime.heads_name import heads_name
 from dan.runtime.mirror_target import mirror_target
-from dan.runtime.save_push_on import save_push_on
+from dan.wujiflow.save_push_switched import save_push_switched
 from dan.runtime.git import content_matches, git_error_line
 
 def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
@@ -148,7 +148,7 @@ def sweep_landed_branches(session: Session, t, team, dry_run: bool) -> int:
                         and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
                         and ok("merge-base", "--is-ancestor", backups[b], t.base))
     req_finished = Published.v55_req_finished(session, t) if land_v55(t) else None
-    local_only = save_push_on(session.ports.git, t)
+    local_only = save_push_switched(session.ports.git, repo, t.m)
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
         if legacy(b) or swept_request_backup(b, backups, req_finished):
