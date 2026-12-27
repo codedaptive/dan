@@ -10,7 +10,11 @@ zone_env = $($(call zone_env_name,$(1)))
 ZONE        ?= $(call zone_env,CODETEAM_ZONE)
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
 ZONE_TOOL   ?= $(call zone_env,CODETEAM_HOME)/bin/zone-tool
-ZONE_TEST   ?= rc=0; for d in $(ZONE) $(ZONE)/rust; do $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$$d || { s=$$?; echo "zone-test: $$d exit $$s"; test $$rc -ne 0 || rc=$$s; }; done; exit $$rc
+ZONE_TEST   ?= first_rc=0; for d in $(ZONE) $(ZONE)/rust; do \
+	out=$$($(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$$d ZONE_TEST_EXIT_LINE=1); rc=$$?; \
+	$(ZONE_TEST_TAKE_EXIT_LINE); $(ZONE_TEST_PRINT_OUT); \
+	if test $$rc -ne 0; then echo "zone-test: $$d exit $$rc"; test $$first_rc -ne 0 || first_rc=$$rc; fi; \
+	done; exit $$first_rc
 EXCHANGE    ?= $(call zone_env,CODETEAM_EXCHANGE)
 WARM_FROM   ?= $(or $(call zone_env,CODETEAM_SWT),$(EXCHANGE),$(ZONE_ROOT))
 WARM_DIRS   ?= cargo-target
@@ -71,10 +75,11 @@ ZONE_TEST_FANS_OUT = $(if $(strip $(ZONE_TEST_ONE_NO_FANOUT) $(SWIFT_TEST_ARGS) 
 ZONE_TEST_SUBMIT = $(if $(ZONE_TEST_FILE_KIND),$(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 ZONE_TEST_SUBMIT_CAPTURED = out=$$( $(ZONE_TEST_SUBMIT) )
 ZONE_TEST_WAITING_TICKET = $$(printf '%s\n' "$$out" | sed -n '$$s/^WAITING: zone-tool job wait //p')
-ZONE_TEST_PRINT_OUT = { test -z "$$out" || printf '%s\n' "$$out"; }
+ZONE_TEST_PRINT_OUT = { test -z "$$out" || printf "%s\n" "$$out"; }
 ZONE_TEST_ADD_ITEM = test $$rc -eq 0 || items="$$items $${ticket:-$$rc}"
-ZONE_TEST_TAKE_EXIT_LINE = settled=$$(printf '%s\n' "$$out" | sed -n '$$s/^zone-test-exit \([0-9][0-9]*\)$$/\1/p'); \
-	if test -n "$$settled"; then rc=$$settled; out=$$(printf '%s\n' "$$out" | sed '$$d'); fi
+ZONE_TEST_PRINT_EXIT_LINE = $(if $(filter 1,$(ZONE_TEST_EXIT_LINE)),echo "zone-test-exit $$rc";)
+ZONE_TEST_TAKE_EXIT_LINE = settled=$$(printf "%s\n" "$$out" | sed -n "\$$s/^zone-test-exit \([0-9][0-9]*\)\$$/\1/p"); \
+	if test -n "$$settled"; then rc=$$settled; out=$$(printf "%s\n" "$$out" | sed "\$$d"); fi
 ZONE_TEST_FANOUT = items=; ticket=; test $$rc -ne 4 || ticket=$(ZONE_TEST_WAITING_TICKET); \
 	if test -n "$$ticket"; then printf '%s\n' "$$out" | sed '/^WAITING: /d'; else $(ZONE_TEST_PRINT_OUT); fi; $(ZONE_TEST_ADD_ITEM); \
 	crates=$$($(ZONE_TOOL) kit-crates $(call zone_quote,$(ZONE_TEST_DIR_REL))); rc=$$?; ticket=; $(ZONE_TEST_ADD_ITEM); \
@@ -87,7 +92,7 @@ zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
 	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin $(call zone_env_name,CODETEAM_TEST_GROUP)))),echo 'zone-test-one: a $(call zone_env_name,CODETEAM_TEST_GROUP) on the command line would override the file'\''s kind in the job; run $(call zone_env_name,CODETEAM_TEST_GROUP)=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
-	@$(zone_skip_no_exec) $(if $(ZONE_TEST_FANS_OUT),start=$$(date +%s); )cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_SUBMIT_CAPTURED),$(ZONE_TEST_SUBMIT)); rc=$$?; $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_FANOUT),$(if $(filter 1,$(ZONE_TEST_EXIT_LINE)),echo "zone-test-exit $$rc";)) exit $$rc
+	@$(zone_skip_no_exec) $(if $(ZONE_TEST_FANS_OUT),start=$$(date +%s); )cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_SUBMIT_CAPTURED),$(ZONE_TEST_SUBMIT)); rc=$$?; $(if $(ZONE_TEST_FANS_OUT),$(ZONE_TEST_FANOUT),$(ZONE_TEST_PRINT_EXIT_LINE)) exit $$rc
 
 zone-check:
 	@cd $(ZONE_ROOT) && ZONE_CHECK_TARGET='$(if $(filter command line,$(origin TARGET)),$(subst ','\'',$(TARGET)))' $(ZONE_TOOL) check $(if $(filter command line,$(origin GROUP) $(origin TARGET)),,--all-groups )$(DIR)
@@ -99,7 +104,7 @@ ifeq ($(ZONE_ROOT_MAKEFILE),)
 .PHONY: test-one
 test-one:
 	@test -n "$(DIR)" || { echo "test-one: set DIR"; exit 2; }
-	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-one "$(DIR)"
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-one "$(DIR)"; rc=$$?; $(ZONE_TEST_PRINT_EXIT_LINE) exit $$rc
 endif
 
 WARM_BUILD ?= 1

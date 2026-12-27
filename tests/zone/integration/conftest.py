@@ -1,4 +1,5 @@
 import errno
+import os
 from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
@@ -8,6 +9,28 @@ from dan.model.errors import FileError
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout, fake_tree
+
+
+@pytest.fixture
+def zone_mk_tools(root, tmp_path):
+    def setup(body):
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        zone_tool = bin_dir / "zone-tool"
+        zone_tool.write_text("#!/bin/sh\n" + body)
+        zone_tool.chmod(0o755)
+        env_tool = bin_dir / "env-tool"
+        env_tool.write_text('#!/bin/sh\n[ "$1" = env-names ] || exit 2\nshift\n'
+                            'sep=\nfor name do printf "%s%s=%s" "$sep" "$name" "$name"; '
+                            'sep=" "; done\nprintf "\\n"\n')
+        env_tool.chmod(0o755)
+        env = {name: value for name, value in os.environ.items()
+               if not name.startswith((env_name("CODETEAM_ZONE").removesuffix("ZONE"), "ZONE_", "MAKE"))
+               and name != "MFLAGS"}
+        env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_ENV_TOOL=str(env_tool))
+        return env, zone_tool, bin_dir
+
+    return setup
 
 
 @pytest.fixture

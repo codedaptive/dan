@@ -40,32 +40,19 @@ from dan.paths.env_name import env_name
                  "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0, None,
                  id="test-one-root-with-space"),
 ])
-def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit,
-                       zone_verb):
+def test_zone_mk_clean(tmp_path, zone_mk_tools, makefiles, goal, repo_name, repo_output, make_args, failed_query,
+                       zone_exit, zone_verb):
     repo = tmp_path / repo_name
     repo.mkdir()
     for name, content in makefiles.items():
         (repo / name).write_text(content)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    zone_tool = bin_dir / "zone-tool"
-    zone_tool.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_ZONE_LOG"\nexit {zone_exit}\n')
-    zone_tool.chmod(0o755)
+    env, zone_tool, bin_dir = zone_mk_tools(f'printf "%s\\n" "$*" >> "$TEST_ZONE_LOG"\nexit {zone_exit}\n')
     ccting = bin_dir / "ccting"
     ccting.write_text('#!/bin/sh\nprintf "called\\n" >> "$TEST_CCTING_LOG"\n')
     ccting.chmod(0o755)
-    env_tool = bin_dir / "env-tool"
-    env_tool.write_text('#!/bin/sh\n[ "$1" = env-names ] || exit 2\nshift\n'
-                        'sep=\nfor name do printf "%s%s=%s" "$sep" "$name" "$name"; '
-                        'sep=" "; done\nprintf "\\n"\n')
-    env_tool.chmod(0o755)
     zone_log = tmp_path / "zone.log"
     ccting_log = tmp_path / "ccting.log"
-    env = {name: value for name, value in os.environ.items()
-           if not name.startswith((env_name("CODETEAM_ZONE").removesuffix("ZONE"), "ZONE_", "MAKE"))
-           and name != "MFLAGS"}
-    env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_ENV_TOOL=str(env_tool),
-               PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
+    env.update(PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
                TEST_ZONE_LOG=str(zone_log), TEST_CCTING_LOG=str(ccting_log))
     if failed_query:
         inner_make = tmp_path / "failing-make"
