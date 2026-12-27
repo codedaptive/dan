@@ -55,6 +55,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.stall: LockStall | None = None
         self.raised: set[str] = set()
         self.claimed: set[str] = set()
+        self.listed_claims: set[str] = set()
         self.raise_counts: dict[str, int] = {}
 
     def tick(self) -> bool:
@@ -83,6 +84,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.waiting = (lambda: self.write_heartbeat(cfg, guard, list(self.jobs.values()))) if armed else None
         self.history = History(self.ports.files, self.q.parent / "queue-history.jsonl")
         self.jobs = {job["ticket"]: job for job in self.queue.all()}
+        self.listed_claims = set(self.queue.claims)
         self.new_decision()
         for job in list(self.jobs.values()):
             self.guarded(job, self._check_fields)

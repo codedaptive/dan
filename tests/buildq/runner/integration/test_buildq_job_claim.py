@@ -1,7 +1,13 @@
 # codechi:test zit
+import errno
+
 import pytest
 
+from dan.buildq.job_claim_marker import JobClaimMarker
+from dan.buildq.runner.constants import JOB_RAISES
+from dan.model.errors import FileError, LockStall
 from dan.model.job_claim import JobClaim
+from dan.paths.fault_log import fault_log_path
 
 
 def test_runner_skips_claimed(world, runner, ports, monkeypatch):
@@ -35,6 +41,28 @@ def test_runner_claims_then_runs(world, runner, ports):
     assert not ports.files.exists(marker)
 
 
+def test_runner_claim_file_error_leaves_job_queued(world, runner, ports, monkeypatch):
+    world.put("job")
+    marker = world.q / "job.claim"
+
+    def fail_claim(path, data):
+        raise FileError(errno.EPERM, "hard links refused", str(path))
+
+    monkeypatch.setattr(ports.files, "create_exclusive", fail_claim)
+    for _ in range(JOB_RAISES):
+        runner.tick()
+
+    job = world.read("job")
+    assert job["state"] == "queued"
+    assert job.get("reason") is None
+    assert world.marks == {}
+    assert not ports.files.exists(marker)
+    assert "job" not in runner.raise_counts
+    assert "job" not in runner.raised
+    lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+    assert any(str(marker) in line and "hard links refused" in line for line in lines)
+
+
 @pytest.mark.parametrize("state, marker_text, alive, expected_state, removed, reason", [
     pytest.param("queued", JobClaim(31337, "testhost", 1_800_000_000).format(), False,
                  "broken", True,
@@ -63,4 +91,82 @@ def test_runner_settles_from_marker(world, runner, ports, monkeypatch,
     assert ports.files.exists(marker) is not removed
     if not removed:
         assert ports.files.read_text(marker) == marker_text
+    assert world.marks == {}
+
+
+def test_tick_does_not_read_unlisted_marker(world, runner, ports, monkeypatch):
+    world.put("job")
+    marker = world.q / "job.claim"
+    listing, read = ports.files.list_folder, ports.files.read_text
+    listed, reads = [], []
+
+    def list_folder(path):
+        names = listing(path)
+        if path == world.q and not listed:
+            listed.append(True)
+            ports.files.write_text(marker, JobClaim(31337, "testhost", 1_800_000_000).format())
+        return names
+
+    def read_text(path, **kwargs):
+        if path == marker:
+            reads.append(path)
+        return read(path, **kwargs)
+
+    monkeypatch.setattr(ports.files, "list_folder", list_folder)
+    monkeypatch.setattr(ports.files, "read_text", read_text)
+    monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: False)
+    runner.tick()
+    assert listed
+    assert len(reads) == 0
+    assert world.read("job")["state"] != "broken"
+
+
+def test_tick_signal_after_claim_removes_own(world, runner, ports, monkeypatch):
+    world.put("job")
+    claim = JobClaimMarker.claim
+
+    def interrupt(marker, ticket, owner):
+        assert claim(marker, ticket, owner)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(JobClaimMarker, "claim", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        runner.tick()
+    assert not ports.files.exists(world.q / "job.claim")
+    assert world.read("job")["state"] == "queued"
+
+
+def test_tick_create_raises_keeps_foreign(world, runner, ports, monkeypatch):
+    world.put("job")
+    marker = world.q / "job.claim"
+    text = JobClaim(31337, "testhost", 1_800_000_000).format()
+    ports.files.write_text(marker, text)
+    monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: pid == 31337)
+    create, attempts = ports.files.create_exclusive, []
+
+    def create_exclusive(path, data):
+        if path == marker:
+            attempts.append(path)
+            raise OSError("create failed")
+        return create(path, data)
+
+    monkeypatch.setattr(ports.files, "create_exclusive", create_exclusive)
+    runner.tick()
+    assert attempts
+    assert ports.files.read_text(marker) == text
+    assert world.read("job")["state"] == "queued"
+
+
+@pytest.mark.parametrize("settle", ["stall", "raise"], ids=["stall-claimed-runs-once", "raise-claimed-runs-once"])
+def test_tick_settled_claimed_job_cannot_start(world, runner, ports, monkeypatch, settle):
+    world.put("job", **({"cost": "bad"} if settle == "raise" else {}))
+    ports.files.write_text(world.q / "job.claim", JobClaim(31337, "testhost", 1_800_000_000).format())
+    monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: pid == 31337)
+    if settle == "stall":
+        runner.stall = LockStall("job", 0)
+    for _ in range(JOB_RAISES if settle == "raise" else 1):
+        runner.tick()
+    assert world.read("job")["state"] == "broken"
+    assert runner.queue.update("job", {"state": "running"}, expect="queued") is None
+    assert world.read("job")["state"] == "broken"
     assert world.marks == {}

@@ -6,6 +6,8 @@ from dan.model.job_claim import JobClaim
 
 class RunnerClaimed:
     def reconcile_claimed(self, job: dict) -> None:
+        if job["ticket"] not in self.listed_claims:
+            return
         claim = JobClaimMarker(self.ports.files, self.q).read(job["ticket"])
         if (isinstance(claim, JobClaim) and claim.host == self.ports.host
                 and not self.ports.proc.pid_alive(claim.pid, started=claim.time)):

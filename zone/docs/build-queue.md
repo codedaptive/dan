@@ -281,7 +281,12 @@ prints the bytes freed per folder and in total.
   exclusively, a JobClaim (pid, host, time) on one JSON line; a job whose marker exists belongs to its claimer and is
   skipped for the rest of the decision. Whoever settles the job removes the marker. A queued run job whose marker names
   a dead pid on this host settles `broken` ("claimed by pid <pid> on <host>, which ended without running or settling
-  the job"); a marker that cannot be read, names another host or names a live pid is left alone.
+  the job"); a marker that cannot be read, names another host or names a live pid is left alone. If creating the
+  marker raises a file error, the runner appends one deduplicated `runner-claim:` fault line; the job stays queued
+  and unclaimed, the decision skips it, and it is not counted as a raise. On any raise or signal after the claim,
+  the runner removes the marker only while it still holds its own claim (pid, host, time). A queued run job settled
+  `broken` by the stall or repeated-raise settle below while a live claimer holds its marker cannot then run: the
+  claimer's running write, which expects `queued`, is refused.
 - **Settling from the runner's memory.** A queued job whose write gave up waiting for `Q/.lock` is settled `broken` by
   the first decision that gets the lock, with a reason naming `Q/.lock`. A running run job whose process is over by
   then settles by the ordinary rules (a ccjin job by its exit, any other by its fresh record), with the `Q/.lock`
@@ -291,7 +296,7 @@ prints the bytes freed per folder and in total.
   started, with the error in its reason; a running one waits until its process is over and then settles as a stalled
   one does, with the error as its reason where no fresh record settles it or settling it raises too; a done or broken
   one is left as it is. A running job that raised still counts for its tree, team and the budget, and sits out its own
-  steps.
+  steps. A file error creating a claim marker is not such a raise (see Claim marker).
   Each decision first checks each job's `cost`, `started` and `finished` (numbers) and `team` and `worktree`
   (strings). A job that fails is kept in the decision's view with those fields None, and the raise is tied to it. With
   an unreadable team it starts nothing, and while it runs it counts for the team its worktree names, or for none. A job
@@ -323,7 +328,7 @@ prints the bytes freed per folder and in total.
   are stripped before matching; each blank or non-string entry is dropped with a stderr line, leaving the other entries
   and built-ins in force. A value that is not a list rejects the configured patterns. An empty `CODETEAM_QUEUE_CONF`
   is treated as unset.
-- **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
+- **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md). The claim markers that listing shows are the only ones read that decision.
 - **Fallback.** A `ccjin` slot call never falls back to running outside the queue, and neither does any test or check
   zone-tool runs (ADR 0231): its fallback below runs under `codeteam-slot --always`. A `ccjin` call refused because
   the queue cannot take it says so with the same words, `build queue unavailable (<why>); not run`, so a reader tells

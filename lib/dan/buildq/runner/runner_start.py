@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from dan.buildq.job_claim_marker import JobClaimMarker
 from dan.buildq.job_uses_jin import job_uses_jin
+from dan.buildq.runner.claim_job import claim_job
 from dan.buildq.runner.constants import CLASSES, QUICK_MAX
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.is_quick import is_quick
@@ -112,15 +113,16 @@ class RunnerStart(RunnerChild):
         marked.update(pid=None, jin2=prove,
                       record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
         marker = JobClaimMarker(self.ports.files, self.q)
-        if not marker.claim(ticket, JobClaim(self.ports.pid, self.ports.host, marked["started"])):
-            self.claimed.add(ticket)
-            return
+        claim = JobClaim(self.ports.pid, self.ports.host, marked["started"])
         try:
+            if not claim_job(self.ports, marker, ticket, claim, job):
+                self.claimed.add(ticket)
+                return
             if self.write(ticket, marked, expect="queued") is None:
                 marker.remove(ticket)
                 return
             self.start_child(job | marked, rollback={key: job.get(key) for key in marked})
         except BaseException:
-            if (self.jobs.get(ticket) or {}).get("state") == "queued":
+            if (self.jobs.get(ticket) or {}).get("state") == "queued" and marker.read(ticket) == claim:
                 marker.remove(ticket)
             raise

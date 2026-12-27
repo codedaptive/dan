@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 _LANE_PORT = "lane tests"  # One port for every lane key; no folder port (one word, no spaces), "*" or "slot <name>" equals it.
@@ -13,9 +14,11 @@ def job_port(j: dict, *, files, cache) -> str:
     they never share a build database, a target folder or a test folder (bar the known collision below); "*" holds
     the whole tree and matches every port.
 
-    A zone-test-one job (key "one <DIR> ..."): a DIR containing "/rust" is rust; DIR is then normalized, so "v2",
-    "./v2" and "v2/" are one port; a missing worktree or DIR is swift; else walk up to the worktree root for
-    Cargo.toml or Package.swift and return rust or swift for the first found, or DIR itself when there is none.
+    A zone-test-one job (key "one <DIR> ...") uses rust for DIR containing "/rust", otherwise the nearest
+    Cargo.toml or Package.swift up to the worktree root selects rust or swift. With CODETEAM_SWIFT_BUILD_ROOT=package,
+    Package.swift selects "swift <root>" relative to the worktree ("swift ." at its root); a DIR outside the tree
+    or a lookup error falls back to swift. A missing worktree or DIR gives swift; a folder without a package uses
+    normalized DIR, so "v2", "./v2" and "v2/" are one port.
     A repo job (key "repo <DIR> test-group=<g> ...") runs DIR's top-level scripts and, unless only= narrows it,
     pytest over all of DIR, subfolders included; it gets the port a zone-test-one job on that DIR gets. A lane job
     (key "lane ...") runs its lane's own test command, which may touch anything, so every lane key gets _LANE_PORT
@@ -36,28 +39,52 @@ def job_port(j: dict, *, files, cache) -> str:
         return _LANE_PORT
     if not key.startswith(("one ", "repo ")):
         return "*"
-    d = key.split()[1] if len(key.split()) > 1 else ""
+    words = key.split()
+    d = words[1] if len(words) > 1 else ""
     if "/rust" in d:
         return "rust"
-    d = os.path.normpath(d)
     wt = j.get("worktree")
+    env = j.get("env")
+    if isinstance(env, Mapping) and env.get("CODETEAM_SWIFT_BUILD_ROOT") == "package":
+        try:
+            return _scoped_port(wt, d, files, cache)
+        except (OSError, ValueError, RuntimeError):
+            return "swift"
     if not wt:
         return "swift"
-    return cache.get((wt, d)) or _package_port(wt, d, files.exists, cache)
+    return _package_port(wt, os.path.normpath(d), files, cache)
 
 
-def _package_port(wt: str, d: str, exists, cache) -> str:
-    """The port of the first package at or above DIR inside the worktree, cached when found; swift when DIR is
-    missing; DIR when it is in no package."""
-    root = Path(wt)
-    p = root / d
-    if not exists(p):
+def _scoped_port(wt, d, files, cache) -> str:
+    if not wt or not d:
         return "swift"
-    while True:
-        for manifest, port in (("Cargo.toml", "rust"), ("Package.swift", "swift")):
-            if exists(p / manifest):
-                cache[(wt, d)] = port
-                return port
-        if p == root or root not in p.parents:
+    relative = files.resolve(Path(wt) / d).relative_to(files.resolve(wt))
+    return _package_port(wt, os.path.normpath(d), files, cache, relative=relative)
+
+
+def _package_port(wt, d, files, cache, *, relative: Path | None = None) -> str:
+    """Cache the nearest manifest kind and root, not the job's choice of port."""
+    folder = d if relative is None else str(relative)
+    if (wt, folder) not in cache:
+        root = Path(wt)
+        p = root / folder
+        if not files.exists(p):
+            return "swift"
+        package = _nearest_package(root, p, files.exists)
+        if package is None:
             return d
+        cache[wt, folder] = package
+    kind, package_root = cache[wt, folder]
+    if relative is not None and kind == "swift":
+        return f"swift {package_root.relative_to(wt)}"
+    return kind
+
+
+def _nearest_package(root, p, exists):
+    while True:
+        for manifest, kind in (("Cargo.toml", "rust"), ("Package.swift", "swift")):
+            if exists(p / manifest):
+                return kind, p
+        if p == root or root not in p.parents:
+            return None
         p = p.parent

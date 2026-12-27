@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from dan.buildq.lock_wait_seconds import lock_wait_seconds
 from dan.buildq.read_json import read_json
+from dan.buildq.runner.claimed_tickets import claimed_tickets
 from dan.buildq.runner.job_env_keep import job_env_keep
 from dan.buildq.runner.job_env_patterns import job_env_patterns
 from dan.buildq.tick_seconds import tick_seconds
@@ -64,13 +65,16 @@ class Queue:
     def __init__(self, ports: Ports, q: Path):
         self.q = q
         self.ports = ports
+        self.claims: set[str] = set()
 
     def read(self, ticket: str):
         return read_json(self.ports.files, self.q / f"{ticket}.json")
 
     def all(self) -> list[dict]:
         """Every well-formed job; a file that is not JSON, or lacks a key the runner indexes, is skipped."""
-        names = sorted(n for n in self.ports.files.list_folder(self.q) if n.endswith(".json") and not n.startswith("."))
+        listing = self.ports.files.list_folder(self.q)
+        self.claims = claimed_tickets(listing)
+        names = sorted(n for n in listing if n.endswith(".json") and not n.startswith("."))
         jobs = ((n[:-len(".json")], self.read(n[:-len(".json")])) for n in names)
         return [job for name, job in jobs if well_formed(job, name)]
 

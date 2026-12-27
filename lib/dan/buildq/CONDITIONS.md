@@ -24,7 +24,8 @@ Under the launchd job the runner’s environment holds only PATH and HOME (lib/d
 - A local promotion requests a build queue restart for the changed package paths — tests/unit/test_landing_validation_replay.py::test_only_own_program_refreshes_lanes_and_build_queue
 - A restart marker records the tip and changed package files before the queue consumes it — tests/unit/test_landing_validation_stages.py::test_buildq_consumes_request_once_and_only_for_matching_queue
 - Runner labels match the checkout and expanded queue in plist order — zone/tests/test_codeteam_buildq_labels.py::test_buildq_labels
-- Job ports recheck missing and plain directories until a package appears — zone/tests/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
+- Job ports recheck missing and plain directories until a package appears — zone/tests/integration/test_codeteam_job_port.py::test_job_port_after_the_folder_changes
+- A job whose env sets CODETEAM_SWIFT_BUILD_ROOT=package gets port 'swift <package root>' for a zone or repo test in a Swift package; unkeyed, outside-tree and unreadable cases stay 'swift', a folder in no package keeps its folder port, and the cache keeps kind and root per folder — tests/buildq/test_job_port_swift_root.py::test_job_port_swift_root
 - CPU sampling omits excluded subtrees and treats a missing root as unknown — zone/tests/test_hang_rule.py::test_tree_cpu
 - The runner recognizes a cached answer only after leading wait lines — tests/buildq/runner/integration/test_buildq_hang.py::test_answered
 - Admission preserves class guarantees and the global budget — tests/unit/test_codeteam_pool_admits.py::test_pool_admits
