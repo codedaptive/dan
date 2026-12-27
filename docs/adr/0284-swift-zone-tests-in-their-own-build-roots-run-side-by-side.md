@@ -1,6 +1,6 @@
 # 0284: Swift zone tests in their own build roots run side by side
 
-- **Status:** accepted; buildq builds it.
+- **Status:** built in rzsqkyzrrotonrzzwsmwmpqwknyouvmw.
 - **Date:** 2026-12-27
 - **Who decided:** creator, approving buildq's correction (#60779) in #60837 and asking the designer to settle the
   rule; the designer wrote it.

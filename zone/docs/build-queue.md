@@ -181,7 +181,7 @@ prints the bytes freed per folder and in total.
   that team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
   each starts in the same decision. It may take the budget over its figure, and the ceilings, the reservation and
   `DEV_CCJIN_SHARE` do not apply to it, nor to the quick lane, which obeys the same holds (xzpk#2; ADR 0240); it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
-  job in its worktree with the same port, per `share/codeteam_job_port.py`: the port is rust or swift for a zone test
+  job in its worktree with the same port, per `lib/dan/buildq/job_port.py`: the port is rust or swift for a zone test
   in a Cargo or Swift package (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for
   any other zone test (a Swift zone test's port narrows to `swift <package root>` only as the next paragraph says); a repo job gets the port a zone test on its folder gets; every lane job shares one port,
   `lane tests`, so lane jobs take turns with each other but not with a zone test or repo job; a slot job's port is
@@ -192,8 +192,9 @@ prints the bytes freed per folder and in total.
   each Swift package builds into a root of its own: `[env] CODETEAM_SWIFT_BUILD_ROOT = "package"` in its manifest
   (creator's setup value; Moot's per-package DerivedData is the case), read from the job record, which keeps it
   (`job_env_keep`). Two such jobs in different package roots run side by side; two in the same root take turns. In
-  every other case the port stays `swift` for the whole tree: the key unset or any other value, no `Package.swift`
-  found, a root that cannot be read, or any error resolving it. A `swift` port matches every `swift <package root>`
+  an unkeyed Swift package, a missing worktree or folder, an outside-tree folder in the keyed case, or an error resolving
+  the keyed root keeps the `swift` port for the whole tree. A folder in no package keeps its normalized folder port.
+  A `swift` port matches every `swift <package root>`
   port in the same worktree, so a job whose root is shared or unknown waits for, and holds off, every Swift job
   there. Rust keeps one port per tree, because its packages share one cargo target folder. The budget, the
   ceilings and every other hold are unchanged. Nothing is kept for a

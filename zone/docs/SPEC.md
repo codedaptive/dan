@@ -455,12 +455,15 @@ for that check in HEAD. See `zone/tests/test_codeteam_jin_receipts_passing.py`.
 
 - `install_record(path=None, *, files) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
   `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
-  The file is TOML with three tables: `[harness]` holds one boolean per harness (`claude_code = true|false`), `[branches]`
-  holds the strings `develop`, `candidate` and `main`, and `[mirror]` holds the string `remote`, the default mirror remote.
-- It returns `{"exists": bool, "harness": {name: bool}, "branches": {"develop": str, "candidate": str, "main": str},
-  "mirror_remote": str}`. `exists` is False when there is no file, so a caller can print "codeteam install has not been run".
-- `harness` always holds `claude_code`, False when missing; other boolean keys pass through. A missing or blank branch reads as
-  its own name; a missing or blank mirror remote reads `origin`.
+  The file is TOML: `[harness]` holds harness settings, `[branches]` holds the strings `develop`, `candidate` and
+  `main`, `[mirror]` holds the string `remote`, the default mirror remote, and `[codex]` may hold `hooks_sha256`.
+- It returns `{"exists": bool, "harness": {name: bool}, "harness_bin": {name: {"path": str, "version": str}},
+  "branches": {"develop": str, "candidate": str, "main": str}, "mirror_remote": str, "codex_hooks_sha256": str | None}`. `exists` is False when there is no file, so a caller can print "codeteam install has not been run".
+- `harness` always holds `claude_code` and `codex`, False when missing; other boolean keys pass through. A harness
+  table with exactly non-blank `path` and `version` strings appears in `harness_bin` and sets that harness to True.
+  A missing or blank branch reads as its own name; a missing or blank mirror remote reads `origin`.
+- `codex_hooks_sha256` is the recorded `[codex] hooks_sha256` string, or `None` when the file, table or key is absent.
+  When present it must be exactly 64 lowercase hexadecimal characters; an invalid value raises `ValueError` naming the file.
 - A file that does not parse, a section that is not a table, or a value of the wrong type raises `ValueError` naming the file path.
 
 ### Team history through dan.wujiflow
@@ -1506,7 +1509,7 @@ when it prints nothing and its tree's CPU stays under `CODETEAM_HANG_CPU_PCT` pe
 the watch writes `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (<reason>); last output: <line>` on
 stderr, TERMs the tree, KILLs what survives after 10 s, and exits 124. A slot job settles itself `done` with the tool's exit when the tool ends. When its pid is gone or no longer runs its tool, the runner settles it `done` with exit `"unknown"`, only if the job file still says `running`.
 
-**Run-job claim.** Before the runner marks a run job `running`, it exclusively creates `Q/<ticket>.claim`, containing a JSON JobClaim with its pid, host and start time. If the marker exists, the runner skips the ticket for the rest of that decision. If its running-state write misses, or starting raises while the job remains queued, it removes its own marker; a successful runner settle removes the marker. A queued run job with a parsed claim naming this host and a pid no longer alive since the claim time is settled `broken` with reason `claimed by pid <pid> on <host>, which ended without running or settling the job`. An unreadable or invalid claim, a claim on another host, or a live claim is not settled by this reconciliation.
+**Run-job claim.** Before the runner marks a run job `running`, it exclusively creates `Q/<ticket>.claim`, containing a JSON JobClaim with its pid, host and start time. If the marker exists, the runner skips the ticket for the rest of that decision. A file error creating it is a claim fault: the job stays queued and unclaimed and is skipped for that decision. If its running-state write misses, the runner removes the marker; if starting raises while the job remains queued, it removes the marker only when its parsed claim matches the runner's pid, host and time. A successful runner settle removes the marker. Reconciliation reads a claim marker only if its filename appeared in the decision's single Q listing. A queued run job with a parsed claim naming this host and a pid no longer alive since the claim time is settled `broken` with reason `claimed by pid <pid> on <host>, which ended without running or settling the job`. An unreadable or invalid claim, a claim on another host, or a live claim is not settled by this reconciliation.
 
 **Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
 (24).
