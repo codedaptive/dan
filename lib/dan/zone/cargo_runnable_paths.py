@@ -31,5 +31,5 @@ def cargo_runnable_paths(root: Path, d: str, paths: Iterable[str], *, ports) -> 
         if target is None:
             named.remove(path)
         else:
-            runnable[path] = folder, target[1]
+            runnable[path] = crate.relative_to(root).as_posix(), f"--test {target[0]} {target[1]}".strip()
     return named, runnable
