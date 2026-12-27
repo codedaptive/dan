@@ -833,7 +833,9 @@ Each piece takes the terminals port (§6 step 1) as an argument. It lives in the
    and stops that address, never the name: a later run can reuse a name.
 2. **Turn end, from events.** Dan opens the port's event stream for the seat's labels before it starts or sends, so a
    quick turn is not lost to a race.
-   - A turn has ended at the first `turn` event for the seat's address after the start or the send.
+   - `TurnEnd.read` takes the first `turn` event for the seat's address after the start or the send that has a
+     non-null state. It skips a null-state turn event, including hc's exit-time event; if the stream ends without
+     a qualifying event it returns no turn outcome. The loop's handling of that exit event is in §13.1.
    - The event's state (`done` or `error`) is the turn's outcome. The `status` event before it carries the message,
      if there is one.
    - A `missed` event means the core dropped events. Dan then reads the terminal with `get` and takes the turn count
