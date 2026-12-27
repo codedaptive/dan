@@ -23,3 +23,10 @@ Each line records what the M5 lanes built and what the halt observation showed, 
 nothing. launchd runs one program per agent file, so one file could not run both the login command and the minute
 check; one file running `up --if-was-up` every minute would restart seats that ended on purpose (§15.6). The halted
 refusal in `ensure-loop` keeps a halted team down, as §15.5 and M5 ask.
+
+## Amendment 1 (2026-12-27)
+
+§13.1: hc's null-state `turn` at a seat's exit is not a turn end and is skipped; it counts no turn, and the
+`finished` event ends the seat (null-exit-turn, option a; Kong and shared). Counting it made a seat that exited before
+its first turn look started. §15.7 adds that v1's wake stands aside on a v2 team (runtime zryvosox) and that at
+cutover both launchd agents load before it does.
