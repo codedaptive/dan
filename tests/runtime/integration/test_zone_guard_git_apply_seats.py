@@ -147,8 +147,6 @@ import pytest
                  id="designer-no-stdin-literal-key-builtin-allowed"),
     pytest.param("Designer-Dan", "HOME=/x git status", None, 0, "",
                  id="designer-no-stdin-home-pointer-allowed"),
-    pytest.param("Designer-Dan", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status", None, 2,
-                 "GIT_CONFIG_KEY_0=include.path", id="designer-no-stdin-environment-include-refused"),
     pytest.param("Designer-Dan", "HOME='-c include.path=f status' git --config-env=alias.zap=HOME zap", None, 2,
                  "`-c include.path=f`: included config", id="designer-no-stdin-pointer-named-alias-include-refused"),
     pytest.param("Designer-Dan", "echo patch | git lg", "config-log", 2,

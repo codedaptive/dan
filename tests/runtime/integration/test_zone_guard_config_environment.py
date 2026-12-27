@@ -46,7 +46,7 @@ from zone_guard_config_seats import check_config_write, config_seat
     pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git status",
                  False, id="kong-environment-user-name"),
     pytest.param("designer", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=f git status",
-                 False, id="designer-environment-include"),
+                 "include.path", id="designer-environment-include"),
     pytest.param("kong", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zap GIT_CONFIG_VALUE_0='!echo hi'; export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; git zap", "`!` alias", id="r4r-R3-kong-assignment-export"),
     pytest.param("kong", 'f() { git zz; }; eval "export GIT_CONFIG_GLOBAL=g.cfg"; f', "GIT_CONFIG_GLOBAL", id="r5-kong-function-eval-export"),
     pytest.param("kong", "f() { git zz; }; GIT_CONFIG_GLOBAL=g.cfg f", "GIT_CONFIG_GLOBAL", id="r5-kong-function-prefix"),
@@ -156,7 +156,7 @@ from zone_guard_config_seats import check_config_write, config_seat
         pytest.param(seat, "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include. GIT_CONFIG_KEY_0+=path GIT_CONFIG_VALUE_0=f git status",
                      refused, id=f"prefix-append-include-{seat}")
         for seat, refused in (("kong", "include.path"), ("docs", "include.path"),
-                              ("zoned", "include.path"), ("designer", False))
+                              ("zoned", "include.path"), ("designer", "include.path"))
     ],
     pytest.param("zoned", "GIT_CONFIG_GLOBAL+=/tmp/g git status", "GIT_CONFIG_GLOBAL",
                  id="prefix-append-global-zoned"),
