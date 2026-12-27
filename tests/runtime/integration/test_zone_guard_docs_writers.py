@@ -5,6 +5,8 @@ from zone_guard_docs_files_fixtures import pretool_docs_files
 
 
 _TOKENS = {
+    "awk -f g.awk zone/docs/SPEC.md": "is a protected request file",
+    "base64 zone/docs/SPEC.md": "is a protected request file",
     "gzip zone/docs/SPEC.md": "is a protected request file",
     "shred zone/docs/SPEC.md": "is a protected request file",
     "curl -o zone/docs/SPEC.md http://x": "is a protected request file",
@@ -176,6 +178,10 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "curl -o zone/docs/SPEC.md http://x", "request", "", 2, False, id="lane-curl-write-spec"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "wget -O zone/docs/SPEC.md http://x", "request", "", 2, False, id="staff-wget-write-spec"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'python3 -c "print(open(\'zone/docs/SPEC.md\').read()); print(1 > 0)"', "request", "", 0, False, id="lane-python-read-spec-comparison"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'python3 -c "import sys; sys.stdout.write(open(\'zone/docs/SPEC.md\').read())"', "request", "", 0, False, id="lane-python-stdout-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "awk -f g.awk zone/docs/SPEC.md", "request", "", 2, False, id="lane-awk-script-spec"),
+    pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "awk -f g.awk zone/docs/SPEC.md", "request", "", 2, False, id="staff-awk-script-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "base64 zone/docs/SPEC.md", "request", "", 2, False, id="lane-base64-spec"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop, tokens=_TOKENS)

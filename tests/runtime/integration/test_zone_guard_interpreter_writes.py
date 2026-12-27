@@ -39,8 +39,6 @@ from zone_guard_scratch_fixtures import guard, scratch, workshop_guard
                  "{repo}/packages/Other/x", id="walled-perl-pipe-write"),
     pytest.param('python3 -c "import json; print(json.load(open(\'packages/Other/t.json\'))[\'n\'] > 1)"', True, False,
                  None, id="walled-python-comparison-read"),
-    pytest.param('python3 -c "open(\'packages/Other/x\',\'w\')"', True, True,
-                 "{repo}/packages/Other/x", id="walled-python-open-write"),
     pytest.param('python3 "-copen(\'packages/Other/x\',\'w\')"', True, True,
                  "{repo}/packages/Other/x", id="walled-python-glued-c"),
     pytest.param('perl \'-eopen(F,">packages/Other/x")\'', True, True,
@@ -68,6 +66,16 @@ from zone_guard_scratch_fixtures import guard, scratch, workshop_guard
                  True, False, None, id="walled-node-comparison-read"),
     pytest.param('python3 -c "open(\'packages/Widget/o.txt\',\'w\').write(\'1\'); print(\'done.\')"',
                  True, False, None, id="walled-python-write-and-print-text"),
+    pytest.param('python3 -c "import subprocess; print(subprocess.check_output([\'ls\',\'packages/Other\']))"',
+                 True, False, None, id="walled-python-subprocess-read"),
+    pytest.param('python3 -c "import sys; sys.stdout.write(open(\'packages/Other/t.txt\').read())"',
+                 True, False, None, id="walled-python-stdout-read"),
+    pytest.param('python3 -c "d={\'a\':1}; print(d.copy(), open(\'packages/Other/t.txt\').read())"',
+                 True, False, None, id="walled-python-dict-copy-read"),
+    pytest.param('python3.12 -c "open(\'packages/Other/x\',\'w\')"', True, True,
+                 "{repo}/packages/Other/x", id="walled-python-versioned-write"),
+    pytest.param('perl -e \'open(F, "-|cp a packages/Other/x")\'', True, True,
+                 "{repo}/packages/Other/x", id="walled-perl-read-pipe-write"),
 ])
 def test_interpreter_writes(guard, command, walled, refused, token):
     guard(command, refused, token, walled=walled)

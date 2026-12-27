@@ -28,6 +28,8 @@ def pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, comma
     original_command = command
     if "g.sed" in original_command:
         (folder / "g.sed").write_text("p\n")
+    if "g.awk" in original_command:
+        (folder / "g.awk").write_text("{print}\n")
     command = command.replace("{diff}", shlex.quote(str(home / "outside/fix.diff")))
     command = command.replace("{spec_diff}", shlex.quote(str(home / "outside/spec.diff")))
     command = command.replace("{interface_diff}", shlex.quote(str(home / "outside/interface.diff")))
