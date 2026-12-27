@@ -208,6 +208,18 @@ def test_echo_only(plain, words, expected):
      ["$", "(", "cat", "<<", "E", ";", "git", "branch", "-D", "zone/x", ";", "E", ";", "(", ")", ")", ";"]),
     ('git commit -m "$(cat <<\'E\'\ngit branch -D zone/x\nE\n)"',
      ["git", "commit", "-m", "$(cat <<'E'\n)"]),
+    ("# c <<E\ngit branch -D zone/x\nE",
+     [";", "git", "branch", "-D", "zone/x", ";", "E"]),
+    ("ls;# <<E\ngit branch -D zone/x\nE",
+     ["ls", ";", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
+    ("ls # it's\ncat <<E\nbody\nE",
+     ["ls", ";", "cat", "<<", "E"]),
+    ("echo a#b <<E\nbody\nE",
+     ["echo", "a#b", "<<", "E"]),
+    ('echo "<<E"\ngit branch -D zone/x\nE',
+     ["echo", "<<E", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
+    ("echo '<<E'\ngit branch -D zone/x\nE",
+     ["echo", "<<E", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
 ], ids=[
     "arithmetic-shift",
     "dollar-arithmetic-shift",
@@ -252,6 +264,12 @@ def test_echo_only(plain, words, expected):
     "subshell-close-substitution",
     "subshell-close-substitution-quoted",
     "kept-substitution-closed-after-delimiter",
+    "line-start-comment-heredoc",
+    "semicolon-comment-heredoc",
+    "quote-in-comment-before-heredoc",
+    "hash-in-word-before-heredoc",
+    "double-quoted-heredoc",
+    "single-quoted-heredoc",
 ])
 def test_tokens(command, expected):
     assert tokens(command) == expected
