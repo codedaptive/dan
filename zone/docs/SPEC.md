@@ -395,7 +395,8 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 - `checkpoint_url_key(manifest)` returns `remote.<name>.url` for a checkpoint remote whose name contains no colon, and `None` otherwise. `dan.wujiflow.checkpoint_url(git, repo, manifest)` reads that key through the git port and returns its value, or `None` when there is no key or configured URL.
 - **One save-push reader** (wuwm#25; SPEC v5.5 §32 step 7). Shared's `dan.wujiflow` holds the only reader of the
   save-push answer. One call resolves the checkpoint remote's URL through the git port and returns the URL and the
-  answer together, and `dan.wujiflow.save_push_switched(git, repo, manifest)` is built on it. The loop, runtime's
+  answer together: `dan.wujiflow.save_push_answer(git, repo, manifest)` returns `(url, on, reason)`, and
+  `dan.wujiflow.save_push_switched(git, repo, manifest)` is built on it. The loop, runtime's
   settings and every other caller take both from it and build no URL of their own; runtime settings also expose the
   reason it gives.
   - With the switch on, the remote is resolved first, as SPEC v5.5 §5 step 6 orders it: a remote the repository has
@@ -421,14 +422,24 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 ### Shared package paths
 
 - `dan.paths.code_package_folder(files, path, repo_root)` resolves the path and repository root and returns the nearest enclosing folder below the root with a `Cargo.toml`, `Package.swift` or `pyproject.toml` file. A path naming one of those markers below the root returns its parent; the root itself and paths outside it return `None`. An unreadable marker is skipped.
+- `dan.paths.codex_home(environ, expand)` expands `CODEX_HOME` and returns it as a `Path`. An absent, empty or
+  whitespace-only value raises `dan.model.codex_launch_refused.CodexLaunchRefused` with reason `codex-home-unset`
+  and detail `CODEX_HOME`; it does not fall back to the account's Codex home.
 - `dan.paths.is_fixtures_path(parts)` recognizes a path component named `fixtures` case-insensitively. `dan.paths.check_prefixes.CHECK_PREFIXES` holds `dan-proof-`, `dan-tool-check-`, `dan-base-reds-` and `dan-zit-`.
+
+### Shared file creation
+
+`LocalFiles.create_exclusive(path, data)` stages the complete payload in the target folder, then hard-links it to
+`path`. It returns True on creation or False if the target already exists; the target is never visible with a partial
+payload. Other filesystem errors, including a refused hard link, raise `FileError` naming the target. Temporary-file
+removal is attempted after the link operation.
 
 ### Shared lock waits and fault records
 
 - `dan.failures.bounded_lock` waits at most its bound for the requested lock. On a stall it records the measured wait as a `lock-wait` fault when possible and raises `FileError` with `errno.ETIMEDOUT` and the lock path; it does not retake the lock without a deadline. The fault-log lock receives only the time remaining in the same bound. Failure to write the fault does not replace the timeout error.
 - When the fault-log lock cannot be taken, `append_fault` makes an unlocked append and preserves the reason, adding `detail="unlocked"` to the fault line. `append_unless_logged` likewise uses a best-effort unlocked scan and append after its lock times out. A fault line includes `detail` only when supplied. Unreadable-record logging includes Dan's version but deduplicates a record regardless of the version on an earlier line.
 - If `append_unless_logged` encounters an OS error writing the fault log, it prints `Could not write the fault log <path>: <error>.` and returns `None`. Its optional `stderr` sink, also accepted by `log_unreadable_records`, receives that line; without one it uses standard error at call time.
-- `bounded_lock` accepts optional `orchestrator`, `team` and `send` arguments. After recording a stalled lock it attempts a repeated-fault notice when both orchestrator and send are supplied; a notice failure does not replace the timeout. Repeated-fault detection matches the reason and, when a team is supplied, the team derived from the record's folder; with no team it matches the tool machine-wide instead. It alerts on a second matching record within an hour, at most once per reason per rolling hour, and names the tool's owner (or the tool if no owner is known).
+- `bounded_lock` accepts optional `orchestrator`, `team` and `send` arguments. After recording a stalled lock it attempts a repeated-fault notice when both orchestrator and send are supplied; a notice failure does not replace the timeout. Repeated-fault detection matches the reason and, when a team is supplied, the team derived from the record's folder; with no team it matches the tool machine-wide instead. It alerts on a second matching record within an hour, at most once per reason per rolling hour, and names the tool's owner (or `Dan` if no owner is known).
 - Wuji's held-lock wait reports one `lock-wait` fault, when a fault log is configured, after its `bound` seconds (1800 by default), measured from the first held answer. Other than the save-push deadline, the wait continues after reporting. Save-push instead has one 600-second default deadline from the call's start, including held-lock retries; each child gets the remaining time, and expiry raises `WujiRefused` with outcome `timeout`.
 
 ### Scheduler repeated faults and mirror-overrun cursor
@@ -480,7 +491,7 @@ version come from `dan.model.wuji`. The Wuji adapter supplies
 It runs `ccwuji <args> --json --actor codeteam-land` (no `--actor` when `actor` is
 None). A ccwuji answer with `ok` false raises `JjError` (its `answer` attribute, see `JjError`); output that is not a JSON object raises `JjError("ccwuji <first argument> exited <code>: <stderr>")`; a missing ccwuji
 `JjError("ccwuji not found")`, a missing `cwd` `JjError("no folder at <cwd>")`. `wuji.require_version(cwd, *, wait=True)`
-runs `ccwuji --version --json` (no `--actor`) and refuses a version below `MIN_VERSION`. The ZIT lock files live
+runs `ccwuji --version --json` (no `--actor`) and refuses a version below `MIN_VERSION` (1.3.1). The ZIT lock files live
 in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a file) in the main repository's common git folder.
 
 - `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `wuji.require_version`; any other
