@@ -34,7 +34,7 @@
 
 ## Deck and commands
 
-- Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_startup_brings_back_autostart_teams_only
+- Fake command and plugin inputs share the scheduler machine — v2/tests/test_plugin_layer.py::PluginTests::test_ct2_reaches_subprocess_without_time_limit
 - Reusable snapshots reproduce the deck's expected rows — v2/tests/test_deck_render.py::test_each_screen_row_shows_its_facts_and_colours
 - Queue cleanup captures detached shell arguments without executing them — tests/unit/test_codeteam_stale_targets.py::StaleTargetsTests::test_one_background_removal_per_root_with_quoted_trash_path
 - Command reads follow the fake checkout through merges and detached HEAD — tests/unit/test_codeteam_unlanded_commits.py::test_a_merged_branchs_commits_count_and_the_merge_does_not
