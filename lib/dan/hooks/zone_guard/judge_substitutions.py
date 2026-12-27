@@ -2,6 +2,7 @@ from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.commands_ahead import commands_ahead
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.multiple_commands import multiple_commands
+from dan.hooks.zone_guard.spend_judgement import spend_judgement
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
 
@@ -24,9 +25,9 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
     substitution being judged; a RecursionError from the reader is refused in either mode, since it can hide a
     package manager at any depth. A ValueError or RecursionError raised while judging an inner command (a NUL in a
     path, nesting too deep for the checks) is refused in either mode; any that escapes the guard's checks is refused
-    by decide() and mode_packages(). Once the top-level command's inner commands, by every path its checks take
-    (nested substitutions, eval, bash -c, env -C and -S, sudo -s), would be judged more than _BUDGET times, the line
-    is refused, in either mode."""
+    by decide() and mode_packages(). The top-level command shares _BUDGET across all substitution and glob qualifier
+    bodies, including nested ones, counting each (folder, stdin) judgement. Exceeding it refuses the line in either
+    mode."""
     try:
         inners = substitutions(cmd)
         if not inners:
@@ -51,10 +52,7 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
 def _judge_pairs(ctx, pairs, packages_only, envs, process):
     for (here, sin), bodies in pairs:
         for inner in bodies:
-            ctx.state.SUBSTITUTIONS_JUDGED += 1
-            if ctx.state.SUBSTITUTIONS_JUDGED > _BUDGET:
-                deny(f"the guard cannot judge this many command substitutions ({_BUDGET}, counting each under "
-                     "every folder its line runs in); run them on lines of their own")
+            spend_judgement(ctx, _BUDGET)
             ctx.check_command(ctx, inner, here, packages_only, envs, sin, process)
 
 

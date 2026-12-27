@@ -3,6 +3,7 @@ import re
 from dan.hooks.words.shell_keywords import KEYWORDS
 from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.span_end import span_end
+from dan.hooks.zone_guard.glob_unread import GlobUnread
 
 _RANGE = re.compile(r"<\d*-\d*>")
 _BREAKS = frozenset(" \t\r\n;&|<>")
@@ -16,18 +17,19 @@ _PLAIN = re.compile(
 )
 _DELIMITED = re.compile(r"([oO]?e|[fugP])(.)", re.S)
 _MAY_RUN = re.compile(r"[e+$`]")
+_EXPANSION = re.compile(r"[$`]")
 _BRACES = re.compile(r"\{.*(?:,|\.\.).*\}", re.S)
 
 
 def glob_qualifier_commands(cmd: str) -> list[str]:
-    """The command text of each `e` form (`e:...:`, `oe:...:`, `Oe:...:`) in the zsh glob qualifier lists of the raw
-    line `cmd`, in order, quotes removed. A list is an unquoted `( )` glued to the word before it; an array's
-    `NAME=(`, a substitution, a subshell, `name()` and a group holding an unquoted `|` or `(` (a pattern) are not
-    lists. A group glued to a keyword that starts a command (`if(true)`) is a list to zsh and a subshell to bash: it is
-    read as both, and as a subshell alone when it is no list that can be read. As zsh reads it, a body ends at the first
-    closing delimiter, a quoted one included. Raises ValueError holding the word for any other list that runs a command
-    by name (`+name`) or that cannot be read."""
-    pieces = _pieces(ShellReader.lines(cmd))
+    """Return unquoted zsh glob qualifier bodies (`e`, `oe`, `Oe`) in order, ending at the first closing delimiter.
+    An unclosed delimited form stops the list unless an expansion could close it. Raise GlobUnread for commands
+    run by name and unreadable lists that may run commands. At a command-start keyword the group can also be a
+    subshell: keep bodies read before a failure there, but still raise for a command run by name."""
+    try:
+        pieces = _pieces(ShellReader.lines(cmd))
+    except ValueError as e:
+        raise GlobUnread(str(e), []) from e
     closes = _closes(pieces)
     closing = set(closes.values())
     found, word, start, i = [], "", True, 0
@@ -86,15 +88,17 @@ def _glued(pieces, i, word):
 def _keyword_bodies(pieces, start, end, word):
     try:
         return _read_group(pieces, start, end, word)[1]
-    except ValueError:
-        return []
+    except GlobUnread as e:
+        if e.by_name:
+            raise
+        return e.bodies
 
 
 def _read_group(pieces, start, end, word):
     group = pieces[start + 1:end]
     raw = "".join(group)
     if end is None:
-        raise ValueError(f"{word}({raw}")
+        raise GlobUnread(f"{word}({raw}", [])
     shown = f"{word}({raw})"
     return shown if raw.strip() else "", _bodies(_list_text(group, shown), shown)
 
@@ -104,7 +108,7 @@ def _list_text(group, shown):
     if not extended and (group[:1] == ["#"] or "(" in group or "|" in group):
         return ""
     if _BRACES.search("".join(p if len(p) == 1 else "x" for p in group)):
-        raise ValueError(shown)
+        raise GlobUnread(shown, [])
     return "".join(_unquoted(p, shown) for p in group[2 * extended:])
 
 
@@ -117,8 +121,8 @@ def _bodies(text, shown):
         m = _DELIMITED.match(text, i)
         end = text.find(_CLOSERS.get(m[2], m[2]), m.end()) if m else -1
         if end < 0:
-            if _MAY_RUN.search(text, i):
-                raise ValueError(shown)
+            if (_EXPANSION if m else _MAY_RUN).search(text, i):
+                raise GlobUnread(shown, bodies, text.startswith(("+", "o+", "O+"), i))
             break
         if m[1].endswith("e"):
             bodies.append(text[m.end():end])
@@ -131,7 +135,7 @@ def _unquoted(piece, shown):
         return piece
     if piece.startswith("$'"):
         if "\\" in piece:
-            raise ValueError(shown)
+            raise GlobUnread(shown, [])
         return piece[2:-1]
     if piece[0] == "\\":
         return piece[1]
