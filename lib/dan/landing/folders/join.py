@@ -37,6 +37,8 @@ def cmd_join(ports: LandingPorts, team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         die(ports, f"{a.wo} is not a request folder")
+    rec.pop("unresolved", None)
+    rec.pop("selection_incomplete", None)
     for line in rec.get("partner_advisories", []):
         ports.emit(f"join {a.wo}: {line}", file=ports.stderr())
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):

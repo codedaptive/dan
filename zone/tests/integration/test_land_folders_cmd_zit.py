@@ -13,7 +13,8 @@ from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
-from dan.testing.landing_folders import bind_zone_tool, folder_case
+from dan.landing.cases.bind_zone_tool import bind_zone_tool
+from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
 

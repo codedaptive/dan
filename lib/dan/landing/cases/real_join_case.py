@@ -62,7 +62,7 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
                         f'[land]\nenabled = true\njin = {jin}\ntest_globs = ["test_*.py"]\n'
                         '[[lanes]]\nname = "app"\npath = "app"\ndeps = []\n'
                         + ('[[lanes]]\nname = "web"\npath = "web"\ndeps = []\n' if partner else ''))
-    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    ports = open_landing(Path(__file__).resolve().parents[4] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     team = ports.team(manifest)

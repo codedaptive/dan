@@ -12,8 +12,9 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
+from dan.landing.cases.bind_zone_tool import bind_zone_tool
 from dan.landing.documents.jobs import DocumentationJobs
-from dan.testing.landing_folders import bind_zone_tool, folder_case, request_case
+from dan.testing.landing_folders import folder_case, request_case
 
 
 ROOT = Path("/team")

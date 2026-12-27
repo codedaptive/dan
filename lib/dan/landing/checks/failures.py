@@ -4,9 +4,9 @@ from functools import partial
 from pathlib import Path
 
 from dan.failures.integration import step_failed
-from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.g7_paths import g7_paths
-from dan.landing.checks.selected_no_tests import selected_no_tests
+from dan.landing.checks.g7_selected_nothing import g7_selected_nothing
+from dan.landing.checks.selected_nothing import selected_nothing
 from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.checks.zone_selection import zone_selection
 from dan.landing.landing.step_fault import step_fault
@@ -52,7 +52,7 @@ def _replanned(
 
 
 def _selection_fails(results: list[dict]) -> bool:
-    return not results or any(r["outcome"] != "PASS" or selected_no_tests(r["text"]) for r in results)
+    return not results or any(r["outcome"] != "PASS" or selected_nothing(r["text"]) for r in results)
 
 
 def _faultless_results(ports: LandingPorts, team: Team, folder: Path, steps: list[tuple[str, str]]) -> list[dict]:
@@ -70,7 +70,7 @@ def _run_steps(ports: LandingPorts, team: Team, folder: Path, steps: list[tuple[
         _check_parses(ports, folder, name, command)
     try:
         return step_results(ports, folder, steps, team_env(ports, team, "integration"), concurrent=False,
-                            on_result=partial(g7_no_tests, ports, team, folder), keep_text=True)
+                            on_result=partial(g7_selected_nothing, ports, team, folder), keep_text=True)
     except ProcessError as error:
         names = ", ".join(name for name, _ in steps)
         raise ToolFault(f"G7 rerun of {names}: could not start: {error}") from error

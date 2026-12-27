@@ -1,19 +1,27 @@
 # codechi:test zit
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
-from dan.testing.real_join_case import real_join_case
+from dan.landing.cases.real_join_case import real_join_case
 
 from dan.landing.folders import join as joining
 
 
 @pytest.mark.parametrize("scenario", ["spent-retries", "partner-file-reached", "partner-then-intersecting",
-                                      "unresolved-stops"])
+                                      "unresolved-joins", "ting-unavailable"])
 def test_join_after_repeated_moves(tmp_path, monkeypatch, request, capfd, scenario):
-    partner = scenario not in ("spent-retries", "unresolved-stops")
+    partner = scenario not in ("spent-retries", "unresolved-joins", "ting-unavailable")
     case = real_join_case(tmp_path, monkeypatch, request.addfinalizer, partner=partner, partner_test=partner)
     repo, git, ports, team = case.repo, case.git, case.ports, case.team
+    if scenario == "ting-unavailable":
+        record = team.wo("R")
+        record.update(unresolved=5, selection_incomplete=True)
+        team.save_wo(record)
+        original_ting = ports.ting
+        request.addfinalizer(lambda: setattr(ports, "ting", original_ting))
+        ports.ting = "/usr/bin/false"
     calls = []
     zone_tips = []
     join = ports.history.join
@@ -34,7 +42,7 @@ def test_join_after_repeated_moves(tmp_path, monkeypatch, request, capfd, scenar
             git(case.web, "add", "web/extra.py")
             git(case.web, "commit", "-m", "partner move")
             return join(*args, **kwargs)
-        elif scenario == "unresolved-stops" and len(calls) == 1:
+        elif scenario in ("unresolved-joins", "ting-unavailable") and len(calls) == 1:
             (repo / "app/util.py").write_text("import json\n\ndef util():\n    return json.dumps(1)\n")
             git(repo, "add", "app/util.py")
             git(repo, "commit", "-m", "util move")
@@ -57,22 +65,34 @@ def test_join_after_repeated_moves(tmp_path, monkeypatch, request, capfd, scenar
         exit_code = error.code
 
     rows = [json.loads(line) for line in case.checks.read_text().splitlines()]
-    assert exit_code == (7 if scenario == "spent-retries" else 3)
+    assert exit_code == (None if scenario == "unresolved-joins" else 7 if scenario == "spent-retries" else 3)
     assert zone_tips
-    assert git(repo, "rev-parse", "zone/app") == zone_tips[-1]
-    assert git(repo, "show", "zone/app:app/own.py") == "from app.zone import zone\n\ndef own():\n    return zone()"
+    own = git(repo, "show", "zone/app:app/own.py")
     assert not ports.jin.calls
+    if scenario == "unresolved-joins":
+        assert own == "from app.zone import zone\n\ndef own():\n    return zone() + 10"
+        record = team.wo("R")
+        assert type(record["unresolved"]) is int and record["unresolved"] > 0
+        assert record["selection_incomplete"] is True
+        output = capfd.readouterr().out
+        assert any("selection incomplete R" in line and re.search(rf"(?<!\d){record['unresolved']}(?!\d)", line)
+                   for line in output.splitlines())
+        assert "joined R: zone/app" in output
+        return
+    assert git(repo, "rev-parse", "zone/app") == zone_tips[-1]
+    assert own == "from app.zone import zone\n\ndef own():\n    return zone()"
     if scenario == "spent-retries":
         assert len(rows) > 1
         assert rows[-1]["tree"] == git(case.tree, "rev-parse", "HEAD^{tree}")
-    elif scenario in ("partner-file-reached", "unresolved-stops"):
+    elif scenario in ("partner-file-reached", "ting-unavailable"):
         assert len(calls) == 1
         assert rows == [case.original]
-        if scenario == "unresolved-stops":
+        if scenario == "ting-unavailable":
             printed = capfd.readouterr()
-            line = printed.out + printed.err
-            assert "not compared" in line and "unresolved" in line
-            assert "resolution rules in Ting's project config" in line
+            assert "move not compared" in printed.out + printed.err
+            record = team.wo("R")
+            assert "unresolved" not in record
+            assert "selection_incomplete" not in record
     else:
         assert len(calls) == 2
         assert len(rows) == 2

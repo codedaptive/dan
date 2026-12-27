@@ -9,7 +9,7 @@ from dan.paths.landing import PUBLISHED_FILE
 from dan.landing.records.lines import append_row
 from dan.landing.review.publications import published_rows
 from dan.landing.shared.commands import git
-from dan.landing.shared.land_subject import land_subject
+from dan.model.land_subject import land_subject
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -50,9 +50,6 @@ def _first_parent_line(ports: LandingPorts, repo: Path, old: str, target: str) -
 
 
 def _landing(ports: LandingPorts, repo: Path, commit: str) -> dict | None:
-    """The landed squash at commit as {change_id, zone, commit (the squash), position (commit)}: commit itself when
-    it carries the trailers, else its second parent when commit is a land merge of that squash (land_subject);
-    None when commit is neither."""
     parents, message = ports.commit_header(repo, commit)
     own = _trailers(message)
     if own:

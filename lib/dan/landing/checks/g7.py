@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.failures.integration import step_failed
-from dan.landing.checks.g7_no_tests import g7_no_tests
+from dan.landing.checks.g7_selected_nothing import g7_selected_nothing
 from dan.landing.folders.guards import require_landing
 from dan.landing.land_files import (
     INTEGRATION_FOLDER,
@@ -132,7 +132,7 @@ def _read(ports: LandingPorts, team: Team) -> dict:
 
 
 def _judge_and_print(ports: LandingPorts, team: Team, folder: Path, result: dict) -> None:
-    g7_no_tests(ports, team, folder, result)
+    g7_selected_nothing(ports, team, folder, result)
     lines = step_lines(result)
     if step_failed(result["outcome"]):
         lines = [line for line in lines if not line.startswith("  | ")]
