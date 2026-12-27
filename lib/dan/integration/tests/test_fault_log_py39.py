@@ -20,6 +20,11 @@ import dan.team.mail_route''',
         '', id='closure-imports',
     ),
     pytest.param(
+        '''import dan.failures.raise_repeated_fault
+import dan.failures.append_fault''',
+        '', id='repeated-fault-imports',
+    ),
+    pytest.param(
         '''from dan.failures.parse_fault_line import parse_fault_line
 print(repr(parse_fault_line('{"time": "2025-12-06T05:46:40Z", "tool": "ccjin", "version": "2.3.1", "reason": "timeout", "folder": "/w/a", "minutes_lost": 2.5}')))''',
         "FaultRecord(time=1765000000.0, tool='ccjin', version='2.3.1', reason='timeout', folder='/w/a', minutes_lost=2.5)\n",

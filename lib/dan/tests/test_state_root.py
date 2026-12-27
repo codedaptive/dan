@@ -11,20 +11,20 @@ from dan.paths.statusline_metrics_dir import statusline_metrics_dir
 
 
 @pytest.mark.parametrize('function, home, expected', [
-    (state_root, Path('/Users/x'), Path('/Users/x/.local/state/codeteam')),
-    (state_root, '/Users/x', Path('/Users/x/.local/state/codeteam')),
+    (state_root, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam')),
+    (state_root, '/home/fixture', Path('/home/fixture/.local/state/codeteam')),
     (state_root, '', Path('.local/state/codeteam')),
-    (mail_outbox, Path('/Users/x'), Path('/Users/x/.local/state/codeteam/mail-outbox')),
-    (mail_outbox, '/Users/x', Path('/Users/x/.local/state/codeteam/mail-outbox')),
+    (mail_outbox, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/mail-outbox')),
+    (mail_outbox, '/home/fixture', Path('/home/fixture/.local/state/codeteam/mail-outbox')),
     (mail_outbox, '', Path('.local/state/codeteam/mail-outbox')),
-    (mail_hosts, Path('/Users/x'), Path('/Users/x/.local/state/codeteam/hosts.json')),
-    (mail_hosts, '/Users/x', Path('/Users/x/.local/state/codeteam/hosts.json')),
+    (mail_hosts, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/hosts.json')),
+    (mail_hosts, '/home/fixture', Path('/home/fixture/.local/state/codeteam/hosts.json')),
     (mail_hosts, '', Path('.local/state/codeteam/hosts.json')),
-    (metrics_dir, Path('/Users/x'), Path('/Users/x/.local/state/codeteam/ddfactory')),
-    (metrics_dir, '/Users/x', Path('/Users/x/.local/state/codeteam/ddfactory')),
+    (metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/ddfactory')),
+    (metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/codeteam/ddfactory')),
     (metrics_dir, '', Path('.local/state/codeteam/ddfactory')),
-    (statusline_metrics_dir, Path('/Users/x'), Path('/Users/x/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
-    (statusline_metrics_dir, '/Users/x', Path('/Users/x/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
+    (statusline_metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
+    (statusline_metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
     (statusline_metrics_dir, '', Path('.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
 ])
 def test_state_paths(function, home, expected):

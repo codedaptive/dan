@@ -53,6 +53,7 @@
 - An unreadable transcript returns None — tests/unit/test_dan_read_tail.py::test_tail_unreadable
 - A missing installer record supplies defaults and invalid records are refused — zone/tests/test_codeteam_install_record.py::test_install_record
 - Mail forwarding translates only the manifest argument — tests/integration/test_codeteam_mail_route.py::test_message_text_naming_a_path_is_not_rewritten
+- MailRoute.home_relative counts a path under any link to home as home (the parent folder is realpathed, the file name kept); no machine's home alias is written into the code — tests/unit/test_codeteam_mail_route_queue.py::test_home_relative_through_a_link_to_home
 - A scratch manifest named after a real team stays local — tests/integration/test_codeteam_mail_route.py::test_a_scratch_manifest_only_named_like_a_team_stays_here
 - When a team opens, the loop reads the checkpoint remote's URL from git config in the team's repo and gives it to the team's runtime settings; save_push is on only when that URL is a network URL, a local-path URL, a file:// URL or a remote with no URL turns it off, and a missing repo folder opens the team with the URL unresolved — v2/tests/integration/test_team_checkpoint_url.py::test_open_team_checkpoint_url
 - A helper's stop check and the first prompt read only the last 4,000,000 bytes of the transcript; first_prompt splits records at newlines only — v2/tests/test_helper_state.py::test_helper_state, v2/tests/test_patrol_ports.py::test_first_prompt_reads_physical_records

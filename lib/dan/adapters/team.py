@@ -32,5 +32,4 @@ class LegacySeats:
 
     def lane_paths(self, key: str, lane: Zone) -> LanePaths:
         v1, t = self._v1, self.session
-        return LanePaths(v1.lane_wt(t, key, lane), v1.lane_ledger_dir(t, key, lane),
-                         None if t.lab else t.ex_wt())
+        return LanePaths(v1.lane_wt(t, key, lane), v1.lane_ledger_dir(t, key, lane), t.lane_exchange())

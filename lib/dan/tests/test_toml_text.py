@@ -17,7 +17,7 @@ SEAT = {
     "table,error_key,header",
     [
         pytest.param(SEAT, None, '[plugins."ccdan@dan-toy"]', id="seat-profile"),
-        pytest.param({"projects": {"/Users/x/a b": {"trust_level": "trusted"}}}, None, None, id="trust-entry"),
+        pytest.param({"projects": {"/home/fixture/a b": {"trust_level": "trusted"}}}, None, None, id="trust-entry"),
         pytest.param({"harness": {"claude_code": True, "codex": {"path": "/opt/homebrew/bin/codex", "version": "0.179.0"}}}, None, None, id="install-record"),
         pytest.param({}, None, None, id="empty"),
         pytest.param({"greeting": "こんにちは ☃", "café": {"text": "naïve"}}, None, None, id="unicode"),

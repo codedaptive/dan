@@ -41,8 +41,11 @@ from dan.model.drop_free_openers import drop_free_openers
     pytest.param("failed git@host:repo https://h/x here", "failed https://h/x here", id="scp-bare-repo-dropped"),
     pytest.param("failed git@host:o https://h/x here", "failed https://h/x here", id="scp-single-char-repo-dropped"),
     pytest.param("https://h/r,us@er:pw here", "https://h/r,us@er:pw here", id="segment-comma-before-at-kept"),
+    pytest.param("https://h/r;us@er:pw here", "https://h/r;us@er:pw here", id="segment-semicolon-before-at-kept"),
+    pytest.param("https://h/r|us@er:pw here", "https://h/r|us@er:pw here", id="segment-bar-before-at-kept"),
     pytest.param("failed https://h/user:pw. here", "failed https://h/. here", id="segment-trailing-period-kept"),
     pytest.param("at 12:30( https://h/x", "at 12:30( https://h/x", id="digits-before-open-paren-kept"),
-    pytest.param("failed https://h/user:8080 here", "failed https://h/user:8080 here", id="digit-segment-kept"),])
+    pytest.param("failed https://h/user:8080 here", "failed https://h/user:8080 here", id="digit-segment-kept"),
+    pytest.param("failed https://h/user:p w here", "failed https://h/ w here", id="segment-spaced-password-residue"),])
 def test_drop_free_openers(text, expected):
     assert drop_free_openers(text) == expected

@@ -16,9 +16,10 @@ def sessions(request, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CODETEAM_RC_OFF", raising=False)
     tool = Path(__file__).resolve().parents[4]
 
-    def build(*, v55=True):
+    def build(*, v55=True, lab=False):
         land = (f"v55 = {str(v55).lower()}\n" if v55 is not None else "") + f"enabled = {str(v55 is not False).lower()}"
-        source = f'''product = "fixture"
+        mode = 'mode = "lab"\n' if lab else ""
+        source = f'''{mode}product = "fixture"
 repo = "{tmp_path}/repo"
 worktree_root = "{tmp_path}/base"
 repo_name = "fixture"
@@ -81,19 +82,9 @@ BASH_DEFAULT_TIMEOUT_MS = "123"
     return build
 
 
-@pytest.mark.parametrize("manifest,exchange_name", [
-    pytest.param({"land": {"integration": "int-line"}}, "fixture-int-line-exchange", id="land-integration"),
-    pytest.param({"mode": "lab"}, None, id="lab"),
-])
-def test_fake_exchange_integration_branch(tmp_path, manifest, exchange_name):
-    _, _, ports = team_inputs(tmp_path, lanes=("alpha",), manifest=manifest)
+def test_fake_exchange_integration_branch(tmp_path):
+    _, _, ports = team_inputs(tmp_path, lanes=("alpha",), manifest={"land": {"integration": "int-line"}})
     seats = ports.seats
     team = seats.team_json()
     paths = seats.lane_paths("alpha", team["lanes"]["alpha"])
-    if exchange_name is None:
-        assert paths.exchange is None
-        rows = seats.launch_config("alpha", seats.launch_target(team, "alpha")).exports
-        assert [value for key, value in rows if key == "CODETEAM_EXCHANGE"] == []
-        assert [key for key, _ in rows if key in ("CODETEAM_SWT", "MAKEFILES")] == ["CODETEAM_SWT", "MAKEFILES"]
-    else:
-        assert paths.exchange == tmp_path / "exchange" / exchange_name
+    assert paths.exchange == tmp_path / "exchange" / "fixture-int-line-exchange"

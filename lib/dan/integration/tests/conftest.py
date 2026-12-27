@@ -3,6 +3,10 @@ from pathlib import Path
 
 import pytest
 
+from dan.contracts.program.git_seed import git_seed  # noqa: F401
+from dan.contracts.program.test_team import sessions  # noqa: F401
+from dan.contracts.program.test_wuji import save_push, wuji_seed  # noqa: F401
+
 
 @pytest.fixture
 def flow(tmp_path):

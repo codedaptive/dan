@@ -4,10 +4,8 @@ from .tail import decoded, parse_lines, tail_lines
 
 
 def _line_state(raw, records=()):
-    """The newest scheduler verdict among decoded splitlines pieces, including unfinished or cut lines."""
+    """The newest scheduler verdict among decoded line pieces, including unfinished or cut lines."""
     pieces = tail_lines(raw)
-    # A normal UTF-8 object has already been parsed for the records window. BOMs and UTF-16/32 byte JSON do not
-    # have the same meaning to json.loads after UTF-8 decoding; Unicode separators can split an object apart.
     if len(pieces) == 1 and records and pieces[0].lstrip().startswith("{") and "\x00" not in pieces[0]:
         return record_state(records[0])
     for rec in decoded(reversed(pieces)):

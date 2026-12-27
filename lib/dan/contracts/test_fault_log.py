@@ -1,6 +1,8 @@
 # codechi:test zit
 import json
+import os
 from collections import Counter
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -58,6 +60,43 @@ def test_append_unless_logged(fault_log, seed, tool, version, reason, folder, de
     assert read_faults(files, path, 1764999999, 1765003601) == records
     if expected is None:
         assert files.read_text(path) == before
+
+
+@pytest.mark.parametrize("sink", [
+    pytest.param(False, id="default-stderr"),
+    pytest.param(True, id="supplied-stderr"),
+])
+@pytest.mark.parametrize("lock_exists", [
+    pytest.param(False, id="lock-create-refused"),
+    pytest.param(True, id="locked-path"),
+])
+def test_append_unless_logged_unwritable(fault_log, request, capsys, lock_exists, sink):
+    files, clock, path = fault_log.files, fault_log.clock, fault_log.path
+    folder = Path(path).parent
+    files.ensure_folder(folder)
+    if lock_exists:
+        files.append(f"{path}.lock", b"")
+    disk = request.node.callspec.params["fault_log"] == "disk"
+    if disk:
+        os.chmod(folder, 0o500)
+    else:
+        files.read_only.add(folder)
+    try:
+        writer = StringIO()
+        options = {"stderr": writer} if sink else {}
+        result = append_unless_logged(files, clock, path, tool="ccjin", version="1.0", reason="timeout",
+                                      folder="/w/a", minutes_lost=2.5, **options)
+        err = capsys.readouterr().err
+        assert result is None
+        if sink:
+            assert err == ""
+            err = writer.getvalue()
+        assert err.count("\n") == 1 and len(err.splitlines()) == 1 and err.endswith("\n")
+        assert err.startswith("Could not write the fault log ")
+        assert not files.exists(path)
+    finally:
+        if disk:
+            os.chmod(folder, 0o700)
 
 
 @pytest.mark.parametrize("seeded", [

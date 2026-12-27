@@ -1,4 +1,5 @@
 # codechi:test zut
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -44,3 +45,16 @@ def test_log_unreadable_records(unreadable, seed, written, log):
         files.append(LOG, format_fault_line(record), mode=0o600, locked=True)
     assert log_unreadable_records(files, clock, LOG, RECORDS, DirtyScan((), unreadable)) == written
     assert read_faults(files, LOG, 0, float("inf")) == log
+
+
+def test_log_unreadable_records_unwritable_stderr(capsys):
+    clock = FakeClock(1765000000.0)
+    files = FakeFiles(clock=clock)
+    files.ensure_folder(LOG.parent)
+    files.read_only.add(LOG.parent)
+    stderr = StringIO()
+    assert log_unreadable_records(files, clock, LOG, RECORDS, DirtyScan((), ("a.json",)), stderr=stderr) == ()
+    assert stderr.getvalue().startswith("Could not write the fault log ")
+    assert stderr.getvalue().endswith("\n")
+    assert stderr.getvalue().count("\n") == 1
+    assert capsys.readouterr().err == ""

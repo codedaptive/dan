@@ -156,7 +156,6 @@ class LandingPorts(WorktreePorts):
     serial_results: Callable = field(init=False)
     term_handlers: Callable = field(init=False)
     unlanded_commits: Callable = field(init=False)
-    unscoped_reach: Callable = field(init=False)
     v54_orc_refusal: Callable = field(init=False)
     warm_itest: Callable = field(init=False)
     zone_steps: Callable = field(init=False)

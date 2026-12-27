@@ -6,13 +6,7 @@ import pytest
 
 from dan.failures.format_fault_line import format_fault_line
 from dan.failures.parse_fault_line import parse_fault_line
-from dan.failures.read_faults import read_faults
-from dan.failures.refuse_v54 import refuse_v54
 from dan.failures.tool_owner import tool_owner
-from dan.failures.v54_refused import V54Refused
-from dan.fakes.clock import FakeClock
-from dan.fakes.files import FakeFiles
-from dan.model.dan_version import dan_version
 from dan.model.fault_record import FaultRecord
 from dan.paths.fault_log import fault_log_path
 
@@ -69,9 +63,9 @@ def test_parse_fault_line(line, record):
     assert parse_fault_line(format_fault_line(record) if record is not None else line) == record
 
 
-@pytest.mark.parametrize("home", [pytest.param("/Users/x", id="string"), pytest.param(Path("/Users/x"), id="path")])
+@pytest.mark.parametrize("home", [pytest.param("/home/fixture", id="string"), pytest.param(Path("/home/fixture"), id="path")])
 def test_fault_log_path(home):
-    assert fault_log_path(home) == Path("/Users/x/.local/state/code-chi/tool-faults.log")
+    assert fault_log_path(home) == Path("/home/fixture/.local/state/code-chi/tool-faults.log")
 
 
 @pytest.mark.parametrize("tool, owner", [
@@ -80,19 +74,8 @@ def test_fault_log_path(home):
     pytest.param("ccxiu", "Xiu", id="xiu"), pytest.param("ccdan", "Dan", id="dan"),
     pytest.param("zone-tool", "zonetool", id="zone-tool"),
     pytest.param("ccdan slot", "buildq", id="slot"),
+    pytest.param("ccdan mail-forward", "Dan", id="mail-forward"),
     pytest.param("cargo", None, id="unknown"),
 ])
 def test_tool_owner(tool, owner):
     assert tool_owner(tool) == owner
-
-
-def test_refuse_v54():
-    clock = FakeClock(1765000000.0)
-    files = FakeFiles(clock=clock)
-    log = Path("/home/user/.local/state/code-chi/tool-faults.log")
-    line = "v5.4 landing no longer exists; remove v55 = false"
-    with pytest.raises(V54Refused) as refused:
-        refuse_v54(files, clock, log, "ccdan", Path("/t/teams/x.toml"), line)
-    assert (refused.value.code, refused.value.line) == (5, line)
-    assert read_faults(files, log, 0, float("inf")) == [
-        FaultRecord(1765000000.0, "ccdan", dan_version(), "v54-refused", "/t/teams/x.toml", 0.0)]

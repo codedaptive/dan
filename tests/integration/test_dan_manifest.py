@@ -59,7 +59,7 @@ def test_runtime_defaults():
         "herdr_session": "codeteam", "swap_idle_min": 20, "blocked_alert_min": 2, "poll_s": 2,
         "gather_s": 30, "warm_s": 3300, "idle_exit_min": 60, "idle_mode": "compact", "typing_guard": True,
         "draft_alert_min": 10, "patrol_min": 30, "mirror_min": 60, "mail_in_first_prompt": True,
-        "retry_watchdog": True, "save_push": False,
+        "retry_watchdog": True, "save_push": False, "save_push_reason": "save_push off",
     }
 
 

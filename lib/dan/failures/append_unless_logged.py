@@ -1,7 +1,9 @@
 import errno
+import sys
 from contextlib import ExitStack
 from math import floor
 from pathlib import Path
+from typing import TextIO
 
 from dan.failures.append_fault import append_fault
 from dan.failures.append_unlocked import append_unlocked
@@ -36,7 +38,17 @@ def _logged(files, clock, path: str | Path, wanted: FaultRecord, window: float |
 
 def append_unless_logged(files, clock, path: str | Path, *, tool: str, version: str, reason: str,
                          folder: str, minutes_lost: float,
-                         window: float | None = SAME_FAULT_SECONDS, match_version: bool = True) -> FaultRecord | None:
+                         window: float | None = SAME_FAULT_SECONDS, match_version: bool = True,
+                         stderr: TextIO | None = None) -> FaultRecord | None:
+    try:
+        return _append(files, clock, path, tool, version, reason, folder, minutes_lost, window, match_version)
+    except OSError as error:
+        print(f"Could not write the fault log {path}: {error.strerror or error}.",
+              file=stderr if stderr is not None else sys.stderr)
+        return None
+
+
+def _append(files, clock, path, tool, version, reason, folder, minutes_lost, window, match_version):
     files.ensure_folder(Path(path).parent)
     with ExitStack() as held:
         locked = True
