@@ -215,7 +215,7 @@ def test_move_precedes_restart_and_dirty_checkout_stays_put(team, monkeypatch, o
         assert not events.mock_calls
         [notice] = team.notify.call_args_list
         assert notice.args[:2] == ("Orc-Dan2x", "NOTE")
-        assert all(name in notice.args[2] for name in ("app/x", "new-file", "checkout --detach main"))
+        assert all(name in notice.args[2] for name in ("app/x", "new-file", "switch --detach main"))
     else:
         assert [c[0] for c in events.mock_calls] == ["move", "loops", "runners", "buildq"]
         assert events.move.call_args.args[3] == ({team.repo / "app/asset.bin": "pointer"} if dirty else {})
@@ -228,4 +228,4 @@ def test_clean_product_checkout_detaches_at_base(team, monkeypatch):
     git = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(checkout, "git", git)
     assert checkout._move_live_checkout_error(ports, team, "main", {}) == ""
-    git.assert_called_once_with(ports, team.repo, "checkout", "-q", "--detach", "main", check=False)
+    git.assert_called_once_with(ports, team.repo, "switch", "-q", "--detach", "main", check=False)
