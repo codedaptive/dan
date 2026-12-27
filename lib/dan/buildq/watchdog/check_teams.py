@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dan.buildq.watchdog.constants import RUNNER_JOBS, STALE_S, TELL_ORC_S
 from dan.buildq.watchdog.manifests import manifests
+from dan.buildq.watchdog.minute_agent_loaded import minute_agent_loaded
 from dan.buildq.watchdog.runner_problems import runner_problems
 from dan.buildq.watchdog.runs_from import runs_from
 from dan.buildq.watchdog.tell_orchestrator import tell_orchestrator
@@ -35,10 +36,10 @@ def check_teams(ports):
         age = now - ports.files.info(hb).mtime if ports.files.exists(hb) else None
         if age is None or age > STALE_S:
             problems.append(f"loop heartbeat {'missing' if age is None else f'{age / 60:.0f} min old'}")
-            ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
-                           timeout=120, env=dict(ports.env, HERDR_SESSION="codeteam"))
+            if not minute_agent_loaded(ports, m):
+                ports.proc.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
+                               timeout=120, env=dict(ports.env, HERDR_SESSION="codeteam"))
         if (cfg.get("land") or {}).get("enabled"):
-            # Runner labels end in the resolved manifest's stem, as land names them; manifests(ports) rows are resolved.
             problems.extend(runner_problems(ports, m.stem))
         for p in problems:
             key = f"{m.stem}: {p.split(' ')[0]} {p.split(' ')[1]}"

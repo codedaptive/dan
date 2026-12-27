@@ -13,6 +13,7 @@ import pytest
 from dan.buildq.watchdog import busy_land_clones as busy_module
 from dan.buildq.watchdog import check_teams as teams_module
 from dan.buildq.watchdog import sweep_disk as floor
+from dan.buildq.watchdog.constants import STALE_S
 from dan.buildq.watchdog.free_gb import free_gb
 from dan.buildq.watchdog.land_clones import land_clones
 from dan.buildq.watchdog.manifests import manifests
@@ -171,31 +172,65 @@ class TestFloor:
                     self.ports.files.write_atomic(path, plistlib.dumps({"ProgramArguments": args}))
             assert runs_from(self.ports, 't', Path(folder)) == found
 
-    def test_a_dead_loop_starts_with_the_checkout_its_runners_run(self):
-        tmp = self.tmp
-        base = Path(tmp)
-        root, other = base / "team-t", base / "jj"
+    def _dead_loop_team(self):
+        base = Path(self.tmp)
+        root = base / "team-t"
         self.ports.files.ensure_folder(root / "team" / "v2")
         self.ports.files.append(root / "team" / "v2" / "up", b"")
         self.ports.files.ensure_folder(base / "teams")
         prod = base / "teams" / "t.toml"
         self.ports.files.write_atomic(prod, f'worktree_root = "{root}"\n')
+        return root, prod
+
+    @pytest.mark.parametrize("other_checkout", [False, True])
+    def test_a_dead_loop_starts_with_the_checkout_its_runners_run(self, other_checkout):
+        root, prod = self._dead_loop_team()
+        other = Path(self.tmp) / "jj"
         self.ports.files.ensure_folder(other / "teams")
         theirs = other / "teams" / "t.toml"
         self.ports.files.write_atomic(theirs, f'worktree_root = "{root}"\n')
+        elsewhere = (other, theirs) if other_checkout else None
+        want = ([str(other / "v2" / "bin" / "codeteam2"), "ensure-loop", str(theirs)] if other_checkout
+                else [str(self.ports.root / "v2" / "bin" / "codeteam2"), "ensure-loop", str(prod)])
         ran = []
-        for elsewhere, want in ((None, [str(self.ports.root / "v2" / "bin" / "codeteam2"),
-                                        "ensure-loop", str(prod)]),
-                                ((other, theirs), [str(other / "v2" / "bin" / "codeteam2"), "ensure-loop",
-                                                   str(theirs)])):
-            ran.clear()
-            with (patch.object(self.teams, "manifests", return_value=[prod]),
-                  patch.object(self.teams, "runs_from", return_value=elsewhere),
-                  patch.object(self.ports.panes, "notify"),
-                  patch.object(self.ports.proc, "run", side_effect=lambda argv, **kw: ran.append(argv)),
-                  contextlib.redirect_stdout(io.StringIO())):
-                teams_module.check_teams(self.ports)
-            assert ran == [want]
+        with (patch.object(self.teams, "manifests", return_value=[prod]),
+              patch.object(self.teams, "runs_from", return_value=elsewhere),
+              patch.object(self.ports.panes, "notify") as notify,
+              patch.object(self.ports.proc, "run", side_effect=lambda argv, **kw: ran.append(argv)),
+              contextlib.redirect_stdout(io.StringIO())):
+            teams_module.check_teams(self.ports)
+        notify.assert_any_call("codeteam watchdog: t", "loop heartbeat missing", detached=True)
+        assert ran == [want]
+
+    @pytest.mark.parametrize("stale,loaded,plist", [(False, True, False), (True, True, False), (False, False, True)],
+                             ids=["missing-loaded", "stale-loaded", "missing-plist-unloaded"])
+    def test_a_dead_loop_is_not_restarted_beside_a_loaded_minute_agent(self, stale, loaded, plist):
+        root, prod = self._dead_loop_team()
+        if stale:
+            self.ports.files.write_atomic(root / "team" / "v2" / "heartbeat", "")
+            self.ports.clock.sleep(STALE_S + 60)
+        if loaded:
+            self.ports.launchd.loaded["com.codeteam.dan.t.minute"] = object()
+        if plist:
+            agent = self.ports.home / "Library" / "LaunchAgents" / "com.codeteam.dan.t.minute.plist"
+            self.ports.files.ensure_folder(agent.parent)
+            self.ports.files.write_atomic(agent, "installed")
+        ran = []
+        with (patch.object(self.teams, "manifests", return_value=[prod]),
+              patch.object(self.teams, "runs_from", return_value=None),
+              patch.object(self.ports.panes, "notify") as notify,
+              patch.object(self.ports.proc, "run", side_effect=lambda argv, **kw: ran.append(argv)),
+              contextlib.redirect_stdout(io.StringIO())):
+            teams_module.check_teams(self.ports)
+        notify.assert_called_once()
+        title, message = notify.call_args.args
+        assert title == "codeteam watchdog: t"
+        if stale:
+            assert message.startswith("loop heartbeat ") and message.endswith(" min old")
+        else:
+            assert message == "loop heartbeat missing"
+        assert ran == ([] if loaded else [[str(self.ports.root / "v2" / "bin" / "codeteam2"),
+                                          "ensure-loop", str(prod)]])
 
     def test_the_floor_leaves_another_checkouts_clones_and_queued_trees(self):
         tmp = self.tmp

@@ -20,6 +20,7 @@
 - Clone cleanup requires low capacity, inactivity and no hold — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held
 - The installed landing plist identifies the checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_runs_from_reads_the_land_job
 - A restarted loop uses the runner checkout — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_a_dead_loop_starts_with_the_checkout_its_runners_run
+- A dead loop is left to a loaded minute agent, and repaired while its plist is only written — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_a_dead_loop_is_not_restarted_beside_a_loaded_minute_agent
 - Other checkouts retain active trees and landing clones — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_the_floor_leaves_another_checkouts_clones_and_queued_trees
 - Capacity is reported in decimal gigabytes — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_free_gb
 - A placed manifest takes precedence — tests/buildq/watchdog/test_watchdog_floor.py::TestFloor::test_manifests_take_the_placed_copy_first
