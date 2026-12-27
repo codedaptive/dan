@@ -73,6 +73,8 @@ def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lo
 
 def check_runner_config(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, awk: bool,
                         stdin: object = None) -> None:
+    if declared_pairs(words[:1]) is not None:
+        return
     _check_program(ctx, words, cwd, envs, stdin)
     refuse_ssh_local(ctx, cmd, words, stdin)
     if awk:

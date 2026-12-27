@@ -67,6 +67,8 @@ _PAIRS = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=
     pytest.param("orc", 'export "$N"=v', False, id="orc-top-export-parameter-name-alone"),
     pytest.param("orc", 'export "$N"=v; git status', "GIT_CONFIG_GLOBAL",
                  id="orc-top-git-after-export-parameter-name"),
+    *(pytest.param(seat, 'export X="$(git -c include.path=f status)"', "include.path",
+                   id=f"{seat}-export-value-substitution-include") for seat in ("orc", "kong")),
 ])
 def test_config_write_argument_exports(tmp_path, seat, command, refused):
     check_config_write(config_seat(tmp_path, seat), command, refused)
