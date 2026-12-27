@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from dan.landing.approval.docs_seat_approved import docs_seat_approved
+from dan.landing.documents.docs_request import docs_request
 from dan.landing.shared.commands import REFUSED, die
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -12,11 +13,15 @@ from dan.ports.team import LandingTeam as Team
 
 def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row: dict) -> None:
     """Append the docs job of rec's squash, published at target, to the team's docs queue, unless the squash is the
-    docs seat's own, known by its key: rec's zone is a `docs:<request>` key, or the approval at its commit is the docs
-    seat's (docs_seat_approved). That squash is recorded as landed (record_docs_landed) at its review commit, else
-    target. The publish has moved base already, so it never raises: a failure is one stderr line."""
+    docs seat's own, identified by a `docs:<request>` zone, a docs seat approval at its commit, or a request trailer
+    naming a live docs cut. Record that squash as landed at its review commit, else target. The publish has moved
+    base already, so it never raises: a failure is one stderr line."""
     try:
-        if str(rec.get("zone", "")).startswith("docs:") or docs_seat_approved(ports, team, rec["commit"]):
+        if (
+            str(rec.get("zone", "")).startswith("docs:")
+            or docs_seat_approved(ports, team, rec["commit"])
+            or (rec.get("request") and docs_request(ports, team, "docs:" + rec["request"].removeprefix("rwt-")))
+        ):
             ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
             return
         ports.docs_queue().append_docs_job(team.root, rec["change_id"], row.get("landed", target), row.get("wos", []), rec["changed"])
