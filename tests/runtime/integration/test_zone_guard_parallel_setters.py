@@ -1,5 +1,6 @@
 import pytest
 
+from zone_guard_config_seats import check_config_write, config_seat
 from zone_guard_scratch_fixtures import guard, scratch
 
 
@@ -57,9 +58,23 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("f() read PARALLEL <<< --jobs; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-braceless-body"),
     pytest.param("f() { eval 'read PARALLEL <<< x'; }; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-eval-body"),
     pytest.param("export PARALLEL=; coproc PARALLEL cat; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-coproc"),
+    pytest.param("export PARALLEL=; coproc PARALLEL { cat; }; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-coproc-braces"),
+    pytest.param("export PARALLEL=; coproc PARALLEL ( cat ); parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-coproc-parens"),
+    pytest.param("eval 'f() { read PARALLEL <<< --jobs; }'; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-eval"),
+    pytest.param("eval 'f() { read PARALLEL <<< --jobs; }'; export PARALLEL=; eval f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-eval-called-in-eval"),
+    pytest.param("export PARALLEL=; coproc cat; parallel echo ::: a", False, None, id="setter_forms-coproc-unnamed"),
 ])
 def test_parallel_setters(guard, command, refused, token):
     guard(command, refused, token)
+
+
+@pytest.mark.parametrize("command,refused", [
+    pytest.param("f() { read PARALLEL <<< --jobs; }; x=f; export PARALLEL=; $x; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-variable-command"),
+    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; ${x:-f}; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-default-command"),
+    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; x=$(printf '\\146'); $x; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-substitution-command"),
+])
+def test_parallel_setters_no_lane(tmp_path, command, refused):
+    check_config_write(config_seat(tmp_path, "orc"), command, refused)
 
 
 @pytest.mark.parametrize("command,token", [
