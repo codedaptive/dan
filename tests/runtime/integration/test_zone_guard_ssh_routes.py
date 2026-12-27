@@ -78,9 +78,16 @@ def test_ssh_routes(tmp_path, seat, command, refused):
 @pytest.mark.parametrize("seat,folder,command,refused", [
     *[
         pytest.param(seat, "home", "git -C '~/r' x", refused, id=f"ssh-folder-quoted-tilde-alias-{seat}")
-        for seat, refused in (("orc", "a `!` alias the guard cannot follow"), ("designer", "an ssh -F file"),
+        for seat, refused in (("orc", "a `!` alias the guard cannot follow"),
+                              ("designer", "GIT:git `x` with `~/r` set from `$`, a backtick or `~`: "
+                                           "the guard cannot read the alias; run the git commands the alias stands for by name"),
                               ("packages-lane", "the folder `~/r`"))
     ],
+    *[pytest.param("designer", "home", f"{prefix} git -C ~/r x",
+                   "GIT:git `x` with `~/r` set from `$`, a backtick or `~`: "
+                   "the guard cannot read the alias; run the git commands the alias stands for by name",
+                   id=f"ssh-folder-home-{name}-designer")
+      for name, prefix in (("assignment", "HOME=/x;"), ("export", "export HOME=/x;"))],
     *(pytest.param(seat, "home", "git -C ~/r submodule status", False,
                    id=f"ssh-folder-unquoted-tilde-submodule-{seat}")
       for seat in ("orc", "designer", "packages-lane")),

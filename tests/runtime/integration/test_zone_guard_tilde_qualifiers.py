@@ -1,0 +1,77 @@
+# codechi:test zit
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from dan.program.hooks import LocalPorts
+from zone_guard_config_seats import check_config_write, config_seat
+
+
+@pytest.mark.parametrize("seat,command,refused", [
+    *[
+        pytest.param(seat, f"git -C {word} zap",
+                     f"the guard could not read the zsh glob qualifier `{word}`; name the files without the qualifier",
+                     id=f"qualifier-{name}-{seat}")
+        for seat in ("orc", "designer", "packages-lane", "zoned")
+        for name, word in (("directory", "~/r(/)"), ("null", "~/r(N)"))
+    ],
+    *[
+        pytest.param(seat, f"git -C {word} zap", refused.format(word=word), id=f"glob-{name}-{seat}")
+        for seat, refused in (
+            ("orc", "GIT:git `zap` runs an alias from git config the guard cannot read: "
+                    "run the git commands the alias stands for by name"),
+            ("designer", "GIT:git `zap` with `{word}` set from `$`, a backtick or `~`: "
+                         "the guard cannot read the alias; run the git commands the alias stands for by name"),
+            ("packages-lane", "GIT:git `zap` with `{word}` set from `$`, a backtick or `~`: "
+                              "the guard cannot read the alias, and a lane may not move its zone ref "
+                              "(the guard's generated-write check reads the request's base from it); "
+                              "run the git commands the alias stands for by name"),
+            ("zoned", "GIT:git `zap` with `{word}` set from `$`, a backtick or `~`: "
+                      "the guard cannot read the alias, and a lane may not move its zone ref "
+                      "(the guard's generated-write check reads the request's base from it); "
+                      "run the git commands the alias stands for by name"),
+        )
+        for name, word in (("caret", "~/r^x"), ("hash", "~/r#"))
+    ],
+    *[
+        pytest.param(seat, f"{prefix} git -C ~/r zap", refused, id=f"home-{name}-{seat}")
+        for seat, refused in (
+            ("designer", "GIT:git `zap` with `~/r` set from `$`, a backtick or `~`: "
+                         "the guard cannot read the alias; run the git commands the alias stands for by name"),
+            ("zoned", "GIT:git `zap` with `~/r` set from `$`, a backtick or `~`: "
+                      "the guard cannot read the alias, and a lane may not move its zone ref "
+                      "(the guard's generated-write check reads the request's base from it); "
+                      "run the git commands the alias stands for by name"),
+        )
+        for name, prefix in (("assignment", "HOME=/x;"), ("export", "export HOME=/x;"))
+    ],
+    *(pytest.param(seat, "git -C ~/r zap", False, id=f"home-control-{seat}")
+      for seat in ("orc", "designer", "packages-lane", "zoned")),
+])
+def test_tilde_alias_folder(tmp_path, seat, command, refused):
+    ctx, cwd, packages_only = config_seat(tmp_path, seat, home=tmp_path / "home")
+    target = str(ctx.HOME / "r")
+    ctx.ports.files.ensure_folder(target)
+    ctx.ports.git.init(target)
+    ctx.ports.git.set_config(target, "alias.zap", "status")
+    check_config_write((ctx, cwd, packages_only), command, refused)
+
+
+@pytest.mark.parametrize("folder,command", [
+    pytest.param("dir(1)", "git -C 'dir(1)' apply p.diff", id="literal-parentheses-git-apply-designer"),
+    pytest.param("issue#3", "patch -d 'issue#3' -p1 -i p.diff", id="literal-hash-patch-designer"),
+])
+def test_literal_folders(tmp_path, folder, command):
+    ctx, cwd, packages_only = config_seat(tmp_path, "designer", real_files=True, home=tmp_path / "home")
+    target = Path(cwd) / folder
+    target.mkdir()
+    subprocess.run(["git", "init", "-q", str(target)], check=True)
+    ports = LocalPorts(dict(os.environ, **ctx.env))
+    ctx.ports.git = ports.git
+    ctx.ports.guarded = ports.guarded
+    diff = "--- a/file\n+++ b/file\n@@ -1 +1 @@\n-old\n+new\n"
+    (target / "p.diff").write_text(diff)
+    (Path(cwd) / "p.diff").write_text(diff)
+    check_config_write((ctx, cwd, packages_only), command, False)
