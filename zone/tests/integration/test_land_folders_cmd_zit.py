@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
-from dan.landing.folders import validation, zit
+from dan.landing.folders import checked_zit_partners, validation, zit
 from dan.landing.folders.g4_pass_stands import g4_pass_stands
 from dan.landing.landing import zone_integration_steps
 from dan.fakes.team import RequestTeam
@@ -260,7 +260,7 @@ def test_zit_names_failure(monkeypatch, capsys, answer, expected, stderr_line):
     ports.history.refresh_with = refresh
     ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(zit, "unjoined_partner_refusal", Mock(return_value=None))
+    monkeypatch.setattr(checked_zit_partners, "unjoined_partner_refusal", Mock(return_value=None))
     with pytest.raises(SystemExit) as failure:
         zit.cmd_zit(ports, team, SimpleNamespace(zone="app", fresh=False))
     assert failure.value.code == 3
@@ -377,7 +377,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys)
     ports.history.refresh_with = refresh
     ports.history_report = Mock(return_value=SimpleNamespace(stdout="app-tip\n"))
     monkeypatch.setattr(zit, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(zit, "unjoined_partner_refusal", Mock(return_value=None))
+    monkeypatch.setattr(checked_zit_partners, "unjoined_partner_refusal", Mock(return_value=None))
     if jin:
         team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
         answer = {"exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,

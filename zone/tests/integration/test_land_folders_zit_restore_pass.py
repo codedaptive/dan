@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from dan.landing.folders import zit, zones
+from dan.landing.folders import checked_zit_partners, zit, zones
 from dan.landing.shared.commands import git
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
@@ -61,8 +61,8 @@ def test_zit_records_pass_when_restore_is_retried_or_refused(tmp_path, monkeypat
     (web / "web/file").write_text("partner\n")
     subprocess.run(["git", "add", "web/file"], cwd=web, check=True)
     subprocess.run(["git", "commit", "-m", "partner"], cwd=web, check=True)
-    monkeypatch.setattr(zit, "set_member", lambda *_: True)
-    monkeypatch.setattr(zit, "zit_partners", lambda *_: ["web"])
+    monkeypatch.setattr(checked_zit_partners, "set_member", lambda *_: True)
+    monkeypatch.setattr(checked_zit_partners, "zit_partners", lambda *_: ["web"])
     log = team.dir / "landed.log"
     lock = repo / ".git/wuji/locks/folders.lock"
     holder = subprocess.Popen(["sleep", "600"])
