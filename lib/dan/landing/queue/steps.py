@@ -44,7 +44,8 @@ def stage2_steps(team, rec: dict, steps: list[tuple[str, str]], group: str, *, c
     results = []
     before = changed_tracked(rec["tree"], ports=ports)
     judge = no_check_judge(ports, team, lambda name: zone, lambda: ports.tree_files(team, rec["tree"]), results.append)
-    ok, lines = run_steps(ports, rec["tree"], steps, team_env(ports, team, group), concurrent=concurrent, on_result=judge)
+    ok, lines = run_steps(ports, rec["tree"], steps, team_env(ports, team, group),
+                          team=team, concurrent=concurrent, on_result=judge)
     order = {name: i for i, (name, _) in enumerate(steps)}
     results.sort(key=lambda result: order[result["name"]])
     rec.setdefault("stage2", []).extend(stage2_record(results, kind or group))

@@ -34,7 +34,7 @@ def ensure_ccwuji_repo(ports: LandingPorts, team: Team) -> bool:
     base = team.m.get("base", "main")
     ccjin = runs_ccjin(team)
     root_files = root_file_paths(ports, team)
-    remote = save_push_remote(ports, team)
+    remote = save_push_remote(ports, team, pass_missing=True)
     ports.history.setup_repo(
         team.repo, base=base, integration=team.integration,
         zones={zone: [p for p in zone_folder_paths(ports, team, zone, None if zone == "orc" else team.zones[zone],

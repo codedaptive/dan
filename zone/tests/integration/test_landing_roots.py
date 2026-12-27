@@ -245,7 +245,7 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     folders = Mock(return_value=["crates/land"])
     monkeypatch.setattr(checks, "test_folders", folders)
     assert checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None, base="B") == [
-        ("tests land (crates/land)", "run crates/land land post")
+        ("tests land (crates/land)", "run crates/land land post ZONE_TEST_ONE_NO_FANOUT=1")
     ]
     folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", (), base="B")
 

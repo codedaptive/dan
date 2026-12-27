@@ -77,8 +77,9 @@ def team_type(ports: LandingPorts):
                 if isinstance(error.__cause__, (OSError, UnicodeDecodeError)):
                     raise error.__cause__ from None
                 raise
-            refuse_v54(ports, self.manifest, m)
             self.m = m
+            self.cfg = m.get("land", {})
+            refuse_v54(ports, self, m)
             self.repo = Path(ports.files.realpath(ports.files.expanduser(m["repo"])))
             self.lab = m.get("mode") == "lab"
             self.integration = (m.get("land") or {}).get("integration") or (
@@ -88,7 +89,6 @@ def team_type(ports: LandingPorts):
             self.heads_remote = m.get("heads_remote")
             self.local_only = m.get("local_only", False)
             self.root = Path(ports.files.realpath(ports.files.expanduser(reader.landing_root(m, self.manifest.stem))))
-            self.cfg = m.get("land", {})
             self.v55 = uses_v55(m)
             self.landing = self.integration if self.lab else self.c("landing", "landing")
             self.dir = self.root / "land"

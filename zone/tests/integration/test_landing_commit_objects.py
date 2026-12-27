@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,11 +35,12 @@ def repo_case(tmp_path):
     git("branch", "zone/app")
     ports = landing_ports(Path(__file__).resolve().parents[3] / "bin", runtime=runtime_ports())
     ports.home = tmp_path
-    return repo, ports, git
+    team = SimpleNamespace(repo=repo, m={}, manifest=tmp_path / "team.toml", notify=lambda *args: None)
+    return repo, ports, git, team
 
 
 def test_squash_sources_stalled_process_group(repo_case, tmp_path, monkeypatch, capsys):
-    repo, ports, git = repo_case
+    repo, ports, git, team = repo_case
     tips = [f"{(1 << 156) + i:040x}" for i in range(2000)]
     assert len("\n".join(tips).encode()) > 65536
     git("checkout", "zone/app")
@@ -63,7 +65,7 @@ def test_squash_sources_stalled_process_group(repo_case, tmp_path, monkeypatch, 
 
     def run():
         try:
-            partners._squash_sources(ports, repo, branch)
+            partners._squash_sources(ports, team, repo, branch)
         except BaseException as error:
             errors.append(error)
 
@@ -105,7 +107,7 @@ def test_squash_sources_stalled_process_group(repo_case, tmp_path, monkeypatch, 
 
 
 def test_squash_sources_large_round_trip(repo_case, monkeypatch):
-    repo, ports, git = repo_case
+    repo, ports, git, team = repo_case
     base = git("rev-parse", "main")
     branch = "refs/heads/zone/app"
 
@@ -130,4 +132,4 @@ def test_squash_sources_large_round_trip(repo_case, monkeypatch):
     import_commits([f"squash {i}\n\nWuji-Squash-Of: {tip}\n" for i, tip in enumerate(tips)], real_ids[0])
     monkeypatch.setattr(commit_objects, "_BATCH_SIZE", len(tips))
 
-    assert partners._squash_sources(ports, repo, branch) == sorted(real_ids)
+    assert partners._squash_sources(ports, team, repo, branch) == sorted(real_ids)

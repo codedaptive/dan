@@ -38,25 +38,16 @@ def request_squash_ref(ports: LandingPorts, team: Team, key: str) -> tuple[str, 
     return None
 
 
-def _request_subjects(ports: LandingPorts, repo: Path, base: str, source: str) -> list[str]:
-    merges = ports.history_git(["rev-list", "--merges", "--parents", f"{base}..{source}"], repo)
+def _request_subjects(ports: LandingPorts, repo: Path, bases: list[str], source: str) -> list[str]:
+    merges = ports.history_git(["rev-list", "--merges", "--parents", source, "--not", *bases], repo)
     sides = [side for line in merges.stdout.splitlines() for side in line.split()[2:]]
     return ports.history_git(
-        ["log", "--no-merges", "--format=%s", source, "--not", base, *sides], repo
+        ["log", "--no-merges", "--format=%s", source, "--not", *bases, *sides], repo
     ).stdout.splitlines()
 
 
 def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
-    """Squash the staff-as-orc request a.wo alone under the name wo-cut registered it with Wuji, its record's
-    workspace (`ccwuji squash orc --only rwt-<wo>`), under zone/orc's ZIT lock, and approve it under the key
-    `docs:<wo>` by the docs-seat rule (docs_seat_squash), which saves the approval, prints it and sends the builder
-    READY. Before that approval the docs queue notes the squash's change id with a.job, the docs-next job id the
-    seat passed as --job (note_docs_land; a failure is one stderr line). Exit 5 before any ccwuji call unless a.wo is a staff-as-orc cut (zone orc, no goal and no done); exit 5
-    after withdrawing the request's squash (`ccwuji withdraw orc --only rwt-<wo>`) and dropping any `docs:<wo>`
-    approval (drop_approval) when the rule refuses it; exit 5
-    with nothing approved or withdrawn when the request's squash moved before its approval; exit 1 for a ccwuji
-    refusal."""
-    from dan.landing.approval.storage import drop_approval
+    from dan.landing.documents.withdraw_docs_request import withdraw_docs_request
 
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)
@@ -73,7 +64,15 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
             made = SimpleNamespace(change_id=answer["change_id"], commit_id=answer["commit"])
             parents, message = ports.commit_header(team.repo, made.commit_id)
             source = squash_source(parents, message)
-            subjects = _request_subjects(ports, team.repo, rec.get("zone_boundary") or parents[0], source)
+            first = parents[0]
+            boundary = rec.get("zone_boundary") or first
+            unrelated = boundary != first and not ports.git_history.merge_bases(team.repo, boundary, first, first=True)
+            if not unrelated:
+                subjects = _request_subjects(ports, team.repo, list(dict.fromkeys([first, boundary])), source)
+        if unrelated:
+            refusal = f"zone boundary {boundary} shares no history with the squash's first parent {first}"
+            withdraw_docs_request(ports, team, a.wo, made.change_id, made.commit_id, refusal, step=what)
+            die(ports, f"{what}: withdrawn: {refusal}", REFUSED)
         ports.output(f"squash {made.change_id} {made.commit_id}")
         try:
             ports.docs_queue().note_docs_land(team.root, made.change_id, getattr(a, "job", None))
@@ -81,9 +80,9 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
             ports.error(f"docs-land {a.wo}: job not noted for the docs review: {e}")
         if ports.docs_seat_squash(team, f"docs:{a.wo}", subjects, made):
             return
-        with ports.workflow.zit_lock(team.repo, "zone/orc"):
-            ports.workflow.codeteam_ccwuji(["withdraw", "orc", "--only", rec["workspace"]], team.repo)
-            drop_approval(ports, team, f"docs:{a.wo}")
+        withdraw_docs_request(
+            ports, team, a.wo, made.change_id, made.commit_id, "the docs-seat rule refused it", step=what
+        )
     die(ports,
         f"{what}: withdrawn, not approved: each commit must be `docs: follow squash ...`, the squash "
         "comment-only, and it must merge onto integration cleanly",

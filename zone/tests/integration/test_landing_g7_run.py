@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from unittest.mock import Mock
@@ -10,11 +11,14 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.integration.keep_stage2_records import keep_stage2_records
+from dan.integration.reach_answer import reach_answer
 from dan.integration.rit_roots import rit_roots
+from dan.integration.zone_steps import zone_steps as planned_zone_steps
 from dan.landing.checks import g7
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.model.process import Result
+from dan.program.zone import land_zone
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
 
@@ -33,8 +37,8 @@ def case():
 
 @pytest.mark.parametrize("scenario", ["plans-and-runs", "runs-and-fails", "empty-plan", "changed-between",
                                       "no-tests-line", "no-tests-summary", "no-tests-line-zone-tests",
-                                      "no-tests-summary-zone-tests", "no-tests-summary-unit-tests"])
-def test_g7_run_plans_missing_steps(case, capsys, scenario):
+                                      "no-tests-summary-zone-tests", "no-tests-summary-unit-tests", "unplaced-locked"])
+def test_g7_run_plans_missing_steps(case, capsys, monkeypatch, scenario):
     ports, team = case
     ports.pid = g7_marker(ports, "live")["g7_pid"]
     team.m["land"].update({"jin": 0, "check": "", "test_owners": "test-owners.json",
@@ -47,7 +51,7 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
     team.files.write_text(team.repo / "test-owners.json", json.dumps({"lanes": {"app": []}}))
     ports.rit_roots = Mock()
     path = team.dir / LANDING_FILE
-    changed = [] if scenario == "empty-plan" else ["README.md"]
+    changed = [] if scenario == "empty-plan" else ["Cargo.lock" if scenario == "unplaced-locked" else "README.md"]
     record = {
         "time": "t",
         "base": "origin",
@@ -55,6 +59,8 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         "changed": changed,
         "batch": [{"changed": changed}],
     }
+    if scenario == "unplaced-locked":
+        record["batch"][0]["change_id"] = "A"
     team.save_record(path, record)
     planned = [{"step": "tests app (.)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; run tests\n)"}]
     runs = []
@@ -70,6 +76,33 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         return 0, Result(0, b"zone-test: PASS (exit 0, 1.0s); record .test-record-0271a3d94d89.json\n")
 
     ports.proc.programs["/bin/sh"] = shell
+    events = []
+    if scenario == "unplaced-locked":
+        @contextmanager
+        def lock(*args):
+            events.append("enter")
+            yield
+            events.append("exit")
+
+        notify = team.notify
+
+        def observe_notify(to, kind, text):
+            if kind == "REQUEST":
+                events.append("REQUEST")
+            return notify(to, kind, text)
+
+        monkeypatch.setattr(g7, "Lock", lock)
+        monkeypatch.setattr(team, "notify", observe_notify)
+        team.m["land"].pop("test_owners")
+        team.zones = {}
+        folder = team.root / INTEGRATION_FOLDER
+        ports.files.ensure_folder(folder)
+        ports.files.write_text(folder / "Cargo.lock", "")
+        ports.zone_tool = land_zone
+        ports.reach_answer = partial(reach_answer, ports=ports)
+        ports.zone_steps = partial(planned_zone_steps, find_tool=ports.find_tool)
+        ports.rit_roots = partial(rit_roots, files=ports.files)
+        ports.proc.programs["git"] = lambda invocation: (0, Result(0, b""))
     if scenario in ("plans-and-runs", "runs-and-fails") or scenario.startswith("no-tests-"):
         ports.zone_steps = lambda *args, **kwargs: [("tests app (.)", "run tests")]
     elif scenario == "changed-between":
@@ -85,7 +118,13 @@ def test_g7_run_plans_missing_steps(case, capsys, scenario):
         g7.cmd_g7_run(ports, team, None)
 
     row = json.loads(ports.files.read_text(path))
-    if scenario == "plans-and-runs":
+    if scenario == "unplaced-locked":
+        assert stop.value.code == 0
+        assert any(to == team.c("orchestrator", "orc") and kind == "REQUEST" and "Cargo.lock" in text
+                   for to, kind, text in team.notifications)
+        request = events.index("REQUEST")
+        assert events[request - 1:request + 2] == ["enter", "REQUEST", "exit"], events
+    elif scenario == "plans-and-runs":
         assert stop.value.code == 0
         assert row.get("g7") == planned and row.get("g7_failed") == []
         assert runs[0].cwd == team.root / INTEGRATION_FOLDER

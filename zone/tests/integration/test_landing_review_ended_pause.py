@@ -25,12 +25,14 @@ def test_ended_pass_retries_a_join_the_zone_pause_refused(tmp_path, monkeypatch,
     hot_tip = git(hot, "rev-parse", "HEAD")
     git(repo, "branch", "integration", "main")
     binary = shutil.which("ccwuji")
+    git(repo, "checkout", "--detach")
     for args in (
         ("evidence", "add", "hotfix-tested", hot_tip, "--actor", "test", "--json"),
         ("publish-hotfix", hot_tip, "--no-push", "--actor", "test", "--json"),
         ("after-publish", "--move", "app", "--actor", "test", "--json"),
     ):
-        subprocess.run([binary, *args], cwd=repo, check=True, capture_output=True, text=True)
+        done = subprocess.run([binary, *args], cwd=repo, capture_output=True, text=True)
+        assert done.returncode == 0, (done.stdout, done.stderr)
     zone_tip = git(repo, "rev-parse", "zone/app")
     (tree / "app/zone.txt").write_text("request change\n")
     wuji.save(tree, ("app/zone.txt",), "request change")
@@ -61,4 +63,5 @@ def test_ended_pass_retries_a_join_the_zone_pause_refused(tmp_path, monkeypatch,
     assert ended.tool_check(ports, team, tree, "R", []) == 0
     ended.cmd_join(ports, team, SimpleNamespace(wo="R"))
     assert tree.exists()
+    assert team.wo_file("R").exists()
     assert git(repo, "show", "zone/app:app/zone.txt") == "request change"

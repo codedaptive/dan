@@ -1,5 +1,6 @@
 # codechi:test rit
 import json
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.integration.keep_stage2_records import keep_stage2_records
+from dan.landing.checks import g7
 from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.verdict import cmd_land_verdict
@@ -26,6 +28,7 @@ from dan.testing.landing_folders import folder_case
         pytest.param("no-landing", "app", 5, id="no-landing"),
         pytest.param("jin-2", "app", 5, id="jin-2"),
         pytest.param("refused-record", "app", 3, id="refused-record"),
+        pytest.param("refused-locked-record", "app", 3, id="refused-locked-record"),
         pytest.param("refused-line", "app", 3, id="refused-line"),
         pytest.param("refused-no-prior", "app", 3, id="refused-no-prior"),
         pytest.param("refused-all-record", None, 3, id="refused-all-record"),
@@ -36,7 +39,7 @@ from dan.testing.landing_folders import folder_case
         pytest.param("killed-after-tests", "app", 3, id="killed-after-tests"),
     ],
 )
-def test_g7_run_step(capsys, scenario, step, exit_code):
+def test_g7_run_step(capsys, monkeypatch, scenario, step, exit_code):
     ports = folder_case(here=Path("/bin"), find_tool=lambda name: (name, []), output=print)
     ports.keep_stage2_records = partial(keep_stage2_records, ports=ports)
     ports.home = "/home/test"
@@ -65,6 +68,46 @@ def test_g7_run_step(capsys, scenario, step, exit_code):
     if scenario != "no-landing":
         team.save_record(path, record)
     runs = []
+    events = []
+    if scenario == "refused-locked-record":
+        @contextmanager
+        def lock(*args):
+            events.append("enter")
+            yield
+            events.append("exit")
+
+        notify, append, copy, atomic = team.notify, ports.files.append, ports.files.copy_metadata_and_bytes, ports.files.write_atomic
+        keep = ports.keep_stage2_records
+
+        def observe_notify(to, kind, text):
+            events.append(kind)
+            return notify(to, kind, text)
+
+        def observe_append(target, *args, **kwargs):
+            if Path(target) == team.dir / "validation-tool-faults.jsonl":
+                events.append("fault-row")
+            return append(target, *args, **kwargs)
+
+        def observe_copy(source, target):
+            if team.dir / "stage2-records" in Path(target).parents:
+                events.append("copy")
+            return copy(source, target)
+
+        def observe_atomic(target, *args, **kwargs):
+            if Path(target) == path:
+                events.append("landing")
+            return atomic(target, *args, **kwargs)
+
+        def observe_keep(*args, **kwargs):
+            events.append("keep")
+            return keep(*args, **kwargs)
+
+        monkeypatch.setattr(g7, "Lock", lock)
+        monkeypatch.setattr(team, "notify", observe_notify)
+        monkeypatch.setattr(ports.files, "append", observe_append)
+        monkeypatch.setattr(ports.files, "copy_metadata_and_bytes", observe_copy)
+        monkeypatch.setattr(ports.files, "write_atomic", observe_atomic)
+        ports.keep_stage2_records = observe_keep
 
     def shell(invocation):
         runs.append(invocation)
@@ -90,6 +133,12 @@ def test_g7_run_step(capsys, scenario, step, exit_code):
     with pytest.raises(SystemExit) as stop:
         cmd_g7_run(ports, team, SimpleNamespace(step=step))
     output = capsys.readouterr()
+    if scenario == "refused-locked-record":
+        start = len(events) - 1 - events[::-1].index("enter")
+        end = len(events) - 1 - events[::-1].index("exit")
+        for event in ("NOTE", "fault-row", "keep", "copy"):
+            assert event in events[start + 1:end], (event, events)
+        assert "landing" in events[start + 1:end], events
     if scenario == "no-landing":
         assert stop.value.code == exit_code
         assert "g7-run: no landing waits for a verdict" in output.err

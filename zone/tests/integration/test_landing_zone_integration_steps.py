@@ -39,6 +39,11 @@ def case(request):
         files = {"v2/tests/fixtures/codex/sample.json": "{}\n", "lib/dan/scheduler/wake.py": "value = 1\n",
                  "v2/tests/integration/test_scheduler_wake.py": "def test_wake(): pass\n",
                  "v2/tests/test_check_agents_resume.py": "def test_resume(): pass\n"}
+    elif scenario in ("crate", "unowned"):
+        zone_name = "app"
+        owns = ["crate"] if scenario == "crate" else ["src"]
+        files = {"crate/Cargo.toml": "[package]\nname = 'crate'\nversion = '0.1.0'\n",
+                 "crate/tests/integration/test_example.py": "def test_example(): pass\n"}
     else:
         zone_name = "app"
         owns = ["src", "zone/tests/integration/unit/test_*.py"]
@@ -54,18 +59,21 @@ def case(request):
     ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
     ports.zone_tool_path = ports.here / "zone-tool"
     ports.history = SimpleNamespace(file_list=lambda folder, revision: list(files))
+    ports.git_index = SimpleNamespace(files=lambda repo, paths=(), literal=False: [
+        name for name in files if any(name == p or name.startswith(f"{p}/") for p in paths)])
     ports.tree_files = partial(tree_files, ports)
     for name, content in files.items():
         target = team.repo / name
         ports.files.ensure_folder(target.parent)
         ports.files.write_text(target, content)
-    return ports, team, zone_name
+    return ports, team, "orc" if scenario == "unowned" else zone_name
 
 
 def assert_root_run(steps, zone):
     assert [name for name, _ in steps] == [f"tests {zone} (.)"]
     tokens = shlex.split(steps[0][1])
     assert {"zone-test-one", "DIR=.", "CODETEAM_KINDS_BY_NAME=1"} <= set(tokens)
+    assert "ZONE_TEST_ONE_NO_FANOUT=1" not in tokens
     assert "DIR=v2/tests/fixtures/codex" not in tokens
     assert "DIR=zone/tests/hook_cases" not in tokens
 
@@ -100,7 +108,13 @@ def test_recheck_steps(case, monkeypatch, changed):
         assert_root_run(steps, zone)
 
 
-@pytest.mark.parametrize("case", ["app", "loop"], indirect=True)
-def test_zone_zit_steps(case):
+@pytest.mark.parametrize("case,flag", [("app", None), ("loop", None), ("crate", True), ("unowned", False)],
+                         indirect=["case"], ids=["app", "loop", "crate", "unowned"])
+def test_zone_zit_steps(case, flag):
     ports, team, zone = case
-    assert_root_run(zone_zit_steps(ports, team, team.repo, zone), zone)
+    steps = zone_zit_steps(ports, team, team.repo, zone)
+    if flag is None:
+        assert_root_run(steps, zone)
+    else:
+        assert [name for name, _ in steps] == [f"tests {zone} (crate)"]
+        assert all(("ZONE_TEST_ONE_NO_FANOUT=1" in shlex.split(command)) == flag for _, command in steps)

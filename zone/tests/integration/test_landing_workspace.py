@@ -1,6 +1,7 @@
 # codechi:test zit
 """The prepare digest, temporary environment and landing lock use the same file and process contracts."""
 
+import errno
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -14,6 +15,7 @@ from dan.landing.landing import workspace
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import WARM_DIRS
 from dan.landing.wo_trees.links import warm_clone
+from dan.model.errors import FileError, ManifestError
 from dan.model.process import Result
 from dan.testing.landing_folders import memory
 
@@ -108,39 +110,71 @@ def test_exclusive_lock_covers_mark_check_run_and_write(setup, monkeypatch):
     ports.files.unlock(token)
 
 
-@pytest.mark.parametrize("case", ["normal", "exception", "held-past-deadline"])
-def test_lock_closes(case):
+@pytest.mark.parametrize(
+    "case, deadline",
+    [
+        pytest.param("normal", 5, id="normal"),
+        pytest.param("exception", 5, id="exception"),
+        pytest.param("held-past-deadline", 5, id="held-past-deadline"),
+        pytest.param("other-errno", 5, id="other-errno"),
+        pytest.param("non-number-refused", "30m", id="non-number-refused"),
+    ],
+)
+def test_lock_closes(case, deadline, capsys, monkeypatch):
     ports = memory()
     ports.home = Path("/home")
     ports.pid = 101
-    team = SimpleNamespace(dir=TREE, c={"lock_wait_deadline_s": 5}.get)
+    land = {"lock_wait_deadline_s": deadline}
+    team = SimpleNamespace(dir=TREE, m={"land": land})
     log = fault_log_path(ports.home)
+    if case == "non-number-refused":
+        with pytest.raises(ManifestError):
+            with workspace.Lock(ports, team):
+                pass
+        token = ports.files.lock(TREE / "lock", timeout=0)
+        assert token is not None
+        ports.files.unlock(token)
+        return
     if case == "held-past-deadline":
         holder_ports = SimpleNamespace(**(vars(ports) | {"pid": 4242}))
         holder = workspace.Lock(holder_ports, team)
         holder.__enter__()
-        ports.clock.call_later(6, lambda: holder.__exit__(None, None, None))
+    if case == "other-errno":
+        error = FileError(errno.EACCES, "permission denied")
+        monkeypatch.setattr(ports.files, "lock", Mock(side_effect=error))
     try:
         with workspace.Lock(ports, team):
+            assert case not in ("held-past-deadline", "other-errno")
             assert ports.files.lock(TREE / "lock", timeout=0) is None
             if case == "exception":
                 raise RuntimeError("boom")
-            if case == "held-past-deadline":
-                assert ports.files.exists(log)
-                lines = ports.files.read_text(log).splitlines()
-                assert len(lines) == 1
-                record = parse_fault_line(lines[0])
-                assert record is not None
-                assert (record.tool, record.reason, record.folder) == (
-                    "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
-                )
-                assert record.minutes_lost == pytest.approx(5 / 60)
     except RuntimeError as exc:
         assert case == "exception" and str(exc) == "boom"
+    except SystemExit as exc:
+        assert case == "held-past-deadline" and exc.code == 5
+    except FileError as exc:
+        if case != "other-errno":
+            raise
+        assert exc is error and exc.errno == errno.EACCES
     else:
-        assert case != "exception"
-    if case != "held-past-deadline":
+        assert case == "normal"
+    if case == "held-past-deadline":
+        lines = capsys.readouterr().err.splitlines()
+        assert len(lines) == 1 and "pid 4242" in lines[0]
+        lines = ports.files.read_text(log).splitlines()
+        assert len(lines) == 1
+        record = parse_fault_line(lines[0])
+        assert record is not None
+        assert (record.tool, record.reason, record.folder) == (
+            "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
+        )
+        assert record.minutes_lost == pytest.approx(5 / 60)
+        holder.__exit__(None, None, None)
+    else:
         assert not ports.files.exists(log)
+    if case == "other-errno":
+        assert capsys.readouterr().err == ""
+        monkeypatch.undo()
     token = ports.files.lock(TREE / "lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)

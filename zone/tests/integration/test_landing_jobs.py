@@ -213,7 +213,7 @@ def test_notices_return_while_delivery_is_still_running():
 def test_skipped_step_leaves_other_verdict_in_force(monkeypatch, verdict):
     from dan.landing.landing import steps
 
-    def results(ports, tree, jobs, env, *, concurrent, on_result):
+    def results(ports, tree, jobs, env, *, team=None, concurrent, on_result):
         assert not concurrent
         return [dict(name=name, outcome=status, seconds=0, tail=[])
                 for (name, _), status in zip(jobs, ["SKIPPED", verdict], strict=True)]

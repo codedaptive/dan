@@ -218,6 +218,11 @@ def test_accept_positions_queues_docs_job(landing_case, kind):
     )
     team.zones = {"app": ["app"]}
     team.save_record(team.dir / guard.POSITIONS_FILE, {"refs": {"refs/heads/main": old}})
+    if kind == "docs-seat":
+        ports.files.ensure_folder(team.dir / "approvals")
+        team.save_record(
+            team.dir / "approvals" / f"{sha}.json", {"commit_id": sha, "zone": "docs:docs-follow-1", "how": "docs-seat"}
+        )
     ports.git_history.init(str(team.repo))
     ports.published_row = partial(published_row, ports)
     ports.close_published_fixes = partial(close_published_fixes, ports)
@@ -242,7 +247,7 @@ def test_accept_positions_queues_docs_job(landing_case, kind):
         elif "--format=%B%x00" in args:
             output = "Request: zeta\x00Wuji-Request: rwt-alpha\x00Request: zeta"
         elif "--format=%s" in args:
-            output = "docs: follow squash one\ndocs: follow squash two" if kind == "docs-seat" else "implement feature"
+            output = "implement feature"
         else:
             output = ""
         return 0, Result(0, (output + "\n").encode())

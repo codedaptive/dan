@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.landing.checks.member_folder import member_folder
 from dan.landing.checks.set_pins import set_pins
 from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.strip_pin import strip_pin
@@ -41,7 +42,8 @@ def _by_label(pins: list[str]) -> dict[str, str]:
 
 def _named_members(ports: LandingPorts, team: Team, member: dict, members: list[dict]) -> list[str]:
     zone, wo = member["zone"], member["wo"]
-    if member_joined(ports, team, zone, wo):
+    folder = member_folder(ports, zone, read_record(ports.files, team.wo_file(wo), None))
+    if member_joined(ports, team, zone, wo) or folder is None:
         return []
     words = {strip_pin(word) for word in ports.request_partners(team, zone, wo)}
     return [_label(other) for other in members
@@ -54,7 +56,14 @@ def _rewritten(ports: LandingPorts, team: Team, label: str, others: list[str], p
         recorded.update(_by_label(row.get("pins", [])))
     tree = _tree(ports, team, label)
     return [other for other in others if other in recorded
-            and _not_ancestor(ports, tree, recorded[other], pins[other]) and _not_ancestor(ports, tree, pins[other])]
+            and _not_ancestor(ports, tree, recorded[other], pins[other]) and _not_ancestor(ports, tree, pins[other])
+            and _tree_changed(ports, tree, recorded[other], pins[other])]
+
+
+def _tree_changed(ports: LandingPorts, tree: str, recorded: str, current: str) -> bool:
+    previous = git(ports, tree, "rev-parse", "--verify", f"{recorded}^{{tree}}", check=False)
+    latest = git(ports, tree, "rev-parse", "--verify", f"{current}^{{tree}}", check=False)
+    return bool(previous.returncode or latest.returncode or previous.stdout != latest.stdout)
 
 
 def _not_ancestor(ports: LandingPorts, tree: str, commit: str, of: str = "HEAD") -> bool:
@@ -62,12 +71,23 @@ def _not_ancestor(ports: LandingPorts, tree: str, commit: str, of: str = "HEAD")
 
 
 def _stale_outward(names: dict[str, list[str]], off: dict[str, list[str]]) -> list[str]:
-    stale: list[str] = []
-    wave = [label for label, others in off.items() if others]
-    while wave:
-        stale.extend(wave)
-        wave = [label for label, others in names.items() if label not in stale and not set(stale).isdisjoint(others)]
-    return stale
+    direct = {label for label, others in off.items() if others}
+    if not direct:
+        return []
+    reach = {label: _upstream(names, label) for label in names}
+    stale = {label for label in names if label in direct or not direct.isdisjoint(reach[label])}
+    return _dependency_order(reach, stale)
+
+
+def _dependency_order(reach: dict[str, set[str]], stale: set[str]) -> list[str]:
+    pending = {label: {other for other in upstream & stale if label not in reach[other]}
+               for label, upstream in reach.items() if label in stale}
+    ordered = []
+    while pending:
+        ready = next(label for label, dependencies in pending.items() if dependencies.isdisjoint(pending))
+        ordered.append(ready)
+        del pending[ready]
+    return ordered
 
 
 def _stale_text(label: str, off: list[str], on_stale: list[str]) -> str:

@@ -12,12 +12,15 @@ from dan.landing.folders.checks import carry_tool_check, request_tool_check, req
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.join_view import join_view
+from dan.landing.folders.joined_line import joined_line
 from dan.landing.folders.moved_advice import moved_advice
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
 from dan.landing.folders.names_request import names_request
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
+from dan.landing.folders.set_lock import set_lock
 from dan.landing.folders.waiting_members import waiting_members
+from dan.landing.folders.wuji_partners import wuji_partners
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
@@ -26,12 +29,13 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 SYNC_FAILED = 4
+_SET_CHANGED = "the landing set changed before the join took its lock; nothing moved; join again"
 
 
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17); the request folder stays after the join.
-    Exit 1: non-join, 2: conflict or pause, 3: move, gate refusal or stale set chain, 4: joined, sync failed,
-    7: not pushed."""
+    Exit 1: non-join, 2: conflict or pause, 3: move, gate refusal, stale set chain or unreadable member pin,
+    4: joined, sync failed, 7: not pushed."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -39,28 +43,33 @@ def cmd_join(ports: LandingPorts, team, a):
     ports.git_history.prune_worktrees(str(team.repo))
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
-    if text := _stale_set(ports, team, rec):
-        print(f"refused {a.wo}: {text}")
-        sys.exit(GATE)
-    if save_push_checkpoint(ports, team, rec, "join") == NOT_PUSHED:
-        sys.exit(NOT_PUSHED)
-    rebase_only = False
-    off_sides = []
-    if missing := missing_partner_sides(ports, team, rec):
-        off_sides = [] if behind_zone(ports, rec) else missing
-        row = None
-    elif behind_zone(ports, rec):
-        row = request_tool_check(ports, team, rec)
-        rebase_only = row is None
-    else:
-        row = require_tool_check(ports, team, rec)
-    bookmark = rec["bookmark"]
-    result = _join_under_locks(ports, team, rec, row, rebase_only)
+    record = ports.zone_set(team, rec["zone"])
+    name = record["name"] if record else None
+    with set_lock(ports, team, name):
+        if text := _stale_set(ports, team, rec, name):
+            print(f"refused {a.wo}: {text}")
+            sys.exit(GATE)
+        if save_push_checkpoint(ports, team, rec, "join") == NOT_PUSHED:
+            sys.exit(NOT_PUSHED)
+        rebase_only = False
+        off_sides = []
+        if missing := missing_partner_sides(ports, team, rec):
+            off_sides = [] if behind_zone(ports, rec) else missing
+            row = None
+        elif behind_zone(ports, rec):
+            row = request_tool_check(ports, team, rec)
+            rebase_only = row is None
+        else:
+            row = require_tool_check(ports, team, rec)
+        bookmark = rec["bookmark"]
+        result, partner_rows = _join_under_locks(ports, team, rec, row, rebase_only, name)
+        if result.status == "joined":
+            rec["joined"] = now(ports)
+        team.save_wo(rec)
+        moved_cleanly = result.status == "moved" and not result.conflicts
+        carried = moved_cleanly and not rebase_only and carry_tool_check(ports, team, rec, row)
     if result.status == "joined":
-        rec["joined"] = now(ports)
-    team.save_wo(rec)
-    if result.status == "joined":
-        print(f"joined {a.wo}: {bookmark}")
+        print(joined_line(a.wo, bookmark, partner_rows))
         if _sync_warning(a.wo, result):
             sys.exit(SYNC_FAILED)
         return
@@ -69,13 +78,12 @@ def cmd_join(ports: LandingPorts, team, a):
         print(f"refused {a.wo}: partner {', '.join(off_sides)} conflicts and {rec['tree']} is off its side; "
               "nothing moved; resolve with the partner, then join again")
         sys.exit(GATE)
-    if result.status == "moved" and not result.conflicts:
+    if moved_cleanly:
         if rebase_only:
             print(f"moved {a.wo}: rebased onto {bookmark}; "
                   + moved_advice(ports, team, rec, "run tool-check and join again"))
             sys.exit(GATE)
         advice = "run the request's tests again, then join again"
-        carried = carry_tool_check(ports, team, rec, row)
         print(f"moved {a.wo}: rebased onto {bookmark}; "
               + (f"tool-check carried; {advice}" if carried else moved_advice(ports, team, rec, advice)))
         sys.exit(GATE)
@@ -83,24 +91,30 @@ def cmd_join(ports: LandingPorts, team, a):
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
 
 
-def _stale_set(ports: LandingPorts, team: Team, rec: dict) -> str:
-    """stale_chain's refusal for the members rec is built on; "" outside a set or when a member cannot be pinned."""
+def _stale_set(ports: LandingPorts, team: Team, rec: dict, name: str | None) -> str:
     record = ports.zone_set(team, rec["zone"])
+    if (record["name"] if record else None) != name:
+        return _SET_CHANGED
     members = waiting_members(record["members"]) if record else []
     if not names_request(members, rec["zone"], rec["wo"]):
         return ""
     try:
         return stale_chain(ports, team, record["name"], members, upto=rec["wo"])
-    except RuntimeError:
-        return ""
+    except RuntimeError as error:
+        return f"{error}; nothing moved"
 
 
-def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | None, rebase_only: bool):
+def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | None,
+                      rebase_only: bool, name: str | None):
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = join_view(ports, team, rec)
     with jj_failures(ports, f"join {wo}"), ExitStack() as locks:
         for zone in seen[1]:
             locks.enter_context(ports.history.zit_lock(team.repo, f"zone/{zone}"))
+        record = ports.zone_set(team, rec["zone"])
+        if (record["name"] if record else None) != name:
+            print(f"refused {wo}: {_SET_CHANGED}")
+            sys.exit(GATE)
         partners, zones, landing_set = join_view(ports, team, rec)
         if (partners, zones, landing_set) != seen:
             die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again",
@@ -152,10 +166,11 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                 sys.exit(1)
             if answer.status == "joined":
                 rec["joined_tip"] = git(ports, tree, "rev-parse", bookmark).stdout.strip()
-            return answer
+                return answer, wuji_partners(ports, tree) if partners else []
+            return answer, []
 
         try:
-            result = join()
+            result, partner_rows = join()
             if current:
                 for attempt in range(2):
                     if result.status != "moved" or result.conflicts:
@@ -172,13 +187,13 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                     team.save_wo(rec)
                     if attempt or not carried:
                         break
-                    result = join()
-                return result
+                    result, partner_rows = join()
+                return result, partner_rows
             if rebase_first:
                 rec["zone_boundary"] = zone_before
                 rebase_first = False
             if rebase_only or not pass_stands(ports, team, rec, before, result):
-                return result
+                return result, partner_rows
             team.save_wo(rec)
             if carry_tool_check(ports, team, rec, row):
                 return join()

@@ -1,9 +1,10 @@
 import json
+from contextlib import ExitStack
 
 from dan.landing.landing.workspace import Lock
 from dan.landing.review.features import after_landing
 from dan.landing.review.records import landed_rec
-from dan.landing.shared.commands import now
+from dan.landing.shared.commands import REFUSED, now
 from dan.ports.landing import LandingPorts
 
 
@@ -45,9 +46,13 @@ def mark_recheck_done(team, index: int, when: str, *, ports: LandingPorts) -> No
 
 
 def recheck_checkout_notice(team, row: dict, result: dict, *, ports: LandingPorts) -> bool:
-    """Record a recheck's first failed checkout on the row it is given (the batch's newest) and tell the orchestrator,
-    naming every work order of the result's "set"; False when it was told already."""
-    with Lock(ports, team):
+    with ExitStack() as held:
+        try:
+            held.enter_context(Lock(ports, team))
+        except SystemExit as refusal:
+            if refusal.code != REFUSED:
+                raise
+            return False
         rows = read_recheck(team, ports=ports)
         if row not in rows:
             return False

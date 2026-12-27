@@ -14,6 +14,7 @@ from dan.manifest.landing import jin2
 from dan.paths.env_name import env_name
 from dan.ports.files import Files
 from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
 from dan.zone.zone_python import zone_python
 
 
@@ -45,7 +46,7 @@ def folder_at_once(tree: str | Path, folder: str, group: str, *, ports: LandingP
 
 
 def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, str], interval: float,
-                       stop: threading.Event, *, ports: LandingPorts) -> bool:
+                       stop: threading.Event, *, ports: LandingPorts, team: Team | None = None) -> bool:
     """Run the steps, flushing each one's summary as it ends and a `waiting:` line every interval while any is pending.
 
     land-check kills the suite when its log stops growing for CCDAN_HANG_WINDOW and its process tree is idle. A
@@ -75,7 +76,8 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
 
     with ports.clock.periodic(interval, beat):
         try:
-            ok, _ = run_steps(ports, tree, steps, env, on_result=finished)
+            ok, _ = run_steps(ports, tree, steps, env, on_result=finished,
+                              **({"team": team} if team is not None else {}))
         finally:
             stop.set()
     return ok
@@ -101,7 +103,8 @@ def cmd_validate_suite(team, a, *, ports: LandingPorts) -> None:
         print(f"validate-suite: nothing selected: no .py or .sh script in {integration} or {validation}")
         sys.exit(8)
     window = float(ports.hang_window)
-    ok = run_with_heartbeat(tree, steps, team_env(ports, team, "validation"), window / 4, threading.Event(), ports=ports)
+    ok = run_with_heartbeat(tree, steps, team_env(ports, team, "validation"), window / 4, threading.Event(),
+                            ports=ports, team=team)
     sys.exit(0 if ok else 1)
 
 

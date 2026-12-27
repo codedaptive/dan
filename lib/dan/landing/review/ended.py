@@ -128,7 +128,7 @@ def _finish_ended_folders_join(team, rec, *, ports: LandingPorts):
     except (JjError, ProcessError) as ex:
         reason = f"{type(ex).__name__}: {ex}"
         print(f"kept {rec['wo']}: tool fault: {reason}")
-        refusal_fault(ports, rec["tree"], reason, 0)
+        refusal_fault(ports, team, rec["tree"], reason, 0)
 
 
 def _join_exit(ports, team, rec, ex, before, inputs):

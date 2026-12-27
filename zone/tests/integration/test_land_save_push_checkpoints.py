@@ -115,14 +115,21 @@ def _switch_off(c, case):
         c.team.m["heads_remote"] = "none"
     elif case == "local-only":
         c.team.m["local_only"] = True
+    elif case in ("missing-remote", "dot-remote", "path-remote"):
+        c.team.m["heads_remote"] = {"missing-remote": "ghost", "dot-remote": ".",
+                                    "path-remote": str(c.backup)}[case]
 
 
 @pytest.mark.parametrize("case", ["pushed", "already-checked", "push-refused", "remote-unreachable",
-                                  "remote-diverged", "dirty", "unswitched", "none", "local-only", "local-remote"])
-def test_tool_check_checkpoint(checkpoint, capsys, case):
+                                  "remote-diverged", "dirty", "unswitched", "none", "local-only", "local-remote",
+                                  "missing-remote", "dot-remote", "path-remote"])
+def test_tool_check_checkpoint(checkpoint, capsys, monkeypatch, case):
     c = checkpoint
     head = c.git(c.tree, "rev-parse", "HEAD")
     _switch_off(c, case)
+    calls = []
+    if case in ("missing-remote", "dot-remote", "path-remote"):
+        monkeypatch.setattr(c.ports.history.wuji, "save_push", lambda *args, **kwargs: calls.append((args, kwargs)) or {})
     if case == "already-checked":
         assert tool_check(c.ports, c.team, c.tree, c.wo, []) == 0
         assert _received(c) == [f"{c.ref} {head}"]
@@ -164,6 +171,17 @@ def test_tool_check_checkpoint(checkpoint, capsys, case):
         assert _received(c) == [f"{c.ref} {head}"]
         assert len(_rows(c)) == before + 1
         return
+    if case in ("missing-remote", "dot-remote", "path-remote"):
+        assert calls == []
+        assert "checkpoint" not in c.team.wo(c.wo)
+        assert len(_faults(c)) == 1
+        reason = _faults(c)[0].reason
+        if case == "path-remote":
+            assert reason.startswith(f"save-push-local-remote {c.backup}: ")
+            assert f"save-push-local-remote {c.backup}: {c.backup}".startswith(reason)
+        else:
+            assert reason == {"missing-remote": "save-push-missing-remote ghost: no such remote",
+                              "dot-remote": "save-push-local-remote .: ."}[case]
     assert result == 0
     assert len(_rows(c)) == before + 1
     assert _rows(c)[-1]["tree"] == c.git(c.tree, "rev-parse", "HEAD^{tree}")
@@ -308,9 +326,12 @@ def test_remove_checkpoint(checkpoint, capsys, case):
 
 
 @pytest.mark.parametrize("case,expected", [("backup", "backup"), ("unset", "origin"), ("none", None),
-                                         ("local-only", None), ("unswitched", None)])
+                                         ("local-only", None), ("unswitched", None),
+                                         ("missing-remote", "ghost"), ("dot-remote", None)])
 def test_setup_checkpoint_remote(checkpoint, monkeypatch, case, expected):
     c = checkpoint
+    if case in ("missing-remote", "dot-remote"):
+        _switch_off(c, case)
     if case == "unset":
         c.team.m.pop("heads_remote")
     if case == "none":
@@ -324,3 +345,6 @@ def test_setup_checkpoint_remote(checkpoint, monkeypatch, case, expected):
     assert ensure_ccwuji_repo(c.ports, c.team) is True
     assert len(calls) == 1
     assert calls[0].get("checkpoint_remote") == expected
+    if case == "missing-remote":
+        assert len(_faults(c)) == 1
+        assert _faults(c)[0].reason == "save-push-missing-remote ghost: no such remote"

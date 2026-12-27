@@ -21,15 +21,15 @@ X = Path("/x/v2/bin/codeteam2")
 
 
 HOMEBREW = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
-            "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
-            "/Users/bob/devlop/codeteam/teams/codeteam.toml\n")
-PRODUCTION = Path("/Users/bob/devlop/codeteam/v2/bin/codeteam2")
+            "Resources/Python.app/Contents/MacOS/Python /home/fixture/codeteam/v2/bin/codeteam2 run "
+            "/home/fixture/codeteam/teams/codeteam.toml\n")
+PRODUCTION = Path("/home/fixture/codeteam/v2/bin/codeteam2")
 
 
 def test_loop_processes():
     rows = [
         ("homebrew_framework_python", PRODUCTION, HOMEBREW,
-         {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml"): [372]}),
+         {Path("/home/fixture/codeteam/teams/codeteam.toml"): [372]}),
         ("usr_bin_python3", X, "  373 /usr/bin/python3 /x/v2/bin/codeteam2 run /m/a.toml\n",
          {Path("/m/a.toml"): [373]}),
         ("python315", X, "  374 python3.15 /x/v2/bin/codeteam2 run /m/a.toml\n", {Path("/m/a.toml"): [374]}),
@@ -60,14 +60,14 @@ def test_loop_processes_relative_manifest():
 
 def test_loop_processes_groups_mixed_listing():
     listing = (HOMEBREW +
-               "  378 python3 /x/v2/bin/codeteam2 run /Users/bob/devlop/codeteam/teams/codeteam.toml\n"
+               "  378 python3 /x/v2/bin/codeteam2 run /home/fixture/codeteam/teams/codeteam.toml\n"
                "  900 claude --session example codeteam2 run /m/a.toml\n"
                "  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n"
                "  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n"
                "  902 grep codeteam2 run\n")
     assert listing_pids(PRODUCTION, listing) == {
-            Path("/Users/bob/devlop/codeteam/teams/codeteam.toml"): [372]}
-    assert listing_pids(X, listing) == {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml"): [378]}
+            Path("/home/fixture/codeteam/teams/codeteam.toml"): [372]}
+    assert listing_pids(X, listing) == {Path("/home/fixture/codeteam/teams/codeteam.toml"): [378]}
 
 
 def loop(ports, name):

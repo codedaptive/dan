@@ -1,6 +1,7 @@
 from functools import partial
 from pathlib import Path
 
+from dan.integration.git_blob_at import git_blob_at
 from dan.landing.owners.paths import contract_consumers
 from dan.landing.reach.paths import declared_deps, in_scope
 from dan.landing.shared.commands import git
@@ -102,7 +103,8 @@ def reach_with_unplaced(ports: LandingPorts, team, tree, files,
         zones, cause = ports.reach_answer(tree, f, base, docs, owners)
         hit |= zones or set()
         if zones is None and not ports.files.exists(root / f):
-            cause = _deleted_lock(ports, root, f, base)
+            kept = cause if cause and not cause.startswith("missing-") else None
+            cause = _deleted_lock(ports, root, f, base) or kept
         if cause is not None:
             unplaced.add((f, cause))
     return sorted(hit), sorted(unplaced)
@@ -119,6 +121,9 @@ def _deleted_lock(ports: LandingPorts, root: Path, f: str, base: str | None) -> 
         return "missing with no base and crates remaining"
     if git(ports, str(root), "rev-parse", "--verify", "-q", f"{base}^{{commit}}", check=False).returncode:
         return f"base {base} unreadable"
-    if git(ports, str(root), "cat-file", "-e", f"{base}:{f}", check=False).returncode:
+    _, why = git_blob_at(root, base, f, ports)
+    if why == "missing":
         return None
+    if why == "unreadable":
+        return f"lock at {base} unreadable"
     return f"deleted since {base} with crates remaining"

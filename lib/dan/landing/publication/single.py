@@ -16,7 +16,6 @@ from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
-from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
 from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.publications import ask_review
@@ -56,8 +55,7 @@ def publish_landing(
     that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
     after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
-    or finishes a matching move without duplicating the change's row at that commit. When this publish moved base from its recorded position (a
-    batch member's does not), checked-out base worktrees follow before the position is recorded. The live checkout
+    or finishes a matching move without duplicating the change's row at that commit. The live checkout
     then moves onto base unless detached and dirty. Once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
@@ -134,8 +132,6 @@ def publish_landing(
             publish_refused_text(refused, position, base, f"land it again from G6: land-change {rec['change_id']}"),
             GATE,
         )
-    if target != expected and (published is None or recheck):
-        follow_checked_out_base(ports, team, expected or rec.get("base"), target, change)
     record_positions(ports, team, {base_ref: target}, "publish")
     if target != expected:
         move_live_checkout(ports, team, expected, target)
@@ -143,7 +139,7 @@ def publish_landing(
     approval_storage.mark_approval_published(ports, team, rec["zone"], rec["commit"])
     row = publication_rows.published_row(ports, rec, target, folder)
     publication_journal.append_published_row(ports, team, row)
-    queue_docs_job(ports, team, rec, target, row, folder)
+    queue_docs_job(ports, team, rec, target, row)
     checks_owed.close_landing(ports, team, rec)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])

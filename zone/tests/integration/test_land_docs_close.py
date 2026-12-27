@@ -10,6 +10,8 @@ import pytest
 import dan.landing.folders.docs_close as docs_close
 from dan.failures.parse_fault_line import parse_fault_line
 from dan.landing.folders.docs_close_command import cmd_docs_close
+from dan.landing.positions.accept import accepted_publications
+from dan.landing.review.publications import published_rows
 from dan.model.errors import GitError
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
@@ -98,15 +100,28 @@ def _exit(ports, team):
     "read-back-failed", "no-ccting-uninit", "parent-index-kept",
     "sibling-index-kept", "active-holder", "read-back-plain",
     "read-back-credentials-emit", "read-back-credentials-fault",
-    "kept-credentials-emit", "kept-credentials-fault",
+    "kept-credentials-emit", "kept-credentials-fault", "accept-positions-closed",
+    "withdrawn-removed",
 ])
 def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     c = docs_close_case
     wo = "docs-follow-abcd" if case == "follow-closed" else "docs-orc-job-7"
-    folder = c.make_folder(wo, approve=case != "no-approval")
-    if case != "unpublished":
+    folder = c.make_folder(wo, approve=case not in ("no-approval", "withdrawn-removed"))
+    if case not in ("unpublished", "withdrawn-removed"):
         c.git(c.repo, "push", "backup", f"{folder.commit}:refs/heads/develop-1.x")
-    read_back = c.base if case == "unpublished" else folder.commit
+    read_back = c.base if case in ("unpublished", "withdrawn-removed") else folder.commit
+    if case == "withdrawn-removed":
+        change_id = "withdrawn-docs-change"
+        ref = f"refs/archive/squash/{change_id}"
+        c.git(c.repo, "update-ref", ref, folder.commit)
+        withdrawn = c.team.dir / "withdrawn"
+        withdrawn.mkdir(parents=True, exist_ok=True)
+        (withdrawn / f"{change_id}.json").write_text(json.dumps({
+            "change_id": change_id, "commit_id": folder.commit, "zone": f"docs:{wo}",
+            "reason": "withdrawn", "time": "2026-12-25T00:00:00Z", "ref": ref, "approved": None,
+        }))
+    if case == "accept-positions-closed":
+        c.git(c.repo, "merge", "--ff-only", folder.commit)
     if case == "dirty":
         unsaved = folder.tree / "docs/unsaved"
         unsaved.write_text("unsaved")
@@ -153,7 +168,11 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     holder = subprocess.Popen(["sleep", "60"], cwd=folder.tree) if case == "active-holder" else None
     capsys.readouterr()
     try:
-        result = _exit(c.ports, c.team)
+        if case == "accept-positions-closed":
+            ref = "refs/heads/develop-1.x"
+            result = accepted_publications(c.ports, c.team, {ref: c.base}, {ref: folder.commit})
+        else:
+            result = _exit(c.ports, c.team)
     finally:
         if holder is not None:
             holder.kill()
@@ -161,6 +180,17 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     output = capsys.readouterr().out.splitlines()
     live = c.team.wo_file(wo)
     retired = live.with_suffix(".retired.json")
+    if case == "accept-positions-closed":
+        assert any(row["commit"] == folder.commit for row in published_rows(c.ports, c.team))
+    if case == "withdrawn-removed":
+        assert result is None
+        assert not folder.tree.exists() and not live.exists() and retired.exists()
+        assert json.loads(retired.read_text())["removed_by"] == "docs-close"
+        refs = c.git(c.repo, "for-each-ref", "--format=%(objectname)", "refs/wuji/dropped/").splitlines()
+        assert folder.commit in refs
+        removed = [line for line in output if line.startswith(f"removed {wo}: ")]
+        assert len(removed) == 1 and change_id in removed[0]
+        return
     if case == "read-back-plain" or "credentials" in case:
         lines = fault_log.read_text().splitlines()
         assert lines[:len(prior_faults)] == prior_faults

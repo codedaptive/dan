@@ -13,6 +13,7 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 from dan.integration.loose_owned import loose_owned_tests
+from dan.landing.moves.locks import file_lock
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
 
@@ -72,6 +73,7 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
                             GATE=3, CONFLICT=2, pid=pid, home=home,
                             zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
     vars(ports).setdefault("loose_owned_tests", partial(loose_owned_tests, ports=ports))
+    vars(ports).setdefault("file_lock", partial(file_lock, ports))
     install_make(ports)
     return ports
 
@@ -87,6 +89,7 @@ def memory():
         clock=clock,
         proc=proc,
         launchd=launchd,
+        git_index=SimpleNamespace(files=lambda tree, paths=(): []),
         uid=501,
         here=Path("/repo/bin"),
         python="/bin/python",

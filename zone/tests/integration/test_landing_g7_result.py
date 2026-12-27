@@ -52,6 +52,7 @@ def test_batch_publishes_g7_evidence(tmp_path, monkeypatch, jin):
         cmd_g7_run(ports, team, SimpleNamespace(step=None))
     assert result.value.code == 0
     rec = json.loads((team.dir / LANDING_FILE).read_text())
+    git(repo, "checkout", "--detach")
     publish_batch(ports, team, rec, integration, g7_passed=True)
     rows = [json.loads(line) for line in (team.dir / PUBLISHED_FILE).read_text().splitlines()]
     assert [row["zone"] for row in rows] == ["app", "web"]

@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from dan.landing.folders.lock_wait_deadline import lock_wait_deadline
 from dan.landing.folders.zones import ccwuji_folder_retry
 from dan.landing.landing.refusal_fault import refusal_fault
+from dan.manifest.lock_wait_deadline import lock_wait_deadline
 from dan.model.errors import JjError
 from dan.model.wuji import lock_held
 from dan.ports.landing import LandingPorts
@@ -30,13 +30,14 @@ def restore_zone_folder(
             step(ports, folder)
 
     def overdue(e: JjError, elapsed: float) -> None:
-        refusal_fault(ports, folder, f"zone folder restore waited for ccwuji's lock: {lock_held(e.answer)}", elapsed)
+        refusal_fault(ports, team, folder,
+                      f"zone folder restore waited for ccwuji's lock: {lock_held(e.answer)}", elapsed)
 
     started = ports.clock.now()
     try:
-        ccwuji_folder_retry(ports, attempt, f"zit {zone}", deadline=lock_wait_deadline(team), overdue=overdue)
+        ccwuji_folder_retry(ports, attempt, f"zit {zone}", deadline=lock_wait_deadline(team.m), overdue=overdue)
     except JjError as e:
         reason = f"zone folder not brought back to its zone: {e}"
-        refusal_fault(ports, folder, reason, ports.clock.now() - started)
+        refusal_fault(ports, team, folder, reason, ports.clock.now() - started)
         return reason
     return None

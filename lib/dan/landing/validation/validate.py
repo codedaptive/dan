@@ -105,14 +105,14 @@ def _record(ports: LandingPorts, team: Team, C: str, row: dict) -> None:
         team.notify("creator", "NOTE", msg + "; not filed as a finding and does not count as passed")
 
 
-def _check_refusal(ports: LandingPorts, a: dict, res: dict) -> dict:
+def _check_refusal(ports: LandingPorts, team: Team, a: dict, res: dict) -> dict:
     if res["result"] not in ("pass", "fail"):
         return res
     output = res.get("tail", "") + "\n" + res.get("detail", "")
     reason = refusal(ports, int(res["result"] == "fail"), output.replace("|", "\n").splitlines())
     if reason is None:
         return res
-    refusal_fault(ports, a.get("path", ""), reason, res.get("seconds") or 0)
+    refusal_fault(ports, team, a.get("path", ""), reason, res.get("seconds") or 0)
     return res | {"result": "unproven", "detail": "refused: " + reason, "refused": reason}
 
 
@@ -128,7 +128,7 @@ def _validate_one_row(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     res, tests, broken = run()
     if res["result"] in ("broken", "unproven"):
         res, tests, broken = run()
-    res = _check_refusal(ports, a, res)
+    res = _check_refusal(ports, team, a, res)
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
             slow_report(ports, team, a, C)

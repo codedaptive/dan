@@ -7,6 +7,7 @@ from dan.landing.folders.known_partners import known_partners
 from dan.landing.folders.known_request import refuse_unknown_requests
 from dan.landing.folders.live_leads import refuse_live_leads
 from dan.landing.folders.named_live_records import named_live_records
+from dan.landing.folders.set_lock import set_lock
 from dan.landing.land_files import (
     SETS_FILE,
 )
@@ -22,21 +23,23 @@ def cmd_set(ports: LandingPorts, team, a):
     if a.end:
         if a.members:
             die(ports, f"set {a.name} --end takes no members", CONFLICT)
-        return _end(ports, team, a.name)
+        with set_lock(ports, team, a.name):
+            return _end(ports, team, a.name)
     path = team.dir / SETS_FILE
-    sets = read_record(ports.files, path, {})
-    members = [_member(ports, arg) for arg in a.members]
-    _check_zones(ports, team, a.name, [member["zone"] for member in members], sets)
-    refuse_unknown_requests(ports, team, [f"{m['zone']}/{m['wo']}" for m in members])
-    previous = sets.get(a.name, {}).get("members", [])
-    departed = folders_sets.member_zones(previous) - folders_sets.member_zones(members)
-    released = named_live_records(ports, team, [m for m in previous if m["zone"] in departed])
-    partners = refuse_live_leads(ports, team, a.name, released)
-    kept = folders_sets.release_set_folders(ports, team, a.name, released, partners)
-    if kept is None:
-        raise SystemExit(GATE)
-    sets[a.name] = {"members": members, "named": now(ports), "g4": {}}
-    save_record(ports, path, sets)
+    with set_lock(ports, team, a.name):
+        sets = read_record(ports.files, path, {})
+        members = [_member(ports, arg) for arg in a.members]
+        _check_zones(ports, team, a.name, [member["zone"] for member in members], sets)
+        refuse_unknown_requests(ports, team, [f"{m['zone']}/{m['wo']}" for m in members])
+        previous = sets.get(a.name, {}).get("members", [])
+        departed = folders_sets.member_zones(previous) - folders_sets.member_zones(members)
+        released = named_live_records(ports, team, [m for m in previous if m["zone"] in departed])
+        partners = refuse_live_leads(ports, team, a.name, released)
+        kept = folders_sets.release_set_folders(ports, team, a.name, released, partners)
+        if kept is None:
+            raise SystemExit(GATE)
+        sets[a.name] = {"members": members, "named": now(ports), "g4": {}}
+        save_record(ports, path, sets)
     ports.emit(f"set {a.name}: {' '.join(a.members)}")
     _exit_on_kept(ports, a.name, kept)
 

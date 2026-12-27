@@ -8,6 +8,7 @@ from dan.landing.documents.squash import squash_source
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
 from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.contained_in_tip import contained_in_tip
+from dan.landing.folders.docs_withdrawal import docs_withdrawal
 from dan.landing.folders.folder_present import folder_present
 from dan.landing.folders.forget_missing import forget_missing
 from dan.landing.folders.git_error_reason import git_error_reason
@@ -81,34 +82,40 @@ def _read_back(ports: LandingPorts, team: Team, remote: str, base: str) -> str:
 
 
 def _close(ports: LandingPorts, team: Team, rec: dict, evidence: dict) -> bool:
-    """Close one docs request and retire its record, or name why it is kept and leave the record live."""
     wo, base, tip = rec["wo"], evidence["branch"], evidence["read_back"]
     approvals = [record for _, record in approval_files(ports, team) if record.get("zone") == f"docs:{wo}"]
-    if not approvals:
+    if approvals:
+        approved = max(approvals, key=approval_order)["commit_id"]
+        if not contained_in_tip(ports, team, rec, approved, tip):
+            ports.emit(f"kept {wo}: {approved} is not on {base} at {tip}")
+            return False
+        closed = {"approved_commit": approved, **evidence}
+        if not folder_present(ports, Path(rec["tree"])):
+            closed["folder"] = "already removed"
+        message = f"closed {wo}: {base} {tip} holds {approved}"
+    elif withdrawn := docs_withdrawal(ports, team, wo):
+        change_id, approved = withdrawn
+        closed = {"withdrawn": change_id, **evidence}
+        message = f"removed {wo}: its docs squash {change_id} was withdrawn; tip kept under refs/wuji/dropped/"
+    else:
         ports.emit(f"kept {wo}: no docs approval")
         return False
-    approved = max(approvals, key=approval_order)["commit_id"]
-    if not contained_in_tip(ports, team, rec, approved, tip):
-        ports.emit(f"kept {wo}: {approved} is not on {base} at {tip}")
-        return False
-    closed = {"approved_commit": approved, **evidence}
-    if not folder_present(ports, Path(rec["tree"])):
-        closed["folder"] = "already removed"
     if reason := _keep_reason(ports, team, rec, approved, tip):
         reason = text_without_credentials(" ".join(reason.split()))
         ports.emit(f"kept {wo}: {reason}")
         zone_push_fault(ports, team, f"coord-{rec['zone']}", f"docs-close-kept {wo}: {reason}")
         return False
     rec["closed"] = closed
-    ports.emit(f"closed {wo}: {base} {tip} holds {approved}")
+    ports.emit(message)
     retire_request(ports, team, rec, "docs-close", quiet=True)
     return True
 
 
 def _head_landed(ports: LandingPorts, team: Team, rec: dict, approved: str, tip: str) -> bool:
-    """Whether tip holds the folder's HEAD, or the approved squash was made from it."""
     head = git(ports, rec["tree"], "rev-parse", "HEAD").stdout.strip()
     if contained_in_tip(ports, team, rec, head, tip):
+        return True
+    if not git(ports, team.repo, "merge-base", "--is-ancestor", head, approved, check=False).returncode:
         return True
     try:
         source = squash_source(*ports.commit_header(team.repo, approved))
@@ -118,7 +125,6 @@ def _head_landed(ports: LandingPorts, team: Team, rec: dict, approved: str, tip:
 
 
 def _keep_reason(ports: LandingPorts, team: Team, rec: dict, approved: str, tip: str) -> str | None:
-    """Remove the folder, or say why it stays."""
     tree = Path(rec["tree"])
     try:
         if not folder_present(ports, tree):

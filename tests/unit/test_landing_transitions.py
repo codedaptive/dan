@@ -407,49 +407,6 @@ def test_publish_withdraws_void_rework(landing_case, monkeypatch):
     ports.history.withdraw.assert_called_once()
 
 
-@pytest.mark.parametrize("scenario", [
-    pytest.param("no-recorded-base", id="no-recorded-base"),
-    pytest.param("verdict-pass-resume", id="verdict-pass-resume"),
-    pytest.param("batch-member", id="batch-member"),
-    pytest.param("batch-no-recorded-base", id="batch-no-recorded-base"),
-])
-def test_publish_follows_checked_out_base(landing_case, monkeypatch, scenario):
-    ports, team = landing_case
-    member = dict(zone="app", change_id="A", commit="landed", base="B")
-    follow = Mock()
-    for module in (single, batch):
-        monkeypatch.setattr(module, "recorded_base", Mock(return_value=None))
-        monkeypatch.setattr(module, "follow_checked_out_base", follow)
-        monkeypatch.setattr(module, "record_positions", Mock())
-        monkeypatch.setattr(module, "move_live_checkout", Mock())
-    monkeypatch.setattr(single.gate, "publish", Mock(return_value=([], None, "T")))
-    for name in ("queue_docs_job", "file_held_findings", "file_squash_fix_forwards",
-                 "notify_dependents", "ask_review", "clear_void_squash_ref"):
-        monkeypatch.setattr(single, name, Mock())
-    monkeypatch.setattr(single.approval_storage, "mark_approval_published", Mock())
-    monkeypatch.setattr(single.publication_rows, "published_row", Mock(return_value={}))
-    monkeypatch.setattr(single.publication_journal, "append_published_row", Mock())
-    monkeypatch.setattr(single.publication_journal, "pack_refs", Mock())
-    monkeypatch.setattr(single.checks_owed, "close_landing", Mock())
-    monkeypatch.setattr(single.publication_followups, "close_published_fixes", Mock())
-    monkeypatch.setattr(batch.moves_records, "mark_published_moves", Mock())
-    monkeypatch.setattr(batch.checks_owed, "off_path_fix_forward", Mock())
-    monkeypatch.setattr(batch.checks_owed, "file_placeless", Mock())
-    monkeypatch.setattr(batch, "_publish_members", Mock())
-    if scenario == "batch-no-recorded-base":
-        batch.publish_batch(ports, team, {"batch": [member], "base": "B"}, team.repo)
-    elif scenario == "verdict-pass-resume":
-        single.publish_landing(ports, team, "A", member, team.repo, published="T", moves=False)
-    elif scenario == "batch-member":
-        single.publish_landing(ports, team, "A", member, team.repo, recheck=False, published="T", moves=False)
-    else:
-        single.publish_landing(ports, team, "A", member, team.repo, moves=False)
-    if scenario == "batch-member":
-        follow.assert_not_called()
-    else:
-        follow.assert_called_once_with(ports, team, "B", "T", "A")
-
-
 @pytest.mark.parametrize("previous", [None, {"change_id": "B", "zone": "web", "commit": "prior", "base": "base"}])
 def test_move_during_admission_restores_record(landing_case, monkeypatch, previous):
     import json

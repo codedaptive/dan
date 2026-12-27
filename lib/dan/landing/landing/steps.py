@@ -31,6 +31,7 @@ def step_results(
     steps: list[tuple[str, str]],
     env: dict[str, str],
     *,
+    team: Team | None = None,
     concurrent: bool = True,
     on_result: Callable[[dict], None] | None = None,
     keep_text: bool = False,
@@ -72,7 +73,7 @@ def step_results(
             reason = refusal(ports, code, text.splitlines())
             assert reason is not None
             result["refused"] = reason
-            refusal_fault(ports, tree, reason, result["seconds"])
+            refusal_fault(ports, team, tree, reason, result["seconds"])
         if reason := pre_test_stop(outcome, code, text):
             result["pre_test_stop"] = reason
         if paths := record_paths(text):
@@ -155,12 +156,13 @@ def run_steps(
     steps: list[tuple[str, str]],
     env: dict[str, str],
     *,
+    team: Team | None = None,
     concurrent: bool = True,
     on_result: Callable[[dict], None] | None = None,
 ) -> tuple[bool, list[str]]:
     """Run every step without a time limit, concurrently by default; a failed step (step_failed) fails the batch, a
     SKIPPED one does not, unless on_result (no_check_judge) has made it a FAIL."""
-    results = step_results(ports, tree, steps, env, concurrent=concurrent, on_result=on_result)
+    results = step_results(ports, tree, steps, env, team=team, concurrent=concurrent, on_result=on_result)
     return (
         not any(step_failed(result["outcome"]) for result in results),
         [line for result in results for line in step_lines(result)],

@@ -6,12 +6,14 @@ from dan.landing.shared.commands import die
 from dan.model.errors import ProcessError
 from dan.model.process import Result
 from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
 
 DEADLINE_S = 60
 _BATCH_SIZE = 100
 
 
-def commit_objects(ports: LandingPorts, repo: Path, ids: list[str], branch: str) -> list[str]:
+def commit_objects(ports: LandingPorts, team: Team, repo: Path, ids: list[str],
+                   branch: str) -> list[str]:
     ordered = sorted(ids)
     commits = []
     for start in range(0, len(ordered), _BATCH_SIZE):
@@ -29,7 +31,7 @@ def commit_objects(ports: LandingPorts, repo: Path, ids: list[str], branch: str)
                 f"cannot check squash sources for {branch}: git cat-file --batch-check "
                 f"made no progress in {DEADLINE_S} s and was killed"
             )
-            refusal_fault(ports, repo, reason, DEADLINE_S)
+            refusal_fault(ports, team, repo, reason, DEADLINE_S)
             die(ports, reason, 1)
         if result.returncode:
             die(ports, f"cannot check squash sources for {branch}: {_failure(result)}", 1)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dan.landing.folders.membership as folders_membership
 import dan.landing.folders.partners as folders_partners
+import dan.landing.folders.refuse_stale_partners as folders_refuse
 import dan.landing.moves.publish as moves_publish
 from dan.landing.folders.kept_tip import kept_tip
 from dan.landing.folders.known_partners import known_partners
@@ -50,6 +51,7 @@ def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: 
     ensure_zone_branch(ports, team, zone)
     if names_request(waiting, zone, wo):
         partners = folders_partners.set_partners(ports, team, zone, waiting, partners, joining=False)
+        folders_refuse.refuse_stale_partners(ports, team, zone, record_set["name"], partners)
     return partners
 
 

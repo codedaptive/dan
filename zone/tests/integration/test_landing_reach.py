@@ -97,8 +97,7 @@ def test_nested_package_and_dependency_depth(mode, expected):
     pytest.param(["Cargo.lock"], ["Cargo.lock"], None, None,
                  ([], [("Cargo.lock", "no-base")]), False, id="no-base"),
     pytest.param(["x" * 240 + "/Cargo.lock"], ["x" * 240 + "/Cargo.lock"], None, "tip",
-                 ([], [("x" * 240 + "/Cargo.lock", "unreadable-lock")]), False, id="long-unreadable",
-                 marks=pytest.mark.xfail(strict=True, reason="shared crate_folders.py:68 git show without --")),
+                 ([], [("x" * 240 + "/Cargo.lock", "unreadable-lock")]), False, id="long-unreadable"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], {"c"}, "tip", (["c"], []), False, id="known"),
     pytest.param(["Cargo.lock"], ["Cargo.lock"], set(), "tip", ([], []), False, id="none-reached"),
     pytest.param(["Cargo.lock"], ["Cargo.lock", "b/x"], None, "tip", ["b"], True, id="reach-placed-only"),
@@ -149,6 +148,7 @@ def test_unscoped_lock_reach(tmp_path, locks, files, answer, base, expected, pla
     pytest.param(True, True, "commit", "deleted", id="deleted-crates-remain"),
     pytest.param(True, True, "none", "missing with no base and crates remaining", id="no-base-crates-remain"),
     pytest.param(True, True, "unknown", "base 0000000000000000000000000000000000000000 unreadable", id="unknown-base"),
+    pytest.param(True, True, "torn", "torn", id="lock-unreadable-at-base"),
     pytest.param(True, False, "commit", None, id="deleted-no-crates"),
     pytest.param(False, True, "commit", None, id="absent-both"),
 ])
@@ -178,6 +178,9 @@ def test_deleted_unscoped_lock_reach(tmp_path, base_lock, crates, base_kind, cau
         (tree / "a/Cargo.toml").unlink()
     git("add", "-A")
     git("commit", "--allow-empty", "-m", "tip")
+    if base_kind == "torn":
+        torn = git("rev-parse", f"{commit}^{{tree}}")
+        (tree / ".git" / "objects" / torn[:2] / torn[2:]).unlink()
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
                             environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
@@ -185,14 +188,40 @@ def test_deleted_unscoped_lock_reach(tmp_path, base_lock, crates, base_kind, cau
     zones = {name: [name] for name in "abcd"}
     team = SimpleNamespace(zones=zones, m={"lanes": [{"name": name, "deps": []} for name in zones]},
                            cfg={}, c={}.get)
-    base = {"commit": commit, "none": None, "unknown": "0000000000000000000000000000000000000000"}[base_kind]
+    base = {"commit": commit, "torn": commit, "none": None,
+            "unknown": "0000000000000000000000000000000000000000"}[base_kind]
     if cause == "deleted":
         cause = f"deleted since {commit} with crates remaining"
+    if cause == "torn":
+        cause = f"lock at {commit} unreadable"
     expected = ([], [("Cargo.lock", cause)] if cause else [])
     from dan.landing.reach.dependencies import reach_with_unplaced
     assert reach_with_unplaced(ports, team, tree, ["Cargo.lock"], base=base) == expected
     path = fault_log_path(ports.home)
     assert not path.exists() or not path.read_text().splitlines()
+
+
+@pytest.mark.parametrize("cause,expected", [
+    pytest.param("unreadable-at-head", [("x/Cargo.toml", "unreadable-at-head")], id="unreadable-at-head"),
+    pytest.param("unreadable-at-base", [("x/Cargo.toml", "unreadable-at-base")], id="unreadable-at-base"),
+    pytest.param("no-base", [("x/Cargo.toml", "no-base")], id="no-base"),
+    pytest.param("missing-at-head", [], id="missing-at-head"),
+])
+def test_deleted_unscoped_non_lock_reach(tmp_path, cause, expected):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    for name in "abc":
+        (tree / name).mkdir()
+        (tree / name / "x").write_text("x")
+    ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
+                            environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
+    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
+    ports.reach_answer = lambda tree, f, base, docs, owners: (None, cause)
+    zones = {name: [name] for name in "abcd"}
+    team = SimpleNamespace(zones=zones, m={"lanes": [{"name": name, "deps": []} for name in zones]},
+                           cfg={}, c={}.get)
+    from dan.landing.reach.dependencies import reach_with_unplaced
+    assert reach_with_unplaced(ports, team, tree, ["x/Cargo.toml"], base="0" * 40) == ([], expected)
 
 
 def test_touches_test_unscoped_lock(tmp_path):

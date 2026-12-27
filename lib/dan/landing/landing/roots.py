@@ -5,11 +5,13 @@ from pathlib import Path
 
 from dan.landing.landing.changed_crates import changed_crates
 from dan.landing.landing.roots_of_group import roots_of_group
+from dan.paths.code_package_folder import PACKAGE_MARKERS
+from dan.paths.kit_crates import kit_crates
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.testsel.kinds import kinds_by_name
 from dan.testsel.scope import doc_entries, reached_roots
-from dan.zone.storage import children, is_file
+from dan.zone.storage import is_file
 
 
 def lane_rec(team, zone):
@@ -82,34 +84,19 @@ def _owned_roots(ports: LandingPorts, team, tree, zone, skip, files):
     return roots
 
 
-_MANIFESTS = ("Package.swift", "Cargo.toml", "pyproject.toml")
-
-
 def _kit_crates(ports: LandingPorts, tree, root):
-    """The child packages of root when root is a package (a Package.swift, Cargo.toml or pyproject.toml): each direct
-    child folder holding a git-tracked Package.swift, Cargo.toml or pyproject.toml, once each, in name order. Git is
-    asked only when a direct child holds one on disk. Empty for any other root."""
-    kit, top = Path(tree) / root, root.strip("/")
-    if not any(is_file(kit / m, ports=ports) for m in _MANIFESTS):
+    base = Path(tree)
+    if not any(is_file(base / root / m, ports=ports) for m in PACKAGE_MARKERS):
         return []
-    on_disk = [
-        c.name
-        for c in children(kit, ports=ports)
-        if ports.files.is_dir(c) and any(is_file(c / m, ports=ports) for m in _MANIFESTS)
+    top = root.strip("/")
+    tracked = ports.git_index.files(str(tree), paths=(top,))
+    return [
+        crate for crate in kit_crates(top, tracked)
+        if any(is_file(base / crate / m, ports=ports) for m in PACKAGE_MARKERS)
     ]
-    if not on_disk:
-        return []
-    tracked = {
-        parts[0]
-        for f in ports.git_index.files(str(tree), paths=(top,))
-        if len(parts := f[len(top) + 1 :].split("/")) == 2 and parts[1] in _MANIFESTS
-    }
-    return [f"{top}/{name}" for name in sorted(on_disk) if name in tracked]
 
 
 def _with_rust(ports: LandingPorts, tree, roots, skip):
-    """Each root followed by every child package of its package root (_kit_crates), leaving out one already listed
-    or skipped."""
     with_rust = []
     for d in roots:
         extra = [
@@ -150,16 +137,6 @@ def test_folders(
     ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = (),
     base: str | None = None,
 ) -> list[str]:
-    """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
-    tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
-    Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
-    rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
-    followed by every child package of its package root (_kit_crates). With files, only the roots whose dependency scope
-    (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups, and each root at or below a crate that a changed Cargo.toml or Cargo.lock names
-    against base (changed_crates). A document (docs_only_suffixes) reaches a root only through the root's own folder or
-    a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no
-    files (G4's zone_tests, unit_folders' loose-test check), every root."""
     skip = team.c("skip_tests", []) if group == "unit" else []
     files = list(files)
     roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
