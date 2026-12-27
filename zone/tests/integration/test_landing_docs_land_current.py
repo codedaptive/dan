@@ -23,6 +23,7 @@ from test_landing_backout_record import _batch, _git
 
 KEY = "docs:docs-follow-107"
 SQUASH = ["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]
+WITHDRAW = ["withdraw", "orc", "--only", "rwt-docs-follow-107"]
 
 
 @pytest.mark.parametrize(
@@ -93,19 +94,18 @@ def test_docs_land_approves_only_the_current_squash(
 
 
 @pytest.mark.parametrize(
-    "shape, own, expected_exit, expected_calls",
+    "shape, own, comment_only, expected_exit, expected_calls",
     [
-        pytest.param("moved", "docs: follow squash y", None, [SQUASH], id="moved-onto-newer-develop"),
-        pytest.param("moved", "zone fix y", 5, [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]],
-                     id="moved-own-ineligible-commit"),
-        pytest.param("diverged", "docs: follow squash y", None, [SQUASH], id="diverged-boundary-joins"),
-        pytest.param("ahead", "docs: follow squash y", None, [SQUASH], id="ahead-boundary"),
-        pytest.param("orphan", "docs: follow squash y", 5,
-                     [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="no-common-history"),
+        pytest.param("moved", "docs: follow squash y", True, None, [SQUASH], id="moved-onto-newer-develop"),
+        pytest.param("moved", "zone fix y", True, 5, [SQUASH, WITHDRAW], id="moved-own-ineligible-commit"),
+        pytest.param("moved", "docs: follow squash y", False, 5, [SQUASH, WITHDRAW], id="moved-not-comment-only"),
+        pytest.param("diverged", "docs: follow squash y", True, None, [SQUASH], id="diverged-boundary-joins"),
+        pytest.param("ahead", "docs: follow squash y", True, None, [SQUASH], id="ahead-boundary"),
+        pytest.param("orphan", "docs: follow squash y", True, 5, [SQUASH, WITHDRAW], id="no-common-history"),
     ],
 )
 def test_docs_land_counts_subjects_from_the_moved_base(
-    tmp_path, monkeypatch, capsys, shape, own, expected_exit, expected_calls
+    tmp_path, monkeypatch, capsys, shape, own, comment_only, expected_exit, expected_calls
 ):
     ports, team, repo, _, _, _ = _batch(tmp_path, monkeypatch, 0)
     base = _git(repo, "rev-parse", "HEAD")
@@ -134,7 +134,7 @@ def test_docs_land_counts_subjects_from_the_moved_base(
     ports.workflow = SimpleNamespace(codeteam_ccwuji=wuji, zit_lock=lambda *args: nullcontext())
     ports.commit_header = Mock(return_value=([develop, source], []))
     ports.history.would_merge = Mock(return_value=SimpleNamespace(clean=True))
-    monkeypatch.setattr(documentation, "comment_only_squash", lambda *args: True)
+    monkeypatch.setattr(documentation, "comment_only_squash", lambda *args: comment_only)
     ports.docs_seat_squash = partial(membership.docs_seat_squash, ports)
     ports.docs_queue = lambda: SimpleNamespace(note_docs_land=Mock())
     ports.output = Mock()
