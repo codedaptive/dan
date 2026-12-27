@@ -41,7 +41,8 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     ports.state, ports.session = tmp_path / "run/continue-state.json", "test"
     ports.plain, ports.prompt = plain, PROMPT
     shared_files.ensure_folder(tmp_path / "teams")
-    shared_files.write_text(tmp_path / "teams/a.toml", 'product="a"')
+    shared_files.write_text(tmp_path / "teams/y.toml", 'product="a"')
+    shared_files.write_text(tmp_path / "teams/z.toml", 'product="b"')
     sent = []
 
     def on_input(address, text):
@@ -71,7 +72,9 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     record = {} if case in ("unrecorded-herdr", "herdr-error", "herdr-identity-refused", "herdr-draft") else run_record(address, ended_at)
     team = SimpleNamespace(product="a", sessions=lambda: seats, load_state=lambda: {"cli": record, "herdr": {}},
                            managed=lambda name: next((s for s in seats if s.agent == name), None), ports=ports)
-    ports.open_team = Mock(return_value=team)
+    other = SimpleNamespace(product="b", sessions=lambda: [], load_state=lambda: {},
+                            managed=lambda name: None, ports=ports)
+    ports.open_team = Mock(side_effect=lambda manifest: team if manifest.endswith("y.toml") else other)
     ports.identity_refused = Mock(return_value="unknown owner: 42" if case in
                                   ("recorded-identity-ignored", "herdr-identity-refused") else None)
     herdr_name = "a-herdr" if case == "no-terminal-socket" else "a-cli"
@@ -83,14 +86,21 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
                                               f"{continue_tool.ERROR}\n────────────────\n❯ \n────────────────\n"),
                             agent_prompt=Mock(), notify=Mock())
     ports.open_panes = Mock(return_value=panes)
-    ports.open_terminals = lambda environ: None if case == "no-terminal-socket" else terminals
+    opened = []
+
+    def open_terminals(session):
+        opened.append(session)
+        return None if case == "no-terminal-socket" else terminals
+
+    ports.open_terminals = open_terminals
     ports.open_seat_record = TeamSeatRecord
     if case == "already-nudged":
         shared_files.ensure_folder(ports.state.parent)
         shared_files.write_text(ports.state, json.dumps({"a-cli": {"nudged_at_completion": 1, "times": []}}))
 
-    continue_tool.main(ports, {}, reader)
+    continue_tool.main(ports, reader)
 
+    assert opened == ["dan-a", "dan-b"]
     assert sent == ([(address, "continue\r")] if terminal_input else [])
     if herdr_input:
         panes.agent_prompt.assert_called_once_with(herdr_name, "continue")
