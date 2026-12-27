@@ -1399,7 +1399,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   Init loads neither; launchd loads them at the next login. `codeteam teardown` removes both files. The herdr
   plugin's startup hook no longer brings a team back.
 - **What retires:** runtime's cron line that runs `codeteam2 ensure-loop` every minute, once the launchd agents
-  are published, so the minute agent is the one runner.
+  are published, so the minute agent is the one runner. The watchdog retains its missing or stale heartbeat notice;
+  it calls `ensure-loop` for repair only when that team's minute agent is not loaded in launchd. A plist written by
+  init but not yet loaded does not suppress the watchdog's repair.
 - **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
   ensures the core and that the loop is alive (15.2). It starts no seat, and refuses a halted team.
 
