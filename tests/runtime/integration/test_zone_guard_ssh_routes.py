@@ -81,18 +81,31 @@ def test_ssh_routes(tmp_path, seat, command, refused):
         for seat, refused in (("orc", "a `!` alias the guard cannot follow"), ("designer", "an ssh -F file"),
                               ("packages-lane", "the folder `~/r`"))
     ],
-    *(pytest.param(seat, "home", "git -C ~/r submodule status", refused,
+    *(pytest.param(seat, "home", "git -C ~/r submodule status", False,
                    id=f"ssh-folder-unquoted-tilde-submodule-{seat}")
-      for seat, refused in (("orc", "`~/r`"), ("designer", False), ("packages-lane", "`~/r`"))),
-    *(pytest.param(seat, "home", "git -C ~/r x", refused, id=f"ssh-folder-unquoted-tilde-alias-{seat}")
-      for seat, refused in (("designer", "an ssh -F file"), ("packages-lane", "`~/r`"))),
+      for seat in ("orc", "designer", "packages-lane")),
+    *[pytest.param(seat, folder, command, refused, id=f"ssh-folder-{name}-{seat}")
+      for seat, refused in (("orc", "a `!` alias the guard cannot follow"),
+                            ("designer", "an ssh -F file"), ("packages-lane", "an ssh -F file"),
+                            ("zoned", "an ssh -F file"), ("walled", "an ssh -F file"))
+      for name, folder, command in (("unquoted-tilde-alias", "home", "git -C ~/r x"),
+                                    ("unquoted-tilde-root-alias", "home-root", "git -C ~ x"))],
+    *[pytest.param(seat, "home", f"git -C {value} x", f"`{value}`",
+                   id=f"ssh-folder-{name}-{seat}")
+      for seat in ("orc", "designer", "packages-lane")
+      for name, value in (("tilde-user", "~user/r"), ("tilde-plus", "~+/r"),
+                          ("tilde-minus", "~-/r"), ("tilde-number", "~2/r"))],
+    *[pytest.param(seat, "home", f"git {option} x", "`~/x`", id=f"ssh-folder-{name}-{seat}")
+      for seat in ("orc", "designer", "packages-lane")
+      for name, option in (("git-dir-tilde", "--git-dir ~/x"), ("work-tree-tilde", "--work-tree ~/x"),
+                           ("core-worktree-tilde", "-c core.worktree=~/x"))],
     *(pytest.param(seat, "cwd", "git --config-env=core.pager=$V x", "`--config-env=core.pager=$V`",
                    id=f"ssh-folder-config-env-dollar-word-{seat}") for seat in ("designer", "zoned")),
     pytest.param("zoned", "cwd", 'cd "$X" && git x', "an ssh -F file", id="ssh-folder-unknown-zoned"),
 ])
 def test_ssh_folder_config(tmp_path, seat, folder, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat, home=tmp_path / "home")
-    target = str(ctx.HOME / "r") if folder == "home" else cwd
+    target = str(ctx.HOME / "r") if folder == "home" else str(ctx.HOME) if folder == "home-root" else cwd
     ctx.ports.files.ensure_folder(target)
     ctx.ports.git.init(target)
     ctx.ports.git.set_config(target, "alias.x", "!ssh -F cfg host")
