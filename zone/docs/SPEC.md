@@ -61,7 +61,9 @@ nothing-checked errors, such as an invalid request record, also exit 2.
 
 Runtime seat discovery names a team by its manifest's `product` when that is a
 nonempty string, otherwise by the manifest file's stem, using
-`dan.model.team_name`.
+`dan.model.team_name`. The team's hc session is `dan-<product>`, derived by
+`dan.model.team_session.team_session` from that team name; ambient `HC_SESSION`
+does not select it.
 
 A Director assistant (`agent = "director"`) renders `roles/assistants/director.md`.
 The common role values include `director`, the Director line for the orchestrator
