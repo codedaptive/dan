@@ -1592,6 +1592,13 @@ fails the check skips nothing; a Wuji request folder (one with a land record) is
   2 no such ticket. A wait that finds the
   runner dead starts it again; on a stale beat it prints `WAITING: the runner is not responding (last beat N s ago)` and
   exits 4. It never runs the test.
+- `job wait-all --since EPOCH --max SECONDS|auto <ticket|exit>...`: watches the tickets together under the deadline
+  `EPOCH` plus the limit (`auto` as for `job submit --wait auto`, `0` for no limit). An item is a ticket or an
+  already-known numeric exit. Each ticket is read at least once; a settled nonzero exit other than 4 ends the wait
+  without stopping the jobs. Otherwise it ends when all watched tickets settle or the deadline passes. An answer of
+  4 is waiting, including a queued job no runner will take. It prints settled ticket output in item order, then waiting
+  output in item order; duplicate tickets print once. The exit is the first settled nonzero exit in item order, else
+  4 if anything waits, else 0. A usage error exits 2.
 - `job status [<ticket>]`: exit 0. First line `budget <used>/<budget> swap <s>/<max>[ HOLD dev]`
   (`runner: not running` without a runner), then one line per queued and running job (with a ticket: that job in any
   state): `<ticket> <class> <state> <team|-> <session|-> <worktree|-> cost=<c> <queued N s|running N s|done exit N[ (<exit_reason>)]|broken: why>`, then ` guarantee=<g>` when the job file has a `guarantee`.
@@ -1602,8 +1609,8 @@ where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Cl
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts). When zone-tool returns its no-check code on a ccjin team, `make zone-test-one` ends zone-tool's output with the line `zone-test: SKIPPED (no check at this level)` (printed by `zone-tool job submit`, not by zone.mk; see `job submit` above) and keeps zone-tool's exit, so make reports Error 8 and exits 2.
 When `make zone-test-one` fans out over a kit's crates (`zone-tool kit-crates`; no `ZONE_TEST_ONE_NO_FANOUT`,
-`SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS` or `PYTEST_ARGS`), its exit comes from the parent's job and each crate's, in that
-order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a job still waiting: make takes the
+`SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS` or `PYTEST_ARGS`), each child runs the team command with its own crate as `DIR`,
+not the parent's `DIR`. Its exit comes from the parent's job and each crate's, in that order. A settled non-zero exit (a FAIL's 1, a broken 3, a no-check 8) outranks a job still waiting: make takes the
 first settled non-zero exit in order, and only when none settled non-zero does a waiting job's 4 become make's exit
 (ADR 0265). A settled parent's verdict is its own exit. Every `WAITING: zone-tool job wait <ticket>` line still
 prints, after all settled output, so the caller can wait for those jobs.
