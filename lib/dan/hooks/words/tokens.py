@@ -14,8 +14,9 @@ def tokens(cmd: str, neutral: bool = False, literal: bool = False) -> list[str]:
     (`)>` gives `)`, `>`; `;)` gives `;`, `)`), so the redirects after a closing `)` are words of their own. `<(` and
     `>(` stay whole. A quoted empty word (`''`) stays a word, so the words after it keep their places. Raises
     ValueError for a line shlex cannot read: an unclosed quote, or a `$'...'` holding an escaped quote, which shlex
-    does not model. `neutral` masks all quoted and escaped pieces; `literal` masks single quotes, dollar-single
-    quotes and escaped dollar signs and backticks outside double quotes."""
+    does not model; or a here-doc opener the scan doubts whose opener tail leaves a quote open or whose kept text
+    holds a quote or backtick. `neutral` masks all quoted and escaped pieces; `literal` masks single quotes,
+    dollar-single quotes and escaped dollar signs and backticks outside double quotes."""
     cmd = ShellReader.lines(cmd)
     if neutral:
         cmd = ShellReader.PIECE.sub("x", cmd)
