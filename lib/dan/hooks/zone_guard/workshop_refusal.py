@@ -1,8 +1,9 @@
 """The refusal of a write to a workshop file: a path under or destructively above an entry of the manifest's top-level workshop_files (SPEC
 v5.5 §23). Every floor seat is refused it, whatever orchestrator_owns or lane_shared say; only the designer's own
 session (designer_seat) and the docs seat (docs_seat, §23 step 2), and their subagents with the same environment,
-write there. No key, nothing is refused. A path in a worktree known to belong to another repository is not a
-workshop file. If the repository is unknown, the usual path matching still applies.
+write there. No key, nothing is refused. Outside the live checkout, a path whose enclosing worktrees all belong
+to other repositories is not a workshop file. An unknown repository or a removal containing a nested worktree
+keeps the path match.
 """
 from pathlib import Path
 
@@ -58,8 +59,9 @@ def workshop_refusal(ctx, p: str, destructive: bool = False) -> str | None:
     contains, a workshop file and this session is neither the designer's nor the docs seat, else None. Entries are
     normalised as lane_walls normalises orchestrator_owns and matched as Walls.orchestrator_owned matches, case exact or
     both sides case-folded. For destructive folder targets, glob entries also match files below the target.
-    The search skips linked folders and treats a read error as a match. A worktree known to belong to another
-    repository has no workshop files; an unknown repository keeps the path match. Seats are checked only on a match."""
+    The search skips linked folders and treats a read error as a match. Outside the live checkout, a path whose
+    enclosing worktrees all belong to other repositories is not a workshop file. An unknown repository or a removal
+    containing a nested worktree keeps the path match. Seats are checked only on a match."""
     rel = repo_rel(ctx, p)
     if rel is None:
         return None
@@ -67,7 +69,7 @@ def workshop_refusal(ctx, p: str, destructive: bool = False) -> str | None:
     entries = [e for e in (str(x).strip().strip("/") for x in raw) if e] if isinstance(raw, list) else []
     if not _protected(ctx.ports.files, Path(p), rel, entries, destructive):
         return None
-    if other_repository(ctx, p):
+    if other_repository(ctx, p, destructive=destructive):
         return None
     if designer_seat(ctx) or docs_seat(ctx):
         return None
