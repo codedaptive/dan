@@ -5,7 +5,7 @@ from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.setter_names import setter_names
 
-_PS4 = re.compile(r"PS4(\[.*\])?\+?", re.S)
+_PS4 = re.compile(r"PS4(\[.*|\+)?", re.S)
 
 
 def refuse_prompt_setting(prefix_value: str, words: list[str]) -> None:
