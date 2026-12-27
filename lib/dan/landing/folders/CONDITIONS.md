@@ -11,7 +11,7 @@
 - Failed removal rolls back carried reviews and leaves other rows intact — tests/unit/test_land_folders_effects.py::test_review_rollback_keeps_earlier_and_concurrent_rows
 - Only failed non-security reviews are carried — tests/unit/test_land_folders_effects.py::test_guard_filters_security_and_passing_rows
 - An orchestrator may add a batch only before G7 starts — tests/unit/test_land_folders_effects.py::test_orchestrator_batch_requires_pending_g7
-- Join locks the partner zones in order and checks membership again under lock — tests/unit/test_land_folders_ccwuji_join.py::test_join_lock_order
+- Join locks the partner zones in order and checks membership again under lock — zone/tests/integration/test_land_folders_ccwuji_join.py::test_join_lock_order
 - A join requires a passing check on the work tree — tests/unit/test_land_folders_require_tool_check.py::test_require_tool_check
 - Rebase overlap contains only files both sides changed, excluding root Jin output
 - Reject cut-short or not-indexed Ting results before selecting checks; an unresolved count alone does not refuse: it is recorded on the work order, with selection_incomplete while above zero
@@ -40,9 +40,9 @@
 - A missing lane manifest stops the run before any receipt operation
 - Selecting nothing fails when the zone owns integration tests
 - Sparse requests expand dependencies and omit duplicate roots — tests/unit/test_landing_interrupted_work.py::test_sparse_request_expands_dependencies_and_deduplicates_root_files
-- Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — tests/unit/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
-- A carried tool check names the previous tree and requires the same own diff — tests/unit/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
-- A clean partner move preserves a pass only outside the unchanged zone’s scope — tests/unit/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
+- Rejoining keeps the prior boundary only for work already on the zone, excluding partner history — zone/tests/integration/test_land_folders_ccwuji_join.py::test_rejoin_excludes_partner_history
+- A carried tool check names the previous tree and requires the same own diff — zone/tests/integration/test_land_folders_ccwuji_join.py::test_carry_requires_same_own_diff
+- A clean partner move preserves a pass only outside the unchanged zone’s scope — zone/tests/integration/test_land_folders_ccwuji_join.py::test_partner_move_preserves_pass_only_outside_zone
 - A set run restores its zone before releasing the lock and refuses a pass if restoration fails — zone/tests/integration/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
 - A set run attempts to restore its zone before releasing the ZIT lock. If a held Wuji lock blocks the restore, it retries after releasing the ZIT lock, never killed and never giving up. A wait that reaches the team's lock-wait deadline ([land] lock_wait_deadline_s, 30 min by default) writes one fault line naming the holder at that point, or the last holder seen when the attempt at or past the deadline succeeds or meets another refusal, and keeps waiting. A shorter wait writes none. In either case the pass stands. A lasting non-lock refusal after green tests writes its own fault line and is a tool fault (exit 5), not a failed ZIT — zone/tests/integration/test_land_folders_cmd_zit.py::test_set_refresh_and_restore_hold_one_lock
 - Expand tracked check covers once against the requested commit
