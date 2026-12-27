@@ -43,7 +43,9 @@ def test_gitconfig_tool_writes(tmp_path, seat, command, target, real_target):
     files.write_text(tmp_path / real_target, "x\n")
     files.write_text(Path(setup[1]) / "a.txt", "x\n")
     command = command.replace("{target}", target).replace("{real_target}", str(tmp_path / real_target))
-    check_config_write(setup, command, "global git config file")
+    lane_reads_no_variable = (target.startswith("$") and seat in ("zoned", "walled", "orc-only")
+                              and not command.startswith(("dd ", "awk ")))
+    check_config_write(setup, command, ("cannot read this word",) if lane_reads_no_variable else "global git config file")
 
 
 @pytest.mark.parametrize("seat,command,refused", [
