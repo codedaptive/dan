@@ -110,7 +110,7 @@
 - Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/test_wuji.py::test_stale_index
 - Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/test_wuji.py::test_busy
 - Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/test_wuji.py::test_publication
-- Wuji takes a bound (seconds, default 1800). Once a held folders lock has been waited on for bound seconds, it writes one lock-wait tool-fault line (tool ccdan, folder = the call's folder) to the injected fault_log and keeps waiting; it writes no second line in that call, and with no fault_log it writes nothing. save_push gives up a held lock at its deadline (600 s by default). The landing workflow passes the team's [land] lock_wait_deadline_s — lib/dan/contracts/program/test_wuji.py::test_lock_wait_fault, lib/dan/contracts/program/test_wuji.py::test_workflow_lock_wait_bound
+- Wuji takes a bound (seconds, default 1800). Once a held folders lock has been waited on for bound seconds, it writes one lock-wait tool-fault line (tool ccdan, folder = the call's folder) to the injected fault_log and keeps waiting; it writes no second line in that call, and with no fault_log it writes nothing. save_push gives up a held lock at its deadline (600 s by default). The landing workflow and LocalZone pass the team's [land] lock_wait_deadline_s; LocalZone also supplies the fault log path — lib/dan/contracts/program/test_wuji.py::test_lock_wait_fault, lib/dan/contracts/program/test_wuji.py::test_workflow_lock_wait_bound
 - A moved origin retains the exit, found position and integration position — lib/dan/contracts/test_wuji.py::test_origin_moved
 
 ## ccjin
