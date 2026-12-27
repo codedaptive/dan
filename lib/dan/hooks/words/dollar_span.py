@@ -10,30 +10,30 @@ def dollar_span(scan, dq: bool, subshell: bool = False) -> list[str]:
     found = _recall(scan, place)
     if found is not None:
         return found
-    held, newlines, cuts, start = scan.heredocs[:], scan.newlines, scan.reads.cuts, scan.i + 2
+    held, newlines, mark, start = scan.heredocs[:], scan.newlines, scan.reads.mark(), scan.i + 2
     if not subshell and scan.cmd.startswith("(", start):
         found = arithmetic_span(scan, start + 1, dq)
     if found is None:
         scan.i = start
         scan.code(nested=True)
         found = [scan.cmd[start:scan.i - 1]]
-    if scan.reads.cuts != cuts:
+    if scan.reads.joined_since(mark):
         return found
     if scan.newlines == newlines:
-        scan.reads.keep(len(scan.cmd), place, None, (found, scan.i, scan.heredocs[len(held):], scan.joins))
+        scan.reads.keep(place, None, (found, scan.i, scan.heredocs[len(held):], scan.joins))
     else:
-        scan.reads.keep(len(scan.cmd), place, held, (found, scan.i, scan.heredocs, scan.joins))
+        scan.reads.keep(place, held, (found, scan.i, scan.heredocs, scan.joins))
     return found
 
 
 def _recall(scan, place) -> list[str] | None:
     """The spans kept for `place`, with `scan` left as that read left it, or None when none is kept."""
-    kept = scan.reads.recall(len(scan.cmd), place, None)
+    kept = scan.reads.recall(place, None)
     if kept is not None:
         found, scan.i, added, scan.joins = kept
         scan.heredocs += added
         return found
-    kept = scan.reads.recall(len(scan.cmd), place, scan.heredocs)
+    kept = scan.reads.recall(place, scan.heredocs)
     if kept is None:
         return None
     found, scan.i, scan.heredocs, scan.joins = kept

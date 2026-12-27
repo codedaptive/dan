@@ -22,7 +22,7 @@ class SubstitutionScan:
         self.heredocs = []
         self.joins = True
         self.steps: list[tuple[int, int]] = []
-        self.reads, self.newlines = SpanMemo(), 0
+        self.reads, self.newlines = SpanMemo(len(cmd)), 0
 
     def code(self, nested):
         """Spans in shell code from self.i: to the end of the text, or (nested) past the `)` closing a $( ) span."""
@@ -71,7 +71,7 @@ class SubstitutionScan:
             while self.joins and self.cmd[self.i + k - 1:self.i + k] in ("$", "<", "(") and \
                     self.cmd.startswith("\\\n", self.i + k):
                 self.cmd = self.cmd[:self.i + k] + self.cmd[self.i + k + 2:]
-                self.reads.cut(len(self.cmd), self.i + k)
+                self.reads.cut(self.i + k)
 
     def expansion(self, dq):
         """The spans of the expansion at self.i (and self.i past it), or None when none starts there."""

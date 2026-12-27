@@ -7,36 +7,41 @@ _Read = tuple[list[str], int, list[_Heredoc], bool]
 
 
 class SpanMemo:
-    """The reads dollar_span keeps for one line. Callers pass and get offsets into the line, with the line's length;
+    """The reads dollar_span keeps for one line. Callers pass and get offsets into the current line;
     inside, each offset is its distance from the line's end, so cutting text before a read leaves it valid."""
 
-    def __init__(self) -> None:
-        self.cuts = 0
+    def __init__(self, length: int) -> None:
+        self._length = length
         self._kept: dict[tuple, _Read] = {}
         self._farthest: list[tuple[int, int, tuple]] = []
         self._serial = count()
 
-    def recall(self, length: int, place: _Place, held: list[_Heredoc] | None) -> _Read | None:
+    def mark(self) -> int:
+        return self._length
+
+    def joined_since(self, mark: int) -> bool:
+        return self._length != mark
+
+    def recall(self, place: _Place, held: list[_Heredoc] | None) -> _Read | None:
         """The read kept for `place` under the pending here-docs `held` (None: under any), or None."""
-        kept = self._kept.get(_key(length, place, held))
-        if kept is None:
+        if (kept := self._kept.get(_key(self._length, place, held))) is None:
             return None
         found, end, heredocs, joins = kept
-        return found, length - end, _mirrored(length, heredocs), joins
+        return found, self._length - end, _mirrored(self._length, heredocs), joins
 
-    def keep(self, length: int, place: _Place, held: list[_Heredoc] | None, read: _Read) -> None:
+    def keep(self, place: _Place, held: list[_Heredoc] | None, read: _Read) -> None:
         """Keeps `read` (its spans, where it ended, its here-docs and its joins flag) for recall()."""
-        key = _key(length, place, held)
+        key = _key(self._length, place, held)
         found, end, heredocs, joins = read
-        self._kept[key] = found, length - end, _mirrored(length, heredocs), joins
+        self._kept[key] = found, self._length - end, _mirrored(self._length, heredocs), joins
         first = min([place[0], *(heredoc[0] for heredoc in held or ())])
-        heapq.heappush(self._farthest, (first - length, next(self._serial), key))
+        heapq.heappush(self._farthest, (first - self._length, next(self._serial), key))
 
-    def cut(self, length: int, at: int) -> None:
-        """Counts a cut at `at` in the line, `length` long after it, and drops each read whose place or held here-docs
+    def cut(self, at: int) -> None:
+        """Accounts for a backslash-newline removed at `at` and drops each read whose place or held here-docs
         start before the cut. The heap has the farthest from the end first, so only dropped reads are visited."""
-        self.cuts += 1
-        while self._farthest and self._farthest[0][0] < at - length:
+        self._length -= 2
+        while self._farthest and self._farthest[0][0] < at - self._length:
             self._kept.pop(heapq.heappop(self._farthest)[2], None)
 
 
