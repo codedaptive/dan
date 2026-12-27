@@ -6,6 +6,7 @@ import pytest
 
 from dan.landing.land_files import MOVES_FILE, PUBLISHED_MARK
 from dan.landing.moves import advance as moves_advance, publish, retry
+from dan.landing.moves.worktree import refused_key
 from dan.model.errors import JjError
 from dan.model.history import ZoneMove
 from dan.model.process import Result
@@ -106,6 +107,10 @@ def test_move_zones_notes_across_passes(landing_case, statuses, expected_notes, 
     [
         pytest.param([("app", "L1")], set(), False, None, {}, set(),
                      [({"zone/app"}, "zone/app"), ({"zone/web", "zone/ops"}, None)], id="row-not-moved"),
+        pytest.param([("app", "L1")], set(), "refused", None, {}, set(),
+                     [({"zone/app"}, "zone/app"), ({"zone/ops"}, None)], id="unnamed-refusals"),
+        pytest.param([("docs:r1", "D1")], set(), "unrelated-refused", None, {}, set(),
+                     [({"zone/app", "zone/ops"}, None)], id="ordinary-backoff-and-replay"),
         pytest.param([("app", "L1")], {"L1"}, False, None, {}, set(),
                      [({"zone/app", "zone/web", "zone/ops"}, None)], id="row-moved"),
         pytest.param([("app", "L1"), ("web", "L2")], set(), False, None, {}, set(),
@@ -136,7 +141,7 @@ def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, 
         json.dumps({"time": "2026-01-01T00:00:00Z", "commit": "C1", "change_id": zone,
                     "zone": zone, "landed": landed}) + "\n" for zone, landed in rows
     ))
-    if mark:
+    if mark is True:
         ports.files.write_text(team.dir / MOVES_FILE, json.dumps({"app": PUBLISHED_MARK + "failed-after-publish"}))
     ports.history.squash_out = Mock(return_value=None)
     ports.history.codeteam_ccwuji = Mock(return_value={})
@@ -148,6 +153,12 @@ def test_move_zones_published_before_unpublished(landing_case, rows, on_branch, 
         return 0, Result(0 if request.argv[1] == "rev-parse" or request.argv[-2] in on_branch else 1)
 
     ports.proc.programs["git"] = git
+    if mark in ("refused", "unrelated-refused"):
+        refusal = f"refused@{refused_key(ports, team, None)}: squash is on origin"
+        previous = {"web": refusal}
+        if mark == "refused":
+            previous["app"] = refusal
+        ports.files.write_text(team.dir / MOVES_FILE, json.dumps(previous))
     ports.history.move_zones = Mock(side_effect=lambda repo, base, folders, **kwargs: {
         key: ZoneMove("moved", {}, None, None, None) for key in folders
     })
