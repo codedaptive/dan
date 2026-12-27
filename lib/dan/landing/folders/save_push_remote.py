@@ -18,7 +18,7 @@ def _refused(ports: LandingPorts, team: Team, reason: str) -> None:
     fault_notice(ports, team, record)
 
 
-def save_push_remote(ports: LandingPorts, team: Team, *, pass_missing: bool = False) -> str | None:
+def save_push_remote(ports: LandingPorts, team: Team) -> str | None:
     if team.m.get("v2", {}).get("save_push") is not True:
         return None
     named, why = checkpoint_remote_reason(team.m)
@@ -28,7 +28,6 @@ def save_push_remote(ports: LandingPorts, team: Team, *, pass_missing: bool = Fa
     try:
         return checkpoint_remote(ports, team)
     except MissingRemote as error:
-        _refused(ports, team, f"save-push-missing-remote {error.remote}: no such remote")
-        return error.remote if pass_missing else None
+        return _refused(ports, team, f"save-push-missing-remote {error.remote}: no such remote")
     except LocalRemote as error:
         return _refused(ports, team, f"save-push-local-remote {error}")
