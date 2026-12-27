@@ -238,13 +238,16 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case, co
             assert captured.out.splitlines() == [f"zone-clean: held by pid 4321 ({expected})"]
             assert "REFUSED:" not in captured.err
             assert files.exists(output / "x")
-            assert len(fault_lines) == 1
-            fault = parse_fault_line(fault_lines[0])
-            assert fault is not None
-            assert fault.tool == "zone-tool"
-            assert fault.reason == "lock-wait"
-            assert fault.folder == f"{lock_path} pid 4321"
-            assert fault.minutes_lost == (30.0 if case == "held" else 0.0)
+            if case == "no-wait":
+                assert not fault_lines
+            else:
+                assert len(fault_lines) == 1
+                fault = parse_fault_line(fault_lines[0])
+                assert fault is not None
+                assert fault.tool == "zone-tool"
+                assert fault.reason == "lock-wait"
+                assert fault.folder == f"{lock_path} pid 4321"
+                assert fault.minutes_lost == 30.0
         elif case == "lock-error":
             assert not fault_lines
             assert result == 2

@@ -82,6 +82,8 @@ def _clean_locked(root: str, folder_bytes: Callable[[Files, list[Path]], dict[st
         waited = ports.clock.monotonic() - started
         holder = read_zit_holder(ports.files, path)
         print(f"zone-clean: held by {_held_by(holder)}")
+        if not wait:
+            return 2
         try:
             append_fault(ports.files, ports.clock, fault_log_path(ports.home),
                          tool="zone-tool", version=dan_version(), reason="lock-wait",

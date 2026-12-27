@@ -35,7 +35,7 @@ _NOT_RECORDED = "the cancel could not be recorded (the queue lock could not be t
 
 def _cancelled_fields(ports):
     return {"state": "broken", "reason": "cancelled", "exit": "unknown",
-            "exit_reason": "cancelled", "finished": ports.clock.now()}
+            "exit_reason": "cancelled", "finished": ports.clock.now(), "stopped": ports.clock.monotonic()}
 
 
 def _cancel(q, t, by_worktree, ports):
@@ -59,7 +59,7 @@ def _stop_running(q, t, ports, *, queued_only):
             if job.get("kind") != "run":
                 return f"a running {job.get('kind')} job cannot be stopped by job cancel; left as it is"
             if state == "queued":
-                job.update(_cancelled_fields(ports), stopped=ports.clock.monotonic())
+                job.update(_cancelled_fields(ports))
                 ports.rules.store_job(ports, q, t, job)
                 return "cancelled (it held a claim; a run here, if one started, stops itself)"
             if job.get("stopped") is not None:

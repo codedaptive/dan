@@ -1,6 +1,6 @@
 """Zone dependencies supplied once per invocation."""
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -49,6 +49,7 @@ class ZoneContext:
     nonce: Callable
     fallback: str
     host: str
+    fallback_ticket: str | None = field(default=None, kw_only=True)
 
     @property
     def queue(self) -> Path:

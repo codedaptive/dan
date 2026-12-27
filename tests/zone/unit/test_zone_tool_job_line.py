@@ -26,7 +26,7 @@ def test_job_line(zone_ports, extra, expected):
 
 @pytest.mark.parametrize("state,kind,extra,line,written,signalled", [
     ("queued", "run", {}, "T: cancelled\n",
-     {"state": "broken", "reason": "cancelled", "exit": "unknown", "exit_reason": "cancelled"}, None),
+     {"state": "broken", "stopped": 42.0, "reason": "cancelled", "exit": "unknown", "exit_reason": "cancelled"}, None),
     ("running", "run", {}, "T: stopping (stop written, no signal sent; the runner settles it)\n",
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, None),
     ("running", "run", {"started": 1600000000}, "T: stopping (SIGTERM sent; the runner settles it)\n",
@@ -36,7 +36,7 @@ def test_job_line(zone_ports, extra, expected):
                  {"state": "running", "stopped": 42.0, "reason": "cancelled"}, 15, id="runner-marker"),
     pytest.param("queued", "run", {"claim": True},
                  "T: cancelled (it held a claim; a run here, if one started, stops itself)\n",
-                 {"state": "broken", "stopped": 42.0, "reason": "cancelled", "exit_reason": "cancelled"},
+                 {"state": "broken", "stopped": 42.0, "reason": "cancelled", "exit": "unknown", "exit_reason": "cancelled"},
                  None, id="queued-marker"),
     ("running", "run", {"fallback": True, "pid_stamp": 1600000000},
      "T: stopping (stop written, no signal sent; the fallback run settles it)\n",

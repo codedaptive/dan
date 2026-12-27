@@ -119,7 +119,7 @@ def _settle(q, ticket, rc, *, ports):
 
 
 def fallback_child(q, ticket, args, *, ports):
-    ports = replace(ports, env={**ports.env, TICKET: ticket})
+    ports = replace(ports, env={**ports.env, TICKET: ticket}, fallback_ticket=ticket)
     record_running_pid(Path(q), ticket, ports.pid, ports=ports)
     rc = exit_on_crash(partial(cmd_test, ports=ports), args, ports.env, ports=ports)
     sys.stdout.flush()
