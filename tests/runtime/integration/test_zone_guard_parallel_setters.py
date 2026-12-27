@@ -50,6 +50,13 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export PARALLEL=; f() { echo hi; }; f; parallel echo ::: a", False, None, id="setter_forms-fn-no-setter"),
     pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; parallel echo ::: a", False, None, id="setter_forms-fn-not-called"),
     pytest.param("PARALLEL[0]=x; parallel echo ::: a", False, None, id="setter_forms-array-unexported"),
+    pytest.param("export PARALLEL=; x=$(printf -v PARALLEL %s --jobs); parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-substitution-printf"),
+    pytest.param("function f() { read PARALLEL <<< --jobs; }; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-function-parens"),
+    pytest.param("h() { f; }; f() { read PARALLEL <<< --jobs; }; export PARALLEL=; h; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-forward-caller"),
+    pytest.param("f() if true; then read PARALLEL <<< --jobs; fi; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-compound-body"),
+    pytest.param("f() read PARALLEL <<< --jobs; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-braceless-body"),
+    pytest.param("f() { eval 'read PARALLEL <<< x'; }; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-eval-body"),
+    pytest.param("export PARALLEL=; coproc PARALLEL cat; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-coproc"),
 ])
 def test_parallel_setters(guard, command, refused, token):
     guard(command, refused, token)
