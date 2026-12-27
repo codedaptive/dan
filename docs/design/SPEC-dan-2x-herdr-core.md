@@ -1292,8 +1292,13 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   periods or 60 seconds, whichever is longer, so one slow tick does not get a healthy loop killed. The loop writes
   the heartbeat at the start and the end of each tick, so a tick that raises still leaves one. Either missing means the loop is not alive, and `up` or `ensure-loop` starts it: when a terminal is live
   but its heartbeat is stale, it is removed with `kill` and `rm` first.
+- **Landed loop wiring.** `up`, `ensure-loop` and `unhalt` through `up --resume` ensure the team's hc core; the
+  loop terminal is named `loop`. When the loop is not alive, every terminal with its team and loop labels is removed;
+  live terminals are killed first, while finished terminals are removed without a kill. `ensure-loop` does nothing
+  when the team lacks its `up` marker or has a `down` marker. The core's seat environment comes from the manifest's
+  expanded `[env]` table.
 - **What retires:** `ensure_daemon_pane`, the herdr `ensure_server` calls in `up`, `ensure-loop` and the loop's run,
-  and `pane_run` for the loop. The deck's `--pane` launch moves the same way, labelled `dan.seat` = `deck`.
+  and `pane_run` for the loop have been removed. The deck's `--pane` launch moves the same way, labelled `dan.seat` = `deck`.
 - **A deck for several teams** has no one team's session, so it runs in its own session, `dan-deck`, which it
   starts through `hc_core.ensure` the same way. It belongs to no team, so no team's `down` or `halt` ends it. A deck
   for one team runs in that team's session.
