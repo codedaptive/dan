@@ -323,6 +323,7 @@ def test_prior_wrapped_commands(guard, run_hook, command, token):
 
 @pytest.mark.parametrize("command,refused,token", [
     pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-packages-only"),
+    pytest.param("frob \"$(cat <<'E'\nit's\nE\n)\"", False, None, id="unreadable-heredoc-body-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"git branch -D zone/x\"' '{u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-first-word-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"../outside/x\"' 'echo x > {u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-code-packages-only"),
     pytest.param("PARALLEL_HOME=/tmp/parallel parallel echo ::: a", True, "with `PARALLEL_HOME` set", id="parallel-home-prefix-packages-only"),

@@ -13,7 +13,7 @@ _BUDGET = 1024
 def _by_pair(cmd, inners, pairs, packages_only):
     grouped = {}
     for inner, choices in zip(inners, pairs):
-        commands = substitution_commands(cmd, inner, read=not packages_only)
+        commands = substitution_commands(cmd, inner, read=True)
         for pair in dict.fromkeys(choices):
             grouped.setdefault(pair, []).extend(commands)
     return grouped.items()
