@@ -1348,6 +1348,11 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **A seat's run ends with the core.** When the core stops (`hc_core.stop`, a crash, a reboot), every terminal in it
   ends. The loop's next `list` finds no live terminal at a recorded address; it ends that run in the seat's record
   with reason `lost` (§13.7), and the seat is absent.
+- **Terminal fake at core stop.** `FakeTerminals.stop()` ends its open event streams before finishing its live
+  terminals with reason `lost`; each ended stream can drain events already queued but receives no later events.
+  `FakeTerminals.restart()` stops the fake, clears its terminals and screens, and preserves its address counter.
+  The terminals contract stops and starts the fake or a private real hc, checks that the open stream ended, and
+  checks that neither an earlier address nor the ended stream is reused for a new terminal.
 - **Nothing is started again by the loop for being lost.** An absent seat starts as any absent seat does: a standing
   seat when `up` or the reboot return (15.7) starts it, a lane when mail reaches it, with its seat resume.
 
