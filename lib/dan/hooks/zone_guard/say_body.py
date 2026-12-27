@@ -1,7 +1,8 @@
 import re
 
 from dan.hooks.words.drop_comments import drop_comments
-from dan.hooks.words.tokens import _ESCAPED, _PIECE, tokens
+from dan.hooks.words.shell_reader import ShellReader
+from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.first_operand import first_operand
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
@@ -16,7 +17,7 @@ def _mask(m):
 
 
 def _mask_piece(m):
-    return _ESCAPED.sub(_mask, m[0]) if m[0][0] == '"' else _mask(m)
+    return ShellReader.ESCAPED.sub(_mask, m[0]) if m[0][0] == '"' else _mask(m)
 
 
 def _flag(cmd, word):
@@ -36,7 +37,7 @@ def _literal(ctx, words, count):
         return False
     line = drop_comments(line)
     try:
-        raw, masked = tokens(line), tokens(_PIECE.sub(_mask_piece, line))
+        raw, masked = tokens(line), tokens(ShellReader.PIECE.sub(_mask_piece, line))
     except ValueError:
         return False
     if list(map(len, raw)) != list(map(len, masked)):

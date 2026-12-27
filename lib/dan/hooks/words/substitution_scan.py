@@ -6,14 +6,10 @@ from dan.hooks.words.brace_span import brace_span
 from dan.hooks.words.dollar_span import dollar_span
 from dan.hooks.words.pending_bodies import pending_bodies
 from dan.hooks.words.shell_keywords import KEYWORDS
+from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.span_memo import SpanMemo
-from dan.hooks.words.tokens import _HEREDOC
 
-# An unquoted one of these puts the next character at a word start, where a `#` starts a comment (drop_comments'
-# word breaks).
 _BREAKS = frozenset(" \t\n;&")
-# `case` as a whole word where a command starts in a $( ) span: after its `(`, a `;`, `&`, `|`, newline or `(`, or a
-# keyword, `!` or `{`, blanks skipped. Its `)` patterns would close the span early, so such a span is not read.
 _CASE = re.compile(r"(?<![^\s;&|()<>])case(?![^\s;&|()<>])")
 _COMMAND_START = re.compile(rf"(?:\A|[;&|\n(]|(?<![^\s;&|()<>])(?:{'|'.join(sorted(KEYWORDS))}|!|\{{))[ \t]*\Z")
 
@@ -95,11 +91,11 @@ class SubstitutionScan:
 
     def heredoc_start(self, _dq):
         """Past `<<<`, or past `<<`, keeping its here-doc pending until its line's newline. Raises ValueError for a
-        `<<` that _HEREDOC cannot place (no delimiter word it reads, or no line ending the body)."""
+        `<<` that ShellReader.HEREDOC cannot place (no delimiter word it reads, or no line ending the body)."""
         if self.cmd.startswith("<<<", self.i):
             self.i += 3
             return []
-        m = _HEREDOC.match(self.cmd, self.i)
+        m = ShellReader.HEREDOC.match(self.cmd, self.i)
         if m is None:
             raise ValueError("a here-doc the guard cannot place")
         literal = bool(m["quote"]) or "\\" in self.cmd[m.start():m.start("word")]

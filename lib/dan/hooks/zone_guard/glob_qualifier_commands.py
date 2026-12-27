@@ -1,9 +1,8 @@
 import re
 
-from dan.hooks.words.drop_comments import drop_comments
 from dan.hooks.words.shell_keywords import KEYWORDS
+from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.span_end import span_end
-from dan.hooks.words.tokens import _PIECE, _read_lines, _strip_heredocs
 
 _RANGE = re.compile(r"<\d*-\d*>")
 _BREAKS = frozenset(" \t\r\n;&|<>")
@@ -28,7 +27,7 @@ def glob_qualifier_commands(cmd: str) -> list[str]:
     read as both, and as a subshell alone when it is no list that can be read. As zsh reads it, a body ends at the first
     closing delimiter, a quoted one included. Raises ValueError holding the word for any other list that runs a command
     by name (`+name`) or that cannot be read."""
-    pieces = _pieces(_read_lines(drop_comments(_strip_heredocs(cmd))))
+    pieces = _pieces(ShellReader.lines(cmd))
     closes = _closes(pieces)
     closing = set(closes.values())
     found, word, start, i = [], "", True, 0
@@ -62,7 +61,7 @@ def _step(pieces, i, closing, word, start):
 def _pieces(text):
     out, i = [], 0
     while i < len(text):
-        m = _PIECE.match(text, i) or _RANGE.match(text, i)
+        m = ShellReader.PIECE.match(text, i) or _RANGE.match(text, i)
         end = m.end() if m else span_end(text, i) or i + 1
         out.append(text[i:end])
         i = end
