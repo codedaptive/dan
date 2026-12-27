@@ -1394,8 +1394,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **Run at login, without Bob.** `ccdan init` writes two per-user launchd agents in the user LaunchAgents folder:
   `com.codeteam.dan.<manifest-stem>.login` uses `RunAtLoad` to run `codeteam2 up <manifest> --resume --if-was-up`,
   and `com.codeteam.dan.<manifest-stem>.minute` uses `StartInterval` 60 to run `codeteam2 ensure-loop <manifest>`.
-  Init loads neither; launchd loads them at the next login. `codeteam teardown` removes both files. The herdr
-  plugin's startup hook no longer brings a team back.
+  Init loads neither; launchd loads them at the next login. `codeteam teardown` unloads each agent before removing its
+  plist and reports `<label>: still loaded` if unloading does not succeed. The herdr plugin's startup hook no longer
+  brings a team back.
 - **What retires:** runtime's cron line that runs `codeteam2 ensure-loop` every minute, once the launchd agents
   are published, so the minute agent is the one runner.
 - **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
