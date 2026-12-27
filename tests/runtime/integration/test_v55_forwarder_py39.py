@@ -45,6 +45,7 @@ def test_forwarder_fault_line_py39(tmp_path):
     assert len(lines) == 1
     forward_log = tmp_path / ".local/state/codeteam-mail-forward/forward.log"
     assert "fault line not written" not in forward_log.read_text()
+    assert "repeated fault not raised" not in forward_log.read_text()
     probe = subprocess.run(
         [str(python), "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
          "from dan.failures.parse_fault_line import parse_fault_line; "

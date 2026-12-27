@@ -43,7 +43,7 @@ LAND_ORC_BULLETS_V55 = (
     "A security finding holds "
     "nothing on the private branches. "
     "{findings} {lander} lands approved squashes on integration "
-    "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
+    "with the landing script and runs the combined integration tests and publishes them to the base. You do not sequence or hold landings.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
     "another's unfinished work."
@@ -51,12 +51,12 @@ LAND_ORC_BULLETS_V55 = (
 
 LAND_ORC_APPROVAL_V55 = {
     "kong": (
-        "goes to {reviewer}. {reviewer} approves it (G5); a security finding never holds that approval or a landing: {reviewer} "
+        "goes to {reviewer}. {reviewer} approves it in approval review; a security finding never holds that approval or a landing: {reviewer} "
         "raises it to you at once with its severity, file:line and owning zone and records it once the squash is "
         "published, and it becomes a FIX-FORWARD request in that zone."
     ),
     "scripted": (
-        "the landing tool approves itself once it would merge onto integration cleanly{scripted_proof} (G5); "
+        "the landing tool approves itself once it would merge onto integration cleanly{scripted_proof}, in approval review; "
         "no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
         "with its severity and file:line, where it becomes a FIX-FORWARD request, and {reviewer} raises it to you."

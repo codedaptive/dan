@@ -10,6 +10,7 @@ from dan.manifest.v54_refusal import v54_refusal
 from dan.model.branch_groups import BACKUP_PREFIX
 from dan.paths.state_root import state_root
 from dan.runtime.git import flat, short
+from dan.runtime.lane_exchange import lane_exchange
 from dan.runtime.refuse_v54 import refuse_v54
 
 TEAM_LINKS = "team-links"
@@ -181,7 +182,7 @@ class _TeamTiers:
         return self.tier_wt("exchange")
 
     def lane_exchange(self) -> Path | None:
-        return None if self.lab else self.ex_wt()
+        return lane_exchange(self)
 
     def tier_of(self, name):
         if name == "orc":

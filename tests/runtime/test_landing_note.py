@@ -7,9 +7,9 @@ import pytest
 
 V55_NOTE = (
     "\n\nOn a team that lands with ccdan land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
-    "`main` holds proven code and moves only when the landing script publishes a squash (G8); "
-    "`integration` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
-    "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; findings go back to the "
+    "`main` holds proven code and moves only when the landing script publishes a squash; "
+    "`integration` is where one approved squash at a time is landed and tested by the combined integration tests. Each zone's "
+    "work goes up as one squash, approved by Kong in approval review and landed by Nagatha; findings go back to the "
     "zone's coordinator. A publish is the last step; `validate-run` tests the tip of "
     "`main` and failures are fixed forward. Only the landing script moves `main` and "
     "`integration`; nobody commits on them."

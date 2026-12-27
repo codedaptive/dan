@@ -35,7 +35,7 @@ def test_land_role_values(runtime_session, seat_role_team, mode):
 
 
 @pytest.mark.parametrize("version,approval,lab,expected", [
-    (True, "kong", False, "approved by Rev-Q (G5) and landed by Land-Q"),
+    (True, "kong", False, "approved by Rev-Q in approval review and landed by Land-Q"),
     (True, "scripted", False, "landed by Land-Q"),
 ])
 def test_landing_note(seat_role_team, version, approval, lab, expected):

@@ -10,6 +10,7 @@ from dan.paths.program_name import program_name
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.director_line import director_line
 from dan.runtime.jin_role_values import jin_role_values
+from dan.runtime.lane_exchange import lane_exchange
 from dan.runtime.roles_landing import history_words, landing_note
 from dan.runtime.validate_role_values import validate_role_values
 
@@ -20,8 +21,8 @@ class RoleValues(Resources):
     def branch_rows(self, t, lane_branch="Lane branches"):
         if landing(t):
             return (
-                f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
-                f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
+                f"| `{t.base}` | Proven code; moved only by the landing script's publish. |\n"
+                f"| `{t.integration}` | Where one approved squash at a time is landed and tested by the combined integration tests; only the "
                 "landing script moves it. |\n"
                 "| `zone/<zone>` | One per zone, orc included: the zone's work since "
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
@@ -76,7 +77,7 @@ class RoleValues(Resources):
             "repo": t.repo,
             "design_wt": t.repo,
             "integration_worktree": "" if t.lab else t.int_wt(),
-            "exchange_worktree": t.lane_exchange() or "",
+            "exchange_worktree": lane_exchange(t) or "",
             "push_up": t.cmd("push-up"),
             "pull_down": t.cmd("pull-down"),
             "land": self.land_cmd(t),
@@ -160,7 +161,7 @@ class RoleValues(Resources):
             ),
             "g2_review": "does the change review",
             "lead_review": "",
-            "join_rerun": "run G1 again",
+            "join_rerun": "run the request checks again",
             "lead_ccjin": ", `make zone-test-one` on its granted turn, normally through its test-runner",
             **jin_role_values(t),
             **self.land_role_values(t),

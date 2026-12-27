@@ -43,7 +43,6 @@ def lab_roles(runtime_session):
             guard_per="land",
             mirror_remote="none",
         )
-        ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
         return ns
 
     return SimpleNamespace(cl=runtime_session, team=team)

@@ -59,9 +59,12 @@ def _keep_failed(machine, path, out):
         if _fault(str(path.parent)):
             try:
                 from dan.failures.raise_repeated_fault import raise_repeated_fault
+                from dan.failures.tool_owner import tool_owner
                 from dan.paths.fault_log import fault_log_path
-                raise_repeated_fault(LocalFiles(), SystemClock(), fault_log_path(HOME), "forward-failed", "Orc-Dan",
-                                     lambda to, text: say(to, f"{text}; owner Dan"))
+                from dan.paths.program_name import program_name
+                tool = program_name("codeteam-mail-forward")
+                raise_repeated_fault(LocalFiles(), SystemClock(), fault_log_path(HOME), "forward-failed",
+                                     f"Orc-{tool_owner(tool)}", say, tool=tool, team=None)
             except Exception as error:
                 _log(f"repeated fault not raised: {error}")
         marker.write_text(json.dumps({"first": time.time(), "machine": machine, "later_accepted": False}))

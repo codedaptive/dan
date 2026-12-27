@@ -9,6 +9,7 @@ from pathlib import Path
 from dan.manifest import launch
 from dan.manifest.landing import land_v55
 from dan.paths.env_name import env_name
+from dan.runtime.lane_exchange import lane_exchange
 
 from .resources import Resources
 from .seat_settings_files import seat_settings_files
@@ -49,7 +50,7 @@ class Scripts(Resources):
         lanes = self.load_json(t.team_file, {}).get("lanes", {})
         if name in lanes:
             lane = lanes[name]
-            exports += launch.lane_exports(lane, t.lane_exchange(), self.lane_wt(t, name, lane), self.TOOL_DIR)
+            exports += launch.lane_exports(lane, lane_exchange(t), self.lane_wt(t, name, lane), self.TOOL_DIR)
         return exports
 
     @staticmethod

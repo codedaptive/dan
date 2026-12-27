@@ -159,7 +159,6 @@ def team(tmp_path, shared_files):
         effort_of=lambda n: None, lane_dir=lambda n: tmp_path, cmd=lambda v: f"codeteam {v}",
         expand=lambda v: v, scratchpad=lambda n: tmp_path / "scratch" / n, ex_wt=lambda: tmp_path,
     )
-    ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
     return ns
 
 

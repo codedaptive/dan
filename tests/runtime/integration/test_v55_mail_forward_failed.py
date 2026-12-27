@@ -218,7 +218,10 @@ esac
                                                 "general", "ccdan", "NOTE"] for line in note_lines)
             assert all(line.split()[5] == ("Orc-Dan" if "forward-failed" in line else "creator")
                        for line in note_lines)
-            assert all(line.rsplit("|", 1)[0].endswith("; owner Dan")
+            outbox = home / ".local/state/codeteam/mail-outbox"
+            assert all(line == f"say {forwarder.resolve().parents[1] / 'teams/codeteam-jj.toml'} general ccdan NOTE "
+                               f"Orc-Dan fault forward-failed seen twice within 60 minutes, in {outbox} and {outbox}; "
+                               f"owner Dan|1"
                        for line in note_lines if "forward-failed" in line)
             assert all(line.rsplit("|", 1)[1] == "1" for line in note_lines)
             fault_lines = faults.read_text().splitlines() if faults.exists() else []

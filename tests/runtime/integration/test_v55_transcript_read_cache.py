@@ -75,3 +75,29 @@ def test_helper_state_read_cache(runtime_session, watch_transcript, monkeypatch,
     else:
         assert second == ("handed back", "done", "2026-01-01T00:00:03.000Z")
     assert len(reads) == expected_reads
+
+
+def test_records_of_evicts_oldest_at_capacity(runtime_session, tmp_path, monkeypatch):
+    files = runtime_session.ports.files
+    paths = [tmp_path / f"transcript-{i}.jsonl" for i in range(257)]
+    for path in paths:
+        files.write_text(path, '{"type":"user"}\n')
+
+    reads = []
+    read_text = files.read_text
+
+    def count_reads(path, *, errors="strict"):
+        reads.append(path)
+        return read_text(path, errors=errors)
+
+    monkeypatch.setattr(files, "read_text", count_reads)
+    for path in paths[:256]:
+        runtime_session.records_of(path)
+    runtime_session.records_of(paths[0])
+    runtime_session.records_of(paths[256])
+    runtime_session.records_of(paths[1])
+    runtime_session.records_of(paths[256])
+
+    assert reads.count(paths[0]) == 1
+    assert reads.count(paths[1]) == 2
+    assert reads.count(paths[256]) == 1

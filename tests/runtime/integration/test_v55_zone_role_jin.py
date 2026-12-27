@@ -24,8 +24,11 @@ def test_zone_role_follows_jin(runtime_session, seat_role_team, jin, switched, a
     template = Path(__file__).resolve().parents[3] / "roles" / "zone-v55.md"
     text = runtime_session.render(template.read_text(), values)
     lines = text.splitlines()
-    g1 = next(line for line in lines if line.startswith("2. **G1, G2:**"))
-    g4 = next(line for line in lines if line.startswith("4. **G4, after each join:**"))
+    g1_lines = [line for line in lines if line.startswith("2. **The request checks and change review:**")]
+    g4_lines = [line for line in lines if line.startswith("4. **Zone integration tests (ZIT), after each join:**")]
+    assert len(g1_lines) == 1
+    assert len(g4_lines) == 1
+    g1, g4 = g1_lines[0], g4_lines[0]
     assert "`make clean`" in g4
     assert "tingclean" not in text
     where_files = next(line for line in lines if line.startswith("- Where files go:"))
