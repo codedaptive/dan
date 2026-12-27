@@ -36,7 +36,7 @@ def test_reconcile_job_exit(ports, monkeypatch, tmp_path, kind, child_exit, reco
     if manifest is not None:
         manifest_path = tmp_path / "team.toml"
         jin = "jin = 2\n" if manifest == ["jin.toml"] else ""
-        ports.files.write_atomic(manifest_path, f"[land]\n{jin}root_files = {json.dumps(manifest)}\n")
+        ports.files.write_atomic(manifest_path, f"[land]\n{jin}")
         job["env"] = {env_name("CODETEAM_MANIFEST"): str(manifest_path)}
     if stopped is not None:
         job.update(stopped=stopped, reason=reason)

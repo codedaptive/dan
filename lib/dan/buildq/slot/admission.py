@@ -5,11 +5,10 @@ from pathlib import Path
 
 from dan.buildq.is_always import is_always
 from dan.buildq.launch import start_runner
-from dan.buildq.queue import store_job
+from dan.buildq.queue import queue_lock, store_job
 from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.always_refused import AlwaysRefused
 from dan.buildq.slot.beat_age_seconds import beat_age_seconds
-from dan.buildq.slot.bounded_queue_lock import bounded_queue_lock
 from dan.buildq.slot.fault_reason import fault_reason
 from dan.buildq.slot.job_origin import job_origin
 from dan.buildq.slot.lock_take_time import lock_take_time
@@ -78,7 +77,7 @@ def write_job(ports, q, name, args, *, binary: str | None = None, format_stamp=s
         job["fingerprint"] = tree_fingerprint(ports)
     ports.files.ensure_folder(q, private=not ports.files.exists(q))
     try:
-        with bounded_queue_lock(ports, q, ticket):
+        with queue_lock(ports, q, ticket):
             if twin := queued_twin(ports, q, job):
                 return twin, False
             store_job(ports, q, ticket, job)
@@ -144,7 +143,7 @@ def claim_fallback(ports, q, jf, why):
     one. Returns the state the job was in before, so a caller finding "running" runs as the granted turn. When
     Q/.lock cannot be taken in time, the lock-wait fault line is written and LockStall raised."""
     try:
-        with bounded_queue_lock(ports, q, jf.stem):
+        with queue_lock(ports, q, jf.stem):
             job = json.loads(ports.files.read_text(jf))
             before = job["state"]
             if before == "queued":

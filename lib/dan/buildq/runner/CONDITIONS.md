@@ -51,6 +51,7 @@
 - The running record retains the child’s environment — tests/buildq/runner/integration/test_buildq_settled_env.py::test_runner_start_keeps_running_env
 - Startup scrubs settled records while holding the runner lock — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
 - A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
+- A runner starting while Q/.lock is held keeps beating during its startup settle — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_beats_while_waiting_for_queue_lock
 - Team shares, the ccjin dev share and worktree ownership constrain admission — tests/buildq/runner/integration/test_buildq_team_slot.py::test_start_jobs
 - Heartbeats retain existing fields and literal team counts — tests/buildq/runner/integration/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
 - An adopted job without a live child needs a fresh record — tests/buildq/scenarios/integration/test_restart.py::test_missing_child

@@ -40,7 +40,7 @@ def test_adopted_run_settles_from_own_record(world, ports, fresh, other, manifes
     env = {}
     if manifest:
         path = world.q.parent / "job.toml"
-        ports.files.write_text(path, '[land]\nroot_files = ["queue.toml"]\n')
+        ports.files.write_text(path, '[land]\n')
         env[env_name("CODETEAM_MANIFEST")] = str(path)
 
     for ticket in (fresh, other):

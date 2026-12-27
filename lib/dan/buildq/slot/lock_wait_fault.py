@@ -7,11 +7,12 @@ from dan.paths.fault_log import fault_log_path
 
 
 def lock_wait_fault(ports, error: LockStall, reason: str | None = None, *,
-                    purpose: str = "record the build's exit", outcome: str = "the job is left for the runner") -> None:
+                    purpose: str = "record the build's exit", outcome: str = "the job is left for the runner",
+                    tool: str = SLOT) -> None:
     """Appends the lock-wait fault line for creator, naming the caller's folder and why the write did not happen:
     Q/.lock could not be taken (`error` has a cause; no minutes lost), or the wait for it gave up. `purpose`
-    names the write and `outcome` what its absence leaves. `reason`, when given, ends the line's reason. A fault log
-    that cannot be written is swallowed."""
+    names the write and `outcome` what its absence leaves. `reason`, when given, ends the line's reason. `tool` is
+    the tool the line is logged under. A fault log that cannot be written is swallowed."""
     if error.__cause__ is not None:
         failure, minutes_lost = "could not take Q/.lock", 0.0
     else:
@@ -20,7 +21,7 @@ def lock_wait_fault(ports, error: LockStall, reason: str | None = None, *,
     if reason:
         line += f"; {reason}"
     try:
-        append_unless_logged(ports.files, ports.clock, fault_log_path(ports.home), tool=SLOT, version="unknown",
+        append_unless_logged(ports.files, ports.clock, fault_log_path(ports.home), tool=tool, version="unknown",
                              reason=line, folder=fault_folder(ports, None), minutes_lost=minutes_lost)
     except OSError:
         pass

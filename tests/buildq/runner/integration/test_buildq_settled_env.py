@@ -68,6 +68,28 @@ def test_once_startup_cleans_settled_records_before_tick_under_lock(ports, held,
     assert observed == [(True, {}, {}, {"JOBENV_FAKE": "x"})]
 
 
+def test_once_startup_beats_while_waiting_for_queue_lock(ports, tmp_path, monkeypatch):
+    q = tmp_path / "queue"
+    ports.files.ensure_folder(q)
+    put(ports, q, job("D", state="done", env={"JOBENV_FAKE": "x"}))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_DIR"), str(q))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_QUEUE_CONF"), str(tmp_path / "queue.toml"))
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_TICK"), "0.05")
+    monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0.5")
+    monkeypatch.setattr(Runner, "tick", lambda runner: False)
+    lock = ports.files.lock(q / ".lock")
+    beat = tmp_path / "queue-runner.json"
+    beats = []
+    for delay in (.02, .08):
+        ports.clock.call_later(delay, lambda: beats.append(
+            json.loads(ports.files.read_text(beat))["beat"] if ports.files.exists(beat) else None))
+    ports.clock.call_later(.12, lambda: ports.files.unlock(lock))
+    assert main_module.main(ports, ["--once"]) == 0
+    assert len(beats) == 2 and all(isinstance(value, (int, float)) for value in beats)
+    assert beats[1] > beats[0]
+    assert read(ports, q, "D")["env"] == {}
+
+
 def test_once_startup_continues_when_settled_env_lock_stalls(ports, tmp_path, monkeypatch, capsys):
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
