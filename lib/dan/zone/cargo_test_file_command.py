@@ -2,29 +2,26 @@ import shlex
 from functools import partial
 from pathlib import Path
 
+from dan.zone.cargo_module_target import cargo_module_target
 from dan.zone.cargo_test_targets import cargo_test_targets
 from dan.zone.package_of import package_of
 from dan.zone.storage import is_file, walk
 
 
-def _tests_folder_and_stem(target: Path, landing: bool) -> tuple[Path, str] | None:
-    if target.suffix == ".rs" and target.parent.name == "tests":
-        return target.parent, target.stem
-    if landing and target.name == "main.rs" and target.parent.parent.name == "tests":
-        return target.parent.parent, target.parent.name
-    return None
-
-
-def _test_name(root: Path, target: Path, crate: Path, landing: bool, *, ports) -> str | None:
-    if landing:
-        file = ports.files.resolve(root / target)
-        for path, name in cargo_test_targets(crate, ports=ports).items():
-            if ports.files.resolve(crate / path) == file:
-                return name
-    found = _tests_folder_and_stem(target, landing)
-    if found and ports.files.resolve(root / found[0]) == crate / "tests":
-        return found[1]
-    return None
+def _test_target(file: Path, crate: Path, landing: bool, *, ports) -> tuple[str, str] | None:
+    under_tests = file.is_relative_to(crate / "tests") and file.suffix == ".rs"
+    if not landing and not under_tests:
+        return None
+    targets = cargo_test_targets(crate, ports=ports)
+    resolved = ports.files.resolve(file)
+    for path, name in targets.items():
+        if ports.files.resolve(crate / path) == resolved:
+            return name, ""
+    if not under_tests:
+        return None
+    if file.parent == crate / "tests":
+        return file.stem, ""
+    return cargo_module_target(crate, file.relative_to(crate), targets, ports=ports)
 
 
 def _own_package(crate: Path, *, ports) -> str | None:
@@ -36,30 +33,37 @@ def _own_package(crate: Path, *, ports) -> str | None:
     return None
 
 
-def _filter_args(selector: str | None) -> list[str]:
+def _filter_args(selector: str | None, prefix: str) -> list[str]:
+    selector = selector or ""
     try:
-        words = shlex.split(selector or "")
+        words = shlex.split(selector)
     except ValueError:
         words = selector.split()
+    if prefix:
+        filtered = False
+        for index, word in enumerate(words):
+            if word.startswith("-") or (index and words[index - 1] == "--skip"):
+                continue
+            words[index] = prefix + word
+            filtered = True
+        if not filtered:
+            words.insert(0, prefix)
     return ["--", *words] if len(words) > 1 else words
 
 
 def cargo_test_file_command(root: Path, target: Path, *, selector: str | None = None, landing: bool = False,
                             ports) -> list[str] | None:
-    found = _tests_folder_and_stem(target, landing)
-    if found is None and not landing:
-        return None
-    folder = found[0] if found else target.parent
     base = ports.files.resolve(root)
-    crate = package_of(root, folder.as_posix(), ports=ports) or (base if landing else None)
+    crate = package_of(root, target.parent.as_posix(), ports=ports) or (base if landing else None)
     if crate is None or not crate.is_relative_to(base):
         return None
-    test = _test_name(root, target, crate, landing, ports=ports)
-    if test is None:
+    found = _test_target(ports.files.resolve(root / target.parent) / target.name, crate, landing, ports=ports)
+    if found is None:
         return None
     package = _own_package(crate, ports=ports)
     if package is None:
         return None
+    test, prefix = found
     return [str(ports.root / "bin/cargo"), "test",
             "--manifest-path", (crate.relative_to(base) / "Cargo.toml").as_posix(),
-            "-p", package, "--test", test, *_filter_args(selector)]
+            "-p", package, "--test", test, *_filter_args(selector, prefix)]

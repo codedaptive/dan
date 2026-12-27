@@ -8,6 +8,7 @@ import json
 import sys
 
 import pytest
+from dan.paths.env_name import env_name
 
 TU, TI, TV = "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py"
 ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.py", "zone/tests/validation/land-docs.py"
@@ -59,21 +60,28 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     assert plan_tests(plan_tree / rel, rel, owned, group, ports=zone_ports) == (runs, skipped)
 
 
-@pytest.mark.parametrize("target,group,record_group,child_group,path_key", [
-    pytest.param("tests/integration/test_x.py", None, "integration", "integration", True, id="python-unset"),
-    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", True, id="python-nested-unset"),
-    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", False, id="python-integration"),
-    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", True, id="rust-target-unset"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", False, id="rust-file-integration"),
-    pytest.param("tests/unit", None, "unit", None, False, id="root-cargo-python-unit"),
-    pytest.param("tests/integration", None, "integration", "integration", True, id="python-folder-unset"),
-    pytest.param("tests/integration", "unit", "unit", None, False, id="python-folder-group-unit"),
-    pytest.param("tests/zone/integration", None, "integration", "integration", True, id="python-folder-nested-unset"),
-    pytest.param("pkg/tests/integration", None, "unit", None, False, id="python-folder-outside-tests"),
-    pytest.param("tests/integration/run.sh", None, "integration", "integration", True, id="shell-unset"),
+@pytest.mark.parametrize("target,group,record_group,child_group,path_key,declared,root", [
+    pytest.param("tests/integration/test_x.py", None, "integration", "integration", True, False, None, id="python-unset"),
+    pytest.param("pkg/tests/integration/test_x.py", None, "integration", "integration", True, False, None, id="python-nested-unset"),
+    pytest.param("tests/integration/test_x.py", "integration", "integration", "integration", False, False, None, id="python-integration"),
+    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", True, False, "main", id="rust-target-unset"),
+    pytest.param("crates/x/tests/stamp_tests", None, "integration", "integration", True, True, "main", id="rust-target-declared"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", False, False, "main", id="rust-file-integration"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "main", id="rust-module-declared"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "sibling", id="rust-sibling-root-declared"),
+    pytest.param("crates/x/tests/stamp_tests/a/mod.rs", None, "integration", "integration", True, True, "main", id="rust-nested-mod-declared"),
+    pytest.param("crates/x/tests/top.rs", None, "unit", None, False, True, "main", id="rust-outside-target-declared"),
+    pytest.param("tests/unit", None, "unit", None, False, False, None, id="root-cargo-python-unit"),
+    pytest.param("tests/integration", None, "integration", "integration", True, False, None, id="python-folder-unset"),
+    pytest.param("tests/integration", "unit", "unit", None, False, False, None, id="python-folder-group-unit"),
+    pytest.param("tests/zone/integration", None, "integration", "integration", True, False, None, id="python-folder-nested-unset"),
+    pytest.param("pkg/tests/integration", None, "unit", None, False, False, None, id="python-folder-outside-tests"),
+    pytest.param("tests/integration/run.sh", None, "integration", "integration", True, False, None, id="shell-unset"),
 ])
-def test_dir_group_record(real_zone, target, group, record_group, child_group, path_key):
+def test_dir_group_record(real_zone, target, group, record_group, child_group, path_key, declared, root):
     repo, env, run = real_zone
+    if declared:
+        env[env_name("CODETEAM_TEST_ONE_RUST_MODULES")] = "1"
     if group:
         env["GROUP"] = group
     if target == "tests/unit":
@@ -86,8 +94,13 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group, p
         (repo / "Makefile").write_text("test-one:\n\t@true\n")
         (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
-        (repo / "crates/x/tests/stamp_tests/main.rs").write_text("fn main() {}\n")
+        root_file = "crates/x/tests/stamp_tests.rs" if root == "sibling" else "crates/x/tests/stamp_tests/main.rs"
+        (repo / root_file).write_text("fn main() {}\n")
         (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+        (repo / "crates/x/tests/top.rs").write_text("fn sample() {}\n")
+        if target.endswith("/a/mod.rs"):
+            (repo / target).parent.mkdir(parents=True)
+            (repo / target).write_text("fn sample() {}\n")
     elif not (repo / target).suffix:
         (repo / target).mkdir(parents=True)
         (repo / target / "test_x.py").write_text("def test_x(): pass\n")

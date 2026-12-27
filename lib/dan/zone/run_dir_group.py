@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from dan.paths.env_name import env_name
+from dan.zone.is_declared_rust_module import is_declared_rust_module
 from dan.zone.is_own_test_one import is_own_test_one
 from dan.zone.is_rust_target_dir import is_rust_target_dir
 from dan.zone.ports import Ports
@@ -55,7 +56,8 @@ def run_dir_group(root: Path, target: str | None, key: str = "", *, entry: Liter
         return ports, key, None
     requested = test_group(ports.env)
     grouped = replace(ports, env={**ports.env, group_name: group, "GROUP": group})
-    if rust_target and rust_target != path and requested == "unit":
+    if (rust_target and rust_target != path and requested == "unit"
+            and (explicit or not is_declared_rust_module(path, rust_target, ports=ports))):
         rel = rust_target.relative_to(root)
         return grouped if entry == "test" and not explicit else ports, key, refused_text(
             f"{target} is a file of the Rust integration target {rel}, so it runs no test of its own. "

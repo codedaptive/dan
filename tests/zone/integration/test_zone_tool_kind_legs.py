@@ -57,11 +57,14 @@ def test_selected_legs(checkout, target, group, extra, targets, ignored):
                  "DIR=crates/sink GROUP=unit", [], id="flush-integration"),
     pytest.param("crates/sink/tests/flush.rs", "validation", 5, False,
                  "DIR=crates/sink GROUP=unit", [], id="flush-validation"),
+    pytest.param("crates/sink/tests/helpers/x.rs", "unit", 5, False,
+                 "crates/sink/tests/helpers/x.rs", [], id="unreachable-module"),
 ])
 def test_cargo_test_one(checkout, target, group, code, command, token, absent):
     p = checkout.ports
     checkout.write("crates/sink/Cargo.toml", '[package]\nname = "obs-sink"\n')
     checkout.write("crates/sink/tests/flush.rs", "")
+    checkout.write("crates/sink/tests/helpers/x.rs", "")
     checkout.write("crates/sink/src/lib.rs", "")
     checkout.write("crates/sink/src/x_tests.rs", "")
     if group:

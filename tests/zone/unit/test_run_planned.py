@@ -88,42 +88,93 @@ def test_run_planned(runs, capsys, case):
         assert out[-1] == case["last"]
 
 
-@pytest.mark.parametrize("path, code, output, result, ending, variables", [
+@pytest.mark.parametrize("path, code, output, result, ending, variables, extra_files, manifest, argv", [
     pytest.param("crates/sink/tests/flush.rs", 0,
                  "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
-                 ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"], {}, id="passed"),
+                 ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"], {}, {}, "", None, id="passed"),
     pytest.param("crates/sink/tests/flush.rs", 0,
                  "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
-                 ["test-one: target: no tests"], {}, id="zero-tests"),
+                 ["test-one: target: no tests"], {}, {}, "", None, id="zero-tests"),
     pytest.param("crates/sink/tests/flush.rs", 101,
                  "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out", 1,
                  ["FAIL crates/sink/tests/flush.rs (exit 101, 0.0 s)",
-                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/flush.rs"], {}, id="failure"),
+                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/flush.rs"], {}, {}, "", None, id="failure"),
     pytest.param("crates/sink/src/lib.rs", 0, None, 1,
                  ["FAIL crates/sink/src/lib.rs (not a cargo test file)",
-                  "test-one: 0 legs ok, 1 failed: crates/sink/src/lib.rs"], {}, id="not-test-file"),
+                  "test-one: 0 legs ok, 1 failed: crates/sink/src/lib.rs"], {}, {}, "", None, id="not-test-file"),
     pytest.param("crates/sink/tests/flush.rs", 0,
                  "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out", 0,
                  ["ok   crates/sink/tests/flush.rs (0.0 s)", "test-one: 1 legs ok, 0 failed"],
                  {env_name("CODETEAM_LANDING"): "1", env_name("CODETEAM_TEST_GROUP"): "unit",
-                  env_name("CODETEAM_RIT_SELECTOR"): "flush_ok"}, id="landing-unit-no-selector"),
+                  env_name("CODETEAM_RIT_SELECTOR"): "flush_ok"}, {}, "", None, id="landing-unit-no-selector"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""}, "",
+                 ["--test", "validation", "concurrency::"], id="module"),
+    pytest.param("crates/sink/tests/validation/a/b.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod a;\n", "tests/validation/a/mod.rs": "mod b;\n",
+                  "tests/validation/a/b.rs": ""}, "",
+                 ["--test", "validation", "a::b::"], id="nested-module"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""},
+                 '\n[[test]]\nname = "slow"\npath = "tests/validation/main.rs"\n',
+                 ["--test", "slow", "concurrency::"], id="named-module-target"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None,
+                 {env_name("CODETEAM_LANDING"): "1", env_name("CODETEAM_TEST_GROUP"): "integration",
+                  env_name("CODETEAM_RIT_SELECTOR"): "flush_ok"},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""}, "",
+                 ["--test", "validation", "concurrency::flush_ok"], id="module-one-selector"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None,
+                 {env_name("CODETEAM_LANDING"): "1", env_name("CODETEAM_TEST_GROUP"): "integration",
+                  env_name("CODETEAM_RIT_SELECTOR"): "a b"},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""}, "",
+                 ["--test", "validation", "--", "concurrency::a", "concurrency::b"], id="module-two-selectors"),
+    pytest.param("crates/sink/tests/flush.rs", 0, "test result: ok. 1 passed", 0, None, {}, {},
+                 '\n[[test]]\nname = "sink-flush"\npath = "tests/flush.rs"\n',
+                 ["--test", "sink-flush"], id="renamed-direct-unit"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/smoke.rs": "",
+                  "tests/validation/concurrency.rs": ""},
+                 '\n[[test]]\nname = "smoke"\npath = "tests/validation/smoke.rs"\n',
+                 ["--test", "validation", "concurrency::"], id="main-first"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/smoke.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""},
+                 '\n[[test]]\nname = "smoke"\npath = "tests/validation/smoke.rs"\n',
+                 ["--test", "smoke", "concurrency::"], id="sibling-root-only"),
+    pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/smoke.rs": "",
+                  "tests/validation/concurrency.rs": ""},
+                 '\n[[test]]\nname = "smoke"\npath = "tests/validation/smoke.rs"\n'
+                 '\n[[test]]\nname = "slow"\npath = "tests/validation/main.rs"\n',
+                 ["--test", "slow", "concurrency::"], id="named-main-first"),
+    pytest.param("crates/sink/tests/validation/helpers/x.rs", 0, None, 1,
+                 ["FAIL crates/sink/tests/validation/helpers/x.rs (not a cargo test file)",
+                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/validation/helpers/x.rs"], {},
+                 {"tests/validation/main.rs": "mod other;\n", "tests/validation/helpers/x.rs": ""}, "", None,
+                 id="undeclared-first-segment"),
 ])
-def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, ending, variables):
+def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, ending, variables,
+                           extra_files, manifest, argv):
     files = runs.ports.files
     crate = tmp_path / "crates/sink"
     files.ensure_folder(crate / "tests")
-    files.write_text(crate / "Cargo.toml", '[package]\nname = "obs-sink"\n')
+    files.write_text(crate / "Cargo.toml", '[package]\nname = "obs-sink"\n' + manifest)
     files.write_text(crate / "tests/flush.rs", "")
-    runs.codes, runs.lines = {"flush": code}, {"flush": [output + "\n"] if output else []}
+    for extra, content in extra_files.items():
+        files.ensure_folder((crate / extra).parent)
+        files.write_text(crate / extra, content)
     cargo = str(runs.ports.root / "bin/cargo")
+    runs.codes = {"flush": code}
+    runs.lines = {(cargo if argv is not None else "flush"): [output + "\n"] if output else []}
     runs.ports.env.update(variables)
     env = {**ENV, **variables}
     rc = module.run_planned([("cargo", path)], PYTEST, "py3", tmp_path, env, "target", ports=runs.ports)
     assert runs.calls == ([] if output is None else [
-        ([cargo, "test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink", "--test", "flush"],
-         tmp_path, env),
+        ([cargo, "test", "--manifest-path", "crates/sink/Cargo.toml", "-p", "obs-sink",
+          *(argv if argv is not None else ["--test", "flush"])], tmp_path, env),
     ])
     assert rc == result
+    if ending is None:
+        return
     assert capsys.readouterr().out.splitlines() == ([] if output is None else [
         f"test-one: run {cargo} test --manifest-path crates/sink/Cargo.toml -p obs-sink --test flush", output,
     ]) + ending

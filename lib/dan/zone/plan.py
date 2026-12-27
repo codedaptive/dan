@@ -51,6 +51,11 @@ def _cargo_runs(folder, rel, rust_root, group, *, ports):
     files = _test_files(folder, rel, lambda f: f.endswith(".rs"), TEST_ONE_SKIP_DIRS | {"target"}, ports=ports)
     for test in sorted(files, key=str):
         norm = os.path.normpath(test)
+        crate = Path(norm).parent.parent
+        if test.parent.name != "tests" or crate == Path("."):
+            continue
+        if not is_file(rust_root / crate / "Cargo.toml", ports=ports):
+            continue
         if _rust_test(test, norm, rust_root, group, ports=ports):
             yield "cargo", norm
 
