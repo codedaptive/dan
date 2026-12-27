@@ -90,14 +90,16 @@ def test_ssh_routes(tmp_path, seat, command, refused):
                             ("zoned", "an ssh -F file"), ("walled", "an ssh -F file"))
       for name, folder, command in (("unquoted-tilde-alias", "home", "git -C ~/r x"),
                                     ("unquoted-tilde-root-alias", "home-root", "git -C ~ x"))],
-    *[pytest.param(seat, "home", f"git -C {value} x", refused or f"`{value}`",
-                   id=f"ssh-folder-{name}-{seat}")
-      for seat, refused in (("orc", "cannot read the alias"), ("designer", "cannot read the alias"),
-                            ("packages-lane", None))
-      for name, value in (("tilde-user", "~user/r"), ("tilde-plus", "~+/r"),
-                          ("tilde-minus", "~-/r"), ("tilde-number", "~2/r"))],
     *[pytest.param(seat, "home", f"git -C {value} x", refused, id=f"ssh-folder-{name}-{seat}")
-      for seat, refused in (("orc", "cannot read the alias"), ("designer", "cannot read the alias"),
+      for name, value, by_seat in (
+          ("tilde-user", "~user/r", ("an alias from git config the guard cannot read", "cannot read the alias")),
+          ("tilde-plus", "~+/r", ("an alias from git config the guard cannot read",) * 2),
+          ("tilde-minus", "~-/r", ("an alias from git config the guard cannot read",) * 2),
+          ("tilde-number", "~2/r", ("an alias from git config the guard cannot read",) * 2))
+      for seat, refused in (("orc", by_seat[0]), ("designer", by_seat[1]), ("packages-lane", f"`{value}`"))],
+    *[pytest.param(seat, "home", f"git -C {value} x", refused, id=f"ssh-folder-{name}-{seat}")
+      for seat, refused in (("orc", "an alias from git config the guard cannot read"),
+                            ("designer", "cannot read the alias"),
                             ("packages-lane", "cannot read the alias"), ("zoned", "cannot read the alias"))
       for name, value in (("tilde-glob", "~/r*"), ("tilde-brace", "~/{r,s}"), ("tilde-bracket", "~/[r]"))],
     *[pytest.param(seat, "home", f"git {option} x", "`~/x`", id=f"ssh-folder-{name}-{seat}")
