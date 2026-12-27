@@ -7,3 +7,5 @@
 - Each writer supplies a complete record for atomic publication — tests/unit/test_landing_interrupted_work.py::test_two_writers_publish_complete_records_in_completion_order
 - Publication and cut advice read Wuji request names before prose tokens — tests/unit/test_landing_publish_moves.py::test_squash_wos
 - Use a record default only for missing files and surface damaged or unreadable records — tests/unit/test_landing_interrupted_work.py::test_missing_record_default_does_not_hide_damage
+- A security finding holds no request removal on the private branches: the folder is removed, the orchestrator is told, and a joined request's finding is kept in the zone's held file — tests/unit/test_landing_request_guards.py::test_removal_holds_joined_findings_and_rolls_back_on_failure
+- A security finding holds no join on the private branches: the request joins, its new findings go to the zone's held file and the orchestrator gets a NOTE — zone/tests/integration/test_land_folders_join_findings_held.py::test_join_holds_only_new_findings
