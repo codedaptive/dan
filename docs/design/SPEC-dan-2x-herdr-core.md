@@ -1331,7 +1331,8 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   goes with `Terminals.keys` to the same address, with today's choices: a forced stop (`halt`, an asked stop) takes
   "Exit and stop tasks"; any other stop takes "Stay" and holds the seat for its background work. Enter is sent only
   with the ❯ on the chosen row; otherwise Esc. A seat with no recorded address is never read or sent to. The loop's
-  late-dialog check attempts one screen read per stop, recording the stop time before reading even if the read fails.
+  late-dialog check attempts one initial probe per `stopping_at` value, recording that value before reading even if
+  the read fails. If the probe finds a dialog, confirmation and answer selection can read the screen again.
 - **What retires:** every herdr `agent_read` and `agent_send_keys` in `confirm_exit` and in `halt`. `down --close`,
   which closes the herdr workspace, goes to step 6.
 
