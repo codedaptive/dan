@@ -71,6 +71,11 @@ _TOKENS = {
     'tar -xf x.tgz; echo "$(sed -f g.sed x)"': "run sed -f on its own line",
     'sed -f g.sed "$(tar -xf x.tgz)"': "run sed -f on its own line",
     "tar -xf x.tgz && print *(e:'sed -f g.sed x':)": "run sed -f on its own line",
+    "sed '1e git push' README.md": "GIT:",
+    "sed -i -f x.sed *": "writes the sed script it reads",
+    "sed -f x.sed x 2>x.s*": "writes the sed script it reads",
+    "git status; echo $(sed -f g.sed x)": "run sed -f on its own line",
+    "echo $(tar -xf x.tgz) $(sed -f g.sed x)": "run sed -f on its own line",
 }
 
 
@@ -149,7 +154,7 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz\nsed -f g.sed x", "request", "", 2, False, id="lane-sed-script-after-newline"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'tar -xf x.tgz; echo "$(sed -f g.sed x)"', "request", "", 2, False, id="lane-sed-script-in-later-substitution"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'sed -f g.sed "$(tar -xf x.tgz)"', "request", "", 2, False, id="lane-sed-script-substitution-argument"),
-    pytest.param("Designer-Dan", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz && sed -f g.sed x", "request", "", 0, False, id="designer-sed-script-after-and"),
+    pytest.param("Designer-Dan", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz && sed -f g.sed x", "request", "", 2, False, id="designer-sed-script-after-and"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz && sed -f g.sed x", "request", "Docs", 2, False, id="docs-sed-script-after-and"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz && sed -f h.sed x", "request", "Docs", 2, False, id="docs-sed-missing-script-after-and"),
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "sed -f h.sed x", "request", "Docs", 2, False, id="docs-sed-missing-script"),
@@ -182,6 +187,18 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "awk -f g.awk zone/docs/SPEC.md", "request", "", 2, False, id="lane-awk-script-spec"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "awk -f g.awk zone/docs/SPEC.md", "request", "", 2, False, id="staff-awk-script-spec"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "base64 zone/docs/SPEC.md", "request", "", 2, False, id="lane-base64-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed ':a;N;$!ba;s/\\n/ /g' README.md", "request", "", 0, False, id="lane-sed-inline-script-loop"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -e ':a;N;$!ba;s/\\n/ /g' README.md", "request", "", 0, False, id="lane-sed-expression-script-loop"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed '1e git push' README.md", "request", "", 2, False, id="lane-sed-e-git-push"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed *", "request", "", 0, False, id="lane-sed-script-glob-input"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed * > out", "request", "", 0, False, id="lane-sed-script-glob-input-redirect"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -i -f x.sed *", "request", "", 2, False, id="lane-sed-script-glob-inplace"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x 2>x.s*", "request", "", 2, False, id="lane-sed-script-glob-stderr-redirect"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo $(sed -f g.sed x)", "request", "", 0, False, id="lane-echo-sed-script-substitution"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "cat $(sed -f g.sed x)", "request", "", 0, False, id="lane-cat-sed-script-substitution"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "ls *(e:'sed -f g.sed x':)", "request", "", 0, False, id="lane-sed-script-glob-qualifier"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "git status; echo $(sed -f g.sed x)", "request", "", 2, False, id="lane-sed-script-substitution-after-command"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo $(tar -xf x.tgz) $(sed -f g.sed x)", "request", "", 2, False, id="lane-sed-script-after-substitution"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop, tokens=_TOKENS)
