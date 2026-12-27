@@ -23,6 +23,7 @@ from dan.hooks.zone_guard.prefix_folder import prefix_folder
 from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
+from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tilde_quotes import tilde_quotes
@@ -95,15 +96,10 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.ASSIGNED = {}
         ctx.state.EXPORTED = {}
     exported = ctx.state.EXPORTED
-    shadowed = {k: v for k, v in _shell_vars(handed or {}).items() if k in exported}
-    unknown = {name: "$" + name for name in shadowed}
-    ctx.state.EXPORTED = exported | unknown
-    ctx.state._depth += 1
     try:
-        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, shadowed)
+        with shadow_exports(ctx.state, _shell_vars(handed or {})) as apply_prefix:
+            _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix)
     finally:
-        ctx.state._depth -= 1
-        ctx.state.EXPORTED.update(unknown)
         for name, value in _shell_vars(ctx.state.EXPORTED).items():
             exported[name] = value if exported.get(name, value) == value else "$" + name
         if ALLEXPORT in ctx.state.EXPORTED:
@@ -111,7 +107,7 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.EXPORTED = exported
 
 
-def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, shadowed):
+def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix):
     if not packages_only:
         refuse_prompt_expansion(cmd)
     try:
@@ -132,7 +128,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
              "quote it with '...' or \"...\", or put the text in a file")
     judged = []
     config = config_exports(toks) if ctx.state._depth == 1 else {}
-    ctx.state.EXPORTED.update(shadowed)
+    apply_prefix()
     ctx.state.EXPORTED.update(config)
 
     def judge(seg, here, sin):

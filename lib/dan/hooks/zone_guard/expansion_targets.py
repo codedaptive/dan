@@ -15,8 +15,15 @@ def _word_targets(part, literal):
 
 
 def expansion_targets(toks: list[str], literal: frozenset[str]) -> dict[tuple[str, ...], list[str]]:
-    parts = [tuple(strip_keywords(part)) for part in segments(toks)]
-    targets = {part: names for part in parts if (names := _word_targets(part, literal))}
+    parts, targets = [], {}
+    for segment in segments(toks):
+        part = tuple(strip_keywords(segment))
+        parts.append(part)
+        names = _word_targets(part, literal)
+        if "coproc" in segment[:len(segment) - len(part)]:
+            names.append(part[0] if len(part) > 1 else "COPROC")
+        if names:
+            targets.setdefault(part, []).extend(names)
     if "((" in toks:
         for start, end, first, last in matched_groups(toks):
             if toks[start] == "((" and first <= last:
