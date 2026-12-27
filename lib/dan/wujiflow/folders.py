@@ -135,7 +135,8 @@ def add_zone_folder(self, repo, folder, name, zone, paths, *, lock=None, wait=Tr
     lock is waited out (Wuji); with wait False it raises after one call. The git worktree add takes none.
     """
     if not isinstance(zone, str):
-        raise JjError(f"add_zone_folder {', '.join(zone)}: landing sets wait for Wuji G6/G7")
+        raise JjError(f"add_zone_folder {', '.join(zone)}: "
+                      "landing sets wait for Wuji's landing and combined integration tests")
     if not zone.startswith("zone/"):
         self.git.add_worktree(repo, str(folder), zone)
         return

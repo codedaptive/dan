@@ -14,10 +14,10 @@ def lane_entry_refused(p: Path, entry: dict, is_current: Callable[[dict], bool],
     review that is not "land", hold(p, entry)'s answer otherwise."""
     if not is_current(entry):
         set_aside(p)
-        ports.error(f"{p.name}: a queue entry without current Stage 2/3 records; "
+        ports.error(f"{p.name}: a queue entry without current test and approval records; "
               f"run land again for {', '.join(map(str, entry.get('wos') or []))}")
         return True
     if entry["review"] != "land":
-        ports.error(f"{entry['wo']}: Stage 3 review is not land")
+        ports.error(f"{entry['wo']}: its approval is not land")
         return True
     return hold(p, entry)

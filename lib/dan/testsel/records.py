@@ -17,7 +17,7 @@ def unit_record_refusal(wo: str, zone: str, tip: str, keys: Iterable[str] | None
     looked = ("the record keys could not be read" if keys is None
               else "looked under " + ", ".join(f"'{key}'" for key in keys))
     return "\n".join([
-        f"REFUSED {wo}: Stage 2 of a team with CODETEAM_KINDS_BY_NAME=1 runs no unit tests; it takes the lead's "
+        f"REFUSED {wo}: the join on a team with CODETEAM_KINDS_BY_NAME=1 runs no unit tests; it takes the lead's "
         f"clean unit record instead.",
         f"No clean unit record for zone {zone} at {tip[:10]} ({looked}).",
         "In the work order's tree, with every change committed, run:",

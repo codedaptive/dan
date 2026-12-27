@@ -18,13 +18,13 @@ def test_non_current_entry_is_set_aside_and_refused(capsys):
     aside = []
     assert lane_entry_refused(P, {"wos": ["w", "x"]}, lambda e: False, aside.append, _never, ports=SimpleNamespace(error=lambda msg: print(msg, file=sys.stderr))) is True
     assert aside == [P]
-    assert capsys.readouterr().err == ("20261120-000000-w.json: a queue entry without current Stage 2/3 records; "
-                                       "run land again for w, x\n")
+    assert capsys.readouterr().err == ("20261120-000000-w.json: a queue entry without current test and approval "
+                                       "records; run land again for w, x\n")
 
 
 def test_review_not_land_is_refused_without_set_aside_or_hold(capsys):
     assert lane_entry_refused(P, {"wo": "w", "review": "pending"}, lambda e: True, _never, _never, ports=SimpleNamespace(error=lambda msg: print(msg, file=sys.stderr))) is True
-    assert capsys.readouterr().err == "w: Stage 3 review is not land\n"
+    assert capsys.readouterr().err == "w: its approval is not land\n"
 
 
 def test_reviewed_entry_takes_the_holds_answer(capsys):

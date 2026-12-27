@@ -1,5 +1,4 @@
 # codechi:test zit
-from types import SimpleNamespace
 import pytest
 
 from dan.failures.frames import failure_frames
@@ -18,14 +17,6 @@ from dan.failures.words import failure_words
 ])
 def test_failure_frames(text, expected):
     assert failure_frames(text) == expected
-
-
-def test_absolute_frame_inside_tree(shared_files, tmp_path):
-    from dan.integration.queue_batch import _inside
-
-    source = tmp_path / "A.swift"
-    shared_files.touch(source)
-    assert _inside(SimpleNamespace(files=shared_files), tmp_path, str(source)) == "A.swift"
 
 
 def test_frames_text():

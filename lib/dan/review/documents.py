@@ -6,9 +6,9 @@ def doc_fix_reviewer(row: dict | None, session: str | None) -> str | None:
     if not session:
         return "set CODETEAM_SESSION to your session name"
     if not row or row.get("stage") != 3 or row.get("state") != "pending":
-        return f"{(row or {}).get('wo') or 'it'} has no pending Stage 3 review"
+        return f"{(row or {}).get('wo') or 'it'} has no pending approval review"
     if row.get("reviewers", {}).get(session) != "pending":
-        return f"{session} is not a pending Stage 3 reviewer of {row['wo']}"
+        return f"{session} is not a pending approval reviewer of {row['wo']}"
     return None
 
 

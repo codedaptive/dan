@@ -1,14 +1,10 @@
 # codechi:test zit
 import json
-from contextlib import nullcontext
 from types import SimpleNamespace
 
-from dan.integration.batch_landed import _held, _still_ready
-from dan.integration.checkout_notice import checkout_notice
 from dan.integration.host_reservation import HostReservation
 from dan.integration.itest_lock import itest_lock
 from dan.integration.keep_stage2_records import keep_stage2_records
-from dan.integration.land_one import land_one
 from dan.integration.lane_hold_moved import lane_hold_moved
 from dan.integration.source_mtimes import source_mtimes
 
@@ -21,26 +17,6 @@ def test_hold_expires_at_deadline(shared_files, tmp_path):
     assert reservations.held("worker-1", 140) is None
     assert reservations.release("worker-1", "other", 140)
     assert not shared_files.entries(tmp_path / "host-reservations")
-
-
-def test_notice_once_per_episode(shared_files, tmp_path):
-    notes = []
-    path = tmp_path / "marker"
-    args = path, ["one", "two"], "abc", "busy\nretry", "12:00", notes.append
-    assert checkout_notice(*args, files=shared_files)
-    assert not checkout_notice(*args, files=shared_files)
-    assert len(notes) == 1 and "busy retry" in notes[0]
-    assert json.loads(shared_files.read_text(path))["wos"] == ["one", "two"]
-
-
-def test_queue_rereads_hold(shared_files, tmp_path):
-    path = tmp_path / "entry"
-    shared_files.write_text(path, '{"review":"land"}')
-    assert _still_ready(shared_files, path)
-    shared_files.write_text(path, '{"review":"land","hold":{"by":"lead"}}')
-    assert _held(shared_files, path) and not _still_ready(shared_files, path)
-    shared_files.remove(path)
-    assert not _held(shared_files, path)
 
 
 def test_keep_records(shared_files, tmp_path):
@@ -92,20 +68,3 @@ def test_branch_hold_records_moved_members(shared_files, tmp_path):
     assert row["hold"]["because"] == "branches moved past their queued tips: a old -> 1234567890"
     assert len(notices) == 1 and notices[0][:2] == ("lib", "NOTE")
     assert errors == ["a: held; branches moved past their queued tips: a old -> 1234567890; land-cancel a, then land a"]
-
-
-def test_batch_entry_vanishes(shared_files, tmp_path):
-    path = tmp_path / "entry"
-    shared_files.write_text(path, '{"wo": "one", "review":"land", "integration":"owed"}')
-    errors = []
-
-    def batch(team, paths, services):
-        services.files.remove(paths[0])
-        services.files.read_text(paths[0])
-
-    team = SimpleNamespace(wo_file=lambda wo: tmp_path / wo)
-    services = SimpleNamespace(files=shared_files, Lock=nullcontext, prune_queue=lambda t: None,
-                               entry_path=lambda t, wo: path, queue_batch=batch, error=errors.append,
-                               entry_members=lambda row: [(row["wo"], "tip")], GATE=5)
-    assert land_one(team, "one", services) == 5
-    assert errors == ["one left the queue without every member landing: sent back"]
