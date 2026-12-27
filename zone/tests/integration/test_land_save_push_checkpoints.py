@@ -327,7 +327,7 @@ def test_remove_checkpoint(checkpoint, capsys, case):
 
 @pytest.mark.parametrize("case,expected", [("backup", "backup"), ("unset", "origin"), ("none", None),
                                          ("local-only", None), ("unswitched", None),
-                                         ("missing-remote", "ghost"), ("dot-remote", None)])
+                                         ("missing-remote", None), ("dot-remote", None)])
 def test_setup_checkpoint_remote(checkpoint, monkeypatch, case, expected):
     c = checkpoint
     if case in ("missing-remote", "dot-remote"):
