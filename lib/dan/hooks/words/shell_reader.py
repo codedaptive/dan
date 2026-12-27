@@ -45,7 +45,7 @@ def _code_piece(cmd, i, closer, before, word):
     if cmd[i] == "(" and word.endswith("="):
         return None
     if m := _HEREDOC.match(cmd, i):
-        return None if doubtful_opener(cmd, m) else m
+        return None if doubtful_opener(cmd, m, closer) else m
     return _CODE.match(cmd, i)
 
 
