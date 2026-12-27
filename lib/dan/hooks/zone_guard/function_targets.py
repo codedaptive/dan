@@ -78,7 +78,8 @@ def _eval_bodies(parts):
             for name in re.findall(r"(?:\bfunction\s+([\w-]+)|([\w-]+)\s*\(\s*\))", text):
                 yield name[0] or name[1], index, None
             continue
-        for name, _, body in _bodies(inner, *segment_targets(inner, literal_words(text, inner))):
+        found = segment_targets(inner, literal_words(text, inner))
+        for name, _, body in (*_bodies(inner, *found), *_eval_bodies(found[0])):
             yield name, index, body
 
 
