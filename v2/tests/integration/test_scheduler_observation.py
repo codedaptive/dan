@@ -1,11 +1,12 @@
 # codechi:test zit
 """codeteam v2 tests: how fresh the loop's observation of herdr is, against in-memory panes and mail."""
+import json
 import unittest
 
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
-from loop_support import ObservationFreshnessFixture
+from loop_support import FakeHerdr, FakeStore, FakeTeam, ObservationFreshnessFixture, make_runtime, seed_owned
 
 
 class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
@@ -224,3 +225,54 @@ class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest
         self.rt.start(self.team.session("a"), {})
         self.assertEqual(len(self.herdr.runs), 1)
         self.assertTrue(any(line.startswith("render roles for Coord-a: SystemExit:") for line in lines))
+
+
+def test_integration_tick_delivers_while_helper_scan_carries_over(tmp_path):
+    class RecordingFiles:
+        def __init__(self):
+            self.files = loop.files
+            self.opened = []
+            self.delivered_at_read = []
+
+        def __getattr__(self, name):
+            return getattr(self.files, name)
+
+        def read_bytes(self, path, **kwargs):
+            data = self.files.read_bytes(path, **kwargs)
+            if path.parent == subagents and path.suffix == ".jsonl":
+                self.opened.append((path.stem.removeprefix("agent-"), len(data)))
+                self.delivered_at_read.append(store.get(mail)["state"])
+            return data
+
+    team = FakeTeam(tmp_path, ["a"])
+    herdr = FakeHerdr({"a": "idle"})
+    seed_owned(herdr, team)
+    store = FakeStore()
+    mail = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for a")
+    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+    rt.workspace = lambda create=True: "w1"
+    transcript = tmp_path / "session.jsonl"
+    rt.transcript = lambda rec: transcript
+    loop.write(transcript, "")
+    subagents = tmp_path / "session" / "subagents"
+    request = {"type": "api-request", "timestamp": "2026-12-02T10:00:00.000Z",
+               "params": {"model": "claude-opus-5-5"}, "padding": "x" * 200}
+    for agent in "abcdef":
+        loop.write(subagents / f"agent-{agent}.jsonl", json.dumps(request) + "\n")
+    files = RecordingFiles()
+    rt.files = files
+    assert hasattr(rt, "read_budget")
+    rt.read_budget.limit = 700
+    seen = set()
+    for expected_count in (2, 4, 6):
+        files.opened.clear()
+        rt.tick()
+        seen.update(agent for agent, _ in files.opened)
+        assert sum(size for _, size in files.opened) <= 700
+        assert len(seen) == expected_count
+    assert store.get(mail)["state"] == "delivered"
+    assert files.delivered_at_read and set(files.delivered_at_read) == {"delivered"}
+    assert set(team.state["a"]["helpers"]) == {"a", "b", "c", "d", "e", "f"}
+    files.opened.clear()
+    rt.tick()
+    assert files.opened == []

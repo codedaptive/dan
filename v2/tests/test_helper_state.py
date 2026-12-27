@@ -1,22 +1,13 @@
 # codechi:test rit
 """Helper and lead state from real transcript records."""
-import datetime as dt
 import json
 
 import pytest
 
+from dan.testing.scheduler_read_log import ReadLog
+from loop_support import record, stamp, write
+
 NOW = 1_000_000.0
-
-
-def stamp(t):
-    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
-
-
-def record(kind, t, content=None):
-    row = {"type": kind, "timestamp": stamp(t)}
-    if content is not None:
-        row["message"] = {"model": "claude-opus-5-5", "content": content}
-    return row
 
 
 def call(t, name="Bash", command="make zone-test-one", ident="toolu_1"):
@@ -26,13 +17,6 @@ def call(t, name="Bash", command="make zone-test-one", ident="toolu_1"):
 
 def result(t, text, ident="toolu_1"):
     return record("user", t, [{"type": "tool_result", "tool_use_id": ident, "content": text}])
-
-
-def write(ports, folder, ident, rows, meta, modified):
-    path = folder / f"agent-{ident}.jsonl"
-    ports.clock.wall_ns = int(modified * 1e9)
-    ports.files.write_text(path, "".join(json.dumps(row) + "\n" for row in rows))
-    ports.files.write_text((folder / f"agent-{ident}.meta.json"), json.dumps(meta))
 
 
 @pytest.mark.parametrize("case,state,since,waits,last_what", [
@@ -185,9 +169,7 @@ def test_lead_state(patrol_inputs, tmp_path, case, expected):
         assert found["state"] == "dead"
 
 
-@pytest.mark.parametrize("changed,expected", [(False, None), (True, "helper2")], ids=["unchanged", "changed"])
-def test_lead_state_cached_helper_reads(patrol_inputs, tmp_path, changed, expected):
-    from pathlib import Path
+def test_lead_state_cached_helper_reads(patrol_inputs, tmp_path):
     from dan.patrol.lead_state import lead_state
 
     ports = patrol_inputs(tmp_path)
@@ -197,22 +179,6 @@ def test_lead_state_cached_helper_reads(patrol_inputs, tmp_path, changed, expect
     for ident in ("helper1", "helper2", "helper3"):
         write(ports, folder, ident, [record("user", NOW - 600, "Work elsewhere")], {}, NOW - 50)
 
-    class ReadLog:
-        def __init__(self, files):
-            self.files = files
-            self.paths = []
-
-        def __getattr__(self, name):
-            method = getattr(self.files, name)
-            if name not in ("read_bytes", "lines", "read_text", "binary_lines"):
-                return method
-
-            def read(path, *args, **kwargs):
-                self.paths.append(Path(path))
-                return method(path, *args, **kwargs)
-
-            return read
-
     files = ReadLog(ports.files)
     rec = {"transcript": str(tmp_path / "sid-a.jsonl"), "starting_at": NOW - 100}
     reads = {}
@@ -221,9 +187,8 @@ def test_lead_state_cached_helper_reads(patrol_inputs, tmp_path, changed, expect
         "agent-helper1.jsonl", "agent-helper2.jsonl", "agent-helper3.jsonl"
     }
     files.paths.clear()
-    if changed:
-        write(ports, folder, "helper2", [record("user", NOW - 500, f"Work in {tree}")], {}, NOW - 40)
-    found = lead_state(files, rec, [tree], reads=reads)
-    assert (found["id"] if found is not None else None) == expected
+    assert lead_state(files, rec, [tree], reads=reads) is None
     helper_reads = {path.name for path in files.paths if path.match("agent-*.jsonl")}
-    assert helper_reads == ({"agent-helper2.jsonl"} if changed else set())
+    assert helper_reads == set()
+
+

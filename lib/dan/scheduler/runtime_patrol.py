@@ -59,7 +59,16 @@ def _milestones(self, meta, now):
         self.log(f"patrol milestones skipped: {type(e).__name__}: {e}")
 
 
-def patrol(self, status, st, now):
+def _save_at(self, meta, at):
+    """Save the round's start time or restore the previous one after a deferral."""
+    meta["at"] = at
+    try:
+        self.team.update_state("_patrol", {"at": at})
+    except Exception as e:
+        self.log(f"patrol: early save failed: {type(e).__name__}: {e}")
+
+
+def patrol(self, status, st, now) -> None:
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads (by their own records), blocked, retry-wait, quiet, handed-back and not-found leads, serial leads, branches outside
     the rule) and v5's (stalled work orders, requests rebased 3 or more times, alive leads started over 4 h ago, waiting reviews, a team idle with open work, a landing refusal in the
     queue runner's log), plus v2's own (absent lanes with mail waiting, requests not taken up), every patrol_min.
@@ -67,22 +76,24 @@ def patrol(self, status, st, now):
     next prompt (decision 44). A reviewer with reviews waiting gets a REQUEST the first time and as the oldest
     passes 4, 8, 16 and 32 h. A dead lead and a team idle with open work tell Bob as well. A team with
     `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,
-    and each designer gets the milestone summary riding along when it changes."""
+    and each designer gets the milestone summary riding along when it changes. A deferred transcript read
+    postpones the round until the next tick."""
     every = getattr(self.team, "patrol_min", 0)
     if not every:
         return
     meta = st.setdefault("_patrol", {})
-    if now - (meta.get("at") or 0) < every * 60:
+    earlier = meta.get("at")
+    if now - (earlier or 0) < every * 60:
         return
-    meta["at"] = now
-    try:
-        self.team.update_state("_patrol", {"at": now})
-    except Exception as e:
-        self.log(f"patrol: early save failed: {type(e).__name__}: {e}")
+    _save_at(self, meta, now)
     try:
         lines = findings(self.ports, self.team, status, st, self.store, now, self.log, self.transcript_reads)
     except Exception as e:
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
+        return
+    if lines is None:
+        _save_at(self, meta, earlier)
+        self.log("patrol: a transcript read was deferred; the round runs again next tick")
         return
     new = record(self.files, self.clock, self.team.dir / "patrol.json", lines, now)
     _review_requests(self, meta, now)

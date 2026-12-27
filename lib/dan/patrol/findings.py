@@ -15,14 +15,16 @@ from dan.model.text_without_credentials import text_without_credentials
 from dan.patrol.patrol_landing import patrol_landing
 from dan.patrol.patrol_stalled_waits import patrol_stalled_waits
 from dan.policy.lane_session import lane_session
+from dan.policy.read_budget import ReadBudget
 from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .covered_tree import covered_tree
-from .lane_lines import lane_lines
+from .judge_lanes import judge_lanes
 from .ledgered_trees import ledgered_trees
 from .open_prompts import open_prompts
 from .parked_lines import parked_lines
+from .patrol_round import patrol_round
 from .patrol_squash_held import patrol_squash_held
 from .queue_refusals import queue_refusals
 from .request_age_lines import request_age_lines
@@ -38,7 +40,9 @@ if TYPE_CHECKING:
     from dan.ports.patrol import PatrolPorts
 
 
-def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None, reads=None):
+@patrol_round
+def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None,
+             reads=None, *, judged: dict, charged: set[str]) -> list[str] | None:
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
@@ -51,8 +55,13 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
 
     The held-on-purpose list rides along once a day, using the timestamp in team.dir/parked.json.
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
-    they ride along once when first seen and never wake (patrol_wakes). reads: lead_state's, kept by the loop."""
+    they ride along once when first seen and never wake (patrol_wakes). reads: kept by the loop; it holds lead_state's
+    cache and the tick's ReadBudget. Each lane is charged once per round for its session's helper transcript bytes
+    (lane_read_cost). A deferred round returns None before its other checks or the parked stamp.
+    On retry, completed lead judgments carry over, and lane lines carry over while status, pending count and wake
+    mail timestamps match. Completion or failure clears both sets of judgments."""
     ports.ledger.begin_round()
+    deferred = ReadBudget.deferred(reads)
     now = now or ports.clock.now()
     t, tj = ports.ledger.patrol_team(team), team.team_json()
     pending = {}
@@ -63,7 +72,6 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             wake_mail.setdefault(m["target"], []).append(m["ts"])
     idle_min = PATROL_IDLE_MIN
     held = frozenset(n for n in tj["lanes"] if team.held(n))
-    flags = []
     records = []
     retired = frozenset()
     try:
@@ -72,16 +80,15 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             retired = retired_work_orders(ports.files, t.root / "land")
     except Exception:
         pass
+    flags = judge_lanes(ports, t, tj["lanes"], held, status, st, pending, wake_mail, now, idle_min,
+                        records, retired, reads, judged, charged)
+    if flags is None:
+        return None
     update_state = getattr(team, "update_state", None)
     landing = patrol_landing(ports, t, team.manifest, meta=st.setdefault("_patrol", {}),
                              save=update_state and (lambda fields: update_state("_patrol", fields)), log=log)
     ledgered = ledgered_trees(ports, t, tj["lanes"])
     covered = partial(covered_tree, ports, ledgered=ledgered)
-    for n, r in sorted(tj["lanes"].items()):
-        if n in held:
-            continue
-        flags += lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=records,
-                                    wake_mail=wake_mail, retired=retired, reads=reads)
     orc = _orchestrator(team, store)
     commits = _commits(ports, t, now)
     for n, r in sorted(tj["lanes"].items()):
@@ -142,6 +149,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception as e:
         scrubbed = ": ".join(text_without_credentials(part) for part in str(e).split(": "))
         flags.append(f"branch audit skipped ({type(e).__name__}: {scrubbed})")
+    if ReadBudget.deferred(reads) > deferred:
+        return None
     try:
         flags += parked_lines(ports.files, ports.clock, team.dir, records, now, covered=covered)
     except Exception:

@@ -2,10 +2,13 @@
 from pathlib import Path
 
 from dan.policy.changed_transcripts import changed_transcripts
+from dan.policy.read_budget import ReadBudget
 from dan.team.helper_meta import helper_meta
+from dan.transcripts.read_tail import read_tail
 
 from .model_family import model_family
-from .pending_request import pending_request
+from .pending_from_lines import pending_from_lines
+from .pending_request import PENDING_TAIL
 
 
 def _top(files, folder, agent):
@@ -17,13 +20,7 @@ def _top(files, folder, agent):
     return agent
 
 
-def waiting_helpers(files, transcript, started_at, now, older_than=900, reads=None):
-    """Each helper of the session transcript `<dir>/<sid>.jsonl` (`<dir>/<sid>/subagents/agent-<id>.jsonl`) written
-    at or after `started_at` (None: any) whose last record is an api-request more than `older_than` seconds before
-    `now`, as {id, description, since, family, top, top_description}, sorted by id. A helper whose file vanishes
-    between the glob and its stat or read is left out. `reads` (None: no cache) is the caller's dict, kept between
-    calls: a helper whose size and mtime have not changed since the last call is not read again."""
-    folder = Path(transcript).with_suffix("") / "subagents"
+def _signatures(files, folder, started_at):
     stats = {}
     for path in files.glob(folder, "agent-*.jsonl"):
         try:
@@ -32,13 +29,36 @@ def waiting_helpers(files, transcript, started_at, now, older_than=900, reads=No
             continue
         if started_at is None or info.mtime >= started_at:
             stats[path] = (info.size, info.mtime_ns)
-    reads = {} if reads is None else reads
+    return stats
+
+
+def _pending(files, folder, started_at, reads, deferred):
+    """Cache only successful reads, including those that found no pending request."""
+    stats = _signatures(files, folder, started_at)
     seen, known = reads.get(("pending", folder), ({}, {}))
     to_read, seen = changed_transcripts(stats, seen)
-    known = {path: known.get(path) for path in stats} | {path: pending_request(files, path) for path in to_read}
+    known = {path: known[path] for path in stats.keys() - to_read}
+    for path in to_read:
+        if not ReadBudget.charge(reads, min(stats[path][0], PENDING_TAIL)):
+            if deferred is not None:
+                deferred.add(path.stem.removeprefix("agent-"))
+            del seen[path]
+            continue
+        lines = read_tail(files, path, PENDING_TAIL)
+        if lines is None:
+            del seen[path]
+            continue
+        known[path] = pending_from_lines(lines)
     reads["pending", folder] = seen, known
+    return known
+
+
+def waiting_helpers(files, transcript, started_at, now, older_than=900, reads=None, deferred=None) -> list[dict]:
+    """Return helpers waiting longer than older_than since this start, sorted by id. Reuse unchanged tails in
+    reads and report ids skipped for lack of budget in deferred."""
+    folder = Path(transcript).with_suffix("") / "subagents"
     found = []
-    for path, pending in known.items():
+    for path, pending in _pending(files, folder, started_at, {} if reads is None else reads, deferred).items():
         if pending is None or pending[0] is None or now - pending[0] <= older_than:
             continue
         agent = path.name[len("agent-"):-len(".jsonl")]
