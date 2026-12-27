@@ -201,6 +201,8 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed *", "request", "", 0, False, id="lane-sed-script-glob-input"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed * > out", "request", "", 0, False, id="lane-sed-script-glob-input-redirect"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo $(sed -f x.sed *)", "request", "", 0, False, id="lane-sed-script-glob-input-piped"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "env sed -f x.sed *", "request", "", 0, False, id="lane-sed-script-glob-input-wrapped"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "FOO=1 sed -f x.sed *", "request", "", 0, False, id="lane-sed-script-glob-input-prefixed"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -i -f x.sed *", "request", "", 2, False, id="lane-sed-script-glob-inplace"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x 2>x.s*", "request", "", 2, False, id="lane-sed-script-glob-stderr-redirect"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo $(sed -f g.sed x)", "request", "", 0, False, id="lane-echo-sed-script-substitution"),
