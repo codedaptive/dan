@@ -110,6 +110,7 @@ def history_store(git, repo, tree, *, remote=True):
     base = git.commit(repo, "base")
     for branch in ("zone/a", "zone/b", "integration"):
         git.create_branch(repo, branch, base)
+    git.checkout(repo, "main", detached=True)
     if remote:
         remote = str(repo / "origin.git")
         git.init(remote)
