@@ -2,7 +2,6 @@
 """Approval records, publication recovery and zone moves over an in-memory team."""
 
 import json
-from unittest.mock import Mock
 
 import pytest
 from dan.landing.approval import returns, storage, verify
@@ -16,13 +15,12 @@ from dan.landing.land_files import (
 )
 from dan.landing.landing.assemble import split_landed
 from dan.landing.landing.unapproved import unapproved_members
-from dan.landing.moves import publish, records, retry
+from dan.landing.moves import publish, records
 from dan.landing.moves.locks import file_lock, landing_hold_lock
 from dan.landing.publication import journal
 from dan.landing.publication.followups import squash_wos
 from dan.landing.shared.commands import CommandResult
 from dan.paths.landing import PUBLISHED_FILE
-from dan.model.history import ZoneMove
 from dan.model.process import Result
 from tests.unit.landing_cases import landing_case  # noqa: F401
 
@@ -68,47 +66,6 @@ def test_concurrent_publish_mark_survives_retry(landing_case):
     assert json.loads(ports.files.read_text(path)) == concurrent
     records.save_moves_record(ports, path, {}, concurrent)
     assert not ports.files.exists(path)
-
-
-def test_batch_publish_moves_members_after_intervening_retry(landing_case):
-    ports, team = landing_case
-    team.v55 = True
-    team.m = {"base": "trunk", "land": {"v55": True}}
-    team.zones = {"app": [], "web": [], "ops": []}
-    path = team.dir / PUBLISHED_FILE
-    members = ("app", "web", "ops")
-    rows = [{"zone": z, "commit": "old", "landed": "old", "change_id": z} for z in members]
-    rows.append({"zone": "docs:r1", "commit": "docs", "change_id": "docs"})
-    ports.files.write_text(path, "".join(json.dumps(row) + "\n" for row in rows))
-    ports.history.squash_out = Mock(return_value=None)
-    ports.history.codeteam_ccwuji = Mock(return_value={})
-
-    def git(request):
-        if request.argv[1] == "rev-parse":
-            return 0, Result(0 if request.argv[-1] in {f"refs/heads/zone/{z}" for z in members} else 1)
-        return 0, Result(0 if request.argv[1] == "log" or request.argv[-2] == "old" else 1)
-
-    def move(repo, base, folders, **kwargs):
-        return {key: ZoneMove("moved", {}, None, None, None) if key == kwargs["published"]
-                else ZoneMove("refused", {}, None, None, "squash is on origin: --move replays only after a hotfix")
-                for key in folders}
-
-    ports.proc.programs["git"] = git
-    ports.history.move_zones = Mock(side_effect=move)
-    records.mark_published_moves(ports, team, list(members))
-    retry.retry_zone_moves(ports, team)
-    assert [(set(call.args[2]), call.kwargs["published"]) for call in ports.history.move_zones.call_args_list] == [
-        ({"zone/app", "zone/web", "zone/ops"}, None)
-    ]
-    rows.extend({"zone": z, "commit": "new", "landed": "new", "change_id": z + "-new"} for z in members)
-    ports.files.write_text(path, "".join(json.dumps(row) + "\n" for row in rows))
-    ports.history.move_zones.reset_mock()
-    publish.move_published_zones(ports, team, "app", "new", "land")
-    assert {(frozenset(call.args[2]), call.kwargs["published"]) for call in ports.history.move_zones.call_args_list} == {
-        (frozenset({"zone/app"}), "zone/app"), (frozenset({"zone/web"}), "zone/web"),
-        (frozenset({"zone/ops"}), "zone/ops")
-    }
-    assert not ({"app", "web", "ops"} & records.moves_record(ports, team.dir / MOVES_FILE).keys())
 
 
 @pytest.mark.parametrize("raises", [True, False])

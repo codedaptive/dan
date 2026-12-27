@@ -7,6 +7,7 @@ import pytest
 
 from dan.landing.land_files import MOVES_FILE
 from dan.landing.moves import advance, publish, records, retry
+from dan.landing.moves.worktree import refused_key
 from dan.model.errors import JjError
 from dan.model.history import ZIT_LOCK_PREFIX, ZoneMove
 from dan.model.process import Result
@@ -30,11 +31,14 @@ def _lock_path(team, key):
     return team.repo / f"{ZIT_LOCK_PREFIX}{quote(key, safe='')}.lock"
 
 
-@pytest.mark.parametrize("case", ["pending", "running", "failure", "marked-pending", "marked-refused"])
+@pytest.mark.parametrize("case", ["pending", "running", "failure", "marked-pending", "marked-refused", "unrelated-refused"])
 def test_move_zones_onto(moves_case, case):
     ports, team = moves_case
     path = team.dir / MOVES_FILE
     snapshots = []
+    if case == "unrelated-refused":
+        refusal = f"refused@{refused_key(ports, team, None)}: squash is on origin"
+        ports.files.write_text(path, json.dumps({"web": refusal}))
     if case.startswith("marked-"):
         ports.files.write_text(path, json.dumps({"web": "published: pending"}))
         ports.files.write_text(team.dir / PUBLISHED_FILE, json.dumps({
@@ -68,6 +72,11 @@ def test_move_zones_onto(moves_case, case):
         assert all("failed-after-publish" not in value for snapshot in snapshots for value in snapshot.values())
     elif case == "marked-pending":
         assert snapshots[0]["web"] == "published: pending"
+    elif case == "unrelated-refused":
+        calls = ports.history.move_zones.call_args_list
+        assert all("zone/web" not in call.args[2] for call in calls)
+        assert any("zone/app" in call.args[2] and call.kwargs["published"] == "zone/app" for call in calls)
+        assert records.moves_record(ports, path)["web"] == refusal
     else:
         assert records.moves_record(ports, path)["web"].startswith("published: refused@")
 

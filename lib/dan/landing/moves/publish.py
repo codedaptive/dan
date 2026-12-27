@@ -12,6 +12,7 @@ from dan.landing.land_files import (
     PUBLISHED_MARK,
 )
 from dan.landing.moves.locks import moves_run_lock
+from dan.landing.moves.marked_zones import marked_zones
 from dan.landing.moves.move_zone_name import move_zone_name
 from dan.landing.moves.owed_published import owed_published
 from dan.landing.moves.raised_record import raised_record
@@ -60,8 +61,9 @@ def move_published_zones(ports: LandingPorts, team: Team, zone: str, change: str
             movers = set(zone_movers(ports, team, zones, folders))
             path = team.dir / MOVES_FILE
             previous = moves_records.moves_record(ports, path)
-            marked = {published, *owed_published(ports, team, previous, movers, team.m.get("base", "main"))}
-            marked.update(moves_records.unmoved_published(previous))
+            marked = marked_zones(
+                previous, published, owed_published(ports, team, previous, movers, team.m.get("base", "main"))
+            )
             kept = folderless_failures(zones, movers, previous) | raised_record(movers, marked, previous, ended)
             moves_records.save_moves_record(ports, path, kept, previous)
             die(

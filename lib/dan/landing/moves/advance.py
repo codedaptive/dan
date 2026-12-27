@@ -18,6 +18,7 @@ from dan.landing.land_files import (
     MOVES_FILE,
     PUBLISHED_MARK,
 )
+from dan.landing.moves.marked_zones import marked_zones
 from dan.landing.moves.move_decision import move_decision
 from dan.landing.moves.owed_published import owed_published
 from dan.landing.moves.running import mark_running
@@ -119,7 +120,7 @@ def move_zones_onto(
     kept = moves_publish.folderless_failures(zones, set(movers), previous)
     unmoved = owed_published(ports, team, previous, movers, base)
     named_zones = {published, *unmoved} - {None}
-    marked = named_zones.union(moves_records.unmoved_published(previous))
+    marked = marked_zones(previous, published, unmoved)
     held = moves_records.held_zones(ports, team) & set(movers)
     decisions = dict.fromkeys(held, "later")
     notes = {}
