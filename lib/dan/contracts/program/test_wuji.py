@@ -126,9 +126,11 @@ class _CheckpointRig:
     def diverge(self) -> str:
         return self.w.checkpoint.diverge(self.ref)
 
-    def hang(self) -> Callable[[], bool]:
+    def hang(self) -> None:
         self.w.checkpoint.hang = True
-        return lambda: False
+
+    def started(self) -> bool:
+        return not self.w.checkpoint.hang
 
     def rebase(self) -> str:
         other = self.repo.parent / "o"
@@ -190,19 +192,14 @@ rm "$0"''')
         git(self.bare, "update-ref", self.ref, moved, tip)
         return moved
 
-    def hang(self) -> Callable[[], bool]:
-        pidfile = self.bare / "pid"
-        self.w.env["SAVE_PUSH_STANDIN_HANG"] = str(pidfile)
-        if "SAVE_PUSH_STANDIN_WUJI" not in self.w.env:
-            self._hook("pre-receive", 'echo $$ > pid\nexec sleep 60')
+    def hang(self) -> None:
+        clock = FakeClock()
+        self._proc = FakeProc(clock)
+        self._proc.programs[self.w.binary] = lambda invocation: (60, Result(0))
+        self.w.proc, self.w.clock = self._proc, clock
 
-        def alive():
-            try:
-                os.kill(int(pidfile.read_text()), 0)
-            except ProcessLookupError:
-                return False
-            return True
-        return alive
+    def started(self) -> bool:
+        return any(p.invocation.argv[1:2] == ("save-push",) for p in self._proc.processes.values())
 
 
 @pytest.fixture(params=["standin", *HISTORIES])

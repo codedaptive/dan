@@ -58,6 +58,7 @@ class RuntimeSettings(TypedDict):
     mail_in_first_prompt: bool
     retry_watchdog: bool
     save_push: bool
+    save_push_reason: str
 
 
 @dataclass

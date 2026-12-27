@@ -59,6 +59,12 @@ def _mail_route():
     return route, files, home / '.local/state/codeteam/mail-outbox', manifest, args
 
 
+def test_home_relative_through_a_link_to_home():
+    route, files, _, _, _ = _mail_route()
+    files.symlink('/alias', route.home)
+    assert route.home_relative('/alias/devlop/x.toml') == 'devlop/x.toml'
+
+
 @pytest.mark.parametrize('env, old_hosts, expected', [
     pytest.param({'CODETEAM_MAIL_FORWARDED': '1'}, False, None, id='forwarded'),
     pytest.param({'CCDAN_MAIL_FORWARDED': '1'}, False, 'omega', id='ccdan-key-ignored'),

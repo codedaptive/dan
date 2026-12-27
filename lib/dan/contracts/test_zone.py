@@ -11,6 +11,23 @@ from dan.paths.fault_log import fault_log_path
 from dan.ports.zone import ZoneRules
 
 
+def test_queue_lock(rules: ZoneRules, files, record_folder):
+    q = record_folder / "queue"
+    files.ensure_folder(q)
+    ports = SimpleNamespace(files=files, env={env_name("CODETEAM_BUILDQ_LOCK_WAIT"): "0"})
+    with rules.queue_lock(ports, q, "t1"):
+        assert files.lock(q / ".lock", timeout=0) is None
+    token = files.lock(q / ".lock", timeout=0)
+    assert token is not None
+    try:
+        with pytest.raises(LockStall) as error:
+            with rules.queue_lock(ports, q, "t1"):
+                pytest.fail("queue lock body ran while the lock was held")
+        assert error.value.ticket == "t1"
+    finally:
+        files.unlock(token)
+
+
 def test_queue_packages(rules: ZoneRules, files, record_folder):
     running = {"state": "running", "worktree": str(record_folder), "key": "one a"}
     waiting = {"worktree": str(record_folder), "key": "repo b test-group=unit"}
@@ -60,30 +77,25 @@ def test_kind_entry(rules: ZoneRules):
 @pytest.mark.parametrize("keywords, expected", [
     pytest.param(
         {"tool": "zone-tool", "purpose": "update the queue", "outcome": "the queue is unchanged"},
-        {"tool": "zone-tool", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged",
+        {"tool": "zone-tool", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue (ticket t1); the queue is unchanged",
          "folder": None},
         id="tool",
     ),
     pytest.param(
         {"job": {"worktree": "/w/job-tree"}, "purpose": "update the queue", "outcome": "the queue is unchanged"},
-        {"folder": "/w/job-tree", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged"},
+        {"folder": "/w/job-tree", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue (ticket t1); the queue is unchanged"},
         id="job",
     ),
     pytest.param(
         {"job": None, "purpose": "update the queue", "outcome": "the queue is unchanged"},
-        {"folder": None, "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged"},
+        {"folder": None, "reason": "lock-wait: gave up waiting for Q/.lock to update the queue (ticket t1); the queue is unchanged"},
         id="no-job",
     ),
 ])
 def test_lock_wait_fault(rules: ZoneRules, files, record_folder, lock_clock, keywords, expected):
     cwd = record_folder / "cwd"
     ports = SimpleNamespace(files=files, clock=lock_clock, env={}, home=record_folder, cwd=cwd)
-    try:
-        rules.lock_wait_fault(ports, LockStall("t1", 5), **keywords)
-    except TypeError as error:
-        if "got an unexpected keyword argument 'tool'" in str(error):
-            pytest.xfail("buildq lock-fault-tool: slot/lock_wait_fault has no tool keyword on this zone yet")
-        raise
+    rules.lock_wait_fault(ports, LockStall("t1", 5), **keywords)
     lines = files.read_text(fault_log_path(ports.home)).splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])

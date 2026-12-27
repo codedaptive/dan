@@ -1,7 +1,8 @@
 """Team and port sharing rules for jobs that use the same checkout."""
 from __future__ import annotations
 from collections.abc import Callable
-from pathlib import Path
+
+from dan.model.worktree_team import worktree_team
 
 
 def job_team(job: dict) -> str | None:
@@ -10,10 +11,6 @@ def job_team(job: dict) -> str | None:
     if isinstance(team, str) and team:
         return team
     return worktree_team(job.get("worktree"))
-
-
-def worktree_team(worktree):
-    return next((part for part in Path(worktree or "").parts if part.startswith("team-")), None)
 
 
 _WHOLE_TREE = "*"

@@ -23,6 +23,7 @@
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Creating a relative symlink preserves its target and refuses replacement — lib/dan/contracts/test_files.py::test_create_link
 - Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; a failed write leaves no file — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
+- A missing relative path raises FileError whose filename is the caller's spelling, on disk and in memory — lib/dan/contracts/test_files_error_name.py::test_missing_relative
 
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
@@ -205,7 +206,8 @@
 
 - Jobs in a common package take turns on disk and in memory — lib/dan/contracts/test_zone.py::test_queue_packages
 - Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/test_zone.py::test_watch_and_counts
-- ZoneRules.lock_wait_fault logs a lock-wait fault line for a queue-lock give-up under ccdan slot with the caller's purpose and outcome, naming the job's worktree when job= is given and the caller's folder otherwise (the same line within 60 seconds is not written again); it takes no tool= keyword yet, although the protocol declares one, and passing it raises TypeError — lib/dan/contracts/test_zone.py::test_lock_wait_fault
+- ZoneRules.lock_wait_fault logs a lock-wait fault line for a queue-lock give-up under the tool given by tool= (ccdan slot when none is given; passed to buildq's slot/lock_wait_fault, and zone callers pass it) with the caller's purpose and outcome, naming the job's worktree when job= is given and the caller's folder otherwise (the same line within 60 seconds is not written again) — lib/dan/contracts/test_zone.py::test_lock_wait_fault
+- ZoneRules.queue_lock(ports, q, ticket) holds Q/.lock for the body and frees it after; a busy lock past CODETEAM_BUILDQ_LOCK_WAIT raises LockStall naming the ticket — lib/dan/contracts/test_zone.py::test_queue_lock
 - The zone fallback recognizes exact LF wait lines before a cached answer — lib/dan/contracts/test_zone.py::test_fallback_answer
 
 ## Guard locks
@@ -246,4 +248,4 @@
 
 - The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
 - Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for
-- WorktreePorts.git: GitWorktrees | None = None, an optional git port for code that writes through dan.paths.write_excluded
+- WorktreePorts.git: GitWorktrees | GitRemotes | None = None, an optional git port for code that writes through dan.paths.write_excluded; runtime joins it for checkpoint reads

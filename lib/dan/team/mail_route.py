@@ -31,17 +31,12 @@ class MailRoute:
     env: Mapping[str, str]
     emit: Callable[[str], None]
 
-    def _home_prefixes(self):
-        # On omega /Users/bob is a link to /Users/claude: a path may arrive under either name.
-        h = self.home
-        return sorted({h, self.files.realpath(h), "/Users/bob"}, key=len, reverse=True)
-
     def home_relative(self, path):
         p = os.path.normpath(os.path.join(self.cwd, path))
-        for pre in self._home_prefixes():
-            if p == pre or p.startswith(pre + "/"):
-                return p[len(pre):].lstrip("/")
-        return None
+        prefixes = sorted({self.home, self.files.realpath(self.home)}, key=len, reverse=True)
+        if (r := _below(prefixes, p)) is not None:
+            return r
+        return _below(prefixes, os.path.join(self.files.realpath(os.path.dirname(p)), os.path.basename(p)))
 
     @staticmethod
     def team_of(manifest):
@@ -111,6 +106,13 @@ class MailRoute:
             return False
         self.emit(self.queue(there, program, args, link=link))
         return True
+
+
+def _below(prefixes, p):
+    for pre in prefixes:
+        if p == pre or p.startswith(pre + "/"):
+            return p[len(pre):].lstrip("/")
+    return None
 
 
 def _queue_line(queued, machine, args):

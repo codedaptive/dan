@@ -7,9 +7,7 @@ import pytest
 from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
-from dan.manifest.checkpoint_remote import checkpoint_remote
-from dan.manifest.runtime import runtime_settings
-from dan.wujiflow.checkpoint_url import checkpoint_url
+from dan.wujiflow.save_push_switched import save_push_switched
 
 
 @pytest.mark.parametrize("url,expected", [
@@ -24,7 +22,4 @@ def test_save_push_from_checkpoint_url(tmp_path, url, expected):
     subprocess.run(["git", "-C", str(repo), "remote", "add", "mirror", url], check=True)
     git = GitAdapter(ProcAdapter(), LocalFiles(), env=dict(os.environ))
     manifest = {"heads_remote": "mirror", "v2": {"save_push": True}}
-    assert runtime_settings(
-        manifest["v2"], "1h", checkpoint_remote=checkpoint_remote(manifest),
-        checkpoint_url=checkpoint_url(git, str(repo), manifest),
-    )["save_push"] is expected
+    assert save_push_switched(git, str(repo), manifest) is expected

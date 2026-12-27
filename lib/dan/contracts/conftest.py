@@ -56,7 +56,6 @@ from dan.contracts.program.test_wuji import (
     hold_join,
     hold_land,
     promotable,
-    save_push,
     stale_request,
 )
 from dan.contracts.program.test_wuji_replace import config_history

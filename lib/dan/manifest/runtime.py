@@ -22,6 +22,7 @@ def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None
     """The runtime attributes of a team. Gather and warm times are seconds, idle exit is in minutes."""
     if not isinstance(cfg, dict):
         raise ManifestError(f"[v2] must be a table, not {cfg!r}")
+    save_push, save_push_reason = save_push_state(_flag(cfg, "save_push"), checkpoint_remote, checkpoint_url)
     return RuntimeSettings(
         herdr_session=cfg.get("herdr_session", NEW_STORED.session),
         swap_idle_min=float(cfg.get("swap_idle_min", 20)),
@@ -37,7 +38,8 @@ def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None
         mirror_min=float(cfg.get("mirror_min", 60)),
         mail_in_first_prompt=bool(cfg.get("mail_in_first_prompt", True)),
         retry_watchdog=bool(cfg.get("retry_watchdog", True)),
-        save_push=save_push_state(_flag(cfg, "save_push"), checkpoint_remote, checkpoint_url)[0],
+        save_push=save_push,
+        save_push_reason=save_push_reason,
     )
 
 

@@ -20,21 +20,23 @@ def test_runtime_settings_herdr_session(cfg, expected, monkeypatch):
     assert runtime_settings(cfg, "1h")["herdr_session"] == expected
 
 
-@pytest.mark.parametrize("cfg,checkpoint_remote,checkpoint_url,expected", [
-    pytest.param({"save_push": True}, "origin", ..., True, id="save-push-set-remote"),
-    pytest.param({"save_push": True}, None, ..., False, id="save-push-set-no-remote"),
-    pytest.param({}, "origin", ..., False, id="save-push-unset"),
-    pytest.param({"save_push": "yes"}, "origin", ..., ManifestError, id="save-push-bad"),
-    pytest.param({"save_push": True}, "https://example.com/x.git", ..., True, id="https-remote"),
-    pytest.param({"save_push": True}, "ssh://example.com/x.git", ..., True, id="ssh-remote"),
-    pytest.param({"save_push": True}, "/srv/repos/x.git", ..., False, id="absolute-remote"),
-    pytest.param({"save_push": True}, "file:///srv/repos/x.git", ..., False, id="file-remote"),
-    pytest.param({"save_push": False}, "https://example.com/x.git", ..., False, id="flag-off-https"),
-    pytest.param({"save_push": True}, "origin", "/srv/repos/x.git", False, id="absolute-url"),
-    pytest.param({"save_push": True}, "origin", "https://example.com/x.git", True, id="https-url"),
-    pytest.param({"save_push": True}, "origin", None, False, id="missing-remote-name"),
+@pytest.mark.parametrize("cfg,checkpoint_remote,checkpoint_url,expected,reason", [
+    pytest.param({"save_push": True}, "origin", ..., True, None, id="save-push-set-remote"),
+    pytest.param({"save_push": True}, None, ..., False, None, id="save-push-set-no-remote"),
+    pytest.param({}, "origin", ..., False, None, id="save-push-unset"),
+    pytest.param({"save_push": "yes"}, "origin", ..., ManifestError, None, id="save-push-bad"),
+    pytest.param({"save_push": True}, "https://example.com/x.git", ..., True, None, id="https-remote"),
+    pytest.param({"save_push": True}, "ssh://example.com/x.git", ..., True, None, id="ssh-remote"),
+    pytest.param({"save_push": True}, "/srv/repos/x.git", ..., False,
+                 "local remote /srv/repos/x.git: /srv/repos/x.git", id="absolute-remote"),
+    pytest.param({"save_push": True}, "file:///srv/repos/x.git", ..., False, None, id="file-remote"),
+    pytest.param({"save_push": False}, "https://example.com/x.git", ..., False, None, id="flag-off-https"),
+    pytest.param({"save_push": True}, "origin", "/srv/repos/x.git", False, None, id="absolute-url"),
+    pytest.param({"save_push": True}, "origin", "https://example.com/x.git", True, None, id="https-url"),
+    pytest.param({"save_push": True}, "origin", None, False,
+                 "missing remote origin: no such remote", id="missing-remote-name"),
 ])
-def test_runtime_settings_save_push(cfg, checkpoint_remote, checkpoint_url, expected):
+def test_runtime_settings_save_push(cfg, checkpoint_remote, checkpoint_url, expected, reason):
     kwargs = {"checkpoint_remote": checkpoint_remote}
     if checkpoint_url is not ...:
         kwargs["checkpoint_url"] = checkpoint_url
@@ -42,7 +44,10 @@ def test_runtime_settings_save_push(cfg, checkpoint_remote, checkpoint_url, expe
         with pytest.raises(ManifestError):
             runtime_settings(cfg, "1h", **kwargs)
     else:
-        assert runtime_settings(cfg, "1h", **kwargs)["save_push"] is expected
+        settings = runtime_settings(cfg, "1h", **kwargs)
+        assert settings["save_push"] is expected
+        if reason is not None:
+            assert settings["save_push_reason"] == reason
 
 
 @pytest.mark.parametrize("cfg", [

@@ -26,7 +26,7 @@ def test_record_state(record, expected):
 
 
 def test_tail_lines():
-    assert tail_lines(b"\x80cut\r\n\nutf\xe2\x80\xa8last\xff") == ["cut", "", "utf", "last"]
+    assert tail_lines(b"\x80cut\r\n\nutf\xe2\x80\xa8last\xff") == ["cut", "", "utf last"]
     assert tail_lines(b"") == []
 
 

@@ -1,3 +1,5 @@
 - The shared file fake models contention and release without a system lock — lib/dan/integration/tests/test_records.py::test_warm_lock_is_nonblocking
 - Reach queries use the process fake and the same files as the selection service — lib/dan/integration/tests/test_selection.py::test_reach_follows_helper
-- test_manifest_checkpoint_url.py: save_push follows checkpoint_url's answer for a real repository's remote (a local path or file URL is off; https and scp are on)
+- test_manifest_checkpoint_url.py: save_push follows checkpoint_url's answer, through save_push_switched, for a real repository's remote (a local path or file URL is off; https and scp are on)
+- test_wuji_save_push.py: test_save_push, moved whole from contracts (zit) — lib/dan/integration/tests/test_wuji_save_push.py::test_save_push
+- test_team_lab_exports.py: a lab lane exports no CODETEAM_EXCHANGE over real LegacySeats and FakeSeats — lib/dan/integration/tests/test_team_lab_exports.py::test_lab_lane_exports_no_exchange

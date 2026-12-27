@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 _OWNERS = {
     "ccjin": "Jin",
     "ccting": "Ting",
@@ -7,6 +9,7 @@ _OWNERS = {
     "ccdan": "Dan",
     "zone-tool": "zonetool",
     "ccdan slot": "buildq",
+    "ccdan mail-forward": "Dan",
 }
 
 

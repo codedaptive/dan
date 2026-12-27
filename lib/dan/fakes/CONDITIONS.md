@@ -19,6 +19,7 @@
 
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; FakeFiles checks and creates under its lock condition, so two threads never both win — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
+- FakeFiles names the caller's spelling in FileError.filename, as LocalFiles does (move_atomic and copy_metadata_and_bytes name the source, temporary_folder names "temporary folder") — lib/dan/contracts/test_files_error_name.py::test_missing_relative
 - A timed FakeFiles.lock on a path another thread holds waits at most the timeout in real seconds, then returns None and moves the fake clock forward by the timeout, as LocalFiles returns None at expiry — lib/dan/contracts/test_lock_timeout_other_thread.py::test_lock_timeout_other_thread
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes

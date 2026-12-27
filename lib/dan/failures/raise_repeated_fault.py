@@ -5,18 +5,36 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.failures.read_faults import read_faults
+from dan.failures.tool_owner import tool_owner
+from dan.model.fault_record import FaultRecord
+from dan.model.worktree_team import worktree_team
 
 REPEAT_WINDOW_SECONDS = 3600
 
 
+def _alert_folders(records: list[FaultRecord]) -> tuple[str, str] | None:
+    first = 0
+    last_alert = -math.inf
+    for index, record in enumerate(records):
+        while records[first].time < record.time - REPEAT_WINDOW_SECONDS:
+            first += 1
+        if first == index or record.time - last_alert < REPEAT_WINDOW_SECONDS:
+            continue
+        last_alert = record.time
+        if index == len(records) - 1:
+            return records[first].folder, record.folder
+    return None
+
+
 def raise_repeated_fault(files, clock, log: str | Path, reason: str, orchestrator: str,
-                         send: Callable[[str, str], object]) -> bool:
-    now = clock.now()
-    through_now = math.nextafter(now, math.inf)
-    folders = [record.folder for record in read_faults(files, log, now - REPEAT_WINDOW_SECONDS, through_now)
-               if record.reason == reason]
-    if len(folders) != 2:
+                         send: Callable[[str, str], object], *, tool: str, team: str | None) -> bool:
+    records = [record for record in read_faults(files, log, -math.inf, math.nextafter(clock.now(), math.inf))
+               if record.reason == reason
+               and (record.tool == tool if team is None else worktree_team(record.folder) == team)]
+    records.sort(key=lambda record: record.time)
+    folders = _alert_folders(records)
+    if folders is None:
         return False
     send(orchestrator, f"fault {reason} seen twice within {REPEAT_WINDOW_SECONDS // 60} minutes, "
-                       f"in {folders[0]} and {folders[1]}")
+                       f"in {folders[0]} and {folders[1]}; owner {tool_owner(tool) or tool}")
     return True

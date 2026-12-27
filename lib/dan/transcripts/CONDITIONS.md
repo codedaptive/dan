@@ -2,6 +2,7 @@
 - Tail decoding ignores invalid UTF-8 and retains cut and unfinished lines — tests/integration/test_dan_transcripts.py::test_tail_lines
 - JSON decoding skips malformed lines without discarding valid scalars — tests/integration/test_dan_transcripts.py::test_decoded
 - Record parsing keeps only objects and accepts byte JSON with a BOM — tests/integration/test_dan_transcripts.py::test_parse_lines
+- tail_lines, read_tail and parse_lines (given a str) end a line at "\r\n", a lone "\r" or "\n", the same line ends as parse_lines given bytes (bytes.splitlines), and drop one trailing empty element; U+2028, U+2029, U+0085, \v and \f stay inside the line — tests/unit/test_dan_transcripts_tail.py::test_tail_lines
 - Incremental windows retain only whole records while unfinished lines can supply state — tests/integration/test_dan_transcripts.py::test_parse_window
 - Latest state and most recent team prompt are independent — tests/integration/test_dan_transcripts.py::test_scan
 - Header fields retain message order and punctuation — tests/integration/test_dan_transcripts.py::test_prompt_header
