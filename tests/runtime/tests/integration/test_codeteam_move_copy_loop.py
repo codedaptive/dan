@@ -66,7 +66,7 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
     if case in ("partial-copy", "rerun", "rerun-differs"):
         env["TEST_FAIL_COPY"] = "middle-host"
     if case == "busy":
-        env["TEST_PGREP_BUSY"] = "4242 /Users/x/devlop/team-aimodel/run/loop"
+        env["TEST_PGREP_BUSY"] = "4242 /home/fixture/devlop/team-aimodel/run/loop"
     script = Path(__file__).resolve().parents[3].parent / "bin/codeteam-move"
     command = ["/bin/bash", str(script), "aimodel"]
     first = subprocess.run(command, cwd=tmp_path, env=env, text=True, capture_output=True,

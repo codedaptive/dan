@@ -10,7 +10,6 @@ for l in $(launchctl list | awk '{print $3}' | grep -E "^com\.(bob|codeteam)\.co
   launchctl disable "gui/$U/$l"; launchctl bootout "gui/$U/$l" 2>/dev/null; echo "runner off: $l"
 done
 pkill -TERM -f "codeteam2 run $HOME/devlop/team-$team/" 2>/dev/null
-pkill -TERM -f "codeteam2 run /Users/bob/devlop/team-$team/" 2>/dev/null
 sleep 3
 left=$(pgrep -fl "devlop/team-$team/" | grep -v pgrep || true)
 if [ -n "$left" ]; then echo "still running for $team:"; echo "$left" | cut -c1-160; exit 1; fi
