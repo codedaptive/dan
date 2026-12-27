@@ -76,7 +76,7 @@ and 2.x keep this contract the same on the host queue they share.
       the allocation is free at once. Only when that write fails is the job left for the runner, which reclaims it
       as `SLOT_GONE` once the caller is gone. A late grant is never used, and never held by a call that has exited.
       - The settle is a bounded write (Coord-buildq #47765; ADR 0206 amendment 3). It waits at most
-        `CODETEAM_BUILDQ_LOCK_WAIT` seconds for the queue lock (30 by default), as every bounded write does, not
+        `CODETEAM_BUILDQ_LOCK_WAIT` seconds for the queue lock (1800 (30 minutes) by default), as every bounded write does, not
         the call's deadline, which counts queue wait only. So exit 4 can come up to that long after the deadline.
         A settle that cannot take the lock in that time leaves the job for the runner, as above.
 
@@ -293,6 +293,8 @@ prints the bytes freed per folder and in total.
   chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window. For a
   child the runner started, it retains the two hang settings from start until the child is forgotten, even if the job
   settles and its env is cleared before the first observation; it does not retain the env itself.
+  A child the runner adopted after a restart keeps the hang settings it had at adoption, since settling clears the
+  job's env.
   One process table is shared by the run jobs at each decision, excluding the runner and its subtree from CPU.
   A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
 - **The environment.** In `queue.toml`'s `[job_env]`, `drop_affixes` and `drop_parts` are read independently. A key
@@ -387,13 +389,16 @@ heartbeat and state, with each team's running and waiting count under `teams`), 
 the runner).
 The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
 one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
-slow for another reason beats only at its end). The wait lasts at most `CODETEAM_BUILDQ_LOCK_WAIT` seconds (30 by default; 0 or less gives up at once). A write that
+slow for another reason beats only at its end). The runner beats while its startup settle waits for `Q/.lock`, as it does during a tick. The wait lasts at most `CODETEAM_BUILDQ_LOCK_WAIT` seconds (1800 (30 minutes) by default; 0 or less gives up at once); the same bound applies to zone-tool's writes, which take the lock through `queue_lock`. A write that
 gives up, or cannot take the lock, writes nothing and ends the decision as a raise, so the runner writes no job file
 without `Q/.lock`. A decision that raises, including one whose lock wait gave up, writes no end-of-decision heartbeat,
 and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
 goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
-job sits out its own steps and the others go on. Every queue update, including the slot client's exit record and owner
-settle, its queueing write, own-turn claim and fingerprint stamp, waits at most `CODETEAM_BUILDQ_LOCK_WAIT`. The owner
+job sits out its own steps and the others go on. Every take of `Q/.lock`
+through buildq's interface (`queue_lock`, and every queue update, including the slot client's exit record and owner
+settle, its queueing write, own-turn claim and fingerprint stamp, and zone-tool's writes through `queue_lock`) waits at
+most `CODETEAM_BUILDQ_LOCK_WAIT`; one that gives up raises `LockStall`. `queue_lock` itself writes no fault line: a
+caller that records the give-up writes its own one lock-wait line, under its own tool name. The owner
 settle, exit record, requeue write, retry's final settle, unused-job settle, queueing write, own-turn claim and
 fingerprint stamp record one lock-wait fault line when they give up, naming whether the lock could not be taken or
 the wait was exhausted, and leave the job unchanged. A queueing write that gives up writes no job: an `--always` call

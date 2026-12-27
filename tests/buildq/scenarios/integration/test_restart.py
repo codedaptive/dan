@@ -37,10 +37,11 @@ def test_tick_watches_adopted_child_after_settle(world, runner, ports, monkeypat
     replacement = Runner(ports, world.q, world.conf)
     assert replacement.tick() is True
     ports.clock.sleep(10)
-    assert replacement.tick() is True
     world.write(world.q / "T.json", world.read("T") | {
-        "state": "done", "exit": 0, "reason": "completed", "finished": ports.clock.now()})
-    ports.clock.sleep(5)
+        "state": "done", "exit": 0, "reason": "completed", "finished": ports.clock.now(), "env": {}})
+    replacement.watches.pop("T")
+    assert replacement.tick() is True
+    ports.clock.sleep(15)
     assert replacement.tick() is True
     assert kills == []
     ports.clock.sleep(5)

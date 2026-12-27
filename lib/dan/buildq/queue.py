@@ -19,11 +19,25 @@ if TYPE_CHECKING:
     from dan.buildq.dependencies import Ports
 
 
+def _bounded_take(ports, ticket, take):
+    bound = lock_wait_seconds(ports.env)
+    try:
+        token = take(bound)
+    except OSError as error:
+        raise LockStall(ticket, bound, cause=error) from error
+    if token is None:
+        raise LockStall(ticket, bound)
+    return token
+
+
 @contextlib.contextmanager
-def queue_lock(ports, q):
-    """Q/.lock, held only for one read-modify-write of a job file, never across a wait or a build: the runner
-    takes the same lock for its own edits."""
-    token = ports.files.lock(q / ".lock")
+def queue_lock(ports, q, ticket=None):
+    """Q/.lock, held only for one read-modify-write of job `ticket`, never across a wait or a build: the runner
+    takes the same lock for its own edits. The wait is bounded by CODETEAM_BUILDQ_LOCK_WAIT seconds: when it gives
+    up, LockStall is raised and the body never runs. When Q/.lock cannot be taken at all, LockStall is raised with
+    that error as its cause."""
+    token = _bounded_take(ports, "(none)" if ticket is None else ticket,
+                          lambda bound: ports.files.lock(q / ".lock", timeout=bound))
     try:
         yield
     finally:
@@ -66,13 +80,7 @@ class Queue:
         wait is bounded by CODETEAM_BUILDQ_LOCK_WAIT seconds: when it gives up, nothing is written and LockStall is
         raised. When Q/.lock cannot be taken at all (opening it or a flock on it fails, the waiting helper's
         included), nothing is written and LockStall is raised with that error as its cause."""
-        bound = lock_wait_seconds(self.ports.env)
-        try:
-            fd = self._lock(waiting, bound)
-        except OSError as error:
-            raise LockStall(ticket, bound, cause=error) from error
-        if fd is None:
-            raise LockStall(ticket, bound)
+        fd = _bounded_take(self.ports, ticket, lambda bound: self._lock(waiting, bound))
         try:
             job = self.read(ticket)
             if job is None or (expect and job.get("state") != expect):
