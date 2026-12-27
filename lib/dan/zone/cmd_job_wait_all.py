@@ -11,6 +11,7 @@ from dan.zone.submit_exit import submit_exit
 from dan.zone.usage_error import usage_error
 from dan.zone.wait_job_poll import wait_job_poll
 from dan.zone.wait_no_runner_lines import wait_no_runner_lines
+from dan.zone.wait_queue_fault import wait_queue_fault
 from dan.zone.wait_runner_could_not_start import wait_runner_could_not_start
 from dan.zone.wait_seconds import wait_seconds
 
@@ -47,22 +48,32 @@ def _start_runner(pending: dict, deadline: float | None, *, ports) -> dict:
             for ticket, (job, _, _) in pending.items() if job["state"] == "queued"}
 
 
+def _poll_pending(pending: dict, results: dict, *, ports) -> bool:
+    failed = False
+    for ticket, (_, gone, _) in list(pending.items()):
+        result, pending[ticket] = _read_item(ticket, gone, ports=ports)
+        if result:
+            results[ticket] = result
+            del pending[ticket]
+            failed = failed or result[0] not in (0, WAITING)
+    return failed
+
+
 def _watch(tickets: list[str], failed: bool, deadline: float | None, *, ports) -> dict[str, tuple[int, str]]:
-    """Each ticket's exit and output once the watch over all of them ends; failed: an item already has."""
+    started = ports.clock.now()
+    logged = False
     results = {}
     pending = dict.fromkeys(tickets, (None, None, None))
     while pending:
-        for ticket, (_, gone, _) in list(pending.items()):
-            result, pending[ticket] = _read_item(ticket, gone, ports=ports)
-            if result:
-                results[ticket] = result
-                del pending[ticket]
-                failed = failed or result[0] not in (0, WAITING)
+        failed = _poll_pending(pending, results, ports=ports) or failed
+        if not pending:
+            return results
+        logged = wait_queue_fault(started, logged, ports.cwd, ports=ports)
         if failed or (deadline and ports.clock.now() >= deadline):
             break
-        if pending:
-            results |= (stuck := _start_runner(pending, deadline, ports=ports))
-            pending = {ticket: read for ticket, read in pending.items() if ticket not in stuck}
+        results |= (stuck := _start_runner(pending, deadline, ports=ports))
+        for ticket in stuck:
+            del pending[ticket]
         if pending:
             pause_until(deadline, ports=ports)
     return results | {ticket: _still_waiting(job, ports=ports) for ticket, (job, _, _) in pending.items()}

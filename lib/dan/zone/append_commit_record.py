@@ -9,6 +9,7 @@ from dan.failures.bounded_lock import bounded_lock
 from dan.paths.fault_log import fault_log_path
 from dan.zone.constants import PASSING
 from dan.zone.record_path import record_path
+from dan.zone.wait_bound import wait_bound
 
 
 def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False, *, ports) -> None:
@@ -23,6 +24,7 @@ def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False
     with ExitStack() as held:
         try:
             held.enter_context(bounded_lock(ports.files, ports.clock, path,
+                                            bound=wait_bound(ports.env, files=ports.files),
                                             log=fault_log_path(ports.files.expanduser("~")), mode=0o666))
         except OSError as error:
             if error.errno != errno.ETIMEDOUT:

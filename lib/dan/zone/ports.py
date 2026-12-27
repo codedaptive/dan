@@ -48,6 +48,7 @@ class ZoneContext:
     matches: Callable
     nonce: Callable
     fallback: str
+    host: str
 
     @property
     def queue(self) -> Path:

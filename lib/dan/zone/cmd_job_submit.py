@@ -125,6 +125,7 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
         why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
     except LockStall as e:
         ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose="queue the job",
+                                    job=read_job(q, ticket, ports=ports) if ticket else None,
                                     outcome="the test runs here without a job")
         why = f"the queue failed: {type(e).__name__}: {e}"
     except Exception as e:
@@ -143,13 +144,14 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
 
 def _clear_submitter(q, ticket, *, ports):
     try:
-        with ports.rules.queue_lock(ports, q):
+        with ports.rules.queue_lock(ports, q, ticket):
             job = read_job(q, ticket, ports=ports)
             if job is not None and job["state"] == "queued" and job.get("submitter") == ports.pid:
                 job["submitter"] = None
                 ports.rules.store_job(ports, q, ticket, job)
     except LockStall as e:
         ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"clear the submitter of job {ticket}",
+                                    job=read_job(q, ticket, ports=ports),
                                     outcome="the job keeps its submitter")
 
 

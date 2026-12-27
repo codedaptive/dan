@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from dan.failures.bounded_lock import bounded_lock
+from dan.manifest.lock_wait_deadline import lock_wait_deadline
 from dan.manifest.reader import team_history
 from dan.model.errors import GitError, ProcessError
 from dan.paths.env_name import env_name
@@ -123,7 +124,8 @@ def widen_request(root, environ, *, ports):
     locked_out = False
     with ExitStack() as held:
         try:
-            held.enter_context(bounded_lock(ports.files, ports.clock, lock, log=fault_log_path(ports.home)))
+            held.enter_context(bounded_lock(ports.files, ports.clock, lock, log=fault_log_path(ports.home),
+                                            bound=lock_wait_deadline(team)))
         except OSError as error:
             locked_out = error.errno == errno.ETIMEDOUT
             if locked_out:

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from dan.model.errors import FileError
+from dan.paths.env_name import env_name
 from dan.zone.clean_tree import clean_tree
 from dan.zone.cmd_clean import cmd_clean
 
@@ -133,6 +134,36 @@ def test_clean_tree_refuses(zone_ports, tmp_path, capsys, root_kind):
             assert files.read_text(folder / "__pycache__" / "x") == "keep"
     finally:
         files.unlock(holder)
+
+
+@pytest.mark.parametrize("manifest, expected", [
+    pytest.param("[land]\nlock_wait_deadline_s = 7\n", 7, id="set"),
+    pytest.param(None, 1800, id="unset"),
+])
+def test_clean_tree_wait_bound(zone_ports, tmp_path, monkeypatch, manifest, expected):
+    files = zone_ports.files
+    root = tmp_path / "root"
+    lock_path = tmp_path / "state/zit.lock"
+    files.ensure_folder(root)
+    files.ensure_folder(lock_path.parent)
+    zone_ports.git.init(str(root))
+    zone_ports.cwd = root
+    zone_ports.zit_lock = lambda resolved: ("z", lock_path)
+    if manifest is not None:
+        path = tmp_path / "team.toml"
+        files.write_text(path, manifest)
+        zone_ports.env[env_name("CODETEAM_MANIFEST")] = str(path)
+    calls = []
+    lock = files.lock
+
+    def observe(path, **kwargs):
+        if path == lock_path:
+            calls.append(kwargs.get("timeout"))
+        return lock(path, **kwargs)
+
+    monkeypatch.setattr(files, "lock", observe)
+    assert clean_tree(str(root), lambda f, folders: {}, ports=zone_ports) == 0
+    assert calls == [expected]
 
 
 @pytest.mark.parametrize("case,command", [

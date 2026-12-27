@@ -1,7 +1,9 @@
 # codechi:test zit
 import json
 import os
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -89,11 +91,12 @@ def test_zone_mk_clean(root, tmp_path, makefiles, goal, repo_name, repo_output, 
         assert zone_log.read_text() == f"{zone_verb} {repo}\n"
 
 
-@pytest.mark.parametrize("record, held", [
-    pytest.param({"kind": "zone", "zone": "z"}, True, id="held-zit-lock"),
-    pytest.param({"kind": "zone"}, False, id="zone-without-zone"),
+@pytest.mark.parametrize("record, held, wait", [
+    pytest.param({"kind": "zone", "zone": "z"}, True, False, id="held-zit-lock"),
+    pytest.param({"kind": "zone"}, False, False, id="zone-without-zone"),
+    pytest.param({"kind": "zone", "zone": "z"}, True, True, id="manifest-deadline"),
 ])
-def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held):
+def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held, wait):
     main = (tmp_path / "main").resolve()
     worktree = (tmp_path / "worktree").resolve()
     main.mkdir()
@@ -102,6 +105,10 @@ def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held):
            and name != "MFLAGS"}
     env.update(HOME=str(tmp_path), MAKEFILES=str(root / "zone/zone.mk"),
                ZONE_ENV_TOOL=str(root / "bin/zone-tool"))
+    if wait:
+        manifest = tmp_path / "team.toml"
+        manifest.write_text("[land]\nlock_wait_deadline_s = 1\n")
+        env[env_name("CODETEAM_MANIFEST")] = str(manifest)
     subprocess.run(["git", "init", str(main)], env=env, check=True, capture_output=True, text=True)
     (main / "tracked").write_text("tracked")
     subprocess.run(["git", "add", "tracked"], cwd=main, env=env, check=True, capture_output=True, text=True)
@@ -120,17 +127,30 @@ def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held):
     if held:
         assert holder is not None
     try:
-        result = subprocess.run(["/usr/bin/make", "zone-clean", "ZONE_CLEAN_NO_WAIT=1",
-                                 f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"],
-                                cwd=worktree, env=env, capture_output=True, text=True)
+        args = ["/usr/bin/make", "zone-clean", f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"]
+        if not wait:
+            args.append("ZONE_CLEAN_NO_WAIT=1")
+        start = time.monotonic()
+        process = subprocess.Popen(args, cwd=worktree, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        try:
+            stdout, stderr = process.communicate(timeout=10)
+            completed = True
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            stdout, stderr = process.communicate()
+            completed = False
+        assert completed, "zone-clean exceeded the manifest deadline"
+        if wait:
+            assert time.monotonic() - start >= 0.8
         if held:
-            assert result.returncode == 2
-            assert "zone-clean: held by an unrecorded holder" in result.stdout.splitlines()
-            assert "REFUSED:" not in result.stderr
+            assert process.returncode == 2
+            assert "zone-clean: held by an unrecorded holder" in stdout.splitlines()
+            assert "REFUSED:" not in stderr
         else:
-            assert result.returncode != 0
+            assert process.returncode != 0
             assert (f"zone-clean: REFUSED: {worktree} is a zone folder whose Wuji record names no zone; "
-                    "nothing removed") in result.stderr.splitlines()
+                    "nothing removed") in stderr.splitlines()
         assert output.exists()
     finally:
         if holder is not None:

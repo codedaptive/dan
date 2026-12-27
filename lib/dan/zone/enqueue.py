@@ -22,7 +22,7 @@ def enqueue(q, job, single, *, ports, prove=False):
     match = _same_prove if prove else _identical if single else None
     ports.files.ensure_folder(q, private=True)
     matches = [j["ticket"] for j in read_jobs(q, ports=ports) if match(j, job)] if match else []
-    with ports.rules.queue_lock(ports, q):
+    with ports.rules.queue_lock(ports, q, job["ticket"]):
         for ticket in matches:
             j = read_job(q, ticket, ports=ports)
             if j and match(j, job):

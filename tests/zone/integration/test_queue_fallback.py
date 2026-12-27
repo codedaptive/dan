@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from dan.model.job_claim import JobClaim
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.zone.cmd_covered import cmd_covered
@@ -10,6 +11,7 @@ from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.job_claim_marker import job_claim_marker
 
 
 @pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8)])
@@ -160,7 +162,7 @@ def test_fallback_child_killed_records_signal(runner):
     assert job.get("exit_reason") == "killed by SIGKILL"
 
 
-@pytest.mark.parametrize("path", ["in-process", "client-gone"])
+@pytest.mark.parametrize("path", ["in-process", "client-gone", "stalled-claim"])
 def test_fallback_cancel_stops_run(runner, path):
     from dan.zone.run_here import fallback_child
 
@@ -178,10 +180,13 @@ def test_fallback_cancel_stops_run(runner, path):
         rc = runner.repo.run(cmd_job_submit, "--class", "dev", "--wait", "0", "--", "sleep", "3600").returncode
     else:
         ticket = "20990101-000000-abcdef"
-        runner.save({"ticket": ticket, "kind": "run", "class": "dev", "state": "running",
+        runner.save({"ticket": ticket, "kind": "run", "class": "dev",
+                     "state": "queued" if path == "stalled-claim" else "running",
                      "submitted": p.clock.now(), "key": "", "command": ["sleep", "3600"],
                      "worktree": str(p.cwd), "test_flags": [], "record": str(p.cwd / ".test-record.json"),
-                     "fallback": True, "pid": None})
+                     "pid": None, **({"fallback": True} if path == "client-gone" else {})})
+        if path == "stalled-claim":
+            p.files.write(job_claim_marker(p.queue, ticket), JobClaim(42, "fake-host", p.clock.now()).format())
         p.env[env_name("CODETEAM_BUILDQ_TICKET")] = ticket
         rc = fallback_child(str(p.queue), ticket, ["--", "sleep", "3600"], ports=p)
     assert rc == -15

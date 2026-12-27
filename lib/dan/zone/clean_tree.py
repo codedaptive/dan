@@ -3,13 +3,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.model.errors import FileError, JjError
-from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 from dan.paths.build_output import BUILD_OUTPUT_DIRS
 from dan.paths.is_build_output import is_build_output
 from dan.ports.files import Files
 from dan.zone.ports import Ports
 from dan.zone.read_zit_holder import read_zit_holder
 from dan.zone.refused_text import refused_text
+from dan.zone.wait_bound import wait_bound
 
 
 def _refuse(reason: str) -> int:
@@ -71,7 +71,7 @@ def _held_by(files: Files, path: Path) -> str:
 def _clean_locked(root: str, folder_bytes: Callable[[Files, list[Path]], dict[str, int]], ports: Ports,
                   zone: str, path: Path, wait: bool) -> int:
     try:
-        token = ports.files.lock(path, timeout=LOCK_WAIT_BOUND if wait else 0, mode=0o666)
+        token = ports.files.lock(path, timeout=wait_bound(ports.env, files=ports.files) if wait else 0, mode=0o666)
     except FileError as error:
         return _refuse(f"could not take the ZIT lock of zone {zone}: {error}; nothing removed")
     if token is None:

@@ -40,7 +40,11 @@ class LocalZone(LocalGit, ZoneContext):
     @cached_property
     def wuji(self):
         from dan.adapters.wuji import Wuji
-        return Wuji(self.proc, self.files, self.clock, binary=ccwuji_binary(self.files.expanduser), env=self.env)
+        from dan.paths.fault_log import fault_log_path
+        from dan.zone.wait_bound import wait_bound
+        return Wuji(self.proc, self.files, self.clock, binary=ccwuji_binary(self.files.expanduser), env=self.env,
+                    bound=wait_bound(self.env, files=self.files),
+                    fault_log=fault_log_path(self.files.expanduser("~")))
 
     def request_changes(self, root: Path) -> list[str] | None:
         from dan.hooks.zone_guard.git_changes import git_changes
@@ -107,7 +111,7 @@ def zone_ports():
         os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
         lambda: os.getloadavg()[0], lambda: resource.getrusage(resource.RUSAGE_CHILDREN),
         os.path.expanduser, shutil.which, lambda root, pattern: glob.glob(pattern, root_dir=root),
-        secrets.token_hex, str(ROOT / "bin/zone-fallback"),
+        secrets.token_hex, str(ROOT / "bin/zone-fallback"), platform.node(),
     )
 
 

@@ -2,7 +2,9 @@
 import json
 
 from dan.model.errors import LockStall
+from dan.model.job_claim import JobClaim
 from dan.model.pid_started import pid_started
+from dan.zone.job_claim_marker import job_claim_marker
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 
@@ -39,35 +41,43 @@ def _live_running(q, tickets, *, ports):
             and (j.get("pid") is None or ports.proc.pid_alive(j["pid"], started=pid_started(j)))]
 
 
+def _claim_job(q, ticket, why, record, candidates, *, ports):
+    job = read_job(q, ticket, ports=ports)
+    if job is None:
+        return True
+    if job["state"] != "queued":
+        return False
+    claims = _claimed(q, ports=ports)
+    live = _live_running(q, {*candidates, *claims}, ports=ports)
+    if ports.rules.tree_busy(live, job):
+        return None
+    now = ports.clock.now()
+    reason = f"fallback: {why}" if job.get("stopped") is None else job.get("reason")
+    job.update(state="running", fallback=True, reason=reason, pid=ports.pid,
+               pid_stamp=now, started=now, record_mtime=ports.files.info(record).mtime if ports.files.exists(record) else None)
+    ports.rules.store_job(ports, q, job["ticket"], job)
+    _record_claims(q, [*(j["ticket"] for j in live if j["ticket"] in claims), ticket], ports=ports)
+    return True
+
+
 def claim_fallback(q, ticket, why, record, *, ports):
-    """Mark the job running outside the runner (fallback: true; pid: this process's, which run_here replaces with
-    its run's child's pid once it starts it; the record's mtime before the run) so the runner leaves it alone, but
-    only while it is still queued and no live running job it sees (its scan and Q/.fallback-claims) holds its
-    worktree and port (tree_busy; a running job with no pid counts as live). True: claimed, the test runs in the
-    fallback (run_here), also when the job file is gone or the claim fails on any error. When Q/.lock could not be
-    taken it writes a lock-wait fault line and the job stays queued until the run settles it. False: not claimed; the
-    runner started it first, and that run is the job's. None: the tree is busy, so the job stays queued. A claim
-    rewrites Q/.fallback-claims to the claims still live plus its own, so the file stays small."""
+    marker = job_claim_marker(q, ticket)
+    try:
+        if not ports.files.create_exclusive(marker, JobClaim(ports.pid, ports.host, ports.clock.now()).format()):
+            return False
+    except OSError:
+        return False
+    claimed = True
     try:
         candidates = _same_tree(q, ticket, ports=ports)
-        with ports.rules.queue_lock(ports, q):
-            job = read_job(q, ticket, ports=ports)
-            if job is None:
-                return True
-            if job["state"] != "queued":
-                return False
-            claims = _claimed(q, ports=ports)
-            live = _live_running(q, {*candidates, *claims}, ports=ports)
-            if ports.rules.tree_busy(live, job):
-                return None
-            now = ports.clock.now()
-            job.update(state="running", fallback=True, reason=f"fallback: {why}", pid=ports.pid,
-                       pid_stamp=now, started=now, record_mtime=ports.files.info(record).mtime if ports.files.exists(record) else None)
-            ports.rules.store_job(ports, q, job["ticket"], job)
-            _record_claims(q, [*(j["ticket"] for j in live if j["ticket"] in claims), ticket], ports=ports)
+        with ports.rules.queue_lock(ports, q, ticket):
+            claimed = _claim_job(q, ticket, why, record, candidates, ports=ports)
+            if not claimed:
+                ports.files.remove(marker, missing_ok=True)
     except LockStall as e:
         ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"claim job {ticket} for a fallback run",
+                                    job=read_job(q, ticket, ports=ports),
                                     outcome="the job stays queued and the test runs here")
     except Exception:
         pass
-    return True
+    return claimed

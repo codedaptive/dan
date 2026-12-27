@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import pytest
 from dan.model.errors import LockStall, ProcessError
 from dan.model.process import Result
+from dan.paths.env_name import env_name
 import dan.zone.update_job as update_job_mod
 from dan.zone.claim_fallback import claim_fallback
 from dan.zone.cmd_job_cancel import cmd_job_cancel
@@ -19,7 +20,7 @@ UPDATE = (f"update job {TICKET}", "the job is left as it was")
 
 def _stalled(stalls):
     @contextmanager
-    def lock(ports, q):
+    def lock(ports, q, ticket=None):
         stalls.append(1)
         raise LockStall(TICKET, 30)
         yield
@@ -40,9 +41,9 @@ def _job(p, state):
 def _record_faults(p):
     calls = []
 
-    def recorder(ports, error, *, tool, purpose, outcome):
+    def recorder(ports, error, *, tool, purpose, outcome, job=None):
         calls.append({"ports": ports, "error": error, "tool": tool,
-                      "purpose": purpose, "outcome": outcome})
+                      "purpose": purpose, "outcome": outcome, "job": job})
 
     p.rules.lock_wait_fault = recorder
     return calls
@@ -104,9 +105,9 @@ def test_cmd_job_cancel_lock_stall(zone_ports, capsys, case):
     attempts = []
 
     @contextmanager
-    def lock(ports, q):
+    def lock(ports, q, ticket=None):
         attempts.append(1)
-        with (original(ports, q) if case == "running" and len(attempts) == 1 else stall(ports, q)):
+        with (original(ports, q, ticket) if case == "running" and len(attempts) == 1 else stall(ports, q, ticket)):
             yield
 
     p.rules.queue_lock = lock
@@ -124,14 +125,13 @@ def test_cmd_job_cancel_lock_stall(zone_ports, capsys, case):
 @pytest.mark.parametrize("case", [
     pytest.param("spawn", id="spawn-fails-broken-write-stalls"),
     pytest.param("settle", id="child-fails-settle-stalls"),
-    pytest.param("queued", id="queued-claim-settles-done"),
-    pytest.param("cancelled", id="cancelled-during-run-stays-broken"),
     pytest.param("cancel-race", id="cancel-between-settle-read-and-write"),
+    pytest.param("cancel-race-jin", id="cancel-between-settle-read-and-write-jin"),
 ])
 def test_run_here_lock_stall(zone_ports, capsys, case):
     p = zone_ports
     calls, stalls = _record_faults(p), []
-    path = _job(p, "queued" if case == "queued" else "running")
+    path = _job(p, "running")
     before = p.files.read_text(path)
     child_ran = pid_recorded = cancelled = False
     state_at_cancel = None
@@ -139,28 +139,28 @@ def test_run_here_lock_stall(zone_ports, capsys, case):
     def child(call):
         nonlocal child_ran
         child_ran = True
-        if case == "cancelled":
-            job = json.loads(p.files.read_text(path))
-            job.update(state="broken", reason="cancelled")
-            p.files.write_atomic(path, json.dumps(job))
         p.files.append(p.queue / f"{TICKET}.log", "child output\n")
         return 1, Result(1 if case == "settle" else 0)
 
     p.proc.programs[sys.executable] = child
-    if case == "cancel-race":
+    if case == "cancel-race-jin":
+        manifest = p.cwd / "team.toml"
+        p.files.write_atomic(manifest, '[land]\njin = 2\nroot_files = ["jin.toml"]\n')
+        p.env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    if case in ("cancel-race", "cancel-race-jin"):
         original_lock = p.rules.queue_lock
 
         @contextmanager
-        def lock(ports, q):
+        def lock(ports, q, ticket=None):
             nonlocal pid_recorded, cancelled, state_at_cancel
             if child_ran and pid_recorded and not cancelled:
                 job = json.loads(p.files.read_text(path))
                 state_at_cancel = job["state"]
-                job.update(state="broken", reason="cancelled")
+                job.update(stopped=p.clock.monotonic(), reason="cancelled")
                 p.files.write_atomic(path, json.dumps(job))
                 cancelled = True
             pid_recorded = True
-            with original_lock(ports, q):
+            with original_lock(ports, q, ticket):
                 yield
 
         p.rules.queue_lock = lock
@@ -172,7 +172,7 @@ def test_run_here_lock_stall(zone_ports, capsys, case):
         p.proc.start_job = fail_start
     result = run_here(p.queue, TICKET, "runner unavailable", ["--", "probe"], ports=p)
     out, err = capsys.readouterr()
-    assert result == {"spawn": 2, "settle": 1, "queued": 0, "cancelled": 0, "cancel-race": 0}[case]
+    assert result == {"spawn": 2, "settle": 1, "cancel-race": 0, "cancel-race-jin": 0}[case]
     assert "Traceback" not in out + err
     if case in ("spawn", "settle"):
         assert p.files.read_text(path) == before
@@ -180,12 +180,9 @@ def test_run_here_lock_stall(zone_ports, capsys, case):
         _assert_faults(p, calls, stalls, [UPDATE])
     else:
         job = json.loads(p.files.read_text(path))
-        if case == "queued":
-            assert job["state"] == "done" and job["exit"] == 0
-        else:
-            assert job["state"] == "broken" and job["reason"] == "cancelled"
+        assert job["state"] == "broken" and job["reason"] == "cancelled"
         _assert_faults(p, calls, stalls, [])
-    if case == "cancel-race":
+    if case in ("cancel-race", "cancel-race-jin"):
         assert cancelled and state_at_cancel == "running"
         assert "result" not in job
         assert any(line.startswith("zone-test: BROKEN") for line in out.splitlines())
@@ -253,13 +250,13 @@ def test_cmd_job_submit_lock_stall(runner, case, expected, pairs):
         ready = False
 
         @contextmanager
-        def lock(ports, q):
+        def lock(ports, q, ticket=None):
             nonlocal ready
             if ready:
-                with stall(ports, q):
+                with stall(ports, q, ticket):
                     yield
             else:
-                with original(ports, q):
+                with original(ports, q, ticket):
                     yield
                 ready = case == "claim" or p.clock.now() >= deadline
 

@@ -45,7 +45,7 @@ def test_fallback_cancel_stops_process_tree(tmp_path):
                       lambda: os.getloadavg()[0], lambda: resource.getrusage(resource.RUSAGE_CHILDREN),
                       lambda path: str(path).replace("~", str(tmp_path), 1), shutil.which,
                       lambda base, pattern: glob.glob(pattern, root_dir=base), secrets.token_hex,
-                      str(ROOT / "bin/zone-fallback"))
+                      str(ROOT / "bin/zone-fallback"), platform.node())
     pid_file = tmp_path / "pid"
     grandchild_file = tmp_path / "grandchild"
     finished = tmp_path / "finished"
