@@ -29,6 +29,8 @@ directory. With no setting, Dan reads `team/MISSION.md` under `worktree_root`.
 
 Set `product`, `repo`, `base` and `worktree_root` above the first TOML table. Use a dedicated
 team folder for `worktree_root`. Point `repo` at a checkout of `base` with an initial commit.
+For a landing team, `init` detaches a checkout on `base` at its tip; it also accepts an already-detached
+checkout at that commit or an ancestor and leaves it in place. A dry run shows the detach when needed.
 The usual layout is a checkout named after the repository and branch under the team's
 `design` directory. Set `repo_name` if the checkout's name differs from the repository name.
 
