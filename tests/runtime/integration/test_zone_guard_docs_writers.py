@@ -5,6 +5,10 @@ from zone_guard_docs_files_fixtures import pretool_docs_files
 
 
 _TOKENS = {
+    "gzip zone/docs/SPEC.md": "is a protected request file",
+    "shred zone/docs/SPEC.md": "is a protected request file",
+    "curl -o zone/docs/SPEC.md http://x": "is a protected request file",
+    "wget -O zone/docs/SPEC.md http://x": "is a protected request file",
     "find . -name SPEC.md -delete": "SPEC.md",
     'python3 -c "from pathlib import Path; Path(\'SPEC.md\').write_text(\'x\')"': "SPEC.md",
     "sort -o zone/docs/SPEC.md x": "is a protected request file",
@@ -167,6 +171,11 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'cd "$X" && python3 -c "print(open(\'zone/docs/SPEC.md\').read())"', "request", "", 0, False, id="lane-unknown-python-read-spec"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "find . -name SPEC.md -delete", "request", "", 2, False, id="lane-find-delete-spec"),
     pytest.param("Widget", "Bash", "SPEC.md", 'python3 -c "from pathlib import Path; Path(\'SPEC.md\').write_text(\'x\')"', "request", "", 2, False, id="lane-pathlib-write-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "gzip zone/docs/SPEC.md", "request", "", 2, False, id="lane-gzip-write-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "shred zone/docs/SPEC.md", "request", "", 2, False, id="lane-shred-write-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "curl -o zone/docs/SPEC.md http://x", "request", "", 2, False, id="lane-curl-write-spec"),
+    pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "wget -O zone/docs/SPEC.md http://x", "request", "", 2, False, id="staff-wget-write-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'python3 -c "print(open(\'zone/docs/SPEC.md\').read()); print(1 > 0)"', "request", "", 0, False, id="lane-python-read-spec-comparison"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop, tokens=_TOKENS)

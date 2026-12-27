@@ -369,6 +369,14 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         )
     ],
     *[
+        pytest.param(seat, command, refused, id=f"{seat}-perl-{case}")
+        for seat in ("orc", "kong", "zoned", "walled", "packages-lane", "docs")
+        for case, command, refused in (
+            ("backticks", "perl -e 'print `git config --global x y`'", True),
+            ("plain", "perl -e 'print 1'", False),
+        )
+    ],
+    *[
         pytest.param(seat, '=python3 -c "-1"', refusal, id=f"{seat}-program-word-rewritten")
         for seat, refusal in (
             ("zoned", "the command word `=python3` is rewritten by the shell"),
