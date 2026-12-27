@@ -59,6 +59,8 @@
 - Job labels and programs identify old copies independent of filename — lib/dan/contracts/test_launchd.py::test_installed_plists
 - Distinct UTF-8 session names retain distinct job labels — lib/dan/tests/test_jobs.py::test_server_labels
 - A failed service installation reports the label and reason — tests/buildq/watchdog/test_watchdog_install.py::test_launchd_arguments_and_error
+- `launchd_job(label, arguments, home, *, path_lead=(), path_tail=..., env=None, keys=None)` is the one launchd job builder: Label, ProgramArguments, ProcessType Interactive, and a PATH of path_lead, /opt/homebrew/bin, <home>/.local/bin and path_tail, plus env and keys, keeping each caller's plist bytes — tests/unit/test_dan_model_launchd_job.py::test_launchd_job, tests/unit/test_dan_adapters_panes.py::test_ensure_server_writes_launchd_plist
+- `agent_label(manifest, kind)` gives a team's launchd agent label, com.codeteam.dan.<manifest stem>.<kind> — lib/dan/tests/test_agent_label.py::test_agent_label
 
 ## buildq
 

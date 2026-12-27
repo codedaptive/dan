@@ -16,6 +16,7 @@ from dan.model.errors import (
     TmuxError,
 )
 from dan.model.jobs import herdr_label, old_label
+from dan.model.launchd_job import launchd_job
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.launchd import Launchd
@@ -125,7 +126,6 @@ class TerminalPanes:
         return match.group(1) if match else None
 
     def _start_job(self, label, logfile):
-        # Recheck before bootout. Never stop a process we did not identify.
         for name in (label, old_label(label)):
             if pid := self._pid(name):
                 raise HerdrError("server_start", f"gui/{os.getuid()}/{name} has a process, unknown owner: "
@@ -138,11 +138,12 @@ class TerminalPanes:
                                  f"{label} not installed")
         env = self._env()
         home = env["HOME"]
-        env["PATH"] = f"/opt/homebrew/bin:{home}/.local/bin:" + env.get("PATH", "/usr/bin:/bin")
-        job = {"Label": label, "ProgramArguments": [self._herdr, "server", "--session", self.session],
-                   "EnvironmentVariables": env, "StandardInPath": "/dev/null", "StandardOutPath": logfile or "/dev/null",
-                   "StandardErrorPath": logfile or "/dev/null", "WorkingDirectory": str(home),
-                   "RunAtLoad": True, "ProcessType": "Interactive"}
+        job = launchd_job(
+            label, [self._herdr, "server", "--session", self.session], home,
+            env=env, path_tail=env.get("PATH", "/usr/bin:/bin"),
+            keys={"StandardInPath": "/dev/null", "StandardOutPath": logfile or "/dev/null",
+                  "StandardErrorPath": logfile or "/dev/null", "WorkingDirectory": str(home), "RunAtLoad": True},
+        )
         path = self._dir / f"{label}.plist"
         self.files.write_atomic(path, plistlib.dumps(job), mode=0o600)
         result = self._jobs.install(path)
