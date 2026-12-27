@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.lane_session import lane_session
@@ -28,9 +29,9 @@ def _write_words(command, options):
         yield from words
         yield from operands
         return
-    own = next((seg for seg in segments(words) if seg and os.path.basename(seg[0]) in ("sed", "gsed")), [])
-    arguments, _ = split_redirects(own)
-    yield from Counter(words) - (Counter(arguments) & operands)
+    own = next((rest for rest in (strip_prefix(split_redirects(seg)[0])[1] for seg in segments(words))
+                if rest and os.path.basename(rest[0]) in ("sed", "gsed")), [])
+    yield from Counter(words) - (Counter(own) & operands)
 
 
 def _repeated_script(command, word, options):
