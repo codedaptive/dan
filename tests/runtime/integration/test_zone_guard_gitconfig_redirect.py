@@ -33,7 +33,7 @@ from zone_guard_config_seats import check_config_write, config_seat
       for form, command in (("redirect", 'cd "$X" && echo x > ~/.gitconfig'),
                             ("tee", 'cd "$X" && tee ~/.config/git/config'))),
     pytest.param("orc", "echo x > $XDG_CONFIG_HOME/app/log", False, True, id="xdg-variable-unset-other-file-orc"),
-    pytest.param("orc", 'cd "$X" && echo x > ./.gitconfig', False, False, id="control-unknown-cd-gitconfig-orc"),
+    pytest.param("orc", 'cd "$X" && echo x > ./.gitconfig', False, True, id="unknown-cd-gitconfig-orc"),
     pytest.param("walled", "echo x > ./.gitconfig", False, False, id="control-clone-gitconfig"),
     pytest.param("walled", "echo x > git/config", False, False, id="control-clone-git-config"),
     pytest.param("walled", "cat ~/.gitconfig > out.txt", False, False, id="control-read-global"),
