@@ -2,7 +2,6 @@ import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 
-from dan.manifest.codex_launch_refused import CodexLaunchRefused
 from dan.manifest.reader import loads
 from dan.manifest.toml_text import toml_text
 from dan.model.errors import FileError
@@ -87,8 +86,6 @@ def _replace_tables(path: Path, text: str, tables: dict) -> str:
 
 def codex_trust_copy(files: Files, team: str, approval_profile: bytes, *, environ: Mapping[str, str],
                      install_path: str | Path | None = None) -> str:
-    if not environ.get("CODEX_HOME", "").strip():
-        raise CodexLaunchRefused("codex-home-unset", "CODEX_HOME")
     home = codex_home(environ, files.expanduser)
     hooks = _installed_hooks(files, home / "plugins" / "cache" / f"dan-{team}" / "ccdan")
     tables = _approved_tables(loads(approval_profile), team)
