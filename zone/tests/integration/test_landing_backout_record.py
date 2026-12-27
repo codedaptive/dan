@@ -13,8 +13,9 @@ import dan.landing.landing.documentation as documentation
 import dan.landing.landing.merge as merge
 import dan.landing.landing.waiting as waiting
 from dan.landing.folders.setup import ensure_ccwuji_repo
-from dan.landing.land_files import LANDING_FILE, POSITIONS_FILE
+from dan.landing.land_files import LANDING_FILE, POSITIONS_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.landing.assemble import add_to_landed
+from dan.landing.landing.require_intact import require_intact
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
@@ -144,3 +145,35 @@ def test_land_verdict_refuses_backed_out_batch(tmp_path, monkeypatch, capsys, ca
         assert json.loads(record_file.read_text()) == record
     else:
         assert [m["change_id"] for m in json.loads(record_file.read_text())["batch"]] == ["A", "B"]
+
+
+@pytest.mark.parametrize("caller", ["verdict", "add"])
+@pytest.mark.parametrize("check", ["restored", "ended-sets", "kept"])
+def test_backout_restores_ended_sets(tmp_path, monkeypatch, caller, check):
+    ports, team, _, _, record_file, record = _batch(tmp_path, monkeypatch, 2)
+    record["batch"][0]["v55_set"] = "kept"
+    record["batch"][2]["v55_set"] = "dropped"
+    record["ended_sets"] = ["kept", "dropped"]
+    record_file.write_text(json.dumps(record))
+    retired = team.dir / RETIRED_SETS_DIR
+    retired.mkdir(parents=True, exist_ok=True)
+    kept = {"named": "then", "members": [{"zone": "A", "wo": "wo-A"}]}
+    dropped = {"named": "then", "members": [{"zone": "C", "wo": "wo-C"}]}
+    (retired / "kept.retired.json").write_text(json.dumps(kept))
+    (retired / "dropped.retired.json").write_text(json.dumps(dropped))
+    (team.dir / SETS_FILE).write_text("{}")
+
+    with pytest.raises(SystemExit) as failure:
+        if caller == "verdict":
+            require_intact(ports, team, "land-verdict", record)
+        else:
+            add_to_landed(ports, team, "land-change", "named", record)
+    assert failure.value.code == 5
+    if check == "restored":
+        assert json.loads((team.dir / SETS_FILE).read_text()) == {"dropped": dropped}
+        assert not (retired / "dropped.retired.json").exists()
+    elif check == "ended-sets":
+        assert json.loads(record_file.read_text())["ended_sets"] == ["kept"]
+    else:
+        assert json.loads((retired / "kept.retired.json").read_text()) == kept
+        assert "kept" not in json.loads((team.dir / SETS_FILE).read_text())

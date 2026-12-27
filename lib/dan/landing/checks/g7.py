@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from functools import partial
 from pathlib import Path
+from typing import cast
 
 import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
@@ -74,7 +75,7 @@ def _plan_missing(ports: LandingPorts, team: Team) -> None:
             return
     rec = dict(waiting)
     planning = HeldNotices(team)
-    checks_owners.g7_steps(ports, planning, team.root / INTEGRATION_FOLDER, rec)
+    checks_owners.g7_steps(ports, cast(Team, planning), team.root / INTEGRATION_FOLDER, rec)
     with Lock(ports, team):
         current = _read(ports, team)
         if any(current.get(key) != waiting.get(key) for key in ("time", "position")):

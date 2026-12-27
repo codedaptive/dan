@@ -265,7 +265,8 @@ def test_approve_then_land_change_docs_request_squash_beside_whole_zone_squash(
 
 
 @pytest.mark.parametrize("kind", ["docs-cut", "code-cut"])
-def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch, kind):
+@pytest.mark.parametrize("check", ["matching-ref", "approval", "other-ref"])
+def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch, kind, check):
     ports, team, repo, folder, record_file, _ = _batch(tmp_path, monkeypatch, 0)
     rec = {"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"}
     if kind == "code-cut":
@@ -281,6 +282,11 @@ def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch, kin
     _git(repo, "commit", "-m", f"docs: land docs-follow-107\n\nWuji-Change-Id: {change}\nWuji-Zone: orc\n"
          f"Wuji-Squash-Of: {old}\nWuji-Squash-Request: rwt-docs-follow-107")
     commit = _git(repo, "rev-parse", "HEAD")
+    matching = "refs/wuji/request-squash/orc/rwt-docs-follow-107"
+    other = "refs/wuji/request-squash/orc/rwt-docs-follow-108"
+    _git(repo, "update-ref", matching, commit)
+    _git(repo, "update-ref", other, old)
+    save_approval(ports, team, KEY, commit, "review", None)
     team.notify = Mock()
     queue = Mock()
     ports.docs_queue = lambda: queue
@@ -294,3 +300,11 @@ def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch, kin
     else:
         queue.append_docs_job.assert_called_once()
         queue.record_docs_landed.assert_not_called()
+    if check == "matching-ref":
+        assert _git(repo, "for-each-ref", "--format=%(objectname)", matching) == ""
+    elif check == "approval":
+        approval = json.loads((team.dir / "approvals" / f"{commit}.json").read_text())
+        assert approval.get("published") is True
+        assert approved_commit(ports, team, KEY) is None
+    else:
+        assert _git(repo, "rev-parse", other) == old

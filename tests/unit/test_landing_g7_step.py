@@ -1,6 +1,5 @@
 # codechi:test rit
 import json
-from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +9,6 @@ import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.integration.keep_stage2_records import keep_stage2_records
-from dan.landing.checks import g7
 from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.verdict import cmd_land_verdict
@@ -72,14 +70,23 @@ def test_g7_run_step(capsys, monkeypatch, scenario, step, exit_code):
     runs = []
     events = []
     if scenario == "refused-locked-record":
-        @contextmanager
-        def lock(*args):
-            events.append("enter")
-            yield
-            events.append("exit")
-
+        lock, unlock = ports.files.lock, ports.files.unlock
+        landing_tokens = set()
         notify, append, copy, atomic = team.notify, ports.files.append, ports.files.copy_metadata_and_bytes, ports.files.write_atomic
         keep = ports.keep_stage2_records
+
+        def observe_lock(target, *args, **kwargs):
+            token = lock(target, *args, **kwargs)
+            if Path(target) == team.dir / "lock" and token is not None:
+                landing_tokens.add(token)
+                events.append("enter")
+            return token
+
+        def observe_unlock(token):
+            unlock(token)
+            if token in landing_tokens:
+                landing_tokens.remove(token)
+                events.append("exit")
 
         def observe_notify(to, kind, text):
             events.append(kind)
@@ -104,7 +111,8 @@ def test_g7_run_step(capsys, monkeypatch, scenario, step, exit_code):
             events.append("keep")
             return keep(*args, **kwargs)
 
-        monkeypatch.setattr(g7, "Lock", lock)
+        monkeypatch.setattr(ports.files, "lock", observe_lock)
+        monkeypatch.setattr(ports.files, "unlock", observe_unlock)
         monkeypatch.setattr(team, "notify", observe_notify)
         monkeypatch.setattr(ports.files, "append", observe_append)
         monkeypatch.setattr(ports.files, "copy_metadata_and_bytes", observe_copy)

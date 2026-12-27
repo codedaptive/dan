@@ -398,7 +398,7 @@ def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypat
             assert not (team.dir / "checks/APP.jsonl").exists()
         else:
             assert sleeps == []
-            assert json.loads((team.dir / "checks/APP.jsonl").read_text().splitlines()[-1])["exit"] == 2
+            assert not (team.dir / "checks/APP.jsonl").exists()
     else:
         assert result == 0
         assert "app/file Reason:" in output
