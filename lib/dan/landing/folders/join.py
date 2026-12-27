@@ -81,11 +81,11 @@ def cmd_join(ports: LandingPorts, team, a):
     if moved_cleanly:
         if rebase_only:
             print(f"moved {a.wo}: rebased onto {bookmark}; "
-                  + moved_advice(ports, team, rec, "run tool-check and join again"))
+                  + moved_advice(ports, team, rec, "run tool-check and join again", row))
             sys.exit(GATE)
         advice = "run the request's tests again, then join again"
         print(f"moved {a.wo}: rebased onto {bookmark}; "
-              + (f"tool-check carried; {advice}" if carried else moved_advice(ports, team, rec, advice)))
+              + (f"tool-check carried; {advice}" if carried else moved_advice(ports, team, rec, advice, row)))
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
@@ -200,7 +200,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
             _sync_warning(wo, result)
             print(f"moved {wo}: rebased onto {bookmark}; " + moved_advice(
                 ports, team, rec, "tool-check not carried (own diff changed, or the line naming it says why); "
-                "run tool-check and the request's tests again, then join again"))
+                "run tool-check and the request's tests again, then join again", row))
             sys.exit(GATE)
         except JjError as error:
             ports.exit_on_paused(f"join {wo}", error)

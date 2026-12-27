@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from dan.landing.checks.member_folder import member_folder
+from dan.landing.checks.named_members import named_members
 from dan.landing.checks.set_pins import set_pins
-from dan.landing.folders.member_joined import member_joined
-from dan.landing.folders.strip_pin import strip_pin
 from dan.landing.folders.tool_check_rows import tool_check_rows
 from dan.landing.shared.commands import git
 from dan.landing.shared.records import read_record
@@ -13,7 +11,7 @@ from dan.ports.team import LandingTeam as Team
 
 def stale_chain(ports: LandingPorts, team: Team, name: str, members: list[dict], upto: str | None = None) -> str:
     pins = _by_label(set_pins(ports, team, members))
-    names = {_label(member): _named_members(ports, team, member, members) for member in members}
+    names = {f"{m['zone']}:{m['wo']}": named_members(ports, team, m, members) for m in members}
     off = {label: _rewritten(ports, team, label, others, pins) for label, others in names.items() if others}
     stale = _stale_outward(names, off)
     if not stale or (upto is not None and _strictly_upstream(names, upto).isdisjoint(stale)):
@@ -22,10 +20,6 @@ def stale_chain(ports: LandingPorts, team: Team, name: str, members: list[dict],
     fixes = [f"codeteam-land {team.manifest} join {_wo(label)} in {_tree(ports, team, label)}" for label in stale]
     fixes.append(f"codeteam-land {team.manifest} tool-check --set {name}")
     return f"stale pins in set {name}: {'; '.join(texts)}; nothing moved; run {', then '.join(fixes)}"
-
-
-def _label(member: dict) -> str:
-    return f"{member['zone']}:{member['wo']}"
 
 
 def _wo(label: str) -> str:
@@ -38,16 +32,6 @@ def _tree(ports: LandingPorts, team: Team, label: str) -> str:
 
 def _by_label(pins: list[str]) -> dict[str, str]:
     return dict(pin.rsplit("@", 1) for pin in pins)
-
-
-def _named_members(ports: LandingPorts, team: Team, member: dict, members: list[dict]) -> list[str]:
-    zone, wo = member["zone"], member["wo"]
-    folder = member_folder(ports, zone, read_record(ports.files, team.wo_file(wo), None))
-    if member_joined(ports, team, zone, wo) or folder is None:
-        return []
-    words = {strip_pin(word) for word in ports.request_partners(team, zone, wo)}
-    return [_label(other) for other in members
-            if other["zone"] != zone and words & {other["zone"], f"{other['zone']}/{other['wo']}"}]
 
 
 def _rewritten(ports: LandingPorts, team: Team, label: str, others: list[str], pins: dict[str, str]) -> list[str]:
