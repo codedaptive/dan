@@ -9,7 +9,7 @@ from pathlib import Path
 from dan.manifest import launch
 from dan.model.check_launch import check_launch
 
-from .claude_config_folder import claude_config_folder
+from dan.manifest.claude_config_folder import claude_config_folder
 from .settings_files import settings_files
 from .resources import Resources
 from dan.ports.files import is_file
@@ -117,8 +117,7 @@ class Scripts(Resources):
             script,
             "#!/bin/bash -l\n"
             f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
-            "# A stale settings.local.json is removed only from a .claude codeteam made.\n"
-            "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json\n"
+            "[ \"$(cat .claude/.gitignore 2>/dev/null | tr -d '[:space:]')\" = '*' ] && rm -f .claude/settings.local.json\n"
             f"{env}"
             "# Record the session's PID (the claude child of this script) for the idle tick.\n"
             f"( sleep 3; {t.cmd('procreg')} {name} --parent $$ >/dev/null 2>&1 ) &\n"

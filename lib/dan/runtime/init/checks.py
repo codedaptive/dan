@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dan.ports.session import RuntimePorts
 from dan.ports.files import is_file
-from dan.runtime.claude_config_folder import claude_config_folder
+from dan.manifest.claude_config_folder import claude_config_folder
 
 
 def mission_missing(ports: RuntimePorts, t) -> str | None:

@@ -3,18 +3,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.manifest.settings_files import settings_files as settings_paths
+
 
 def settings_files(files, config_folder, cwd, isolate) -> list[tuple[Path, object]]:
-    folder = Path(cwd) / ".claude"
-    paths = [folder / "settings.json"]
-    ignore = folder / ".gitignore"
-    if not files.exists(ignore) or files.read_text(ignore).strip() != "*":
-        paths.append(folder / "settings.local.json")
-    if not isolate:
-        paths.append(config_folder / "settings.json")
+    ignore = Path(cwd) / ".claude" / ".gitignore"
     seen = set()
     result: list[tuple[Path, object]] = []
-    for path in paths:
+    for path in settings_paths(cwd, config_folder, isolate, files.read_text(ignore) if files.exists(ignore) else None):
         if not files.exists(path):
             continue
         resolved = files.resolve(path)

@@ -34,6 +34,10 @@ def test_launch_off_preserves_path(runtime_session, team):
     assert f'export PATH="{runtime_session.TOOL_DIR}/bin:$PATH"' in script.splitlines()
 
 
+def test_launch_strips_gitignore_whitespace(runtime_session, team):
+    assert '''[ "$(cat .claude/.gitignore 2>/dev/null | tr -d '[:space:]')" = '*' ] && rm -f .claude/settings.local.json''' in script_text(runtime_session, team).splitlines()
+
+
 @pytest.mark.parametrize("manifest", [ON, {}], ids=["landing", "off"])
 def test_launch_always_includes_homebrew_path(runtime_session, team, manifest):
     team.m = manifest
