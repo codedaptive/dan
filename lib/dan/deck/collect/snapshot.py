@@ -12,6 +12,7 @@ from ._bounded import _bounded
 from ._builds import _builds
 from ._free_gb import _free_gb
 from ._load_team import _load_team
+from ._start_terminals import _start_terminals
 from ._team_row import _team_row
 from .add_landing import add_landing
 from .cache import Cache
@@ -67,7 +68,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, ps_text=Non
     pool = ThreadPoolExecutor(max_workers=6)
     try:
         ctx = SimpleNamespace(
-            now=now, cache=cache, views={}, errors=errors, pool=pool, alive=None,
+            now=now, cache=cache, views={}, terminal_jobs={}, errors=errors, pool=pool, alive=None,
             projects=ports.expand(Path(projects_dir or ports.home / ".claude" / "projects")), project_dirs=None,
             tasks=ports.expand(Path(tasks_dir or ports.home / ".claude" / "tasks")),
             metrics=ports.expand(Path(metrics_dir or ports.environ.get("CLAUDE_METRICS_DIR") or ports.home / "devlop"
@@ -77,7 +78,9 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, ps_text=Non
         ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, ports, None))
         volume_job = cache.job("volume", lambda: pool.submit(_free_gb, ports, ports.home))
-        teams = [_team_row(ports, ctx, p) for p in manifests if not names or p.stem in names]
+        listed = [p for p in manifests if not names or p.stem in names]
+        _start_terminals(ports, ctx, listed)
+        teams = [_team_row(ports, ctx, p) for p in listed]
         state = ports.expand(Path(state_dir)) if state_dir else None
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(ports, state), savings_teams(
             manifests, teams, lambda p: _load_team(ports, ctx.cache, p)[0]), now))

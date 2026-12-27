@@ -59,6 +59,32 @@ def test_deck_terminal(tmp_path, teams, no_motion, session, labels, running):
         hc_core.ensure.assert_not_called()
 
 
+def test_deck_terminal_restarts_after_exit(tmp_path):
+    hc_core = FakeHcCore()
+    terminals = FakeTerminals()
+    old = terminals.run("deck", str(CT_HOME), [str(CODETEAM2), "deck", "alpha"],
+                        {"dan.team": "forge", "dan.seat": "deck"})
+    terminals.exit(old.address, 0)
+    terminals.run = Mock(wraps=terminals.run)
+    open_terminals = Mock(return_value=terminals)
+    ports = fake_deck(open_terminals=open_terminals, manifest=lambda path: SimpleNamespace(product="forge"))
+    ports.files.ensure_folder(tmp_path)
+    ports.files.write_atomic(tmp_path / "alpha.toml", 'product = "forge"\n')
+    output = []
+
+    assert deck_terminal(ports, hc_core, output.append, ["alpha"], teams_dir=tmp_path) == 0
+    open_terminals.assert_called_once_with("dan-forge")
+    terminals.run.assert_called_once_with("deck", str(CT_HOME), [str(CODETEAM2), "deck", "alpha"],
+                                          {"dan.team": "forge", "dan.seat": "deck"})
+    terminal, = terminals.list()
+    assert terminal.address != old.address
+    assert terminal.state == "live"
+    assert terminal.name == "deck"
+    assert terminal.argv == (str(CODETEAM2), "deck", "alpha")
+    assert terminal.labels == {"dan.team": "forge", "dan.seat": "deck"}
+    assert output == []
+
+
 @pytest.mark.program
 @pytest.mark.parametrize("args", [["--json"], ["--web"], ["--web", "alpha", "--port", "9000", "--no-motion"]])
 def test_deck_command(monkeypatch, capsys, args):

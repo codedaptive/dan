@@ -6,7 +6,6 @@ from dan.model.team_session import team_session
 from ._messages import _messages
 from ._session_row import _session_row
 from ._sig import _sig
-from ._start_terminals import _start_terminals
 from .cache import RECENT_END_S
 from .read_state import read_state
 from .team_flags import team_flags
@@ -16,23 +15,25 @@ from .team_task_lists import team_task_lists
 TERMINALS_WAIT_S = 15
 
 
-def _read_terminals(job, session, errors):
+def _read_terminals(ports, ctx, session):
+    job = ctx.terminal_jobs.get(session)
     if job is None:
-        errors.append(f"terminals {session}: no hc socket")
+        ctx.errors.append(f"terminals {session}: no hc socket")
         return None
     try:
-        return {t.address: t for t in job.result(timeout=TERMINALS_WAIT_S) if t.state == "live"}
+        remaining = max(0, ctx.terminals_started + TERMINALS_WAIT_S - ports.clock.monotonic())
+        return {t.address: t for t in job.result(timeout=remaining) if t.state == "live"}
     except TimeoutError:
-        errors.append(f"terminals {session}: no answer in {TERMINALS_WAIT_S} s")
+        ctx.errors.append(f"terminals {session}: no answer in {TERMINALS_WAIT_S} s")
     except Exception as e:
-        errors.append(f"terminals {session}: {e}")
+        ctx.errors.append(f"terminals {session}: {e}")
     return None
 
 
 def _terminals_view(ports, ctx, session):
     key = ("terminals", session)
     if key not in ctx.views:
-        ctx.views[key] = _read_terminals(_start_terminals(ports, ctx, session), session, ctx.errors)
+        ctx.views[key] = _read_terminals(ports, ctx, session)
     return ctx.views[key]
 
 
