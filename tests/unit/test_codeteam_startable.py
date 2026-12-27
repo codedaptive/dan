@@ -23,9 +23,27 @@ from dan.paths.worktree import tree_busy
      {"worktree": "/wt/a", "port": "*"}, True),
     ([{"state": "running", "worktree": "/wt/b", "port": "rust"}],
      {"worktree": "/wt/a", "port": "*"}, False),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift /a"}],
+     {"worktree": "/wt/a", "port": "swift /a"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift /a"}],
+     {"worktree": "/wt/a", "port": "swift /b"}, False),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift"}],
+     {"worktree": "/wt/a", "port": "swift /a"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift /a"}],
+     {"worktree": "/wt/a", "port": "swift"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "*"}],
+     {"worktree": "/wt/a", "port": "swift /a"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "cargo"}],
+     {"worktree": "/wt/a", "port": "cargo"}, True),
+    ([{"state": "running", "worktree": "/wt/a", "port": "cargo"}],
+     {"worktree": "/wt/a", "port": "make"}, False),
+    ([{"state": "running", "worktree": "/wt/a", "port": "swift "}],
+     {"worktree": "/wt/a", "port": "swift /a"}, True),
 ], ids=["ported-same-tree-port", "ported-other-port", "ported-other-tree", "portless-same-tree",
         "portless-other-tree", "queued-same-tree", "star-vs-ported", "ported-vs-star",
-        "star-vs-star", "star-other-tree"])
+        "star-vs-star", "star-other-tree", "swift-root-same", "swift-root-other",
+        "swift-plain-vs-rooted", "swift-rooted-vs-plain", "star-vs-swift-rooted",
+        "cargo-same", "cargo-vs-make", "swift-empty-root-vs-rooted"])
 def test_tree_busy(jobs, job, expected):
     assert tree_busy(jobs, job, lambda item: item.get("port")) is expected
 

@@ -59,10 +59,17 @@ def _mail_route():
     return route, files, home / '.local/state/codeteam/mail-outbox', manifest, args
 
 
-def test_home_relative_through_a_link_to_home():
+@pytest.mark.parametrize('path, target, expected', [
+    pytest.param('/alias/devlop/x.toml', None, 'devlop/x.toml', id='home-link'),
+    pytest.param('/alias/devlop/codeteam2', '/opt/tools/codeteam2', 'devlop/codeteam2', id='file-link-outside-home'),
+])
+def test_home_relative_through_a_link_to_home(path, target, expected):
     route, files, _, _, _ = _mail_route()
     files.symlink('/alias', route.home)
-    assert route.home_relative('/alias/devlop/x.toml') == 'devlop/x.toml'
+    if target is not None:
+        files.ensure_folder(Path(route.home) / 'devlop')
+        files.symlink(Path(route.home) / 'devlop/codeteam2', target)
+    assert route.home_relative(path) == expected
 
 
 @pytest.mark.parametrize('env, old_hosts, expected', [

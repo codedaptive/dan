@@ -14,4 +14,5 @@ class caller_named:
     def __exit__(self, kind: type[BaseException] | None, error: BaseException | None,
                  traceback: TracebackType | None) -> None:
         if isinstance(error, FileError):
-            raise FileError(error.errno, error.strerror, str(self.path)) from error
+            cause = OSError(error.errno, error.strerror, str(self.path))
+            raise FileError(error.errno, error.strerror, str(self.path)) from cause

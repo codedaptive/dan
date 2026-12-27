@@ -7,9 +7,9 @@ from collections.abc import Mapping, Sequence
 from dan.manifest._codex_argv import _codex_argv
 from dan.manifest._codex_config_keys import _codex_config_keys
 from dan.manifest._codex_profile_keys import _codex_profile_keys
-from dan.manifest.codex_launch_refused import CodexLaunchRefused
 from dan.manifest.codex_policy import CodexPolicy
 from dan.manifest.codex_profile_stem import codex_profile_stem
+from dan.model.codex_launch_refused import CodexLaunchRefused
 
 
 def _parsed(data: bytes, reason: str) -> dict:

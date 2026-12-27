@@ -195,8 +195,8 @@ class FakeFiles:
         return record.inode
 
     def read_bytes(self, path: FilePath, *, offset: int = 0, limit: int | None = None) -> bytes:
+        check_range(path, offset, limit)
         with caller_named(path):
-            check_range(path, offset, limit)
             data = self._file(self.resolve(path)).data
             return data[offset:] if limit is None else data[offset:offset + limit]
 
@@ -453,9 +453,9 @@ class FakeFiles:
         with self._changed:
             if truncate and (not create or not follow):
                 raise ValueError("truncate requires a writable, following lock")
-            if not follow and self.is_link(path):
-                raise _error(errno.ELOOP, path)
             with caller_named(path):
+                if not follow and self.is_link(path):
+                    raise _error(errno.ELOOP, path)
                 record = self._file(self.resolve(path), mode if create else None)
             if record.locked and timeout != 0:
                 if record.holder != threading.get_ident():
@@ -475,7 +475,7 @@ class FakeFiles:
             return token
 
     def write_locked(self, token: int, data: str | bytes) -> None:
-        with self._changed:
+        with caller_named(f"lock {token}"), self._changed:
             if token not in self._held or not self._held[token][1]:
                 raise _error(errno.EBADF, f"lock {token}")
             record, _ = self._held[token]
@@ -483,7 +483,7 @@ class FakeFiles:
             record.mtime_ns = self.clock.now_ns()
 
     def unlock(self, token: int) -> None:
-        with self._changed:
+        with caller_named(f"lock {token}"), self._changed:
             if token not in self._held:
                 raise _error(errno.EBADF, f"lock {token}")
             record, _ = self._held.pop(token)

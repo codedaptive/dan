@@ -147,6 +147,32 @@ def test_claim_and_remove(files: Files, record_folder):
     assert files.list_folder(record_folder) == []
 
 
+def assert_os_cause(error, code, path=None):
+    cause = error.__cause__
+    assert isinstance(cause, OSError)
+    assert not isinstance(cause, FileError)
+    assert cause.errno == code
+    assert type(cause) is type(OSError(code, "x"))
+    if path is not None:
+        assert cause.filename == str(path)
+
+
+@pytest.mark.parametrize("operation, code, path", [
+    pytest.param(lambda files, path: files.write_text(path, "text"), errno.ENOENT,
+                 lambda folder, link: folder / "missing" / "record", id="write_text nested"),
+    pytest.param(lambda files, path: files.read_bytes(path), errno.ENOENT,
+                 lambda folder, link: folder / "missing", id="read_bytes plain"),
+    pytest.param(lambda files, path: files.write_text(path, "text"), errno.EISDIR,
+                 lambda folder, link: str(link), id="write_text folder link"),
+])
+def test_os_cause(files: Files, record_folder, folder_link, operation, code, path):
+    caller_path = path(record_folder, folder_link)
+    with pytest.raises(FileError) as caught:
+        operation(files, caller_path)
+    assert caught.value.errno == code
+    assert_os_cause(caught.value, code, caller_path)
+
+
 @pytest.mark.parametrize("operation", ["read_text", "read_bytes", "read_manifest", "info", "list_folder", "remove"])
 def test_missing(files: Files, record_folder, operation):
     path = record_folder / "missing"
@@ -270,6 +296,7 @@ def test_locked_record(files: Files, record_folder):
         with pytest.raises(FileError) as caught:
             operation()
         assert caught.value.errno == errno.EBADF
+        assert_os_cause(caught.value, errno.EBADF)
 
 
 def test_byte_window(files: Files, record_folder):
@@ -282,6 +309,7 @@ def test_byte_window(files: Files, record_folder):
     with pytest.raises(FileError) as caught:
         files.read_bytes(path, offset=-1)
     assert caught.value.errno == errno.EINVAL
+    assert caught.value.__cause__ is None
 
 
 @pytest.mark.parametrize("bound", [None, 2])
@@ -391,6 +419,7 @@ def test_guard_lock(files, record_folder, make_link, exists):
     with pytest.raises(FileError) as error:
         files.lock(link, follow=False)
     assert error.value.errno == errno.ELOOP
+    assert_os_cause(error.value, errno.ELOOP)
     assert files.exists(path) == exists
     token = files.lock(path, follow=False)
     try:

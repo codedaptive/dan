@@ -22,7 +22,7 @@
 
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Creating a relative symlink preserves its target and refuses replacement — lib/dan/contracts/test_files.py::test_create_link
-- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; a failed write leaves no file — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
+- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; the record appears complete or not at all, never partial or empty — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
 - A missing relative path raises FileError whose filename is the caller's spelling, on disk and in memory — lib/dan/contracts/test_files_error_name.py::test_missing_relative
 
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
@@ -125,7 +125,7 @@
 
 ## wuji
 
-- Require at least Wuji 0.9.5, the first release whose need takes several paths, and reject unreadable versions — lib/dan/tests/test_wuji.py::test_version_floor
+- Require at least Wuji 1.3.1, the release the team pins; `supported_version` refuses an older ccwuji with 'ccwuji X found; need 1.3.1 or later', and reject unreadable versions — lib/dan/tests/test_wuji.py::test_version_floor
 - Initialize once and install a guard — lib/dan/contracts/test_wuji.py::test_setup
 - Create and refresh a zone, commit paths and withdraw the resulting squash — lib/dan/contracts/test_wuji.py::test_zone
 - Create a request, inspect it, widen and narrow it, add a need, release, save and remove it — lib/dan/contracts/test_wuji.py::test_folder

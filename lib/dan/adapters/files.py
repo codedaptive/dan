@@ -69,6 +69,25 @@ def _open_lock(path, create, mode, follow):
         raise
 
 
+def _stage_record(target: Path, payload: bytes, *, mode: int = 0o666,
+                  durable: bool = False, preserve_mode: bool = False) -> Path:
+    import secrets
+    temp = target.with_name(f".dan-{secrets.token_hex(12)}.tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            if preserve_mode:
+                os.fchmod(fd, mode)
+            if durable:
+                stream.flush()
+                os.fsync(fd)
+        return temp
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+
+
 class LocalFiles:
     def __init__(self):
         self._scratch: set[Path] = set()
@@ -162,24 +181,14 @@ class LocalFiles:
 
     def write_atomic(self, path: FilePath, data: str | bytes, *, mode: int = 0o666,
                      durable: bool = False, preserve_mode: bool = False) -> None:
-        import secrets
         payload = record_bytes(data)
         with _file_errors(path):
             target = Path(path)
             if preserve_mode:
                 target = target.resolve()
                 mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
-            temp = target.with_name(f".dan-{secrets.token_hex(12)}.tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-            fd = os.open(temp, flags, mode)
+            temp = _stage_record(target, payload, mode=mode, durable=durable, preserve_mode=preserve_mode)
             try:
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(payload)
-                    if preserve_mode:
-                        os.fchmod(fd, mode)
-                    if durable:
-                        stream.flush()
-                        os.fsync(fd)
                 os.replace(temp, target)
             except BaseException:
                 temp.unlink(missing_ok=True)
@@ -188,16 +197,16 @@ class LocalFiles:
     def create_exclusive(self, path: FilePath, data: str | bytes) -> bool:
         payload = record_bytes(data)
         with _file_errors(path):
+            temp = _stage_record(Path(path), payload)
             try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+                os.link(temp, path)
             except FileExistsError:
                 return False
-            try:
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(payload)
-            except BaseException:
-                os.unlink(path)
-                raise
+            finally:
+                try:
+                    temp.unlink()
+                except OSError:
+                    pass
             return True
 
     def move_atomic(self, source: FilePath, target: FilePath) -> None:

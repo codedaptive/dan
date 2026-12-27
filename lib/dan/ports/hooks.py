@@ -1,5 +1,5 @@
 """The capabilities shared by the per-event guards."""
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from dan.ports.clock import Clock
@@ -16,6 +16,7 @@ class HookPorts(Protocol):
     files: Files
     clock: Clock
     proc: Proc
+    env: Mapping[str, str]
     git: HookGit
     guarded: HookGit
     generated_key: Callable

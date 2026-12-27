@@ -36,5 +36,5 @@ def raise_repeated_fault(files, clock, log: str | Path, reason: str, orchestrato
     if folders is None:
         return False
     send(orchestrator, f"fault {reason} seen twice within {REPEAT_WINDOW_SECONDS // 60} minutes, "
-                       f"in {folders[0]} and {folders[1]}; owner {tool_owner(tool) or tool}")
+                       f"in {folders[0]} and {folders[1]}; owner {tool_owner(tool) or 'Dan'}")
     return True

@@ -4,8 +4,10 @@ runtime's init and loop's `codeteam2 up` read the record through install_record(
 which harnesses the user approved, the develop/candidate/main branch names, and the mirror remote.
 A missing file gives the defaults; a broken one raises ValueError naming the path.
 """
-from dan.manifest import reader
+import re
 from pathlib import Path
+
+from dan.manifest import reader
 
 
 DEFAULT_PATH = "~/.codeteam/install.toml"
@@ -40,6 +42,7 @@ def _record(file: Path, exists: bool, data: dict) -> dict:
             for key, default in DEFAULT_BRANCHES.items()
         },
         "mirror_remote": _name(file, mirror, "mirror", "remote", "origin"),
+        "codex_hooks_sha256": _hooks_sha256(file, _table(file, data, "codex")),
     }
 
 
@@ -63,3 +66,12 @@ def _name(file: Path, table: dict, section: str, key: str, default: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{file}: [{section}] {key} must be a string")
     return value if value.strip() else default
+
+
+def _hooks_sha256(file: Path, codex: dict) -> str | None:
+    if "hooks_sha256" not in codex:
+        return None
+    value = codex["hooks_sha256"]
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError(f"{file}: [codex] hooks_sha256 must be 64 lowercase hex characters")
+    return value

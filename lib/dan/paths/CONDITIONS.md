@@ -15,6 +15,7 @@
 - Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
 - Widening tracks the request’s sparse state — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
 - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/integration/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/integration/test_slot_class.py::test_queue_dir
+- `codex_home(environ, expand)` returns `Path(expand(environ['CODEX_HOME']))` when CODEX_HOME is set and not blank. When it is absent, empty or whitespace it raises `CodexLaunchRefused('codex-home-unset', 'CODEX_HOME')`. There is no `~/.codex` fallback. — lib/dan/tests/test_paths_codex_home.py
 - The install root reads CODETEAM_INSTALL_ROOT expanded, and blank or unset reads the default root — tests/unit/test_dan_paths_install_root.py::test_install_root
 - The team name is the manifest's stem from CODETEAM_MANIFEST, and blank or unset reads codeteam-jj — tests/unit/test_dan_paths_install_root.py::test_team_name
 - The paths CLI prints the install root or the team name and exits 0, and any other verb exits 2 with nothing on stdout — tests/unit/test_dan_paths_cli.py::test_main
@@ -26,6 +27,7 @@
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
 - A job may name its team explicitly or by its worktree — tests/unit/test_codeteam_job_team.py::test_job_team
+- `tree_busy(jobs, job, port)`: True when a running job in jobs shares job's worktree and has a matching port. Ports match when they are equal (None with None included), when either is "*", or when both are Swift ports ("swift", or "swift <root>" with the root after the first space) and either has no root or the roots are equal. "swift " with an empty root counts as plain "swift". — tests/unit/test_codeteam_startable.py
 - Test moves use the source and destination groups — tests/unit/test_codeteam_test_moves.py::test_test_moves
 - A changed input may carry its generated output across the walls — zone/tests/test_codeteam_generated_crossing.py::test_generated_crossing
 - An executable on PATH takes precedence over the home bin directory — zone/tests/test_codeteam_find_tool.py::test_find_tool

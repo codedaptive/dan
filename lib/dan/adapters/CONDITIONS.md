@@ -20,7 +20,7 @@
 ## files
 
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
-- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; LocalFiles opens with O_CREAT|O_EXCL and removes the file if its write fails — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
+- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; LocalFiles writes the full payload to a .dan-<hex>.tmp file in the same folder and hard-links it to the path, so the path is complete or absent, never partial; a link that finds something there returns False, any other link error (EPERM, ENOTSUP, EXDEV included) raises FileError naming the path, and the temporary file is removed in every case — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
 - A truncating run lock empties the file only once the lock is held; a try that does not get the lock, at once or after its timeout, leaves the file's bytes untouched — lib/dan/contracts/test_files.py::test_truncating_lock

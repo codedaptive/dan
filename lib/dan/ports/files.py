@@ -65,7 +65,7 @@ class Files(Protocol):
         ...
 
     def create_exclusive(self, path: FilePath, data: str | bytes) -> bool:
-        """Create a new record only when nothing is at path; False when something already is."""
+        """Create a complete record or none at all; return False if anything already occupies path."""
         ...
 
     def move_atomic(self, source: FilePath, target: FilePath) -> None:

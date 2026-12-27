@@ -50,6 +50,7 @@ def wuji_seed(tmp_path_factory, git_seed):
         commit(repo)
         for name in ("zone/a", "zone/b", "integration"):
             git(repo, "branch", name)
+        git(repo, "checkout", "-q", "--detach")
     return binary, repo
 
 
