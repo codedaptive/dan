@@ -48,6 +48,11 @@ class _GitRemotes:
     pytest.param({"heads_remote": "git@example.com:x.git", "v2": {"save_push": True}},
                  GitError("no repo folder"), None, True, "network remote git@example.com:x.git", [],
                  id="colon-named-remote"),
+    pytest.param({"heads_remote": ".", "v2": {"save_push": True}},
+                 "https://example.com/x.git", None, False, "local remote .", [], id="dot-heads-remote"),
+    pytest.param({"heads_remote": "/srv/repos/x.git", "v2": {"save_push": True}},
+                 "https://example.com/x.git", None, False, "local remote /srv/repos/x.git", [],
+                 id="path-heads-remote"),
 ])
 def test_save_push_answer(manifest, result, expected_url, expected_on, expected_reason, calls):
     git = _GitRemotes(result)
