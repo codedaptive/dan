@@ -422,6 +422,7 @@ owns = [
         "lib/dan/buildq/folders.py",
         "lib/dan/buildq/install_job.py",
         "lib/dan/buildq/is_always.py",
+        "lib/dan/buildq/job_claim_marker.py",
         "lib/dan/buildq/job_port.py",
         "lib/dan/buildq/job_uses_jin.py",
         "lib/dan/buildq/launch.py",
