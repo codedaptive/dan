@@ -40,6 +40,8 @@ Read this before the first command: three of Dan's defaults act outside the team
 | **`init` edits `~/.claude.json`** | `init` marks each agent's start folder as trusted, under `projects` in `~/.claude.json`, so Claude Code does not stop at a trust prompt | No setting turns it off yet. To undo it, delete those entries (the first run shows which) |
 | **No step waits for your approval** | An agent approves each zone's squash, and the integrator lands it and publishes it to the manifest's `base` branch without asking you. You steer by answering the questions the team enters in `team/questions.md` and by deciding what it builds | No setting makes a step wait for you yet. To keep the team's work off a branch other people use, set `base` to a branch of its own and merge from it yourself |
 
+The tracked `teams/codeteam-jj.toml` sets `[v2] mirror_min = 0`, disabling that team's scheduled branch mirror pushes. This does not disable explicit checkpoint or zone pushes.
+
 **What it needs**
 
 | | |
