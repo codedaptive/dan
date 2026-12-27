@@ -1,14 +1,11 @@
 from functools import partial
 from itertools import repeat
-import os
 import re
-import shlex
 
-from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.literal_words import literal_words
 from dan.hooks.zone_guard.config_exports import config_exports
 from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, UNREAD_EXPORT, segment_prefix
-from dan.hooks.zone_guard.cd_folder import cd_folder
+from dan.hooks.zone_guard.check_split import check_split
 from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
@@ -16,25 +13,21 @@ from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.expansion_targets import expansion_targets
-from dan.hooks.zone_guard.empty_su_split import empty_su_split
 from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_glob_qualifiers import judge_glob_qualifiers
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.prefix_folder import prefix_folder
 from dan.hooks.zone_guard.quoted_words import quoted_words
-from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
-from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
-from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.trailing_comment import trailing_comment
-from dan.hooks.zone_guard.unknown_base import unknown_base
 from dan.hooks.zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
@@ -59,38 +52,17 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
         check_director_segment(ctx, redirs, prefix, words, cwd)
     envs = {**outer, **own}
     if " split" in envs:
-        _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed)
+        check_split(ctx, prefix, words, cwd, packages_only, envs, _shell_vars(envs), stdin, process, passed)
         return cwd
     if not words:
         return cwd
     if " cwd" in envs:
         marked = {UNREAD_EXPORT: "1"} if UNREAD_EXPORT in envs else {}
-        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
+        _check_segment(ctx, words, prefix_folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
                        _shell_vars(envs) | marked, None, stdin, process, passed, folder_vars=_shell_vars(own))
         return cwd
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
                          {**(folder_vars or {}), **(handed or {}), **own})
-
-
-def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
-    if stdin is not None and empty_su_split(envs[" split"], prefix):
-        deny(STDIN_SHELL_REFUSAL)
-    if not words and not envs[" split"].strip():
-        refuse_blank_split(ctx, prefix, envs)
-    if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
-        stdin = None
-    here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
-    for line in (envs[" split"], envs.get(" shell")):
-        if line is not None:
-            check_command(ctx, joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
-                          process, passed, literal=" env_split" in envs, rejoined=" reparsed" not in envs)
-
-
-def _folder(ctx, d, cwd, prefix):
-    if d is None or "$" in d or "`" in d:
-        return cwd if d is None else None
-    folder = cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
-    return None if unknown_base(ctx, d, cwd) else folder
 
 
 def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None,
@@ -123,12 +95,15 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.ASSIGNED = {}
         ctx.state.EXPORTED = {}
     exported = ctx.state.EXPORTED
-    ctx.state.EXPORTED = {k: v for k, v in exported.items() if k not in (handed or {})}
+    shadowed = {k: v for k, v in _shell_vars(handed or {}).items() if k in exported}
+    unknown = {name: "$" + name for name in shadowed}
+    ctx.state.EXPORTED = exported | unknown
     ctx.state._depth += 1
     try:
-        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined)
+        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, shadowed)
     finally:
         ctx.state._depth -= 1
+        ctx.state.EXPORTED.update(unknown)
         for name, value in _shell_vars(ctx.state.EXPORTED).items():
             exported[name] = value if exported.get(name, value) == value else "$" + name
         if ALLEXPORT in ctx.state.EXPORTED:
@@ -136,7 +111,7 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.EXPORTED = exported
 
 
-def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined):
+def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, shadowed):
     if not packages_only:
         refuse_prompt_expansion(cmd)
     try:
@@ -157,6 +132,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
              "quote it with '...' or \"...\", or put the text in a file")
     judged = []
     config = config_exports(toks) if ctx.state._depth == 1 else {}
+    ctx.state.EXPORTED.update(shadowed)
     ctx.state.EXPORTED.update(config)
 
     def judge(seg, here, sin):

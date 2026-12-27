@@ -13,6 +13,7 @@ from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 ALLEXPORT = " allexport"
 UNREAD_EXPORT = " unread export"
+_NAMEREF = " nameref "
 
 
 def _eval_commands(words: list[str], literal: frozenset[str]) -> tuple[list[list[str]], frozenset[str]] | None:
@@ -48,11 +49,28 @@ def _allexport(words, enabled):
     return enabled or inside
 
 
+def _unknown_exports(exported):
+    for name in exported:
+        if not name.startswith(" "):
+            exported[name] = "$" + name
+
+
 def _record_setters(targets, exported, session):
     for target in targets:
-        name = target.partition("=")[0].partition("[")[0]
-        if name in exported or name in session or (ALLEXPORT in exported and name.isidentifier()):
+        name = target.partition("[")[0]
+        if not name.isidentifier() or _NAMEREF + name in exported:
+            _unknown_exports(exported)
+        elif name in exported or name in session or ALLEXPORT in exported:
             exported[name] = "$" + name
+
+
+def _record_command(words, exported, session):
+    command, args = basename(words[0]), words[1:]
+    names = setter_names(command, args)
+    if command in ("declare", "typeset", "local") and any("n" in arg for arg in args if arg.startswith("-")):
+        _unknown_exports(exported)
+        exported.update((_NAMEREF + name, "1") for name in names if name.isidentifier())
+    _record_setters((name for name in names if not name.startswith("-")), exported, session)
 
 
 def _record(raw, words, own, exported, assigned, session):
@@ -65,17 +83,24 @@ def _record(raw, words, own, exported, assigned, session):
     if assigned is not None:
         assigned.update(declared)
     if words:
-        _record_setters(setter_names(basename(words[0]), words[1:]), exported, session)
+        _record_command(words, exported, session)
     exported.update(declared)
+
+
+def _prefix(raw, exported, assigned):
+    own, words = strip_prefix(raw)
+    prefix, known = raw[:len(raw) - len(words)], (assigned or {}) | exported
+    own |= {name: known[name] + value for name, value in own.items()
+            if name in known and not any(word.startswith(f"{name}=") for word in prefix)}
+    if any(_NAMEREF + name in exported for name in own):
+        _unknown_exports(exported)
+    return own, words
 
 
 def segment_prefix(raw: list[str], exported: dict[str, str], literal: frozenset[str],
                    assigned: dict[str, str] | None = None, *, session: Container[str] = (),
                    passed: dict[str, str] | None = None, targets: Iterable[str] = ()) -> tuple[dict, list[str]]:
-    own, words = strip_prefix(raw)
-    prefix, known = raw[:len(raw) - len(words)], (assigned or {}) | exported
-    own |= {name: known[name] + value for name, value in own.items()
-            if name in known and not any(word.startswith(f"{name}=") for word in prefix)}
+    own, words = _prefix(raw, exported, assigned)
     if passed is not None:
         passed.update(handed_prefix(own))
     _record_setters(targets, exported, session)

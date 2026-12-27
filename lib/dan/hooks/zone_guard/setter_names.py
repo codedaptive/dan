@@ -1,6 +1,7 @@
 import re
 
 from dan.hooks.words.declared_pairs import declared_pairs
+from dan.hooks.zone_guard.arithmetic_targets import arithmetic_targets
 
 
 _SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
@@ -10,7 +11,7 @@ _NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 
 def setter_names(command: str, args: list[str]) -> list[str]:
     if command == "let":
-        return [arg.partition("=")[0] for arg in args]
+        return arithmetic_targets(["((", *args])
     if command in ("for", "select"):
         return args[:1]
     if command == "getopts":
@@ -22,5 +23,5 @@ def setter_names(command: str, args: list[str]) -> list[str]:
                 if (found := _NAME_OPTIONS[command].match(flag))]
     declared = declared_pairs([command, *args])
     if declared is not None:
-        return [name for name, _, _ in declared]
+        return [name.removesuffix("+") for name, _, _ in declared]
     return args if command in _SETTERS else []
