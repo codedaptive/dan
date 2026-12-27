@@ -2140,7 +2140,6 @@ use the published fallback.
   last part is not a file extension (`py`, `ts`, `tsx`, `js`, `mjs`, `swift`, `rs`, `sh` and the like;
   `bin/land_v55/is_module_name.py`); the most specific entry holding either form decides. Any other name (a path,
   or a file like `check.test.ts`, which keeps the zone whose glob matches it) is read as given (Orc ruling #6998).
-  The same lookup names the zone of a migration move row's recheck finding (`share/codeteam_recheck_owner.py`).
   Under `[land] v55` a batch's validation failure goes to the zone of the squash that land's bisect names
   (`bisect_blame`, `bin/land_v55/bisect_blame.py`; the answer is built by `bin/land_v55/bisect_answer.py` and applied in
   `bin/land_v55/core/validation/open_validation_finding.py`, which keeps the `bisect` record on the finding). When the
@@ -2228,20 +2227,8 @@ use the published fallback.
   lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
   `comment_only_squash(team, commit, base=None)` (the diff is against `base`, else the commit's parent), a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
   default `["roles/"]`; read by `bin/land_v55/code_read_docs.py` `code_read_docs(team, paths)`) counts as code, so such
-  a squash is not comment-only and runs G7; `codeteam-land doc-fix` lists such a document as code too and refuses it (a finding that sends the work order
-  back), and also refuses every other document under `docs/design/` or `rules/` (fixed folders, not a setting; read by
-  `bin/land_v55/doc_fix_crew_docs.py` `doc_fix_crew_docs(team, paths)`, which returns those crew documents and not the
-  code-read ones) with `bin/land_v55/doc_fix_crew_refusal.py` `doc_fix_crew_refusal(facts)`: that is not a finding and
-  the work order does not go back for them; it is a fix-forward for the file's owner, filed with `finding` once the
-  work order has landed under v5.4 (SPEC v5.4:61; doc-fix's facts carry `"v55": False`, as for a team without the
-  setting) and after it is published under v5.5 (SPEC v5.5:92, :119; G8). The refusal also names every file doc-fix
-  left uncommitted (the crew documents, then the rest of the tree's changes) and tells Kong to revert the spec or rule
-  edit and run doc-fix again for the rest. When the tree also holds code, doc-fix prints the code refusal first and the
-  crew refusal after it. The Stage 3 review request (`stage3_request`, v5.4) tells the reviewer the same: revert a
-  refused spec or rule document in the tree, run doc-fix again for the rest, and file the fix-forward with `finding`
-  once the work order has landed (SPEC v5.4:61); G7 and
-  `comment_only_squash` count
-  the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
+  a squash is not comment-only and runs G7. G7 and `comment_only_squash` count the `docs/design/` and `rules/`
+  documents as code only when a team's `code_read_docs` names them.
 - **G7's steps run side by side, or one after another on a ccjin team (`codeteam-land <m> combined-tests-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
   the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` or `land_batch` stores) and runs
   every step (`step_results`) in the integration folder, at once on a team that does not run ccjin, one after another in the record's order with the check slot's compile step first on a team that does (every step still runs), with the integration group's environment, each
