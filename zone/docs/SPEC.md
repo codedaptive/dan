@@ -42,6 +42,10 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 
 What each call guarantees, what it refuses, and what other zones may rely on.
 
+### Build queue lock fault reporting
+
+`ZoneRules.queue_lock(ports, q, ticket=None)` bounds a take of `Q/.lock` by `CODETEAM_BUILDQ_LOCK_WAIT`. On timeout it raises `LockStall` without running the body; an OS error raises `LockStall` with that error as its cause. The lock operation writes no fault line. A caller that catches the stall reports its own give-up with `ports.rules.lock_wait_fault(ports, error, tool="zone-tool", purpose=..., outcome=...)`. The writer accepts an optional reason and a keyword-only tool, defaulting to the slot tool; it distinguishes a failed take from a timed-out wait, and suppresses an OS error writing the fault log.
+
 ### Lane edit rules in `dan.paths.walls`
 
 The one rule for "what may this lane edit", with one exception, SPEC v5.5 §18 item 2: a generated file the lane's v5.5
@@ -1755,7 +1759,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner; also the slot client's maximum wait for a running inherited job's null pid, measured from the start of that wait; on expiry the ticket fails verification and the client takes a new one, leaving the old job for the runner); `CODETEAM_BUILDQ_STALE` (60);
-`CODETEAM_BUILDQ_LOCK_WAIT` (seconds a runner write or a slot client's queueing write, own-turn claim, fingerprint stamp, exit record or settlement waits for `Q/.lock` before giving up; 30 by default; 0 or less gives up at once; a value above `threading.TIMEOUT_MAX` is clamped to it; a value that is not a finite number gives 30. A stalled queueing write leaves no job written; a stalled own-turn claim leaves the job queued; a stalled fingerprint stamp leaves the build running unstamped. Each writes a lock-wait fault line; see `build-queue.md` for the client outcomes);
+`CODETEAM_BUILDQ_LOCK_WAIT` (seconds a take of `Q/.lock` through buildq's interface waits before giving up, including runner, slot client and zone-tool writes; 1800 by default; 0 or less gives up at once; a value above `threading.TIMEOUT_MAX` is clamped to it; an unset, blank, unreadable or non-finite value gives 1800. A stalled queueing write leaves no job written; a stalled own-turn claim leaves the job queued; a stalled fingerprint stamp leaves the build running unstamped. Each writes a lock-wait fault line; see `build-queue.md` for the client outcomes);
 `CODETEAM_BUILDQ_GONE_GRACE` (seconds zone-tool's `job wait` and `job submit --wait` watch a running job's gone process before answering it, 10; the answer is at once, not after this, when the runner is hung and the job is not a fallback);
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue; zone-tool reads a leading `~` as HOME; with no installed job serving the queue, it is run with `kickstart` and no target); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (threads per gated job, 4: it sets `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS` for a gated cargo call, each only when the caller has not set it; Orc-Dan #45763, ADR 0201);
