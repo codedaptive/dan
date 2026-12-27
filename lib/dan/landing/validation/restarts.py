@@ -27,11 +27,10 @@ def restart_targets(ports: LandingPorts, files: Iterable[str], root: Path | None
     if any(path.startswith("lib/dan/") and path.endswith(".py")
            and not path.startswith(("lib/dan/testing/", "lib/dan/layers")) for path in files):
         return {"loops": True, "runners": True, "buildq": True}
-    # A promote can delete an input used by an already running, pre-migration service.
     retired_queue = {"share/codeteam_hang.py", "share/codeteam_job_port.py", "share/codeteam_team_slot.py",
                      "share/codeteam_job_team.py"}
     retired_runner = {"share/codeteam_tm.py", "share/codeteam_jj.py", "share/codeteam_commit_of.py", "share/codeteam_stale_index_lock.py",
-                      "share/codeteam_launchd.py", "share/codeteam_runner_jobs.py", "dan.review.finding_holds"}
+                      "share/codeteam_launchd.py", "share/codeteam_runner_jobs.py"}
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py", "share/codeteam_runner_jobs.py",
                                    "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/", "bin/land_v55/session/",
