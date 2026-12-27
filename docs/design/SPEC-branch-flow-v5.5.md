@@ -181,6 +181,9 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration. His first review is the whole review (Bob, 2026-11-18, creator #5182), made in one pass: he sends one full list. The finding graders run in the lead's Kong check, before the work reaches him, not in this review (Bob, 2026-11-19, catalog 92244b4).
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
    - Code findings: back to the zone coordinator. Nothing lands.
+   - `send-back` leaves out findings tagged `Kind: security` or `Kind: comment` and prints how to file them after
+     publish. If none remain, it refuses with exit 5, leaving the approval in place and recording no send-back or
+     notification. Other findings in the same request are sent back normally.
    - **A published squash is not sent back.** A send-back of a squash already published (§8 step 4) is refused, exit 5: nothing is recorded and its approval stands. Origin is never rolled back (Stage 7 step 4), so a finding on published code is a fix-forward for its zone, as a published squash is never withdrawn (step 6). §8 step 4's hold of the approvals lock decides which side of the publish a send-back falls on (Kong, Orc-Codeteam-jj #24316 and #24401, from land).
    - A conflict with integration only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4) is not a finding and never sends the squash back. It is resolved at landing (§8 step 1).
    - **Dropping a send-back.** A sent-back round that does not stand is dropped with `codeteam-land sent-back-drop <change> --reason <why>`: `findings --open` stops listing it. G8's re-read (§8 step 4) is unchanged, so the squash still publishes only once Kong approves it again at its commit (land #19206, Orc-Codeteam-jj #19209).

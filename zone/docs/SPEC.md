@@ -1852,8 +1852,10 @@ use the published fallback.
     causes the "nothing committed since findings" refusal on the next land. A security finding filed after landing
     (feature review, backlog) is sent through `security_fix_forward` too.
   - **`send-back` is not for a security finding.** Kong files one after publish with `codeteam-land <m> finding
-    <change> --kind security`, where it holds nothing. `send-back`'s findings carry no kind and hold the change
-    until Kong approves again. `send-back` takes no landing lock: under the approvals lock (`approvals_lock`) it refuses (exit 5, nothing recorded) a change whose commit is already on the base branch (`commit_on_base`), else writes the round, then drops the approval. It waits at most for G8's approvals window, from G8's second review read until base has moved, so a send-back before that read takes the change out of its batch. `approve`, `land-change`, `land-verdict` and `publish` do not stop on an open finding, so
+    <change> --kind security`, where it holds nothing. `send-back` leaves out findings tagged `Kind: security`,
+    as it does `Kind: comment`, and prints where each was left out and how to file it after publish. If no
+    findings remain, it refuses with exit 5 without recording a send-back, dropping approval or notifying the zone.
+    Other findings are sent back and hold the change until Kong approves again. `send-back` takes no landing lock: under the approvals lock (`approvals_lock`) it refuses (exit 5, nothing recorded) a change whose commit is already on the base branch (`commit_on_base`), else writes the round, then drops the approval. It waits at most for G8's approvals window, from G8's second review read until base has moved, so a send-back before that read takes the change out of its batch. `approve`, `land-change`, `land-verdict` and `publish` do not stop on an open finding, so
     none holds on a security finding.
   - **`codeteam-land <m> sent-back-drop <change> --reason <why>`** ([land] v55) marks the latest round of
     `land/sent-back/<change>.json` dropped, for a send-back filed in error: it sets the record's `dropped` to `{by, reason,
