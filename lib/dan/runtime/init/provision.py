@@ -30,7 +30,7 @@ def add_docs_seat(ports: RuntimePorts, t, new) -> None:
 
 def add_herdr_team(session: Session, manifest) -> list[str]:
     """List the team in the herdr plugin's teams.toml (docs/new-team.md step 11) through the loop's
-    dan.plugin.add_team, with autostart off, and say whether it was added or already present. manifest is the
+    dan.plugin.add_team, and say whether it was added or already present. manifest is the
     path as init was given it, unresolved, since check-team looks for that text. When the loop has no writer (the
     module or the function is missing), return the line init prints after "still to run: " instead."""
     ports = session.ports
@@ -38,7 +38,7 @@ def add_herdr_team(session: Session, manifest) -> list[str]:
         register = ports.plugin_writer()
     except (ImportError, AttributeError):
         return [f"add {manifest} to ~/.config/herdr/plugins/config/codeteam.v2/teams.toml (loop has no writer yet)"]
-    if register(manifest, autostart=False):
+    if register(manifest):
         Output.say_line(session, f"herdr plugin: added {manifest}")
     else:
         Output.say_line(session, f"herdr plugin: {manifest} already present")

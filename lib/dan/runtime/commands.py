@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from dan.model.agent_label import agent_label
 from dan.runtime.api_resume.branches import cmd_branch_audit
 from dan.runtime.api_resume.builds import sweep_builds_and_units
 from dan.runtime.api_resume.resume import cmd_compact_now
@@ -27,7 +28,6 @@ from dan.runtime.doors.integration import cmd_discard, cmd_integrate, cmd_promot
 from dan.runtime.doors.push import cmd_push_up
 from dan.runtime.doors.ready import cmd_ready, cmd_register
 from dan.runtime.guides import cmd_link_guides
-from dan.runtime.init.agent_label import agent_label
 from dan.runtime.init.create import cmd_init
 
 from .resources import Resources
