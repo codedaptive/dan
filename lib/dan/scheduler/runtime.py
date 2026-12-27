@@ -12,8 +12,8 @@ from . import (
     runtime_disk_watch,
     runtime_docs,
     runtime_docs_review,
-    runtime_ensure_daemon_pane,
     runtime_ensure_lane_rendered,
+    runtime_ensure_loop,
     runtime_hung_helpers,
     runtime_idle_clear,
     runtime_ingest_v1_inboxes,
@@ -23,7 +23,6 @@ from . import (
     runtime_manifest_mtime,
     runtime_message_text,
     runtime_model_switch,
-    runtime_panes_by_label,
     runtime_patrol,
     runtime_permission_no,
     runtime_prompt_ran,
@@ -42,7 +41,6 @@ from . import (
     runtime_start,
     runtime_starve,
     runtime_stop,
-    runtime_tab_id,
     runtime_tick,
     runtime_transcript,
     runtime_timed_wake,
@@ -56,9 +54,6 @@ class Runtime:
     __init__ = runtime_init.__init__
 
     workspace = runtime_workspace.workspace
-    tab_id = runtime_tab_id.tab_id
-    panes_by_label = runtime_panes_by_label.panes_by_label
-    ensure_daemon_pane = runtime_ensure_daemon_pane.ensure_daemon_pane
 
     seat_events = runtime_seat_events.seat_events
     seat_states = runtime_seat_states.seat_states
@@ -104,4 +99,5 @@ class Runtime:
     manifest_mtime = runtime_manifest_mtime.manifest_mtime
     reload = runtime_reload.reload
     loop_alive = runtime_loop_alive.loop_alive
+    ensure_loop = runtime_ensure_loop.ensure_loop
     run = runtime_run.run

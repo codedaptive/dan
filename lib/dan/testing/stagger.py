@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.testing import scheduler as loop
 from dan.fakes.clock import FakeClock
+from dan.fakes.hc_core import FakeHcCore
 from dan.fakes.terminals import FakeTerminals
 from dan.testing.scheduler_team import SessionList
 
@@ -89,10 +90,7 @@ class FakeRuntime:
         self.starts = []
         self.logs = []
         self.log = self.logs.append
-        self.herdr = SimpleNamespace(ensure_server=lambda path: False)
-
-    def workspace(self):
-        return "ws-1"
+        self.hc_core = FakeHcCore()
 
     @property
     def observes(self):

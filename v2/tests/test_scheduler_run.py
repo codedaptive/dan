@@ -14,7 +14,7 @@ class RunPacingTests(unittest.TestCase):
     def setUp(self):
         from pathlib import Path
         self.team = SimpleNamespace(dir=Path("/team"), poll_s=30.0)
-        self.herdr = SimpleNamespace(ensure_server=lambda _: None)
+        self.herdr = SimpleNamespace()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=object())
         self.rt.manifest_mtime = lambda: None
@@ -89,7 +89,6 @@ class RealTickRunTests(unittest.TestCase):
         self.team.poll_s = 30.0
         self.herdr = FakeHerdr({"a": "idle", "b": "idle", "c": "idle"})
         seed_owned(self.herdr, self.team)
-        self.herdr.ensure_server = lambda _log: None
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)

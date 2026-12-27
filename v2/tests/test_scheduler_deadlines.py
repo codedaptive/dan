@@ -6,7 +6,9 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
+from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.plan import plan
+from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_put_seat import put_seat
 from dan.testing.scheduler_team import FakeTeam
@@ -79,34 +81,41 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
     assert sent == [(address, "/clear\r"), (address, "/seat-resume a\r")]
 
 
-def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path):
-    rt = make_runtime(SimpleNamespace(dir=tmp_path, poll_s=5), log=lambda _: None)
+@pytest.mark.parametrize("case", ["locked", "success", "raises"])
+def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path, case):
+    team = SimpleNamespace(dir=tmp_path, poll_s=5)
+    terminals = FakeTerminals()
+    ports = SimpleNamespace(clock=loop.clock, files=loop.files, panes=FakePanes(loop.clock), store=object(),
+                            open_terminals=lambda _: terminals, child_env=dict, transport=object())
+    rt = Runtime(team, ports, log=lambda _: None)
+    rt.files.ensure_folder(tmp_path)
+    rt.manifest_mtime = lambda: None
     path = tmp_path / "heartbeat"
+    rt.files.write_text(path, "1799999900")
     observations = []
 
     def tick():
-        observations.append(rt.loop_alive())
+        observations.append(rt.files.read_text(path))
         rt.clock.sleep(2.75)
+        if case == "raises":
+            raise ValueError("tick failed")
         return [], {}
 
     rt.tick = tick
-    assert not rt.loop_alive()
-    token = rt.files.lock(tmp_path / "run.lock", timeout=0)
-    try:
-        with pytest.raises(SystemExit, match="another loop is already running for this team"):
-            rt.run(once=True)
-        assert observations == [] and not rt.files.exists(path)
-    finally:
-        rt.files.unlock(token)
+    if case == "locked":
+        token = rt.files.lock(tmp_path / "run.lock", timeout=0)
+        try:
+            with pytest.raises(SystemExit, match="another loop is already running for this team"):
+                rt.run(once=True)
+        finally:
+            rt.files.unlock(token)
+        assert observations == []
+        assert rt.files.read_text(path) == "1799999900"
+        return
     rt.run(once=True)
-    assert observations == [True] and not rt.loop_alive()
-    assert rt.files.read_bytes(path) == b"1800000002"
+    assert observations == ["1800000000"]
+    assert rt.files.read_text(path) == ("1800000002" if case == "success" else "1800000000")
     assert not rt.files.exists(tmp_path / "heartbeat.tmp")
-    rt.tick = lambda: 1 / 0
-    rt.clock.sleep(5)
-    rt.run(once=True)
-    assert rt.files.read_bytes(path) == b"1800000002"
-    assert not rt.loop_alive()
 
 
 def test_inbox_moves_only_valid_records_once_in_order(tmp_path):

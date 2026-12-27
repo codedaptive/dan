@@ -1,8 +1,8 @@
 from functools import partial
 
+from dan.model.team_session import team_session
 from dan.policy.start_resumes import start_resumes
 from dan.scheduler.listed_seats import listed_seats
-from dan.team.constants import CODETEAM2
 from dan.team.up_start import up_start
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -17,12 +17,11 @@ def cmd_up(ports, team, rt, a):
         return
     ports.files.write_text(marker, stamp(ports.clock.now(), Stamp.NAIVE) + "\n")
     ports.files.remove(team.dir / "down", missing_ok=True)
-    started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
-    log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
+    session = team_session(team.product)
+    started = rt.hc_core.ensure(session)
+    log(f"hc session {session}: {'started' if started else 'running'}")
     team.render_roles()
     log(f"session folders approved: {team.approve_dirs(warn=log)}")
-    ws = rt.workspace()
-    log(f"workspace {team.product}: {ws}")
     st = team.load_state()
     seats = partial(listed_seats, rt.terminals, team)
     obs = seats(st)
@@ -35,12 +34,8 @@ def cmd_up(ports, team, rt, a):
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
     if not a.no_loop:
-        pane, new = rt.ensure_daemon_pane(ws)
-        if new or not rt.loop_alive():
-            rt.herdr.pane_run(pane, f"{CODETEAM2} run {team.manifest}")
-            log(f"loop started in pane {pane}")
-        else:
-            log(f"loop running in pane {pane}")
+        term = rt.ensure_loop()
+        log(f"loop started in terminal {term.address}" if term else "loop running")
 
 
 def _targets(team, a, log):

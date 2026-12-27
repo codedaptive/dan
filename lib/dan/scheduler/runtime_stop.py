@@ -21,7 +21,7 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
         self.log(f"stop {s.display}: no recorded terminal address")
         return False
     if self.terminals is None:
-        self.log(f"stop {s.display}: no terminals (HC_SESSION is not set)")
+        self.log(f"stop {s.display}: no terminals (the team's hc session has no socket)")
         return False
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False

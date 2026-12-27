@@ -108,7 +108,7 @@ def _check_director_includes(rt, s) -> bool:
 
 def start(self, s: Session, st, resume=False, reason="mail") -> bool:
     if self.terminals is None:
-        self.log(f"start {s.display} not made: no terminals (HC_SESSION is not set)")
+        self.log(f"start {s.display} not made: no terminals (the team's hc session has no socket)")
         return False
     self.ensure_lane_rendered(s)
     approve = getattr(self.team, "approve_dirs", None)

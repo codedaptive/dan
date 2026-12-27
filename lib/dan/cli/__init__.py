@@ -1,7 +1,7 @@
 """codeteam2: codeteam's runtime on herdr.
 
-    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff (one start at a time), the loop
-    codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
+    codeteam2 up <manifest>                 the team's hc core, roles, the staff (one start at a time), the loop
+    codeteam2 run <manifest> [--once]       the loop (normally in its own terminal in the team's hc session)
     codeteam2 say [--no-wake] <manifest> <channel> <sender> <TYPE> <to> <text...>
                                             send a message (v1's signature, so role files keep working);
                                             in a session (CODETEAM_SESSION) <sender> must be that
@@ -29,7 +29,7 @@
     codeteam2 drop <manifest> <id...> [--note TEXT]   take messages out of the queue (kept on record): queued,
                                             held, or prompted and still awaiting their turn; says per id,
                                             exits 1 when any id was not dropped
-    codeteam2 ensure-loop <manifest>        start herdr's server and the loop if the team is up and they are not
+    codeteam2 ensure-loop <manifest>        start the team's hc core and the loop if the team is up and they are not
                                             (run every minute by v1's cron wake for a team on v2)
     codeteam2 down <manifest> [--close]     end every session; --close removes the workspace, except when a session's owner is unknown (kept)
 

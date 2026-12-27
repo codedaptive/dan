@@ -17,32 +17,31 @@ def run(self, once=False):
         self.files.unlock(token)
 
 
+def _beat(self):
+    tmp = self.team.dir / "heartbeat.tmp"
+    self.files.write_text(tmp, str(int(self.clock.now())))
+    self.files.move_atomic(tmp, self.team.dir / "heartbeat")
+
+
 def _loop(self, once):
-    self.herdr.ensure_server(str(self.team.dir / "herdr-server.log"))
     last = None
     seen_mtime = self.manifest_mtime()
     quick = 0
     while True:
         try:
             self.waited = 0
-            # The manifest changed (an agent, a model, a window): read it again and re-render the role
-            # files, so the next session started gets it. The loop read it once before (2026-10-27:
-            # moot's new agents sat unused in a loop started three hours earlier).
+            _beat(self)
             m = self.manifest_mtime()
             if m != seen_mtime:
                 seen_mtime = m
                 self.reload()
             acts, status = self.tick()
             line = " ".join(f"{k}={v}" for k, v in sorted(status.items()))
-            # Logged when it changes: a delivery held tick after tick (someone typing, or a subagent's view shown) is said once.
             if (line, repr(acts)) != last:
                 self.log(f"state: {line}" + (f" | actions: {acts}" if acts else ""))
                 last = (line, repr(acts))
-            # Replace after writing so readers don't see truncation; the new mtime lets the watchdog track freshness.
-            tmp = self.team.dir / "heartbeat.tmp"
-            self.files.write_text(tmp, str(int(self.clock.now())))
-            self.files.move_atomic(tmp, self.team.dir / "heartbeat")
-        except Exception as e:      # the loop keeps going; the error is logged
+            _beat(self)
+        except Exception as e:
             self.log(f"tick error: {type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}")
         if once:
             return
