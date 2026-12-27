@@ -7,9 +7,7 @@ from codeteam2.program import loop_session, open_runtime, open_team
 from dan.adapters.terminals import SocketTerminals
 from dan.contracts.program import status_agent
 from dan.contracts.program.hc_terminals import hc_live
-from dan.manifest.seats import seat_name
 from dan.manifest.tab_of import tab_of
-from dan.scheduler.orchestrator_display import orchestrator_display
 from dan.scheduler.record_start import record_start
 from dan.seat.seat_labels import seat_labels
 from dan.seat.start_seat import start_seat
@@ -42,8 +40,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
         script, _ = team.write_launch_script(session, first_prompt="First prompt")
         line = next(line for line in script.read_text().splitlines() if line.startswith("exec "))
         assert shlex.split(line)[1] == str(agent)
-        tab = tab_of(session, team.data.assistants, orchestrator_display(team),
-                     seat_name(team.data.manifest, "lander"))
+        tab = tab_of(session, team.data.manifest)
         observed = []
         events = terminals.events(labels=seat_labels(team.product, session.agent), idle=10)
 
@@ -57,7 +54,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
             terminals, session.agent, str(repo), str(script), team.product, "staff", tab))
         assert terminals.get(address).labels == {
             "dan.team": "e2eteam", "dan.zone": "staff", "dan.seat": "e2eteam-orc",
-            "herdr.space": "e2eteam", "herdr.tab": "Orchestrator",
+            "herdr.space": "e2eteam", "herdr.tab": "Orc",
         }
         saved = team.load_state()
         record_start(saved.setdefault(session.key, {}), address, 1.0, "mail", None)

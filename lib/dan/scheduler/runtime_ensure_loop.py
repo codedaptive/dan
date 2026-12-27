@@ -23,4 +23,4 @@ def ensure_loop(self) -> Terminal | None:
             self.terminals.kill(terminal.address)
         self.terminals.rm(terminal.address)
     return self.terminals.run("loop", str(self.team.data.root), [str(CODETEAM2), "run", str(self.team.manifest)],
-                              labels=labels)
+                              labels=labels | {"herdr.tab": "Team"})

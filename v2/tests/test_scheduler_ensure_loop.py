@@ -39,4 +39,4 @@ def test_ensure_loop(tmp_path, case):
     assert result.name == "loop"
     assert result.cwd == str(tmp_path / "root")
     assert result.argv == (str(CODETEAM2), "run", str(tmp_path / "team.toml"))
-    assert result.labels == {"dan.team": "example", "dan.seat": "loop"}
+    assert result.labels == {"dan.team": "example", "dan.seat": "loop", "herdr.tab": "Team"}

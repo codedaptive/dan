@@ -58,7 +58,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
     expected = (
         f"#!/bin/bash -l\n# codeteam v2 launch script for {display} (written by codeteam2; do not edit)\n"
         f"cd {cwd} || {{ echo 'missing {cwd}'; exit 1; }}\n"
-        '[ "$(cat .claude/.gitignore 2>/dev/null)" = \'*\' ] && rm -f .claude/settings.local.json\n'
+        '[ "$(cat .claude/.gitignore 2>/dev/null | tr -d \'[:space:]\')" = \'*\' ] && rm -f .claude/settings.local.json\n'
         f"mkdir -p <TMP>/team/{location}/scratchpad <TMP>/team/{location}/ledger/memory/auto\n"
         "export CLAUDE_CODE_FORK_SUBAGENT=0\nexport BASH_DEFAULT_TIMEOUT_MS=1800000\n"
         "export BASH_MAX_TIMEOUT_MS=3600000\nexport CLAUDE_CODE_NO_FLICKER=1\n"
