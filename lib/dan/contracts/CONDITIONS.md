@@ -144,6 +144,7 @@
 - No address is given out again after the core restarts, and the core stopping ends every open event stream (`take` drains, `ended` is True, nothing reaches it after the core is back): a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
 - The opener row takes a session and runs on the in-memory core and on the suite's own scratch hc core, whose private session is named by argument, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 - ensure and the session's opener reach one socket; after stop the opener reports core_unreachable — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_session_socket
+- Once a session's core is stopped, `list` and `get` of an earlier terminal raise core_unreachable; after `ensure`, `list` answers, the earlier terminal is not live and a new run is live, on the fake (`FakeHcCore({session: FakeTerminals()})`) and a private real hc (fixture `hc_core_terminals` gives core, session, opener) — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_stop_ends_terminals
 - Terminals.events returns an EventStream whose take(0) returns [] when no events are waiting and whose take(timeout) returns the waiting events — lib/dan/contracts/test_terminals.py::test_take
 - A dead core socket raises TerminalError `core_unreachable` and a non-JSON reply raises `bad_reply`, from `version` and from `events`, on the real leg — lib/dan/contracts/test_terminals.py::test_socket_failures
 

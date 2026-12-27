@@ -198,7 +198,7 @@
 
 ## terminals
 
-- FakeHcCore keeps one running flag per session — lib/dan/tests/test_fake_hc_core.py
+- FakeHcCore keeps one running flag per session; given a mapping from session to FakeTerminals, `stop(session)` brings that session's terminals down (open streams end, live terminals finish `lost`, every later call raises `core_unreachable`) and `ensure(session)` restarts a session it stopped, so the terminals answer again with no earlier terminal; a session never stopped keeps its terminals — lib/dan/tests/test_fake_hc_core.py
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
 - The task is the final argument, and terminal labels survive lookup, filtering and changes to other labels — lib/dan/contracts/test_terminals.py::test_run_labels
 - Status events identify the state and blocking kind, and leaving working advances the turn by one — lib/dan/contracts/test_terminals.py::test_status_events
@@ -208,4 +208,5 @@
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
 - `stop` ends every open event stream (ended; `take` returns what was queued, then nothing) and finishes every live terminal with reason `lost`, so `list` shows none live — tests/unit/test_dan_fake_terminals_stop.py::test_stop
-- `restart` stops the core (`stop`), then drops every terminal and screen, and keeps the address counter, so no address is handed out twice — lib/dan/contracts/test_terminals.py::test_address_not_reused
+- `down` does what `stop` does, then every call that reaches the core raises TerminalError `core_unreachable` until `restart`; `stop` alone sets no down state — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_stop_ends_terminals
+- `restart` stops the core (`stop`), then drops every terminal and screen, keeps the address counter, so no address is handed out twice, and clears the down state — lib/dan/contracts/test_terminals.py::test_address_not_reused

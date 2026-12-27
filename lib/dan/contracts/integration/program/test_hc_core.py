@@ -9,6 +9,7 @@ import pytest
 from dan.adapters.hc_core import HcServer
 from dan.adapters.terminals import SocketTerminals
 from dan.fakes.hc_core import FakeHcCore
+from dan.fakes.terminals import FakeTerminals
 
 
 @pytest.fixture
@@ -44,3 +45,11 @@ def hc_server(request):
         return FakeHcCore(), "dan-fake"
     core, session, _ = request.getfixturevalue("hc_server_live")
     return core, session
+
+
+@pytest.fixture(params=["memory", "hc"])
+def hc_core_terminals(request):
+    if request.param == "memory":
+        terminals = FakeTerminals()
+        return FakeHcCore({"dan-fake": terminals}), "dan-fake", lambda s: terminals
+    return request.getfixturevalue("hc_server_live")

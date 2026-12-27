@@ -21,11 +21,14 @@ class FakeTerminals(Terminals):
                  on_input: Callable[[str, str], None] | None = None, machines: Set[str] = frozenset(),
                  on_start: Callable[[str, list[str], dict[str, str]], None] | None = None):
         self._core, self._input, self._machines, self._start = core, on_input, machines, on_start
+        self._down = False
         self._terms: dict[str, Terminal] = {}
         self._screens: dict[str, str] = {}
         self._ids, self._seq, self._streams = count(1), count(1), WeakValueDictionary()
 
     def version(self) -> TerminalCore:
+        if self._down:
+            raise TerminalError("core_unreachable", "core stopped")
         return self._core.check()
 
     def _scope(self, machine):
@@ -155,7 +158,12 @@ class FakeTerminals(Terminals):
             if term.state == "live":
                 self._finish(term, "lost")
 
+    def down(self) -> None:
+        self.stop()
+        self._down = True
+
     def restart(self) -> None:
         self.stop()
         self._terms.clear()
         self._screens.clear()
+        self._down = False

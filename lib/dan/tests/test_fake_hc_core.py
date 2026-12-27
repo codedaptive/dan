@@ -2,6 +2,7 @@
 import pytest
 
 from dan.fakes.hc_core import FakeHcCore
+from dan.fakes.terminals import FakeTerminals
 
 
 @pytest.mark.parametrize("calls,expected", [
@@ -15,3 +16,15 @@ from dan.fakes.hc_core import FakeHcCore
 def test_fake_hc_core(calls, expected):
     core = FakeHcCore()
     assert [getattr(core, operation)(session) for operation, session in calls] == expected
+
+
+def test_fake_hc_core_stop_ends_streams():
+    terminals, other = FakeTerminals(), FakeTerminals()
+    core = FakeHcCore({"dan-a": terminals, "dan-b": other})
+    core.ensure("dan-a")
+    core.ensure("dan-b")
+    terminals.run("seat", "/tmp", ["agent"])
+    stream, other_stream = terminals.events(), other.events()
+    core.stop("dan-a")
+    assert stream.ended is True
+    assert other_stream.ended is False
