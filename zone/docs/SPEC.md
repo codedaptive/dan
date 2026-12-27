@@ -401,6 +401,11 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 - When the fault-log lock cannot be taken, `append_fault` makes an unlocked append and preserves the reason, adding `detail="unlocked"` to the fault line. `append_unless_logged` likewise uses a best-effort unlocked scan and append after its lock times out. A fault line includes `detail` only when supplied. Unreadable-record logging includes Dan's version but deduplicates a record regardless of the version on an earlier line.
 - Wuji's held-lock wait reports one `lock-wait` fault, when a fault log is configured, after its `bound` seconds (1800 by default), measured from the first held answer. Other than the save-push deadline, the wait continues after reporting. Save-push instead has one 600-second default deadline from the call's start, including held-lock retries; each child gets the remaining time, and expiry raises `WujiRefused` with outcome `timeout`.
 
+### Scheduler repeated faults and mirror-overrun cursor
+
+- After recording a seat fault or an unreadable restart, the scheduler asks the shared repeated-fault handler with the loop's fault-log tool and a team derived from the seat's recorded folder or, for a restart, the team directory. Mirror-overrun checks likewise pass the loop's tool and the team derived from the team directory.
+- The mirror-overrun check persists `_backup.fault_seen` as the tick's whole second and `_backup.fault_seen_count` as the number of fault records seen in that second. It reads from the previous whole-second mark through the current time, excludes the already-counted records at the mark, and makes at most one repeated-fault call per tick when fresh records include a `mirror-overrun`. The first observation establishes the mark without a call. The mark survives restart, so a later check can consider records written while the loop was down. For an old mark without a count, the mark is rounded down and all records at that second are treated as already seen; this can omit later records in that second.
+
 ### Patrol's git ports in `dan.ports.patrol` and `dan.ports.scheduler` (shared's patrol-git-checkout, ca0589cc4)
 
 - `PatrolPorts.git` and `PatrolPorts.session_git` are `dan.ports.git.GitCheckout`, so patrol can read a tree's status,
