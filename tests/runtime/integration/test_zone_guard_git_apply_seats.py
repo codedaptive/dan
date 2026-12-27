@@ -136,7 +136,7 @@ import pytest
     pytest.param("Designer-Dan", "V='-c include.path=f status' git --config-env=alias.zap=V zap", None, 2,
                  "`-c include.path=f`: included config", id="designer-no-stdin-env-expansion-include-refused"),
     pytest.param("Designer-Dan", "V='-c include.path=f status' git -c alias.zap=\"$V\" zap", None, 2,
-                 "`-c alias.zap=$V`, an alias the guard cannot read", id="designer-no-stdin-c-variable-alias-refused"),
+                 "`alias.zap=$V` set from `$`", id="designer-no-stdin-c-variable-alias-refused"),
     pytest.param("Designer-Dan", 'git -c "$K=f" status', None, 2, "`-c $K=f`",
                  id="designer-no-stdin-shell-key-builtin-refused"),
     pytest.param("Designer-Dan", 'git -c "$(x)=f" status', None, 2, "$(x)=f",
