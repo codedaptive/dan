@@ -8,6 +8,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", "echo 'unclosed", "could not read this command line", id="staff-unreadable-kong"),
+    pytest.param("docs", "rm docs/de''sign/x.md 'x", "could not read this command line", id="staff-unreadable-quote-split-docs"),
+    pytest.param("designer", "echo 'unclosed", "could not read this command line", id="staff-unreadable-designer"),
+    pytest.param("kong", 'x=\'$(touch f)\'; echo "${x@P}"', "expands a prompt string", id="staff-prompt-expansion-kong"),
+    pytest.param("kong", "PS4='$(touch f)'; set -x; true", False, id="staff-ps4-unchanged-kong"),
+    pytest.param("designer", "git apply missing.diff", False, id="designer-unread-patch-exempt"),
     *(pytest.param(seat, "git -c core.pager=X status", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-core-{seat}")
       for seat in ("kong", "docs", "docs-review", "zoned", "walled")),
