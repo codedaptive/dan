@@ -48,7 +48,8 @@ def open_team(manifest, *, session=None):
     files, clock = machine.files, machine.clock
     path = str(Path(manifest).expanduser().resolve())
     legacy = loop_manifest(session)(path)
-    ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn)
+    ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn,
+                      os.environ)
     try:
         record = install_record(files=files)
     except Exception as error:
