@@ -71,7 +71,7 @@ _TOKENS = {
     'tar -xf x.tgz; echo "$(sed -f g.sed x)"': "run sed -f on its own line",
     'sed -f g.sed "$(tar -xf x.tgz)"': "run sed -f on its own line",
     "tar -xf x.tgz && print *(e:'sed -f g.sed x':)": "run sed -f on its own line",
-    "sed '1e git push' README.md": "GIT:",
+    "sed '1e git push' README.md": "git push",
     "sed -i -f x.sed *": "writes the sed script it reads",
     "sed -f x.sed x 2>x.s*": "writes the sed script it reads",
     "git status; echo $(sed -f g.sed x)": "run sed -f on its own line",
