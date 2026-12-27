@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 
 
-def key_test_group(words: Iterable[str]) -> str:
+def whole_run_group(words: Iterable[str]) -> str:
     """Return the key's test-group= value, else its group= value, else unit."""
     group = None
     for word in words:
