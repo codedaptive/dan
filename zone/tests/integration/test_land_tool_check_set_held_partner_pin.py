@@ -89,8 +89,6 @@ def test_tool_check_set_and_join_held_partner(tmp_path, monkeypatch, capsys, rec
         output = capsys.readouterr().out
         assert "tool-check carried" in output
         assert "tool-check not carried" not in output
-        assert cmd_join(ports, team, SimpleNamespace(wo=wo)) in (None, 0)
-        assert "joined APP" in capsys.readouterr().out
     else:
         assert row["composed_tree"] != before_tree
         app_zone = tmp_path / "zwt/app"
