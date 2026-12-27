@@ -67,6 +67,8 @@ does not select it.
 
 `TeamPorts` requires an `env` field carrying the process environment; the program
 supplies it rather than lower-level code reading the process environment itself.
+The `dan.testing.team.team_inputs` test helper requires an explicit keyword
+`env` and passes it to `TeamPorts` without a fallback.
 The pure `dan.manifest.claude_config_folder(exports, env, home, cwd)` selects
 `CLAUDE_CONFIG_DIR` from manifest exports when the key is present, otherwise from
 `env`. A nonempty value is resolved against `cwd` (an absolute value remains
