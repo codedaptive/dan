@@ -1,2 +1,0 @@
-- Carried work retains its original order — tests/unit/test_codeteam_carried_orders.py::test_carried_orders
-- A carried order reports its work order, its unlanded commits and its cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time

@@ -6,7 +6,6 @@
 - History results stay frozen and preserve optional result defaults — tests/unit/test_dan_model.py::test_history_results
 - History errors retain the Wuji answer or the refused base positions — tests/unit/test_dan_model.py::test_history_refusal
 - Session and guard errors carry their codes and refusal details — tests/unit/test_dan_model.py::test_session_errors
-- A carried order holds its name, unlanded commits and cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
 - The queue client reports the runner start failure — tests/buildq/runner/test_slot_start_runner.py::test_ensure_runner_raises_start_failure
 - A stalled job write carries the affected ticket — tests/unit/test_dan_model.py::test_stalled_ticket
 - A check that could not run has its own refusal type — tests/zone/unit/test_zone_tool_run_check.py::test_could_not_run_values
