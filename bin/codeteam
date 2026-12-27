@@ -52,7 +52,8 @@ Branches: one line. Every tier is cut from the tier above it.
   lab      base -> lane/<lane> -> unit/<lane>/<feature>
 Work moves up one tier at a time, squashed and naming its feature. Updates
 come down the same line by merge.
-Every worktree is on a branch: codeteam makes no detached checkouts.
+Every worktree is on a branch, except a landing team's base checkout,
+which init keeps detached at the base's tip.
 
 Layout (everything under ~/devlop; no dot folders of codeteam's own):
   <worktree_root>/

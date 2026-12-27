@@ -260,9 +260,6 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         self.prefix = m.get("lane_branch_prefix", "lane/")
         self.lane_specs = m.get("lanes", [])
         self.pilot = m.get("pilot", [])
-        # Assistants are standing sessions. Each works in one tier's checkout:
-        # design (the base checkout), integration or exchange; several may
-        # share a checkout, and each has its own records folder in that tier.
         self.assistants = {a["name"]: a for a in m.get("assistants", [])}
         tiers = ("design",) if self.lab else ("design", "integration", "exchange")
         for n, a in self.assistants.items():
@@ -305,7 +302,6 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         # Terminal profiles for launch windows: the orchestrator and assistants
         # (leadership) and the lanes (workcrew).
         self.profiles = {"leadership": m.get("leadership_profile", ""), "workcrew": m.get("workcrew_profile", "")}
-        # Links made beside the base checkout, in design/.
         self.root_links = m.get("root_links", {})
         # Everything lives under the team folder in ~/devlop.
         self.home = self.root / "team"

@@ -27,7 +27,7 @@ Never edit a doc's version, date or changelog section (front matter `version:` a
 |---|---|
 | Working folder | `{{cwd}}` |
 | Your channel | `{{channel}}`, shared with {{orc}} |
-| Your branch | {{branch}} |
+| Your checkout | {{checkout_at}} |
 
 - Send: `{{say}} {{name}} {{name}} <TYPE> <TO> <text>`. Types: {{types}}.
 - A refused tool call or command (a permission prompt, a classifier or a hook) is never waited out: one `{{say}} {{name}} {{name}} REQUEST {{orc}} "BLOCKED <step>: <the refusal text, verbatim>"`, then stop.

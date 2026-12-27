@@ -12,6 +12,17 @@ from .resources import Resources
 class RoleValues(Resources):
     history_words = staticmethod(history_words)
 
+    @staticmethod
+    def checkout_at(t, tier: str | None) -> str:
+        """Where a tier's checkout stands, as role text: a landing team's design checkout is detached at the base's
+        tip, any other design checkout is on the base, any other tier's is on its branch, and a seat with no tier is on
+        its own branch."""
+        if not tier:
+            return "on its own branch"
+        if tier == "design":
+            return f"detached at the tip of `{t.base}`" if landing(t) else f"on `{t.base}`"
+        return f"on `{t.tier_branch(tier)}`"
+
     def branch_rows(self, t, lane_branch="Lane branches"):
         if landing(t):
             return (
@@ -55,6 +66,7 @@ class RoleValues(Resources):
             "types": ", ".join(self.MESSAGE_TYPES),
             "repo": t.repo,
             "design_wt": t.repo,
+            "base_checkout": self.checkout_at(t, "design"),
             "integration_worktree": "" if t.lab else t.int_wt(),
             "exchange_worktree": "" if t.lab else t.ex_wt(),
             "push_up": t.cmd("push-up"),

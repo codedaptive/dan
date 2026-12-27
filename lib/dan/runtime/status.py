@@ -6,6 +6,7 @@ from typing import Protocol
 
 from dan.manifest.landing import landing
 from dan.runtime.git import git, head_branch, out
+from dan.runtime.init.plan import detached_on_base
 
 from .resources import Resources
 from .team import Team
@@ -76,8 +77,11 @@ class Status(Resources):
             print(f"{display:<24}{state:<13}{rel:<13}{dirty!s:<7}{last}", file=self.ports.stdout())
 
     def detached_worktrees(self, t, team):
-        """Every worktree codeteam knows of that is not on a branch."""
-        paths = [t.repo, *[Path(w["path"] if isinstance(w, dict) else w) for w in team.get("created_worktrees", [])]]
+        """Every worktree codeteam knows of that is not on a branch, except a landing team's t.repo detached on its
+        base, which is where init keeps it."""
+        paths = [Path(w["path"] if isinstance(w, dict) else w) for w in team.get("created_worktrees", [])]
+        if not (landing(t) and detached_on_base(self.ports, t)):
+            paths.insert(0, t.repo)
         return [p_ for p_ in paths if self.ports.files.exists(p_) and not head_branch(self.ports, p_)]
 
     def status_summary(self, t: _BranchTeam, ahead: Callable[[str, str], str]) -> str:

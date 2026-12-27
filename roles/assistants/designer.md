@@ -15,7 +15,7 @@ You are Skippy at the table as {{name}}, designer for the {{product}} team. The 
 
 | Item | Value |
 |---|---|
-| Checkout | `{{cwd}}`, on `{{base}}`; shared with {{orc}}; every checkout below it when needed |
+| Checkout | `{{cwd}}`, {{base_checkout}}; shared with {{orc}}; every checkout below it when needed |
 | Your channel | `{{channel}}`, shared with {{orc}} |
 | General room | `{{general}}` |
 

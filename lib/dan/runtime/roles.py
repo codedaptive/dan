@@ -51,7 +51,7 @@ class Roles(Resources):
         elif tier:
             others = [t.display(x) for x in t.staff() if x != name and t.tier_of(x) == tier]
             shared = f" Shared with {', '.join(others)}." if others else ""
-            rows.append((t.tier_wt(tier), f"Your checkout, on `{t.tier_branch(tier)}`.{shared}"))
+            rows.append((t.tier_wt(tier), f"Your checkout, {self.checkout_at(t, tier)}.{shared}"))
             if (
                 tier == "design"
                 and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer")
@@ -147,7 +147,6 @@ class Roles(Resources):
     def render_roles(self, t, team):
         self.sync_lanes(t, team)
         lanes = team["lanes"]
-        # every lane's template is resolved before any role file is written, so a refused render writes no role file
         tpls = {n: self._lane_template(t, n, r) for n, r in lanes.items()}
         outd = t.home / "roles"
         self.ports.files.ensure_folder(outd)
@@ -227,7 +226,7 @@ class Roles(Resources):
                             for o in t.assistant_links(n)
                         )
                         or "| - | - |",
-                        "branch": t.tier_branch(tier) if tier else "its own",
+                        "checkout_at": self.checkout_at(t, tier),
                     },
                 )
                 + extra,

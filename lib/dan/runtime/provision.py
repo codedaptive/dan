@@ -106,8 +106,6 @@ class Provision(Resources):
         """
         d = launch_dir / ".claude"
         changed = False
-        # The base checkout keeps its own .claude untouched. A git worktree codeteam
-        # made can track files under .claude (PROJECT.md); it still gets the links.
         if (
             self.ports.files.resolve(launch_dir) == self.ports.files.resolve(t.repo)
             and self.ports.files.exists(d)

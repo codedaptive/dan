@@ -103,16 +103,18 @@ def _commit(ports: RuntimePorts, repo: Path, ref: str) -> str:
 
 
 def init_plan(session: Session, t, new: bool) -> list[str]:
-    """The --dry-run lines for init's steps from docs/new-team.md (hand steps, agents, designer homes, land's entries,
-    the herdr plugin listing, HALTED, check-team), in the order cmd_init runs them, except HALTED, which cmd_init
-    writes before land's entries. The agents line names
-    agents-bundle at the tool root when the manifest has no claude_source and that folder exists, since install_catalog
-    then leaves the install to seed_claude_home; otherwise it names generate.py."""
+    """The --dry-run lines for init's steps from docs/new-team.md (hand steps, detaching a landing team's
+    checkout that is on the base, agents, designer homes, land's entries, the herdr plugin listing, HALTED,
+    check-team), in the order cmd_init runs them, except HALTED, which cmd_init writes before land's entries.
+    The agents line names agents-bundle at the tool root when the manifest has no claude_source and that folder
+    exists, since install_catalog then leaves the install to seed_claude_home; otherwise it names generate.py."""
     ports = session.ports
     bundle = ports.checkout / "agents-bundle"
     designers = [t.assistant_home(n) for n, a in t.assistants.items()
                  if a.get("role") == "designer" and not t.managed(n)]
     return ["  would check the hand steps: mission, repo and gh, ~/.claude settings",
+            *([f"  would detach {t.repo} at the tip of {t.base}"]
+              if landing(t) and head_branch(ports, t.repo) == t.base else []),
             (f"  would install the agents from {bundle} (no claude_source)" if not t.claude_source and ports.files.is_dir(bundle)
              else f"  would run generate.py {t.manifest.stem} --install {t.root}"),
             *(f"  would make the designer's home {home}" for home in designers if not ports.files.exists(home)),
