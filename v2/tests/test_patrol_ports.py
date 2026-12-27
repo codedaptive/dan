@@ -31,15 +31,21 @@ def test_turn_is_exclusive_and_a_failed_change_preserves_the_record(team_inputs,
     assert files.info(path).inode != old.inode
 
 
-@pytest.mark.parametrize("case,expected", [("physical-records", "one\u2028two"), ("old-before-tail", "new")])
-def test_first_prompt_reads_physical_records(team_inputs, tmp_path, case, expected):
+def test_first_prompt_reads_physical_records(team_inputs, tmp_path):
     _, _, ports = team_inputs(tmp_path)
     path = tmp_path / "agent.jsonl"
     line = json.dumps({"type": "user", "message": {"content": "one\u2028two"}}, ensure_ascii=False)
-    if case == "old-before-tail":
-        line = ('{"type":"user","message":{"content":"old"}}\n'
-                + '{"type":"assistant"}\n' * 190_477
-                + '{"type":"user","message":{"content":"new"}}')
+    ports.files.write_text(path, "bad\n" + line + "\n")
+    assert first_prompt(ports.files, path) == "one\u2028two"
+
+
+@pytest.mark.parametrize("case,expected", [("old-before-tail", "new"), ("old-inside-tail", "old")])
+def test_first_prompt_reads_the_tail_window(team_inputs, tmp_path, case, expected):
+    _, _, ports = team_inputs(tmp_path)
+    path = tmp_path / "agent.jsonl"
+    line = ('{"type":"user","message":{"content":"old"}}\n'
+            + '{"type":"assistant"}\n' * (190_477 if case == "old-before-tail" else 185_000)
+            + '{"type":"user","message":{"content":"new"}}')
     ports.files.write_text(path, "bad\n" + line + "\n")
     assert first_prompt(ports.files, path) == expected
 

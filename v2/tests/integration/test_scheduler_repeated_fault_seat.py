@@ -9,6 +9,13 @@ from dan.paths.fault_log import fault_log_path
 from dan.testing.scheduler_codex import seat_harness_stand_in
 
 
+@pytest.fixture
+def tmp_path(tmp_path):
+    folder = tmp_path / "team-zit"
+    folder.mkdir()
+    return folder
+
+
 @pytest.mark.parametrize("reason,fail_append", [
     pytest.param("codex-trust-prompt", False, id="trust-repeat"),
     pytest.param("codex-agents-unchecked", False, id="agents-repeat"),
@@ -62,5 +69,6 @@ def test_seat_repeated_fault_note(scenario, monkeypatch, reason, fail_append):
             "ccdan", "orc", "Test Orchestrator"
         )
         assert notes[0]["body"] == (
-            f"fault {reason} seen twice within 60 minutes, in {team.session('a').cwd} and {team.session('a').cwd}"
+            f"fault {reason} seen twice within 60 minutes, in {team.session('a').cwd} and {team.session('a').cwd}; "
+            "owner codeteam2"
         )

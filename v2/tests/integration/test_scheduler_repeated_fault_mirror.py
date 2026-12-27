@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 import sys
 from dataclasses import replace
 from functools import partial
@@ -12,33 +13,60 @@ from dan.testing import scheduler as loop
 from loop_support import FakeTeam, make_runtime
 
 
-@pytest.mark.parametrize("first_sighting, extra_tick, expected", [
-    pytest.param(False, False, 1, id="repeated"),
-    pytest.param(False, True, 1, id="no-new-line"),
-    pytest.param(True, False, 0, id="first-sighting-after-restart"),
+@pytest.fixture
+def tmp_path(tmp_path):
+    folder = tmp_path / "team-zit"
+    folder.mkdir()
+    return folder
+
+
+@pytest.mark.parametrize("first_sighting, extra_tick, restart, fractional, expected", [
+    pytest.param(False, False, False, False, 1, id="repeated"),
+    pytest.param(False, True, False, False, 1, id="no-new-line"),
+    pytest.param(True, False, False, False, 0, id="first-sighting-no-mark"),
+    pytest.param(False, True, True, False, 1, id="json-round-trip-restart"),
+    pytest.param(False, True, False, True, 1, id="fractional-same-second"),
 ])
-def test_backup_repeated_mirror_fault(tmp_path, first_sighting, extra_tick, expected):
+def test_backup_repeated_mirror_fault(tmp_path, first_sighting, extra_tick, restart, fractional, expected):
     team = FakeTeam(tmp_path, [])
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     team.mirror = SimpleNamespace(repo=tmp_path, m={})
     team.mirror_min = 60
     team.manifest = "/teams/fake.toml"
     team.backup_remote = lambda: ("mirror", "")
-    store = loop.FakeMailStore(loop.clock)
-    rt = make_runtime(team, log=[].append, herdr=object(), store=store, transport=object())
-    rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(tmp_path / "home")))
-    rt.backup_branches = lambda: ["lane/a"]
-    loop.capture_job(rt.ports.proc, sys.executable, [])
+    clock = loop.clock
+    store = loop.FakeMailStore(clock)
+
+    def runtime():
+        rt = make_runtime(team, log=[].append, herdr=object(), store=store, transport=object(), clock=clock)
+        rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(tmp_path / "home")))
+        rt.backup_branches = lambda: ["lane/a"]
+        loop.capture_job(rt.ports.proc, sys.executable, [])
+        return rt
+
+    rt = runtime()
     path = fault_log_path(rt.ports.child_env()["HOME"])
     st = {}
+    folders = (str(tmp_path / "first"), str(tmp_path / "second"))
+    if fractional:
+        clock.sleep(0.5)
+        append_fault(rt.files, clock, path, tool="scheduler", version="1", reason="mirror-overrun",
+                     folder=folders[0], minutes_lost=0.0)
+        clock.sleep(10)
+        folders = folders[1:]
 
     if not first_sighting:
-        rt.backup(st, rt.clock.now())
+        rt.backup(st, clock.now())
         assert store.recent(limit=-1) == []
-    for folder in ("/work/first", "/work/second"):
-        rt.clock.sleep(10)
-        append_fault(rt.files, rt.clock, path, tool="scheduler", version="1", reason="mirror-overrun",
+    if restart:
+        st = json.loads(json.dumps(st))
+    for folder in folders:
+        if not fractional:
+            clock.sleep(10)
+        append_fault(rt.files, clock, path, tool="scheduler", version="1", reason="mirror-overrun",
                      folder=folder, minutes_lost=0.0)
+    if restart:
+        rt = runtime()
     rt.clock.sleep(10)
     rt.backup(st, rt.clock.now())
     notes = [row for row in store.recent(limit=-1) if row["kind"] == "NOTE"]
@@ -48,7 +76,8 @@ def test_backup_repeated_mirror_fault(tmp_path, first_sighting, extra_tick, expe
             "general", "ccdan", "Test Orchestrator", "orc"
         )
         assert notes[0]["body"] == (
-            "fault mirror-overrun seen twice within 60 minutes, in /work/first and /work/second"
+            f"fault mirror-overrun seen twice within 60 minutes, in {tmp_path / 'first'} and "
+            f"{tmp_path / 'second'}; owner codeteam2"
         )
     if extra_tick:
         rt.clock.sleep(10)

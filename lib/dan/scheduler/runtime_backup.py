@@ -7,10 +7,12 @@ from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.failures.read_faults import read_faults
 from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.text_without_credentials import text_without_credentials
+from dan.model.worktree_team import worktree_team
 from dan.paths.fault_log import fault_log_path
 from dan.team.constants import CT_HOME
 from dan.timefmt.stamp import Stamp, stamp
 
+from .fault_log_tool import FAULT_LOG_TOOL
 from .orc_send import orc_send
 
 
@@ -97,16 +99,19 @@ def _mirror_overrun(self, meta: dict, now: float) -> None:
         return
     log = fault_log_path(home)
     seen = meta.get("fault_seen")
-    if seen is None:
-        meta["fault_seen"] = now
-        return
-    records = read_faults(self.files, log, math.nextafter(seen, math.inf), math.nextafter(now, math.inf))
-    meta["fault_seen"] = now
+    second = float(math.floor(now))
+    mark = second if seen is None else float(math.floor(seen))
+    records = read_faults(self.files, log, mark, math.nextafter(now, math.inf))
+    at_mark = [record for record in records if record.time == mark]
+    already = meta.get("fault_seen_count", len(at_mark))
+    fresh = at_mark[already:] + [record for record in records if record.time > mark]
+    meta["fault_seen"] = second
+    meta["fault_seen_count"] = sum(record.time == second for record in records)
     reason = "mirror-overrun"
-    if any(record.reason == reason for record in records):
+    if seen is not None and any(record.reason == reason for record in fresh):
         raise_repeated_fault(
             self.files, self.clock, log, reason, seat_name(self.team.data.manifest, "orchestrator"),
-            orc_send(self),
+            orc_send(self), tool=FAULT_LOG_TOOL, team=worktree_team(str(self.team.dir)),
         )
 
 

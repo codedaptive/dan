@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from dan.failures.append_fault import append_fault
 from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.manifest.seats import loop_seat_name
+from dan.model.worktree_team import worktree_team
 from dan.paths.fault_log import fault_log_path
 
 from .fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
@@ -37,4 +38,5 @@ def restart_unreadable(rt: Runtime, key: str, rec: dict, reason: str) -> None:
     except OSError as exc:
         rt.log(f"{key}: could not record restart fault: {exc}")
     else:
-        raise_repeated_fault(rt.files, rt.clock, path, text, orchestrator, send)
+        raise_repeated_fault(rt.files, rt.clock, path, text, orchestrator, send,
+                             tool=FAULT_LOG_TOOL, team=worktree_team(str(rt.team.dir)))
