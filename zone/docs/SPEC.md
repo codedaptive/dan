@@ -41,6 +41,13 @@ A team with `[land] enabled = true` uses the v5.5 landing path; runtime reads no
 `queue-run` and `validate-run` launchd runners, and `codeteam-start` enables
 the land and validate labels, not recheck.
 
+For a landing provision plan, `init` accepts the repository checkout on the base branch or detached at the base
+commit or an ancestor of it. When it is on the base, `init` switches it detached at the base tip; the dry run lists
+that step without performing it. An already-detached accepted checkout is left where it is. Status omits the
+landing team's base checkout from its detached-worktree warning when its HEAD is at the base or an ancestor.
+Landing role text describes the design checkout as detached at the base tip; other teams' design checkout is described
+as on the base. The Backporter's base push uses an explicit source and destination branch refspec.
+
 Landing role templates are selected from `<stem>-v55-scripted.md` or
 `<stem>-v55.md`, without a `-land.md` fallback; Perkins uses
 `perkins-v55.md`. Branch audit keeps the base, integration, lane branches and
