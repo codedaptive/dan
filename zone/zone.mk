@@ -4,7 +4,7 @@ ZONE_MK_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ZONE_ENV_TOOL ?= $(abspath $(ZONE_MK_DIR)../bin/zone-tool)
 ZONE_ENV_NAMES = $(eval ZONE_ENV_NAMES := $(or $(shell "$(ZONE_ENV_TOOL)" env-names \
 	CODETEAM_HOME CODETEAM_ZONE CODETEAM_EXCHANGE CODETEAM_SWT CODETEAM_OWNS CODETEAM_KINDS_BY_NAME \
-	CODETEAM_RIT_SELECTOR CODETEAM_TEST_GROUP CODETEAM_MANIFEST),$(error $(ZONE_ENV_TOOL) env-names printed no names)))$(ZONE_ENV_NAMES)
+	CODETEAM_RIT_SELECTOR CODETEAM_TEST_GROUP CODETEAM_MANIFEST CODETEAM_CLEAN_NO_WAIT),$(error $(ZONE_ENV_TOOL) env-names printed no names)))$(ZONE_ENV_NAMES)
 zone_env_name = $(patsubst $(1)=%,%,$(filter $(1)=%,$(ZONE_ENV_NAMES)))
 zone_env = $($(call zone_env_name,$(1)))
 ZONE        ?= $(call zone_env,CODETEAM_ZONE)
@@ -111,9 +111,8 @@ WARM_BUILD ?= 1
 .PHONY: warm-build zone-clean
 
 CLEAN_DIRS ?= cargo-target target .build DerivedData
-ZONE_CLEAN_NO_WAIT ?=
 zone-clean:
-	@$(ZONE_TOOL) clean $(if $(filter 1,$(ZONE_CLEAN_NO_WAIT)),--no-wait )"$(ZONE_ROOT)"
+	@$(ZONE_TOOL) clean $(if $(filter 1,$(call zone_env,CODETEAM_CLEAN_NO_WAIT)),--no-wait )"$(ZONE_ROOT)"
 zone_hash := \#
 ZONE_ROOT_RULES := $(shell { $(MAKE) -C $(call zone_quote,$(ZONE_ROOT)) -pnq ZONE_MK_LOADED=1 $(call zone_quote,MAKECMDGOALS=$(subst $$,$$$$,$(MAKECMDGOALS))) . 2>/dev/null; echo "zone-query-exit $$?"; } | awk '/^zone-query-exit [01]$$/{answered=1} /^$(zone_hash) Files$$/{files=1} /^$(zone_hash) Not a target:/{skip=1;next} /^(clean|tingclean)::?([^=]|$$)/ && files && !skip {split($$0,rule,":");found[rule[1]]=1} {skip=0} END{if(!answered || !files)print "failed failed"; else print (("clean" in found)?"repo":"absent"), (("tingclean" in found)?"repo":"absent")}')
 ZONE_ROOT_CLEAN := $(word 1,$(ZONE_ROOT_RULES))

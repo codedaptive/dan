@@ -49,6 +49,8 @@ def test_zone_mk_parses_and_preserves_team_command(root, make_version, load_mode
                  "env:MAPPED_RIT_SELECTOR=sel", id="mapped-rit"),
     pytest.param(True, {"MAPPED_MANIFEST": "/tmp/m.toml"}, "call zone_env,CODETEAM_MANIFEST",
                  "/tmp/m.toml", id="mapped-manifest"),
+    pytest.param(False, {env_name("CODETEAM_CLEAN_NO_WAIT"): "1"}, "call zone_env,CODETEAM_CLEAN_NO_WAIT",
+                 "1", id="real-clean-no-wait"),
     pytest.param(True, {"MAPPED_KINDS_BY_NAME": "1"}, None,
                  "MAPPED_TEST_GROUP=integration", id="mapped-group-recipe"),
 ])

@@ -11,37 +11,43 @@ from dan.adapters.files import LocalFiles
 from dan.paths.env_name import env_name
 
 
-@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit, zone_verb", [
-    pytest.param({}, "clean", "repo", "", (), False, 0, "clean", id="no-makefile"),
-    pytest.param({}, "clean", "repo", "", (), False, 1, "clean", id="zone-clean-fails"),
-    pytest.param({}, "tingclean", "repo", "", (), False, 0, "tingclean", id="tingclean-no-makefile"),
+@pytest.mark.parametrize("makefiles, goal, repo_name, repo_output, make_args, failed_query, zone_exit, zone_verb, extra_env", [
+    pytest.param({}, "clean", "repo", "", (), False, 0, "clean", {}, id="no-makefile"),
+    pytest.param({}, "clean", "repo", "", (), False, 0, "clean --no-wait",
+                 {env_name("CODETEAM_CLEAN_NO_WAIT"): "1"}, id="mapped-clean-no-wait"),
+    pytest.param({}, "clean", "repo", "", (), False, 0, "clean",
+                 {"ZONE_CLEAN_NO_WAIT": "1"}, id="old-name-ignored-env"),
+    pytest.param({}, "clean", "repo", "", ("ZONE_CLEAN_NO_WAIT=1",), False, 0, "clean", {},
+                 id="old-name-ignored-cmdline"),
+    pytest.param({}, "clean", "repo", "", (), False, 1, "clean", {}, id="zone-clean-fails"),
+    pytest.param({}, "tingclean", "repo", "", (), False, 0, "tingclean", {}, id="tingclean-no-makefile"),
     pytest.param({"Makefile": "tingclean:\n\t@echo repo-tingclean\n"},
-                 "tingclean", "repo", "repo-tingclean", (), False, 0, None, id="repo-tingclean"),
+                 "tingclean", "repo", "repo-tingclean", (), False, 0, None, {}, id="repo-tingclean"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, None, id="repo-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, {}, id="repo-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), False, 0, "clean", id="repo-without-clean"),
+                 "clean", "repo", "", (), False, 0, "clean", {}, id="repo-without-clean"),
     pytest.param({"Makefile": "distclean clean: \n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, None, id="repo-multi-target"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, {}, id="repo-multi-target"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, None, id="included-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, {}, id="included-clean"),
     pytest.param({"Makefile": "include rules.mk\nall:\n\t@echo all\ndistclean: clean\n\t@echo distclean\n",
                   "rules.mk": "clean:\n\t@echo repo-clean\n"},
-                 "distclean", "repo", "repo-clean", (), False, 0, None, id="included-clean-prerequisite"),
+                 "distclean", "repo", "repo-clean", (), False, 0, None, {}, id="included-clean-prerequisite"),
     pytest.param({"Makefile": "clean:\n\t@echo repo-clean\n"},
-                 "clean", "my repo", "repo-clean", (), False, 0, None, id="repo-root-with-space"),
+                 "clean", "my repo", "repo-clean", (), False, 0, None, {}, id="repo-root-with-space"),
     pytest.param({"Makefile": "all:\n\t@echo all\nifeq ($(MAKECMDGOALS),clean)\n"
                   "clean:\n\t@echo repo-clean\nendif\n"},
-                 "clean", "repo", "repo-clean", (), False, 0, None, id="goal-dependent-clean"),
+                 "clean", "repo", "repo-clean", (), False, 0, None, {}, id="goal-dependent-clean"),
     pytest.param({"Makefile": "all:\n\t@echo all\n"},
-                 "clean", "repo", "", (), True, 0, None, id="failed-inner-query"),
+                 "clean", "repo", "", (), True, 0, None, {}, id="failed-inner-query"),
     pytest.param({"Makefile": "test-one:\n\t@echo repo-test-one\n"},
-                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0, None,
+                 "test-one", "my repo", "repo-test-one", ("DIR=x",), False, 0, None, {},
                  id="test-one-root-with-space"),
 ])
-def test_zone_mk_clean(tmp_path, zone_mk_tools, makefiles, goal, repo_name, repo_output, make_args, failed_query,
-                       zone_exit, zone_verb):
+def test_zone_mk_clean(root, tmp_path, zone_mk_tools, makefiles, goal, repo_name, repo_output, make_args,
+                       failed_query, zone_exit, zone_verb, extra_env):
     repo = tmp_path / repo_name
     repo.mkdir()
     for name, content in makefiles.items():
@@ -52,7 +58,8 @@ def test_zone_mk_clean(tmp_path, zone_mk_tools, makefiles, goal, repo_name, repo
     ccting.chmod(0o755)
     zone_log = tmp_path / "zone.log"
     ccting_log = tmp_path / "ccting.log"
-    env.update(PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
+    env.update(extra_env)
+    env.update(ZONE_ENV_TOOL=str(root / "bin/zone-tool"), PATH=f'{bin_dir}{os.pathsep}{env.get("PATH", "")}',
                TEST_ZONE_LOG=str(zone_log), TEST_CCTING_LOG=str(ccting_log))
     if failed_query:
         inner_make = tmp_path / "failing-make"
@@ -116,7 +123,7 @@ def test_zone_mk_clean_refuses_held_zit_lock(root, tmp_path, record, held, wait)
     try:
         args = ["/usr/bin/make", "zone-clean", f"ZONE_ROOT={worktree}", f"ZONE_TOOL={root / 'bin/zone-tool'}"]
         if not wait:
-            args.append("ZONE_CLEAN_NO_WAIT=1")
+            args.append(f'{env_name("CODETEAM_CLEAN_NO_WAIT")}=1')
         start = time.monotonic()
         process = subprocess.Popen(args, cwd=worktree, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    text=True, start_new_session=True)
