@@ -1949,7 +1949,8 @@ words, not numbered shorthand.
 4. **Commands.** A command whose name carries a number gets a descriptive name (`g7-run` becomes
    `combined-tests-run`). The old spelling is not kept as an alias, and the command's current callers move to the new
    name in the same batch (Bob, 2026-12-24, via creator #5737: no backward compatibility; ADR 2029). A reader-facing table
-   that Dan writes holds no numbered label.
+   that Dan writes holds no numbered label. The generated integrator role uses `combined-tests-run` and names the
+   combined integration test output; generated zone and reviewer roles likewise name actions rather than gates.
 5. **What does not change.** What each gate checks, its order and its exit codes; machine-read formats (JSON keys,
    record fields, file names, exit codes); and history: landed commits, old reports, ADRs and earlier specs keep the
    words they were written with. This spec's own sections use the numbers until each is next edited for another
