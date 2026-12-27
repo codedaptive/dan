@@ -74,14 +74,20 @@ def test_ssh_routes(tmp_path, seat, command, refused):
 
 @pytest.mark.parametrize("seat,folder,command,refused", [
     *[
+        pytest.param(seat, "home", "git -C '~/r' x", refused, id=f"ssh-folder-quoted-tilde-alias-{seat}")
+        for seat, refused in (("orc", "a `!` alias the guard cannot follow"), ("designer", "an ssh -F file"),
+                              ("packages-lane", "the folder `~/r`"))
+    ],
+    *[
         pytest.param(seat, "home", command, refused, id=f"ssh-folder-{name}-{seat}")
         for seat in ("orc", "designer", "packages-lane")
         for name, command, refused in (
-            ("quoted-tilde-alias", "git -C '~/r' x", ("an ssh -F file",)),
             ("unquoted-tilde-builtin", "git -C ~/r submodule status", False),
         )
     ],
-    pytest.param("zoned", "cwd", 'cd "$X" && git x', ("`x`",), id="ssh-folder-unknown-zoned"),
+    *(pytest.param(seat, "home", "git -C ~/r x", "an ssh -F file", id=f"ssh-folder-unquoted-tilde-alias-{seat}")
+      for seat in ("designer", "packages-lane")),
+    pytest.param("zoned", "cwd", 'cd "$X" && git x', "an ssh -F file", id="ssh-folder-unknown-zoned"),
 ])
 def test_ssh_folder_config(tmp_path, seat, folder, command, refused):
     ctx, cwd, packages_only = config_seat(tmp_path, seat, home=tmp_path / "home")
