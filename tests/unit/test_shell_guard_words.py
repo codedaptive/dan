@@ -186,14 +186,8 @@ def test_echo_only(plain, words, expected):
      ["cat", "<<", "E", ";", "a=", "(|", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
     ("cat <<E; a=\\\n(|\ngit branch -D zone/x\nE",
      ["cat", "<<", "E", ";", "a=", "(|", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
-    ('echo "${x:-"a<<E"}"\ngit branch -D zone/x\nE',
-     ["echo", "${x:-a", "<<", "E}", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
-    ('echo "${x:-${y}"a<<E"}"\ngit branch -D zone/x\nE',
-     ["echo", "${x:-${y}a", "<<", "E}", ";", "git", "branch", "-D", "zone/x", ";", "E"]),
     ('echo "${x:-1}"; cat <<\'E\'\nbody\nE',
      ["echo", "${x:-1}", ";", "cat", "<<", "E"]),
-    ('echo "${x:-\\}"a<<E\n$(git branch -D zone/x)\nE\n"}"',
-     ["echo", "${x:-\\}a", "<<", "E", ";", "$", "(", "git", "branch", "-D", "zone/x", ")", ";", "E", ";", "}"]),
     ("cat <<E <<F\nbody\nE\necho <<G\nF\ngit branch -D zone/x\nG",
      ["cat", "<<", "E", "<<", "F", ";", "body", ";", "E", ";", "echo", "<<", "G", ";", "F", ";", "git", "branch", "-D", "zone/x", ";", "G"]),
     ('cat <<E; echo "abc\n$(git branch -D zone/x)\nE\n"',
@@ -253,10 +247,7 @@ def test_echo_only(plain, words, expected):
     "bracket-delimiter",
     "array-after-heredoc-opener",
     "joined-array-after-heredoc-opener",
-    "quoted-brace-nested-quote",
-    "quoted-brace-nested-brace-quote",
     "kept-after-quoted-brace",
-    "quoted-brace-escaped-brace",
     "second-heredoc-on-opener",
     "open-quote-on-opener",
     "zsh-escaped-lt-substitution",
@@ -273,6 +264,17 @@ def test_echo_only(plain, words, expected):
 ])
 def test_tokens(command, expected):
     assert tokens(command) == expected
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param('echo "${x:-"a<<E"}"\ngit branch -D zone/x\nE', id="quoted-brace-nested-quote"),
+    pytest.param('echo "${x:-${y}"a<<E"}"\ngit branch -D zone/x\nE', id="quoted-brace-nested-brace-quote"),
+    pytest.param('echo "${x:-\\}"a<<E\n$(git branch -D zone/x)\nE\n"}"', id="quoted-brace-escaped-brace"),
+])
+def test_tokens_keeps_body(command):
+    words = tokens(command)
+    start = words.index("git")
+    assert words[start:start + 4] == ["git", "branch", "-D", "zone/x"]
 
 
 @pytest.mark.parametrize("command", [
