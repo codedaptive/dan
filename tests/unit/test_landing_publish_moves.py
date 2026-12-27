@@ -227,28 +227,51 @@ def test_squash_wos(landing_case, header, messages, range_name, expected):
 
 
 @pytest.mark.parametrize(
-    "records, expected",
+    "records, sent_back, expected",
     [
-        pytest.param([{"commit_id": "A", "zone": "app"}], [], id="same-commit"),
-        pytest.param([], [], id="no-approval"),
+        pytest.param([{"commit_id": "A", "zone": "app"}], False, [], id="same-commit"),
+        pytest.param([], False, [], id="no-approval"),
         pytest.param(
             [{"commit_id": "A", "zone": "app", "published": True}, {"commit_id": "B", "zone": "app"}],
+            False,
             [],
             id="published-member-next-squash",
         ),
-        pytest.param([{"commit_id": "B", "zone": "other"}], [], id="other-zone"),
+        pytest.param([{"commit_id": "B", "zone": "other"}], False, [], id="other-zone"),
         pytest.param(
-            [{"commit_id": "B", "zone": "app"}], [{"change_id": "X", "zone": "app", "commit": "A"}], id="reworked"
+            [{"commit_id": "B", "zone": "app"}], False, [{"change_id": "X", "zone": "app", "commit": "A"}], id="reworked"
+        ),
+        pytest.param(
+            [{"commit_id": "A", "zone": "app"}], True, [{"change_id": "X", "zone": "app", "commit": "A"}],
+            id="sent-back",
+        ),
+        pytest.param(
+            [{"commit_id": "A", "zone": "app", "approved": "2026-12-03T00:00:00+00:00"}],
+            True,
+            [],
+            id="sent-back-answered",
         ),
     ],
 )
-def test_unapproved_members(landing_case, records, expected):
+def test_unapproved_members(landing_case, records, sent_back, expected):
     ports, team = landing_case
     ports.files.ensure_folder(team.dir / "approvals")
     for record in records:
         team.save_record(
             team.dir / "approvals" / f"{record['commit_id']}.json",
             {"approved": "2026-12-01T00:00:00+00:00", "how": "review", "previous": None, **record},
+        )
+    if sent_back:
+        ports.files.ensure_folder(team.dir / "sent-back")
+        team.save_record(
+            team.dir / "sent-back" / "X.json",
+            {
+                "change_id": "X",
+                "commit_id": "A",
+                "zone": "app",
+                "findings": [{"where": "src:1", "severity": 1, "what": "wrong result"}],
+                "time": "2026-12-02T00:00:00+00:00",
+            },
         )
     member = {"change_id": "X", "zone": "app", "commit": "A"}
     assert unapproved_members(ports, team, member) == expected

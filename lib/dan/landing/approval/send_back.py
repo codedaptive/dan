@@ -56,22 +56,23 @@ def _kind(what: str) -> dict:
 
 
 def _sendable(ports: LandingPorts, a) -> list:
-    """The findings left once comment findings (`Kind: comment`; SPEC v5.5 §26 step 7) are left out, each printed by
-    its WHERE as left out; refuses (die, exit 5) when none is left."""
+    """Before any library call, leave out comment and security findings, printing each WHERE and the command
+    to file it after publish. Return the remaining findings or refuse (die, exit 5) if none remain."""
     kept = []
     for where, severity, what in a.finding:
-        if _kind(what).get("kind") == "comment":
+        kind = _kind(what).get("kind")
+        if kind in ("comment", "security"):
             ports.emit(
-                f"left out {where}: a comment finding: it never sends work back; filed after publish with "
-                "`finding --kind comment`"
+                f"left out {where}: a {kind} finding never sends work back; file after publish with "
+                f"`finding --kind {kind}`"
             )
         else:
             kept.append((where, severity, what))
     if not kept:
         die(
             ports,
-            f"send-back {a.change}: every finding is a comment finding, which never sends work back; file each "
-            "after publish with `finding --kind comment`",
+            f"send-back {a.change}: nothing to send back; file comment and security findings after publish "
+            "with `finding --kind comment` or `finding --kind security`",
         )
     return kept
 
@@ -80,13 +81,12 @@ def cmd_send_back(ports: LandingPorts, team, a):
     """Send a change's review findings back to the zone whose squash out is at its current commit (zone_at_commit;
     SPEC v5.5 §7.3): record them at the commit Kong read in sent-back/<change_id>.json, remove the zone's approval
     (drop_approval) so nothing lands until Kong approves again, and tell the zone's coordinator to fix them and squash
-    again. Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
-    any library call. A finding whose WHAT carries `Kind: <tag>` is recorded with "kind": <tag> (_kind). Comment
-    findings are left out (_sendable; SPEC v5.5 §26 step 7); with none left it refuses (exit 5) before any library call
-    or write. The new round is the record's top level; an existing record's rounds are kept under "earlier" (_earlier).
+    again. Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT. Before any library call
+    or write, check all findings and leave out comment and security findings (_sendable). If none remain, refuse
+    (exit 5) without dropping approval. For each kept finding, record the first `Kind: <tag>` in WHAT as "kind": <tag>.
+    The new round is the record's top level; an existing record's rounds are kept under "earlier" (_earlier).
     Under the approvals lock it refuses (exit 5) a change whose commit is already on base: nothing is recorded, the
-    approval stays and nobody is told. The approval is dropped after the lock is released. A security finding is not
-    sent back: it is filed after publish with finding --kind security."""
+    approval stays and nobody is told. The approval is dropped after the lock is released."""
     require_landing(ports, "send-back", team)
     _check_findings(ports, a)
     kept = _sendable(ports, a)

@@ -151,16 +151,27 @@ def test_bad_finding(landing_case, where, severity):
     assert exc.value.code == 5
 
 
-def test_comments_never_send_back(landing_case):
-    ports, _ = landing_case
-    comment = ("src:1", "3", "Kind: comment")
+@pytest.mark.parametrize("kind", [pytest.param("comment", id="comment"), pytest.param("security", id="security")])
+def test_comment_and_security_findings_never_send_back(landing_case, kind, capsys):
+    ports, team = landing_case
+    finding = ("src:1", "3", f"Kind: {kind}")
     bug = ("src:2-5", "1", "wrong result")
-    args = Args(change="A", finding=[comment, bug])
+    args = Args(change="A", finding=[finding, bug])
     assert send_back._sendable(ports, args) == [bug]
     args.finding.pop()
     with pytest.raises(SystemExit) as exc:
         send_back._sendable(ports, args)
     assert exc.value.code == 5
+    team.m["land"] = {"enabled": True}
+    storage.save_approval(ports, team, "app", "tip", "review", None)
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        send_back.cmd_send_back(ports, team, Args(change="A", commit="tip", finding=[finding]))
+    assert exc.value.code == 5
+    assert "nothing to send back" in capsys.readouterr().err
+    assert storage.approved_commit(ports, team, "app", "tip") == "tip"
+    assert not ports.files.glob(team.dir / "sent-back", "*")
+    assert team.notifications == []
 
 
 def review_round(commit, **fields):
