@@ -42,7 +42,8 @@ PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencie
 # And xcodebuild's refusal when another build holds the same build database: nothing was built or tested (moot #3870,
 # 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
 BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
-from dan.zone.constants import REFUSED
+from dan.zone.constants import LISTED, REFUSED
+from dan.zone.listing_run import listing_run
 from dan.zone.refused_reason import refused_reason
 
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
@@ -106,12 +107,14 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
     ident = {"hash": before, "commit": commit, "clean": clean, "group": group, "scope": scope, "scope_hash": sbefore,
              "key": key, "salt": salt, "command": " ".join(cmd)}
     started = (start, t0, ru0, load)
+    overrides = dict.fromkeys(("PASS", "FAIL", "NO TESTS"), LISTED) if listing_run(ports.env) else {}
     if refusal or (scope_arg and placeholder_only(root, scope_arg, ports=ports)):
         line = refusal or f"test-one: {scope_arg}: no tests"
         rc, result = (REFUSED, "REFUSED") if refusal else (0, "NO TESTS")
         print(line, file=sys.stderr if refusal else sys.stdout, flush=True)
         ports.files.write_atomic(log_path, line + "\n")
-        write_run_record(root, key, ident, started, clock, log_path, [line], rc, result, refusal, ports=ports)
+        write_run_record(root, key, ident, started, clock, log_path, [line], rc,
+                         overrides.get(result, result), refusal, ports=ports)
         return rc
     ports.files.write_atomic(log_path, "")
     pid = ports.proc.start_job(cmd, env=ports.env)
@@ -181,5 +184,6 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
         stopped = True
     if reason is None:
         rc, result, reason = run_result(rc)
-    write_run_record(root, key, ident, started, clock, log_path, list(tail), rc, result, reason, ports=ports)
+    write_run_record(root, key, ident, started, clock, log_path, list(tail), rc,
+                     overrides.get(result, result), reason, ports=ports)
     return rc

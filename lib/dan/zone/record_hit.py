@@ -3,6 +3,7 @@ import json
 from dan.paths.env_name import env_name
 from dan.zone._key_parts import _key_parts
 from dan.zone.code_hash import code_hash
+from dan.zone.listing_run import listing_run
 from dan.zone.read_record import read_record
 from dan.zone.record_path import record_path
 from dan.zone.scope_dirs import scope_dirs
@@ -17,6 +18,8 @@ def record_hit(root, key, salt, scope_arg, command=None, *, ports):
     before = code_hash(root, None, snap, ports=ports)
     scope = scope_dirs(root, scope_arg, ports=ports) if scope_arg else None
     sbefore = code_hash(root, scope, snap, ports=ports) if scope else None
+    if listing_run(ports.env):
+        return None, snap, before, scope, sbefore
     rec = read_record(root, key, ports=ports)
     if rec and command is not None and rec.get("command", command) != command:
         rec = None
