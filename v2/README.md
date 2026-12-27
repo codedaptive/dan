@@ -49,6 +49,10 @@ $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions s
 $V2/bin/codeteam2 down teams/<team>.toml             # ends the sessions; v1's cron takes over again
 ```
 
+A live `codeteam teardown` unloads the team's `com.codeteam.dan.<manifest-stem>.login` and
+`com.codeteam.dan.<manifest-stem>.minute` launchd agents before removing their plists. If an agent remains loaded,
+it prints `<label>: still loaded`. With `--dry-run`, teardown unloads nothing.
+
 What is safe and what is not, with herdr itself: see "Use" below and `herdr session attach codeteam`.
 Never `herdr server stop` the `codeteam` session by hand unless you mean to stop every team using it.
 
