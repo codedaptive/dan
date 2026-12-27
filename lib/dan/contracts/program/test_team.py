@@ -11,6 +11,7 @@ from dan.testing.team import team_inputs
 @pytest.fixture(params=["program", "memory"])
 def sessions(request, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", "~/custom.json")
     monkeypatch.setenv("CT_LANE_CAP", "7")
     monkeypatch.delenv("CODETEAM_RC_OFF", raising=False)
@@ -65,7 +66,8 @@ BASH_DEFAULT_TIMEOUT_MS = "123"
         if request.param == "memory":
             warnings = []
             _, settings, ports = team_inputs(tmp_path, product=product, manifest=reader.loads(source), cap="7",
-                                              config="~/custom.json", log=warnings.append, tool=tool)
+                                              config="~/custom.json", log=warnings.append, tool=tool,
+                                              env={"HOME": str(tmp_path), "CLAUDE_CONFIG_DIR": str(tmp_path / "cfg")})
             return ports, settings, lambda: warnings
         from v2.codeteam2.program import open_team
 

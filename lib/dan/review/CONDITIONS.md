@@ -1,7 +1,2 @@
-- A batch finding belongs to the member responsible for its zone — tests/unit/test_codeteam_batch_owner.py::test_batch_owner
-- Changed line ranges follow the new side of each hunk — tests/unit/test_codeteam_diff_ranges.py::test_diff_ranges
 - Carried work retains its original order — tests/unit/test_codeteam_carried_orders.py::test_carried_orders
-- A document fix requires a pending reviewer in the active session — tests/unit/test_codeteam_doc_fix_reviewer.py::test_doc_fix_reviewer
-- A security finding does not hold the queue and every other finding does — tests/unit/test_codeteam_finding_holds.py::test_finding_holds
 - A carried order reports its work order, its unlanded commits and its cut time — tests/unit/test_codeteam_carried_order.py::test_a_record_gives_its_name_unlanded_commits_and_cut_time
-- A hold reports only moved members in queue order with ten-character revisions — lib/dan/integration/tests/test_records.py::test_branch_hold_records_moved_members

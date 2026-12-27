@@ -1,27 +1,5 @@
 """Review findings."""
-from collections.abc import Iterable
 from datetime import datetime
-from dan.model.records import Finding
-
-
-SECURITY = "security"
-
-
-def finding_holds(finding: Finding) -> bool:
-    """False for a security finding (finding["kind"] == "security"), True for any other kind."""
-    return finding.get("kind") != SECURITY
-
-
-def open_test_findings(findings: Iterable[Finding]) -> list[Finding]:
-    """The open findings that name a test, except those filed by validation, in their given order."""
-    return [fix for fix in findings if fix["state"] == "open" and "test" in fix and fix.get("by") != "validation"]
-
-
-def lane_review_features(rows: dict[str, dict], wos: list[str], feature: str) -> str:
-    """"; <wo> is under review in feature <G>" for each of wos, in order, whose review row is pending under a feature
-    other than feature (a row without one is its work order's own feature); "" when there is none."""
-    return "".join(f"; {wo} is under review in feature {row.get('feature', wo)}" for wo in wos
-                   if (row := rows.get(wo)) and row["state"] == "pending" and row.get("feature", wo) != feature)
 
 
 def drop_slow(items: list[dict], fid: str, reason: str, by: str, when: str) -> list[dict] | None:

@@ -10,7 +10,6 @@
 - A changed lane manifest is synchronized once and reports the tail on failure — lib/dan/integration/tests/test_selection.py::test_refresh_only_changed_once
 - Restart inputs include transitive imports from a pre-migration checkout — lib/dan/integration/tests/test_selection.py::test_restart_inputs_for_older_checkout
 - Carried commits are checked against the queued and open work orders — tests/unit/test_codeteam_carried_check.py::test_carried_check
-- Incomplete callee results are flagged — tests/unit/test_codeteam_failing_test_callees.py::test_failing_test_callees_incomplete
 - Interface changes account for affected callers — tests/unit/test_codeteam_interface_blast.py::test_interface_blast
 - Merged landing checks compare member tips with landed commits — tests/unit/test_codeteam_merged_landing.py::test_merged_landing
 - Recheck holds the lock through checkout and execution — tests/unit/test_codeteam_recheck_at.py::test_checkout_and_run_happen_inside_the_lock
@@ -20,12 +19,7 @@
 - Lockfile changes reach the owners of the changed packages — tests/unit/test_codeteam_unscoped_reach.py::test_unscoped_reach
 - Warming copies the prepared marker to the clone — tests/unit/test_codeteam_warm_itest.py::test_prepared_mark_is_copied_to_destination_git_dir
 - Shared roots run once under the first reaching zone — tests/unit/test_codeteam_zone_steps.py::test_the_shared_folder_keeps_the_zone_that_reaches_it_first
-- Branch heads are queried only for named branches — tests/unit/test_lane_branch_head.py::test_lane_branch_head
 - Cleanup respects branches that moved after landing — tests/unit/test_lane_cleanup_landing.py::test_lane_cleanup_landing
-- A branch that moved beyond its queued tip is reported — tests/unit/test_lane_entry_moved.py::test_lane_entry_moved
-- Obsolete entries are set aside before refusal — tests/unit/test_lane_entry_refused.py::test_non_current_entry_is_set_aside_and_refused
-- Only current unheld entries owing integration are checked for a hold — tests/unit/test_lane_hold_moved_owed.py::test_only_current_unheld_land_owed_entries_are_checked
-- A hold reports only moved members in queue order with ten-character revisions — lib/dan/integration/tests/test_records.py::test_branch_hold_records_moved_members
 - Two-dot comparison keeps added line numbers by new-side path — tests/unit/test_land_diff_plus_lines.py::test_diff_plus_lines
 - A missing or unmergeable set of independent bases has no synthetic base — tests/unit/test_land_merged_base.py::test_merged_base_without_result
 

@@ -1,7 +1,5 @@
 - Validation lines match the remote grep pattern and retain final newlines — tests/unit/test_codeteam_failure_lines.py::test_failure_lines
 - Only the newest 400 matching lines survive in order — tests/unit/test_codeteam_failure_lines.py::test_only_last_400_matching_lines_are_kept_in_order
-- Python, Rust and Swift frames retain raw paths and unique line numbers in order — tests/unit/test_codeteam_failure_frames.py::test_failure_frames
-- Frame displays include line numbers only where known — tests/unit/test_codeteam_failure_frames.py::test_frames_text
 - Test-one and pytest failure words distinguish an empty failure from unrelated lines — tests/unit/test_codeteam_failure_frames.py::test_failure_words
 - Failing names cover Rust, XCTest, pytest, Swift and vitest and prefer explicit Swift lists — tests/unit/test_codeteam_failing_test_names.py::test_failing_test_names
 - Vitest failures distinguish file failures from test cases — tests/unit/test_codeteam_vitest_failures.py::test_vitest_failures
@@ -13,4 +11,3 @@
 - Pytest batch labels exclude test-one summaries — tests/unit/test_codeteam_failure_frames.py::test_pytest_failure_words
 - A pytest durations line parses to its seconds, phase and nodeid: `pytest_duration(line)` returns `(seconds, phase, nodeid)` for a line such as `0.01s call pkg/test_a.py::t1`. Seconds must have digits before any decimal point and at most one decimal point. The phase is setup, call or teardown, with any whitespace between fields. The nodeid is the rest of the line, trailing whitespace dropped, with no `::` required. The durations header, a summary line, `.5s`, `1.2.3s` and a line with no phase return `None` — tests/unit/test_dan_failures_pytest_duration.py::test_pytest_duration
 - Successful empty legs and pytest exit 5 record no run — tests/unit/test_lane_leg_ran.py::test_leg_ran
-- Failure messages carry the relevant steps and incomplete callee evidence — tests/unit/test_codeteam_integration_send_back.py::test_integration_send_back

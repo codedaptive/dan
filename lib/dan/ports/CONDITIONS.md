@@ -64,6 +64,7 @@
 - Team settings retain their opening limit, trust path and installer result — lib/dan/contracts/test_team.py::test_session_machine
 - Rendering writes the orchestrator role under the team home — lib/dan/contracts/test_team.py::test_session_roles
 - Each session warning is delivered once with its text intact — lib/dan/contracts/test_team.py::test_session_warning
+- `TeamPorts.env` is required and carries the process CLAUDE_CONFIG_DIR value on every leg — lib/dan/contracts/test_team.py::test_process_env
 
 ## hook team
 

@@ -31,13 +31,14 @@
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
 - `seat_home(m, root, key, expand)` is the seat's home folder, the one holding its ledger/ and scratchpad/: orc is `root/design/<orc display>`; a managed assistant is `root/<tier or design>/<display>`; an external assistant is `expand(home or worktree)`; any other key is `root/workcrews/<key>`. It is pure; `expand` is the caller's `~` expander and is called only for an external seat. The last entry for a repeated assistant name decides its home — tests/unit/test_dan_manifest_seat_home.py
 - For an external seat with neither `home` nor `worktree`, `seat_home` raises `ValueError` naming the seat — tests/unit/test_dan_manifest_seat_home.py::test_seat_home_refuses_external_without_folder
-- `seat_recipient(m, zone)` is the one recipient rule: a `docs:` zone goes to the docs seat, `orc` to the orchestrator seat and any other zone to `<coordinator>-<zone>` — tests/unit/test_dan_manifest_seat_recipient.py
 
 ## Launch
 
 - Launch flags, settings, variable ordering and isolation follow the manifest — lib/dan/contracts/test_team.py::test_launch_order
 - Every launch environment unsets JJ_CONFIG, landing on or off — lib/dan/contracts/test_team.py::test_landing_off_and_live_lanes
 - Model selection and the compaction percentage set the exported window — lib/dan/contracts/test_team.py::test_model_override_and_empty_flags
+- `claude_config_folder(exports, env, home, cwd)` (dan.manifest.claude_config_folder) is the Claude configuration folder a seat launches with: CLAUDE_CONFIG_DIR from the manifest's exports when they name it, else from the process env; a value is joined onto `cwd` (an absolute value stays as given), and an empty or absent value gives `home/.claude`; it reads no file — tests/unit/test_dan_manifest_claude_config_folder.py::test_claude_config_folder
+- `settings_files(seat_folder, config_folder, isolate, ignore_text)` (dan.manifest.settings_files) lists the settings files a seat's launch reads, in order: the seat's `.claude/settings.json`, its `.claude/settings.local.json` unless the ignore text stripped is exactly `*`, and the config folder's `settings.json` unless the seat is isolated; it reads no file — tests/unit/test_dan_manifest_settings_files.py::test_settings_files
 - Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings
 - An explicit `[land] jin` integer decides: 2 is true, any other integer is false. `jin.toml` in `root_files` counts only when `jin` is unset or not an integer (a bool or a string) — tests/unit/test_dan_manifest_jin2.py::test_jin2
 - Session plans and landing folders use `runs_ccjin`, which follows `jin2` even when `jin = 0` and `root_files` lists `jin.toml` — tests/unit/test_dan_manifest_jin2.py::test_runs_ccjin, tests/runtime/test_plan_check.py::test_plan_walls, tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo

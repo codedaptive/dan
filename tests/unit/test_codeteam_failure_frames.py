@@ -1,26 +1,7 @@
 # codechi:test zit
 import pytest
 
-from dan.failures.frames import failure_frames
-from dan.failures.frames_text import frames_text
 from dan.failures.words import failure_words
-
-
-@pytest.mark.parametrize("text,expected", [
-    ('File "src/a.py", line 12, in f', [("src/a.py", 12)]),
-    ('src/a.py:12: AssertionError', [("src/a.py", 12)]),
-    ('  --> src/a.py:12:5', [("src/a.py", 12)]),
-    ('panicked at src/a.py:12:5:', [("src/a.py", 12)]),
-    ('/root/A.swift:7:3: error: failure', [("/root/A.swift", 7)]),
-    ('/external.py:2: error\nmissing.py:3: error', [("/external.py", 2), ("missing.py", 3)]),
-    ('b.py:4: error\na.py:3: error\nb.py:4:5: error\na.py:8: error', [("b.py", 4), ("a.py", 3), ("a.py", 8)]),
-])
-def test_failure_frames(text, expected):
-    assert failure_frames(text) == expected
-
-
-def test_frames_text():
-    assert frames_text([["a.py", 2], ["b.py", None]]) == "a.py:2, b.py"
 
 
 @pytest.mark.parametrize("text,expected", [
