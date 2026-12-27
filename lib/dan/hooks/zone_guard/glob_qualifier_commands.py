@@ -133,7 +133,7 @@ def _stopped(shown, bodies, text, i, m, rest):
     if not (rest or (_EXPANSION if m else _MAY_RUN).search(text, i)):
         return bodies
     by_name = not m and text.startswith(("+", "o+", "O+"), i)
-    raise GlobUnread(shown, bodies, by_name, closable=glob_closable(text, i, rest, m[2] if m else ""))
+    raise GlobUnread(shown, bodies, by_name, closable=glob_closable(text, i, rest))
 
 
 def _unquoted(piece):
