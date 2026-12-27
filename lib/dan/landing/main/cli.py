@@ -73,7 +73,7 @@ def parser():
     p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
     sp.add_parser("layout").add_argument("--all", action="store_true", help="include untracked files in zone folders")
-    p = sp.add_parser("g7-check")
+    p = sp.add_parser("combined-tests-check")
     p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
     p = sp.add_parser("finding-drop")
     p.add_argument("id")
@@ -192,7 +192,7 @@ def parser():
         action="append",
         help="fail: one failure, as <file:line what>, or a text that names no place (filed to orc once)",
     )
-    sp.add_parser("g7-run")
+    sp.add_parser("combined-tests-run")
     p = sp.add_parser("back-out")
     p.add_argument("--hold", action="append", metavar="CHANGE")
     p.add_argument("--because", action="append", metavar="REASON", help="the reason for the --hold in the same place")

@@ -23,8 +23,13 @@ from dan.landing.main.cli import parser
     pytest.param(["validate-run"], None, id="validate-run"),
     pytest.param(["queue-run"], None, id="queue-run"),
     pytest.param(["validate-suite"], None, id="validate-suite"),
+    pytest.param(["combined-tests-run"], None, id="combined-tests-run"),
+    pytest.param(["combined-tests-check", "app=lib"], None, id="combined-tests-check"),
+    pytest.param(["combined-tests-check"], "required", id="combined-tests-check-missing-folder"),
+    pytest.param(["g7-run"], "invalid choice", id="g7-run"),
+    pytest.param(["g7-check", "app=lib"], "invalid choice", id="g7-check"),
 ])
-def test_parser_v54_removal(argv, error, capsys):
+def test_parser_commands(argv, error, capsys):
     if error is None:
         assert parser().parse_args(["m.toml", *argv]).cmd == argv[0]
     else:

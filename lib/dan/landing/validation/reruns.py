@@ -91,7 +91,7 @@ def sort_failures(ports: LandingPorts, team: Team, a: dict, C: str, row: dict) -
                 "test": test["name"],
                 "zone": validation_zone(ports, team, test["name"]),
                 "reason": f"rule 2: it {how}, so it is a real failure, filed as before "
-                f"(SPEC v5.5 Stage 7 step 5, creator #7311)",
+                f"(SPEC v5.5 validation run step 5, creator #7311)",
             },
         )
     if loads and row["result"] in FAILED and not any(test["result"] in FAILED for test in row["tests"]):
@@ -106,7 +106,7 @@ def sort_failures(ports: LandingPorts, team: Team, a: dict, C: str, row: dict) -
                 "commit": C,
                 "tests": loads,
                 "reason": "rule 3: every failure of the run is a load failure, so it counts as passed and holds no "
-                "promote (SPEC v5.5 Stage 7 step 5, creator #7311)",
+                "promote (SPEC v5.5 validation run step 5, creator #7311)",
             },
         )
     return loads
@@ -138,7 +138,7 @@ def _load(ports: LandingPorts, team: Team, a: dict, C: str, row: dict, test: dic
             "load_average": load_average(ports, a),
             "passed_at": P,
             "load_failures": count,
-            "reason": f"rule {rule}: {why}, so it is a load failure: nothing filed (SPEC v5.5 Stage 7 step 5, "
+            "reason": f"rule {rule}: {why}, so it is a load failure: nothing filed (SPEC v5.5 validation run step 5, "
             f"creator #7311)",
         },
     )

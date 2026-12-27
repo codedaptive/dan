@@ -33,9 +33,9 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
     Exit 0 done, 2 a fail without failures, or a fail on a record whose "g7_failures" is missing or empty, refused
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
-    refused: a pass with a G7 tool fault, a pass marked "g7_check_again" unless g7-run ran its steps and none failed
+    refused: a pass with a G7 tool fault, a pass marked "g7_check_again" unless combined-tests-run ran its steps and none failed
     ("g7_failed" == []), and a pass on a record marked "added" (land-change --all added squashes to the batch) unless
-    a g7-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved) or
+    a combined-tests-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved) or
     the batch has no G7 step; each
     publishes nothing and leaves the record waiting (_check_rerun, _check_added); and a fail with a recorded G7
     or rerun tool fault, which tells creator, assigns and sends back nothing and leaves the landing waiting on
@@ -67,7 +67,7 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
         if a.verdict == "fail" and not a.failure:
             die(ports, f'{what} fail: give the failures with --failure "<file:line what>"', CONFLICT)
         if a.verdict == "fail" and jin2(team.m) and (not rec.get("result_ids") or "g7_tested" in rec):
-            die(ports, f"{what} fail: no failed G7 for the waiting landing", CONFLICT)
+            die(ports, f"{what} fail: no failed combined integration tests for the waiting landing", CONFLICT)
         if a.verdict == "pass" and not jin2(team.m):
             _check_rerun(ports, what, rec)
             _check_added(ports, what, rec)
@@ -77,7 +77,8 @@ def cmd_land_verdict(ports: LandingPorts, team, a):
             if a.verdict == "fail" and not jin2(team.m) and not rec.get("g7_failures"):
                 die(
                     ports,
-                    f"{what} fail: G7's record names no failure by test; run g7-run, then give the verdict again",
+                    f"{what} fail: the combined integration tests' record names no failure by test; "
+                    "run combined-tests-run, then give the verdict again",
                     CONFLICT,
                 )
             folder = landing_integration.integration_folder(ports, team)
@@ -123,19 +124,24 @@ def _check_rerun(ports: LandingPorts, what: str, rec: dict) -> None:
     """Refuse a pass while a G7 tool fault or a failed compile step awaits a rerun."""
     for entry in rec.get("g7_failures") or []:
         if "fault" in entry:
-            die(ports, f"{what} pass: G7 tool fault in {entry['step']}; the landing still waits for a verdict", REFUSED)
+            die(
+                ports,
+                f"{what} pass: combined integration tests tool fault in {entry['step']}; "
+                "the landing still waits for a verdict",
+                REFUSED,
+            )
     if rec.get("g7_check_again") and rec.get("g7_failed") != []:
         die(
             ports,
-            f"{what} pass: the failed compile steps wait to run once more; run g7-run, then pass, or give fail "
+            f"{what} pass: the failed compile steps wait to run once more; run combined-tests-run, then pass, or give fail "
             'with the failures (--failure "<file:line what>")',
         )
 
 
 def _check_added(ports: LandingPorts, what: str, rec: dict) -> None:
-    """Refuse a pass on a batch that land-change --all added to ("added") until a g7-run started at or after the add
+    """Refuse a pass on a batch that land-change --all added to ("added") until a combined-tests-run started at or after the add
     has run its steps over the whole batch ("g7_failed" saved): no added squash publishes on a G7 that did not test
-    it (SPEC v5.5 §8 "Adding to a landed batch"). A batch with no G7 step has nothing to run, and g7-run marks
+    it (SPEC v5.5 §8 "Adding to a landed batch"). A batch with no G7 step has nothing to run, and combined-tests-run marks
     nothing for it, so the pass goes on."""
     if "added" not in rec or not rec.get("g7"):
         return
@@ -143,5 +149,7 @@ def _check_added(ports: LandingPorts, what: str, rec: dict) -> None:
     if started and "g7_failed" in rec and dt.datetime.fromisoformat(started) >= dt.datetime.fromisoformat(rec["added"]):
         return
     die(
-        ports, f"{what} pass: squashes were added to the batch after its G7; run g7-run over the whole batch, then pass"
+        ports,
+        f"{what} pass: squashes were added to the batch after its combined integration tests; "
+        "run combined-tests-run over the whole batch, then pass",
     )

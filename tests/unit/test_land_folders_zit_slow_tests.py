@@ -35,8 +35,8 @@ def test_revision_error_reports_unknown_commit(monkeypatch):
     team.log.assert_called_once_with({"time": "NOW", "zit": "zone/cli", "commit": "unknown", "slow_tests": flag})
     bound = report.call_args.kwargs["request"]
     assert bound.func is request and bound.args == (ports,)
-    report.assert_called_once_with(team, flag, "zit zone/cli", "G4",
-                                   {"wo": "zone/cli", "stage": "G4", "commit": "unknown"}, request=bound)
+    report.assert_called_once_with(team, flag, "zit zone/cli", "zone integration tests",
+                                   {"wo": "zone/cli", "stage": "zone integration tests", "commit": "unknown"}, request=bound)
 
 
 def test_unexpected_error_is_logged_and_does_not_raise(monkeypatch):

@@ -24,7 +24,7 @@ def run_validation_tick(ports: LandingPorts, team: Team, tier: dict, C: str) -> 
     if not jin2(team.m) and (P := unchanged_since_pass(ports, team, validation_rows(ports, team), C)) is not None:
         return skip_validation(ports, team, C, P), None
     with (stage_admit(ports, "Stage 6", f"validation at {C[:10]}") if tier.get("local") and not jin2(team.m) else nullcontext()):
-        job = (ports.clock.now(), lambda: f"Stage 6 validation at {C[:10]}")
+        job = (ports.clock.now(), lambda: f"validation run at {C[:10]}")
         row = validate_one(ports, team, tier, C)
     return row, job
 

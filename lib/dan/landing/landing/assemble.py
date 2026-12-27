@@ -220,9 +220,9 @@ def _record(base: str, members: list[dict], time: str, changed: list[str], level
 def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None, rec: dict) -> None:
     """land-change while the landing `rec` waits in LANDING_FILE (SPEC v5.5 §8, "Adding to a landed batch"). The
     batch form (`change` None) adds every squash batch_queue holds that is not one of rec's members, in its order
-    (approval order, a set whole and in set order), unless "no_build" (published without G7) or a live g7-run
+    (approval order, a set whole and in set order), unless "no_build" (published without G7) or a live combined-tests-run
     blocks the add. A live run refuses the batch form with "combined integration tests started at <time>
-    (combined-tests run pid <pid>)", exit 5.
+    (combined-tests-run pid <pid>)", exit 5.
     A dead or pid-less marker counts as absent; when squashes are added, the batch record drops it with that run's
     "g7_failed" and "g7_failures". land_batch lands them after rec's members, which are never merged again; a set
     member that is skipped or conflicts puts integration back on rec's position. Any added: the record keeps rec's
@@ -235,7 +235,7 @@ def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None
     if change is None and "no_build" not in cleared:
         if "g7_started" in cleared:
             die(ports, f"{what}: combined integration tests started at {cleared['g7_started']} "
-                       f"(combined-tests run pid {cleared['g7_pid']})")
+                       f"(combined-tests-run pid {cleared['g7_pid']})")
         with jj_failures(ports, what):
             queue = landing_batch.batch_queue(ports, team)
         landed = set(ids)

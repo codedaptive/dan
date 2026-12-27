@@ -112,14 +112,14 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              rest of the batch lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
-  codeteam-land MANIFEST g7-run                  run the waiting landing's G7 steps side by side
+  codeteam-land MANIFEST combined-tests-run      run the waiting landing's combined integration test steps side by side
                                              (one after another on a ccjin team) through the build
                                              queue (exit 3: a step failed)
   codeteam-land MANIFEST back-out [--hold CHANGE --because TEXT ...]   take every member off the
                                              landing in flight and put integration back on its base, holding
                                              each --hold squash as land-hold does, after the reset; approvals stand
-                                             (exit 5, nothing moved: no landing in flight, its G7 has started, or a
-                                             --hold is unknown or no zone's squash out)
+                                             (exit 5, nothing moved: no landing in flight, its combined integration
+                                             tests have started, or a --hold is unknown or no zone's squash out)
   codeteam-land MANIFEST queue                   the held squashes, or `queue empty`
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  hold a work order on purpose: patrol's
                                              STALLED WORK ORDER skips it
@@ -129,7 +129,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST validate-suite [--only NAME]...  run the repo's integration (RIT) and validation folders,
                                              side by side, or only the named steps (a load-failure rerun: exit 1
                                              when a name matches none)
-  codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
+  codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new validation run starts on HOST meanwhile (D510)
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-hold CHANGE --because WHY | land-hold CHANGE --release   hold a zone's squash out of every batch,
                                              saying why, or release it
@@ -159,7 +159,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              in a request folder with nothing uncommitted, it records its exit and
                                              the folder's tree in checks/WO.jsonl; join needs a passing record on
                                              the request's last commit's tree (else exit 3)
-  codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
+  codeteam-land MANIFEST combined-tests-check ZONE=FOLDER ... the combined integration check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   the layer violations the published change added
@@ -169,7 +169,7 @@ must be checked again; 5 refused.
 State: <root>/land/{queue,reviews,wo}/, landed.log,
 land/load-failures.jsonl (validation load failures),
 <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
-verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the G8 docs stamp records),
+verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the publication docs stamp records),
 v55-fixes.json (the findings each squash fixes), v55-fold-sent.json (the conflicted commits last sent to each zone's
 coordinator), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones put off to
@@ -177,7 +177,7 @@ a later pass, whose move was refused for conflicts or by ccwuji, or whose move f
 approvals/<commit_id>.json (a zone's approval, at its squash's commit) and
 sent-back/<change_id>.json (findings Kong sent back; a dropped round keeps a `dropped` entry),
 withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder
-<root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders
+<root>/jj-integration, a publication docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders
 <root>/zwt/<zone> and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn
 squash's last commit).
 """

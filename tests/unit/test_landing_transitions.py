@@ -100,7 +100,7 @@ def test_printed_integration_block(landing_case, monkeypatch, capsys, command):
     steps = plan.g7_commands(ports, team, team.repo, "base", ["a.py"])
     block = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; " + command + "\n)"
     assert steps == [{"step": "app", "command": block}]
-    assert f"--- G7 step 1 of 1: app ---\n{block}\n--- end of G7 step 1 ---" in capsys.readouterr().out
+    assert f"--- combined integration test step 1 of 1: app ---\n{block}\n--- end of combined integration test step 1 ---" in capsys.readouterr().out
 
 
 def test_check_includes_dependent_zones(landing_case, monkeypatch):

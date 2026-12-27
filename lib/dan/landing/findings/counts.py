@@ -8,6 +8,7 @@ import json
 import re
 
 from dan.manifest.reader import runs_ccjin
+from dan.landing.findings.raiser_name import raiser_name
 from dan.landing.review.findings import all_findings
 from dan.landing.shared.commands import die
 from dan.ports.landing import LandingPorts
@@ -108,11 +109,14 @@ def cmd_findings_count(ports: LandingPorts, team: Team, a: object) -> None:
     else:
         ports.output(
             f"findings {counts['total']}: land/findings {counts['findings']}, sent-back {counts['sent_back']}, "
-            f"G2 {counts['g2']}"
+            f"change review {counts['g2']}"
         )
         for label, key in (("kind", "kind"), ("Reason", "reason"), ("raiser", "by"), ("receipt", "receipt")):
             if key in counts:
-                ports.output(f"by {label}: " + ", ".join(f"{name} {n}" for name, n in counts[key].items()))
+                ports.output(
+                    f"by {label}: "
+                    + ", ".join(f"{raiser_name(name) if key == 'by' else name} {n}" for name, n in counts[key].items())
+                )
 
 
 def _kept(items: list[dict], zone: str | None, until: dt.datetime | None) -> list[dict]:

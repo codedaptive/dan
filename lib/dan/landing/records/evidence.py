@@ -9,9 +9,8 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-# The step each evidence belongs to, named in the refusal.
-_STEPS = {"approval": "G6 land", "ccjin-proven": "G8 publish", "g7-passed": "G8 publish",
-          "comments-only": "G8 publish", "g7-no-new-failure": "G8 publish", "hotfix-tested": "hotfix publish"}
+_STEPS = {"approval": "landing", "ccjin-proven": "publication", "g7-passed": "publication",
+          "comments-only": "publication", "g7-no-new-failure": "publication", "hotfix-tested": "hotfix publish"}
 
 
 def add_evidence(ports: LandingPorts, team: Team, name: str, commit: str) -> None:
@@ -65,9 +64,10 @@ def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str
     if jin2(team.m) and (g7 != integration or "result_ids" not in rec):
         die(ports, f"{what} pass: the proven tip does not match {integration}; nothing published", GATE)
     if g7 != integration:
-        die(ports, f"{what} pass: {base} and integration are at {integration[:10]}, but G7's tested commit is "
-                 f"{g7[:10] if g7 else 'not recorded'}: the published commit is not the one G7 passed; nothing "
-                 "published", GATE)
+        die(ports, f"{what} pass: {base} and integration are at {integration[:10]}, "
+                 "but the combined integration tests' tested commit is "
+                 f"{g7[:10] if g7 else 'not recorded'}: the published commit is not the one the combined integration "
+                 "tests passed; nothing published", GATE)
     r = git(ports, team.repo, "ls-remote", "origin", f"refs/heads/{base}", check=False,
                  env={**ports.env, "GIT_TERMINAL_PROMPT": "0"})
     if r.returncode or not r.stdout.strip():

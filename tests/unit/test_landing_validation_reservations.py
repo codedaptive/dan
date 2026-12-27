@@ -60,11 +60,11 @@ def test_unreserved_host_is_due():
 
 def test_reserved_host_starts_no_run_and_says_why_once_per_commit():
     store, said = FakeStore(held=HELD), set()
-    line = "Stage 6 at c0ffee1234 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n"
+    line = "validation run at c0ffee1234 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n"
     assert due(REMOTE, store, said) == (None, line)
     assert due(REMOTE, store, said) == (None, "")
     assert due(REMOTE, store, said, commit="beef5678901234") == (
-        None, "Stage 6 at beef567890 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n")
+        None, "validation run at beef567890 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n")
 
 
 def test_local_tier_never_asks_about_a_reservation():

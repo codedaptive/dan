@@ -18,22 +18,27 @@ def case(shared_files, monkeypatch):
     return team, ports, SimpleNamespace(zone=None, until=None, json=False)
 
 
-@pytest.mark.parametrize("zone,until,expected", [
-    (None, None, ("4: land/findings 3, sent-back 1", "comment 2, (none) 1, test 1",
-                  "comment-false 2, (none) 1, code-wrong 1", "Kong 3, Nagatha 1")),
-    ("app", None, ("3: land/findings 2, sent-back 1", "(none) 1, comment 1, test 1",
-                   "comment-false 2, (none) 1", "Kong 2, Nagatha 1")),
-    (None, "2026-11-16T17:40:00+00:00", ("3: land/findings 2, sent-back 1", "comment 2, (none) 1",
-                                          "comment-false 2, code-wrong 1", "Kong 3")),
+@pytest.mark.parametrize("zone,until,extra,json_output,expected", [
+    (None, None, 0, False, ("4: land/findings 3, sent-back 1", "comment 2, (none) 1, test 1",
+                            "comment-false 2, (none) 1, code-wrong 1", "Kong 3, Nagatha 1")),
+    ("app", None, 0, False, ("3: land/findings 2, sent-back 1", "(none) 1, comment 1, test 1",
+                             "comment-false 2, (none) 1", "Kong 2, Nagatha 1")),
+    (None, "2026-11-16T17:40:00+00:00", 0, False, ("3: land/findings 2, sent-back 1", "comment 2, (none) 1",
+                                                    "comment-false 2, code-wrong 1", "Kong 3")),
+    pytest.param(None, None, 4, False, ("8: land/findings 7, sent-back 1", "test 5, comment 2, (none) 1",
+                                        "(none) 5, comment-false 2, code-wrong 1",
+                                        "combined integration tests 4, Kong 3, Nagatha 1"), id="combined-integration-text"),
+    pytest.param(None, None, 4, True, {"G7": 4, "Kong": 3, "Nagatha": 1}, id="combined-integration-json"),
 ])
-def test_counts_filter_each_source_including_closed_and_dropped(case, capsys, zone, until, expected):
+def test_counts_filter_each_source_including_closed_and_dropped(case, capsys, zone, until, extra, json_output, expected):
     team, ports, args = case
-    args.zone, args.until = zone, until
+    args.zone, args.until, args.json = zone, until, json_output
     rows = [
         dict(kind="comment", by="Kong", what="Reason: comment-false. x", zone="app", time="2026-11-16T11:40-06:00", state="closed"),
         dict(kind="test", by="Nagatha", what="no tag", zone="app", time="2026-11-16T11:50-06:00", state="dropped"),
         dict(kind="comment", by="Kong", what="Reason: code-wrong. y", zone="cli", time="2026-11-16T10:00-06:00", state="open"),
     ]
+    rows.extend([dict(kind="test", by="G7", what="missing")] * extra)
     sent = [dict(zone="app", time="2026-11-16T09:00-06:00", findings=[{"what": "Reason: comment-false. z"}])]
     if until:
         rows.extend([{}, {"time": "bad"}])
@@ -41,9 +46,13 @@ def test_counts_filter_each_source_including_closed_and_dropped(case, capsys, zo
     ports.sent_back_records.return_value = sent
     counts.all_findings.return_value = rows
     counts.cmd_findings_count(ports, team, args)
-    totals, kinds, reasons, raisers = expected
-    assert capsys.readouterr().out == (f"findings {totals}, G2 0\nby kind: {kinds}\n"
-                                        f"by Reason: {reasons}\nby raiser: {raisers}\n")
+    output = capsys.readouterr().out
+    if json_output:
+        assert json.loads(output)["by"] == expected
+    else:
+        totals, kinds, reasons, raisers = expected
+        assert output == (f"findings {totals}, change review 0\nby kind: {kinds}\n"
+                          f"by Reason: {reasons}\nby raiser: {raisers}\n")
 
 
 def test_naive_until_includes_exact_local_time(case, capsys):
@@ -52,7 +61,7 @@ def test_naive_until_includes_exact_local_time(case, capsys):
     counts.all_findings.return_value = [dict(kind="test", by="Kong", time=args.until),
                                         dict(kind="bug", by="Nagatha", time="2026-11-16T11:47")]
     counts.cmd_findings_count(ports, team, args)
-    assert capsys.readouterr().out == ("findings 1: land/findings 1, sent-back 0, G2 0\n"
+    assert capsys.readouterr().out == ("findings 1: land/findings 1, sent-back 0, change review 0\n"
                                        "by kind: test 1\nby Reason: (none) 1\nby raiser: Kong 1\n")
 
 

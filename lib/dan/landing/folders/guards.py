@@ -35,7 +35,7 @@ def require_seat(ports: LandingPorts, team: Team, what: str, *, batch: bool = Fa
     """Refuse `what` (exit 5, one line naming the integrator) unless the session running it may land. A run with no
     CODETEAM_SESSION (the landing runners, tests) and the integrator's session (integration_builder) may run every
     gated command. The orchestrator (zone_coordinator's for orc) may run land-change's batch form (batch) while a
-    landing waits in LANDING_FILE with no live g7-run marker (SPEC v5.5 §8 "Adding to a landed batch"). Every other
+    landing waits in LANDING_FILE with no live combined-tests-run marker (SPEC v5.5 §8 "Adding to a landed batch"). Every other
     session is refused. A command another seat may run gets its grant here, beside the orchestrator's."""
     me = ports.env.get("CODETEAM_SESSION")
     if not me:

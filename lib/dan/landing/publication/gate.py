@@ -18,15 +18,15 @@ from dan.model.errors import JjError, PublishRefused
 def integration_tip(ports, team, folder):
     tip = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
     if not tip or out(ports, folder, "rev-parse", "HEAD") != tip:
-        die(ports, "G7: integration and its worktree disagree; nothing published", GATE)
+        die(ports, "combined integration tests: integration and its worktree disagree; nothing published", GATE)
     return tip
 
 
 def prove_landing(ports, team, folder, rec):
     """Pin a successful G7 to integration, including a docs stamp made after G6."""
     tip = integration_tip(ports, team, folder)
-    answer = gate(ports, team, folder, level="rit", base=rec.get("base"), timing=("G7", tip, rec.get("zone", "orc")))
-    # Only a completed run at the unchanged tip may support either verdict.
+    timing = ("combined integration tests", tip, rec.get("zone", "orc"))
+    answer = gate(ports, team, folder, level="rit", base=rec.get("base"), timing=timing)
     rec.pop("g7_tested", None)
     rec["result_ids"] = []
     if answer["exit"] not in (0, 1) or tip != integration_tip(ports, team, folder):
@@ -56,10 +56,10 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             ok = prove_landing(ports, team, folder, rec)
             save_record(ports, team.dir / LANDING_FILE, rec)
             if not ok:
-                die(ports, "G7: Jin did not prove the publication tip", GATE)
+                die(ports, "combined integration tests: Jin did not prove the publication tip", GATE)
         tip = integration_tip(ports, team, folder)
         if rec.get("g7_tested") != tip or "result_ids" not in rec:
-            die(ports, f"G8: run g7-run at {tip} before publishing", GATE)
+            die(ports, f"publication: run combined-tests-run at {tip} before publishing", GATE)
     else:
         record_publish_evidence(ports, team, rec, passed, comments, no_new_failure)
         record_g7_tested(ports, team, rec)
@@ -69,7 +69,7 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
         if current:
             add_evidence(ports, team, "ccjin-proven", tip)
         if current and integration_tip(ports, team, folder) != tip:
-            die(ports, "G8: integration moved after proof; nothing published", GATE)
+            die(ports, "publication: integration moved after proof; nothing published", GATE)
         _detach_base(ports, team, base)
         try:
             return [], None, ports.history.publish(folder, base, team.integration, expected)

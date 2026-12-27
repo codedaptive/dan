@@ -50,8 +50,8 @@ def zit_slow_tests(ports: LandingPorts, team: Team, folder: Path, zone: str, res
         except Exception:
             commit = "unknown"
         team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "slow_tests": flag})
-        report_slow_tests(team, flag, f"zit zone/{zone}", "G4", {"wo": f"zone/{zone}", "stage": "G4",
-                                "commit": commit},
+        report_slow_tests(team, flag, f"zit zone/{zone}", "zone integration tests",
+                               {"wo": f"zone/{zone}", "stage": "zone integration tests", "commit": commit},
                                request=partial(slow_squash_request, ports), ports=ports)
     except Exception as ex:
         team.log({"time": now(ports), "zit": f"zone/{zone}", "slow_tests_error": f"{type(ex).__name__}: {ex}"})
@@ -90,7 +90,7 @@ def slow_squash_request(ports: LandingPorts, team: Team, entry: dict) -> str:
     """The REQUEST that routes a slow-tests follow-up opened at a zone's ZITs (G4, R-35) or a landing's G7 to its zone
     as a work order, to land in the zone's next squash with --fixes; the publish of that squash closes the follow-up."""
     source = entry["from"]
-    return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | ran in {source['wo']} at {source['stage']}, "
+    return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | ran in {source['wo']} during its {source['stage']}, "
             f"commit {source['commit'][:10]} | tests ran {entry['total_s'] / 60:.1f} min of run time (R-35 limit 15) "
             f"| slowest: {slowest_steps(entry['steps'])}. Route it as a work order: find why these tests take "
             "that long and write it up in a report; the team's designer reviews it and takes it to Bob if it needs a "

@@ -12,7 +12,7 @@ def host_reserved(ports: LandingPorts, host: str, C: str) -> dict | None:
     if held and (key := (host, held.get("by"), held.get("since"), C)) not in ports.reservation_said:
         ports.reservation_said.add(key)
         until = clock_text(ports.localtime(float(held["until"])))
-        ports.stdout(f"Stage 6 at {C[:10]} waits: {host} is reserved by {held.get('by')} until {until} ({held.get('reason')})",
+        ports.stdout(f"validation run at {C[:10]} waits: {host} is reserved by {held.get('by')} until {until} ({held.get('reason')})",
               flush=True)
     return held
 
