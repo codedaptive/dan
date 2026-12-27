@@ -104,7 +104,7 @@ def test_widen_request_lock_deadline(capsys, request_tree, zone_ports, observe_l
 def test_lock_unavailable_widens_without_lock(capsys, request_tree, zone_ports, tmp_path, observe_land):
     root, manifest = request_tree
     gitdir = tmp_path / "gitdirs/request-42"
-    lock = gitdir / "codeteam-widen.json.lock"
+    lock = tmp_path / "team/wo/z/request-42/../../../../gitdirs/request-42/codeteam-widen.json.lock"
     zone_ports.files.read_only.add(gitdir)
     calls = observe_land(zone_ports, root, manifest)
     assert widen_request(root, zone_ports.env, ports=zone_ports) is None

@@ -1,9 +1,11 @@
 # codechi:test zit
 """The open ledger, closed ledger and backlog use the same lane folder."""
+import errno
 import re
 
 import pytest
 from dan.fakes.git import FakeGit
+from dan.model.errors import FileError
 from dan.paths.env_name import env_name
 from dan.zone.cmd_backlog import cmd_backlog
 from dan.zone.cmd_ledger import cmd_ledger
@@ -119,6 +121,7 @@ def test_linked_ledger(zone_ports, tmp_path):
     assert files.read_text(target) == "request · queued · -\n"
     files.ensure_folder(tmp_path / "folder")
     files.links[link] = tmp_path / "folder"
-    with pytest.raises(IsADirectoryError) as caught:
+    with pytest.raises(FileError) as caught:
         write_ledger(tmp_path, [], ports=zone_ports)
+    assert caught.value.errno == errno.EISDIR
     assert caught.value.filename == str(link)

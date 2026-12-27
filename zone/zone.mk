@@ -10,7 +10,7 @@ zone_env = $($(call zone_env_name,$(1)))
 ZONE        ?= $(call zone_env,CODETEAM_ZONE)
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
 ZONE_TOOL   ?= $(call zone_env,CODETEAM_HOME)/bin/zone-tool
-ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
+ZONE_TEST   ?= rc=0; for d in $(ZONE) $(ZONE)/rust; do $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$$d || { s=$$?; echo "zone-test: $$d exit $$s"; test $$rc -ne 0 || rc=$$s; }; done; exit $$rc
 EXCHANGE    ?= $(call zone_env,CODETEAM_EXCHANGE)
 WARM_FROM   ?= $(or $(call zone_env,CODETEAM_SWT),$(EXCHANGE),$(ZONE_ROOT))
 WARM_DIRS   ?= cargo-target
