@@ -7,6 +7,7 @@ from typing import Any, Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
+from .launchd import Launchd
 from .proc import Proc
 from .seat_record import SeatRecord
 from .terminals import Terminals
@@ -148,6 +149,8 @@ class RuntimePorts(BackupPorts, HomePaths):
     package_rules: tuple[tuple[str, ...], Callable]
     process_tools: Callable
     agents: Path
+    home: Path
+    launchd: Launchd
     resume_limit: int
     history: Callable = field(init=False)
     zit_try_lock: Callable = field(init=False)
