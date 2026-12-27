@@ -14,7 +14,7 @@ from dan.testing.team import team_inputs
 
 @pytest.fixture
 def continue_team(tmp_path) -> Team:
-    return Team(*team_inputs(tmp_path))
+    return Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}))
 
 
 @pytest.fixture
