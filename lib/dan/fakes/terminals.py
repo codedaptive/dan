@@ -4,32 +4,27 @@ from dataclasses import replace
 from itertools import count
 from weakref import WeakValueDictionary
 
-from dan.fakes.terminals_stream import FakeEventStream
+from dan.fakes.fake_event_stream import FakeEventStream
+from dan.fakes.fake_terminals_down import FakeTerminalsDown
+from dan.fakes.fake_terminals_input import FakeTerminalsInput
 from dan.model.errors import TerminalError
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
 from dan.model.terminal_event import TerminalEvent
-from dan.model.terminal_sent import TerminalSent
 from dan.model.terminal_status import TerminalStatus
 from dan.model.terminal_wait import TerminalWait
 from dan.ports.event_stream import EventStream
 from dan.ports.terminals import Terminals
 
 
-class FakeTerminals(Terminals):
+class FakeTerminals(FakeTerminalsInput, FakeTerminalsDown, Terminals):
     def __init__(self, core: TerminalCore = TerminalCore("0.1.23", 1),
                  on_input: Callable[[str, str], None] | None = None, machines: Set[str] = frozenset(),
                  on_start: Callable[[str, list[str], dict[str, str]], None] | None = None):
         self._core, self._input, self._machines, self._start = core, on_input, machines, on_start
-        self._down = False
         self._terms: dict[str, Terminal] = {}
         self._screens: dict[str, str] = {}
         self._ids, self._seq, self._streams = count(1), count(1), WeakValueDictionary()
-
-    def version(self) -> TerminalCore:
-        if self._down:
-            raise TerminalError("core_unreachable", "core stopped")
-        return self._core.check()
 
     def _scope(self, machine):
         self.version()
@@ -96,31 +91,6 @@ class FakeTerminals(Terminals):
     def read(self, terminal: str, lines: int = 0, machine: str | None = None) -> str:
         return "".join(self._screens[self.get(terminal, machine).address].splitlines(True)[-lines:])
 
-    def _deliver(self, t, text):
-        if t.state == "finished":
-            raise TerminalError("finished", t.address)
-        if self._input:
-            self._input(t.address, text)
-        return self.get(t.address).status
-
-    def send(self, terminal: str, text: str, force: bool = False, machine: str | None = None) -> TerminalSent:
-        t = self.get(terminal, machine)
-        if t.status and t.status.state == "blocked" and not force:
-            raise TerminalError("blocked", t.address)
-        status = self._deliver(t, text + "\r")
-        return TerminalSent(t.turn, t.status and t.status.state, status and status.state == "working")
-
-    def keys(self, terminal: str, keys: list[str], machine: str | None = None) -> None:
-        codes = {"enter": "\r", "esc": "\x1b"}
-        self._deliver(self.get(terminal, machine), "".join(codes.get(k, k) for k in keys))
-
-    def interrupt(self, terminal: str, machine: str | None = None) -> str:
-        t = self.get(terminal, machine)
-        if not t.status:
-            return "unknown"
-        status = self._deliver(t, "\x1b")
-        return "still_working" if status and status.state == "working" else "stopped"
-
     def wait(self, terminal: str, timeout: float | None = None, machine: str | None = None) -> TerminalWait:
         t = self.get(terminal, machine)
         if t.state == "finished":
@@ -157,13 +127,3 @@ class FakeTerminals(Terminals):
         for term in self._terms.values():
             if term.state == "live":
                 self._finish(term, "lost")
-
-    def down(self) -> None:
-        self.stop()
-        self._down = True
-
-    def restart(self) -> None:
-        self.stop()
-        self._terms.clear()
-        self._screens.clear()
-        self._down = False

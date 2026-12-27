@@ -1,11 +1,11 @@
 from collections.abc import Mapping
 
-from dan.fakes.terminals import FakeTerminals
+from dan.fakes.stoppable_terminals import StoppableTerminals
 from dan.ports.hc_core import HcCore
 
 
 class FakeHcCore(HcCore):
-    def __init__(self, terminals: Mapping[str, FakeTerminals] | None = None) -> None:
+    def __init__(self, terminals: Mapping[str, StoppableTerminals] | None = None) -> None:
         self.running: set[str] = set()
         self._terminals = terminals if terminals is not None else {}
         self._stopped: set[str] = set()
