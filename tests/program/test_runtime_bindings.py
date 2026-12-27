@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 import subprocess
 from unittest.mock import call, patch
+from dan.adapters.launchd import Launchctl
 from dan.program.session import open_session, runtime_ports
 from dan.runtime import check_manifests, continue_tool
 from dan.runtime.check_team import setup, versions
@@ -33,6 +34,8 @@ def test_session_exports(tool, owner, names, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     ports = runtime_ports(checkout=ROOT)
     if owner is None:
+        assert ports.home == tmp_path
+        assert isinstance(ports.launchd, Launchctl)
         owner = open_session(ports, None)
         second = open_session(runtime_ports(checkout=ROOT), None)
         assert owner.Team.session is owner

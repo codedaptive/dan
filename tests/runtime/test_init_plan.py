@@ -22,7 +22,7 @@ def test_init_plan(land, verbs, new, case, branch, tmp_path, shared_files):
     proc = FakeProc(shared_files.clock)
     proc.programs["git"] = lambda job: (0, Result(int(not branch), branch.encode()))
     session.ports = SimpleNamespace(files=shared_files, checkout=session.TOOL_DIR, proc=proc, env={},
-                                    agents=Path('/agents'), python='/python')
+                                    agents=Path('/agents'), home=Path('/home/user'), python='/python')
     designer = tmp_path / "designer"
     t = SimpleNamespace(m={"land": land} if land else {}, manifest=tmp_path / "team.toml",
                         root=tmp_path / "root", repo=tmp_path / "repo", home=tmp_path / "home", base="main",

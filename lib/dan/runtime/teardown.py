@@ -56,6 +56,9 @@ class Teardown(Resources):
             git(self.ports, repo, "config", "--unset", f"branch.{name}.pushRemote", check=False)
             self.say_line(f"branch {name}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
         for path, _ in agents:
+            label = path.stem
+            if not self.ports.launchd.unload(label):
+                self.say_line(f"{label}: still loaded")
             if self.ports.files.exists(path):
                 self.ports.files.remove(path)
                 self.say_line(f"removed {path}")

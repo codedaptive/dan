@@ -21,6 +21,7 @@ from dan.hooks.zone_guard.code_package_folder import (
 )
 from dan.model.errors import ProcessError
 from dan.ports.session import Backup, RuntimePorts
+from dan.program.services import launchctl
 from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
 from dan.runtime.session import Session
@@ -147,6 +148,8 @@ def runtime_ports(*, checkout=ROOT, run=None):
     ports = LocalRuntime(
         files=files, clock=clock,
         agents=Path.home() / "Library" / "LaunchAgents",
+        home=Path.home(),
+        launchd=launchctl(),
         resume_limit=int(os.environ.get("CT_API_RESUME_PER_RUN", "3")),
         read_tail=partial(read_tail, files),
         wall_reader=partial(wall_reader, files),

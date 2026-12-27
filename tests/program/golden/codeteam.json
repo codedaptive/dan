@@ -41,7 +41,7 @@
   },
   "init w0.toml --dry-run": {
     "exit": 0,
-    "stdout": "  WARN: the base checkout is <TEAM>/design/sample; the layout puts it at <TEAM>/design/sample-main\ncodeteam init sample (v5.5): repo sample, base main\n  lanes (0): \n  assistants: none; links: none\n  team folder: <TEAM>\n  would check the hand steps: mission, repo and gh, ~/.claude settings\n  would detach <TEAM>/design/sample at the tip of main\n  would run generate.py w0 --install <TEAM>\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml ensure-ccwuji\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml install-hook\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml alpha-install\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml service install\n  would add <TEAM>/design/sample/w0.toml to the herdr plugin's teams.toml\n  would write <TEAM>/team/HALTED\n  would run codeteam-check-team <TEAM>/design/sample/w0.toml\n  would stop: step 1, mission: write <TEAM>/team/MISSION.md from the mission template (docs/mission-template.md), or set mission = \"<path>\" in <TEAM>/design/sample/w0.toml\n  dry run: nothing changed\n",
+    "stdout": "  WARN: the base checkout is <TEAM>/design/sample; the layout puts it at <TEAM>/design/sample-main\ncodeteam init sample (v5.5): repo sample, base main\n  lanes (0): \n  assistants: none; links: none\n  team folder: <TEAM>\n  would check the hand steps: mission, repo and gh, ~/.claude settings\n  would detach <TEAM>/design/sample at the tip of main\n  would run generate.py w0 --install <TEAM>\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml ensure-ccwuji\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml install-hook\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml alpha-install\n  would run <ROOT>/bin/codeteam-land <TEAM>/design/sample/w0.toml service install\n  would add <TEAM>/design/sample/w0.toml to the herdr plugin's teams.toml\n  would write <TEAM>/Library/LaunchAgents/com.codeteam.dan.w0.login.plist\n  would write <TEAM>/Library/LaunchAgents/com.codeteam.dan.w0.minute.plist\n  would write <TEAM>/team/HALTED\n  would run codeteam-check-team <TEAM>/design/sample/w0.toml\n  would stop: step 1, mission: write <TEAM>/team/MISSION.md from the mission template (docs/mission-template.md), or set mission = \"<path>\" in <TEAM>/design/sample/w0.toml\n  dry run: nothing changed\n",
     "stderr": ""
   },
   "patrol w0.toml --dry-run": {
@@ -66,7 +66,7 @@
   },
   "teardown w0.toml --dry-run": {
     "exit": 0,
-    "stdout": "codeteam teardown sample\n  sessions: 0; worktrees: 0; branches: \n  would remove <TEAM>/team\n  WARN: CodeGraph: codegraph project list failed: \n",
+    "stdout": "codeteam teardown sample\n  sessions: 0; worktrees: 0; branches: \n  would remove <TEAM>/Library/LaunchAgents/com.codeteam.dan.w0.login.plist\n  would remove <TEAM>/Library/LaunchAgents/com.codeteam.dan.w0.minute.plist\n  would remove <TEAM>/team\n  WARN: CodeGraph: codegraph project list failed: \n",
     "stderr": ""
   }
 }
