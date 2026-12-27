@@ -1,7 +1,7 @@
 # codechi:test zit
 import pytest
 
-from zone_guard_scratch_fixtures import guard
+from zone_guard_scratch_fixtures import guard, scratch
 
 
 @pytest.mark.parametrize("command,refused,token", [
