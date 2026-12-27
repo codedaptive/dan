@@ -21,7 +21,7 @@ _KONG = {
     "nagatha_shared_conflicts": "",
     "zone_lead_spec_check": "Kong check",
     "zone_comment_only_g5": (
-        "and Kong's G5 review of the zone's squash still reads it like any other change."
+        "and Kong's approval review of the zone's squash still reads it like any other change."
     ),
     "zone_send_for_approval": 'Then message Kong "ready for approval" with the squash\'s change ID',
     "zone_g5_fixes": (
@@ -52,7 +52,7 @@ _SCRIPTED = {
     "nagatha_pending_approval": " (a zone is about to make its squash)",
     "nagatha_shared_conflicts": (
         " A member conflicted only in `Cargo.toml`, `Cargo.lock` or shared list files (the manifest's `[land] "
-        "shared_lists`) never goes back to its zone (SPEC v5.5 §21.2): you resolve the conflict at G6 by §8 step 1's "
+        "shared_lists`) never goes back to its zone (SPEC v5.5 §21.2): you resolve the conflict at landing by §8 step 1's "
         "rules, and the batch goes on with the resolved merge. `Cargo.lock`: cargo regenerates it (`cargo metadata` "
         "or `cargo check`), never by hand. `Cargo.toml`: keep both sides' changes; where both changed the same value, "
         "a dependency's version takes the newer version that satisfies both, a list (a dependency's features, the "
@@ -65,18 +65,18 @@ _SCRIPTED = {
         "for that file."
     ),
     "zone_lead_spec_check": "spec-guard check",
-    "zone_comment_only_g5": "and the landing tool approves the zone's squash with it like any other change (G5).",
+    "zone_comment_only_g5": "and the landing tool approves the zone's squash with it like any other change.",
     "zone_send_for_approval": (
         "The landing tool then approves the squash itself (step 6) and records the approval "
         "against the squash's change ID"
     ),
     "zone_g5_fixes": "",
     "zone_moved_approval": (
-        "the landing tool approves its new commit again, as it approves every new commit of the squash (G5)."
+        "the landing tool approves its new commit again, as it approves every new commit of the squash."
     ),
     "zone_withdraw_retired": "and Nagatha is told when the squash was approved",
     "zone_withdraw_told": "The tool tells Nagatha the change ID and the reason when the squash was approved.",
-    "zone_rework_review": "the landing tool approves its new commit again (G5).",
+    "zone_rework_review": "the landing tool approves its new commit again.",
 }
 
 
@@ -137,13 +137,13 @@ class Approvals(Resources):
         checks = (f"a request's checks. Its lead runs {batches}. In a zone folder use "
                   f"`{ccjin} prove --level zit`. At landing use `{ccjin} prove --level rit`")
         g1 = f"the lead runs {batches} and reads its short report"
-        join = f"{plan} names what the move left unproven. Run G1 again with {batches}"
+        join = f"{plan} names what the move left unproven. Run the request tests again with {batches}"
         allowed = f"{run}, `{ccjin} show`"
         return {
             "ccjin_tests": f" The one exception is {checks}.",
             "g1_tests": g1,
             "g2_review": f"reads {read} and runs nothing",
-            "lead_review": f"\n- Change review in G2: the reviewer reads {read}; nothing runs.",
+            "lead_review": f"\n- At change review, the reviewer reads {read}; nothing runs.",
             "join_rerun": join,
             "lead_ccjin": f", {allowed}",
         }
@@ -194,7 +194,7 @@ class Approvals(Resources):
                 "kong_finding_rows": (
                     f"| Send code findings back | `{L} send-back <change> <commit> --finding <file:line> <severity> "
                     "<what> ...` |\n| Drop a placeholder or mistaken send-back round (you run it): `findings --open` "
-                    f"stops listing it; G8's hold stays, so re-approve the commit | `{L} sent-back-drop <change> "
+                    f"stops listing it; publication's hold stays, so re-approve the commit | `{L} sent-back-drop <change> "
                     "--reason <why>` |"
                 ),
                 "zone_kong_review": (

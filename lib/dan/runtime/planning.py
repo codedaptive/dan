@@ -67,7 +67,7 @@ BY = "plan-check"
 SEVERITY = 2
 
 
-REFUSED = "refused by plan-check at G1; sent back to the lead"
+REFUSED = "refused by plan-check at request tests; sent back to the lead"
 
 
 # A commit id as share/claude-hooks/zone_guard/git_changes.py's _COMMIT takes it: 40 lowercase hex, never a ref name.

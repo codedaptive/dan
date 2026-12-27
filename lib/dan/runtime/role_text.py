@@ -39,7 +39,7 @@ LAND_ORC_BULLETS_V55 = (
     "no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds "
     "nothing on the private branches. "
     "{findings} Nagatha lands approved squashes on integration "
-    "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
+    "with the landing script and publishes them to the base (landing, combined integration tests and publication). You do not sequence or hold landings.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
     "another's unfinished work."
@@ -49,13 +49,13 @@ LAND_ORC_BULLETS_V55 = (
 # §21.3).
 LAND_ORC_APPROVAL_V55 = {
     "kong": (
-        "goes to Kong. Kong approves it (G5); a security finding never holds that approval or a landing: Kong "
+        "goes to Kong. Kong approves it; a security finding never holds that approval or a landing: Kong "
         "raises it to you at once with its severity, file:line and owning zone and records it once the squash is "
         "published, and it becomes a FIX-FORWARD request in that zone."
     ),
     "scripted": (
         "the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
-        f"`{CCJIN} prove --level zit` passes on it (G5); no seat reviews a squash before it lands. A security finding "
+        f"`{CCJIN} prove --level zit` passes on it; no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
         "with its severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."
     ),

@@ -139,7 +139,7 @@ def test_missing_plan_stores_complete_refused_finding(env):
     team, wo, build = env.land.append_findings.call_args.args
     assert (team.manifest, team.create) == (Path("/team/m.toml"), False)
     assert wo == "job"
-    assert build([]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": env.tree, "severity": 2, "kind": "missing-plan", "what": f"Reason: missing-plan no preflight-lookup plan is recorded for {env.tree}; fix: rerun `codeteam preflight-lookup <every file the request changes> -p {env.tree}` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at G1; sent back to the lead"}]
+    assert build([]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": env.tree, "severity": 2, "kind": "missing-plan", "what": f"Reason: missing-plan no preflight-lookup plan is recorded for {env.tree}; fix: rerun `codeteam preflight-lookup <every file the request changes> -p {env.tree}` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at request tests; sent back to the lead"}]
     assert env.out.getvalue() == f"missing-plan {env.tree}: Reason: missing-plan no preflight-lookup plan is recorded for {env.tree}; fix: rerun `codeteam preflight-lookup <every file the request changes> -p {env.tree}` on the full file set, then plan-check again\n"
 
 
