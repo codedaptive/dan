@@ -156,6 +156,7 @@ def test_cleanup_command_refused(tmp_path, seat, command, refused):
         ("function", "echo *(+f)", ("glob qualifier",)),
         ("keyword-unread-after-body", f"if(e:'{_G}':Z+f)", True),
         ("keyword-function", "if(+f)", ("glob qualifier",)),
+        ("keyword-body-then-function", f"if(e:'{_G}':+f)", ("glob qualifier",)),
         ("brace-keyword-function", "echo { if(+f)", ("glob qualifier",)),
         ("unclosed-attribute", "ls !(node_modules)", False),
         ("keyword-subshell-substitution", "if(echo $(x))", False),

@@ -10,6 +10,7 @@ from dan.hooks.zone_guard.glob_qualifier_commands import glob_qualifier_commands
     pytest.param("then(e:'git config --global x.y z':$y)", ["git config --global x.y z"], None,
                  id="keyword-expansion-after-body"),
     pytest.param("if(+f)", None, True, id="keyword-function"),
+    pytest.param("if(e:'git config --global x.y z':+f)", None, True, id="keyword-body-then-function"),
     pytest.param("echo { if(+f)", None, True, id="brace-keyword-function"),
     pytest.param("if(echo $(x))", [], None, id="keyword-subshell-substitution"),
     pytest.param("if(true)", [], None, id="keyword-subshell"),
