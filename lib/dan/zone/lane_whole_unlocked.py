@@ -3,8 +3,8 @@
 The FAIL locks the next whole run only when its last lines or failing_files name an existing path under DIR
 (whole_rerun_clears, lib/dan/zone/whole_rerun_clears.py, decides that; a FAIL naming none does not lock). It
 unlocks when, after the FAIL and in the same groups, any filtered pass of DIR, a pass of a narrower DIR the failure
-named, or a whole pass of a wider DIR is recorded; when a later pass in any group with matching env: words runs
-one of the Cargo targets whole_rerun_clears printed for DIR; or when every test file the failure named (its
+named, or a whole pass of a wider DIR is recorded; when a later pass in the same test group with matching env:
+words runs one of the Cargo targets whole_rerun_clears printed for DIR; or when every test file the failure named (its
 failing_files and last lines) is deleted. zone-tool's guard_run (lib/dan/zone/guard_run.py) refuses the rerun
 otherwise; its record_hit (record_hit.py) never answers an unlocked rerun from the FAIL.
 The narrower DIRs it accepts are read from the record's "tail" only, not its failing_files; whole_rerun_clears passes
@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.zone.cargo_runnable_paths import cargo_runnable_paths
+from dan.zone.key_test_group import key_test_group
 from dan.zone.lane_failures_gone import lane_failures_gone
 from dan.zone.storage import matches
 
@@ -45,15 +46,17 @@ def _covers(d: str, d2: str, filters: list[str], named: set[str]) -> bool:
 
 def _unlocks(r2: dict, d: str, named: set[str], targets: dict[str, set[str]], since: dt.datetime,
              groups: tuple, root: Path, key_parts: Callable, key_groups: Callable, *, ports) -> bool:
-    """Whether record r2 is a later PASS that covers the failing tests of DIR d: of the printed Cargo target DIR in
-    any group, else in the same groups."""
+    """Whether a later PASS covers DIR d's failures. A printed Cargo target must match the test group
+    and env: words; other passes must match all group words."""
     _, d2, f2 = key_parts(r2.get("key") or "")
     if not d2 or r2.get("result") != "PASS" or dt.datetime.fromisoformat(r2["time"]) <= since:
         return False
     d2 = ports.rules.lane_rel_path(d2, root)
     groups2 = key_groups(r2.get("key") or "")
-    if _target_pass(d2, f2, targets):
-        return _env_words(groups2) == _env_words(groups)
+    if (_target_pass(d2, f2, targets)
+            and key_test_group(groups2) == key_test_group(groups)
+            and _env_words(groups2) == _env_words(groups)):
+        return True
     return groups2 == groups and _covers(d, d2, f2, named)
 
 
