@@ -1359,9 +1359,10 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   `FakeTerminals.stop()` alone leaves the fake reachable. `FakeTerminals.down()` also marks it unreachable, so
   calls reaching the core raise `TerminalError` `core_unreachable` until `restart()`, which stops the fake, clears
   its terminals and screens and the down state, and preserves its address counter. `FakeHcCore` can be given a
-  mapping from session to `FakeTerminals`: stopping a mapped session brings only its terminals down, and ensuring
-  a session this core stopped restarts those terminals. Ensuring a session not previously stopped by this core
-  keeps its existing terminals; without a mapping the fake core only tracks running sessions. The terminals
+  mapping from session to `StoppableTerminals` (a `down()` and `restart()` protocol, implemented by
+  `FakeTerminals`): stopping a mapped session calls its `down()`, and ensuring a session this core stopped calls
+  its `restart()`. Ensuring a session not previously stopped by this core leaves its mapped terminals untouched;
+  without a mapping the fake core only tracks running sessions. The terminals
   contracts exercise stop and restart on the fake and a private real hc, including stream end, address non-reuse,
   `list` and `get` reporting `core_unreachable` while stopped, and a new live terminal after ensure.
 - **Nothing is started again by the loop for being lost.** An absent seat starts as any absent seat does: a standing
