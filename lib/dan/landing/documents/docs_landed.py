@@ -13,12 +13,21 @@ class DocsLanded:
         or "fix", "job"}."""
         return [row for row in self._rows(team_root, _LANDED) if "id" in row]
 
-    def note_docs_land(self, team_root: Path | str, squash: str, job: int | None) -> None:
-        """At docs-land: note that squash follows job, the docs-next job id the seat was given and passed as --job;
-        nothing is noted when job is None."""
-        if job is None:
-            return
-        self._append(team_root, {"noted": squash, "job": job, "time": self._now()}, _LANDED)
+    def note_docs_land(self, team_root: Path | str, squash: str, job: int | None, wo: str) -> None:
+        """Note at docs-land that request wo's squash follows job, None for a direct follow-up."""
+        self._append(team_root, {"noted": squash, "job": job, "wo": wo, "time": self._now()}, _LANDED)
+
+    def docs_folders(self, team_root: Path | str) -> list[dict]:
+        """The {"wo", "squash", "commit"} of each request whose newest noted squash landed and whose job is closed."""
+        rows = self._rows(team_root, _LANDED)
+        done = max((row["done"] for row in self._rows(team_root) if "done" in row), default=0)
+        commits = {row["squash"]: row["commit"] for row in rows if "id" in row}
+        notes = {row["wo"]: row for row in rows if "wo" in row}
+        return [
+            {"wo": wo, "squash": note["noted"], "commit": commits[note["noted"]]}
+            for wo, note in notes.items()
+            if note["noted"] in commits and (note["job"] is None or note["job"] <= done)
+        ]
 
     def record_docs_landed(self, team_root: Path | str, squash: str, commit: str) -> int:
         """Record the docs seat's commit published as squash at commit and return its id. Its job is the one its

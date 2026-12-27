@@ -52,6 +52,7 @@ def test_docs_publish_skips_own_work_and_preserves_request_order(monkeypatch):
     ports = memory()
     team = SimpleNamespace(root=ports.here.parent)
     docs = Mock()
+    docs.docs_folders.return_value = []
     ports.docs_queue = lambda: docs
     own = Mock(side_effect=[False, True])
     monkeypatch.setattr(queue, "docs_seat_commit", own)
@@ -85,6 +86,7 @@ def test_docs_done_refuses_unknown_ids(unknown, capsys):
     ports = memory()
     team = SimpleNamespace(root=ports.here.parent)
     docs = Mock()
+    docs.docs_folders.return_value = []
     ports.docs_queue = lambda: docs
     if unknown:
         docs.docs_done.side_effect = ValueError("no job 99")
