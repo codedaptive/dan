@@ -1851,6 +1851,13 @@ at promote or publish (step 5).
        request branch is deleted when the tested commit holds its tip, and the record is retired. Otherwise the
        folder stays with one kept line naming why, and the next `docs-done` tries again. The branch is deleted before
        the record is retired, so a failed delete leaves the record live and its kept line true.
+
+       The shared `LandingDocs` port records a docs-land note with the team root, squash, optional job ID and work
+       order; `record_docs_landed` records the squash and commit and returns the landed row's ID. `docs_folders`
+       returns `{wo, squash, commit}` for noted squashes that landed and whose job is absent or no greater than the
+       highest done job, excluding unlanded squashes and jobs above that point. The scheduler's `DocsQueue` port also
+       exposes the four-argument docs-land note. The in-memory `MemoryLandingDocs` supports these operations and
+       queue append and completion; it does not implement `pending_docs_jobs` or `docs_next`.
      - Exit 5: refused. The folder is not a staff-as-orc cut, or there is nothing to land, or the rule refused the
        squash. A squash is refused when a commit is not `docs: follow squash …`, or it is not comment-only, or it
        does not merge onto integration cleanly; that squash is withdrawn (`ccwuji withdraw orc --only <wo>`).
