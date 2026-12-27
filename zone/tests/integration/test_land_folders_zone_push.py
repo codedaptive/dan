@@ -39,7 +39,7 @@ def test_land_zone(case, capsys):
             commit = git.commit(repo, "replayed change")
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
-    ports.files.write_text("/tool/zone/zone.mk", "CLEAN_DIRS ?= cargo-target\n")
+    ports.files.write_text("/tool/zone/zone.mk", "")
     ports.find_tool = lambda _: ("ccting", [])
     finding = {"kind": "security", "where": "app/file.py:7", "severity": 2, "text": "finding-token"}
     ports.zone_tool = lambda: type("Tool", (), {"review_findings": lambda self, tree: (

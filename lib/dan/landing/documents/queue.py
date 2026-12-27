@@ -30,13 +30,18 @@ def docs_seat_commit(ports: LandingPorts, folder: Path, commit: str) -> bool:
 def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row: dict, folder: Path) -> None:
     """Queue the docs job of rec's published squash, or record the docs seat's own squash and clean its folders."""
     try:
-        if "wos" in row and docs_seat_commit(ports, folder, rec["commit"]):
-            ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
-            clean_docs_folders(ports, team, "publish")
+        if "wos" not in row or not docs_seat_commit(ports, folder, rec["commit"]):
+            ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
             return
-        ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
+        ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
     except Exception as e:
         ports.error(f"docs job for {rec['change_id']} not queued: {e}")
+        return
+    try:
+        clean_docs_folders(ports, team, "publish")
+    except Exception as e:
+        ports.error(f"{rec['change_id']}: docs squash recorded, but its request folders were not cleaned: {e}; "
+                    "a later docs-done or docs seat publish retries, and folder-remove <request> removes one now")
 
 
 _HOLDS = ("never", "promote", "publish")

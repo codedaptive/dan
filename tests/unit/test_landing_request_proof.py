@@ -50,4 +50,6 @@ def test_g4_never_accepts_fresh_or_writes_receipts(case):
     assert zit._gate(ports, team, team.repo, "app", ("commit", ()), {})
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "zit")]
     row = json.loads(ports.files.read_text(team.dir / "landed.log"))
-    assert set(row) == {"time", "zit", "commit", "result_ids"}
+    assert set(row) == {"time", "zit", "commit", "result_ids", "passed", "exit"}
+    assert row["passed"] is True
+    assert row["exit"] == 0
