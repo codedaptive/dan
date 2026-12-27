@@ -4,11 +4,13 @@ from types import SimpleNamespace
 import pytest
 
 from dan.fakes.terminals import FakeTerminals
+from dan.model.terminal_event import TerminalEvent
 from dan.scheduler.record_end import record_end
+from dan.seat.seat_labels import seat_labels
 from dan.testing.scheduler_team import FakeTeam
 from dan.testing.scheduler_missed_event_stream import MissedEventStream
 from dan.testing.scheduler_put_seat import put_seat
-from loop_support import DiskTeam, FakeHerdr, make_runtime
+from loop_support import DiskTeam, FakeHerdr, make_runtime, seat_run, seed_owned
 
 
 @pytest.mark.parametrize("case", [
@@ -18,6 +20,7 @@ from loop_support import DiskTeam, FakeHerdr, make_runtime
     pytest.param("finished-start", id="finished-start-same-tick"),
     pytest.param("missed", id="row-4-missed"),
     pytest.param("first-finished", id="row-5-first-finished"),
+    pytest.param("first-finished-null-turn", id="row-5-first-finished-null-turn"),
     pytest.param("first-gone", id="row-5-first-gone"),
     pytest.param("first-live", id="row-5-first-live-turn"),
     pytest.param("other-address", id="row-6-other-address"),
@@ -51,7 +54,18 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
     if case == "missed":
         live = put_seat(rt, team.sessions()[1], "b")
         terminals.report(live, "working")
-    if case in ("first-finished", "first-gone", "other-address", "restarted"):
+    if case == "first-finished-null-turn":
+        rt.seat_events()
+        seat_events = rt.seat_events
+
+        def events_with_null_turn():
+            received = seat_events()
+            finished = next(i for i, event in enumerate(received) if event.type == "finished" and event.terminal == address)
+            received.insert(finished, TerminalEvent(received[finished].seq, "turn", address, turn=1, state=None))
+            return received
+
+        monkeypatch.setattr(rt, "seat_events", events_with_null_turn)
+    if case in ("first-finished", "first-finished-null-turn", "first-gone", "other-address", "restarted"):
         terminals.exit(address, 0)
     if case == "first-gone":
         terminals.rm(address)
@@ -122,10 +136,14 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         assert state["a"]["status"] == "absent"
         assert state["b"]["ended_at"] is None
         assert state["b"]["status"] == "working"
-    elif case in ("first-finished", "first-gone"):
+    elif case in ("first-finished", "first-finished-null-turn", "first-gone"):
         rec = team.load_state()["a"]
         assert rec["ended_at"] == 1_800_000_000.0
         assert rec["status"] == "absent"
+        if case == "first-finished-null-turn":
+            assert rt.seat_runs[address].turn == 0
+            assert rec["first_turn_seen"] is False
+            assert rec["awaiting_turn"] is True
     elif case == "first-live":
         rec = team.load_state()["a"]
         assert rec["status"] == "idle"
@@ -146,6 +164,26 @@ def test_tick_seat_state(tmp_path, monkeypatch, case):
         rec = team.load_state()["a"]
         assert rec["status"] == "working"
         assert rec["ended_at"] is None
+
+
+def test_tick_finished_after_turn_without_state(tmp_path):
+    team = FakeTeam(tmp_path, ["a"])
+    herdr = FakeHerdr({"a": "absent"})
+    seed_owned(herdr, team)
+    terminals = FakeTerminals()
+    address = terminals.run("a", str(tmp_path), ["claude"],
+                            labels=seat_labels(team.product, team.session("a").display)).address
+    team.state["a"].update(seat_run(address), status="idle", turn=0)
+    logs = []
+    rt = make_runtime(team, log=logs.append, herdr=herdr, terminals=terminals)
+    rt.seat_events = lambda: [TerminalEvent(1, "turn", address, turn=1, state=None)]
+    rt.tick()
+    assert len([line for line in logs if "without a state" in line]) == 1
+    terminals.exit(address, 7)
+    rt.seat_events = lambda: [TerminalEvent(2, "finished", address, exit_code=7)]
+    rt.tick()
+    assert team.load_state()["a"]["ended_at"] == 1_800_000_000.0
+    assert team.load_state()["a"]["exit_code"] == 7
 
 
 def test_restart_action_records_next_start_reason(tmp_path):

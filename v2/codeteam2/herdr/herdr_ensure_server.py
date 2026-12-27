@@ -27,7 +27,6 @@ def ensure_server(self, logfile: str | None = None) -> bool:
     LAUNCHD_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(LAUNCHD_DIR, 0o700)
     label = herdr_label(self.session)
-    # Cron's ensure-loop and the loop must not boot out each other's starting server.
     # Keep the lock through the readiness poll; closing it releases it even on an error.
     with (LAUNCHD_DIR / f"{label}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -54,7 +53,6 @@ def ensure_server(self, logfile: str | None = None) -> bool:
             env["PATH"] = f"/opt/homebrew/bin:{os.path.expanduser('~/.local/bin')}:" + env.get("PATH", "/usr/bin:/bin")
             # Start as a launchd job to avoid inheriting the caller's observed throttling.
             # RunAtLoad starts it at bootstrap: the plist lives outside LaunchAgents.
-            # No KeepAlive: server stop stays a stop; cron's ensure-loop handles restarting.
             plist = LAUNCHD_DIR / f"{label}.plist"
             # The environment needs 0600; atomic publication keeps launchd from reading a partial plist.
             fd, temporary = tempfile.mkstemp(dir=LAUNCHD_DIR, prefix=label, suffix=".tmp")

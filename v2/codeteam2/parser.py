@@ -22,7 +22,8 @@ def parser() -> argparse.ArgumentParser:
     sp.add_argument("--loop-only", action="store_true",
                     help="start no session now: the loop starts each one when mail comes for it")
     sp.add_argument("--if-was-up", action="store_true",
-                    help="only if the team was up (not taken down): the plugin's autostart after a restart")
+                    help="only if the team was up, not down and not halted: the reboot return "
+                         "(up --if-was-up --resume)")
     sp = p("run"); sp.add_argument("--once", action="store_true")
     sp = p("say", "Send a message to one or more sessions on a channel.")
     sp.add_argument("channel", help="the channel: a team channel such as general, link:<team> for another team, "

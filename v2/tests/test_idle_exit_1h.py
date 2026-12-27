@@ -4,6 +4,7 @@ import importlib
 import tomllib
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
@@ -35,10 +36,17 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     session.kind = kind
     herdr = FakeHerdr({"a": "idle"})
     logs, cleans, inputs = [], [], []
-    rt = make_runtime(team, log=logs.append, herdr=herdr, store=FakeStore())
+    pane = None
+
+    def on_input(target, text):
+        inputs.append((target, text))
+        if pane is not None:
+            rt.terminals._screens[target] = pane.press(text)
+
+    rt = make_runtime(team, log=logs.append, herdr=herdr, store=FakeStore(),
+                      terminals=FakeTerminals(on_input=on_input))
     address = put_seat(rt, session, "a")
     rt.terminals.report(address, "idle")
-    rt.terminals._input = lambda *sent: inputs.append(sent)
     actions = [("stop", "a", reason)]
     monkeypatch.setattr(tick, "plan", lambda *a, **k: actions)
     monkeypatch.setattr(tick, "clean_idle_lane", lambda ports, t, s, log: cleans.append((t, s, log)), raising=False)
@@ -49,12 +57,6 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     if cancel:
         pane = ExitDialogPane(1, "close")
         rt.terminals.write(address, pane.screen())
-
-        def on_input(target, text):
-            inputs.append((target, text))
-            rt.terminals._screens[target] = pane.press(text)
-
-        rt.terminals._input = on_input
         rt.terminals.report(address, "blocked", "question")
         rt.tick()
         assert inputs == [(address, "/exit\r"), (address, "3")]

@@ -22,6 +22,6 @@ def plugin_ports(command=None):
                        binary, open_team, print, input, sys.stdin.isatty, cbreak, wait_key)
 
 
-def register(manifest, *, autostart):
+def register(manifest, *, autostart=False):
     """Land's init runs outside herdr. Use the same configuration rules as the plugin."""
     return add_team(plugin_ports(), manifest, autostart=autostart)

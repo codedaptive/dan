@@ -8,7 +8,7 @@ from .recorded_address import recorded_address
 BG_HOLD_S = 600
 
 
-def confirm_exit(self, s: Session, st: dict) -> None:
+def confirm_exit(self, s: Session, st: dict, text: str | None = None) -> None:
     rec = st.setdefault(s.key, {})
     rec["dialog_checked"] = rec.get("state_since")
     if not rec.get("stopping_at") or rec.get("exit_confirmed") or self.terminals is None:
@@ -18,7 +18,7 @@ def confirm_exit(self, s: Session, st: dict) -> None:
         return
     forced = rec.get("stop_reason") == "asked"
     rec["exit_confirmed"] = True
-    if not _dialog_shown(self, s, rec, forced, address):
+    if not _dialog_shown(self, s, rec, forced, address, text):
         return
     if forced:
         _exit_and_stop(self, s, rec, address)
@@ -32,9 +32,10 @@ def confirm_exit(self, s: Session, st: dict) -> None:
         self.log(f"confirm exit {s.display}: {e}")
 
 
-def _dialog_shown(self, s: Session, rec: dict, forced: bool, address: str) -> bool:
+def _dialog_shown(self, s: Session, rec: dict, forced: bool, address: str, text: str | None) -> bool:
     try:
-        text = self.terminals.read(address, lines=20)
+        if text is None:
+            text = self.terminals.read(address, lines=20)
     except TerminalError as e:
         if forced:
             rec["stopping_at"] = None

@@ -133,3 +133,15 @@ def test_add_team_filesystem(tmp_path, plugin, case):
         assert files.info(path).mode & 0o777 == 0o644
     assert add_team(plugin, argument, path=path) is False
     assert files.read_bytes(path) == expected
+
+
+def test_register_defaults_autostart_false(tmp_path, monkeypatch):
+    from codeteam2.plugin_ports import register
+
+    monkeypatch.setenv("HERDR_PLUGIN_CONFIG_DIR", str(tmp_path / "plugin"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    manifest = tmp_path / "team.toml"
+    register(manifest)
+    assert (tmp_path / "plugin" / "teams.toml").read_text() == (
+        f'[[team]]\nmanifest = "{manifest}"\nautostart = false\n'
+    )

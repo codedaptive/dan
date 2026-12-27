@@ -77,10 +77,17 @@ def test_exit_dialog(screen, expected):
     pytest.param("sleep", False, "permission", [], False, "address", id="permission"),
     pytest.param("sleep", True, "close", [], False, "no-terminals", id="no-terminals"),
     pytest.param("asked", True, "read-error", [], False, "address", id="forced-read-error"),
+    pytest.param("asked", "past-grace", "permission", [], False, "address", id="forced-past-grace-no-dialog"),
 ])
 def test_confirm_exit(tmp_path, reason, pending, mode, expected_keys, hold, record):
     keys, logs, reads = [], [], []
-    terminals = FakeTerminals()
+    def on_input(target, key):
+        keys.append((target, key))
+        if key == "3" and mode in ("close", "selected"):
+            terminals._screens[target] = "❯ " if mode == "close" else DIALOG.replace(
+                "❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
+
+    terminals = FakeTerminals(on_input=on_input)
     address = terminals.run("agent-a", str(tmp_path), ["claude"]).address
     terminals.write(address, "Allow this permission?" if mode == "permission" else DIALOG)
     read = terminals.read
@@ -91,18 +98,11 @@ def test_confirm_exit(tmp_path, reason, pending, mode, expected_keys, hold, reco
             raise TerminalError("finished", "gone")
         return read(target, lines, machine)
 
-    def on_input(target, key):
-        keys.append((target, key))
-        if key == "3" and mode in ("close", "selected"):
-            terminals._screens[target] = "❯ " if mode == "close" else DIALOG.replace(
-                "❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
-
     terminals.read = observe_read
-    terminals._input = on_input
     rt = SimpleNamespace(terminals=None if record == "no-terminals" else terminals,
                          team=SimpleNamespace(dir=tmp_path), log=logs.append,
                          clock=loop.clock, ports=loop_screen(), files=loop.files)
-    rec = {"stop_reason": reason, "stopping_at": NOW - 1 if pending else None,
+    rec = {"stop_reason": reason, "stopping_at": 999_909.0 if pending == "past-grace" else NOW - 1 if pending else None,
            "exit_confirmed": not pending, "state_since": NOW - 120,
            "clean_on_exit": True, "seat_resume": "a"}
     if record in ("address", "confirmed", "no-terminals"):
@@ -129,6 +129,9 @@ def test_confirm_exit(tmp_path, reason, pending, mode, expected_keys, hold, reco
         assert rec["clean_on_exit"] is None and rec["seat_resume"] is None
     if mode == "read-error":
         assert rec["stopping_at"] is None
+    if pending == "past-grace":
+        assert rec["stopping_at"] is None
+        assert any("unexpected dialog left for a person" in line for line in logs)
 
 
 @pytest.mark.parametrize("choice, selected, mode, expected, keys", [
@@ -147,15 +150,13 @@ def test_answer_exit_dialog(tmp_path, choice, selected, mode, expected, keys):
 
     sent = []
     pane = ExitDialogPane(selected, mode)
-    terminals = FakeTerminals()
-    address = terminals.run("seat", str(tmp_path), ["claude"]).address
-    terminals.write(address, pane.screen())
-
     def on_input(target, text):
         sent.append((target, text))
         terminals._screens[target] = pane.press(text)
 
-    terminals._input = on_input
+    terminals = FakeTerminals(on_input=on_input)
+    address = terminals.run("seat", str(tmp_path), ["claude"]).address
+    terminals.write(address, pane.screen())
     if mode == "read-error":
         def refuse_read(*args, **kwargs):
             raise TerminalError("finished", "gone")

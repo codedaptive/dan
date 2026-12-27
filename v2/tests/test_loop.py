@@ -104,11 +104,11 @@ class LoopTests(unittest.TestCase):
         self.herdr = FakeHerdr({"a": "idle", "b": "working"})
         seed_owned(self.herdr, self.team)
         self.store = loop.FakeMailStore(loop.clock)
-        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        self.rt = make_runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store,
+                               terminals=FakeTerminals(on_input=self.on_input))
         self.terminals = self.rt.terminals
         self.sent = []
         self.starts_turns = True
-        self.terminals._input = self.on_input
         self.address = {s.key: put_seat(self.rt, s, s.key) for s in self.team.sessions()}
         self.report("a", "idle")
         self.report("b", "working")
@@ -886,22 +886,18 @@ def test_screen_hold_when_the_terminal_refuses(exit_dialog_setup, call, screen, 
 _CANCELLED = "exit cancelled, left for a person"
 _DROPPED = {"stopping_at": None}
 _PENDING = {"stop_reason": "asked", "stopping_at": NOW}
-_UNSTOPPED = {"stopping_at": None, "stop_reason": None, "exit_confirmed": None}
 
 
-@pytest.mark.parametrize("selected, mode, fails, reads, stopped, keys, fields, log", [
-    pytest.param(1, "close", None, [], True, [("extract", "1")], _PENDING, None, id="dialog-exit-and-stop"),
-    pytest.param(2, "unchanged", None, [], False, [("extract", "1"), ("extract", "esc")], _DROPPED, _CANCELLED,
+@pytest.mark.parametrize("selected, mode, fails, stopped, keys, fields, log", [
+    pytest.param(1, "close", None, True, [("extract", "1")], _PENDING, None, id="dialog-exit-and-stop"),
+    pytest.param(2, "unchanged", None, False, [("extract", "1"), ("extract", "esc")], _DROPPED, _CANCELLED,
                  id="exit-not-selected-dropped"),
-    pytest.param(1, "unchanged", "read", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
+    pytest.param(1, "unchanged", "read", False, [("extract", "1")], _DROPPED, _CANCELLED,
                  id="read-after-exit-fails-dropped"),
-    pytest.param(1, "unchanged", "enter", [], False, [("extract", "1")], _DROPPED, _CANCELLED,
+    pytest.param(1, "unchanged", "enter", False, [("extract", "1")], _DROPPED, _CANCELLED,
                  id="enter-after-exit-fails-dropped"),
-    pytest.param(1, "close", None, ["❯ "], False, [], _UNSTOPPED, "left for a person",
-                 id="dialog-gone-on-confirm-restored"),
 ])
-def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, reads, stopped, keys, fields,
-                          log):
+def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails, stopped, keys, fields, log):
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
     address = put_seat(setup.rt, setup.session, "extract")
@@ -914,18 +910,14 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
     pane = ExitDialogPane(selected, mode)
     show(terminals, address, pane.screen())
     read, terminal_keys = terminals.read, terminals.keys
-    calls = []
 
     def on_input(target, text):
         sent.append((target, text))
         show(terminals, target, pane.press(text))
 
     def read_screen(target, lines=0, machine=None):
-        calls.append((target, lines))
         if fails == "read" and sent:
             raise TerminalError("finished", "gone")
-        if reads and len(calls) > 1:
-            return reads.pop(0)
         return read(target, lines, machine)
 
     def send_keys(target, pressed, machine=None):
@@ -957,7 +949,14 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
     address = put_seat(setup.rt, setup.session, "extract")
     st = setup.team.load_state()
     terminals = setup.rt.terminals
-    sent = []
+    sent, observed = [], []
+    read = terminals.read
+
+    def read_screen(target, lines=0, machine=None):
+        observed.append((target, len(sent)))
+        return read(target, lines, machine)
+
+    terminals.read = read_screen
     if selected:
         pane = ExitDialogPane(selected, mode)
         show(terminals, address, pane.screen())
@@ -974,6 +973,8 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
              "❯\n────────────────────────────────\n")
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert [setup.rt.screen_hold(setup.session, st) for _ in range(reads)] == holds
+    if selected:
+        assert sum(target == address and count == 0 for target, count in observed) == 1
     assert sent == [(address, {"enter": "\r", "esc": "\x1b"}.get(key, key)) for key in keys]
     assert setup.herdr.keys == []
     rec = st["extract"]
@@ -1047,7 +1048,7 @@ def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_
         show(terminals, target, pane.press(text))
 
     def read_screen(target, lines=0, machine=None):
-        observed.append((target, lines))
+        observed.append((target, lines, len(sent)))
         return read(target, lines, machine)
 
     terminals._input, terminals.read = on_input, read_screen
@@ -1057,7 +1058,9 @@ def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_
     setup.rt.tick()
     assert sent == [(address, key) for key in keys]
     assert bool(observed) is reads
-    assert all(target == address for target, _ in observed)
+    assert all(target == address for target, _, _ in observed)
+    if dialog and reads:
+        assert sum(count == 0 for _, _, count in observed) == 1
     assert setup.herdr.keys == []
     if ticks == 2:
         first_reads = len(observed)

@@ -22,7 +22,7 @@ def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bo
     rec = st.setdefault(s.key, {})
     text = self.screen(s, rec)
     if text and self.ports.screen.exit_dialog(text):
-        _exit_dialog(self, s, st, rec)
+        _exit_dialog(self, s, st, rec, text)
         return "exit dialog"
     prompt = self.ports.screen.permission_prompt(text) if text is not None else None
     if prompt is not None:
@@ -45,11 +45,11 @@ def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bo
     return "task list" if focused else None
 
 
-def _exit_dialog(self, s: Session, st: dict, rec: dict) -> None:
+def _exit_dialog(self, s: Session, st: dict, rec: dict, text: str) -> None:
     if (rec.get("stopping_at") and not rec.get("exit_confirmed")
             or rec.get("dialog_checked") != rec.get("state_since")):
         try:
-            self.confirm_exit(s, st)
+            self.confirm_exit(s, st, text)
         except TerminalError as e:
             self.log(f"confirm exit {s.display}: {e}")
 

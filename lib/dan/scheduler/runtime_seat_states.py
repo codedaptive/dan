@@ -18,7 +18,7 @@ class _Run(NamedTuple):
 def _after(run: _Run, event) -> _Run:
     if event.type == "status" and event.status is not None:
         return run._replace(status=seat_status(event.status), seq=event.seq)
-    if event.type == "turn":
+    if event.type == "turn" and event.state is not None:
         return run._replace(turn=event.turn)
     if event.type in ("finished", "lost"):
         return run._replace(ended=True, exit_code=event.exit_code, lost=event.type == "lost")

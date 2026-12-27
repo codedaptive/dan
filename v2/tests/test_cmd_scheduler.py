@@ -119,20 +119,20 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     now = loop.clock.now()
     rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
     sent = []
-    terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
+    pane = ExitDialogPane(1, "close") if dialog else None
+
+    def on_input(target, text):
+        sent.append((target, text))
+        if pane is not None:
+            terminals._screens[target] = pane.press(text)
+
+    terminals = FakeTerminals(on_input=on_input)
     rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
     setup.team._write_state({"extract": rec})
     address = put_seat(rt, setup.session, "extract")
     terminals.report(address, status)
     if dialog:
-        pane = ExitDialogPane(1, "close")
         terminals.write(address, pane.screen())
-
-        def on_input(target, text):
-            sent.append((target, text))
-            terminals._screens[target] = pane.press(text)
-
-        terminals._input = on_input
     cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name="Coord-extract", force=True))
     out = capsys.readouterr().out
     saved = setup.team.load_state()["extract"]

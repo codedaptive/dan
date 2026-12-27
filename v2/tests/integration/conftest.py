@@ -16,7 +16,7 @@ from dan.model.errors import NetworkError
 from dan.fakes.panes import FakePanes
 from dan.model.team import Session
 from dan.scheduler.runtime import Runtime
-from test_team_hc_support import hc_team  # noqa: F401
+from hc_team_support import hc_team  # noqa: F401
 
 
 def _runtime(herdr=None):

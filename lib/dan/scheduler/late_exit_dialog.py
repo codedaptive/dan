@@ -28,7 +28,7 @@ def late_exit_dialog(rt: Runtime, sessions: dict[str, Session], status: dict[str
         try:
             text = rt.terminals.read(address, lines=20)
             if rt.ports.screen.exit_dialog(text):
-                rt.confirm_exit(s, st)
+                rt.confirm_exit(s, st, text)
         except TerminalError as e:
             rt.log(f"confirm exit {s.display}: {e}")
 
