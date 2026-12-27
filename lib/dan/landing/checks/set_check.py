@@ -97,7 +97,7 @@ def _source(ports: LandingPorts, team: Team, name: str, member: dict, pins: list
     tree = member_folder(ports, zone, rec)
     if tree is None:
         raise CouldNotRun(f"{label} has not joined and has no request folder, so it has no tree to check; "
-                          f"cut it (codeteam-land {team.manifest} wo-cut {zone} {wo}) or join it first")
+                          f"cut it (codeteam-land {team.manifest} wo-cut {zone} {wo})")
     base = tool_check_base(ports, team, tree)
     paths = own_diff_paths(ports, team, tree, base, rec.get("paths"))
     if not paths:

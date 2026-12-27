@@ -24,7 +24,7 @@ def _commit(ports: LandingPorts, team: Team, zone: str, wo: str, members: list[d
             return held
         return git_stdout(ports, team.repo, "rev-parse", partner_side(ports, team, f"{zone}/{wo}" if joined else zone))
     except (OSError, ValueError, RuntimeError) as error:
-        raise RuntimeError(f"{zone}:{wo} cannot be pinned: {error}") from error
+        raise RuntimeError(f"{zone}:{wo} pin cannot be read: {error}") from error
 
 
 def _held_commit(ports: LandingPorts, team: Team, zone: str, wo: str, members: list[dict]) -> str | None:

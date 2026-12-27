@@ -48,10 +48,10 @@ def cut_partners(ports: LandingPorts, team: Team, zone: str, wo: str, partners: 
                 f"{', '.join(zones)} to publish (SPEC v5.5 §19)"
             )
         _refuse_unnamed_request(team, record_set, zone, wo, partners, zones)
-    ensure_zone_branch(ports, team, zone)
     if names_request(waiting, zone, wo):
         partners = folders_partners.set_partners(ports, team, zone, waiting, partners, joining=False)
-        folders_refuse.refuse_stale_partners(ports, team, zone, record_set["name"], partners)
+        folders_refuse.refuse_stale_partners(ports, team, zone, wo, record_set["name"], partners)
+    ensure_zone_branch(ports, team, zone)
     return partners
 
 
