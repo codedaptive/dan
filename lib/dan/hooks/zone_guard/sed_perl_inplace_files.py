@@ -1,30 +1,55 @@
 import re
 
 
-_SCRIPT_OPTIONS = ("-e", "-f", "--expression")
+_SED_SCRIPT_OPTIONS = ("-e", "-f", "--expression", "--file")
 
 
-def _has_script(cmd, args):
-    if cmd == "perl":
-        return any(a in _SCRIPT_OPTIONS or (a.startswith("-") and "e" in a[1:]) for a in args)
-    return any(a in (*_SCRIPT_OPTIONS, "--file") or a.startswith(("-e", "-f", "--expression=", "--file=")) for a in args)
+def _perl_inplace_files(args: list[str]) -> list[str]:
+    inplace = False
+    has_script = False
+    rest = []
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            rest.extend(words)
+            break
+        if not word.startswith("-"):
+            rest.append(word)
+            continue
+        switch = re.search(r"[ei]", word)
+        if not switch:
+            continue
+        if switch.group() == "i":
+            inplace = True
+            continue
+        has_script = True
+        if switch.end() == len(word):
+            next(words, None)
+    if not inplace:
+        return []
+    return rest if has_script else rest[1:]
 
 
-def _inplace(cmd, args):
-    if cmd != "perl" and any(a == "--in-place" or a.startswith("--in-place=") for a in args):
+def _sed_inplace(args: list[str]) -> bool:
+    if any(a == "--in-place" or a.startswith("--in-place=") for a in args):
         return True
     return any(re.match(r"-[a-zA-Z]*i", a) for a in args)
 
 
 def sed_perl_inplace_files(cmd: str, args: list[str]) -> list[str]:
-    if not _inplace(cmd, args):
+    if cmd == "perl":
+        return _perl_inplace_files(args)
+    if not _sed_inplace(args):
         return []
     rest = []
     words = iter(args)
-    options = _SCRIPT_OPTIONS if cmd == "perl" else (*_SCRIPT_OPTIONS, "--file")
     for a in words:
-        if a in options or (cmd == "perl" and a.startswith("-") and a.endswith("e")):
+        if a in _SED_SCRIPT_OPTIONS:
             next(words, None)
         elif a and not a.startswith("-"):
             rest.append(a)
-    return rest if _has_script(cmd, args) else rest[1:]
+    has_script = any(
+        a in _SED_SCRIPT_OPTIONS or a.startswith(("-e", "-f", "--expression=", "--file="))
+        for a in args
+    )
+    return rest if has_script else rest[1:]

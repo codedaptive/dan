@@ -18,8 +18,9 @@ def judge_glob_qualifiers(ctx, cmd, places, packages_only, envs, process, handed
         deny(f"the guard could not read the zsh glob qualifier `{e}`; name the files without the qualifier")
     if not bodies:
         return
-    with commands_ahead(ctx, multiple_commands(cmd, len(bodies))):
-        for body in bodies:
+    earlier = multiple_commands(cmd, qualifier=True)
+    for index, body in enumerate(bodies):
+        with commands_ahead(ctx, earlier or index > 0):
             for here, sin in dict.fromkeys(places):
                 spend_judgement(ctx, judge_substitutions._BUDGET)
                 ctx.check_command(ctx, body, here, packages_only, envs, sin, process, handed)

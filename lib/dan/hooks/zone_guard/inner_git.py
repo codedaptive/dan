@@ -16,9 +16,12 @@ from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.say_body import say_body
+from dan.hooks.zone_guard.sed_script_targets import sed_script_targets
+from dan.hooks.zone_guard.sed_scripts import sed_scripts
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
+from dan.hooks.zone_guard.writer_options import writer_options
 from dan.model.errors import Denied
 
 _MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
@@ -39,11 +42,24 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
         awk_program(ctx, words, cwd)
         return
     refuse_ssh_local(ctx, cmd, words, stdin)
-    arguments = runner_arguments(cmd, words)
+    arguments = runner_arguments(cmd, _sed_words(cmd, words) if cmd in ("sed", "gsed") else words)
     if stdin is not None:
         _check_stdin(ctx, cmd, words, stdin, arguments)
         _stdin_git(ctx, arguments, cwd, envs, stdin)
     judge_arguments(ctx, cmd, arguments, cwd, envs)
+
+
+def _sed_words(cmd, words):
+    positions = []
+    options = list(writer_options(cmd, words[1:], positions=positions))
+    scripts, _ = sed_scripts(options)
+    result = words[:]
+    for index in reversed(scripts):
+        kind, value = options[index]
+        if kind != "f" and (parsed := sed_script_targets(value)) is not None:
+            start = positions[index] + 1
+            result[start:start + 1] = parsed[2]
+    return result
 
 
 def _check_stdin(ctx, cmd, words, stdin, arguments):

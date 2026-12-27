@@ -3,11 +3,16 @@ import os
 import re
 from pathlib import Path
 
+from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.mentioned_docs import mentioned_docs
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.sed_script_targets import sed_script_targets
+from dan.hooks.zone_guard.sed_scripts import sed_scripts
+from dan.hooks.zone_guard.segments import segments
+from dan.hooks.zone_guard.split_redirects import split_redirects
+from dan.hooks.zone_guard.writer_options import writer_options
 from dan.model.errors import TextError
 
 
@@ -15,14 +20,20 @@ def _is_stream(word):
     return word in ("-", "/dev/stdin") or word.startswith(("/dev/fd/", "/proc/self/fd/"))
 
 
-def _repeated_script(command, word):
+def _write_words(command, options):
+    if any(key in ("i", "I", "in-place") for key, _ in options):
+        yield from (word for key, word in options if key == "operand")
+    yield from split_redirects(tokens(command))[1]
+
+
+def _repeated_script(command, word, options):
     name = Path(word).name
     if not name or _is_stream(word):
         return False
-    command = command.translate(str.maketrans("", "", "'\"\\"))
-    if len(re.findall(rf"{re.escape(name)}(?![\w.-])", command)) > 1:
+    plain = command.translate(str.maketrans("", "", "'\"\\"))
+    if len(re.findall(rf"{re.escape(name)}(?![\w.-])", plain)) > 1:
         return True
-    for token in re.split(r"[\s;&|<>()]+", command):
+    for token in _write_words(command, options):
         pattern = re.sub(r"\{[^{}]*\}", "*", token)
         if re.search(r"[*?\[]", pattern) and fnmatch.fnmatchcase(name, Path(pattern).name):
             return True
@@ -41,18 +52,10 @@ def _read_script(ctx, word, cwd):
         return None
 
 
-def _scripts(options):
-    if scripts := [(key, value) for key, value in options if key in ("e", "f")]:
-        return scripts, False
-    operands = [value for key, value in options if key == "operand"]
-    suffix = ("i", "") in options or ("I", "") in options
-    scripts = [("e", value) for value in operands[:2 if suffix else 1]]
-    return scripts, len(scripts) > 1
-
-
-def _parse(ctx, kind, value, cwd, fallback_texts):
+def _parse(ctx, options, index, cwd, fallback_texts):
+    kind, value = options[index]
     if kind == "f":
-        if _repeated_script(ctx.state.TOP_LEVEL_COMMAND, value):
+        if _repeated_script(ctx.state.TOP_LEVEL_COMMAND, value, options):
             fallback_texts.append(ctx.state.TOP_LEVEL_COMMAND)
             return None, f"sed: the command writes the sed script it reads: `{value}`"
         text = _read_script(ctx, value, cwd)
@@ -69,35 +72,41 @@ def _parse(ctx, kind, value, cwd, fallback_texts):
 
 
 def _collect(ctx, options, cwd, fallback_texts):
-    scripts, ambiguous = _scripts(options)
+    scripts, ambiguous = sed_scripts(options)
     targets = []
     failure = None
     file_failure = None
     parsed_any = False
-    for kind, value in scripts:
-        parsed, reason = _parse(ctx, kind, value, cwd, fallback_texts)
+    for index in scripts:
+        parsed, reason = _parse(ctx, options, index, cwd, fallback_texts)
         if parsed is None:
             failure = failure or reason
-            if kind == "f":
+            if options[index][0] == "f":
                 file_failure = file_failure or reason
             continue
         parsed_any = True
-        outputs, executes = parsed
+        outputs, executes, _ = parsed
         if executes and lane_session(ctx):
             return [], "sed: the script runs the pattern space as a shell command", file_failure
         targets.extend(outputs)
     return targets, None if ambiguous and parsed_any else failure, file_failure
 
 
+def _process_scripts(command):
+    scripts = [word for segment in segments(tokens(command)) for key, word in writer_options("sed", segment)
+               if key == "f" and not _is_stream(word)]
+    return bool(scripts) and all(word in ("<(", ">(") for word in scripts)
+
+
 def _script_refusal(ctx, options, process):
     files = [word for key, word in options if key == "f"]
-    if not files or designer_seat(ctx):
-        return None
     for word in files:
-        if process or _is_stream(word):
+        if (process or _is_stream(word)) and not designer_seat(ctx):
             return (f"sed: the guard cannot read a sed script from stdin: `{word}`; "
                     "write the script to a file or pass it with -e")
-    if ctx.state.AHEAD:
+    if not ctx.state.AHEAD or all(map(_is_stream, files)):
+        return None
+    if not process or not _process_scripts(ctx.state.TOP_LEVEL_COMMAND):
         return ("sed: another command runs ahead of sed -f on this line and could write its script; "
                 "run sed -f on its own line")
     return None

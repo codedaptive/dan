@@ -53,21 +53,30 @@ def _long(cmd, word, words):
     name = long_option(prefix, _FLAGS[cmd] | values.keys())
     if name is None:
         yield "unknown", word
+    elif name == "in-place":
+        yield name, value
     elif name in values:
         yield values[name], value if equal else _take(words)
 
 
-def writer_options(cmd: str, args: list[str]) -> Iterator[tuple[str, str]]:
-    """Yield operands, value options and unresolved options in argument order."""
-    words = deque(args)
+def _options(cmd, words):
+    operands = False
     while words:
         word = words.popleft()
-        if word == "--":
-            yield from (("operand", value) for value in words)
-            return
-        if word.startswith("--"):
-            yield from _long(cmd, word, words)
-        elif word == "-" or not word.startswith("-"):
+        if operands or word == "-" or not word.startswith("-"):
             yield "operand", word
+        elif word == "--":
+            operands = True
+        elif word.startswith("--"):
+            yield from _long(cmd, word, words)
         elif option := _short(cmd, word, words):
             yield option
+
+
+def writer_options(cmd: str, args: list[str], *, positions: list[int] | None = None) -> Iterator[tuple[str, str]]:
+    """Yield options and operands in order, optionally recording each value's index in args."""
+    words = deque(args)
+    for option in _options(cmd, words):
+        if positions is not None:
+            positions.append(len(args) - len(words) - 1)
+        yield option

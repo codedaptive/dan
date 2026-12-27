@@ -12,10 +12,10 @@ _BUDGET = 1024
 
 def _by_pair(cmd, inners, pairs, packages_only):
     grouped = {}
-    for inner, choices in zip(inners, pairs):
+    for index, (inner, choices) in enumerate(zip(inners, pairs)):
         commands = substitution_commands(cmd, inner, read=not packages_only)
         for pair in dict.fromkeys(choices):
-            grouped.setdefault(pair, []).extend(commands)
+            grouped.setdefault(pair, []).extend((index, command) for command in commands)
     return grouped.items()
 
 
@@ -44,7 +44,7 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
         _refuse(ctx, cmd, e)
     ctx.state._judging += 1
     try:
-        with commands_ahead(ctx, multiple_commands(cmd, len(inners))):
+        with commands_ahead(ctx, multiple_commands(cmd)):
             _judge_pairs(ctx, _by_pair(cmd, inners, pairs, packages_only), packages_only, envs, process)
     except (ValueError, RecursionError) as e:
         _refuse(ctx, cmd, e)
@@ -54,9 +54,10 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
 
 def _judge_pairs(ctx, pairs, packages_only, envs, process):
     for (here, sin), bodies in pairs:
-        for inner in bodies:
+        for index, inner in bodies:
             spend_judgement(ctx, _BUDGET)
-            ctx.check_command(ctx, inner, here, packages_only, envs, sin, process)
+            with commands_ahead(ctx, index > 0):
+                ctx.check_command(ctx, inner, here, packages_only, envs, sin, process)
 
 
 def _refuse(ctx, cmd, e):
