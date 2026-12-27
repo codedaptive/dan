@@ -69,6 +69,7 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", "integration", "integration", "integration", False, False, "main", id="rust-file-integration"),
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "main", id="rust-module-declared"),
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "sibling", id="rust-sibling-root-declared"),
+    pytest.param("tests/validation/x.rs", None, "unit", None, False, True, "validation-sibling", id="rust-validation-sibling-declared"),
     pytest.param("crates/x/tests/stamp_tests/a/mod.rs", None, "integration", "integration", True, True, "main", id="rust-nested-mod-declared"),
     pytest.param("crates/x/tests/stamp_tests/a/mod.rs", None, "integration", "integration", True, True, "sibling-nested", id="rust-sibling-nested-declared"),
     pytest.param("crates/x/tests/top.rs", None, "unit", None, False, True, "main", id="rust-outside-target-declared"),
@@ -103,6 +104,12 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group, p
         if target.endswith("/a/mod.rs"):
             (repo / target).parent.mkdir(parents=True)
             (repo / target).write_text("fn sample() {}\n")
+    elif root == "validation-sibling":
+        (repo / "Makefile").write_text("test-one:\n\t@true\n")
+        (repo / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        (repo / "tests/validation").mkdir(parents=True)
+        (repo / "tests/validation.rs").write_text("fn main() {}\n")
+        (repo / target).write_text("fn sample() {}\n")
     elif not (repo / target).suffix:
         (repo / target).mkdir(parents=True)
         (repo / target / "test_x.py").write_text("def test_x(): pass\n")
