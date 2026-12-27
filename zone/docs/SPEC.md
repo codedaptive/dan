@@ -252,8 +252,10 @@ Dan writes a new top-level entry in ~/devlop."
   names a folder there too, never one at the top of `~/devlop`.
 - **One home for the paths.** Every path a Dan program writes under the home folder comes from `dan.paths` (house design
   rule 1). `dan.paths.state_root.state_root(home: str | Path) -> Path` is `home/.local/state/codeteam`;
-  `dan.paths.metrics_dir.metrics_dir(home: str | Path) -> Path` is `state_root(home)/ddfactory`. Both are pure. The
-  caller passes `Path.home()` at the edge and creates what it writes. A program that builds a home path of its own
+  `dan.paths.metrics_dir.metrics_dir(home: str | Path) -> Path` is `state_root(home)/ddfactory`;
+  `dan.paths.mail_outbox.mail_outbox(home)` is `state_root(home)/mail-outbox` and
+  `dan.paths.statusline_metrics_dir.statusline_metrics_dir(home)` is `metrics_dir(home)/control/gauntlet/statusline`.
+  These functions are pure. The caller passes `Path.home()` at the edge and creates what it writes. A program that builds a home path of its own
   breaks rule 1, and the change reviewer lists it.
 - **The check that fails when Dan writes a new entry.** It is a test of Dan's code, not a scan of the machine:
   - Every test that runs a Dan program under a temporary home ends with one shared assertion, kept once at the lowest
@@ -333,6 +335,17 @@ Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pur
   `.git`, `cargo-target`, `target`, `DerivedData`, `.build` or `node_modules` are not walked, at any depth
   below `dest_tree`. Commit times are never used. An OSError on one file skips that file; a `source_tree` that is
   not a folder changes nothing.
+
+### Landing manifest reader
+
+- `dan.manifest.v54_refusal.v54_refusal(manifest)` returns `"v5.4 landing no longer exists; remove v55 = false"` when `[land]` is a table with `enabled = true` and the v5.5 resolver does not select v5.5. Otherwise it returns `None`.
+- `dan.manifest.landing.jin_explicitly_off(team)` is true only for an integer `[land] jin = 0`, not a boolean. `jin_off_team_tree(team, folder, team_root)` requires Jin to be explicitly off and the string folder to be lexically relative to the nonempty string team root. A non-absolute team root raises `ManifestError`.
+
+### Release-line manifest readers (SPEC v5.5 §25)
+
+- `dan.manifest.branch_lines.branch_lines(m)` returns `BranchLine` values. Without `branches.lines`, it returns one line using `base` (default `main`) and the optional flat candidate. With `lines`, it requires a nonempty array of tables with unique, nonempty `develop` strings, optional nonempty `candidate` strings and no per-line `main`; invalid input raises `ManifestError`.
+- `dan.manifest.branch_lines_mismatch.branch_lines_mismatch(m)` returns a reason when a declared lines array has no `base`, or when `base` or a present flat `branches.develop` or `branches.candidate` differs from the first line; otherwise it returns `None`. Invalid lines raise `ManifestError`.
+- `dan.manifest.check_branches.check_branches(text)` parses the manifest, refuses table-header forms of `branches.lines`, applies these checks and refuses more than two lines with candidates. A refusal raises `ManifestError`.
 
 ### Seat names in `lib/dan/manifest/seats.py` (SPEC v5.5 §24.3)
 
@@ -1110,8 +1123,12 @@ takes its CPU with it, so that work is not observed.
 
 ### bin/zone-tool clean: build output in a zone folder
 
-Usage: `zone-tool clean [--no-wait] <zone root>`. The walk is `clean_tree` in `lib/dan/zone/clean_tree.py`. It removes
-each build-output folder it finds. A folder it cannot remove gets `zone-clean: could not remove <path>: <error>` on
+Usage: `zone-tool clean [--no-wait] <zone root>`. The root must be a nonempty resolved path other than `/`, the top
+of a Git worktree, and the checkout from which zone-tool runs; otherwise clean refuses with exit 2 and removes nothing.
+The walk is `clean_tree` in `lib/dan/zone/clean_tree.py`. It walks the shared build-output folder names at every depth,
+without entering `.git` or symlinks. A named folder that is not build output is kept and walked into, printing
+`zone-clean: kept <path> (holds tracked files)`. Each removal prints `zone-clean: removed <path> (<N> bytes)`, followed
+by `zone-clean: freed <N> bytes`. It removes each build-output folder it finds. A folder it cannot remove gets `zone-clean: could not remove <path>: <error>` on
 stderr and the walk carries on. `freed` counts only the folders it removed, and the command exits 1 when any removal
 failed (0 when all succeeded, 2 on a refusal). On a ccjin team the 1 passes through unchanged; zone-clean is not a run
 job, so no verdict reads it.
@@ -1714,7 +1731,7 @@ nothing.
 name> --tree <root>` and prints its stdout as is; its stderr passes straight through as it is written. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
 under `CODETEAM_LANDING=1` and inside a build-queue job whose ticket verifies: `CODETEAM_BUILDQ_TICKET` is set and
 the held-ticket check (build-queue.md "Inheriting") passes on it. When a named running non-slot job has no pid yet and its runner is alive, zone-tool's held-ticket check waits up to `CODETEAM_BUILDQ_START_WAIT` for the pid before deciding whether the ticket verifies. A ticket variable alone, empty or naming a job that
-fails the check, skips nothing, and the folder is widened as for any other call (ADR 0228). When a widen record exists, the widen takes `<gitdir>/codeteam-widen.json.lock`; if the lock cannot be made it prints `zone-tool: request folder not widened: <error>` and the check and widen run without the lock. Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
+fails the check, skips nothing, and the folder is widened as for any other call (ADR 0228). A Wuji request with a widen record path takes `<gitdir>/codeteam-widen.json.lock` around the state recheck, check, widen and record write. A waiter rechecks after acquiring the lock and skips the check and widen if the record is now current. Ordinary checkouts take no widen lock. If the lock cannot be made it prints `zone-tool: request folder not widened: <error>` and the check and widen run without the lock. Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
 `JjError` before the widen starts, not a stderr line. If the widen lock reaches its deadline, zone-tool reports `widen lock held past its deadline; widen record not written` on stderr, still attempts a needed widen, and does not write the widen record without the lock.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
@@ -2406,6 +2423,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them. This holds for a team whose
     gates have not switched to Jin 2.0. On a `jin = 2` team, G7 is one `ccjin prove` with no steps, and its exit 0
     passes even when nothing needed to run (SPEC v5.5 §1 principle 8, "The exits"; ADR 0264 amendment 2).
+  - **A runner stopped before tests is not blamed on a squash.** A failed or hung G7 step with no evidence that tests
+    ran is a runner fault when stopped by exit 124, a signal exit, HUNG, or the corresponding last zone-test summary.
+    It is recorded in `g7_refused`, not `g7_failures`, and the batch waits for a rerun. When tests ran, failure
+    attribution follows the ordinary rule.
+  - **Cargo changes reach test roots.** Root reach uses the base when selecting affected crates from changed Cargo
+    manifests and lockfiles, and reaches roots at or below those crates. When Cargo reach cannot be determined it
+    reaches every candidate root.
   The zones are `g7_owner_zones`' (`bin/land_v55/g7_owner_zones.py`) when the team sets `[land] test_owners`: the
   sorted owners (`path_test_owner`'s answer, or on a tie every zone whose own list names the test: the map is asked with the file stem, or with the whole path when the stem has a dot, as in `check.test.ts`) of the tests `codegraph affected` names, from `index_root`'s index (the folder's, else `team.repo`'s), for the non-document paths and of the
   changed test files among them, joined with the `[land.contracts]` consumers of any path that matches a pattern (when every path is a plain
@@ -2801,8 +2825,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `set NAME: <wo> not released: <tree> is not a git work tree`. A release that conflicts keeps its partners and
     prints `set NAME: <wo> keeps its partners: its release conflicts in <tree>`. Otherwise the record loses
     `v55_set`, `partners` and `merge_parents` and is saved, printing `set NAME: <wo> taken out of the set`; a
-    record with no partners is left as it is). It then removes the set (`end_set`), printing `set NAME: ended`.
-    Even when a release conflicts the set ends, with exit 3 naming those requests.
+    record with no partners is left as it is). Each member's released or kept outcome is recorded before the next
+    release; a kept member retains its partner metadata. An unjoined partner holds the whole release. Otherwise
+    `end_set` retires the set record under `land/sets/<name>.retired.json`, printing `set NAME: ended`, even when a
+    release conflicts; exit 3 names those requests. If the set is replaced during release, the new set is kept.
   - **`codeteam-land <m> accept-positions`** (`dan.landing.positions.accept` `accepted_publications`): a landed
     squash that base reached outside the tool gets its PUBLISHED_FILE row, then ends each landing set that
     publication completes, as publish does (SPEC v5.5 §17 step 8): the set ends once every member has published a

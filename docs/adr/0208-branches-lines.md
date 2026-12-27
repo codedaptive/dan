@@ -1,8 +1,8 @@
 # 0208: release lines in the manifest, `[branches] lines`
 
 - **Date:** 2026-12-23
-- **Status:** accepted. Shared's reader is built (f23bfcb58 and 474748c76 on zone/shared) and reaches `develop-1.x` in
-  shared's next squash. Land's multi-base landing and line switch build on it.
+- **Status:** accepted. Shared's reader is built (f23bfcb58 and 474748c76 on zone/shared) and landed in shared's
+  squash `xvvklnuprvptyoyyrrmsoomqmtzuuszk`. Land's multi-base landing and line switch build on it.
 - **Who decided:** Bob set the branch standard (2026-12-22, via creator #41979). The designer settled its manifest
   form for shared (#41994) and land (#42019). Kong's check on shared's reader (severity 2, `branch_lines.py:32`)
   found it missing from the spec, and the designer wrote it.
