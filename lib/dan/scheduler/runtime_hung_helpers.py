@@ -9,26 +9,24 @@ from ._dead_helpers import _dead_helpers
 from .model_turn_at import model_turn_at
 from .waiting_helpers import waiting_helpers
 
-# §4.5 names a dead helper within 5 minutes; the dead pass reads the helpers' records at most this often. The first
-# pass waits this long after the loop first sees the session, so a restart's first prompt, which may name a dead
-# helper itself, is in the transcript when it runs.
 DEAD_CHECK_S = 60
 
 
 def hung_helpers(self, s: Session, st: dict, status: str) -> None:
     """Each helper of the session's current start whose transcript ends on an api-request more than 15 minutes old
-    (waiting_helpers) is recorded in rec["helpers"][id] with when the loop first found it waiting. Once a seat of
-    its family has finished a turn after that, it is hung: every helper found hung in one tick goes in ONE NOTE to
-    the session, which stops its own helper that is hung or holds a hung one and starts it again (the parent knows
-    what it was doing, §7.5). A helper is named once; one not named that no longer waits is dropped. Then, at most
-    once a minute (rec["helpers_checked_at"]), the helpers whose records show them dead (helper_state) go in ONE NOTE
-    of their own (_note_dead)."""
+    (waiting_helpers, which reads only the transcripts changed since its last pass) is recorded in
+    rec["helpers"][id] with when the loop first found it waiting. Once a seat of its family has finished a turn after
+    that, it is hung: every helper found hung in one tick goes in ONE NOTE to the session, which stops its own helper
+    that is hung or holds a hung one and starts it again (the parent knows what it was doing, §7.5). A helper
+    is named once; one not named that no longer waits is dropped. Then, at most once a minute
+    (rec["helpers_checked_at"]), the helpers whose records show them dead (helper_state) go in ONE NOTE of their own
+    (_note_dead)."""
     rec = st.setdefault(s.key, {})
     path = self.transcript(rec)
     if not path:
         return
     now = self.clock.now()
-    waiting = waiting_helpers(self.files, path, rec.get("starting_at"), now)
+    waiting = waiting_helpers(self.files, path, rec.get("starting_at"), now, reads=self.transcript_reads)
     seen = rec.setdefault("helpers", {})
     ids = {h["id"] for h in waiting}
     for i, e in list(seen.items()):

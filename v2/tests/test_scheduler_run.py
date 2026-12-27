@@ -3,6 +3,8 @@
 import unittest
 from types import SimpleNamespace
 
+import pytest
+
 from dan.scheduler import runtime_tick
 from dan.testing import scheduler as loop
 
@@ -146,6 +148,24 @@ class RealTickRunTests(unittest.TestCase):
             self.rt.tick()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
         self.assertEqual(self.rt.waited, 0)
+
+
+@pytest.mark.parametrize("status", ["idle", "done"])
+def test_tick_delivers_before_helper_scan_and_patrol(tmp_path, status):
+    team = FakeTeam(tmp_path, ["a"])
+    herdr = FakeHerdr({"a": status})
+    seed_owned(herdr, team)
+    store = FakeStore()
+    store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for a")
+    rt = make_runtime(team, log=lambda *_: None, herdr=herdr, store=store)
+    rt.workspace = lambda create=True: "w1"
+    rt.transcript = lambda rec: None
+    calls = []
+    rt.hung_helpers = lambda *args: calls.append("hung_helpers")
+    rt.deliver = lambda *args: calls.append("deliver")
+    rt.patrol = lambda *args: calls.append("patrol")
+    rt.tick()
+    assert calls == ["deliver", "hung_helpers", "patrol"]
 
 
 def test_reload_publishes_only_a_rendered_team():

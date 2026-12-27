@@ -80,7 +80,7 @@ def patrol(self, status, st, now):
     except Exception as e:
         self.log(f"patrol: early save failed: {type(e).__name__}: {e}")
     try:
-        lines = findings(self.ports, self.team, status, st, self.store, now, self.log)
+        lines = findings(self.ports, self.team, status, st, self.store, now, self.log, self.transcript_reads)
     except Exception as e:
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
         return

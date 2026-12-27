@@ -162,18 +162,6 @@ def tick(self):
         if k in sessions:
             clean_idle_lane(self.ports, self.team, sessions[k], self.log)
         st[k]["clean_on_exit"] = None
-    # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
-    # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
-    # so the record follows the screen and clears when someone goes back to its main conversation or sends
-    # or clears the text. A session with a pending stop (its /exit not yet confirmed) is read
-    # too: herdr can show it working rather than blocked, and then plan never schedules confirm_exit, so its
-    # exit dialog is answered by this read (screen_hold). A session herdr shows blocked, or recorded at a
-    # permission prompt, is read too: a blocked session with no mail is never delivered to, so its permission
-    # question is seen, timed and answered No by this read (screen_hold, Runtime.permission_no), unless the
-    # identity check refuses the No (identity_refused): then it is timed again. When plan
-    # delivers to it, deliver reads the screen again in the same tick. A session in an API retry episode, or one
-    # herdr shows working whose transcript ends on an unanswered api-request, has its pane read by api_retry
-    # (SPEC-api-retry-wait-2026-12-02 §1.2); an open stall (api_stall) and helpers (hung_helpers) read transcripts.
     for k, s in sessions.items():
         rec = st.get(k, {})
         if status.get(k) != "absent" and (status.get(k) == "blocked" or rec.get("prompt_since")
@@ -186,13 +174,12 @@ def tick(self):
     for k, s in sessions.items():
         rec, here = st.get(k, {}), status.get(k)
         p = self.transcript(rec) if here == "working" and not rec.get("api_retry") else None
-        # Every tick, every working session: a 64 KB tail holds an api-request record (a few KB) whole.
         retry = rec.get("api_retry") or p and pending_request(self.files, p, tail=65_536)
-        for act, due in (("api_stall", rec.get("api_stall")), ("api_retry", retry), ("hung_helpers", here != "absent")):
+        for act, due in (("api_stall", rec.get("api_stall")), ("api_retry", retry)):
             try:
                 if due:
                     getattr(self, act)(s, st, here)
-            except (HerdrError, OSError) as e:  # a file gone or unwritable is logged like herdr's error
+            except (HerdrError, OSError) as e:
                 self.log(f"{act} {s.display}: {e}")
     # A lead can keep herdr at working through many turns. Establish the seat's own turn end before
     # checking the hook, even with no pending mail. A command that ran can also settle awaiting_turn.
@@ -275,6 +262,12 @@ def tick(self):
     self.waited = waited
     if waited:
         self.log(f"{waited} action(s) wait for a fresh observation: this loop acted after its last observation")
+    for k, s in sessions.items():
+        if status.get(k) != "absent":
+            try:
+                self.hung_helpers(s, st, status.get(k))
+            except (HerdrError, OSError) as e:
+                self.log(f"hung_helpers {s.display}: {e}")
     if not (self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)()):
         # idle_mode "clear": an idle session goes to a handoff and is cleared instead of compacted (idle_clear).
         idle = "idle_clear" if getattr(self.team, "idle_mode", "compact") == "clear" else "refresh_idle"

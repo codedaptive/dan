@@ -15,8 +15,6 @@ from .record_seat_fault import record_seat_fault
 
 @dataclass(frozen=True)
 class CodexQueueTransport:
-    """Queues a message on a Codex thread; on failure records a fault and types it into the pane."""
-
     codex: str | None
     thread: str | None
     proc: Proc
@@ -26,12 +24,14 @@ class CodexQueueTransport:
     fault_path: Path | None
     folder: str
     log: Callable[[str], None]
+    orchestrator: str
+    send: Callable[[str, str], object]
 
     def deliver(self, agent_name: str, text: str) -> None:
         if self._queued(agent_name, text):
             return
         record_seat_fault(self.files, self.clock, self.fault_path, reason="codex-queue-failed", folder=self.folder,
-                          log=self.log, who=agent_name)
+                          log=self.log, who=agent_name, orchestrator=self.orchestrator, send=self.send)
         self.pane.deliver(agent_name, text)
 
     def _queued(self, agent_name: str, text: str) -> bool:

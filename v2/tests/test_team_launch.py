@@ -68,8 +68,6 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check, re
     else:
         omits_real_home = os.path.expanduser("~") not in script
         assert omits_real_home
-        omits_user_home = "/Users/bob" not in script
-        assert omits_user_home
 
 
 def launch_exports(team_inputs, d, key, land=False, env=None):

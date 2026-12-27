@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from dan.ports.patrol import PatrolPorts
 
 
-def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None):
+def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None, reads=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
     holds (team/held/<lane>, read each round) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
@@ -51,7 +51,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
 
     The held-on-purpose list rides along once a day, using the timestamp in team.dir/parked.json.
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
-    they ride along once when first seen and never wake (patrol_wakes)."""
+    they ride along once when first seen and never wake (patrol_wakes). reads: lead_state's, kept by the loop."""
     ports.ledger.begin_round()
     now = now or ports.clock.now()
     t, tj = ports.ledger.patrol_team(team), team.team_json()
@@ -81,7 +81,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         if n in held:
             continue
         flags += lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=records,
-                                    wake_mail=wake_mail, retired=retired)
+                                    wake_mail=wake_mail, retired=retired, reads=reads)
     orc = _orchestrator(team, store)
     commits = _commits(ports, t, now)
     for n, r in sorted(tj["lanes"].items()):
@@ -100,8 +100,8 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                                                  ledgered=ledgered)
     except Exception:
         pass
-    flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log)
-    flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
+    flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, landing, now, st, log=log, reads=reads)
+    flags += request_age_lines(ports.files, t.root / "land", records, st, now, held, reads=reads)
     try:
         flags += waiting_reviews(ports.files, t.root / "land", now, team.manifest)
     except Exception:

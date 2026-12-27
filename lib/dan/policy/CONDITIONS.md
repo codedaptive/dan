@@ -22,6 +22,7 @@
 - Patrol also takes a row's lead id from the start of its stage (`lead <id>`) — v2/tests/test_patrol_stage_lead_tokens.py::test_stage_lead_tokens
 - A row with no `agent-` tree token and no tree that exists (`dan.policy.stage_only_row`) gets a line only when its lead is found, whether or not v1 lists it; a listed active one still counts running — v2/tests/test_quiet_judges_lanes.py::test_lane_lines
 - One found-only predicate: a row whose tree field holds no `agent-` token and whose tree does not exist (the caller checks the file system and passes tree_exists) is stage-only — v2/tests/test_stage_only_row.py::test_stage_only_row
+- Given each transcript's (size, mtime_ns) and the signatures last seen, changed_transcripts names only the transcripts that are new or changed — v2/tests/test_changed_transcripts.py::test_changed_transcripts
 
 ## Scheduler
 

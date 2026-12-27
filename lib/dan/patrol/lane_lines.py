@@ -15,7 +15,7 @@ from dan.timefmt.stamp import Stamp, stamp
 
 
 def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None,
-               *, retired: frozenset[str] = frozenset()) -> list[str]:
+               *, retired: frozenset[str] = frozenset(), reads: dict | None = None) -> list[str]:
     """Lane n's patrol lines, in order: IDLE WITH WORK, a line for the lead of each judged row, SERIAL, parked rows,
     ASLEEP WITH WORK, ABSENT WITH MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the
     loop's state per session; pending: key -> the count of its waiting mail that wakes (neither ride-along nor no-wake);
@@ -41,7 +41,7 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     session transcript (st[n]["transcript"]); with no transcript it gets "", so v1 reads no registry and each judged row
     but a stage-only one reads LEAD NOT FOUND. The queue, which IDLE WITH WORK, SERIAL and ASLEEP WITH WORK name, leaves
     out retired names, a queued row whose work order the landing tool holds (ports.ledger.landing_holds on
-    <root>/wo/<lane>/<row>) and, for an awake lane given records, a row named by open_work_order_leads."""
+    <root>/wo/<lane>/<row>) and, for an awake lane given records, a row named by open_work_order_leads. reads: lead_state's."""
     lane = ports.ledger.lane_states(t, n, r, now, lane_session(st, n))
     rows, active, dead = lane.rows, lane.active, lane.dead
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
@@ -54,12 +54,12 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     waiting = wait_rows(rows)
     judged = judged_rows(ports, t, n, rows, active, dead, waiting)
     leads = {m: lead for m, (ts, ids, found_only) in judged.items()
-             if (lead := lead_state(ports.files, st.get(n, {}), ts, ids)) or not found_only}
+             if (lead := lead_state(ports.files, st.get(n, {}), ts, ids, reads=reads)) or not found_only}
     gone = [m for m, lead in leads.items() if lead and lead["state"] == "dead"]
     running = _running(waiting, active, leads)
     if records and awake:
         skip = {ports.files.resolve(p) for ts, *_ in judged.values() for p in ts} | _wait_trees(ports, t, n, rows, waiting)
-        at_work = open_work_order_leads(ports, t, n, records, skip, now, st.get(n, {}))
+        at_work = open_work_order_leads(ports, t, n, records, skip, now, st.get(n, {}), reads=reads)
         running += len(at_work)
         queued = [name for name in queued if name not in at_work]
     out = _idle(n, awake, quiet, idle_min, running, gone, queued, mailed)

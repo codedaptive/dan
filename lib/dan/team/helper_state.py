@@ -3,16 +3,13 @@
 from pathlib import Path
 
 from dan.model.records import Scan
-from dan.team._helper_end import _before, _stopped, _what
+from dan.team._helper_end import TAIL, _before, _stopped, _what
 from dan.team._helper_waits import _running, _waits_on
 from dan.team.helper_meta import helper_meta
 from dan.timefmt.epoch import epoch
 from dan.transcripts.helper_scan import scan_helper
 from dan.transcripts.read_tail import read_tail
 from dan.transcripts.record_text import blocks, interrupted
-
-# A lead's transcript runs to a few MB; the tail bounds a read the loop repeats each minute while the helper lives.
-TAIL = 4_000_000
 
 
 def helper_state(files, folder, agent, started_at=None, _seen=frozenset()) -> dict:

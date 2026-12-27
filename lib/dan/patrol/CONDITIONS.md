@@ -31,3 +31,4 @@
 - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
 - A seat with timed_wake_min counts toward team idle by neither its state nor its last work — v2/tests/test_team_idle.py::test_timed_wake_excluded
 - Patrol findings pass the timed-wake seats to team idle — v2/tests/test_team_idle_patrol.py::FindingsTest::test_findings_timed_wake
+- lead_state reuses each helper's prompts_name answer while that helper's transcript (size, mtime_ns) stays the same — v2/tests/test_helper_state.py::test_lead_state_cached_helper_reads

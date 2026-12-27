@@ -8,6 +8,7 @@ from dan.manifest.checkpoint_remote import checkpoint_remote
 from dan.manifest.disk_budget import disk_budget_gb
 from dan.manifest.launch import expand_value
 from dan.manifest.runtime import runtime_settings
+from dan.manifest.unresolved import UNRESOLVED, Unresolved
 from dan.model.team import TeamSettings
 
 if TYPE_CHECKING:
@@ -15,7 +16,8 @@ if TYPE_CHECKING:
 
 
 class Team:
-    def __init__(self, manifest: str, settings: TeamSettings, ports: TeamPorts):
+    def __init__(self, manifest: str, settings: TeamSettings, ports: TeamPorts, *,
+                 checkpoint_url: str | None | Unresolved = UNRESOLVED):
         self.manifest = manifest
         self.settings = settings
         self.ports = ports
@@ -30,7 +32,8 @@ class Team:
         self.dir = self.home / "v2"
         raw = m.get("v2", {})
         vars(self).update(runtime_settings(raw, m.get("session_cache_ttl", "1h"),
-                                           checkpoint_remote=checkpoint_remote(m)))
+                                           checkpoint_remote=checkpoint_remote(m),
+                                           checkpoint_url=checkpoint_url))
         self.cfg = dict(raw)
         ports.files.ensure_folder(self.dir / "launch")
 

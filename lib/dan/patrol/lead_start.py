@@ -7,14 +7,15 @@ from dan.team.entries import directory
 from dan.timefmt.epoch import epoch
 
 
-def lead_start(files, records: Iterable[dict], st: dict, now: float, held: Set[str] = frozenset()) -> list[str]:
+def lead_start(files, records: Iterable[dict], st: dict, now: float, held: Set[str] = frozenset(),
+               reads: dict | None = None) -> list[str]:
     flags = []
     for rec in records:
         try:
             zone, tree = rec["zone"], rec["tree"]
             if zone in held or not directory(files, Path(tree)):
                 continue
-            lead = lead_state(files, st.get(zone, {}), [tree])
+            lead = lead_state(files, st.get(zone, {}), [tree], reads=reads)
             if not lead or lead["state"] not in ALIVE:
                 continue
             start = epoch(json.loads(next(iter(files.lines(

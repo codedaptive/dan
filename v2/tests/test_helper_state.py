@@ -53,6 +53,7 @@ def write(ports, folder, ident, rows, meta, modified):
     ("handback", "handed back", None, None, "tool call SubagentHandback"),
     ("interrupt", "dead", None, None, "interrupt"),
     ("stopped", "dead", None, None, "prompt"),
+    ("stopped-before-tail", "quiet", NOW - 600, None, "prompt"),
     ("finished", "dead", None, None, "prompt"),
     ("previous-start", "dead", None, None, "prompt"),
     ("old-blocked", "blocked", NOW - 7200, "command make zone-test-one", "tool call Bash"),
@@ -121,10 +122,13 @@ def test_helper_state(patrol_inputs, tmp_path, case, state, since, waits, last_w
         meta["finished"] = True
     folder = tmp_path / "sid" / "subagents"
     ports.files.ensure_folder(folder)
-    if case == "stopped":
+    if case in ("stopped", "stopped-before-tail"):
         stop = record("assistant", t, [{"type": "tool_use", "id": "stop1", "name": "TaskStop",
                                          "input": {"task_id": "top"}}])
-        ports.files.write_text((tmp_path / "sid.jsonl"), json.dumps(stop) + "\n")
+        padding = '{"type":"assistant"}\n' * 190_477
+        stop_line = json.dumps(stop) + "\n"
+        ports.files.write_text(tmp_path / "sid.jsonl", stop_line + padding if case == "stopped-before-tail"
+                               else padding + stop_line)
     write(ports, folder, "top", rows, meta, t)
     if case in ("child", "finished-child"):
         write(ports, folder, "child17", [call(NOW - 60)],
@@ -178,3 +182,47 @@ def test_lead_state(patrol_inputs, tmp_path, case, expected):
         assert found["id"] == expected
         assert found["description"] == "repair lead"
         assert found["state"] == "dead"
+
+
+@pytest.mark.parametrize("changed,expected", [(False, None), (True, "helper2")], ids=["unchanged", "changed"])
+def test_lead_state_cached_helper_reads(patrol_inputs, tmp_path, changed, expected):
+    from pathlib import Path
+    from dan.patrol.lead_state import lead_state
+
+    ports = patrol_inputs(tmp_path)
+    folder = tmp_path / "sid-a" / "subagents"
+    ports.files.ensure_folder(folder)
+    tree = tmp_path / "wo" / "repair"
+    for ident in ("helper1", "helper2", "helper3"):
+        write(ports, folder, ident, [record("user", NOW - 600, "Work elsewhere")], {}, NOW - 50)
+
+    class ReadLog:
+        def __init__(self, files):
+            self.files = files
+            self.paths = []
+
+        def __getattr__(self, name):
+            method = getattr(self.files, name)
+            if name not in ("read_bytes", "lines", "read_text", "binary_lines"):
+                return method
+
+            def read(path, *args, **kwargs):
+                self.paths.append(Path(path))
+                return method(path, *args, **kwargs)
+
+            return read
+
+    files = ReadLog(ports.files)
+    rec = {"transcript": str(tmp_path / "sid-a.jsonl"), "starting_at": NOW - 100}
+    reads = {}
+    assert lead_state(files, rec, [tree], reads=reads) is None
+    assert {path.name for path in files.paths if path.match("agent-*.jsonl")} == {
+        "agent-helper1.jsonl", "agent-helper2.jsonl", "agent-helper3.jsonl"
+    }
+    files.paths.clear()
+    if changed:
+        write(ports, folder, "helper2", [record("user", NOW - 500, f"Work in {tree}")], {}, NOW - 40)
+    found = lead_state(files, rec, [tree], reads=reads)
+    assert (found["id"] if found is not None else None) == expected
+    helper_reads = {path.name for path in files.paths if path.match("agent-*.jsonl")}
+    assert helper_reads == ({"agent-helper2.jsonl"} if changed else set())

@@ -142,9 +142,9 @@ class StalledRangeUnitTest(unittest.TestCase):
         self.assertEqual(calls[0].args, ("/tree", "base-commit"))
 
 
-MOOT = "/Users/someone/devlop/codeteam/teams/moot.toml"
+MOOT = "/home/someone/devlop/codeteam/teams/moot.toml"
 PY = "/opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python"
-LAND = "/Users/someone/devlop/codeteam/bin/codeteam-land"
+LAND = "/home/someone/devlop/codeteam/bin/codeteam-land"
 
 
 class PatrolHeldStalledTest(unittest.TestCase):
@@ -179,12 +179,12 @@ class LandingWorkOrdersTest(unittest.TestCase):
         return landing_work_orders("\n".join(lines) + "\n", manifest)
 
     def test_another_team_another_command_or_no_land_names_nothing(self):
-        self.assertEqual(self.names(f"{PY} {LAND} /Users/someone/devlop/codeteam/teams/tessera.toml land agent-a1"), set())
+        self.assertEqual(self.names(f"{PY} {LAND} /home/someone/devlop/codeteam/teams/tessera.toml land agent-a1"), set())
         self.assertEqual(self.names(f"{PY} {LAND} {MOOT} queue-run", f"{PY} {LAND} {MOOT} land-hold agent-a1"), set())
-        self.assertEqual(self.names(f"{PY} /Users/someone/devlop/codeteam/bin/zone-tool job submit --key agent-a1"), set())
+        self.assertEqual(self.names(f"{PY} /home/someone/devlop/codeteam/bin/zone-tool job submit --key agent-a1"), set())
 
     def test_a_command_line_that_only_mentions_a_land_names_nothing(self):
         # A shell wrapper or a session whose prompt quotes the command is not the land itself.
         self.assertEqual(self.names(f"/bin/zsh -c source x.sh && {LAND} {MOOT} land agent-a1",
-                                    f"/Users/someone/.local/bin/claude --agent zone-coordinator run {LAND} {MOOT} land agent-a2"),
+                                    f"/home/someone/.local/bin/claude --agent zone-coordinator run {LAND} {MOOT} land agent-a2"),
                          set())

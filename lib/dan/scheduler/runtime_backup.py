@@ -1,10 +1,17 @@
 import json
+import math
 import sys
 from hashlib import sha1
 
+from dan.failures.raise_repeated_fault import raise_repeated_fault
+from dan.failures.read_faults import read_faults
+from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.text_without_credentials import text_without_credentials
+from dan.paths.fault_log import fault_log_path
 from dan.team.constants import CT_HOME
 from dan.timefmt.stamp import Stamp, stamp
+
+from .orc_send import orc_send
 
 
 def _target(self, meta) -> str:
@@ -84,6 +91,25 @@ def _mirror_off(self, st: dict) -> None:
         note["warning"] = line
 
 
+def _mirror_overrun(self, meta: dict, now: float) -> None:
+    home = self.ports.child_env().get("HOME")
+    if not home:
+        return
+    log = fault_log_path(home)
+    seen = meta.get("fault_seen")
+    if seen is None:
+        meta["fault_seen"] = now
+        return
+    records = read_faults(self.files, log, math.nextafter(seen, math.inf), math.nextafter(now, math.inf))
+    meta["fault_seen"] = now
+    reason = "mirror-overrun"
+    if any(record.reason == reason for record in records):
+        raise_repeated_fault(
+            self.files, self.clock, log, reason, seat_name(self.team.data.manifest, "orchestrator"),
+            orc_send(self),
+        )
+
+
 def backup(self, st: dict, now: float) -> None:
     every = getattr(self.team, "mirror_min", 0)
     t = getattr(self.team, "mirror", None)
@@ -95,6 +121,7 @@ def backup(self, st: dict, now: float) -> None:
             _mirror_off(self, st)
             return
         meta = st.setdefault("_backup", {})
+        _mirror_overrun(self, meta, now)
         record = self.team.dir / "mirror-success.json"
         budget = (every or 60) * 60
         if not _due(self.files, record, meta, now, budget):

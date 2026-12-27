@@ -82,3 +82,51 @@ def test_waiting_helpers(tmp_path, started_at, now, mtime, expected):
 
         loop.write((subagents / f"agent-{agent}.meta.json"), json.dumps(meta))
     assert waiting_helpers(loop.files, transcript, started_at, now) == expected
+
+
+@pytest.mark.parametrize("first_now, first_expected", [
+    (1796206600, [
+        {"id": "a", "description": "parent", "since": 1796205600.0, "family": "opus",
+         "top": "a", "top_description": "parent"},
+        {"id": "b", "description": "child", "since": 1796205600.0, "family": "opus",
+         "top": "a", "top_description": "parent"},
+    ]),
+    (1796206500, []),
+])
+def test_waiting_helpers_reuses_unchanged_reads(tmp_path, first_now, first_expected):
+    class RecordingFiles:
+        def __init__(self, files):
+            self.files = files
+            self.opened = []
+
+        def __getattr__(self, name):
+            method = getattr(self.files, name)
+            if name not in {"read_bytes", "lines", "read_text", "binary_lines"}:
+                return method
+
+            def read(path, *args, **kwargs):
+                self.opened.append(path)
+                return method(path, *args, **kwargs)
+
+            return read
+
+    transcript = tmp_path / "session.jsonl"
+    loop.write(transcript, "")
+    subagents = tmp_path / "session" / "subagents"
+    loop.files.ensure_folder(subagents)
+    for agent, meta in [("b", {"description": "child", "parentAgentId": "a"}),
+                        ("a", {"description": "parent"})]:
+        loop.write(subagents / f"agent-{agent}.jsonl", json.dumps(REQUEST) + "\n", mtime=1796206500)
+        loop.write(subagents / f"agent-{agent}.meta.json", json.dumps(meta))
+    files = RecordingFiles(loop.files)
+    reads = {}
+    assert waiting_helpers(files, transcript, None, first_now, reads=reads) == first_expected
+    assert set(files.opened) >= {subagents / "agent-a.jsonl", subagents / "agent-b.jsonl"}
+    files.opened.clear()
+    assert waiting_helpers(files, transcript, None, 1796206600, reads=reads) == [
+        {"id": "a", "description": "parent", "since": 1796205600.0, "family": "opus",
+         "top": "a", "top_description": "parent"},
+        {"id": "b", "description": "child", "since": 1796205600.0, "family": "opus",
+         "top": "a", "top_description": "parent"},
+    ]
+    assert not {subagents / "agent-a.jsonl", subagents / "agent-b.jsonl"}.intersection(files.opened)

@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dan.adapters.git import GitAdapter
 from dan.adapters.team import LegacySeats
+from dan.manifest.unresolved import UNRESOLVED
+from dan.model.errors import GitError
 from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
 from dan.paths.env_name import env_name
@@ -14,6 +16,7 @@ from dan.runtime.backup_remote import backup_remote
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
+from dan.wujiflow.checkpoint_url import checkpoint_url
 
 from .machine import machine, open_panes
 
@@ -49,7 +52,11 @@ def open_team(manifest, *, session=None):
     except Exception as error:
         record = error.with_traceback(None)
     config = Path(os.environ.get(env_name("CODETEAM_CLAUDE_JSON"), Path.home() / ".claude.json")).expanduser()
-    team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
+    try:
+        url = checkpoint_url(machine.git, str(legacy.repo), legacy.m)
+    except GitError:
+        url = UNRESOLVED
+    team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports, checkpoint_url=url)
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
     team.backup_remote = partial(backup_remote, session.ports, legacy)

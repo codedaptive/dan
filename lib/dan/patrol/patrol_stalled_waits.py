@@ -67,7 +67,8 @@ def _sets(files, land: Path, open_wos: set[str]) -> list[tuple[list[str], float,
     return list(newest.values())
 
 
-def _quiet(ports, st: Mapping[str, Mapping]) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
+def _quiet(ports, st: Mapping[str, Mapping],
+           reads: dict | None) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
     """quiet(rec) for stalled_waits: (a lead at work, last activity, last commit or None) of rec's tree, or None when
     the tree is missing. Whether a lead is at work is at_work's answer for the lead its lane session's records show
     for the tree (lead_state), whoever is inside the tree; when those records show no lead, someone inside it."""
@@ -76,8 +77,8 @@ def _quiet(ports, st: Mapping[str, Mapping]) -> Callable[[Mapping], tuple[bool, 
         tree = Path(rec["tree"])
         if not directory(ports.files, tree):
             return None
-        # The ledger samples working directories once per round.
-        return (at_work(lead_state(ports.files, st.get(rec["zone"], {}), [tree]), lambda: ports.ledger.someone_inside(tree)),
+        return (at_work(lead_state(ports.files, st.get(rec["zone"], {}), [tree], reads=reads),
+                        lambda: ports.ledger.someone_inside(tree)),
                 ports.ledger.last_activity(tree), commit_time(ports.git, tree))
 
     return quiet
@@ -85,12 +86,12 @@ def _quiet(ports, st: Mapping[str, Mapping]) -> Callable[[Mapping], tuple[bool, 
 
 def patrol_stalled_waits(ports, t: PatrolTeam, lanes: Mapping[str, Any], records: Iterable[Mapping], held: frozenset,
                          landing: Iterable[str] | None, now: float, st: Mapping[str, Mapping],
-                         log: Callable[[str], None] | None = None) -> list[str]:
+                         log: Callable[[str], None] | None = None, reads: dict | None = None) -> list[str]:
     """stalled_waits' lines for a team that lands with codeteam-land; [] for any other team, or when the check fails
     (then one line to log, when log is given). records: the open work-order records read this round; held: the lanes
     the user holds; landing: work orders a live land names, None when unknown (then []); st: the loop's state per
     session, keyed by lane, whose records show each lane's leads (lead_state). It passes the ledger rows as names, and
-    as `staged` the records whose tree a waiting row of their own lane stages (staged_trees)."""
+    as `staged` the records whose tree a waiting row of their own lane stages (staged_trees). reads: lead_state's."""
     if landing is None:
         return []
     try:
@@ -100,8 +101,8 @@ def patrol_stalled_waits(ports, t: PatrolTeam, lanes: Mapping[str, Any], records
         records = [r for r in records if r["zone"] not in held]
         sets = _sets(ports.files, land, {r["wo"] for r in records})
         trees = staged_trees(ports, t, lanes, held)
-        return stalled_waits(records, _waits(ports, t, lanes, held), sets, _quiet(ports, st), now, skip=frozenset(landing),
-                             staged=frozenset(r["wo"] for r in records if Path(r["tree"]) in trees))
+        return stalled_waits(records, _waits(ports, t, lanes, held), sets, _quiet(ports, st, reads), now,
+                             skip=frozenset(landing), staged=frozenset(r["wo"] for r in records if Path(r["tree"]) in trees))
     except Exception as e:
         if log:
             log(f"patrol stalled waits skipped: {type(e).__name__}: {e}")

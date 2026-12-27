@@ -22,5 +22,6 @@ def __init__(self, team: Team, ports: SchedulerPorts, codex_screen: Screen,
     self.obs_at = 0.0
     self.waited = 0
     self.seen = set()
+    self.transcript_reads = {}
     self.creator_sender = None
     self.forward_retrier = None

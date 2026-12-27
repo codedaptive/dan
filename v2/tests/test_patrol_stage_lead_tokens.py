@@ -16,5 +16,5 @@ def test_stage_lead_tokens(stage, expected):
 
 def test_stage_lead_tokens_of_a_parsed_ledger_row():
     [[_, stage, _]] = parse_rows(
-        "ff-wuv-ssh · lead a9d388fea00d62fcf (12-26) · /Users/bob/devlop/team-dan/wo/hooks/ff-wuv-ssh\n")
+        "ff-wuv-ssh · lead a9d388fea00d62fcf (12-26) · /home/fixture/devlop/team-dan/wo/hooks/ff-wuv-ssh\n")
     assert stage_lead_tokens(stage) == ["agent-a9d388fea00d62fcf"]

@@ -4,19 +4,18 @@ that ends its turn: a closed helper that answered last has handed back."""
 import json
 from pathlib import Path
 
+from dan.transcripts.read_tail import read_tail
 from dan.transcripts.record_text import blocks, interrupted
+
+TAIL = 4_000_000
 
 
 def _stopped(files, folder: Path, agent: str, parent: str | None) -> bool:
-    """Its session's transcript (or its parent helper's, for a nested one) holds a TaskStop naming its id."""
+    """The last TAIL bytes of its session's transcript (or its parent helper's, for a nested one) hold a TaskStop
+    naming its id."""
     source = folder / f"agent-{parent}.jsonl" if parent else folder.parent.with_suffix(".jsonl")
-    try:
-        for line in files.lines(source, errors="ignore"):
-            if "TaskStop" in line and agent in line and _stops(line, agent):
-                return True
-    except OSError:
-        pass
-    return False
+    return any("TaskStop" in line and agent in line and _stops(line, agent)
+               for line in read_tail(files, source, TAIL) or [])
 
 
 def _stops(line: str, agent: str) -> bool:

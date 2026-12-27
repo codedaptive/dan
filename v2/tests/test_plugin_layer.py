@@ -1,10 +1,12 @@
 # codechi:test rit
 """codeteam v2 unit tests: the herdr plugin layer."""
+import dataclasses
 from pathlib import Path
 import unittest
 from unittest import mock
 
 from dan.model.process import Result
+from dan.paths.new_stored_names import NEW_STORED
 from dan.plugin.cmd_startup import cmd_startup
 from dan.plugin.ct2 import ct2
 from dan.plugin.focused_team import focused_team
@@ -20,7 +22,7 @@ class PluginTests(unittest.TestCase):
     def setUp(self):
         root = loop.root
         loop.files.write_text(root / "a.toml", 'product = "alpha"\n[v2]\nherdr_session = "ccdan"\n')
-        loop.files.write_text(root / "b.toml", 'product = "beta"\n')
+        loop.files.write_text(root / "b.toml", 'product = "beta"\n[v2]\nherdr_session = "ccdan"\n')
         loop.files.write_text(root / "c.toml", 'product = "gamma"\n[v2]\nherdr_session = "other"\n')
         loop.files.ensure_folder(root / "cfg")
         loop.files.write_text(root / "cfg" / "teams.toml",
@@ -30,7 +32,7 @@ class PluginTests(unittest.TestCase):
         self.env = {
             "HERDR_PLUGIN_CONFIG_DIR": str(root / "cfg"), "HERDR_SESSION": "",
             "HERDR_PLUGIN_STATE_DIR": str(root / "state"),
-            "HERDR_SOCKET_PATH": "/Users/x/.config/herdr/sessions/ccdan/herdr.sock",
+            "HERDR_SOCKET_PATH": "/home/x/.config/herdr/sessions/ccdan/herdr.sock",
             "HERDR_PLUGIN_CONTEXT_JSON": '{"workspace": {"workspace_id": "w2", "label": "beta"}}'}
         self.ports = plugin_inputs(environ=self.env)
         self.proc = self.ports.proc
@@ -122,6 +124,16 @@ class PluginTests(unittest.TestCase):
         self.assertIn("delta: ok: ok", log)
 
     def test_nothing_outside_its_sessions(self):
-        with mock.patch.dict(self.env, {"HERDR_SOCKET_PATH": "/Users/x/.config/herdr/herdr.sock"}):
+        with mock.patch.dict(self.env, {"HERDR_SOCKET_PATH": "/home/x/.config/herdr/herdr.sock"}):
             self.assertEqual(herdr_session_name(self.ports), "default")
             self.assertEqual(teams_here(self.ports), [])
+
+    def test_team_without_herdr_session_uses_stored_name(self):
+        root = loop.root
+        loop.files.write_text(root / "d.toml", 'product = "delta"\n')
+        loop.files.append(root / "cfg" / "teams.toml", f'[[team]]\nmanifest = "{root}/d.toml"\n')
+        probe = dataclasses.replace(NEW_STORED, session="probe")
+        socket = "/home/x/.config/herdr/sessions/probe/herdr.sock"
+        with mock.patch.dict(self.env, {"HERDR_SOCKET_PATH": socket}), \
+                mock.patch("dan.plugin.manifest_info.NEW_STORED", probe):
+            self.assertEqual([p for _, p, _ in teams_here(self.ports)], ["delta"])

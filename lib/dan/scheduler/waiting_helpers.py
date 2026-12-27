@@ -1,6 +1,7 @@
 """waiting_helpers: a session's helper agents waiting on an old API request (SPEC-api-retry-wait §4)."""
 from pathlib import Path
 
+from dan.policy.changed_transcripts import changed_transcripts
 from dan.team.helper_meta import helper_meta
 
 from .model_family import model_family
@@ -16,20 +17,28 @@ def _top(files, folder, agent):
     return agent
 
 
-def waiting_helpers(files, transcript, started_at, now, older_than=900):
+def waiting_helpers(files, transcript, started_at, now, older_than=900, reads=None):
     """Each helper of the session transcript `<dir>/<sid>.jsonl` (`<dir>/<sid>/subagents/agent-<id>.jsonl`) written
     at or after `started_at` (None: any) whose last record is an api-request more than `older_than` seconds before
     `now`, as {id, description, since, family, top, top_description}, sorted by id. A helper whose file vanishes
-    between the glob and its stat or read is left out."""
+    between the glob and its stat or read is left out. `reads` (None: no cache) is the caller's dict, kept between
+    calls: a helper whose size and mtime have not changed since the last call is not read again."""
     folder = Path(transcript).with_suffix("") / "subagents"
-    found = []
+    stats = {}
     for path in files.glob(folder, "agent-*.jsonl"):
         try:
-            if started_at is not None and files.info(path).mtime < started_at:
-                continue
-        except OSError:  # the helper's file went between the glob and the stat
+            info = files.info(path)
+        except OSError:
             continue
-        pending = pending_request(files, path)
+        if started_at is None or info.mtime >= started_at:
+            stats[path] = (info.size, info.mtime_ns)
+    reads = {} if reads is None else reads
+    seen, known = reads.get(("pending", folder), ({}, {}))
+    to_read, seen = changed_transcripts(stats, seen)
+    known = {path: known.get(path) for path in stats} | {path: pending_request(files, path) for path in to_read}
+    reads["pending", folder] = seen, known
+    found = []
+    for path, pending in known.items():
         if pending is None or pending[0] is None or now - pending[0] <= older_than:
             continue
         agent = path.name[len("agent-"):-len(".jsonl")]
