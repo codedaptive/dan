@@ -1535,7 +1535,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_seed_zones.py:15`
 - `share/codeteam_tm_build_dirs.py:13`
 - `share/codeteam_tm_team_paths.py:14`
-- `share/codeteam_unlanded_commits.py:10`
 - `share/codeteam_unscoped_reach.py:32`
 - `share/codeteam_warm_itest.py:20`
 - `share/lane_branch_head.py:10`
@@ -1732,7 +1731,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_reaching_tests.py:63`
 - `share/codeteam_tm_build_dirs.py:13`
 - `share/codeteam_tm_team_paths.py:14`
-- `share/codeteam_unlanded_commits.py:10`
 - `share/codeteam_unscoped_reach.py:32`
 - `share/codeteam_warm_itest.py:20`
 - `share/lane_branch_head.py:10`
@@ -1991,7 +1989,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/codeteam_jj_widen_state.py:40`, `share/codeteam_jj_widen_state.py:71`
 - `share/codeteam_jj_withdraw.py:21`
 - `share/codeteam_merged_base.py:40`, `share/codeteam_merged_base.py:43`, `share/codeteam_merged_base.py:49`, `share/codeteam_merged_base.py:52`
-- `share/codeteam_merged_landing.py:13`
 - `share/lane_cleanup_landing.py:28`, `share/lane_cleanup_landing.py:33`
 - `zone/zone_tool/cmd_commit_record.py:27`, `zone/zone_tool/cmd_commit_record.py:61`, `zone/zone_tool/cmd_commit_record.py:62`
 - `zone/zone_tool/code_hash.py:34`

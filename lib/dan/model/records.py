@@ -1,15 +1,6 @@
 """The fields shared readers use. JSON and TOML records stay ordinary dictionaries."""
-from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import NamedTuple, NotRequired, TypedDict
-
-
-class Order(NamedTuple):
-    """A work order's name, its commits not on landing (newest first) and when it was cut."""
-    wo: str
-    commits: Sequence[str]
-    cut: datetime
+from typing import NotRequired, TypedDict
 
 
 class Hold(TypedDict):
