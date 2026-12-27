@@ -22,8 +22,12 @@ def cargo_runnable_paths(root: Path, d: str, paths: Iterable[str], *, ports) -> 
     runnable = {}
     for path, (folder, _) in nested.items():
         crate = (root / folder).parent.parent
-        target = cargo_module_target(crate, (root / path).relative_to(crate), cargo_test_targets(crate, ports=ports),
-                                     ports=ports)
+        relative = (root / path).relative_to(crate)
+        targets = cargo_test_targets(crate, ports=ports)
+        if (name := targets.get(relative.as_posix())) is not None:
+            runnable[path] = crate.relative_to(root).as_posix(), f"--test {name}"
+            continue
+        target = cargo_module_target(crate, relative, targets, ports=ports)
         if target is None:
             named.remove(path)
         else:

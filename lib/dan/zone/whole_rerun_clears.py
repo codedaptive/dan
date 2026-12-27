@@ -1,4 +1,5 @@
 """The commands that clear the whole-run guard after a whole FAIL of a DIR, or [] when the guard does not hold."""
+import shlex
 from pathlib import Path
 
 from dan.paths.env_name import env_name
@@ -42,7 +43,7 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
     prefix = f"{_key_env(key)}make zone-test-one DIR="
     lines = {prefix + p for p in (paths - other if kinds else paths)}
     for target, filt in nested.values():
-        lines.add(prefix + target + (f" CARGO_TEST_ARGS={filt}" if filt else ""))
+        lines.add(prefix + target + (f" CARGO_TEST_ARGS={shlex.quote(filt)}" if filt else ""))
     return sorted(lines) + ([f"{prefix}{d} PYTEST_ARGS=-x"] if other else [])
 
 

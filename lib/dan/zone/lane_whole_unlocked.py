@@ -32,7 +32,7 @@ def _env_words(groups: tuple) -> tuple[str, ...]:
 
 
 def _target_pass(d2: str, filters: list[str], targets: dict[str, set[str]]) -> bool:
-    return d2 in targets and (not filters or any(filters == [filt] for filt in targets[d2]))
+    return d2 in targets and (not filters or any(filters == filt.split() for filt in targets[d2]))
 
 
 def _covers(d: str, d2: str, filters: list[str], named: set[str]) -> bool:
