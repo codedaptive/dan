@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
 from dan.landing.folders.kept_line import kept_line
+from dan.landing.folders.kept_on_failure import kept_on_failure
 from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.remove import remove_request_tree
+from dan.landing.folders.request_branch_tip import request_branch_tip
 from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import NOT_LANDED, now
 from dan.landing.shared.records import open_records
@@ -35,7 +35,7 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
         _report_failure(team, zone, str(error))
         return NOT_LANDED
     for rec in _held_requests(ports, team, zone, commit):
-        with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
+        with kept_on_failure(ports, partial(kept_line, rec["wo"])):
             _remove_request(ports, team, rec, commit)
             team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
             _remove_records(ports, team, rec["wo"])
@@ -62,24 +62,13 @@ def _report_failure(team: Team, zone: str, error: str) -> None:
         team.notify("creator", "NOTE", line)
 
 
-@contextmanager
-def _kept_on_failure(ports: LandingPorts, line: Callable[[str], str]) -> Iterator[None]:
-    """Print why one folder's removal stopped, and let the others go on."""
-    try:
-        yield
-    except (JjError, OSError) as error:
-        ports.emit(line(str(error)), file=ports.stderr())
-    except SystemExit:
-        ports.emit(line("not removed"), file=ports.stderr())
-
-
 def _held_requests(ports: LandingPorts, team: Team, zone: str, commit: str) -> list[dict]:
     """The zone's joined requests whose branch commit holds, all decided before any is removed."""
     held = []
     for _, rec in open_records(ports, team):
         if rec.get("zone") != zone or "joined" not in rec:
             continue
-        with _kept_on_failure(ports, partial(kept_line, rec["wo"])):
+        with kept_on_failure(ports, partial(kept_line, rec["wo"])):
             if not _contained_branch(ports, team, rec, commit):
                 raise JjError(f"it has no branch req/{zone}/{rec['workspace']} to check against {commit}")
             held.append(rec)
@@ -91,9 +80,7 @@ def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -
     shares history with commit and each of its commits is in commit or has a patch-equivalent there. Any other branch
     raises JjError, as does one with a merge commit commit does not contain, since a merge has no patch to compare."""
     history, repo = ports.git_history, str(team.repo)
-    branch = f"req/{rec['zone']}/{rec['workspace']}"
-    ref = f"refs/heads/{branch}"
-    tip = history.refs(repo, (ref,)).get(ref)
+    branch, tip = request_branch_tip(ports, team, rec)
     if not tip:
         return None
     if (not history.merge_bases(repo, commit, tip, first=True) or history.unmatched_commits(repo, commit, tip)
@@ -118,7 +105,7 @@ def _remove_copies(ports: LandingPorts, team: Team, zone: str, commit: str) -> N
     for _, rec in open_records(ports, team):
         if rec.get("zone") != zone or not rec["wo"].startswith("agent-") or "joined" in rec:
             continue
-        with _kept_on_failure(ports, partial("kept agent copy {}: {}".format, rec["wo"])):
+        with kept_on_failure(ports, partial("kept agent copy {}: {}".format, rec["wo"])):
             if reason := _copy_in_use(ports, rec, commit):
                 raise JjError(reason)
             _remove_request(ports, team, rec, commit)

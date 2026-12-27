@@ -65,6 +65,11 @@ QUEUES = [pytest.param(documentation_jobs, id="DocumentationJobs")]
             [docs_landed_row(1, "c1", "sqA", "docs", None)],
             id="docs-land-without-job",
         ),
+        pytest.param(
+            [("job", "A", ["a"]), ("land", "sqA", 1), ("land", "sqA", None), ("landed", "sqA", "c1")],
+            [docs_landed_row(1, "c1", "sqA", "docs", None)],
+            id="docs-land-without-job-after-job",
+        ),
     ],
 )
 def test_docs_landed(make_queue, steps, expected):
@@ -77,7 +82,7 @@ def test_docs_landed(make_queue, steps, expected):
         elif step[0] == "review":
             queue.record_docs_review(ROOT, step[1], ROOT / "review.md")
         elif step[0] == "land":
-            queue.note_docs_land(ROOT, step[1], step[2])
+            queue.note_docs_land(ROOT, step[1], step[2], "docs-follow")
         else:
             queue.record_docs_landed(ROOT, step[1], step[2])
     assert queue.docs_landed(ROOT) == expected

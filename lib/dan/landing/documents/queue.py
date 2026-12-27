@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.landing.documents.clean_docs_folders import clean_docs_folders
 from dan.landing.documents.docs_seat_refusal import DOCS_SUBJECT
 from dan.landing.documents.squash import squash_source
 from dan.landing.shared.commands import GATE, REFUSED, die, git
@@ -27,14 +28,11 @@ def docs_seat_commit(ports: LandingPorts, folder: Path, commit: str) -> bool:
 
 
 def queue_docs_job(ports: LandingPorts, team: Team, rec: dict, target: str, row: dict, folder: Path) -> None:
-    """Append the docs job of rec's squash, published at target, to the team's docs queue, unless the squash is the
-    docs seat's own commit (docs_seat_commit), which is recorded as landed (record_docs_landed) at its review commit,
-    else target. A row with no wos means squash_wos could not read the squash's source
-    commits and said so, so the job is queued without that check. The publish has moved base already, so it never
-    raises: a failure is one stderr line."""
+    """Queue the docs job of rec's published squash, or record the docs seat's own squash and clean its folders."""
     try:
         if "wos" in row and docs_seat_commit(ports, folder, rec["commit"]):
             ports.docs_queue().record_docs_landed(team.root, rec["change_id"], rec.get("review_commit", target))
+            clean_docs_folders(ports, team, "publish")
             return
         ports.docs_queue().append_docs_job(team.root, rec["change_id"], target, row.get("wos", []), rec["changed"])
     except Exception as e:
@@ -73,11 +71,12 @@ def cmd_docs_next(ports: LandingPorts, team: Team, a: object) -> None:
 
 
 def cmd_docs_done(ports: LandingPorts, team: Team, a: object) -> None:
-    """Mark the docs queue done through job a.id; refused (exit 5) when no job has that id."""
+    """Mark the docs queue done through job a.id, then clean the landed docs request folders."""
     try:
         ports.docs_queue().docs_done(team.root, a.id)
     except ValueError as e:
         die(ports, f"docs-done refused: {e}", REFUSED)
+    clean_docs_folders(ports, team, "docs-done")
 
 
 def cmd_docs_review_count(ports: LandingPorts, team: Team, a: object) -> None:

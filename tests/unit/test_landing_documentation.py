@@ -150,7 +150,7 @@ def test_cmd_docs_land_notes_job(landing_case, monkeypatch, note_fails):
 
     cmd_docs_land(ports, team, SimpleNamespace(wo="docs-follow-107", job=7))
 
-    assert docs.note_docs_land.call_args_list == [call(team.root, "change-1", 7)]
+    assert docs.note_docs_land.call_args_list == [call(team.root, "change-1", 7, "docs-follow-107")]
     assert [entry[0] for entry in events.mock_calls] == ["note", "approve"]
     approve.assert_called_once()
     if note_fails:
