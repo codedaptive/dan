@@ -1964,7 +1964,6 @@ failures. The five wrappers choose the path and own their fallback, cache and di
 - `share/claude-hooks/zone_guard/shell_write_undo.py:23`, `share/claude-hooks/zone_guard/shell_write_undo.py:30`, `share/claude-hooks/zone_guard/shell_write_undo.py:31`, `share/claude-hooks/zone_guard/shell_write_undo.py:33`, `share/claude-hooks/zone_guard/shell_write_undo.py:42`, `share/claude-hooks/zone_guard/shell_write_undo.py:43`, `share/claude-hooks/zone_guard/shell_write_undo.py:50`
 - `share/claude-hooks/zone_guard/shell_writes_check.py:62`
 - `share/claude-hooks/zone_guard/shell_writes_record.py:41`
-- `share/codeteam_diff_plus_lines.py:16`
 - `share/codeteam_jj_add_zone_folder.py:20`
 - `share/codeteam_jj_ccwuji_commit.py:11`, `share/codeteam_jj_ccwuji_commit.py:39`, `share/codeteam_jj_ccwuji_commit.py:40`
 - `share/codeteam_jj_ccwuji_move_zones.py:78`, `share/codeteam_jj_ccwuji_move_zones.py:83`, `share/codeteam_jj_ccwuji_move_zones.py:91`

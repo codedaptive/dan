@@ -17,7 +17,6 @@
 - Warming copies the prepared marker to the clone — tests/unit/test_codeteam_warm_itest.py::test_prepared_mark_is_copied_to_destination_git_dir
 - Shared roots run once under the first reaching zone — tests/unit/test_codeteam_zone_steps.py::test_the_shared_folder_keeps_the_zone_that_reaches_it_first
 - Cleanup respects branches that moved after landing — tests/unit/test_lane_cleanup_landing.py::test_lane_cleanup_landing
-- Two-dot comparison keeps added line numbers by new-side path — tests/unit/test_land_diff_plus_lines.py::test_diff_plus_lines
 - A missing or unmergeable set of independent bases has no synthetic base — tests/unit/test_land_merged_base.py::test_merged_base_without_result
 
 - Restart selection follows Dan and buildq packages, initializers, relative imports and share dependencies — tests/unit/test_codeteam_program_modules.py::test_program_modules
