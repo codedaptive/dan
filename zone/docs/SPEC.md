@@ -1833,10 +1833,6 @@ use the published fallback.
   (`step_failed` is true for any outcome but `PASS` and `SKIPPED`).
 - **The recheck finding's REQUEST** (`open_recheck_finding`) asks, on v5.5, for the fix in the zone's next squash
   (`codeteam-land <m> squash <zone> --fixes <finding id>`); v5.4's text, a work order landed with `land --fixes`, is unchanged.
-- **The batch fix finding's REQUEST** (`batch_fix_finding`, `share/codeteam_batch_fix_finding.py`) asks, on v5.5, for the
-  fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`); v5.4 keeps a work order landed with
-  `codeteam-land <m> land <wo> --fixes <fid>`. A step that refused (`the check could not run: <why>`), or the compile batch
-  step, instead gets `Its check did not complete (<cause>), so this is no verdict on the code` with the `finding-drop` way out.
 - **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
   severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
   Findings of other kinds hold.
