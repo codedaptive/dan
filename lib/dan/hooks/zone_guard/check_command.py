@@ -15,7 +15,7 @@ from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.handed_prefix import handed_prefix
+from dan.hooks.zone_guard.expansion_targets import expansion_targets
 from dan.hooks.zone_guard.empty_su_split import empty_su_split
 from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.held_substitutions import held_substitutions
@@ -41,19 +41,22 @@ def _shell_vars(envs):
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
-def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, process=False, handed=None):
+def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, process=False, handed=None,
+                   targets=(), folder_vars=None):
     stdin, process = stdin_file(ctx, seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
     for r in redirs:
         refuse_global_gitconfig(ctx, r, cwd, "writing")
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
+    passed = dict(handed or {})
     own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {},
-                                ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED)
+                                ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED, session=ctx.env,
+                                passed=passed, targets=targets)
     own = (config or {}) | own
     prefix = raw[:len(raw) - len(words)]
     if packages_only:
         check_director_segment(ctx, redirs, prefix, words, cwd)
-    envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
+    envs = {**outer, **own}
     if " split" in envs:
         _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed)
         return cwd
@@ -62,10 +65,10 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     if " cwd" in envs:
         marked = {UNREAD_EXPORT: "1"} if UNREAD_EXPORT in envs else {}
         _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
-                       _shell_vars(envs) | marked, None, stdin, process, passed)
+                       _shell_vars(envs) | marked, None, stdin, process, passed, folder_vars=_shell_vars(own))
         return cwd
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
-                         {**(handed or {}), **own})
+                         {**(folder_vars or {}), **(handed or {}), **own})
 
 
 def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
@@ -125,7 +128,8 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined)
     finally:
         ctx.state._depth -= 1
-        exported.update(_shell_vars(ctx.state.EXPORTED))
+        for name, value in _shell_vars(ctx.state.EXPORTED).items():
+            exported[name] = value if exported.get(name, value) == value else "$" + name
         if ALLEXPORT in ctx.state.EXPORTED:
             exported[ALLEXPORT] = "1"
         ctx.state.EXPORTED = exported
@@ -154,7 +158,8 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
 
     def judge(seg, here, sin):
         judged.append((here, sin))
-        return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed)
+        return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed,
+                              targets.get(tuple(seg), ()))
 
     previous = ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS
     ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks, literal=literal)
@@ -162,6 +167,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
     literals = literal_words(cmd, toks)
     ctx.state.LITERAL_WORDS = literals & ctx.state.LITERAL_WORDS if rejoined else literals
     try:
+        targets = expansion_targets(toks, ctx.state.LITERAL_WORDS)
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:
         ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS = previous

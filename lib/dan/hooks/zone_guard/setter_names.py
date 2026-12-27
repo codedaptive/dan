@@ -11,6 +11,8 @@ _NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 def setter_names(command: str, args: list[str]) -> list[str]:
     if command == "let":
         return [arg.partition("=")[0] for arg in args]
+    if command in ("for", "select"):
+        return args[:1]
     if command == "getopts":
         return args[1:2]
     if command == "read":
