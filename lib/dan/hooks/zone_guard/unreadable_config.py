@@ -1,5 +1,3 @@
-import re
-
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.option_aliases import ALIAS_KEYS, option_aliases
 from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
@@ -45,5 +43,5 @@ def unreadable_config(ctx, args: list[str], envs: dict[str, str], extra: list[st
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     given = args[:start - 1] + extra
     unknown += _blind_words(given) + [unread.option for unread in option_aliases(given, envs)[1]]
-    unknown += [v for v in folders if quoted_tilde(ctx, v) or re.match(r"~[^/]", v)]
+    unknown += [v for v in folders if quoted_tilde(ctx, v) or v.startswith("~") and unplaced_word(v)]
     return unknown + [v for v in trees if v.startswith("~")]
