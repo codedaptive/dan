@@ -74,6 +74,11 @@ We rebuild each design in our own code. Nothing is copied.
   this change with no recorded identity gets its message, with a log line.
 
 ### How the loop applies it to herdr sessions
+
+Points 2, 3 and 8 below are replaced by herdr-core §7 and §11.3 point 4 (2026-12-26). Once a seat runs in hc, the
+loop reaches it only at its recorded terminal address, and a stop with no recorded address sends nothing, so no
+identity gate, `identity_owed` record or back-off for a refused stop is kept. They stand here as the record of the
+herdr design only.
 1. **Reading identity.** `herdr agent get` gives the session's pane, and `herdr pane process-info` gives the pane's
    `foreground_process_group_id`. That id is the claude PID, because the launch script execs claude. When it equals
    the pane's `shell_pid`, the pane has no agent. The start time comes from libproc `proc_pidinfo`

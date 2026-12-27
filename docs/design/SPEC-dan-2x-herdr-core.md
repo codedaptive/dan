@@ -992,8 +992,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   `<XDG_STATE_HOME, or ~/.local/state>/herdr-core/<session>/<session>.sock`. `XDG_RUNTIME_DIR` is normally unset on
   macOS, so the state folder is where the socket is on this Mac. One resolver does this, in the lowest place that the
   deck and the program both reach. Dan does not read hc's config file, so `HC_SOCKET` is the one override it honours.
-- **The session** is `HC_SESSION`. Until step 5 picks the session a team runs in, a program uses hc only when
-  `HC_SESSION` is set and not empty. hc's own default session is named `default`.
+- **The session** is the team's own, `dan-<product>` (§15.1). The program derives it when it builds the team and
+  passes it to the resolver; no caller reads `HC_SESSION` to choose it. hc's own default session is named
+  `default`.
 
 ### 13.3 Which terminal is the seat
 
@@ -1063,8 +1064,8 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   observation of §13.6 shows that `send` reaches the main conversation while a subagent's view is open or the task
   list has focus, `agent_view`, `view_key`, `task_list_focused` and `leave_view` stay, reading through
   `Terminals.read` and pressing through `Terminals.keys`. The observation (§2, 2026-12-26) showed that `send` reaches
-  a subagent, not main, while its view is open, and that `started: true` does not show otherwise. So all four stay
-  (Orc #11039). Loop's question 3.
+  a subagent, not main, while its view is open, and that neither `started: true` nor a `turn` event shows that main
+  took the text. So all four stay.
   - **`agent_view` reads only what a typed line cannot make** (loop #8885, Orc #8891). In plain text a person's
     draft `Message @x…` looks the same as the empty box's placeholder in a subagent's view, so the placeholder check
     retires, as the draft reader did, because it needed faint text. `agent_view` decides from the agent list below
@@ -1269,8 +1270,11 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   core when none answers on the session's socket and returns whether it started one; `stop(session)` stops it. The
   adapter runs hc's own server commands; a fake stands in for it in unit tests.
 - **A clean environment.** The core passes its caller's environment to every seat it starts (§2, 2026-12-20), so
-  the adapter starts it with only `HOME`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `PATH`, plus what the team's
-  manifest sets for its seats. No `CLAUDE_CODE_*` variable and no task list of the caller reaches a seat.
+  the adapter starts it with only `HOME`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `PATH`, what the team's manifest
+  sets for its seats, and `HC_SESSION` set to the team's session. `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and
+  `HC_SOCKET` pass through only when the caller has them set, as a scratch run does, so the core, `stop` and the
+  resolver of §13.2.1 all name one socket. No `CLAUDE_CODE_*` variable and no task list of the caller reaches a
+  seat.
 
 ### 15.2 The loop's own terminal
 
@@ -1278,10 +1282,14 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   (`dan.team`) and `dan.seat` = `loop`, in the team's root folder, running `codeteam2 run <manifest>`. `run.lock`
   still keeps a second loop from running.
 - **Is the loop alive** reads two things: a live terminal with those labels, and a heartbeat newer than three poll
-  periods. Either missing means the loop is not alive, and `up` or `ensure-loop` starts it: when a terminal is live
+  periods or 60 seconds, whichever is longer, so one slow tick does not get a healthy loop killed. The loop writes
+  the heartbeat at the start and the end of each tick, so a tick that raises still leaves one. Either missing means the loop is not alive, and `up` or `ensure-loop` starts it: when a terminal is live
   but its heartbeat is stale, it is removed with `kill` and `rm` first.
 - **What retires:** `ensure_daemon_pane`, the herdr `ensure_server` calls in `up`, `ensure-loop` and the loop's run,
   and `pane_run` for the loop. The deck's `--pane` launch moves the same way, labelled `dan.seat` = `deck`.
+- **A deck for several teams** has no one team's session, so it runs in its own session, `dan-deck`, which it
+  starts through `hc_core.ensure` the same way. It belongs to no team, so no team's `down` or `halt` ends it. A deck
+  for one team runs in that team's session.
 
 ### 15.3 `up` and `unhalt`
 
