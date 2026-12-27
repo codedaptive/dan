@@ -36,10 +36,10 @@ class FakeTerminals(Terminals):
 
     def _emit(self, term, event, **fields):
         item = TerminalEvent(next(self._seq), event, term.address, **fields)
-        for (_, prefix, labels), queue in self._streams.items():
+        for (_, prefix, labels), stream in self._streams.items():
             matches = labels <= term.labels.items() or (event == "labels" and labels <= fields["labels"].items())
             if term.address.startswith(prefix) and matches:
-                queue.append(item)
+                stream.push(item)
 
     def events(self, labels: dict[str, str] | None = None, machine: str | None = None,
                idle: float | None = None) -> EventStream:
@@ -148,5 +148,14 @@ class FakeTerminals(Terminals):
         del self._terms[t.address], self._screens[t.address]
         self._emit(t, "removed")
 
+    def stop(self) -> None:
+        for stream in tuple(self._streams.values()):
+            stream.end()
+        for term in self._terms.values():
+            if term.state == "live":
+                self._finish(term, "lost")
+
     def restart(self) -> None:
-        self._terms.clear(), self._screens.clear(), self._streams.clear()
+        self.stop()
+        self._terms.clear()
+        self._screens.clear()

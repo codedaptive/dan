@@ -8,14 +8,16 @@ from dan.fakes.terminals import FakeTerminals
 
 
 @pytest.fixture
-def hc_restart(hc_core, request):
+def hc_stop(hc_core, request):
     if isinstance(hc_core, FakeTerminals):
-        return hc_core.restart
+        return hc_core.stop, hc_core.restart
     path, binary, env = request.getfixturevalue("hc_live")
 
-    def restart():
+    def stop():
         hc_session_guard(env)
         subprocess.run([binary, "server", "stop"], env=env, check=True, capture_output=True, timeout=30)
+
+    def start():
         start_hc_core(binary, env, path)
 
-    return restart
+    return stop, start

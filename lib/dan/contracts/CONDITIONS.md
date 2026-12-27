@@ -141,7 +141,7 @@
 - Interrupt leaves working and reports stopped — lib/dan/contracts/test_terminals.py::test_interrupt
 - Exit, kill, removal and unknown machine produce their specified outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - Both cores emit a signaled lost event for the terminal when its kept program is killed — lib/dan/contracts/test_terminals.py::test_lost
-- No address is given out again after the core restarts: a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
+- No address is given out again after the core restarts, and the core stopping ends every open event stream (`take` drains, `ended` is True, nothing reaches it after the core is back): a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
 - The opener row takes a session and runs on the in-memory core and on the suite's own scratch hc core, whose private session is named by argument, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 - ensure and the session's opener reach one socket; after stop the opener reports core_unreachable — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_session_socket
 - Terminals.events returns an EventStream whose take(0) returns [] when no events are waiting and whose take(timeout) returns the waiting events — lib/dan/contracts/test_terminals.py::test_take

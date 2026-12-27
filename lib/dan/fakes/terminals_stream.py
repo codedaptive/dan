@@ -12,8 +12,15 @@ class FakeEventStream(EventStream):
     def __init__(self, streams: WeakValueDictionary, prefix: str, labels: frozenset[tuple[str, str]]):
         self.ended = False
         self._queue: deque[TerminalEvent] = deque()
-        self._streams, self._key = streams, (id(self._queue), prefix, labels)
-        streams[self._key] = self._queue
+        self._streams, self._key = streams, (id(self), prefix, labels)
+        streams[self._key] = self
+
+    def push(self, item: TerminalEvent) -> None:
+        self._queue.append(item)
+
+    def end(self) -> None:
+        self.ended = True
+        self.close()
 
     def take(self, timeout: float = 0.0) -> list[TerminalEvent]:
         events = list(self._queue)

@@ -207,4 +207,5 @@
 - Interrupting work returns stopped and the terminal reports idle — lib/dan/contracts/test_terminals.py::test_interrupt
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
-- `restart` drops every terminal, screen and event stream and keeps the address counter, so no address is handed out twice — lib/dan/contracts/test_terminals.py::test_address_not_reused
+- `stop` ends every open event stream (ended; `take` returns what was queued, then nothing) and finishes every live terminal with reason `lost`, so `list` shows none live — tests/unit/test_dan_fake_terminals_stop.py::test_stop
+- `restart` stops the core (`stop`), then drops every terminal and screen, and keeps the address counter, so no address is handed out twice — lib/dan/contracts/test_terminals.py::test_address_not_reused
