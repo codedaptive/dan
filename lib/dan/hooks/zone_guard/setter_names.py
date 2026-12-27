@@ -9,7 +9,39 @@ _READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
 _NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 
 
+def _set_array(args: list[str]) -> list[str]:
+    for i, word in enumerate(args):
+        if word in ("-", "--", "+") or not word.startswith(("-", "+")):
+            break
+        if "A" in word:
+            return args[i + 1:i + 2]
+    return []
+
+
+def _zparseopts(args: list[str]) -> list[str]:
+    names = []
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        option = args[i]
+        i += 1
+        if option in ("-", "--"):
+            break
+        if option.startswith(("-a", "-A", "-v")):
+            if option[2:]:
+                names.append(option[2:])
+            else:
+                names.extend(args[i:i + 1])
+                i += 1
+    names.extend(spec.rpartition("=")[2] for spec in args[i:] if "=" in spec)
+    return names
+
+
+_ARRAY_SETTERS = {"set": _set_array, "zparseopts": _zparseopts}
+
+
 def setter_names(command: str, args: list[str]) -> list[str]:
+    if command in _ARRAY_SETTERS:
+        return _ARRAY_SETTERS[command](args)
     if command == "let":
         return arithmetic_targets(["((", *args])
     if command in ("for", "select"):
