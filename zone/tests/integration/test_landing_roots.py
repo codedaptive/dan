@@ -127,22 +127,25 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
 
 
 @pytest.mark.parametrize(
-    "file, owned, crates, expected",
+    "file, owned, crates, cause, expected",
     [
-        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], ["kit"], id="lock"),
-        pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], ["app", "kit"], id="manifest"),
-        pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], ["kit/sub"], id="nested-root"),
-        pytest.param("Cargo.lock", ["app", "kit"], None, ["app", "kit"], id="unreadable"),
+        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], None, ["kit"], id="lock"),
+        pytest.param("Cargo.toml", ["app", "kit"], ["app", "kit"], None, ["app", "kit"], id="manifest"),
+        pytest.param("Cargo.lock", ["app", "kit/sub"], ["kit"], None, ["kit/sub"], id="nested-root"),
+        pytest.param("Cargo.lock", ["app", "kit"], None, None, ["app", "kit"], id="unreadable"),
+        pytest.param("Cargo.lock", ["app", "kit"], ["kit"], "unplaced-table:workspace", ["kit"], id="placed-with-cause"),
     ],
 )
-def test_test_folders_reaches_changed_crates(file, owned, crates, expected):
+def test_test_folders_reaches_changed_crates(file, owned, crates, cause, expected):
     ports = reach_ports()
     write_files(ports, file, *(f"{root}/Package.swift" for root in owned))
     team = scope_team()
     team.zones["owner"] = owned
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: [root])
-    ports.unscoped_reach = lambda tree, path, base, docs, owners: (
-        None if crates is None else set().union(*map(owners, crates)) if (path, base) == (file, "B") else set())
+    ports.reach_answer = lambda tree, path, base, docs, owners: (
+        (None, "unreadable-lock") if crates is None else
+        (set().union(*map(owners, crates)), cause) if (path, base) == (file, "B") else (set(), None)
+    )
     with (
         patch.object(roots, "test_folder", return_value=True),
         patch.object(ports, "zone_tool", return_value=zt),
@@ -285,6 +288,23 @@ def test_owned_folders_select_outer_packages_and_honor_unit_skips():
     assert roots.test_folders(ports, team, tree, "tooling", "integration", files) == [
         "tools/packager", "tools/guardian"]
     assert roots.test_folders(ports, team, tree, "tooling", "unit", ["scripts/plain.sh"]) == []
+
+
+@pytest.mark.parametrize("group", ["unit", "integration"])
+@pytest.mark.parametrize("kinds", ["1", "0"], ids=["kinds-on", "kinds-off"])
+def test_test_folders_excludes_loop_fixture_directory(group, kinds):
+    ports = memory()
+    tree = Path("/tree")
+    owns = ["v2/tests/loop_support.py", "v2/tests/fixtures/codex", "lib/dan/scheduler",
+            "lib/dan/testing/scheduler*.py", "v2/[!ct]*", "v2/codeteam2/[!d]*", "v2/tests/conftest.py",
+            "v2/tests/integration/test_scheduler_*", "v2/tests/integration/test_team_*",
+            "v2/tests/test_check_agents_resume.py"]
+    team = TeamStub(tree, [{"name": "loop", "path": ".", "owns": owns}], {"loop": owns}, {},
+                    {"CODETEAM_KINDS_BY_NAME": kinds})
+    write_files(ports, "v2/tests/fixtures/codex/sample.json", "lib/dan/scheduler/wake.py",
+                "v2/tests/integration/test_scheduler_wake.py", "v2/tests/test_check_agents_resume.py")
+
+    assert roots.test_folders(ports, team, tree, "loop", group) == []
 
 
 def test_whole_tree_lane_uses_only_requested_command():

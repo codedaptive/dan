@@ -67,7 +67,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              a pass on the zone alone then does zone-push's work (exits 6, 7)
   codeteam-land MANIFEST zone-push ZONE         [land] v55: push the zone's tip to zone/<line>/<zone> on the
                                              checkpoint remote, or to zone-replay/<line>/<zone>/<base> when that is
-                                             no fast-forward, read it back, then close every joined request it
+                                             no fast-forward, or to zone-replay/<line>/<zone>/<base>-<tip> when
+                                             that is none either, read it back, then close every joined request it
                                              holds and remove its folder; runs no test, and pushes nothing when the
                                              manifest has local_only or heads_remote "none" (exit 3: no zit pass
                                              stands on the tip; 6: closed, but a folder was kept (folder-remove
@@ -205,8 +206,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST tool-check --set NAME   [land] v55: one check of landing set NAME's merged pins
                                              (<zone>:<wo>@<commit>) in a temporary checkout; each source not joined
                                              gets a row keyed by the composition id, judged on its own diff's lines
-                                             (exit 0; 2: the check could not run: no such set, an empty own diff,
-                                             pins that do not merge cleanly; 5: cctao's engine failed)
+                                             (exit 0; 2: the check could not run: no such set, a stale member
+                                             down the set chain, an empty own diff, pins that do not merge
+                                             cleanly; 5: cctao's engine failed)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change

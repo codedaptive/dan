@@ -18,6 +18,7 @@ from dan.landing.checks.partner_ancestry import partner_ancestry
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash, own_diff_paths
 from dan.landing.checks.set_pins import set_pins
 from dan.landing.checks.source_findings import source_findings
+from dan.landing.checks.stale_chain import stale_chain
 from dan.landing.checks.tools import cctao_check_run, check_command_run, report_at_top
 from dan.landing.checks.validated_report import CLEAN, validated_report
 from dan.landing.findings.tools import record_tool_findings
@@ -36,8 +37,9 @@ def tool_check_set(ports: LandingPorts, team: Team, name: str) -> int:
     """Check set name's composed pins once and append one row per member not joined to its checks/<wo>.jsonl, keyed
     by the composition id, with the findings on its own lines recorded under its wo; return 0. Return the exit, after
     the line `tool-check --set <name>: REFUSED: the check could not run: <why>`, with nothing recorded, when the set is
-    unknown, a member cannot be pinned, a source's own diff is empty, the pins do not merge cleanly, or the run, its
-    report or the recording fails."""
+    unknown, a member cannot be pinned, a member down the chain is stale (off the pin of a member it is built on, or
+    built on a stale one), a source's own diff is empty, the pins do not merge cleanly, or the run, its report or the
+    recording fails."""
     try:
         return _check_set(ports, team, name)
     except CouldNotRun as e:
@@ -54,6 +56,8 @@ def _set_sources(ports: LandingPorts, team: Team, name: str) -> tuple[list[str],
         raise CouldNotRun(f"no landing set {name}")
     members = landing_set["members"]
     pins = set_pins(ports, team, members)
+    if text := stale_chain(ports, team, name, members):
+        raise CouldNotRun(text)
     sources = [_source(ports, team, name, member, pins) for member in members
                if not member_joined(ports, team, member["zone"], member["wo"])]
     if not sources:

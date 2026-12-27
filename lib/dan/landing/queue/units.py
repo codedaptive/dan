@@ -77,8 +77,7 @@ def unit_step_keys(team, tree: Path, zone: str, files: Iterable[str]=(), *, port
 def root_run_step(team, zone: str, cls: str, *, ports: LandingPorts) -> tuple[str, str]:
     """A lane's root run at class cls: `zone-test-one DIR=.` from the team's test template, which runs every
     owned test once in the run's group (zone-tool test-one). Stage 2's unit records (unit_record_steps) and G4's
-    integration steps (zone_zit_steps) both take it. It carries CCDAN_KINDS_BY_NAME=1 and CCDAN_OWNS, as every
-    kinds-on step does (unit_record_steps says why)."""
+    integration steps (zone_zit_steps) both take it."""
     from dan.landing.landing.checks import TEST_TEMPLATE
 
     owns = shlex.quote(lane_owns_join(team, zone, ports=ports))

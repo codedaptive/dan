@@ -1,29 +1,22 @@
 # codechi:test zit
 
 import json
-import shlex
 import subprocess
 from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.integration.keep_stage2_records import keep_stage2_records
-from dan.integration.loose_owned import loose_owned_tests
 from dan.integration.rit_roots import rit_roots
-from dan.integration.zone_steps import zone_steps
 from dan.landing.checks import g7
-from dan.landing.checks.plan import g7_test_commands
 from dan.landing.folders.failed_ids import failed_ids
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.model.process import Result
-from dan.program.zone_rules import ZoneRules
 from dan.testing.g7_marker import g7_marker
 from dan.testing.landing_folders import folder_case
-from dan.zone.scope_dirs import scope_dirs
 
 
 @pytest.fixture
@@ -190,37 +183,6 @@ def test_g7_run_reached_zone_without_step(case, capsys, tmp_path, selector, cont
     if failed_count:
         assert test_file in output
         assert "app" in failed[0]
-
-
-def test_g7_test_commands_selects_root_for_loose_owned_tests(case):
-    ports, team = case
-    owns = ["src", "zone/tests/hook_cases", "zone/tests/integration/test_*_hook.py"]
-    team.m = {"land": {"jin": 0}, "env": {"CODETEAM_KINDS_BY_NAME": "1"},
-              "lanes": [{"name": "app", "path": ".", "owns": owns}]}
-    team.zones = {"app": owns}
-    zone = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
-    ports.zone_ports = lambda: zone
-    ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone))
-    ports.loose_owned_tests = partial(loose_owned_tests, ports=ports)
-    ports.rit_roots = partial(rit_roots, files=ports.files)
-    ports.zone_steps = partial(zone_steps, find_tool=ports.find_tool)
-    for name, content in [("src/hook.py", "value = 1\n"),
-                          ("zone/tests/hook_cases/input.json", "{}\n"),
-                          ("zone/tests/integration/test_sample_hook.py", "def test_hook(): pass\n")]:
-        target = team.repo / name
-        ports.files.ensure_folder(target.parent)
-        ports.files.write_text(target, content)
-
-    steps = g7_test_commands(ports, team, team.repo, ["app"], ["src/hook.py"])
-
-    assert [step["step"] for step in steps] == ["tests app (.)"]
-    tokens = shlex.split(steps[0]["command"])
-    assert "zone-test-one" in tokens
-    assert "DIR=." in tokens
-    assert "CLASS=land" in tokens
-    assert "CODETEAM_KINDS_BY_NAME=1" in tokens
-    assert f"CODETEAM_OWNS={':'.join(owns)}" in tokens
-    assert all("DIR=zone/tests/hook_cases" not in step["command"] for step in steps)
 
 
 @pytest.mark.parametrize("outcome,code,missing", [

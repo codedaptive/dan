@@ -14,6 +14,7 @@ from dan.landing.checks.command import tool_check
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.setup import ensure_ccwuji_repo
+from dan.model.errors import JjError, WujiRefused
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.program.landing import open_landing
@@ -177,6 +178,49 @@ def test_tool_check_checkpoint(checkpoint, capsys, case):
         assert len(_faults(c)) == 1
         assert _faults(c)[0].reason.startswith("save-push-local-remote")
         assert "backup" in _faults(c)[0].reason
+        assert str(c.backup) in _faults(c)[0].reason
+
+
+@pytest.mark.parametrize("case", ["refused-lines", "unreachable-lines", "error-text", "local-remote-fault", "join-refused"])
+def test_save_push_credentials(checkpoint, capsys, monkeypatch, case):
+    c = checkpoint
+    remote = "file://user:token@host/x" if case == "local-remote-fault" else "https://user:token@host/x"
+    c.team.m["heads_remote"] = remote
+    calls = []
+    if case != "local-remote-fault":
+        c.git(c.repo, "config", f"url.{c.backup}.insteadOf", remote)
+
+        def fail(*args, **kwargs):
+            calls.append((args, kwargs))
+            if case == "error-text":
+                raise JjError(f"ccwuji save-push: could not reach {remote}")
+            outcome = "remote-unreachable" if case == "unreachable-lines" else "push-refused"
+            raise WujiRefused({"ok": False, "outcome": outcome,
+                               "lines": [f"fatal: unable to access '{remote}/': refused"]}, verb="save-push")
+
+        monkeypatch.setattr(c.ports.history.wuji, "save_push", fail)
+    if case == "join-refused":
+        with pytest.raises(SystemExit) as error:
+            cmd_join(c.ports, c.team, SimpleNamespace(wo=c.wo))
+        result = error.value.code
+    else:
+        result = tool_check(c.ports, c.team, c.tree, c.wo, [])
+    output = capsys.readouterr().out.splitlines()
+    assert c.team.m["heads_remote"] == remote
+    assert len(_faults(c)) == 1
+    reason = _faults(c)[0].reason
+    if case == "local-remote-fault":
+        assert result == 0
+        assert reason == "save-push-local-remote file://host/x: file://host/x"
+    else:
+        outcome = {"error-text": "push-failed", "unreachable-lines": "remote-unreachable"}.get(case, "push-refused")
+        label = "join" if case == "join-refused" else "tool-check"
+        assert result == 7 and calls == [((c.tree,), {})]
+        assert reason.startswith(f"save-push-{outcome}")
+        assert f"{label} APP: not pushed: ccwuji save-push {outcome}" in output
+        assert any("https://host/x" in line for line in output)
+    for text in [*output, *[fault.reason for fault in _faults(c)], *fault_log_path(c.ports.home).read_text().splitlines()]:
+        assert "token" not in text and "user:" not in text
 
 
 @pytest.mark.parametrize("case", ["pushed", "already-checked", "push-refused", "unswitched", "none", "local-only"])

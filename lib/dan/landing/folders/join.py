@@ -5,6 +5,7 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
+from dan.landing.checks.stale_chain import stale_chain
 from dan.landing.folders.behind_zone import behind_zone
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, request_tool_check, require_tool_check
@@ -14,7 +15,9 @@ from dan.landing.folders.join_view import join_view
 from dan.landing.folders.moved_advice import moved_advice
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
+from dan.landing.folders.names_request import names_request
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
+from dan.landing.folders.waiting_members import waiting_members
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
@@ -27,7 +30,8 @@ SYNC_FAILED = 4
 
 def cmd_join(ports: LandingPorts, team, a):
     """Join checked work under the zone locks (SPEC v5.5 §5 and §17); the request folder stays after the join.
-    Exit 1: non-join, 2: conflict or pause, 3: move or gate refusal, 4: joined, sync failed, 7: not pushed."""
+    Exit 1: non-join, 2: conflict or pause, 3: move, gate refusal or stale set chain, 4: joined, sync failed,
+    7: not pushed."""
     require_v55(ports, "join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -35,6 +39,9 @@ def cmd_join(ports: LandingPorts, team, a):
     ports.git_history.prune_worktrees(str(team.repo))
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
+    if text := _stale_set(ports, team, rec):
+        print(f"refused {a.wo}: {text}")
+        sys.exit(GATE)
     if save_push_checkpoint(ports, team, rec, "join") == NOT_PUSHED:
         sys.exit(NOT_PUSHED)
     rebase_only = False
@@ -74,6 +81,18 @@ def cmd_join(ports: LandingPorts, team, a):
         sys.exit(GATE)
     _conflicted(ports, f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+
+
+def _stale_set(ports: LandingPorts, team: Team, rec: dict) -> str:
+    """stale_chain's refusal for the members rec is built on; "" outside a set or when a member cannot be pinned."""
+    record = ports.zone_set(team, rec["zone"])
+    members = waiting_members(record["members"]) if record else []
+    if not names_request(members, rec["zone"], rec["wo"]):
+        return ""
+    try:
+        return stale_chain(ports, team, record["name"], members, upto=rec["wo"])
+    except RuntimeError:
+        return ""
 
 
 def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | None, rebase_only: bool):

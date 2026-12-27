@@ -20,7 +20,7 @@ from test_landing_sets_held import standin_ting
 
 
 @pytest.fixture
-def set_case(tmp_path, monkeypatch):
+def set_setup(tmp_path, monkeypatch):
     for key in tuple(os.environ):
         if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
@@ -84,6 +84,15 @@ def set_case(tmp_path, monkeypatch):
     slot.chmod(0o755)
     monkeypatch.setattr(ports, "find_tool", lambda name: (str(slot) if name == "codeteam-slot" else None,
                                                          ("PATH", "home")))
+
+    return SimpleNamespace(ports=ports, team=team, repo=repo, trees=trees, git=git, calls=calls,
+                           manifest=manifest, base=base)
+
+
+@pytest.fixture
+def set_case(set_setup):
+    ports, team, repo, trees, git, calls = (set_setup.ports, set_setup.team, set_setup.repo, set_setup.trees,
+                                           set_setup.git, set_setup.calls)
 
     def build(kind="separate"):
         a, b = trees["A"], trees["B"]

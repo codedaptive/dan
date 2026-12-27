@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+import dan.landing.folders.cleanup as cleanup
 from dan.landing.folders.zone_push_command import cmd_zone_push
+from dan.model.errors import GitError
 from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, fault_lines, joined, remote_refs
 
@@ -71,3 +73,49 @@ def test_zone_push_without_checkpoint_remote(zone_push_case, capsys, case, prefi
         assert faults[0].reason in output
     else:
         assert "backup" in faults[0].reason
+
+
+@pytest.mark.parametrize("case,channel", [
+    ("push-failure", "emit"), ("push-failure", "fault"),
+    ("read-back-failure", "emit"), ("read-back-failure", "fault"),
+    ("pushed", "emit"), ("kept", "emit"), ("kept", "fault"),
+])
+def test_zone_push_credentials(zone_push_case, capsys, monkeypatch, case, channel):
+    c = zone_push_case
+    tip, retired = joined(c, capsys)
+    c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    remote = "https://user:token@host/x"
+    if case != "kept":
+        c.team.m["heads_remote"] = remote
+        c.git(c.repo, "config", f"url.{c.remote}.insteadOf", remote)
+    if case in ("push-failure", "read-back-failure"):
+        def fail_git(*args, **kwargs):
+            raise GitError("git failed", stderr=f"fatal: unable to access {remote}".encode())
+
+        method = "push_ref" if case == "push-failure" else "remote_refs"
+        monkeypatch.setattr(c.ports.git_history, method, fail_git)
+    if case == "kept":
+        def fail_remove(*args, **kwargs):
+            raise OSError(f"cannot remove from {remote}")
+
+        monkeypatch.setattr(cleanup, "request_worktree", fail_remove)
+    result = exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app"))
+    output = capsys.readouterr().out.splitlines()
+    prefix = {"push-failure": "zone-push-unreachable ", "read-back-failure": "zone-push-read-back ",
+              "pushed": "zone-push app: pushed ", "kept": "kept APP: "}[case]
+    assert result == {"push-failure": 7, "read-back-failure": 7, "pushed": 0, "kept": 6}[case]
+    if channel == "emit":
+        line = next(line for line in output if line.startswith(prefix))
+    else:
+        faults = fault_lines(c)
+        assert len(faults) == 1
+        line = faults[0].reason
+        assert line.startswith("zone-push-kept APP: " if case == "kept" else prefix)
+    assert "https://host/x" in line
+    assert "user:token" not in line and "token" not in line
+    assert all("token" not in line for line in output)
+    assert c.tree.exists() == (case != "pushed")
+    assert retired.exists() == (case in ("pushed", "kept"))
+    if case == "pushed":
+        assert json.loads(retired.read_text())["closed"]["remote"] == "https://host/x"
+        assert "token" not in retired.read_text()

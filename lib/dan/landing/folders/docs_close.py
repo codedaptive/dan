@@ -24,6 +24,7 @@ from dan.landing.shared.commands import git
 from dan.landing.shared.records import open_records
 from dan.manifest.checkpoint_remote import checkpoint_remote as named_remote
 from dan.model.errors import GitError, JjError, ProcessError
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -47,13 +48,13 @@ def close_docs_folders(ports: LandingPorts, team: Team) -> int:
     try:
         tip = _read_back(ports, team, remote, base)
     except _NotReadBack as error:
-        reason = f"docs-close-read-back {remote} {base}: {error}"
+        reason = text_without_credentials(f"docs-close-read-back {remote} {base}: {error}")
         zone_push_fault(ports, team, error.owner, reason)
         ports.emit(reason)
         for rec in records:
             ports.emit(f"kept {rec['wo']}: {base} not read back")
         return NOT_PUSHED
-    evidence = {"branch": base, "remote": remote, "read_back": tip}
+    evidence = {"branch": base, "remote": text_without_credentials(remote), "read_back": tip}
     closed = [_close(ports, team, rec, evidence) for rec in records]
     return 0 if all(closed) else KEPT
 
@@ -94,7 +95,7 @@ def _close(ports: LandingPorts, team: Team, rec: dict, evidence: dict) -> bool:
     if not folder_present(ports, Path(rec["tree"])):
         closed["folder"] = "already removed"
     if reason := _keep_reason(ports, team, rec, approved, tip):
-        reason = " ".join(reason.split())
+        reason = text_without_credentials(" ".join(reason.split()))
         ports.emit(f"kept {wo}: {reason}")
         zone_push_fault(ports, team, f"coord-{rec['zone']}", f"docs-close-kept {wo}: {reason}")
         return False

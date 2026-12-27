@@ -159,18 +159,18 @@ def test_f_recheck_never_requests_repo_unit_group():
     repo = Mock(return_value=[("repo integration", "run repo")])
     ports = queue_ports(tool=ROOT / "bin/zone-tool")
     ports.compile_steps = lambda *_: [('compile', 'check'), ('repo gates', 'gate')]
-    ports.zone_tests = lambda *a, **k: [('zone integration', 'run zone')]
+    ports.zone_integration_steps = lambda *a, **k: [('tests A (a)', 'run zone')]
     ports.repo_integration_steps = lambda tree, folder, cls, tool: repo(tree, folder, 'integration', cls, tool)
     ports.zone_steps = partial(zone_steps, find_tool=lambda name: (name, []))
     ports.ccjin_g7_steps = Mock()
     ports.rit_roots = Mock()
     ports.test_folders = Mock()
     result = recheck_steps(team, tree, ['A'], ports=ports)
-    assert result == ([("compile", "check")], [("zone integration", "run zone"), ("repo integration", "run repo")])
+    assert result == ([("compile", "check")], [("tests A (a)", "run zone"), ("repo integration", "run repo")])
     repo.assert_called_once_with(tree, "tests/integration", "integration", "land", str(ROOT / "bin" / "zone-tool"))
 
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, queue_steps, 'changed_tracked', 'compile_steps', 'made_stale', 'no_check_judge', 'reach', 'repo_test_steps', 'restore_build_changes', 'run_steps', 'team_env', 'zone_tests')
-    isolate(monkeypatch, recheck_results, 'compile_steps', 'repo_integration_steps', 'test_folders', 'zone_tests')
+    isolate(monkeypatch, recheck_results, 'compile_steps', 'repo_integration_steps', 'test_folders', 'zone_integration_steps')

@@ -18,7 +18,7 @@ def checkpoint_remote(ports: LandingPorts, team: Team) -> str | None:
     if not (Path(remote).is_absolute() or remote.startswith("file://")):
         url = git(ports, team.repo, "config", "--get", f"remote.{remote}.url", check=False).stdout.strip()
         if not url and ":" not in remote.partition("/")[0]:
-            raise MissingRemote(remote, "heads_remote" if str(team.m.get("heads_remote") or "").strip() else "origin")
+            raise MissingRemote(remote)
         if not url or (":" in url.partition("/")[0] and not url.startswith("file://")):
             return remote
     raise LocalRemote(f"{remote}: {url}")

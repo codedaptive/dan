@@ -6,11 +6,13 @@ from pathlib import Path
 
 from dan.failures.failing_test_names import failing_test_names
 from dan.failures.integration import step_failed
+from dan.landing.checks.g7_no_step import g7_no_step
 from dan.landing.checks.proof import failures, live_tests, gate, result_ids
-from dan.landing.landing.checks import TEST_TEMPLATE, zone_tests
+from dan.landing.landing.checks import TEST_TEMPLATE
 from dan.landing.landing.roots import lane_rec, test_folders
 from dan.landing.landing.steps import no_check_judge, step_results
 from dan.landing.landing.workspace import team_env
+from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.queue.plan import compile_steps, repo_integration_steps
 from dan.landing.queue.timing import queue_fields, slow_tests_flag
 from dan.landing.queue.units import lane_test_key
@@ -48,7 +50,6 @@ def itest_checkout(team, M: str, *, ports: LandingPorts) -> Path:
 
 def recheck_steps(team, tree: Path, zones: Iterable[str], files: Iterable[str]=(), step_zones: dict[str, str] | None=None, *, ports: LandingPorts) -> tuple[list, list]:
     if jin2(team.m):
-        # queue_batch calls this while holding the integration checkout lock.
         commit = out(ports, tree, "rev-parse", "HEAD")
         answer = gate(ports, team, tree, level="rit")
         row = {"time": now(ports), "M": commit, "result_ids": result_ids(answer)}
@@ -56,22 +57,24 @@ def recheck_steps(team, tree: Path, zones: Iterable[str], files: Iterable[str]=(
         if answer["exit"] or out(ports, tree, "rev-parse", "HEAD") != commit:
             die(ports, f"Jin did not prove the queued integration at {commit}", GATE)
         return [], []
-    zones = list(zones)
+    zones, files = list(zones), list(files)
     compile = [step for step in compile_steps(team, tree, zones, ports=ports) if step[0] != "repo gates"]
     by_command = {}
 
     def noted(team, tree, zone, *args, **kwargs):
-        steps = zone_tests(ports, team, tree, zone, *args, **kwargs)
+        steps = zone_integration_steps(ports, team, tree, zone, *args, **kwargs)
         for _, command in steps:
             by_command.setdefault(command, zone)
         return steps
-    tests = ports.zone_steps(team, tree, zones, files, in_scope=in_scope, zone_tests=noted, test_folders=partial(test_folders, ports),
-                       rit_roots=ports.rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
-                       repo_integration_steps=partial(repo_integration_steps, ports=ports), zone_tool=str(ports.zone_tool_path),
-                       test_template=TEST_TEMPLATE)
+    build = partial(ports.zone_steps, team, tree, in_scope=in_scope, zone_tests=noted,
+                    test_folders=partial(test_folders, ports), rit_roots=ports.rit_roots, lane_rec=lane_rec,
+                    lane_test_key=lane_test_key, zone_tool=str(ports.zone_tool_path), test_template=TEST_TEMPLATE)
+    tests = build(zones, files, repo_integration_steps=partial(repo_integration_steps, ports=ports))
+    stepless = g7_no_step(ports, team, tree, zones, files, tests,
+                          lambda zone: build([zone], files, repo_integration_steps=lambda *args, **kwargs: []))
     if step_zones is not None:
         step_zones.update((name, by_command[command]) for name, command in tests if command in by_command)
-    return compile, tests
+    return compile, tests + stepless
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:

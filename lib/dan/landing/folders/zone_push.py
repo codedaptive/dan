@@ -9,8 +9,9 @@ from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.folders.zone_push_ref import zone_push_ref
-from dan.landing.moves.zone_base import zone_base
+from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.model.errors import GitError
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -33,12 +34,12 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, zit_commit: str, tip: 
     try:
         remote = checkpoint_remote(ports, team)
         if remote is None:
-            cause = "local_only" if team.m.get("local_only") else "heads_remote none"
-            ports.emit(f"zone-push {zone}: no remote ({cause}); local close on {tip}")
+            ports.emit(f"zone-push {zone}: no remote ({checkpoint_remote_reason(team.m)[1]}); local close on {tip}")
         else:
             branch = _push(ports, team, zone, remote, tip)
-            evidence |= {"remote": remote, "branch": branch, "pushed": tip, "read_back": tip}
-            ports.emit(f"zone-push {zone}: pushed {tip} to {remote} {branch}")
+            shown = text_without_credentials(remote)
+            evidence |= {"remote": shown, "branch": branch, "pushed": tip, "read_back": tip}
+            ports.emit(f"zone-push {zone}: pushed {tip} to {shown} {branch}")
     except LocalRemote as error:
         return _failed(ports, team, "creator", f"zone-push-no-remote {error}")
     except MissingRemote as error:
@@ -50,29 +51,43 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, zit_commit: str, tip: 
 
 
 def _failed(ports: LandingPorts, team: Team, owner: str, reason: str) -> int:
+    reason = text_without_credentials(reason)
     zone_push_fault(ports, team, owner, reason)
     ports.emit(reason)
     return NOT_PUSHED
 
 
 def _push(ports: LandingPorts, team: Team, zone: str, remote: str, tip: str) -> str:
-    """Fast-forward the zone's branch, or its replay branch when git refuses that, and return the branch that reads
-    back as tip."""
+    """Fast-forward the zone's branch, or its replay branch when git refuses that, or the replay branch named for the
+    tip when that one is refused too, and return the branch that reads back as tip."""
     develop = team.m.get("base", "main")
     branch = zone_push_ref(develop, zone)
     refusal = _refusal(ports, team, remote, branch, tip)
-    if refusal and any(mark in refusal for mark in _NOT_FORWARD):
-        base = zone_base(ports, team, zone)
+    if _not_forward(refusal):
+        base = _replay_base(ports, team, tip, develop)
         if base is None:
             raise _PushFailed("land", f"zone-push-no-base {remote} {branch} {tip}: {refusal}")
-        branch = zone_push_ref(develop, zone, base)
-        refusal = _refusal(ports, team, remote, branch, tip)
+        for branch in (zone_push_ref(develop, zone, base), zone_push_ref(develop, zone, base, tip)):
+            refusal = _refusal(ports, team, remote, branch, tip)
+            if not _not_forward(refusal):
+                break
     if refusal:
         outcome = remote_outcome(refusal)
         raise _PushFailed("land" if outcome == "failed" else "creator",
                           f"zone-push-{outcome} {remote} {branch} {tip}: {refusal}")
     _read_back(ports, team, remote, branch, tip)
     return branch
+
+
+def _not_forward(refusal: str | None) -> bool:
+    return refusal is not None and any(mark in refusal for mark in _NOT_FORWARD)
+
+
+def _replay_base(ports: LandingPorts, team: Team, tip: str, develop: str) -> str | None:
+    try:
+        return next(iter(ports.git_history.merge_bases(str(team.repo), tip, develop, first=True)), None)
+    except GitError:
+        return None
 
 
 def _refusal(ports: LandingPorts, team: Team, remote: str, branch: str, tip: str) -> str | None:
