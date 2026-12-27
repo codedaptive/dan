@@ -918,6 +918,9 @@ Bob's layout (Bob through creator, 2026-12-27). Tabs are named by role, never by
 - **One rule gives a seat's tab.** It is `tab_of`, moved to the lowest place that both the herdr panes and step 2's
   start can reach, `lib/dan/manifest/tab_of.py`, and it is never copied. The fixed tab names are the enum
   `dan.manifest.tab.Tab` (`ORC`, `LEADS`, `STAFF`, `TEAM`); the Backporter is found by `dan.model.is_backporter`.
+  `tab_of(session, manifest)` looks up the session's assistant entry, then checks for `orc` or a Backporter,
+  Director or designer, and a lane, in that order; all other sessions go to `Staff`. The Backporter predicate
+  compares the entry's `role`, or its key when `role` is absent, to `backporter` without regard to case.
 - **Who uses it.** The herdr panes use the rule until step 9, and the `herdr.tab` label uses it from step 2.
 - **The first tab.** The workspace's first tab is still the orchestrator's, now named `Orc`.
 - **What does not change.** Nothing in `v2/codeteam2/herdr/` changes. Step 6 shows the tabs in the Herdr app.
