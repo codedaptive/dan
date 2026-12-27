@@ -79,8 +79,10 @@ def team_type(ports: LandingPorts):
                 raise
             self.m = m
             self.cfg = m.get("land", {})
+            self.repo = Path(ports.files.realpath(ports.files.expanduser(m["repo"]))) if "repo" in m else None
             refuse_v54(ports, self, m)
-            self.repo = Path(ports.files.realpath(ports.files.expanduser(m["repo"])))
+            if self.repo is None:
+                raise KeyError("repo")
             self.lab = m.get("mode") == "lab"
             self.integration = (m.get("land") or {}).get("integration") or (
                 m.get("base", "main") if self.lab else m.get("integration", "integration")
