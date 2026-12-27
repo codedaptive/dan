@@ -82,7 +82,7 @@ def test_ssh_routes(tmp_path, seat, command, refused):
                               ("packages-lane", "the folder `~/r`"))
     ],
     *(pytest.param(seat, "home", "git -C ~/r submodule status", refused,
-                   id=f"ssh-folder-unquoted-tilde-builtin-{seat}")
+                   id=f"ssh-folder-unquoted-tilde-submodule-{seat}")
       for seat, refused in (("orc", "`~/r`"), ("designer", False), ("packages-lane", "`~/r`"))),
     *(pytest.param(seat, "home", "git -C ~/r x", refused, id=f"ssh-folder-unquoted-tilde-alias-{seat}")
       for seat, refused in (("designer", "an ssh -F file"), ("packages-lane", "`~/r`"))),
