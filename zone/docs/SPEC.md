@@ -148,7 +148,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
 
 The guard (`share/claude-hooks/zone_guard/lane_rule.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
 `CODETEAM_MANIFEST` when set (zone-tool reads a leading `~` as HOME; both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
-(staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
+(staging a folder that holds the zone or its docs is fine only when the folder is in one of the lane's own copies) treats `docs`, each `OWNED_DOC_DIRS` folder and their
 parents (`docs/_public`, `docs/internal`) alike.
 
 The lane's own copies, as the guard knows them, are its standing worktree folder (`workcrews/<lane>/`),
@@ -181,7 +181,7 @@ or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `link`, `ditto`, `rm`, `rmdi
 second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the destination are both judged). The housekeeping exceptions of any lane (classify's "own" rules, listed under
 "Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
-folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
+folders and their parents), only when the folder is in one of the lane's own copies. `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
 changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, ccwuji's landing verbs, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest sets `[land] jin = 2`), the workshop-file refusal (a write, `git add`, `git rm` or `git mv` of a path under the manifest's `workshop_files`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
 write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, ccwuji's landing verbs, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal and the workshop-file refusal on the four edit tools; other tools pass.
