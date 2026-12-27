@@ -43,5 +43,4 @@ def unreadable_config(ctx, args: list[str], envs: dict[str, str], extra: list[st
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     given = args[:start - 1] + extra
     unknown += _blind_words(given) + [unread.option for unread in option_aliases(given, envs)[1]]
-    unknown += [v for v in folders if quoted_tilde(ctx, v) or v.startswith("~") and unplaced_word(v)]
-    return unknown + [v for v in trees if v.startswith("~")]
+    return unknown + [v for v in folders + trees if v.startswith("~")]
