@@ -11,7 +11,7 @@
   },
   "branch-audit w0.toml": {
     "exit": 0,
-    "stdout": "branches: 0 here, 0 on GitHub; allowed by the rule: 0 here\nclean: only the allowed branches, and GitHub matches\n",
+    "stdout": "branches: 0 here, 0 on GitHub; allowed by the rule: 0 here\nzone copies on GitHub not checked: [land] zone_remote is not set in the manifest\nclean: only the allowed branches, and GitHub matches\n",
     "stderr": ""
   },
   "seat-files w0.toml": {
@@ -46,7 +46,7 @@
   },
   "patrol w0.toml --dry-run": {
     "exit": 0,
-    "stdout": "nothing to act on\n",
+    "stdout": "BRANCHES: zone copies on GitHub not checked: [land] zone_remote is not set in the manifest\n",
     "stderr": ""
   },
   "sweep w0.toml --dry-run": {
