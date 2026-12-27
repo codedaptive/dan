@@ -60,7 +60,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     if a.drop:
         rec["drop_reason"] = a.reason
     try:
-        refuse_uncontained(ports, rec, tree, registered, force=a.force, drop=a.drop)
+        refuse_uncontained(ports, team, rec, tree, registered, force=a.force, drop=a.drop)
         drop = a.drop if present else missing_folder(ports, team, rec, tree, force=a.force, drop=a.drop)
         remove_request_tree(ports, team, rec, drop=drop, force=a.force)
     except WrongBranch as e:
