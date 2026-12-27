@@ -7,7 +7,7 @@ from pathlib import Path
 from dan.landing.documents.queue import queue_docs_job
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.folders.names_request import names_request
-from dan.landing.landing.end_landed_sets import end_landed_sets
+from dan.landing.folders.end_landed_sets import end_landed_sets
 from dan.landing.positions.first_parent_paths import first_parent_paths
 from dan.landing.positions.hotfix_commit import hotfix_commit
 from dan.landing.positions.landed_squash import landed_squash
