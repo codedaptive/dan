@@ -968,10 +968,11 @@ step 4 the scheduler reaches a seat only through the terminals port.
   Each tick takes the events that came since the last tick, in order.
 - **A seat's state** is the last `status` event for its recorded address (§13.3): idle, working, done, blocked with
   its kind, or error.
-- **A turn has ended** at each `turn` event for that address. Its state (`done` or `error`) is the turn's outcome, and
-  the `status` event before it carries the message, as §11.3 piece 2 says. At a seat's exit hc sends a `turn`
-  event with state null (§2, 2026-12-27): that is a turn end with no outcome, never an error in the loop. This replaces the counting of herdr's
-  `state_change_seq` and completed turns.
+- **A turn has ended** at each `turn` event for that address with a non-null state. Its state (`done` or `error`) is
+  the turn's outcome, and the `status` event before it carries the message, as §11.3 piece 2 says. At a seat's exit hc
+  sends a `turn` event with state null (§2, 2026-12-27): the loop logs and skips it, without counting a turn or changing
+  the first-turn flag, and continues processing later events. This replaces the counting of herdr's `state_change_seq`
+  and completed turns.
 - **A seat has ended** at a `finished` or `lost` event for its address, with the exit code. It is then absent.
 - **What the stream cannot answer.** At the loop's start, and after a `missed` event, the loop reads its team's
   terminals with `list` and takes each seat's state and turn count from there.
@@ -1093,7 +1094,7 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
 - **A permission prompt** stays Dan's (§4). `blocked` with kind `permission` is what starts the read. The command
   and the No still come from the screen, read with `Terminals.read`, and the answer goes with `Terminals.keys`.
   `permission_prompt`, `plain` and `QUESTION` stay (§7).
-- **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's. The loop's `confirm_exit` answers a pending stop only when the seat's record has a recorded terminal address; an identity alone is not enough. With no pending stop or no recorded address, it leaves the dialog for a person without reading or sending keys or setting a hold, and records only that the dialog was checked.
+- **The exit dialog**, `confirm_exit` and `halt`'s own screen read are step 5's. The loop's `confirm_exit` answers a pending stop only when the seat's record has a recorded terminal address; an identity alone is not enough. With no pending stop or no recorded address, it leaves the dialog for a person without reading or sending keys or setting a hold, and records only that the dialog was checked. When a tick's late-dialog or screen-hold path has already read the screen, `confirm_exit` uses that text rather than reading it again.
 - **Working while a helper runs.** A seat that hc reports as `working` while a background shell or subagent runs is
   working, even at an empty input box (§2, 2026-12-26). Its mail waits for its next turn end, as for any working
   seat, and the watchers judge a stall from transcripts and mail (§13.5), not from how long it has been `working`.
