@@ -8,9 +8,9 @@ from dan.zone._key_env import _key_env
 from dan.zone._key_groups import _key_groups
 from dan.zone._key_parts import _key_parts
 from dan.zone.cargo_runnable_paths import cargo_runnable_paths
-from dan.zone.key_test_group import key_test_group
 from dan.zone.lane_whole_unlocked import lane_whole_unlocked
 from dan.zone.storage import is_dir
+from dan.zone.whole_run_group import whole_run_group
 
 
 def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
@@ -28,7 +28,7 @@ def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
 
 
 def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, tuple[str, str]], *, ports) -> list[str]:
-    group = key_test_group(key.split())
+    group = whole_run_group(key.split())
     kinds = f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key.split()
     other = {p for p in paths if _other_kind(root, p, group, kinds, ports=ports)}
     prefix = f"{_key_env(key)}make zone-test-one DIR="

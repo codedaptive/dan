@@ -16,9 +16,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.zone.cargo_runnable_paths import cargo_runnable_paths
-from dan.zone.key_test_group import key_test_group
 from dan.zone.lane_failures_gone import lane_failures_gone
 from dan.zone.storage import matches
+from dan.zone.whole_run_group import whole_run_group
 
 
 def _targets(nested: dict[str, tuple[str, str]]) -> dict[str, set[str]]:
@@ -54,7 +54,7 @@ def _unlocks(r2: dict, d: str, named: set[str], targets: dict[str, set[str]], si
     d2 = ports.rules.lane_rel_path(d2, root)
     groups2 = key_groups(r2.get("key") or "")
     if (_target_pass(d2, f2, targets)
-            and key_test_group(groups2) == key_test_group(groups)
+            and whole_run_group(groups2) == whole_run_group(groups)
             and _env_words(groups2) == _env_words(groups)):
         return True
     return groups2 == groups and _covers(d, d2, f2, named)
