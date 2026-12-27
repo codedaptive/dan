@@ -78,15 +78,13 @@ def test_ssh_routes(tmp_path, seat, command, refused):
         for seat, refused in (("orc", "a `!` alias the guard cannot follow"), ("designer", "an ssh -F file"),
                               ("packages-lane", "the folder `~/r`"))
     ],
-    *[
-        pytest.param(seat, "home", command, refused, id=f"ssh-folder-{name}-{seat}")
-        for seat in ("orc", "designer", "packages-lane")
-        for name, command, refused in (
-            ("unquoted-tilde-builtin", "git -C ~/r submodule status", False),
-        )
-    ],
-    *(pytest.param(seat, "home", "git -C ~/r x", "an ssh -F file", id=f"ssh-folder-unquoted-tilde-alias-{seat}")
-      for seat in ("designer", "packages-lane")),
+    *(pytest.param(seat, "home", "git -C ~/r submodule status", refused,
+                   id=f"ssh-folder-unquoted-tilde-builtin-{seat}")
+      for seat, refused in (("orc", "`~/r`"), ("designer", False), ("packages-lane", "`~/r`"))),
+    *(pytest.param(seat, "home", "git -C ~/r x", refused, id=f"ssh-folder-unquoted-tilde-alias-{seat}")
+      for seat, refused in (("designer", "an ssh -F file"), ("packages-lane", "`~/r`"))),
+    *(pytest.param(seat, "cwd", "git --config-env=core.pager=$V x", "`--config-env=core.pager=$V`",
+                   id=f"ssh-folder-config-env-dollar-word-{seat}") for seat in ("designer", "zoned")),
     pytest.param("zoned", "cwd", 'cd "$X" && git x', "an ssh -F file", id="ssh-folder-unknown-zoned"),
 ])
 def test_ssh_folder_config(tmp_path, seat, folder, command, refused):
