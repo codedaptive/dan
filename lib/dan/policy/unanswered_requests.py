@@ -8,7 +8,7 @@ rows and rarely cite `#id`, so finished work shows only in a landing, a publish 
 import re
 from datetime import datetime
 
-from dan.landing.shared.land_subject import land_subject
+from dan.model.land_subject import land_subject
 from dan.policy.at_input import AT_INPUT
 
 DAY_S = 24 * 3600
