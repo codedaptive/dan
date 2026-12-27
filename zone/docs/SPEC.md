@@ -439,7 +439,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 
 - `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `wuji.require_version`; any other
   single revision runs `git worktree add <folder> <revision>` in `repo`. `name`, `paths` and `lock` are not used. A list of zones raises `JjError` naming the
-  function and saying "landing sets wait for Wuji G6/G7", before any process starts.
+  function and saying "landing sets wait for Wuji's landing and combined integration tests", before any process starts.
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`).
   - On `zone/<z>`: `ccwuji folder refresh <folder>` (sets the zone paths of ccwuji's config and brings the folder to the zone's
     tip). Returns the sparse paths gained; `paths` is not used.
