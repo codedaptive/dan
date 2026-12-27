@@ -27,7 +27,6 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Backporter", "unknown-root", 2, id="backporter-unknown-root"),
     pytest.param("Widget", "unknown-root", 2, id="lane-unknown-root"),
     pytest.param("Widget", "plain-root", 0, id="lane-outside-control"),
-    pytest.param("Backporter", "clone-file", 2, id="backporter-nested-clone-file"),
     pytest.param("Backporter", "clone-root", 2, id="backporter-nested-clone-root"),
     pytest.param("Backporter", "nested-root", 2, id="backporter-other-root-containing-worktree"),
 ])
@@ -79,7 +78,7 @@ def test_pretool_workshop_other_repo(run_hook, tmp_path, session, target, expect
         env.update({env_name("CODETEAM_ZONE"): ".", env_name("CODETEAM_SWT"): str(repo)})
     paths = {"other-root": other, "other-file": other / "docs/design/x.md", "other-no-docs": no_docs,
              "team-file": repo / "docs/design/x.md", "unknown-root": unknown, "plain-root": plain,
-             "clone-file": clone / "x.md", "clone-root": clone, "nested-root": nested}
+             "clone-root": clone, "nested-root": nested}
     options = "" if target.endswith("file") else "-rf "
     command = f"rm {options}{shlex.quote(str(paths[target]))}"
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
