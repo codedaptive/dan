@@ -42,7 +42,7 @@ def test_squash_withdraw_docs_request(
     storage.save_approval(ports, team, "docs:docs-follow-107", commit, "review", None)
     review = team.dir / "sent-back" / f"{change}.json"
     ports.files.ensure_folder(review.parent)
-    team.save_record(review, {"change_id": change})
+    ports.files.write_text(review, json.dumps({"change_id": change}))
     calls = []
 
     def wuji(args, cwd):
@@ -66,6 +66,7 @@ def test_squash_withdraw_docs_request(
     path = team.dir / "withdrawn" / f"{change}.json"
     assert path.exists() is retired
     assert storage.approved_commit(ports, team, "docs:docs-follow-107") == (None if retired else commit)
+    assert review.exists() is not retired
     notifications = [call.args for call in team.notify.call_args_list]
     assert [who for who, _, _ in notifications] == recipients
     assert all(kind == "NOTE" and change in text and "conflict" in text for _, kind, text in notifications)
