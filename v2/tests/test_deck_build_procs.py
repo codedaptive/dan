@@ -36,7 +36,7 @@ class CollectTests(unittest.TestCase):
              {}),
             ("ccting serve naming worktree is not work",
              "  PID ELAPSED ARGS\n"
-             " 5003 05:00 /Users/x/.local/bin/ccting serve --mcp /a/wt\n",
+             " 5003 05:00 /home/fixture/.local/bin/ccting serve --mcp /a/wt\n",
              {}),
             ("ccting builder naming worktree is not work",
              "  PID ELAPSED ARGS\n"
@@ -58,11 +58,11 @@ class CollectTests(unittest.TestCase):
              " 5011 01:00 cargo test -- ccting serve /a/wt\n", {5011: 60}),
             ("ccting serve behind the disclaimer wrapper is not work",
              " 5012 01:00 /Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- "
-             "/Users/bob/.local/bin/ccting serve --mcp /a/wt\n", {}),
+             "/home/fixture/.local/bin/ccting serve --mcp /a/wt\n", {}),
             ("caffeinate wrapper's -- is not honoured: ccting serve is work",
              " 5014 01:00 caffeinate -- ccting serve /a/wt\n", {5014: 60}),
             ("cargo-watch as cargo runs it is not work",
-             " 5013 01:00 /Users/bob/.cargo/bin/cargo-watch watch -x check --manifest-path /a/wt/Cargo.toml\n", {}),
+             " 5013 01:00 /home/fixture/.cargo/bin/cargo-watch watch -x check --manifest-path /a/wt/Cargo.toml\n", {}),
         ]
         for name, text, want in rows:
             with self.subTest(name):
