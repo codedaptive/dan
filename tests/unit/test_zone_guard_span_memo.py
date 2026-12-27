@@ -23,7 +23,7 @@ def test_recall(kept_held, query_held, query_place, expected):
     pytest.param(6, None, None, (["span"], 14, [(10, "EOF", True, False)], True), id="cut-p-minus-2"),
     pytest.param(7, None, None, None, id="cut-p-minus-1"),
     pytest.param(8, None, None, None, id="cut-at-p"),
-    pytest.param(5, [(3, "TAG", False, True)], [(3, "TAG", False, True)], None, id="held-before-cut"),
+    pytest.param(5, [(3, "TAG", False, True)], [(1, "TAG", False, True)], None, id="held-before-cut"),
     pytest.param(5, [(7, "TAG", False, True)], [(5, "TAG", False, True)],
                  (["span"], 14, [(10, "EOF", True, False)], True), id="held-after-cut"),
 ])
