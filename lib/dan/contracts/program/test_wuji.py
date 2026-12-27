@@ -323,6 +323,23 @@ def stale_request(tmp_path, monkeypatch, request_seed):
 
 
 @pytest.fixture
+def check_out_base(approved):
+    (w, repo, _), _ = approved
+
+    def attach():
+        if isinstance(w, FakeWuji):
+            if w.git is None:
+                w.checked_out = True
+                return lambda: w.origin
+            w.git.checkout(repo, "main")
+            return lambda: w.git.resolve(repo, "refs/heads/main")
+        git(repo, "checkout", "-q", "main")
+        return lambda: git(repo, "rev-parse", "refs/heads/main")
+
+    return attach
+
+
+@pytest.fixture
 def advance_origin(approved):
     (w, repo, _), _ = approved
     if isinstance(w, FakeWuji):

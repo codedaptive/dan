@@ -175,6 +175,16 @@ def test_origin_moved(approved, advance_origin):
     assert answer["found"] == answer["integration"] != landed
 
 
+def test_publish_checked_out(approved, check_out_base):
+    (w, repo, _), (landed, _) = approved
+    w.add_evidence(repo, "g7-passed", landed)
+    main_tip = check_out_base()
+    before = main_tip()
+    answer = _refusal(Refusal.CHECKED_OUT, w.publish, repo, push=False)
+    assert answer["exit"] == 3 and not answer["pushed"]
+    assert main_tip() == before
+
+
 def test_partners(configured):
     """The CLI creates two zone worktrees and a partnered request before refreshing the merge."""
     w, repo, write = configured
