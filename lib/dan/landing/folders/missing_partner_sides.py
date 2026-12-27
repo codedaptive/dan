@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+from dan.landing.checks.patch_hash import patch_hash
+from dan.landing.checks.record import git_stdout
 from dan.landing.folders import sets
 from dan.landing.folders.join_view import join_view
 from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.names_request import names_request
+from dan.landing.folders.require_own_paths_unmoved import require_own_paths_unmoved
 from dan.landing.folders.wuji_partners import wuji_partners
 from dan.landing.shared.commands import git
 from dan.ports.landing import LandingPorts
@@ -32,10 +37,24 @@ def missing_partner_sides(ports: LandingPorts, team: Team, rec: dict, *, forward
             continue
         if recorded is None:
             recorded = wuji_partners(ports, rec["tree"])
-        tip = _recorded_tip(recorded, resolved)
-        if not tip or not _is_ancestor(ports, rec["tree"], tip, side):
+        if not _pin_valid(ports, team, rec, _recorded_tip(recorded, resolved), side):
             missing.append(word)
     return missing
+
+
+def _pin_valid(ports: LandingPorts, team: Team, rec: dict, tip: str | None, side: str) -> bool:
+    if not tip:
+        return False
+    tree = Path(rec["tree"])
+    try:
+        if _is_ancestor(ports, rec["tree"], tip, side):
+            return True
+        base = git_stdout(ports, tree, "merge-base", tip, side)
+        if patch_hash(ports, tree, tip, base) != patch_hash(ports, tree, side, base):
+            require_own_paths_unmoved(ports, team, tree, tip, side, [rec])
+        return True
+    except RuntimeError:
+        return False
 
 
 def _is_ancestor(ports: LandingPorts, tree: str, ancestor: str, descendant: str) -> bool:
