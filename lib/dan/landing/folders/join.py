@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
@@ -12,6 +12,7 @@ from dan.landing.folders.checks import carry_tool_check, request_tool_check, req
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.join_conflict import JoinConflict
 from dan.landing.folders.join_view import join_view
+from dan.landing.folders.join_with_partners import join_with_partners
 from dan.landing.folders.joined_line import joined_line
 from dan.landing.folders.moved_advice import moved_advice
 from dan.landing.folders.rebase import pass_stands
@@ -20,7 +21,6 @@ from dan.landing.folders.names_request import names_request
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
 from dan.landing.folders.set_lock import set_lock
 from dan.landing.folders.waiting_members import waiting_members
-from dan.landing.folders.wuji_partners import wuji_partners
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
 from dan.manifest.landing import jin2
@@ -140,10 +140,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
             tree = rec["tree"]
             tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
             try:
-                answer = ports.history.join(team.repo, tree, "@-", bookmark,
-                                            lock=lambda _path: nullcontext(),
-                                            with_=tuple(ports.wuji_partner(word) for word in partners),
-                                            **ports.join_base(rec.get("base")))
+                answer, rows = join_with_partners(ports, team, rec, partners)
             finally:
                 base = ports.wuji_base(tree) if partners else None
                 if base:
@@ -166,8 +163,7 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict | No
                 sys.exit(1)
             if answer.status == "joined":
                 rec["joined_tip"] = git(ports, tree, "rev-parse", bookmark).stdout.strip()
-                return answer, wuji_partners(ports, tree) if partners else []
-            return answer, []
+            return answer, rows
 
         try:
             result, partner_rows = join()
