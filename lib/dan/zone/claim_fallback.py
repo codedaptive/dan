@@ -4,6 +4,7 @@ import json
 from dan.model.errors import LockStall
 from dan.model.job_claim import JobClaim
 from dan.model.pid_started import pid_started
+from dan.zone.job_claim_fault import job_claim_fault
 from dan.zone.job_claim_marker import job_claim_marker
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
@@ -63,16 +64,19 @@ def _claim_job(q, ticket, why, record, candidates, *, ports):
 def claim_fallback(q, ticket, why, record, *, ports):
     marker = job_claim_marker(q, ticket)
     try:
-        if not ports.files.create_exclusive(marker, JobClaim(ports.pid, ports.host, ports.clock.now()).format()):
+        created = ports.files.create_exclusive(marker, JobClaim(ports.pid, ports.host, ports.clock.now()).format())
+    except OSError as e:
+        created = False
+        job_claim_fault(marker, e, read_job(q, ticket, ports=ports), ports=ports)
+    else:
+        if not created:
             return False
-    except OSError:
-        return False
     claimed = True
     try:
         candidates = _same_tree(q, ticket, ports=ports)
         with ports.rules.queue_lock(ports, q, ticket):
             claimed = _claim_job(q, ticket, why, record, candidates, ports=ports)
-            if not claimed:
+            if created and not claimed:
                 ports.files.remove(marker, missing_ok=True)
     except LockStall as e:
         ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"claim job {ticket} for a fallback run",

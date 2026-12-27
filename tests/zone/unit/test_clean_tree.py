@@ -4,8 +4,10 @@ import json
 
 import pytest
 
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.model.errors import FileError
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.zone.clean_tree import clean_tree
 from dan.zone.cmd_clean import cmd_clean
 
@@ -228,13 +230,23 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case, co
             result = clean_tree(str(root), lambda f, folders: {str(folder): 3 for folder in folders}, ports=zone_ports)
         captured = capsys.readouterr()
         assert zone_ports.clock.monotonic() - start == (1800.0 if case == "held" else 0)
+        fault_path = fault_log_path(zone_ports.home)
+        fault_lines = files.read_text(fault_path).splitlines() if files.exists(fault_path) else []
         if case in ("held", "no-wait"):
             assert result == 2
             expected = "a b" if command == "a\r\nb\n" else "codeteam-land zit z"
             assert captured.out.splitlines() == [f"zone-clean: held by pid 4321 ({expected})"]
             assert "REFUSED:" not in captured.err
             assert files.exists(output / "x")
+            assert len(fault_lines) == 1
+            fault = parse_fault_line(fault_lines[0])
+            assert fault is not None
+            assert fault.tool == "zone-tool"
+            assert fault.reason == "lock-wait"
+            assert fault.folder == f"{lock_path} pid 4321"
+            assert fault.minutes_lost == (30.0 if case == "held" else 0.0)
         elif case == "lock-error":
+            assert not fault_lines
             assert result == 2
             assert (f"zone-clean: REFUSED: could not take the ZIT lock of zone z: {lock_error}; nothing removed"
                     in captured.err.splitlines())
@@ -242,6 +254,7 @@ def test_clean_tree_zit_lock(zone_ports, tmp_path, capsys, monkeypatch, case, co
             assert "Traceback" not in captured.err
             assert files.exists(output / "x")
         else:
+            assert not fault_lines
             assert result == 0
             assert "zone-clean: removed pkg/__pycache__ (3 bytes)" in captured.out.splitlines()
             assert "zone-clean: freed 3 bytes" in captured.out.splitlines()

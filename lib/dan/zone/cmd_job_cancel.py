@@ -1,9 +1,9 @@
 import signal
 from pathlib import Path
 
-from dan.model.errors import ProcessError
+from dan.model.errors import LockStall, ProcessError
 from dan.zone.constants import COULD_NOT_RUN
-from dan.zone.job_claim_marker import job_claim_marker
+from dan.zone.job_is_fallback_claim import job_is_fallback_claim
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.update_job import STALLED, update_job
@@ -33,32 +33,50 @@ _NOT_HERE = "not queued or running (finished or unknown); left as it is"
 _NOT_RECORDED = "the cancel could not be recorded (the queue lock could not be taken); left as it is"
 
 
+def _cancelled_fields(ports):
+    return {"state": "broken", "reason": "cancelled", "exit": "unknown",
+            "exit_reason": "cancelled", "finished": ports.clock.now()}
+
+
 def _cancel(q, t, by_worktree, ports):
-    done = update_job(q, t, when="queued", unclaimed=True, state="broken", reason="cancelled", exit="unknown",
-                      exit_reason="cancelled", finished=ports.clock.now(), ports=ports)
+    done = update_job(q, t, when="queued", unclaimed=True, ports=ports, **_cancelled_fields(ports))
     if done is STALLED:
         return _NOT_RECORDED
     if done:
         return "cancelled"
-    return _NOT_QUEUED if by_worktree else _stop_running(q, t, ports)
+    return _stop_running(q, t, ports, queued_only=by_worktree)
 
 
-def _stop_running(q, t, ports):
-    job = read_job(q, t, ports=ports)
-    if job is None or job["state"] not in ("queued", "running"):
-        return _NOT_HERE
-    if job.get("kind") != "run":
-        return f"a running {job.get('kind')} job cannot be stopped by job cancel; left as it is"
-    if job.get("stopped") is not None:
-        return "already stopping; left as it is"
-    claimed = job["state"] == "queued" or ports.files.exists(job_claim_marker(q, t))
-    job = update_job(q, t, when=job["state"], stopped=ports.clock.monotonic(), reason="cancelled", ports=ports)
-    if job is STALLED:
+def _stop_running(q, t, ports, *, queued_only):
+    try:
+        with ports.rules.queue_lock(ports, q, t):
+            job = read_job(q, t, ports=ports)
+            state = job["state"] if job is not None else None
+            if queued_only and state != "queued":
+                return _NOT_QUEUED
+            if state not in ("queued", "running"):
+                return _NOT_HERE
+            if job.get("kind") != "run":
+                return f"a running {job.get('kind')} job cannot be stopped by job cancel; left as it is"
+            if state == "queued":
+                job.update(_cancelled_fields(ports), stopped=ports.clock.monotonic())
+                ports.rules.store_job(ports, q, t, job)
+                return "cancelled (it held a claim; a run here, if one started, stops itself)"
+            if job.get("stopped") is not None:
+                return "already stopping; left as it is"
+            fallback = job_is_fallback_claim(q, job, ports=ports)
+            job.update(stopped=ports.clock.monotonic(), reason="cancelled")
+            ports.rules.store_job(ports, q, t, job)
+    except LockStall as e:
+        ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"update job {t}",
+                                    job=read_job(q, t, ports=ports), outcome="the job is left as it was")
         return _NOT_RECORDED
-    if job is None:
-        return _NOT_HERE
-    if claimed or job.get("fallback"):
+    if fallback:
         return "stopping (stop written, no signal sent; the fallback run settles it)"
+    return _signal_runner(job, ports)
+
+
+def _signal_runner(job, ports):
     pid = job.get("pid")
     try:
         if type(pid) is int and pid > 0 and ports.job_pid_alive is not None and ports.job_pid_alive(job):

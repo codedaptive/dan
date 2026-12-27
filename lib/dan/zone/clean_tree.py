@@ -2,8 +2,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from dan.failures.append_fault import append_fault
+from dan.model.dan_version import dan_version
 from dan.model.errors import FileError, JjError
 from dan.paths.build_output import BUILD_OUTPUT_DIRS
+from dan.paths.fault_log import fault_log_path
 from dan.paths.is_build_output import is_build_output
 from dan.ports.files import Files
 from dan.zone.ports import Ports
@@ -59,8 +62,7 @@ def _clean(root: str, folder_bytes: Callable[[Files, list[Path]], dict[str, int]
     return exit_code
 
 
-def _held_by(files: Files, path: Path) -> str:
-    holder = read_zit_holder(files, path)
+def _held_by(holder: tuple[int, str] | None) -> str:
     if holder is None:
         return "an unrecorded holder"
     pid, command = holder
@@ -71,11 +73,22 @@ def _held_by(files: Files, path: Path) -> str:
 def _clean_locked(root: str, folder_bytes: Callable[[Files, list[Path]], dict[str, int]], ports: Ports,
                   zone: str, path: Path, wait: bool) -> int:
     try:
-        token = ports.files.lock(path, timeout=wait_bound(ports.env, files=ports.files) if wait else 0, mode=0o666)
+        timeout = wait_bound(ports.env, files=ports.files) if wait else 0
+        started = ports.clock.monotonic()
+        token = ports.files.lock(path, timeout=timeout, mode=0o666)
     except FileError as error:
         return _refuse(f"could not take the ZIT lock of zone {zone}: {error}; nothing removed")
     if token is None:
-        print(f"zone-clean: held by {_held_by(ports.files, path)}")
+        waited = ports.clock.monotonic() - started
+        holder = read_zit_holder(ports.files, path)
+        print(f"zone-clean: held by {_held_by(holder)}")
+        try:
+            append_fault(ports.files, ports.clock, fault_log_path(ports.home),
+                         tool="zone-tool", version=dan_version(), reason="lock-wait",
+                         folder=f"{path} pid {holder[0]}" if holder is not None else str(path),
+                         minutes_lost=waited / 60, lock_bound=0)
+        except OSError:
+            print("zone-clean: lock-wait fault line could not be written", file=sys.stderr)
         return 2
     try:
         return _clean(root, folder_bytes, ports)

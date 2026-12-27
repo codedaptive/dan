@@ -6,6 +6,8 @@ from io import StringIO
 from contextlib import redirect_stdout
 
 import pytest
+from dan.failures.parse_fault_line import parse_fault_line
+from dan.paths.fault_log import fault_log_path
 from dan.model.errors import LockStall, ProcessError
 from dan.model.job_claim import JobClaim
 from dan.model.process import Result
@@ -14,6 +16,7 @@ from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.job_claim_marker import job_claim_marker
 from dan.zone.run_fallback import run_fallback
 from dan.zone.run_here import fallback_child, run_here
+from dan.zone.update_job import update_job
 
 
 TICKET = "20990101-000000-abcdef"
@@ -45,6 +48,7 @@ def _stall(p):
     pytest.param("stalled", id="stalled"),
     pytest.param("running", id="runner-took-job"),
     pytest.param("busy", id="busy-tree"),
+    pytest.param("denied", id="marker-permission-denied"),
 ])
 def test_claim_fallback_marker(zone_ports, case):
     p = zone_ports
@@ -54,6 +58,10 @@ def test_claim_fallback_marker(zone_ports, case):
         _job(p, "running", "other")
     if case == "stalled":
         _stall(p)
+    if case == "denied":
+        def denied(*args, **kwargs):
+            raise PermissionError(13, "denied")
+        p.files.create_exclusive = denied
     before = p.files.read_bytes(path)
     now = p.clock.now()
     result = claim_fallback(p.queue, TICKET, "runner unavailable", p.cwd / "record", ports=p)
@@ -63,6 +71,14 @@ def test_claim_fallback_marker(zone_ports, case):
         assert JobClaim.parse(p.files.read_text(marker)) == JobClaim(42, "fake-host", now)
         if case == "stalled":
             assert p.files.read_bytes(path) == before
+    elif case == "denied":
+        assert result is True
+        job = json.loads(p.files.read_text(path))
+        assert job["state"] == "running" and job["fallback"] is True
+        assert not p.files.exists(marker)
+        faults = [parse_fault_line(line) for line in p.files.read_text(fault_log_path(p.home)).splitlines()]
+        assert len(faults) == 1 and faults[0] is not None
+        assert faults[0].tool == "zone-tool" and "denied" in faults[0].reason
     else:
         assert result is (False if case == "running" else None)
         assert not p.files.exists(marker)
@@ -182,9 +198,8 @@ def test_run_here_removes_marker(zone_ports, case):
 
     def child(call):
         if case == "cancelled":
-            job = json.loads(p.files.read_text(path))
-            job.update(state="broken", reason="cancelled")
-            p.files.write_atomic(path, json.dumps(job))
+            with redirect_stdout(StringIO()):
+                assert cmd_job_cancel([TICKET], ports=p) == 0
         return 1, Result(0)
 
     def fail_start(*args, **kwargs):
@@ -200,6 +215,61 @@ def test_run_here_removes_marker(zone_ports, case):
     if case == "cancelled":
         assert job["state"] == "broken" and job["reason"] == "cancelled"
     assert not p.files.exists(marker)
+
+
+def test_cancel_claim_changes_under_lock(zone_ports, capsys):
+    p = zone_ports
+    path = _job(p)
+    p.files.write(job_claim_marker(p.queue, TICKET), JobClaim(42, "fake-host", p.clock.now()).format())
+    original = p.rules.queue_lock
+    attempts = []
+
+    @contextmanager
+    def lock(ports, q, ticket=None):
+        attempts.append(1)
+        if len(attempts) == 2:
+            job = json.loads(p.files.read_text(path))
+            job.update(state="running", fallback=True)
+            p.rules.store_job(p, q, TICKET, job)
+        with original(ports, q, ticket):
+            yield
+
+    p.rules.queue_lock = lock
+    assert cmd_job_cancel([TICKET], ports=p) == 0
+    output = capsys.readouterr().out
+    assert "stopping" in output and "no signal sent" in output
+    job = json.loads(p.files.read_text(path))
+    assert job.get("stopped") is not None and job["reason"] == "cancelled"
+
+
+@pytest.mark.parametrize("by", ["ticket", "worktree"])
+def test_cancel_queued_claim(zone_ports, capsys, by):
+    p = zone_ports
+    path = _job(p)
+    p.proc.programs["probe"] = lambda call: (3600, Result(0))
+    pid = p.proc.spawn_detached(["probe"])
+    job = json.loads(p.files.read_text(path))
+    job.update(pid=pid, started=p.clock.now())
+    p.rules.store_job(p, p.queue, TICKET, job)
+    marker = job_claim_marker(p.queue, TICKET)
+    p.files.write(marker, JobClaim(42, "fake-host", p.clock.now()).format())
+    args = [TICKET] if by == "ticket" else ["--worktree", job["worktree"]]
+
+    assert cmd_job_cancel(args, ports=p) == 0
+    assert capsys.readouterr().out == (
+        f"{TICKET}: cancelled (it held a claim; a run here, if one started, stops itself)\n"
+    )
+    job = json.loads(p.files.read_text(path))
+    assert job["state"] == "broken"
+    assert job["reason"] == "cancelled"
+    assert job["exit"] == "unknown"
+    assert job["exit_reason"] == "cancelled"
+    assert job.get("finished") is not None
+    assert job.get("stopped") is not None
+    assert p.proc.processes[pid].exit_signal is None
+    assert p.files.exists(marker)
+    assert update_job(p.queue, TICKET, when="queued", state="running", ports=p) is None
+    assert json.loads(p.files.read_text(path))["state"] == "broken"
 
 
 @pytest.mark.parametrize("holder", [
@@ -236,11 +306,11 @@ def test_cancel_during_fallback_run(zone_ports, capsys, holder):
     assert len(snapshots) == 1
     rc, line, during = snapshots[0]
     assert rc == 0
-    assert line == f"{TICKET}: stopping (stop written, no signal sent; the fallback run settles it)\n"
-    assert during["state"] == "queued"
+    assert line == f"{TICKET}: cancelled (it held a claim; a run here, if one started, stops itself)\n"
+    assert during["state"] == "broken"
     assert type(during.get("stopped")) in (int, float)
     assert during["reason"] == "cancelled"
-    assert "exit" not in during
+    assert during["exit"] == "unknown"
     job = json.loads(p.files.read_text(path))
     assert job["state"] == "broken" and job["reason"] == "cancelled"
     assert "result" not in job

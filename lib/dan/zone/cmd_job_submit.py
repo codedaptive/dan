@@ -125,7 +125,7 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
         why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
     except LockStall as e:
         ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose="queue the job",
-                                    job=read_job(q, ticket, ports=ports) if ticket else None,
+                                    job=None,
                                     outcome="the test runs here without a job")
         why = f"the queue failed: {type(e).__name__}: {e}"
     except Exception as e:

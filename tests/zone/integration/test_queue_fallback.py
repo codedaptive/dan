@@ -193,7 +193,9 @@ def test_fallback_cancel_stops_run(runner, path):
     job, = runner.jobs().values()
     assert job["state"] == "broken"
     assert job["reason"] == "cancelled"
-    assert job["exit"] == -15
+    assert job["exit"] == ("unknown" if path == "stalled-claim" else -15)
+    if path == "stalled-claim":
+        assert not p.files.exists(job_claim_marker(p.queue, ticket))
 
 
 @pytest.mark.parametrize("pid_arrives_during_wait", [False, True], ids=["already-running", "spawning"])

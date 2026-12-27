@@ -5,12 +5,14 @@ from contextlib import contextmanager
 
 import pytest
 from dan.model.errors import LockStall, ProcessError
+from dan.model.job_claim import JobClaim
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 import dan.zone.update_job as update_job_mod
 from dan.zone.claim_fallback import claim_fallback
 from dan.zone.cmd_job_cancel import cmd_job_cancel
 from dan.zone.cmd_job_submit import cmd_job_submit
+from dan.zone.job_claim_marker import job_claim_marker
 from dan.zone.run_here import fallback_child, run_here
 
 
@@ -200,14 +202,14 @@ def test_fallback_child_lock_stall(runner, capsys, case):
     p = runner.p
     calls, stalls = _record_faults(p), []
     path = _job(p, "running")
+    marker = job_claim_marker(p.queue, TICKET)
+    p.files.write(marker, JobClaim(42, "fake-host", p.clock.now()).format())
 
     def probe(call):
         if case == "stall":
             p.rules.queue_lock = _stalled(stalls)
         else:
-            job = json.loads(p.files.read_text(path))
-            job.update(state="broken", reason="cancelled")
-            p.files.write_atomic(path, json.dumps(job))
+            assert cmd_job_cancel([TICKET], ports=p) == 0
         return 0, Result(1)
 
     p.proc.programs["probe"] = probe
@@ -215,6 +217,7 @@ def test_fallback_child_lock_stall(runner, capsys, case):
     assert "Traceback" not in capsys.readouterr().err
     if case == "stall":
         assert stalls
+        assert p.files.exists(marker)
         _assert_faults(p, calls, stalls, [UPDATE])
     else:
         job = json.loads(p.files.read_text(path))

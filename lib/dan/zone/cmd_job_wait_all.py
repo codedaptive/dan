@@ -68,7 +68,8 @@ def _watch(tickets: list[str], failed: bool, deadline: float | None, *, ports) -
         failed = _poll_pending(pending, results, ports=ports) or failed
         if not pending:
             return results
-        logged = wait_queue_fault(started, logged, ports.cwd, ports=ports)
+        folder = next(iter(pending.values()))[0].get("worktree") or ports.cwd
+        logged = wait_queue_fault(started, logged, folder, ports=ports)
         if failed or (deadline and ports.clock.now() >= deadline):
             break
         results |= (stuck := _start_runner(pending, deadline, ports=ports))
