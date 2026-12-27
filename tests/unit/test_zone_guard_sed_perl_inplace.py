@@ -19,6 +19,10 @@ from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
     pytest.param("perl", ["-I/tmp/stage", "-i", "-pe", "1", "/w/f"], ["/w/f"], id="perl-include-dir-ending-e"),
     pytest.param("perl", ["-Mcache", "-i", "-pe", "1", "/w/f"], ["/w/f"], id="perl-module-ending-e"),
     pytest.param("sed", ["--in-place=.b k", "s/a/b/", "/w/f"], ["/w/f"], id="sed-long-inplace"),
+    pytest.param("sed", ["--in", "s/a/b/", "/w/f"], ["/w/f"], id="sed-inplace-prefix-in"),
+    pytest.param("sed", ["--in-pl", "s/a/b/", "/w/f"], ["/w/f"], id="sed-inplace-prefix-in-pl"),
+    pytest.param("sed", ["-i", "-e", "s/a/b/", "--", "-file"], ["-file"], id="sed-end-options-explicit-script"),
+    pytest.param("sed", ["-i", "s/a/b/", "--", "-file"], ["-file"], id="sed-end-options-implicit-script"),
     pytest.param("sed", ["--quiet", "p", "/w/f"], [], id="sed-quiet-read"),
     pytest.param("sed", ["-n", "p", "/w/f"], [], id="sed-n-read"),
 ])
