@@ -4,6 +4,7 @@ import pytest
 
 
 from dan.hooks.words.segments import segments
+from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.tokens import tokens
 
 from dan.hooks.harness_guard.echo_only import echo_only
@@ -11,6 +12,27 @@ from dan.hooks.harness_guard.edit_script import edit_script
 from dan.hooks.harness_guard.literal_text import literal_text
 from dan.hooks.harness_guard.loop_readings import loop_readings
 from dan.hooks.harness_guard.quoted_literal import quoted_literal
+
+
+@pytest.mark.parametrize("operation,command,expected", [
+    pytest.param("lines", "cat <<'END'\nbody\nEND\necho done", "cat <<'END' ; echo done",
+                 id="quoted-heredoc"),
+    pytest.param("lines", "echo one # comment\necho tw\\\no\necho three",
+                 "echo one  ; echo two ; echo three", id="comments-and-newlines"),
+    pytest.param("PIECE", "echo 'one' $'two' \"three\"", ["'one'", "$'two'", '"three"'],
+                 id="quoted-pieces"),
+    pytest.param("ESCAPED", "a\\ b\\\nc", ["\\ ", "\\\n"], id="escaped-characters"),
+    pytest.param("HEREDOC", "<<'END'\nbody\nEND", "END", id="heredoc-word"),
+])
+def test_shell_reader(operation, command, expected):
+    reader = getattr(ShellReader, operation)
+    if operation == "lines":
+        result = reader(command)
+    elif operation == "HEREDOC":
+        result = reader.match(command).group("word")
+    else:
+        result = reader.findall(command)
+    assert result == expected
 
 
 @pytest.mark.parametrize("command,mode,expected,protected,real", [
