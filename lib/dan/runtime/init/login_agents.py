@@ -1,9 +1,9 @@
 import plistlib
 from pathlib import Path
 
+from dan.model.agent_label import agent_label
 from dan.model.launchd_job import launchd_job
 from dan.ports.session import RuntimePorts
-from dan.runtime.init.agent_label import agent_label
 
 
 def login_agents(ports: RuntimePorts, manifest: Path) -> list[tuple[Path, bytes]]:

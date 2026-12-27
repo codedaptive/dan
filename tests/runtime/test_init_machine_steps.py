@@ -46,8 +46,8 @@ def test_add_herdr_team(case):
     manifest = "relative/team.toml"
     output, calls = StringIO(), []
 
-    def add_team(path, *, autostart):
-        calls.append((path, autostart))
+    def add_team(path, **options):
+        calls.append((path, options))
         return case == "added"
 
     def plugin_writer():
@@ -65,7 +65,7 @@ def test_add_herdr_team(case):
         assert calls == []
     else:
         assert result == []
-        assert calls == [(manifest, False)]
+        assert calls == [(manifest, {})]
         assert [line.strip() for line in output.getvalue().splitlines()] == ([f"herdr plugin: added {manifest}"] if case == "added" else
                          [f"herdr plugin: {manifest} already present"])
 
