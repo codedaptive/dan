@@ -1,6 +1,7 @@
 import fnmatch
 import os
 import re
+from collections import Counter
 from pathlib import Path
 
 from dan.hooks.words.tokens import tokens
@@ -21,9 +22,15 @@ def _is_stream(word):
 
 
 def _write_words(command, options):
+    words = tokens(command)
+    operands = Counter(word for key, word in options if key == "operand")
     if any(key in ("i", "I", "in-place") for key, _ in options):
-        yield from (word for key, word in options if key == "operand")
-    yield from split_redirects(tokens(command))[1]
+        yield from words
+        yield from operands
+        return
+    first = next(iter(segments(words)), [])
+    arguments, _ = split_redirects(first)
+    yield from Counter(words) - (Counter(arguments) & operands)
 
 
 def _repeated_script(command, word, options):

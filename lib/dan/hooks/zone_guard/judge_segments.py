@@ -7,6 +7,7 @@ from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
 from dan.hooks.zone_guard.group_redirects import group_redirects
 from dan.hooks.zone_guard.holder_redirects import holder_redirects
 from dan.hooks.zone_guard.judge_unquoted_substitutions import judge_unquoted_substitutions
+from dan.hooks.zone_guard.loop_condition import loop_condition
 from dan.hooks.zone_guard.matched_groups import matched_groups
 from dan.hooks.zone_guard.other_readings import other_readings
 from dan.hooks.zone_guard.pipe_stdins import pipe_stdins
@@ -92,10 +93,12 @@ def judge_segments(ctx, toks: list[str], cwd: str | None, stdin: object, judge: 
     starts = []
     matched = matched_groups(toks)
     holders, fragments = _expansions(toks, matched, commands)
+    loop = loop_condition(toks)
     earlier = False
     for command, groups, piped, body, inside in zip(
         commands, group_redirects(toks, matched), piped_segments(toks), function_bodies(toks), enclosed
     ):
+        earlier = earlier or len(starts) == loop
         starts.append(cwd)
         seg = command.seg
         if not seg or len(starts) - 1 in fragments:

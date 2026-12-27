@@ -16,8 +16,8 @@ def _perl_inplace_files(args: list[str]) -> list[str]:
         if not word.startswith("-"):
             rest.append(word)
             continue
-        switch = re.search(r"[ei]", word)
-        if not switch:
+        switch = re.search(r"[IMmFxVCdDeEi]", word)
+        if not switch or switch.group() not in "eEi":
             continue
         if switch.group() == "i":
             inplace = True
