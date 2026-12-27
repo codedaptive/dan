@@ -5,6 +5,8 @@ from zone_guard_docs_files_fixtures import pretool_docs_files
 
 
 _TOKENS = {
+    "find . -name SPEC.md -delete": "SPEC.md",
+    'python3 -c "from pathlib import Path; Path(\'SPEC.md\').write_text(\'x\')"': "SPEC.md",
     "sort -o zone/docs/SPEC.md x": "is a protected request file",
     "sort --output=zone/docs/SPEC.md x": "is a protected request file",
     "uniq -f 1 x zone/docs/SPEC.md": "is a protected request file",
@@ -155,6 +157,16 @@ _TOKENS = {
     pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "printf '$w zone/docs/SPEC.md\\n' | sed -f - x", "request", "Docs", 2, False, id="docs-sed-printf-piped-stdin-script"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f g.sed x | cat", "request", "", 0, False, id="lane-sed-script-before-pipe"),
     pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "tar -xf x.tgz && print *(e:'sed -f g.sed x':)", "request", "", 2, False, id="staff-sed-script-in-glob-qualifier-after-and"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'python3 -c "print(open(\'zone/docs/SPEC.md\').read())"', "request", "", 0, False, id="lane-python-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "awk '{print}' zone/docs/SPEC.md", "request", "", 0, False, id="lane-awk-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "perl -ne print zone/docs/SPEC.md", "request", "", 0, False, id="lane-perl-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "find . -name SPEC.md", "request", "", 0, False, id="lane-find-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'cat zone/docs/SPEC.md | python3 -c "import sys; print(sys.stdin.read())"', "request", "", 0, False, id="lane-pipe-python-read-spec"),
+    pytest.param("Widget", "Bash", "lib/interface.py", "python3 -m py_compile lib/interface.py", "request", "", 0, False, id="lane-py-compile-interface"),
+    pytest.param("Kong", "Bash", "zone/docs/SPEC.md", 'cd "$X" && python3 -c "print(open(\'zone/docs/SPEC.md\').read())"', "request", "", 0, False, id="staff-unknown-python-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", 'cd "$X" && python3 -c "print(open(\'zone/docs/SPEC.md\').read())"', "request", "", 0, False, id="lane-unknown-python-read-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "find . -name SPEC.md -delete", "request", "", 2, False, id="lane-find-delete-spec"),
+    pytest.param("Widget", "Bash", "SPEC.md", 'python3 -c "from pathlib import Path; Path(\'SPEC.md\').write_text(\'x\')"', "request", "", 2, False, id="lane-pathlib-write-spec"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop, tokens=_TOKENS)

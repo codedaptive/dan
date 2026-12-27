@@ -16,6 +16,9 @@ def pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, comma
                         "longs": "\u017fpec.md"}[path]).write_text("base\n")
     if path == "holder":
         (folder / "holder" / "specs").mkdir(parents=True)
+    if path == "lib/interface.py":
+        (folder / "lib").mkdir(exist_ok=True)
+        (folder / path).write_text("pass\n")
     (home / "src").mkdir()
     for name in ("INTERFACE.md", "SPEC.md"):
         (home / "src" / name).write_text("base\n")

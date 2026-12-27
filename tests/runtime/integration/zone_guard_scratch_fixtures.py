@@ -51,10 +51,15 @@ def guard(scratch, run_hook):
     home, team, repo, inside, manifest = scratch.home, scratch.team, scratch.repo, scratch.inside, scratch.manifest
     env = dict(scratch.env)
 
-    def run(command, refused, token, unwalled=False, packages_only=False):
+    def run(command, refused, token, unwalled=False, packages_only=False, walled=False):
         if unwalled or packages_only:
             env[env_name('CODETEAM_ZONE')] = "."
             (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
+        if walled:
+            env[env_name('CODETEAM_ZONE')] = "."
+            (team / "team/team.json").write_text(json.dumps({"lanes": {
+                "Widget": {"path": "."}, "Other": {"path": "packages/Other"}}}))
+            (repo / "packages/Other").mkdir(exist_ok=True)
         if packages_only:
             manifest.write_text("")
         command = command.replace("{inside}", shlex.quote(str(inside))).replace(
@@ -69,6 +74,24 @@ def guard(scratch, run_hook):
         if refused:
             assert "Zone guard:" in result.stderr
             assert token in result.stderr
+        else:
+            assert result.stderr == ""
+    return run
+
+
+@pytest.fixture
+def workshop_guard(docs_team, run_hook, tmp_path):
+    def run(session, command, refused):
+        home, team, repo, folder, sandbox, env = docs_team(tmp_path, session, "request", "", True)
+        (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
+        (folder / "docs/design/x.md").touch()
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(folder)}
+        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=folder)
+        log = home / ".claude/audit/hook-events.log"
+        assert not log.exists() or "error_fail_open" not in log.read_text()
+        assert result.returncode == (2 if refused else 0), result.stderr
+        if refused:
+            assert "docs/design/x.md" in result.stderr
         else:
             assert result.stderr == ""
     return run
