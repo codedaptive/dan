@@ -80,6 +80,17 @@ started by `start_seat` from an unchanged launch script, under a clean environme
 - In a folder under a team's tree, Claude first asks whether to allow external CLAUDE.md imports.
 - No API retry wait came up.
 
+A real seat halted once by loop's step 5 lead on 2026-12-27 (§15.8), on hc 0.1.23 and Claude Code 2.1.328, in a
+scratch session, with a background shell running.
+
+- `halt --wait 30` sent `/exit`, read the screen at once and every 5 seconds, found the "Background work is
+  running" dialog 5 seconds in, and sent the key `1`. The digit alone chose and confirmed "Exit and stop tasks":
+  no Enter or Esc was needed, and the next read was empty.
+- hc then sent status null, a `turn` event with state null, and `finished` with `exit_code` 0, `reason`
+  `exited`. The shell ended with the seat. The stop stayed `asked`; no kill was needed.
+- `Terminals.interrupt` sent while the dialog stood closed it the way Esc does: the seat stayed at its input box
+  with its shell running, no turn stopped and no event came. hc answered `still_working`, after about 10 seconds.
+
 Not yet seen: Codex in a real turn; behaviour with a team's number of agents; Antigravity.
 
 ## 3. What herdr-core gives Dan
@@ -956,7 +967,8 @@ step 4 the scheduler reaches a seat only through the terminals port.
 - **A seat's state** is the last `status` event for its recorded address (§13.3): idle, working, done, blocked with
   its kind, or error.
 - **A turn has ended** at each `turn` event for that address. Its state (`done` or `error`) is the turn's outcome, and
-  the `status` event before it carries the message, as §11.3 piece 2 says. This replaces the counting of herdr's
+  the `status` event before it carries the message, as §11.3 piece 2 says. At a seat's exit hc sends a `turn`
+  event with state null (§2, 2026-12-27): that is a turn end with no outcome, never an error in the loop. This replaces the counting of herdr's
   `state_change_seq` and completed turns.
 - **A seat has ended** at a `finished` or `lost` event for its address, with the exit code. It is then absent.
 - **What the stream cannot answer.** At the loop's start, and after a `missed` event, the loop reads its team's
@@ -1267,7 +1279,7 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 
 - **One session per team.** A team runs in its own hc session, named `dan-<product>`, where `<product>` is the
   manifest's product word. The program derives the name when it builds the team, in the one resolver of §13.2.1;
-  no caller passes it and the manifest has no field for it. `HC_SESSION` set in the environment no longer picks the
+  no caller chooses it; every caller derives it through `team_session`, and the manifest has no field for it. `HC_SESSION` set in the environment no longer picks the
   session for a team command. A scratch run (a test, an observation) passes its own session to the resolver.
 - **Starting the core.** `up`, `unhalt` and `ensure-loop` make sure the team's hc core is running before anything
   else. They do it through one new call on a small port, `lib/dan/ports/hc_core.py`: `ensure(session)` starts the
@@ -1303,6 +1315,8 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   expanded `[env]` table.
 - **What retires:** `ensure_daemon_pane`, the herdr `ensure_server` calls in `up`, `ensure-loop` and the loop's run,
   and `pane_run` for the loop have been removed. The deck's `--pane` launch moves the same way, labelled `dan.seat` = `deck`.
+- **A deck refresh** starts the listed teams' session reads before it builds the team rows, with one shared
+  15-second deadline for those reads.
 - **A deck for several teams** has no one team's session, so it runs in its own session, `dan-deck`, which it
   starts through `hc_core.ensure` the same way. It belongs to no team, so no team's `down` or `halt` ends it. A deck
   for one team runs in that team's session.
@@ -1326,13 +1340,15 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   deadline they name seats still running and exit 0. `down` skips this wait when the team is halted because `halt`
   performs its own wait.
 - **Claude's exit dialog.** `/exit` with background work running shows a dialog and sends no event (§2,
-  2026-12-26). So when a stopped seat is still live `STOP_GRACE_S` after its `/exit`, the command or the loop reads
-  its screen with `Terminals.read` at the recorded address, and `exit_dialog` decides from the plain text. The answer
+  2026-12-26). So the command reads a stopped seat's screen at once and every 5 seconds after its `/exit`, and the
+  loop reads it when the seat is still live `STOP_GRACE_S` after the `/exit`; each reads with `Terminals.read` at the recorded address, and `exit_dialog` decides from the plain text. The answer
   goes with `Terminals.keys` to the same address, with today's choices: a forced stop (`halt`, an asked stop) takes
-  "Exit and stop tasks"; any other stop takes "Stay" and holds the seat for its background work. Enter is sent only
-  with the ❯ on the chosen row; otherwise Esc. A seat with no recorded address is never read or sent to. The loop's
-  late-dialog check attempts one initial probe per `stopping_at` value, recording that value before reading even if
-  the read fails. If the probe finds a dialog, confirmation and answer selection can read the screen again.
+  "Exit and stop tasks"; any other stop takes "Stay" and holds the seat for its background work. The digit alone
+  chooses and confirms its row in Claude Code 2.1.328 (§2, 2026-12-27), so Enter or Esc follows only when the dialog
+  is still shown after the digit: Enter with the ❯ on the chosen row, otherwise Esc. A seat with no recorded
+  address is never read or sent to. The loop's late-dialog check attempts one initial probe per `stopping_at`
+  value, recording that value before reading even if the read fails. If the probe finds a dialog, confirmation
+  and answer selection can read the screen again.
 - **What retires:** every herdr `agent_read` and `agent_send_keys` in `confirm_exit` and in `halt`. `down --close`,
   which closes the herdr workspace, goes to step 6.
 
@@ -1341,7 +1357,7 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **`halt`** writes `HALTED`, runs `down` as a forced stop, answers the exit dialog as 15.4 says, and after
   `--grace` seconds interrupts a seat still working (`Terminals.interrupt`) and sends `/exit` again.
 - **The kill after a wait.** A seat still live after `--wait` seconds is ended with `Terminals.kill` at its recorded
-  address, and its record gets `stop_reason` `killed`. A halt is Bob's "shut it down and keep it down", so it does
+  address, and the kill is recorded as a new stop, already answered, with `stop_reason` `killed`. A halt is Bob's "shut it down and keep it down", so it does
   not leave a seat running for a person. The halt then says which seats it killed. If `--wait` is shorter than
   `--grace`, the kill takes precedence. After attempting kills, halt polls for up to 15 seconds, at five-second
   intervals; if a seat remains live it names the seat and exits 1.
@@ -1380,8 +1396,10 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   and `com.codeteam.dan.<manifest-stem>.minute` uses `StartInterval` 60 to run `codeteam2 ensure-loop <manifest>`.
   Init loads neither; launchd loads them at the next login. `codeteam teardown` removes both files. The herdr
   plugin's startup hook no longer brings a team back.
+- **What retires:** runtime's cron line that runs `codeteam2 ensure-loop` every minute, once the launchd agents
+  are published, so the minute agent is the one runner.
 - **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
-  ensures the core and that the loop is alive (15.2). It starts no seat.
+  ensures the core and that the loop is alive (15.2). It starts no seat, and refuses a halted team.
 
 ### 15.8 Tests
 
@@ -1389,10 +1407,12 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **Contract rows** for the new calls, `hc_core.ensure` and `stop`, against the fake and a real hc in a private
   session, beside the terminals suite.
 - **One end-to-end test**, on a throwaway team in a private hc session with the status agents of §6 step 1 (no
-  model): `up` starts the standing seats and the loop in hc; `down` ends them; `halt` with a seat that will not exit
+  model): `up` starts the standing seats and the loop in hc; `down` ends the seats; `halt` with a seat that will not exit
   kills it after `--wait`; `hc_core.stop` then `up --if-was-up --resume` brings the standing seats and the loop
   back, with each lost run ended in its record. The old herdr restart smoke and its child-entry import check have
   been removed with the plugin startup hook.
+- **The fakes split as the core does.** The terminals fake models a core stop (`FakeTerminals.stop`, §15.6);
+  `FakeHcCore` records `ensure` and `stop`, and reaches terminals only through the mapping it is given.
 - **Seen once, not a test.** The step 5 lead halts one real seat with a background shell running, in a scratch
   session, and hands back the exit dialog's screen, the keys sent and the events after them. The designer records
   them in §2.
