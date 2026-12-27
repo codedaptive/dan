@@ -1,4 +1,5 @@
 # codechi:test zit
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -57,6 +58,61 @@ def test_append_unless_logged(fault_log, seed, tool, version, reason, folder, de
     assert read_faults(files, path, 1764999999, 1765003601) == records
     if expected is None:
         assert files.read_text(path) == before
+
+
+@pytest.mark.parametrize("seeded", [
+    pytest.param(False, id="past-deadline-own-reason"),
+    pytest.param(True, id="past-deadline-already-logged"),
+])
+def test_append_unless_logged_held(request, files, lock_clock, record_folder, wait_clock, seeded):
+    if request.node.callspec.params["files"] != "memory":
+        pytest.skip("default bound uses the fake clock")
+    path = record_folder / "faults.log"
+    if seeded:
+        files.append(path, format_fault_line(FaultRecord(lock_clock.now(), "ccjin", "1.0", "unreadable-record", "/w/a", 2.5)))
+    holder = files.lock(f"{path}.lock")
+    assert holder is not None
+    released = []
+    wait_clock[1](1801, lambda: (released.append(True), files.unlock(holder)))
+    result = append_unless_logged(files, lock_clock, path, tool="ccjin", version="1.0", reason="unreadable-record",
+                                  folder="/w/a", minutes_lost=2.5, window=3600, match_version=True)
+    lines = [json.loads(line) for line in files.read_text(path).splitlines()]
+    assert released == []
+    assert len(lines) == 2
+    stall = [line for line in lines if line["reason"] == "lock-wait"]
+    caller = [line for line in lines if line["reason"] == "unreadable-record"]
+    assert len(stall) == len(caller) == 1
+    assert stall[0]["folder"] == f"{path}.lock"
+    if seeded:
+        assert result is None
+        assert all("detail" not in line for line in lines)
+    else:
+        assert result == FaultRecord(1800.0, "ccjin", "1.0", "unreadable-record", "/w/a", 2.5)
+        assert caller[0]["detail"] == "unlocked"
+
+
+@pytest.mark.parametrize("bound", [
+    pytest.param(None, id="default-bound"),
+    pytest.param(0.05, id="explicit-bound"),
+])
+def test_append_fault_held(request, files, lock_clock, record_folder, wait_clock, bound):
+    if bound is None and request.node.callspec.params["files"] != "memory":
+        pytest.skip("default bound uses the fake clock")
+    path = record_folder / "faults.log"
+    holder = files.lock(path)
+    assert holder is not None
+    released = []
+    wait_clock[1](1801 if bound is None else 2, lambda: (released.append(True), files.unlock(holder)))
+    options = {} if bound is None else {"lock_bound": bound}
+    result = append_fault(files, lock_clock, path, tool="ccjin", version="1.0", reason="timeout",
+                          folder="/w/a", minutes_lost=2.5, **options)
+    lines = files.read_text(path).splitlines()
+    assert released == []
+    assert len(lines) == 1
+    assert result == parse_fault_line(lines[0])
+    assert result.reason == "timeout"
+    assert json.loads(lines[0])["reason"] == "timeout"
+    assert json.loads(lines[0])["detail"] == "unlocked"
 
 
 def test_append_fault_round_trip(fault_log):

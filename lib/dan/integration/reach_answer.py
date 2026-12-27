@@ -3,6 +3,7 @@ import tomllib
 from collections.abc import Callable
 
 from dan.integration.crate_folders import crate_folders
+from dan.integration.git_blob_at import git_blob_at
 from dan.integration.unowned_cause import unowned_cause
 
 
@@ -11,12 +12,12 @@ def _missing_side(tree, path: str, base: str, cause: str,
     where = os.path.dirname(path)
     if os.path.basename(path) != "Cargo.toml" or not where:
         return None, cause
-    side = "HEAD" if cause == "missing-at-base" else base
-    existing = ports.proc.run(["git", "show", f"{side}:{path}"], cwd=str(tree), stdin=None)
-    if existing.returncode:
-        return None, cause
+    revision, side = ("HEAD", "head") if cause == "missing-at-base" else (base, "base")
+    existing, fault = git_blob_at(tree, revision, path, ports)
+    if existing is None:
+        return None, f"unreadable-at-{side}" if fault == "unreadable" else cause
     try:
-        manifest = tomllib.loads(existing.text())
+        manifest = tomllib.loads(existing)
     except tomllib.TOMLDecodeError:
         return None, cause
     if isinstance(manifest.get("workspace"), dict) or owners(where):

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 
 _PATHSPEC_MODES = frozenset({"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"})
+_LITERAL_PATHSPECS = {"GIT_LITERAL_PATHSPECS": "1"}
 
 
 def _fields(data):
@@ -63,12 +64,12 @@ class GitAdapter:
         env = dict(self.env) if self.history else self.env
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
-            env.update(GIT_CEILING_DIRECTORIES=str(Path(repo).absolute().parent), GIT_LITERAL_PATHSPECS="1")
+            env.update(_LITERAL_PATHSPECS, GIT_CEILING_DIRECTORIES=str(Path(repo).absolute().parent))
             args = ("--no-optional-locks", *args)
         if index:
             env = dict(env, GIT_INDEX_FILE=index)
         if literal:
-            env = {k: v for k, v in env.items() if k not in _PATHSPEC_MODES} | {"GIT_LITERAL_PATHSPECS": "1"}
+            env = {k: v for k, v in env.items() if k not in _PATHSPEC_MODES} | _LITERAL_PATHSPECS
         try:
             if self.history and self.executable == "git":
                 r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin)

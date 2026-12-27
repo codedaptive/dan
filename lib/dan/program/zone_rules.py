@@ -1,4 +1,5 @@
 """Common zone selection and reporting rules. Host-dependent operations take explicit file inputs."""
+from copy import copy
 from functools import partial
 from pathlib import Path
 from dan.buildq.job_port import job_port
@@ -6,6 +7,8 @@ from dan.buildq.launch import start_runner
 from dan.buildq.log_answered import log_answered
 from dan.buildq.queue import queue_lock, store_job
 from dan.buildq.settlement import settled_env
+from dan.buildq.slot.fault_folder import fault_folder
+from dan.buildq.slot.lock_wait_fault import lock_wait_fault
 from dan.failures.runs import lane_count_lines, lane_leg_no_run, lane_leg_ran, lane_ran_no_tests, lane_shows_ran
 from dan.paths.lane import lane_rel_path, lane_tail_paths
 from dan.paths.moves import folder_kind
@@ -15,6 +18,12 @@ from dan.timefmt.build_seconds import BuildClock, build_part
 from dan.timefmt.hang import HangWatch, settings
 from dan.zone.selection import child_command, dir_paths, shell_skip_kind
 from dan.zone.workspace import cargo_package_folders
+
+
+def _lock_wait_fault(ports, error, reason=None, *, job=None, **keywords) -> None:
+    named = copy(ports)
+    named.cwd = Path(fault_folder(ports, job))
+    lock_wait_fault(named, error, reason, **keywords)
 
 
 class ZoneRules:
@@ -33,6 +42,7 @@ class ZoneRules:
     lane_leg_no_run = staticmethod(lane_leg_no_run)
     shell_skip_kind = staticmethod(shell_skip_kind)
     queue_lock = staticmethod(queue_lock)
+    lock_wait_fault = staticmethod(_lock_wait_fault)
     store_job = staticmethod(store_job)
     settled_env = staticmethod(settled_env)
 

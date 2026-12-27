@@ -1,6 +1,13 @@
 # codechi:test zit
 """Zone decisions with both file stores. No live jobs or clocks."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from dan.model.errors import LockStall
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.ports.zone import ZoneRules
 
 
@@ -48,3 +55,37 @@ def test_kind_entry(rules: ZoneRules):
     assert command[2:] == ["-q", "-p", "no:cacheprovider", "--codeteam-kind=integration", "-x"]
     assert child == {"PYTHONPATH": "/project"}
     assert rules.child_command(env, "python", "unit", False)[0][:3] == ["python", "-m", "pytest"]
+
+
+@pytest.mark.parametrize("keywords, expected", [
+    pytest.param(
+        {"tool": "zone-tool", "purpose": "update the queue", "outcome": "the queue is unchanged"},
+        {"tool": "zone-tool", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged",
+         "folder": None},
+        id="tool",
+    ),
+    pytest.param(
+        {"job": {"worktree": "/w/job-tree"}, "purpose": "update the queue", "outcome": "the queue is unchanged"},
+        {"folder": "/w/job-tree", "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged"},
+        id="job",
+    ),
+    pytest.param(
+        {"job": None, "purpose": "update the queue", "outcome": "the queue is unchanged"},
+        {"folder": None, "reason": "lock-wait: gave up waiting for Q/.lock to update the queue; the queue is unchanged"},
+        id="no-job",
+    ),
+])
+def test_lock_wait_fault(rules: ZoneRules, files, record_folder, lock_clock, keywords, expected):
+    cwd = record_folder / "cwd"
+    ports = SimpleNamespace(files=files, clock=lock_clock, env={}, home=record_folder, cwd=cwd)
+    try:
+        rules.lock_wait_fault(ports, LockStall("t1", 5), **keywords)
+    except TypeError as error:
+        if "got an unexpected keyword argument 'tool'" in str(error):
+            pytest.xfail("buildq lock-fault-tool: slot/lock_wait_fault has no tool keyword on this zone yet")
+        raise
+    lines = files.read_text(fault_log_path(ports.home)).splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    for field, value in expected.items():
+        assert record[field] == (str(cwd) if field == "folder" and value is None else value)

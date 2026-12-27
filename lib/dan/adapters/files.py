@@ -37,6 +37,14 @@ class _file_errors:
             raise FileError(errno.EINVAL, str(error), str(self.path)) from error
 
 
+def _truncate_lock(fd):
+    try:
+        os.ftruncate(fd, 0)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def _open_lock(path, create, mode, follow):
     flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
     if follow:
@@ -177,6 +185,21 @@ class LocalFiles:
                 temp.unlink(missing_ok=True)
                 raise
 
+    def create_exclusive(self, path: FilePath, data: str | bytes) -> bool:
+        payload = record_bytes(data)
+        with _file_errors(path):
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            except FileExistsError:
+                return False
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(payload)
+            except BaseException:
+                os.unlink(path)
+                raise
+            return True
+
     def move_atomic(self, source: FilePath, target: FilePath) -> None:
         with _file_errors(source):
             os.replace(source, target)
@@ -295,7 +318,7 @@ class LocalFiles:
             raise ValueError("truncate requires a writable, following lock")
         with _file_errors(path):
             if truncate:
-                fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
+                fd = os.open(path, os.O_CREAT | os.O_WRONLY, mode)
             else:
                 fd = _open_lock(path, create, mode, follow)
             try:
@@ -310,6 +333,8 @@ class LocalFiles:
             except BaseException:
                 os.close(fd)
                 raise
+            if truncate:
+                _truncate_lock(fd)
             token = next(self._tokens)
             self._held[token] = fd
             return token

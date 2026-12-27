@@ -35,18 +35,23 @@ def _stem(name: str) -> str:
     return name.removesuffix(next(s for s in (".retired.json", ".landed.json", ".json") if name.endswith(s)))
 
 
-def _unreadable_paths(files, wo: Path, names: set[str], readable: dict):
+def _unreadable_paths(files, wo: Path, names: set[str]):
     stems = {_stem(name) for name in names} - {"", ".", ".."}
     if not stems or not files.is_dir(wo):
         return
-    trees = {Path(record["tree"]) for record in readable.values()}
     for zone in files.list_folder(wo):
         if not files.is_dir(wo / zone):
             continue
         for stem in stems:
             path = wo / zone / stem
-            if path not in trees and files.is_dir(path):
+            if files.is_dir(path):
                 yield path
+
+
+def _unreadable_zones(names: set[str], paths: set[Path]):
+    for name in sorted(names):
+        zones = [path.parent.name for path in paths if path.name == _stem(name)]
+        yield name, zones[0] if len(zones) == 1 else None
 
 
 def _state(name: str, record: dict) -> str | None:
@@ -85,7 +90,8 @@ def dirty_folders(files, git, records: str | Path) -> DirtyScan:
     rows = set()
     zones = set()
     readable, unreadable = _records(files, directory)
-    for path in _unreadable_paths(files, team_root / "wo", unreadable, readable):
+    unreadable_paths = set(_unreadable_paths(files, team_root / "wo", unreadable))
+    for path in unreadable_paths - {Path(record["tree"]) for record in readable.values()}:
         zones.add(path.parent.name)
         rows.add(DirtyFolder(str(path), "unreadable-record", CLEAN_COMMAND))
     for name, record in readable.items():
@@ -104,4 +110,5 @@ def dirty_folders(files, git, records: str | Path) -> DirtyScan:
             key=lambda row: (row.folder, row.why),
         )),
         tuple(sorted(unreadable)),
+        tuple(_unreadable_zones(unreadable, unreadable_paths)),
     )

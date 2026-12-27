@@ -9,6 +9,8 @@ from itertools import count
 from pathlib import Path
 from typing import Literal
 
+from dan.fakes.anchor import anchor as _path
+from dan.fakes.anchored_links import AnchoredLinks
 from dan.fakes.clock import FakeClock
 from dan.manifest.reader import manifest_data
 from dan.model.clock import duration
@@ -34,14 +36,11 @@ class _Record:
     locked: bool = False
     atime_ns: int | None = None
     kind: Literal["regular", "fifo", "socket"] = "regular"
+    holder: int | None = None
 
 
 def _error(code: int, path: FilePath) -> FileError:
     return FileError(code, os.strerror(code), str(path))
-
-
-def _path(path: FilePath) -> Path:
-    return Path(os.path.normpath(path))
 
 
 class FakeFiles:
@@ -49,7 +48,7 @@ class FakeFiles:
         self.clock = clock
         self.home = home
         self.umask = umask
-        self.links: dict[Path, str | Path] = {}
+        self.links = AnchoredLinks()
         self._link_info: dict[Path, _Record] = {}
         self.homes: dict[str, str] = {}
         self.special_modes: dict[Path, int] = {}
@@ -107,7 +106,7 @@ class FakeFiles:
     def _resolve(self, path, *, strict):
         if "\0" in str(path):
             raise ValueError("embedded null byte")
-        path = Path(path)
+        path = Path("/") / path
         for _ in range(40):
             for parent in (*reversed(path.parents), path):
                 if parent in self.links:
@@ -162,7 +161,7 @@ class FakeFiles:
                 for s, pat in zip(name.parts, mask.parts)
             ):
                 if paths:
-                    matches.append(root / name)
+                    matches.append(Path(os.path.normpath(folder)) / name)
                     continue
                 found = iter(name.parts[1:] if mask.is_absolute() else name.parts)
                 matches.append("/".join(p if p in ("", ".") else next(found) for p in given.split("/")))
@@ -238,6 +237,16 @@ class FakeFiles:
             mode &= ~self.umask
         self._files[name] = self._new(mode, record_bytes(data))
         self._touch(name.parent)
+
+    def create_exclusive(self, path: FilePath, data: str | bytes) -> bool:
+        name = _path(path)
+        with self._changed:
+            if name in self.links or name in self._files or name in self._folders:
+                return False
+            self._check(name)
+            self._files[name] = self._new(0o666 & ~self.umask, record_bytes(data))
+            self._touch(name.parent)
+            return True
 
     def move_atomic(self, source: FilePath, target: FilePath) -> None:
         old, new = _path(source), _path(target)
@@ -361,7 +370,8 @@ class FakeFiles:
     def walk_files(self, folder):
         root = _path(folder)
         links = (p for p in self.links if p.is_relative_to(root) and self.resolve(p) not in self._folders)
-        return [p for p in self._files if p.is_relative_to(root)] + list(links)
+        files = (p for p in self._files if p.is_relative_to(root))
+        return [Path(folder) / p.relative_to(root) for p in (*files, *links)]
 
     def clone_tree(self, source, target):
         source, target = self.resolve(source), _path(target)
@@ -427,16 +437,19 @@ class FakeFiles:
             if not follow and self.is_link(path):
                 raise _error(errno.ELOOP, path)
             record = self._file(self.resolve(path), mode if create else None)
-            if truncate:
-                record.data = b""
-                record.mtime_ns = self.clock.now_ns()
             if record.locked and timeout != 0:
+                if record.holder != threading.get_ident():
+                    self._changed.wait_for(lambda: not record.locked, timeout)
                 self.clock.advance_until(timeout, lambda: not record.locked)
             if timeout is None:
                 self._changed.wait_for(lambda: not record.locked)
             elif record.locked:
                 return None
             record.locked = True
+            record.holder = threading.get_ident()
+            if truncate:
+                record.data = b""
+                record.mtime_ns = self.clock.now_ns()
             token = next(self._ids)
             self._held[token] = record, create
             return token

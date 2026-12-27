@@ -38,6 +38,7 @@
 
 - Lead lookup checks requests before work orders and the repository store — lib/dan/contracts/test_patrol.py::test_lead_tree_search_order
 - Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups — lib/dan/contracts/test_patrol.py::test_lane_evidence
+- A stage that starts `lead <id>` reports that lead on the real ledger and on the in-memory one; a stage-only lead not found on a row with no tree is dropped — lib/dan/contracts/program/test_patrol.py::test_lane_states_stage_lead
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
 

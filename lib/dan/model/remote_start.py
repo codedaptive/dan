@@ -1,7 +1,10 @@
-"""Where the remote to rewrite begins in a piece of text holding an "@", or -1 when the piece names no remote."""
+import re
+
 from dan.model.after_break import after_break
 from dan.model.query_marks import QUERY_MARKS
 from dan.model.user_colon import user_colon
+
+_REFLOG_NAMES = frozenset({"upstream", "u", "push"})
 
 
 def remote_start(piece: str) -> int:
@@ -15,4 +18,11 @@ def remote_start(piece: str) -> int:
     host = piece[at + 1:]
     if any(mark in host[:-1] for mark in ":" + QUERY_MARKS):
         return start
-    return start if host and host[0] != "{" else -1
+    return -1 if _is_reflog(host) else start
+
+
+def _is_reflog(host: str) -> bool:
+    mark, brace, _ = host[1:].partition("}")
+    if not host.startswith("{") or not brace:
+        return False
+    return mark in _REFLOG_NAMES or re.fullmatch("-?[0-9]+", mark) is not None

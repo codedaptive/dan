@@ -14,6 +14,12 @@ def test_tool_output(tool_command, tmp_path):
     assert result.stderr == "diagnostic\n"
 
 
+def test_env_reaches_child(tool_command):
+    run, program = tool_command
+    result = run([*program, "env"], env={"DAN_PROBE": "landing-probe"})
+    assert result.stdout == "landing-probe\n"
+
+
 def test_missing_command(tool_command, tmp_path):
     run, _ = tool_command
     with pytest.raises(OSError):

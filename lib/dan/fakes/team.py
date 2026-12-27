@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest import launch, reader
+from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import uses_v55
 from dan.model.team import (
     LanePaths,
@@ -59,7 +60,7 @@ class FakeSeats:
         m = self.data.manifest
         if tier == "design":
             return self._path(m["repo"])
-        base = m["base"] if tier == "integration" else m.get("integration", "integration")
+        base = m["base"] if tier == "integration" else integration_branch(m)
         repo = m.get("repo_name") or self._path(m["repo"]).name.removesuffix(".git")
         return self.data.root / tier / f"{repo}-{base.split('/')[0]}-{tier}"
 
@@ -152,7 +153,7 @@ class FakeSeats:
         lanes = self.team_json()["lanes"]
         if key in lanes:
             paths = self.lane_paths(key, lanes[key])
-            rows += launch.lane_exports(lanes[key], self._tier("exchange"), paths.worktree, self.tool)
+            rows += launch.lane_exports(lanes[key], paths.exchange, paths.worktree, self.tool)
         return LaunchConfig(flags, settings, rows, self.path_head.copy(), self.tool / "mcp.json")
 
 
