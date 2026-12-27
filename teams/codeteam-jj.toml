@@ -912,6 +912,7 @@ home = "/Users/bob/devlop/codeteam-jj-backporter"
 # codeteam v2 (herdr) runs this team.
 [v2]
 herdr_session = "codeteam"
+mirror_min = 0
 status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list ids per seat, after the mortar trial
 
 # The orchestrator gets its own task list; the designer keeps codeteam-jj-milestones (Bob, 2026-11-28, creator #20954:
