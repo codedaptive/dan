@@ -307,11 +307,13 @@ def test_lock_notice(busy_folder, capsys):
     assert capsys.readouterr().err == f"ccwuji folder widen: waiting for a held lock: {holder}\n"
 
 
-def test_lock_wait_unbounded(held_busy_folder):
-    w, folder, clock, _ = held_busy_folder(100000)
+def test_save_push_lock_wait_bounded(held_busy_folder):
+    w, folder, clock, _, _ = held_busy_folder(100000)
     start = clock.monotonic()
-    assert w.widen(folder, ("docs",))["ok"] is True
-    assert clock.monotonic() - start == 100000
+    with pytest.raises(WujiRefused) as caught:
+        w.save_push(folder)
+    assert caught.value.answer["outcome"] == "timeout"
+    assert 595 <= clock.monotonic() - start <= 600
 
 
 def test_prechecked_request(configured):

@@ -5,6 +5,8 @@ _OWNERS = {
     "ccwuji": "Wuji",
     "ccxiu": "Xiu",
     "ccdan": "Dan",
+    "zone-tool": "zonetool",
+    "ccdan slot": "buildq",
 }
 
 

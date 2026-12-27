@@ -1,3 +1,4 @@
+import errno
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -24,9 +25,10 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
                  mode: int = 0o600, follow: bool = True, truncate: bool = False) -> Iterator[int]:
     if truncate and not follow:
         raise ValueError("truncate requires a writable, following lock")
+    start = clock.monotonic()
     token = files.lock(path, timeout=bound, mode=mode, follow=follow)
-    timed_out = token is None
-    if timed_out:
+    if token is None:
+        elapsed = clock.monotonic() - start
         try:
             text = files.read_text(path, errors="replace")
         except FileError:
@@ -34,10 +36,11 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
         pid = _holder_pid(text)
         try:
             append_fault(files, clock, log, tool="ccdan", version=dan_version(), reason="lock-wait",
-                         folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=bound / 60)
+                         folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=elapsed / 60,
+                         lock_bound=max(bound - elapsed, 0))
         except OSError:
             pass
-        token = files.lock(path, mode=mode, follow=follow)
+        raise FileError(errno.ETIMEDOUT, f"Lock still held after {bound:g} seconds", str(path))
     try:
         if truncate:
             files.write_locked(token, b"")

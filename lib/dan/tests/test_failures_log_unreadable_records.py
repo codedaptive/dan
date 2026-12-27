@@ -8,6 +8,7 @@ from dan.failures.log_unreadable_records import log_unreadable_records
 from dan.failures.read_faults import read_faults
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
+from dan.model.dan_version import dan_version
 from dan.model.dirty_scan import DirtyScan
 from dan.model.fault_record import FaultRecord
 
@@ -16,7 +17,7 @@ RECORDS = Path("/t/land/wo")
 
 
 def _line(folder: str, time: float = 1765000000.0) -> FaultRecord:
-    return FaultRecord(time, "ccdan", "unknown", "unreadable-record", folder, 0.0)
+    return FaultRecord(time, "ccdan", dan_version(), "unreadable-record", folder, 0.0)
 
 
 @pytest.mark.parametrize("unreadable,seed,written,log", [
@@ -27,6 +28,9 @@ def _line(folder: str, time: float = 1765000000.0) -> FaultRecord:
     pytest.param(("a.json", "c.retired.json"), (_line("/t/land/wo/a.json", 1764990000.0),),
         (_line("/t/land/wo/c.retired.json"),), [
         _line("/t/land/wo/a.json", 1764990000.0), _line("/t/land/wo/c.retired.json")], id="already-named"),
+    pytest.param(("a.json",), (FaultRecord(1764990000.0, "ccdan", "unknown", "unreadable-record", "/t/land/wo/a.json", 0.0),),
+        (), [FaultRecord(1764990000.0, "ccdan", "unknown", "unreadable-record", "/t/land/wo/a.json", 0.0)],
+        id="already-named-unknown-version"),
     pytest.param(("a.json",), (FaultRecord(1764990000.0, "ccdan", "unknown", "lock-wait", "/t/land/wo/a.json", 0.0),),
         (_line("/t/land/wo/a.json"),), [
         FaultRecord(1764990000.0, "ccdan", "unknown", "lock-wait", "/t/land/wo/a.json", 0.0),

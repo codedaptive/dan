@@ -41,6 +41,14 @@ from dan.paths.kit_crates import kit_crates
                  ["KIT/a", "KIT/a/c", "KIT/a-b", "KIT/b"], id="pyproject-among-cargo"),
     pytest.param("KIT", ["KIT/x/Cargo.toml", "KIT/x/pyproject.toml"],
                  ["KIT/x"], id="cargo-and-pyproject"),
+    pytest.param("KIT", ["KIT/Fixtures/Cargo.toml", "KIT/rust/Cargo.toml"],
+                 ["KIT/rust"], id="lone-fixtures-manifest"),
+    pytest.param("KIT", ["KIT/a/Cargo.toml", "KIT/a/b/c/fixtures/d/pyproject.toml"],
+                 ["KIT/a"], id="fixtures-at-depth"),
+    pytest.param("KIT", ["KIT/Fixtures/data.json", "KIT/Fixtures/p/Cargo.toml"],
+                 [], id="fixtures-no-manifest"),
+    pytest.param("KIT", ["KIT/fixtures_helpers/Cargo.toml"],
+                 ["KIT/fixtures_helpers"], id="fixtures-helpers-kept"),
 ])
 def test_kit_crates(kit, tracked, expected):
     assert kit_crates(kit, tracked) == expected

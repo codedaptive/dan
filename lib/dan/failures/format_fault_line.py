@@ -26,7 +26,7 @@ def _fit(fields: dict, key: str, fits, keep_tail: bool) -> None:
     fields[key] = value[len(value) - kept:] if keep_tail else value[:kept]
 
 
-def format_fault_line(record: FaultRecord) -> str:
+def format_fault_line(record: FaultRecord, detail: str | None = None) -> str:
     fields = {
         "time": datetime.fromtimestamp(record.time, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "tool": record.tool,
@@ -35,7 +35,11 @@ def format_fault_line(record: FaultRecord) -> str:
         "folder": record.folder[-_MAX_BYTES:],
         "minutes_lost": record.minutes_lost,
     }
-    for key in ("tool", "version", "reason"):
+    fitted = ["tool", "version", "reason"]
+    if detail is not None:
+        fields["detail"] = detail
+        fitted.append("detail")
+    for key in fitted:
         _fit(fields, key, lambda f, k=key: len(json.dumps(f[k])) <= _FIELD_BYTES, keep_tail=False)
     _fit(fields, "folder", lambda f: len(json.dumps(f)) + 1 <= _MAX_BYTES, keep_tail=True)
     return json.dumps(fields) + "\n"

@@ -127,11 +127,13 @@ class TmuxError(Exception):
 class ProcessError(Exception):
     """Cannot start or signal a program, or it exceeded its deadline."""
 
-    def __init__(self, message: str, *, timeout: float | None = None, output: bytes = b"", stderr: bytes = b""):
+    def __init__(self, message: str, *, timeout: float | None = None, output: bytes = b"", stderr: bytes = b"",
+                 pid: int | None = None):
         super().__init__(message)
         self.timeout = timeout
         self.output = output
         self.stderr = stderr
+        self.pid = pid
 
 
 class GitError(JjError):

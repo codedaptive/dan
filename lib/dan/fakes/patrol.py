@@ -2,6 +2,7 @@
 from dan.model.patrol import BranchLeftovers, LaneStates
 from dan.paths.lead_trees import lead_trees
 from dan.policy.ledger import lead_ids, split_rows, stage_waits, tree_tokens
+from dan.policy.stage_lead_tokens import stage_lead_tokens
 from dan.timefmt.epoch import iso_epoch
 
 
@@ -39,8 +40,11 @@ class FakeLedger:
                 trees = self.lead_paths(team, lane, ids)
                 if any(self.landing_holds(team, tree) for tree in trees):
                     continue
+                staged = stage_lead_tokens(stage)
                 leads = [(agent, *self.helpers.get((str(transcript), agent), ("not found", "", "")))
-                         for agent in lead_ids(ids)]
+                         for agent in lead_ids(ids + staged)]
+                if staged and not trees and not any(token.strip().startswith("agent-") for token in ids):
+                    leads = [lead for lead in leads if lead[1] != "not found"]
                 written = self.orders.get((lane, name))
                 yield name, leads, bool(trees), (now - written) / 60 if written is not None else None
 

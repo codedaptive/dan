@@ -46,6 +46,7 @@ class RunCommand(Protocol):
 class SweepState:
     cwds: list[str] | None = None
     remote_heads: dict = field(default_factory=dict)
+    git_read_fault: str | None = None
 
 
 @dataclass(kw_only=True)

@@ -11,7 +11,10 @@ class Files(Protocol):
     """FileError retains errno. Invalid UTF-8 raises TextError."""
 
     def expanduser(self, value: str, *, strict: bool = False) -> str: ...
-    def realpath(self, path: FilePath) -> str: ...
+    def realpath(self, path: FilePath) -> str:
+        """Relative input resolves against the current folder; the result is absolute and names the same file
+        every other operation reaches with the relative spelling."""
+        ...
     def expand_home(self, path: FilePath, home: str) -> str: ...
     def symlink(self, path: FilePath, target: FilePath) -> None: ...
     def link_target(self, path: FilePath) -> str: ...
@@ -19,7 +22,9 @@ class Files(Protocol):
     def same_file(self, left: FilePath, right: FilePath) -> bool: ...
     def glob(self, folder: FilePath | None = None, pattern: str | None = None, *,
              root_dir: FilePath | None = None) -> list[Path] | list[str]:
-        """(folder, pattern) returns Paths including hidden names. (pattern, root_dir=...) uses shell glob strings."""
+        """(folder, pattern) returns Paths including hidden names. (pattern, root_dir=...) uses shell glob strings.
+        With a folder and pattern, results start with the folder as given (a relative folder gives relative
+        paths)."""
         ...
     def walk(self, path: FilePath): ...
     def write(self, path: FilePath, data: str | bytes) -> None:
@@ -57,6 +62,10 @@ class Files(Protocol):
     def write_atomic(self, path: FilePath, data: str | bytes, *, mode: int = 0o666,
                      durable: bool = False, preserve_mode: bool = False) -> None:
         """Publish a complete record, optionally syncing first or keeping the target mode (0644 if new)."""
+        ...
+
+    def create_exclusive(self, path: FilePath, data: str | bytes) -> bool:
+        """Create a new record only when nothing is at path; False when something already is."""
         ...
 
     def move_atomic(self, source: FilePath, target: FilePath) -> None:
@@ -103,7 +112,7 @@ class Files(Protocol):
              mode: int = 0o600, follow: bool = True, truncate: bool = False) -> int | None:
         """Lock the target inode, rejecting a final symlink if follow is false.
         None waits forever, nonpositive tries once, expiry returns None.
-        Truncate opens for writing like "w" before the lock attempt, even on contention."""
+        Truncate empties the file only once the lock is held; a try that does not get the lock leaves it untouched."""
         ...
 
     def write_locked(self, token: int, data: str | bytes) -> None:

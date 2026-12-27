@@ -1,7 +1,8 @@
 """Interpret [v2] without creating a team folder or starting a session."""
 from dan.manifest.save_push_state import save_push_state
+from dan.manifest.unresolved import UNRESOLVED, Unresolved
 from dan.model.errors import ManifestError
-from dan.model.old_stored_names import OLD_STORED
+from dan.model.new_stored_names import NEW_STORED
 from dan.model.team import RuntimeSettings
 
 # Hours a session sits idle with nothing waiting before the loop ends it ([v2] idle_exit_h overrides). One hour:
@@ -17,12 +18,12 @@ def default_warm_s(cache_ttl):
 
 
 def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None = None,
-                     checkpoint_url: str | None = None) -> RuntimeSettings:
+                     checkpoint_url: str | None | Unresolved = UNRESOLVED) -> RuntimeSettings:
     """The runtime attributes of a team. Gather and warm times are seconds, idle exit is in minutes."""
     if not isinstance(cfg, dict):
         raise ManifestError(f"[v2] must be a table, not {cfg!r}")
     return RuntimeSettings(
-        herdr_session=cfg.get("herdr_session", OLD_STORED.session),
+        herdr_session=cfg.get("herdr_session", NEW_STORED.session),
         swap_idle_min=float(cfg.get("swap_idle_min", 20)),
         blocked_alert_min=float(cfg.get("blocked_alert_min", 2)),
         poll_s=float(cfg.get("poll_s", 2)),

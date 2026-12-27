@@ -1,5 +1,6 @@
 - Contract modules import pytest and lower layers only — tests/unit/test_dan_layers.py::test_contract_dependencies
 - Each suite loads its own program fixtures — tests/unit/test_dan_layers.py::test_contract_plugin
+- Fixtures that build an adapter or a fake (busy_folder, held_busy_folder) live in the suite's program module; conftest only imports them
 
 ## clock
 
@@ -20,6 +21,7 @@
 ## files
 
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
+- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; a failed write leaves no file — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
@@ -90,7 +92,7 @@
 
 - A nonempty Git index lock is preserved on refusal — lib/dan/contracts/test_wuji.py::test_nonempty_index
 - The Wuji scenarios exercise the same operations against real Git repositories and in-memory trees — lib/dan/contracts/test_wuji.py::test_publication
-- A lock held past any bound is waited out, and save_push answers in ccwuji 1.3.1's shape (saved a path/change list, kept and reason null, no-remote exits 2 before saving) — lib/dan/contracts/test_wuji.py::test_lock_wait_unbounded, lib/dan/contracts/test_wuji.py::test_save_push
+- A lock held past any bound is waited out, and save_push answers in ccwuji 1.3.1's shape (saved a path/change list, kept and reason null, no-remote exits 2 before saving) — lib/dan/contracts/program/test_wuji.py::test_lock_wait_fault (rows unbounded, bound-under, bound-over), lib/dan/contracts/program/test_wuji.py::test_workflow_lock_wait_bound, lib/dan/contracts/test_wuji.py::test_save_push
 
 ## ccjin
 

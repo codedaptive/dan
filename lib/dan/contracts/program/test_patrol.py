@@ -8,14 +8,15 @@ from dan.adapters.patrol import SessionLedger
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.patrol import FakeLedger
-from dan.model.patrol import BACKUP_PREFIX
+from dan.model.patrol import BACKUP_PREFIX, LaneStates
+from dan.ports.session import SweepState
 
 
 @pytest.fixture(params=["session", "memory"])
 def evidence(request, tmp_path, shared_files):
     team = SimpleNamespace(base="main", lab=False, exchange="exchange", integration="integration",
                            root=tmp_path, repo=tmp_path / "repo", m={"land": {"enabled": True}},
-                           mirror_remote="none", heads_remote="none",
+                           mirror_remote="none", heads_remote="none", prefix="lane/",
                            backup_prefix=BACKUP_PREFIX, integration_branch="integration",
                            lane_dir=lambda n: tmp_path / "workcrews" / n,
                            ledger=lambda n: tmp_path / "workcrews" / n)
@@ -30,6 +31,8 @@ def evidence(request, tmp_path, shared_files):
         ledger = FakeLedger(FakeFiles(tree, lane, *trees, clock=FakeClock()))
         ledger.rows["z"] = [["q", "queued", "-"]]
         ledger.rows["other"] = rows
+        ledger.rows["stage"] = [["s", "lead 42 working", "-"]]
+        ledger.rows["dup"] = [["d", "lead 42 working", "agent-42"]]
         ledger.helpers[str(first), "42"] = ("dead", "interrupted by the user; last entry user text at 1970-01-01T00:01:00Z",
                                               "1970-01-01T00:01:00Z")
         ledger.helpers[str(second), "42"] = ("quiet", "no entry yet", "")
@@ -45,9 +48,13 @@ def evidence(request, tmp_path, shared_files):
 
     ports = runtime_ports(shared_files)
     other = team.lane_dir("other")
-    for folder in (other, lane, tree, *trees, tmp_path / "land/wo"):
+    stage = team.lane_dir("stage")
+    dup = team.lane_dir("dup")
+    for folder in (other, stage, dup, lane, tree, *trees, tmp_path / "land/wo"):
         shared_files.ensure_folder(folder)
     shared_files.write_text(other / ".ledger.md", "".join(" · ".join(row) + "\n" for row in rows))
+    shared_files.write_text(stage / ".ledger.md", "header\ns · lead 42 working · -\n")
+    shared_files.write_text(dup / ".ledger.md", "header\nd · lead 42 working · agent-42\n")
     for session in (first, second):
         folder = session.with_suffix("") / "subagents"
         shared_files.ensure_folder(folder)
@@ -73,3 +80,57 @@ def evidence(request, tmp_path, shared_files):
 
     ports.proc.programs.update(git=git, lsof=lsof)
     return SessionLedger(Session(ports)), team, tree, occupied.add
+
+
+@pytest.mark.parametrize(
+    ("lane", "found", "expected"),
+    [
+        pytest.param("stage", True, LaneStates([["s", "lead 42 working", "-"]], ["s"], [], 0, [],
+                                             {"s": [("42", "quiet", "no entry yet", "")]}), id="stage-lead-found"),
+        pytest.param("stage", False, LaneStates([["s", "lead 42 working", "-"]], [], [], 1, [], {"s": []}),
+                     id="stage-lead-not-found"),
+        pytest.param("dup", True, LaneStates([["d", "lead 42 working", "agent-42"]], ["d"], [], 0, [],
+                                           {"d": [("42", "quiet", "no entry yet", ""), ("42", "quiet", "no entry yet", "")]}),
+                     id="tree-and-stage-same-lead"),
+    ],
+)
+def test_lane_states_stage_lead(evidence, lane, found, expected):
+    ledger, team, _, _ = evidence
+    transcript = str(team.root / "second.jsonl") if found else ""
+    assert ledger.lane_states(team, lane, {}, 1000, transcript) == expected
+
+
+def test_patrol_team_real_session(tmp_path, shared_files):
+    from dan.runtime.session import Session
+    from dan.testing.runtime import runtime_ports
+
+    shared_files.ensure_folder(tmp_path)
+    manifest = tmp_path / "team.toml"
+    shared_files.write_text(manifest, f'product = "fixture"\nrepo = "{tmp_path}/repo"\nbase = "main"\nintegration = "int-line"\n')
+    session = Session(runtime_ports(shared_files))
+    real_team = session.Team(manifest)
+    runtime = SimpleNamespace(ports=SimpleNamespace(seats=SimpleNamespace(session=real_team)))
+    team = SessionLedger(session).patrol_team(runtime)
+    assert team.integration_branch == "int-line"
+    assert team.backup_prefix == "refs/backup/"
+    assert (team.root, team.repo, team.m) == (real_team.root, real_team.repo, real_team.m)
+    assert team.lane_dir("z") == real_team.lane_dir("z")
+
+
+def test_new_round_clears_git_read_fault():
+    state = SweepState(cwds=["/x"], git_read_fault="git read failed")
+
+    class Runtime:
+        ports = SimpleNamespace(state=state)
+
+        @property
+        def _CWDS(self):
+            return self.ports.state.cwds
+
+        @_CWDS.setter
+        def _CWDS(self, value):
+            self.ports.state.cwds = value
+
+    SessionLedger(Runtime()).begin_round()
+    assert state.git_read_fault is None
+    assert state.cwds is None

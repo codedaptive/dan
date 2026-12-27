@@ -64,8 +64,9 @@ def lane_exports(lane, exchange, worktree, tool) -> list[tuple[str, str]]:
         rows.append(("ZONE_TEST", lane["test"]))
     if lane.get("owns"):
         rows.append(("CODETEAM_OWNS", ":".join(lane["owns"])))
-    rows += [("CODETEAM_EXCHANGE", str(exchange)), ("CODETEAM_SWT", str(worktree)),
-             ("MAKEFILES", f"{tool}/zone/zone.mk")]
+    if exchange is not None:
+        rows.append(("CODETEAM_EXCHANGE", str(exchange)))
+    rows += [("CODETEAM_SWT", str(worktree)), ("MAKEFILES", f"{tool}/zone/zone.mk")]
     return rows
 
 

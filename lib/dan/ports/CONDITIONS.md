@@ -22,10 +22,11 @@
 
 - Nanosecond timestamp updates preserve bytes and never follow the final link — lib/dan/contracts/test_files.py::test_set_times_ns
 - Creating a relative symlink preserves its target and refuses replacement — lib/dan/contracts/test_files.py::test_create_link
+- Files.create_exclusive(path, data) creates the record and returns True only when nothing is at path; when a file, folder or link (dangling included) is there it returns False and leaves it untouched; a failed write leaves no file — lib/dan/contracts/test_files_create_exclusive.py::test_create_exclusive
 
 - Directory clones preserve source bytes and leave an existing destination alone — lib/dan/contracts/test_files.py::test_clone_tree
 - Binary lines preserve CR and invalid UTF-8 and directory probes distinguish absent paths — lib/dan/contracts/test_files.py::test_text_and_bytes
-- A truncating run lock opens before the nonblocking probe, including under contention — lib/dan/contracts/test_files.py::test_truncating_lock
+- A truncating run lock empties the file only once the lock is held; a try that does not get the lock, at once or after its timeout, leaves the file's bytes untouched — lib/dan/contracts/test_files.py::test_truncating_lock
 - Normalized paths and streamed UTF-8 records retain physical line boundaries — lib/dan/contracts/test_files.py::test_resolve_and_stream_records
 - Folder globs return paths including hidden names, while shell globs return strings and respect leading dots — lib/dan/contracts/test_files.py::test_glob_forms
 - Build output directories can be inspected, moved whole and removed — lib/dan/contracts/test_files.py::test_output_tree
@@ -74,6 +75,7 @@
 - Session evidence preserves lane state, waits, tree paths, holds, activity and branch audit groups; the patrol team carries the backup ref prefix and the integration branch — lib/dan/contracts/test_patrol.py::test_lane_evidence
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 - Occupancy includes descendants and refreshes at each round boundary — lib/dan/contracts/test_patrol.py::test_occupancy_is_sampled_once_each_round
+- landing_holds holds on an unreadable tree (a tree it cannot read counts as a hold, never as clear)
 
 ## proc
 
@@ -203,6 +205,7 @@
 
 - Jobs in a common package take turns on disk and in memory — lib/dan/contracts/test_zone.py::test_queue_packages
 - Hang decisions, build times and test counts use supplied samples and output — lib/dan/contracts/test_zone.py::test_watch_and_counts
+- ZoneRules.lock_wait_fault logs a lock-wait fault line for a queue-lock give-up under ccdan slot with the caller's purpose and outcome, naming the job's worktree when job= is given and the caller's folder otherwise (the same line within 60 seconds is not written again); it takes no tool= keyword yet, although the protocol declares one, and passing it raises TypeError — lib/dan/contracts/test_zone.py::test_lock_wait_fault
 - The zone fallback recognizes exact LF wait lines before a cached answer — lib/dan/contracts/test_zone.py::test_fallback_answer
 
 ## Guard locks

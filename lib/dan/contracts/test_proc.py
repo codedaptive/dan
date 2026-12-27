@@ -147,6 +147,7 @@ def test_run_deadline_survivor(processes, monkeypatch):
     assert failure.value.timeout == .2
     assert "survived SIGKILL" in str(failure.value)
     assert len(processes.children) == 1
+    assert getattr(failure.value, "pid", None) == processes.children[0]
 
 
 def test_failures(processes):

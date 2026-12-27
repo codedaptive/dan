@@ -10,5 +10,5 @@ import pytest
     ('before\x1b[>4;2mafter', 'beforeafter'),
 ], ids=['colours-whitespace', 'csi-parameters-intermediates', 'non-csi', 'colon-parameters', 'private-parameters'])
 def test_vitest_strip_colour_removes_only_csi(text, expected):
-    from dan.failures.strip_colour import lane_strip_colour
+    from dan.model.strip_colour import lane_strip_colour
     assert lane_strip_colour(text) == expected

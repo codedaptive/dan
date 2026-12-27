@@ -169,12 +169,20 @@ def test_bad_parent(files: Files, record_folder):
     assert caught.value.errno == errno.ENOTDIR
 
 
-def test_truncating_lock(files: Files, record_folder):
+@pytest.mark.parametrize("timeout", [0, 0.05])
+def test_truncating_lock(files: Files, record_folder, timeout):
     path = record_folder / "run.lock"
     token = files.lock(path)
+    assert token is not None
     try:
         files.write_locked(token, b"old")
-        assert files.lock(path, truncate=True, timeout=0) is None
+        assert files.lock(path, truncate=True, timeout=timeout) is None
+        assert files.read_bytes(path) == b"old"
+    finally:
+        files.unlock(token)
+    token = files.lock(path, truncate=True)
+    assert token is not None
+    try:
         assert files.read_bytes(path) == b""
     finally:
         files.unlock(token)
@@ -436,6 +444,14 @@ def test_expanduser(files, record_folder):
     assert files.expanduser("~/a//b/") == f"{record_folder}/a//b/"
     assert files.expanduser("~/a//b/", strict=True) == str(record_folder / "a/b")
     assert files.expanduser("here/~/x") == "here/~/x"
+
+
+def test_realpath_relative(files: Files):
+    result = Path(files.realpath("a/b"))
+    assert result.is_absolute()
+    assert result.parts[-2:] == ("a", "b")
+    assert files.is_dir(files.realpath("."))
+    assert files.realpath("a/b") == str(Path(files.realpath(".")) / "a" / "b")
 
 
 def test_resolve_and_stream_records(files: Files, record_folder):
