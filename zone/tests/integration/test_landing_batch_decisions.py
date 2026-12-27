@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 """Admission, failure routing and recovery of single and grouped landings."""
 
 import json
@@ -33,6 +33,7 @@ from dan.landing.publication import backfill, reset
 from dan.model.errors import JjError
 from dan.model.process import Result
 from dan.testing.g7_marker import g7_marker
+from tests.unit.landing_cases import landing_case  # noqa: F401
 
 
 @pytest.mark.parametrize(
