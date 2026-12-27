@@ -20,6 +20,7 @@ class SubstitutionScan:
     def __init__(self, cmd):
         self.cmd, self.i = cmd, 0
         self.heredocs = []
+        self.bodies: list[tuple[int, int, int]] = []
         self.joins = True
         self.steps: list[tuple[int, int]] = []
         self.reads, self.newlines = SpanMemo(len(cmd)), 0
@@ -51,7 +52,7 @@ class SubstitutionScan:
         offset = self.i
         self.newlines += self.cmd[offset] == "\n"
         step = next((s for p, s in _CODE if self.cmd.startswith(p, offset)), None)
-        got = step(self, False) if step else None
+        got = step(self, nested if step is pending_bodies else False) if step else None
         if got and not nested:
             self.steps.append((offset, len(got)))
         return got

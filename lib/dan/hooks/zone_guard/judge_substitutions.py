@@ -1,4 +1,5 @@
 from dan.hooks.words.deny import deny
+from dan.hooks.words.substitution_commands import substitution_commands
 from dan.hooks.zone_guard.commands_ahead import commands_ahead
 from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.multiple_commands import multiple_commands
@@ -9,11 +10,12 @@ from dan.hooks.words.tokens import tokens
 _BUDGET = 1024
 
 
-def _by_pair(inners, pairs):
+def _by_pair(cmd, inners, pairs):
     grouped = {}
     for inner, choices in zip(inners, pairs):
+        commands = substitution_commands(cmd, inner)
         for pair in dict.fromkeys(choices):
-            grouped.setdefault(pair, []).append(inner)
+            grouped.setdefault(pair, []).extend(commands)
     return grouped.items()
 
 
@@ -42,7 +44,7 @@ def judge_substitutions(ctx, cmd, pairs, packages_only, envs, process=False):
     ctx.state._judging += 1
     try:
         with commands_ahead(ctx, multiple_commands(cmd, len(inners))):
-            _judge_pairs(ctx, _by_pair(inners, pairs), packages_only, envs, process)
+            _judge_pairs(ctx, _by_pair(cmd, inners, pairs), packages_only, envs, process)
     except (ValueError, RecursionError) as e:
         _refuse(ctx, cmd, e)
     finally:
