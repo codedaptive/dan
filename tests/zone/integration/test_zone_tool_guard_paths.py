@@ -79,6 +79,9 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     if isinstance(passed, tuple):
         passed, own_makefile = passed
         checkout.write(tail.split()[1], "test\n")
+        if tail.split()[1] == "crates/folders/tests/folders/repeat.rs":
+            checkout.write("crates/folders/Cargo.toml", '[package]\nname = "folders"\n')
+            checkout.write("crates/folders/tests/folders/main.rs", "mod repeat;\n")
         if own_makefile:
             checkout.write("Makefile", "test-one:\n\t@true\n")
     if isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:

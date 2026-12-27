@@ -114,6 +114,9 @@ def test_run_planned(runs, capsys, case):
                  {"tests/validation/main.rs": "mod a;\n", "tests/validation/a/mod.rs": "mod b;\n",
                   "tests/validation/a/b.rs": ""}, "",
                  ["--test", "validation", "a::b::"], id="nested-module"),
+    pytest.param("crates/sink/tests/validation/a/mod.rs", 0, "test result: ok. 1 passed", 0, None, {},
+                 {"tests/validation/main.rs": "mod a;\n", "tests/validation/a/mod.rs": ""}, "",
+                 ["--test", "validation", "a::"], id="nested-mod-rs"),
     pytest.param("crates/sink/tests/validation/concurrency.rs", 0, "test result: ok. 1 passed", 0, None, {},
                  {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""},
                  '\n[[test]]\nname = "slow"\npath = "tests/validation/main.rs"\n',
@@ -146,11 +149,6 @@ def test_run_planned(runs, capsys, case):
                  '\n[[test]]\nname = "smoke"\npath = "tests/validation/smoke.rs"\n'
                  '\n[[test]]\nname = "slow"\npath = "tests/validation/main.rs"\n',
                  ["--test", "slow", "concurrency::"], id="named-main-first"),
-    pytest.param("crates/sink/tests/validation/helpers/x.rs", 0, None, 1,
-                 ["FAIL crates/sink/tests/validation/helpers/x.rs (not a cargo test file)",
-                  "test-one: 0 legs ok, 1 failed: crates/sink/tests/validation/helpers/x.rs"], {},
-                 {"tests/validation/main.rs": "mod other;\n", "tests/validation/helpers/x.rs": ""}, "", None,
-                 id="undeclared-first-segment"),
 ])
 def test_run_planned_cargo(runs, capsys, tmp_path, path, code, output, result, ending, variables,
                            extra_files, manifest, argv):

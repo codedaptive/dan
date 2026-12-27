@@ -37,9 +37,22 @@ def _rust_group(root: Path, path: Path, ports) -> tuple[str | None, Path | None]
                                                     for p in children(path, ports=ports))):
         return "integration", None
     if path.suffix == ".rs" and is_file(path, ports=ports):
-        for parent in path.parents:
-            if is_rust_target_dir(root, parent, ports=ports):
-                return "integration", parent
+        return _rust_file_group(root, path, ports)
+    return None, None
+
+
+def _rust_file_group(root: Path, path: Path, ports: Ports) -> tuple[str | None, Path | None]:
+    for parent in path.parents:
+        if is_rust_target_dir(root, parent, ports=ports):
+            return "integration", parent
+    if ports.env.get(env_name("CODETEAM_TEST_ONE_RUST_MODULES")) != "1" or not is_own_test_one(ports, root):
+        return None, None
+    for parent in path.parents:
+        crate = parent.parent.parent
+        if (parent.parent.name == "tests" and crate.is_relative_to(root)
+                and is_file(crate / "Cargo.toml", ports=ports)
+                and is_file(parent.parent / f"{parent.name}.rs", ports=ports)):
+            return "integration", parent
     return None, None
 
 

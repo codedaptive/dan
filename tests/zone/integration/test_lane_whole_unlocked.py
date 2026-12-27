@@ -71,6 +71,8 @@ def repo(tmp_path, zone_ports):
 def test_lane_whole_unlocked(zone_ports, repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected):
     if directory == "crates/folders":
         zone_ports.files.ensure_folder(repo / "crates/folders/tests/folders")
+        zone_ports.files.write_atomic(repo / "crates/folders/Cargo.toml", '[package]\nname = "folders"\n')
+        zone_ports.files.write_atomic(repo / "crates/folders/tests/folders/main.rs", "mod repeat;\n")
         zone_ports.files.write_atomic(repo / "crates/folders/tests/folders/repeat.rs", "test")
         zone_ports.files.ensure_folder(repo / "crates/other/tests/t")
         zone_ports.files.write_atomic(repo / "crates/other/tests/t/x.rs", "test")

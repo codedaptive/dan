@@ -70,6 +70,7 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "main", id="rust-module-declared"),
     pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, "integration", "integration", True, True, "sibling", id="rust-sibling-root-declared"),
     pytest.param("crates/x/tests/stamp_tests/a/mod.rs", None, "integration", "integration", True, True, "main", id="rust-nested-mod-declared"),
+    pytest.param("crates/x/tests/stamp_tests/a/mod.rs", None, "integration", "integration", True, True, "sibling-nested", id="rust-sibling-nested-declared"),
     pytest.param("crates/x/tests/top.rs", None, "unit", None, False, True, "main", id="rust-outside-target-declared"),
     pytest.param("tests/unit", None, "unit", None, False, False, None, id="root-cargo-python-unit"),
     pytest.param("tests/integration", None, "integration", "integration", True, False, None, id="python-folder-unset"),
@@ -94,9 +95,10 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group, p
         (repo / "Makefile").write_text("test-one:\n\t@true\n")
         (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
-        root_file = "crates/x/tests/stamp_tests.rs" if root == "sibling" else "crates/x/tests/stamp_tests/main.rs"
+        root_file = "crates/x/tests/stamp_tests.rs" if root in ("sibling", "sibling-nested") else "crates/x/tests/stamp_tests/main.rs"
         (repo / root_file).write_text("fn main() {}\n")
-        (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
+        if root != "sibling-nested":
+            (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
         (repo / "crates/x/tests/top.rs").write_text("fn sample() {}\n")
         if target.endswith("/a/mod.rs"):
             (repo / target).parent.mkdir(parents=True)

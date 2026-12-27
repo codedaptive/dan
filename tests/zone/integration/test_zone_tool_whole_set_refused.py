@@ -50,22 +50,23 @@ def test_whole_set_refused(zone_ports, tmp_path, capsys, folder, landing, group,
         assert stderr == ""
 
 
-@pytest.mark.parametrize("target,variable,group,is_request,record_group,declared,has_main", [
-    pytest.param("tests/integration/test_x.py", "GROUP", "unit", False, "unit", False, False, id="python-group-unit"),
-    pytest.param("tests/integration/test_x.py", "CODETEAM_TEST_GROUP", "unit", False, "unit", False, False, id="python-test-group-unit"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", False, False, id="rust-file-unset"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, "unit", False, False, id="rust-file-unit"),
-    pytest.param("crates/x/tests/stamp_tests/main.rs", None, None, False, "integration", True, True, id="rust-main-declared"),
-    pytest.param("crates/x/tests/stamp_tests/mod.rs", None, None, False, "integration", True, True, id="rust-top-mod-declared"),
-    pytest.param("crates/x/tests/stamp_tests/some-file.rs", None, None, False, "integration", True, True, id="rust-invalid-module-declared"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", True, False, id="rust-no-root-declared"),
-    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, "unit", True, True, id="rust-module-declared-unit"),
-    pytest.param("crates/x/tests", None, None, True, None, False, False, id="rust-tests-request"),
-    pytest.param("crates/x/tests/stamp_tests", None, None, True, None, False, False, id="rust-target-request"),
-    pytest.param("tests/integration", "GROUP", "integration", True, None, False, False, id="root-cargo-python-integration-request"),
-    pytest.param("tests/integration", None, None, True, None, False, False, id="python-folder-request-unset"),
+@pytest.mark.parametrize("target,variable,group,is_request,record_group,declared,has_main,test_root", [
+    pytest.param("tests/integration/test_x.py", "GROUP", "unit", False, "unit", False, False, False, id="python-group-unit"),
+    pytest.param("tests/integration/test_x.py", "CODETEAM_TEST_GROUP", "unit", False, "unit", False, False, False, id="python-test-group-unit"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", False, False, False, id="rust-file-unset"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, "unit", False, False, False, id="rust-file-unit"),
+    pytest.param("crates/x/tests/stamp_tests/main.rs", None, None, False, "integration", True, True, False, id="rust-main-declared"),
+    pytest.param("crates/x/tests/stamp_tests/mod.rs", None, None, False, "integration", True, True, False, id="rust-top-mod-declared"),
+    pytest.param("crates/x/tests/stamp_tests/some-file.rs", None, None, False, "integration", True, True, False, id="rust-invalid-module-declared"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", True, False, False, id="rust-no-root-declared"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", "GROUP", "unit", False, "unit", True, True, False, id="rust-module-declared-unit"),
+    pytest.param("crates/x/tests/stamp_tests/some_file.rs", None, None, False, "integration", True, True, True, id="rust-test-root-declared"),
+    pytest.param("crates/x/tests", None, None, True, None, False, False, False, id="rust-tests-request"),
+    pytest.param("crates/x/tests/stamp_tests", None, None, True, None, False, False, False, id="rust-target-request"),
+    pytest.param("tests/integration", "GROUP", "integration", True, None, False, False, False, id="root-cargo-python-integration-request"),
+    pytest.param("tests/integration", None, None, True, None, False, False, False, id="python-folder-request-unset"),
 ])
-def test_dir_group_refusal(real_zone, target, variable, group, is_request, record_group, declared, has_main):
+def test_dir_group_refusal(real_zone, target, variable, group, is_request, record_group, declared, has_main, test_root):
     repo, env, run = real_zone
     if declared:
         env[env_name("CODETEAM_TEST_ONE_RUST_MODULES")] = "1"
@@ -83,7 +84,10 @@ def test_dir_group_refusal(real_zone, target, variable, group, is_request, recor
         (repo / "tests/unit/test_y.py").write_text("def test_y(): pass\n")
     else:
         (repo / "crates/x/tests/stamp_tests").mkdir(parents=True)
-        (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
+        manifest = '[package]\nname = "x"\nversion = "0.1.0"\n'
+        if test_root:
+            manifest += '\n[[test]]\nname = "stamp_tests_file"\npath = "tests/stamp_tests/some_file.rs"\n'
+        (repo / "crates/x/Cargo.toml").write_text(manifest)
         (repo / "crates/x/tests/stamp_tests/some_file.rs").write_text("fn sample() {}\n")
         if has_main:
             (repo / "crates/x/tests/stamp_tests/main.rs").write_text("fn main() {}\n")
