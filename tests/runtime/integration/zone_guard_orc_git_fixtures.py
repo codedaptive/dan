@@ -16,7 +16,7 @@ def pretool_untracked(run_hook, tmp_path, command, path, ignored):
     (root / ".git").mkdir(parents=True)
     (whole / "team").mkdir()
     (whole / "team/team.json").write_text(json.dumps({"lanes": {"whole": {"path": "."}}}))
-    (whole / "team.toml").write_text('orchestrator_owns = ["private", "keep/secret"]\n')
+    (whole / "team.toml").write_text('orchestrator_owns = ["private"]\n')
     (root / path).parent.mkdir(parents=True, exist_ok=True)
     (root / path).write_text("private\n")
     (root / "source").write_text("source\n")

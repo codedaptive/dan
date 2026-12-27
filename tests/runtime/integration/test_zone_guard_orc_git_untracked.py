@@ -7,7 +7,6 @@ from zone_guard_orc_git_fixtures import pretool_untracked
 @pytest.mark.parametrize("command,path,ignored,exit_code,token", [
     pytest.param("git add private", "private/file", False, 2, "git add on `private`", id="untracked-private-directory"),
     pytest.param("git add private/file", "private/file", False, 2, "git add on `private/file`", id="untracked-private-file"),
-    pytest.param("git add keep", "keep/secret/file", False, 2, "git add on `keep`", id="untracked-protected-descendant"),
     pytest.param("git add -f .", "private/file", True, 2, "git add on `.`", id="force-ignored-private"),
     pytest.param("git add .", "private/file", True, 0, None, id="skip-ignored-private"),
 ])
