@@ -9,7 +9,7 @@ from dan.zone.cargo_runnable_paths import cargo_runnable_paths
         {"tests/validation/main.rs": "mod concurrency;\n", "tests/validation/concurrency.rs": ""},
         ["crates/sink/tests/validation/concurrency.rs", "crates/sink/tests/flush.rs"],
         ({"crates/sink/tests/validation/concurrency.rs", "crates/sink/tests/flush.rs"},
-         {"crates/sink/tests/validation/concurrency.rs": ("crates/sink/tests/validation", "concurrency::")}),
+         {"crates/sink/tests/validation/concurrency.rs": ("crates/sink", "--test validation concurrency::")}),
         id="declared"),
     pytest.param(
         {"tests/validation/main.rs": "mod other;\n", "tests/validation/concurrency.rs": ""},
@@ -28,7 +28,7 @@ from dan.zone.cargo_runnable_paths import cargo_runnable_paths
          "tests/validation/a/b.rs": ""},
         ["crates/sink/tests/validation/a/b.rs"],
         ({"crates/sink/tests/validation/a/b.rs"},
-         {"crates/sink/tests/validation/a/b.rs": ("crates/sink/tests/validation", "a::b::")}),
+         {"crates/sink/tests/validation/a/b.rs": ("crates/sink", "--test validation a::b::")}),
         id="nested-declared"),
 ])
 def test_cargo_runnable_paths(zone_ports, tmp_path, files, paths, expected):
