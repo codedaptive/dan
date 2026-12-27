@@ -396,6 +396,11 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 - Transcript `tail_lines` and string `parse_lines` split on CRLF, lone CR or LF. Unicode line separator, paragraph separator, next-line, vertical tab and form feed do not split a record. The bytes path of `parse_lines` uses byte line splitting.
 - `MailRoute.home_relative` recognizes paths below home or its real path. If neither matches, it resolves the parent folder and tries again, leaving the final path component unresolved; a path outside home returns `None`.
 
+### Runtime role text and mail-forward fault notices
+
+- Rendered seat roles and their generated values name actions rather than numbered gates or stages, while preserving machine-read output text and placeholder keys. Every seat's role asks updates to name the change, what ran, the result, any blocker and who acts next. The zone coordinator's lead brief includes the Codex reviewer `task_name` format `<kind>__<unit slug>[__<n>]`, with kind `counted`, `join` or `resume` and a lowercased slug whose runs of other characters become `_` (SPEC v5.5 §33 step 3).
+- On a recorded `forward-failed` fault, the machine-wide mail forwarder calls the shared repeated-fault handler with tool `ccdan mail-forward` and no team filter. It sends any repeat notice through the say door to `Orc-<tool owner>`; the shared handler supplies the owner clause. An exception in that attempt is logged as `repeated fault not raised: <error>`.
+
 ### Shared package paths
 
 - `dan.paths.code_package_folder(files, path, repo_root)` resolves the path and repository root and returns the nearest enclosing folder below the root with a `Cargo.toml`, `Package.swift` or `pyproject.toml` file. A path naming one of those markers below the root returns its parent; the root itself and paths outside it return `None`. An unreadable marker is skipped.
