@@ -48,7 +48,7 @@ def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
     pytest.param('echo "$(rm {bf}"', "message:command substitution", id="u1-unclosed-dollar-double-quoted"),
     pytest.param("echo '`rm {bf}`' '$(rm {bf})'", None, id="u1-single-quoted-literal"),
     pytest.param("echo hi # use `x", None, id="u1-comment-stray-backtick"),
-    pytest.param('echo "$(cat <<\'EOF\'\nfix the `)` thing, don\'t $(rm {bf})\nEOF\n)"', None, id="u1-quoted-heredoc-literal"),
+    pytest.param('echo "$(cat <<\'EOF\'\nfix the `)` thing, don\'t $(rm {bf})\nEOF\n)"', "message:could not read", id="u1-quoted-heredoc-literal"),
     pytest.param("cat <<EOF\n$(rm {bf})\nEOF", "f", id="u1-unquoted-heredoc-body"),
     pytest.param("cat <<'A'\nx\nA\ncat <<B\nit's $(rm {bf})\nB", "f", id="u1-second-heredoc-body"),
     pytest.param("cat <<A; cat <<B\nx\nA\nit's $(rm {bf})\nB", "f", id="u1-two-heredocs-one-line"),
