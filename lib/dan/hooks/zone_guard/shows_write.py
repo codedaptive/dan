@@ -1,11 +1,11 @@
 import re
 
 from dan.hooks.zone_guard.interpreter_literals import interpreter_literals
-from dan.hooks.zone_guard.interpreter_runner import interpreter_runner
 
 _PYTHON = re.compile(
-    r"\b(?:(?:write|mkdir|copy|symlink)\w*|\w*link_to|unlink|remove|rename|os\.replace|rmtree|rmdir|makedirs|"
-    r"move|link|touch|chmod|chown|truncate|utime|O_WRONLY|O_RDWR|O_CREAT|O_APPEND|O_TRUNC)\b"
+    r"\b(?:write_(?:text|bytes)|shutil\.\w+|O_WRONLY|O_RDWR|O_CREAT|O_APPEND|O_TRUNC|"
+    r"os\.(?:remove|unlink|rename|replace|link|symlink|mkdir|makedirs|rmdir|removedirs|truncate|chmod|chown|utime))\b|"
+    r"\.(?:unlink|rename|mkdir|rmdir|touch|chmod|symlink_to|hardlink_to)\("
 )
 _NODE = re.compile(
     r"\b(?:writeFile|appendFile|createWriteStream|unlink|rm|rename|mkdir|copyFile|cp|symlink|link|truncate|chmod)\w*\b"
@@ -16,8 +16,6 @@ _WRITE_MODE = re.compile(r"""(?:,|\bmode\s*=|\.open\()\s*(['"])(?=[rbt]{0,2}[wax
 
 
 def shows_write(cmd: str, text: str) -> bool:
-    if interpreter_runner(cmd, text):
-        return True
     if cmd == "perl":
         return bool(_PERL.search(text)) or any(s.startswith((">", "+<", "+>")) for s in interpreter_literals(text))
     if cmd in ("awk", "gawk", "mawk", "nawk"):

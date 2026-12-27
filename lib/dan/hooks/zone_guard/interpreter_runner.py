@@ -8,10 +8,12 @@ _PERL = re.compile(r"\b(?:system|exec|qx)\b")
 
 
 def interpreter_runner(cmd: str, text: str) -> bool:
-    if cmd in ("python", "python3"):
+    if cmd == "python":
         return bool(_PYTHON.search(text))
     if cmd == "node":
         return bool(_NODE.search(text))
     if cmd == "perl":
-        return bool(_PERL.search(text)) or any(s.startswith("|") or s.endswith("|") for s in interpreter_literals(text))
+        return bool(_PERL.search(text)) or any(
+            s.startswith(("|", "-|")) or s.endswith("|") for s in interpreter_literals(text)
+        )
     return False

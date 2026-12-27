@@ -4,6 +4,8 @@ from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.first_operand import first_operand
+from dan.hooks.zone_guard.interpreter_family import interpreter_family
+from dan.hooks.zone_guard.interpreter_runner import interpreter_runner
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.mentioned_docs import PROTECTED_PREFIXES, mentioned_docs
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
@@ -50,18 +52,22 @@ def _reads_only(cmd, args, text, fed):
     if cmd == "find":
         return not any(a.startswith(("-delete", "-exec", "-ok", "-fprint", "-fls")) for a in args)
     if cmd in ("awk", "gawk", "mawk", "nawk"):
-        return not shows_write(cmd, text)
-    if cmd == "perl":
-        if sed_perl_inplace_files(cmd, args):
-            return False
-    elif cmd in ("python", "python3"):
-        if args[:2] in (["-m", "py_compile"], ["-m", "compileall"]):
-            return True
-    elif cmd != "node":
+        return not any(a.startswith(("-f", "--file")) for a in args) and not shows_write(cmd, text)
+    return _interpreter_read(interpreter_family(cmd), args, text, fed)
+
+
+def _interpreter_read(cmd, args, text, fed):
+    if cmd not in ("python", "perl", "node"):
         return False
+    if cmd == "perl" and sed_perl_inplace_files(cmd, args):
+        return False
+    if cmd == "python" and args[:2] in (["-m", "py_compile"], ["-m", "compileall"]):
+        return True
     if program := program_text(cmd, [cmd, *args]):
-        return not shows_write(cmd, program[1])
-    return fed and not shows_write(cmd, text)
+        text = program[1]
+    elif not fed:
+        return False
+    return not interpreter_runner(cmd, text) and not shows_write(cmd, text)
 
 
 def _written_docs(ctx, cmd, args, stdin):
