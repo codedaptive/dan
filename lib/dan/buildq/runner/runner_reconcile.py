@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.buildq.job_claim_marker import JobClaimMarker
 from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.log_answered import log_answered
 from dan.model.job_alive import job_alive
@@ -14,6 +15,7 @@ from dan.buildq.read_json import read_json
 from dan.buildq.runner.missing_env_clause import missing_env_clause
 from dan.buildq.runner.proof import proof_fields
 from dan.buildq.runner.record_mtime import record_mtime
+from dan.buildq.runner.runner_claimed import RunnerClaimed
 from dan.buildq.runner.runner_jin_repeat import RunnerJinRepeat
 from dan.buildq.runner.runner_settle_over import RunnerSettleOver
 from dan.buildq.runner.runner_settled_child import RunnerSettledChild
@@ -28,7 +30,7 @@ SLOT_GONE = (f"the {SLOT} process ended without recording the tool's exit "
              "(killed by SIGKILL, or its pid was reused)")
 
 
-class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
+class RunnerReconcile(RunnerClaimed, RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
     """Runner's prune and reconcile: old settled jobs go, running jobs whose process is over settle,
     and a settled job's child is hang-watched until it exits, then forgotten."""
 
@@ -45,14 +47,13 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
             self.forget_child(job["ticket"])
 
     def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> dict | None:
-        """Settle under the expected state, recording an unknown exit for a job that never ran. The hang watch is
-        dropped here only when the runner has no child, started or adopted, for the job; otherwise
-        forget_child drops it."""
         fields = missing_env_clause(state, fields, lambda: self.jobs.get(job["ticket"]) or self.queue.read(job["ticket"]) or job)
         if "exit" not in fields:
             fields = {**exit_fields(None, NEVER_STARTED), **fields}
         written = self.write(job["ticket"], {"state": state, "finished": self.ports.clock.now(), "position": None, "hold": None,
                                              **fields}, expect=expect)
+        if written is not None:
+            JobClaimMarker(self.ports.files, self.q).remove(job["ticket"])
         if not self.has_child(job["ticket"]):
             self.watches.pop(job["ticket"], None)
             self.log_sizes.pop(job["ticket"], None)
@@ -69,7 +70,9 @@ class RunnerReconcile(RunnerJinRepeat, RunnerSettleOver, RunnerSettledChild):
 
     def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
         state, kind = job.get("state"), job.get("kind")
-        if state == "queued":
+        if state == "queued" and kind == "run":
+            self.reconcile_claimed(job)
+        elif state == "queued":
             if kind == "slot" and not job_alive(job, self.ports.proc.pid_alive):
                 self.settle(job, "broken", reason="submitter gone before start")
         elif state == "running" and kind == "slot":

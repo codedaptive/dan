@@ -51,7 +51,7 @@
 - The running record retains the child’s environment — tests/buildq/runner/integration/test_buildq_settled_env.py::test_runner_start_keeps_running_env
 - Startup scrubs settled records while holding the runner lock — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
 - A startup cleanup stall is reported without abandoning the first decision — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
-- A runner starting while Q/.lock is held keeps beating during its startup settle — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_beats_while_waiting_for_queue_lock
+- A runner starting while Q/.lock is held keeps beating during its startup settle; the wait beat is RunnerHeartbeat.wait_beat, which reloads queue.toml and swap each beat — tests/buildq/runner/integration/test_buildq_settled_env.py::test_once_startup_beats_while_waiting_for_queue_lock
 - Team shares, the ccjin dev share and worktree ownership constrain admission — tests/buildq/runner/integration/test_buildq_team_slot.py::test_start_jobs
 - Heartbeats retain existing fields and literal team counts — tests/buildq/runner/integration/test_buildq_team_slot.py::test_heartbeat_contains_literal_team_counts_and_existing_fields
 - An adopted job without a live child needs a fresh record — tests/buildq/scenarios/integration/test_restart.py::test_missing_child
@@ -87,3 +87,6 @@
 - Pruning a settled job forgets its child, exit and hang watch — tests/buildq/runner/integration/test_buildq_dead_job.py::test_tick_prunes_settled_child_bookkeeping
 - A run job's child keeps the hang window it was started with, even when its job settled and cleared its env before the runner's first hang check — tests/buildq/runner/integration/test_buildq_hang.py::test_tick_uses_started_hang_settings_after_early_settle
 - Start records jin2 (true or false) on every run job; a running run job is judged Jin 2 from that record, and only a job without one reads the manifest, so a manifest that turns Jin on mid-run adds no runner repeat — tests/buildq/runner/integration/test_buildq_prove.py::test_run_keeps_jin_off_when_manifest_changes
+- The runner skips a queued run job whose claim marker Q/<ticket>.claim exists, for the rest of that decision — tests/buildq/runner/integration/test_buildq_job_claim.py::test_runner_skips_claimed
+- The runner claims a run job (a JobClaim of its pid, host and start time, created exclusively) before it marks it running, and drops its own marker when that write misses or the start leaves the job queued — tests/buildq/runner/integration/test_buildq_job_claim.py::test_runner_claims_then_runs, tests/buildq/test_job_claim_marker.py
+- Every runner settle that writes drops the job's marker; a queued run job whose marker names a dead pid on this host settles broken ("claimed by pid <pid> on <host>, which ended without running or settling the job"), and a marker that cannot be read, names another host or a live pid is left alone — tests/buildq/runner/integration/test_buildq_job_claim.py::test_runner_settles_from_marker

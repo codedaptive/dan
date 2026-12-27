@@ -3,9 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dan.buildq.runner.bad_fields import bad_fields
-from dan.buildq.runner.guard import Guard
-from dan.buildq.runner.load_config import load_config
-from dan.buildq.runner.read_swap import read_swap
 
 if TYPE_CHECKING:
     from dan.buildq.runner.runner import Runner
@@ -28,5 +25,4 @@ class StartupQueue:
         return self.runner.queue.update(ticket, change, expect, waiting=self._beat)
 
     def _beat(self) -> None:
-        cfg = load_config(self.runner.ports, self.runner.conf)
-        self.runner.write_heartbeat(cfg, Guard(read_swap(self.runner.ports), cfg.swap_max), self.jobs)
+        self.runner.wait_beat(self.jobs)

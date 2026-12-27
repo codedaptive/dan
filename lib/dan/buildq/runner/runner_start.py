@@ -4,6 +4,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
+from dan.buildq.job_claim_marker import JobClaimMarker
 from dan.buildq.job_uses_jin import job_uses_jin
 from dan.buildq.runner.constants import CLASSES, QUICK_MAX
 from dan.buildq.runner.is_lane_job import is_lane_job
@@ -16,6 +17,7 @@ from dan.buildq.runner.runner_child import RunnerChild
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.start_rules import StartRules
 from dan.buildq.warm_held import warm_held
+from dan.model.job_claim import JobClaim
 
 if TYPE_CHECKING:
     from dan.buildq.runner.guard import Guard
@@ -51,7 +53,7 @@ class RunnerStart(RunnerChild):
         return next((j for j in self.class_order(cls, jobs) if self.guarded(j, startable, False)), None)
 
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
-        jobs = list(self.jobs.values())
+        jobs = [j for j in self.jobs.values() if j["ticket"] not in self.claimed]
         running = [j for j in jobs if j.get("state") == "running"]
         rules = StartRules(self.ports, self.head, self.guarded, jobs, cfg, guard, partial(warm_held, self.ports.files),
                            partial(self.ports.rules.job_port, files=self.ports.files))
@@ -86,6 +88,7 @@ class RunnerStart(RunnerChild):
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
+        self.claimed = set()
         while (picked := self.next_job(cfg, guard)) is not None:
             self.guarded(picked[0], lambda j: self.start(j, picked[1]))
         self.log_holds(cfg, guard, partial(warm_held, self.ports.files), partial(self.ports.rules.job_port, files=self.ports.files))
@@ -101,9 +104,23 @@ class RunnerStart(RunnerChild):
             if self.write(ticket, marked, expect="queued") is not None and "lane" in job:
                 runner_log(self.ports, self.q, f"start {ticket} lane {job['lane']}: {job['lane_reason']}")
             return
+        self.start_run(job, marked)
+
+    def start_run(self, job: dict, marked: dict) -> None:
+        ticket = job["ticket"]
         prove = job_uses_jin(self.ports, job)
         marked.update(pid=None, jin2=prove,
                       record_mtime=None if prove else record_mtime(self.ports.files, job.get("record")))
-        if self.write(ticket, marked, expect="queued") is None:
+        marker = JobClaimMarker(self.ports.files, self.q)
+        if not marker.claim(ticket, JobClaim(self.ports.pid, self.ports.host, marked["started"])):
+            self.claimed.add(ticket)
             return
-        self.start_child(job | marked, rollback={key: job.get(key) for key in marked})
+        try:
+            if self.write(ticket, marked, expect="queued") is None:
+                marker.remove(ticket)
+                return
+            self.start_child(job | marked, rollback={key: job.get(key) for key in marked})
+        except BaseException:
+            if (self.jobs.get(ticket) or {}).get("state") == "queued":
+                marker.remove(ticket)
+            raise

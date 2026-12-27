@@ -4,13 +4,15 @@ import json
 from typing import TYPE_CHECKING
 
 from dan.buildq.runner.constants import CLASSES
+from dan.buildq.runner.guard import Guard
 from dan.buildq.runner.hkey import hkey
 from dan.buildq.runner.is_lane_job import is_lane_job
 from dan.buildq.runner.lane_order import lane_order
+from dan.buildq.runner.load_config import load_config
+from dan.buildq.runner.read_swap import read_swap
 from dan.buildq.warm_held import warm_held
 
 if TYPE_CHECKING:
-    from dan.buildq.runner.guard import Guard
     from dan.model.queue import Config
 
 
@@ -72,3 +74,8 @@ class RunnerHeartbeat:
                 "swap": guard.swap, "swap_max": guard.swap_max, "swap_hold": guard.swap_hold,
                 "teams": self.ports.rules.team_counts(jobs)}
         self.ports.files.write_atomic(self.q.parent / "queue-runner.json", json.dumps(beat), mode=0o644)
+
+    def wait_beat(self, jobs: list[dict]) -> None:
+        """write_heartbeat from queue.toml and the swap reading as they are now, for a wait outside a tick."""
+        cfg = load_config(self.ports, self.conf)
+        self.write_heartbeat(cfg, Guard(read_swap(self.ports), cfg.swap_max), jobs)

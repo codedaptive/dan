@@ -78,6 +78,7 @@ class Ports(SlotPorts):
     rules: Rules
     jin: Jin
     panes: Panes
+    host: str
     cores: int
     priority: int
     emit: Callable[[str], None]

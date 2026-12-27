@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
     from dan.buildq.dependencies import Ports
 
+NO_TICKET = "(none)"
+
 
 def _bounded_take(ports, ticket, take):
     bound = lock_wait_seconds(ports.env)
@@ -36,7 +38,7 @@ def queue_lock(ports, q, ticket=None):
     takes the same lock for its own edits. The wait is bounded by CODETEAM_BUILDQ_LOCK_WAIT seconds: when it gives
     up, LockStall is raised and the body never runs. When Q/.lock cannot be taken at all, LockStall is raised with
     that error as its cause."""
-    token = _bounded_take(ports, "(none)" if ticket is None else ticket,
+    token = _bounded_take(ports, NO_TICKET if ticket is None else ticket,
                           lambda bound: ports.files.lock(q / ".lock", timeout=bound))
     try:
         yield

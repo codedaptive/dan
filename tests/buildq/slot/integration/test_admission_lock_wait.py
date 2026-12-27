@@ -4,7 +4,7 @@ from contextlib import nullcontext
 
 import pytest
 
-from dan.buildq.queue import queue_lock
+from dan.buildq.queue import NO_TICKET, queue_lock
 from dan.buildq.shared_running import SHARED_RUNNING
 from dan.buildq.slot.admission import claim_fallback, write_job
 from dan.buildq.slot.lock_wait_fault import lock_wait_fault
@@ -59,3 +59,30 @@ def test_slot_writes_give_up_on_held_queue_lock(ports, tmp_path, call, raises, f
     if faults:
         assert json.loads(lines[0])["reason"].startswith("lock-wait: gave up waiting for Q/.lock")
         assert json.loads(lines[0])["tool"] == expected_tool
+
+
+@pytest.mark.parametrize("kwargs,expected", [
+    pytest.param({"job": {"worktree": "/worktrees/job"}}, "/worktrees/job", id="job-worktree"),
+    pytest.param({}, None, id="no-job"),
+])
+def test_lock_wait_fault_folder(ports, kwargs, expected):
+    lock_wait_fault(ports, LockStall("T", 5), **kwargs)
+    lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["folder"] == (expected if expected is not None else str(ports.cwd))
+
+
+@pytest.mark.parametrize("ticket,cause,expected", [
+    pytest.param("T7", None, "lock-wait: gave up waiting for Q/.lock to update job T7 (ticket T7); the job is unchanged",
+                 id="ticket"),
+    pytest.param("T7", OSError("busy"),
+                 "lock-wait: could not take Q/.lock to update job T7 (ticket T7); the job is unchanged", id="ticket-cause"),
+    pytest.param(NO_TICKET, None, "lock-wait: gave up waiting for Q/.lock to update job T7; the job is unchanged",
+                 id="no-ticket"),
+])
+def test_lock_wait_fault_ticket(ports, ticket, cause, expected):
+    error = LockStall(ticket, 5, cause=cause)
+    error.__cause__ = cause
+    lock_wait_fault(ports, error, purpose="update job T7", outcome="the job is unchanged")
+    lines = ports.files.read_text(fault_log_path(ports.home)).splitlines()
+    assert [json.loads(line)["reason"] for line in lines] == [expected]

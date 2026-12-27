@@ -54,6 +54,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.finished = True
         self.stall: LockStall | None = None
         self.raised: set[str] = set()
+        self.claimed: set[str] = set()
         self.raise_counts: dict[str, int] = {}
 
     def tick(self) -> bool:

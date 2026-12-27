@@ -35,7 +35,7 @@ def queue_services(folder):
                 jin=FakeJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
-                pid=4242, uid=1234, cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")
+                pid=4242, uid=1234, host="testhost", cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")
 
 
 def job(ticket, team="team-moot", state="queued", submitted=1, **fields):

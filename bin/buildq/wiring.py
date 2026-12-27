@@ -1,5 +1,6 @@
 """Runner, watchdog and Xcode program wiring. Only the watch needs this in the slot client."""
 import os
+import platform
 import sys
 from functools import cached_property, partial
 from pathlib import Path
@@ -22,6 +23,10 @@ class LocalQueue(LocalSlot):
     def __init__(self, root):
         super().__init__(root, cpu_reader=rusage_cpu)
         self.emit = partial(print, flush=True)
+
+    @cached_property
+    def host(self):
+        return platform.node()
 
     @cached_property
     def cores(self):

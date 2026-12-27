@@ -266,6 +266,11 @@ prints the bytes freed per folder and in total.
   A ccjin job the runner adopted after a restart, whose exit it could not collect, still settles `broken` with exit `unknown`. When the job's log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before.
   A runner that ends while jobs run leaves its reason line in `buildq-runner.log`. The next runner adopts those jobs and settles them as above.
   A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
+- **Claim marker.** Whoever starts a run job (the runner, or zone-tool's fallback) first creates `Q/<ticket>.claim`
+  exclusively, a JobClaim (pid, host, time) on one JSON line; a job whose marker exists belongs to its claimer and is
+  skipped for the rest of the decision. Whoever settles the job removes the marker. A queued run job whose marker names
+  a dead pid on this host settles `broken` ("claimed by pid <pid> on <host>, which ended without running or settling
+  the job"); a marker that cannot be read, names another host or names a live pid is left alone.
 - **Settling from the runner's memory.** A queued job whose write gave up waiting for `Q/.lock` is settled `broken` by
   the first decision that gets the lock, with a reason naming `Q/.lock`. A running run job whose process is over by
   then settles by the ordinary rules (a ccjin job by its exit, any other by its fresh record), with the `Q/.lock`
@@ -401,7 +406,7 @@ most `CODETEAM_BUILDQ_LOCK_WAIT`; one that gives up raises `LockStall`. `queue_l
 caller that records the give-up writes its own one lock-wait line, under its own tool name. The owner
 settle, exit record, requeue write, retry's final settle, unused-job settle, queueing write, own-turn claim and
 fingerprint stamp record one lock-wait fault line when they give up, naming whether the lock could not be taken or
-the wait was exhausted, and leave the job unchanged. A queueing write that gives up writes no job: an `--always` call
+the wait was exhausted and the job's ticket, if it has one, and leave the job unchanged. A queueing write that gives up writes no job: an `--always` call
 exits 7, as does a call with `CODETEAM_SLOT_NO_FALLBACK=1`; a `ccjin` build is not run; any other build runs locally. A
 stalled own-turn claim leaves the job queued, and a stalled stamp leaves the build unstamped. When the slot client waits for
 admission or observes a joined job, a missing or unreadable runner beat,
