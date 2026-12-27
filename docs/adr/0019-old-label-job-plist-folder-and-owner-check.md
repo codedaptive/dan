@@ -27,4 +27,5 @@
   was not meant. The print before the bootout (item 6) covers a job with a process. The check after a failed bootout
   covers a job that is still loaded, and §3.2 gives it for the same reason it gives it for every other job: no team
   runs two copies. §3.2 now says the herdr server's old job takes both. Loop's `_retire_old_job` already does.
-- **What it replaces:** nothing in behaviour. Both lines now describe what loop's member does.
+- **What it replaces:** nothing in behaviour. Both lines described what loop's member did at the time.
+- **Later implementation:** squash `nyxswwptrwrmkzqwyuvnpykuxpntzllm` deleted the unused `herdr_ensure_server.py`, including `_retire_old_job`, along with the old `Herdr` client.
