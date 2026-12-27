@@ -1386,7 +1386,8 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **One end-to-end test**, on a throwaway team in a private hc session with the status agents of §6 step 1 (no
   model): `up` starts the standing seats and the loop in hc; `down` ends them; `halt` with a seat that will not exit
   kills it after `--wait`; `hc_core.stop` then `up --if-was-up --resume` brings the standing seats and the loop
-  back, with each lost run ended in its record.
+  back, with each lost run ended in its record. The old herdr restart smoke and its child-entry import check have
+  been removed with the plugin startup hook.
 - **Seen once, not a test.** The step 5 lead halts one real seat with a background shell running, in a scratch
   session, and hands back the exit dialog's screen, the keys sent and the events after them. The designer records
   them in §2.
