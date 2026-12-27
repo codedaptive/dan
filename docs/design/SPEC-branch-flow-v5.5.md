@@ -597,6 +597,11 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[land] history = "mr"` are gone.
 - **Exits.** The landing script reads Wuji's exits as Wuji SPEC-cli 01 ("Exit codes") gives them: 0 done, 1 a
   conflict with the files listed, 2 usage or configuration, 3 refused, 4 busy, 5 git or the disk failed.
+- **A base checked out at publish.** The Wuji adapter maps the `checked-out` refusal to
+  `PublishRefused.checked_out`, a tuple of the worktree paths in Wuji's answer. Its message gives a
+  `git -C <path> switch --detach` step for each path and says to repeat; neither the local nor the remote base
+  moves on this refusal. The fake excludes prunable worktrees from the paths. The Git adapter's detached checkout
+  uses `git switch -q --detach`; the fake, like Git, keeps staged and unstaged changes when the switch succeeds.
 - **A held Wuji lock** (moot #28018, creator's hotfix 40c680c9; shared #28097, Orc-Codeteam-jj #28099). A refusal
   because another operation holds one of Wuji's locks ran nothing. On Wuji 0.9.1 the op-log lock refuses so after
   Wuji's own wait of about 10 s (exit 5), and the folders and join locks refuse at once (exit 4). The landing script
