@@ -13,9 +13,11 @@ from dan.ports.team import LandingTeam as Team
 
 from .history import last_pass, stage6_passed, validate_due, validation_rows
 from .install import validate_lock
+from .platform_tiers import platform_tiers
 from .promotion import stage7
 from .queue import drive_buildq_restart
 from .reservations import host_reserved
+from .row_platform import row_platform
 from .runner_state import RunnerState
 from .services import runner_restart
 from .stages import stage_admit
@@ -35,18 +37,47 @@ def promote_validated(ports: LandingPorts, team: Team, C: str, row: dict) -> Non
 
 
 def run_validation_tick(ports: LandingPorts, team: Team, tier: dict, C: str) -> tuple[dict, tuple | None]:
-    if team.v55:
-        P = last_pass(validation_rows(ports, team), C)
-        if P is not None and comment_only_squash(ports, team, C, base=P):
-            return skip_comment_only(ports, team, C), None
-    if not jin2(team.m) and (P := unchanged_since_pass(ports, team, validation_rows(ports, team), C)) is not None:
-        row = skip_validation(ports, team, C, P)
+    rows = validation_rows(ports, team)
+    at_commit = [row for row in rows if row["commit"] == C]
+    pending = [t for t in platform_tiers(ports, tier)
+               if not stage6_passed([r for r in at_commit if row_platform(r) == row_platform(t)], C)]
+    if not pending:
+        return at_commit[-1] if at_commit else {}, None
+    row = _skip_platforms(ports, team, C, rows, pending, "platforms" in tier)
+    if row is None:
+        row, job = _run_platforms(ports, team, pending, C)
+    else:
+        job = None
+        if row["result"] == "skipped":
+            return row, None
+    if (job is None and "platforms" not in tier) or stage6_passed(validation_rows(ports, team), C):
         promote_validated(ports, team, C, row)
-        return row, None
-    with (stage_admit(ports, "Stage 6", f"validation at {C[:10]}") if tier.get("local") and not jin2(team.m) else nullcontext()):
-        job = (ports.clock.now(), lambda: f"Stage 6 validation at {C[:10]}")
-        row = validate_one(ports, team, tier, C)
-    promote_validated(ports, team, C, row)
+    return row, job
+
+
+def _skip_platforms(ports: LandingPorts, team: Team, C: str, rows: list[dict], pending: list[dict],
+                    named: bool) -> dict | None:
+    base = last_pass(rows, C) if team.v55 else None
+    options = [{"platform": t["platform"]} for t in pending] if named else [{}]
+    if base is not None and comment_only_squash(ports, team, C, base=base):
+        for kwargs in options:
+            row = skip_comment_only(ports, team, C, **kwargs)
+        return row
+    if jin2(team.m) or (P := unchanged_since_pass(ports, team, rows, C)) is None:
+        return None
+    for kwargs in options:
+        row = skip_validation(ports, team, C, P, **kwargs)
+    return row
+
+
+def _run_platforms(ports: LandingPorts, team: Team, tiers: list[dict], C: str) -> tuple[dict, tuple | None]:
+    job = None
+    for tier in tiers:
+        local = tier.get("local") and not jin2(team.m)
+        with (stage_admit(ports, "Stage 6", f"validation at {C[:10]}") if local else nullcontext()):
+            if job is None:
+                job = (ports.clock.now(), lambda: f"Stage 6 validation at {C[:10]}")
+            row = validate_one(ports, team, tier, C)
     return row, job
 
 
@@ -57,7 +88,10 @@ def due_validation(ports: LandingPorts, team: Team) -> tuple[dict, str] | None:
     C = stage6_target(ports, team)
     tier = alpha_cfg(ports, team)
     rows = validation_rows(ports, team)
-    if tier and validate_due(rows, C, ports.clock.now(), float(team.c("validate_retry_min", 60)) * 60):
+    if tier and validate_due(
+        rows, C, ports.clock.now(), float(team.c("validate_retry_min", 60)) * 60,
+        platforms=[row_platform(t) for t in platform_tiers(ports, tier)],
+    ):
         if (not jin2(team.m) and not tier.get("local") and tier.get("host") and unchanged_since_pass(ports, team, validation_rows(ports, team), C) is None
                 and host_reserved(ports, tier["host"], C)):
             return None

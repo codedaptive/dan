@@ -57,18 +57,20 @@ def load_fix_request(ports: LandingPorts, team: Team, name: str, C: str, when: s
     return True
 
 
-def skip_comment_only(ports: LandingPorts, team: Team, C: str) -> dict:
+def skip_comment_only(ports: LandingPorts, team: Team, C: str, *, platform: str | None = None) -> dict:
     row = {
         "time": now(ports), "commit": C, "result": "skipped", "skipped": True,
         "reason": "comments only", "result_ids": [], "exit": 0, "tests": [],
     }
     if not getattr(team, "lab", False):
         row["v54"] = True
+    if platform is not None:
+        row["platform"] = platform
     append_row(ports.files, team.dir / "validation-results.jsonl", row)
     return row
 
 
-def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
+def skip_validation(ports: LandingPorts, team: Team, C: str, P: str, *, platform: str | None = None) -> dict:
     """Record that C needs no validation run: nothing since the last pass P changed product code or a validation test
     (SPEC v5.5 Stage 7 step 1, creator #7311). The passing row it appends to validation-results.jsonl, tagged v54 as
     validate_one tags a non-lab row, lets v5.4's promote of C go ahead; a "skipped run" line goes to the load-failure
@@ -84,6 +86,8 @@ def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
     }
     if not team.lab:
         row["v54"] = True
+    if platform is not None:
+        row["platform"] = platform
     append_row(ports.files, team.dir / "validation-results.jsonl", row)
     append_load_log(
         ports,

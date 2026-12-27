@@ -9,6 +9,7 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 from .ran_nothing import ran_nothing
+from .row_platform import DEFAULT_PLATFORM, row_platform
 
 
 def validation_rows(ports: LandingPorts, team: Team) -> list[dict]:
@@ -24,7 +25,15 @@ def last_validated(rows: list[dict]) -> str | None:
     return next((row["commit"] for row in reversed(rows) if "result_ids" in row or row["result"] in ("pass", "fail", "hung")), None)
 
 
-def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float) -> bool:
+def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float,
+                 platforms: list[str] | None = None) -> bool:
+    if platforms is None:
+        platforms = [DEFAULT_PLATFORM]
+    return any(_platform_due([row for row in rows if row_platform(row) == name], target, now_ts, retry_s)
+               for name in platforms)
+
+
+def _platform_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float) -> bool:
     """Whether target needs a validation run now: not when it is the last validated commit, nor when its newest row is
     "broken", "unproven", "no checks" or a ran-nothing row, nor when its newest row
     could not run ("error", "toolchain") less than retry_s ago."""
@@ -43,11 +52,11 @@ def results(ports: LandingPorts, team):
 
 
 def stage6_passed(rows: list[dict], C: str) -> bool:
-    """Whether C's newest validation row passed with every test passing; a load failure ("load") never holds it (SPEC
-    v5.5 Stage 7 step 5, creator #7311)."""
-    row = next((row for row in reversed(rows) if row["commit"] == C), None)
-    return row is not None and row.get("result") == "pass" and all(test["result"] in ("pass", "load")
-                                                                for test in row["tests"])
+    latest = {row_platform(row): row for row in rows if row["commit"] == C}
+    return bool(latest) and all(
+        row.get("result") == "pass" and all(test["result"] in ("pass", "load") for test in row["tests"])
+        for row in latest.values()
+    )
 
 
 def last_pass(rows: list[dict], C: str) -> str | None:

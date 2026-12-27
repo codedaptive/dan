@@ -26,6 +26,7 @@ from .log_folder import log_folder
 from .outcomes import validation_test_rows
 from .step_lines import step_lines
 from .survey import slow_report
+from .row_platform import row_platform
 from .tool_fault_notice import tool_fault_notice
 
 
@@ -39,12 +40,15 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
         if jin2(team.m):
             return _validate_proof(ports, team, a, C)
         row = _validate_one_row(ports, team, a, C)
+        row["platform"] = row_platform(a)
     except ToolFault as exc:
         detail = str(exc)
         tool_fault_notice(ports, team, C, detail)
-        row = {"time": now(ports), "commit": C, "result": "could not run", "detail": detail, "tests": []}
+        row = {"time": now(ports), "commit": C, "platform": row_platform(a),
+               "result": "could not run", "detail": detail, "tests": []}
         path = team.dir / "validation-results.jsonl"
-        last = next((r for r in reversed(read_rows(ports.files, path, missing_ok=True)) if r.get("commit") == C), {})
+        last = next((r for r in reversed(read_rows(ports.files, path, missing_ok=True))
+                     if r.get("commit") == C and row_platform(r) == row["platform"]), {})
         if (last.get("result"), last.get("detail")) != (row["result"], detail):
             append_row(ports.files, path, row)
         return row
@@ -64,7 +68,8 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
 
 def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     answer = prove_commit(ports, team, C, faults=True)
-    row = {"time": now(ports), "commit": C, "result_ids": result_ids(answer), "exit": answer["exit"]}
+    row = {"time": now(ports), "commit": C, "platform": row_platform(a),
+           "result_ids": result_ids(answer), "exit": answer["exit"]}
     if not team.lab:
         row["v54"] = True
     names = failures(answer)
@@ -87,7 +92,8 @@ def _validate_proof(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
 
 
 def _record(ports: LandingPorts, team: Team, C: str, row: dict) -> None:
-    last = next((earlier for earlier in reversed(validation_rows(ports, team)) if earlier.get("commit") == C), {})
+    last = next((earlier for earlier in reversed(validation_rows(ports, team))
+                 if earlier.get("commit") == C and row_platform(earlier) == row["platform"]), {})
     append_row(ports.files, team.dir / "validation-results.jsonl", row)
     if "refused" in row:
         refusal_notice(ports, team, C, row["refused"])
