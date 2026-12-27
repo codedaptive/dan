@@ -8,6 +8,7 @@ from dan.landing.documents.queue import queue_docs_job
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.folders.names_request import names_request
 from dan.landing.folders.end_landed_sets import end_landed_sets
+from dan.landing.positions.clear_request_squashes import clear_request_squashes
 from dan.landing.positions.first_parent_paths import first_parent_paths
 from dan.landing.positions.hotfix_commit import hotfix_commit
 from dan.landing.positions.landed_squash import landed_squash
@@ -54,6 +55,8 @@ def accepted_publications(
         file_squash_fix_forwards(ports, team, team.repo, rec, row)
         _clear_squash_ref(ports, str(team.repo), rec)
         clear_void_squash_ref(ports, team, rec["zone"], rec["commit"], "accept-positions")
+        if squash:
+            clear_request_squashes(ports, team, squash["commit"])
     end_landed_sets(ports, team, members)
     if wrote_row:
         close_docs_after_publish(ports, team)

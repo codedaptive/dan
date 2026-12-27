@@ -104,7 +104,7 @@ def reach_with_unplaced(ports: LandingPorts, team, tree, files,
         hit |= zones or set()
         if zones is None and not ports.files.exists(root / f):
             kept = cause if cause and not cause.startswith("missing-") else None
-            cause = _deleted_lock(ports, root, f, base) or kept
+            cause = kept or _deleted_lock(ports, root, f, base)
         if cause is not None:
             unplaced.add((f, cause))
     return sorted(hit), sorted(unplaced)

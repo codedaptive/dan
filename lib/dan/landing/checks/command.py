@@ -106,7 +106,7 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     only the request HEAD's commit, removed afterwards (check_folder), and the record names the root files that
     commit holds (committed_root_files); unsaved work in that folder, or a failure deciding that or listing them, is
     a check that could not run.
-    Otherwise record_tool_check records every exit and the mode that judged the request
+    A refusal from tool_check_base records nothing. Otherwise record_tool_check records the exit and mode
     (compare, own-tree: base did not build, own diff: no file to check, or check_command) for the request folder's join (G1).
     A pass line prints only after that: once the row is written, or when the folder has no work order record and so no
     row is due. When a due row was not written (uncommitted changes, HEAD unreadable or moved during the check, git
@@ -143,7 +143,10 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
         mode, last = _check(ports, team, top, wo, paths, commit)
         code = PASS
     except CouldNotRun as e:
-        code, mode, crates, last = e.refuse(ports, "tool-check"), e.mode, e.crates, None
+        code = e.refuse(ports, "tool-check")
+        if e.base_unreadable:
+            return code
+        mode, crates, last = e.mode, e.crates, None
     row_key = key | {"added_lines": mode == OWN_TREE} if key is not None and mode in ("compare", OWN_TREE) else None
     result = record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head,
                                key=row_key, root_files=roots)
@@ -198,7 +201,9 @@ def _check(
         mode = "compare"
         try:
             if unread is not None:
-                raise unread
+                failure = CouldNotRun(str(unread))
+                failure.base_unreadable = True
+                raise failure from unread
             if command is not None:
                 mode = "check_command"
                 r = check_command_run(ports, at, command, base)
