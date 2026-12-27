@@ -12,6 +12,11 @@ from zone_guard_config_seats import check_config_write, config_seat
                      "zoned", "walled", "packages-lane", "orc-only")
     ],
     *[
+        pytest.param(seat, "ssh host 'if true; then git config --global k v; fi'",
+                     ("git config write outside the clone",), id=f"ssh-if-{seat}")
+        for seat in ("orc", "kong", "designer", "docs", "docs-review", "nagatha", "packages-lane")
+    ],
+    *[
         pytest.param(seat, "frob 'while true; do git config --global k v; done'",
                      "git config write outside the clone", id=f"while-{seat}")
         for seat in ("orc", "kong")
