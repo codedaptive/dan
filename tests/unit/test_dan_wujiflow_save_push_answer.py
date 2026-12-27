@@ -50,6 +50,8 @@ class _GitRemotes:
                  id="colon-named-remote"),
     pytest.param({"heads_remote": ".", "v2": {"save_push": True}},
                  "https://example.com/x.git", None, False, "local remote .", [], id="dot-heads-remote"),
+    pytest.param({"heads_remote": ".", "v2": {"save_push": False}},
+                 "https://example.com/x.git", None, False, "save_push off", [], id="dot-heads-remote-flag-off"),
     pytest.param({"heads_remote": "/srv/repos/x.git", "v2": {"save_push": True}},
                  "https://example.com/x.git", None, False, "local remote /srv/repos/x.git", [],
                  id="path-heads-remote"),
