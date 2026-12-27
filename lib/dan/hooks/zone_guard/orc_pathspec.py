@@ -28,7 +28,7 @@ def orc_pathspec(ctx, arg: str, cwd: str, *, top: str | None = None) -> str | No
     base = (top or git_top(ctx, real_cwd)) if "top" in magic else real_cwd
     cut = min((path.find(c) for c in GLOB_CHARS if c in path), default=len(path))
     if "literal" not in magic and cut < len(path):
-        path = path[:cut].rpartition("/")[0]
+        path = os.path.dirname(path[:cut])
     if not magic:
         path = ctx.expand(path)
     return ctx.ports.files.realpath(os.path.join(base, path)) if path else base

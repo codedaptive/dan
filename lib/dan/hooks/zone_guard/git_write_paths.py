@@ -1,6 +1,9 @@
 import os
 from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
 
+from dan.hooks.session import Session
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.git_write_words import git_write_words
 from dan.hooks.zone_guard.glob_chars import GLOB_CHARS
@@ -52,13 +55,26 @@ def _whole_lane_words(sub: str, rest: list[str], words: list[str]) -> list[str]:
         _refuse_pathspec_file(sub, rest)
         if words and all("exclude" in pathspec_magic(word)[0] for word in words):
             words = [":/", *words]
-    for word in words:
-        if "$" in word:
-            deny(f"git {sub} on `{word}`: the guard cannot read the path the $ names; "
-                 "write the path out with no $")
     if sub == "add" and not words and _adds_tree(rest):
         return [":/"]
     return words
+
+
+def _add_excludes(ctx: Session, words: list[str], gcwd: str | None) -> tuple[Path, ...]:
+    top = lane_top(ctx, gcwd)
+    if top is None:
+        return ()
+    folder = resolve(ctx, gcwd, ctx.SWT)
+    excludes = []
+    for word in words:
+        magic, path = pathspec_magic(word)
+        if "exclude" not in magic or magic - {"exclude", "top", "literal"}:
+            continue
+        if "literal" not in magic and not GLOB_CHARS.union("\\").isdisjoint(path):
+            continue
+        base = top if "top" in magic else folder
+        excludes.append(Path(os.path.normpath(Path(base, path))))
+    return tuple(excludes)
 
 
 def _lane_paths(ctx, word: str, gcwd: str | None) -> Iterator[str | None]:
@@ -72,14 +88,29 @@ def _lane_paths(ctx, word: str, gcwd: str | None) -> Iterator[str | None]:
             yield _plain_path(ctx, reading, gcwd)
 
 
-def git_write_paths(ctx, sub: str, rest: list[str], gcwd: str | None, *,
-                    workshop: bool) -> Iterator[tuple[str, str | None, bool]]:
+@dataclass(frozen=True)
+class _WritePaths:
+    ctx: Session
+    sub: str
+    words: list[str]
+    gcwd: str | None
+    workshop: bool
+    excludes: tuple[Path, ...]
+
+    def __iter__(self) -> Iterator[tuple[str, str | None, bool]]:
+        for i, word in enumerate(self.words):
+            destructive = self.sub != "add" and (self.sub != "mv" or i < len(self.words) - 1)
+            paths = (staff_write_paths(self.ctx, word, self.gcwd, git=True, destructive=destructive)
+                     if self.workshop else _lane_paths(self.ctx, word, self.gcwd))
+            for path in paths:
+                yield word, path, destructive
+
+
+def git_write_paths(ctx: Session, sub: str, rest: list[str], gcwd: str | None, *, workshop: bool) -> _WritePaths:
     words = git_write_words(sub, rest)
+    excludes: tuple[Path, ...] = ()
     if not workshop and orc_only(ctx):
         words = _whole_lane_words(sub, rest, words)
-    for i, word in enumerate(words):
-        destructive = sub != "add" and (sub != "mv" or i < len(words) - 1)
-        paths = (staff_write_paths(ctx, word, gcwd, git=True, destructive=destructive) if workshop
-                 else _lane_paths(ctx, word, gcwd))
-        for path in paths:
-            yield word, path, destructive
+        if sub == "add":
+            excludes = _add_excludes(ctx, words, gcwd)
+    return _WritePaths(ctx, sub, words, gcwd, workshop, excludes)
