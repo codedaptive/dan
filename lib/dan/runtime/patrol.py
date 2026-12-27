@@ -6,6 +6,7 @@ from dan.manifest.landing import landing
 from dan.model.patrol import BranchLeftovers, branch_lines
 from dan.model.patrol_text import patrol_text
 from dan.model.text_without_credentials import text_without_credentials
+from dan.policy.stage_only_row import stage_only_row
 from dan.runtime.api_resume.branches import branch_leftovers
 from dan.runtime.heads_name import heads_name
 
@@ -31,9 +32,8 @@ class Patrol(Resources):
         return patrol_text("none" if name is None else name)
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
-        """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
         ids = [i.strip() for i in wts.split(",") if i.strip() not in ("", "-")]
-        return any(i.startswith("agent-") for i in ids) or bool(ids and self._lead_paths(t, n, ids))
+        return not stage_only_row(",".join(ids), bool(ids and self._lead_paths(t, n, ids)))
 
     def cmd_patrol(self, t: Team, args):
         """Cron, every 30 minutes. Find what Orc would otherwise learn only by asking:

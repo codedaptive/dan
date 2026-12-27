@@ -24,16 +24,17 @@ def test_lane_states_non_landing_waits(runtime_session, team, tmp_path, stage, e
     assert parked == expected_parked
 
 
-@pytest.mark.parametrize("stage, trees, transcript_found, young_order, expected, expected_active, expected_parked", [
-    ("lead abc123", "-", True, False, [("abc123", "handed back")], [], 0),
-    ("lead abc123", "-", False, False, [], [], 1),
-    ("lead abc123", "-", False, True, [], ["r"], 0),
-    ("lead abc123", "/gone/tree", False, False, [], [], 1),
-    ("lead abc123", "{tmp}/tree", False, False, [("abc123", "not found")], ["r"], 0),
-], ids=["stage-only", "stage-only-not-found", "stage-only-not-found-young", "stage-only-tree-gone-not-found",
-        "stage-only-tree-exists-not-found"])
+@pytest.mark.parametrize("stage, trees, transcript_found, order_age_s, expected, expected_active, expected_parked", [
+    ("lead abc123", "-", True, None, [("abc123", "handed back")], [], 0),
+    ("lead abc123", "-", False, None, [], [], 1),
+    ("lead abc123", "-", False, 3600, [], ["r"], 0),
+    ("lead abc123", "-", False, 172800, [], [], 1),
+    ("lead abc123", "/gone/tree", False, None, [], [], 1),
+    ("lead abc123", "{tmp}/tree", False, None, [("abc123", "not found")], ["r"], 0),
+], ids=["stage-only", "stage-only-not-found", "stage-only-not-found-young", "stage-only-not-found-two-days",
+        "stage-only-tree-gone-not-found", "stage-only-tree-exists-not-found"])
 def test_lane_states_stage_lead(runtime_session, team, tmp_path, watch_transcript, stage, trees,
-                                transcript_found, young_order, expected, expected_active, expected_parked):
+                                transcript_found, order_age_s, expected, expected_active, expected_parked):
     files = runtime_session.ports.files
     team.repo_name, team.target, team.repo = "repo", "main", tmp_path / "repo"
     lane = tmp_path / "repo-main-lane"
@@ -47,11 +48,11 @@ def test_lane_states_stage_lead(runtime_session, team, tmp_path, watch_transcrip
         "lane": {"transcript": str(watch_transcript.path.parent.parent.with_suffix(".jsonl"))}
     }))
     now = 2_000_000_000
-    if young_order:
+    if order_age_s is not None:
         order = team.ledger("lane") / "orders" / "r.md"
         files.ensure_folder(order.parent)
         files.write_text(order, "")
-        files.set_times_ns(order, (now - 3600) * 10**9, (now - 3600) * 10**9)
+        files.set_times_ns(order, (now - order_age_s) * 10**9, (now - order_age_s) * 10**9)
     _, active, dead, parked, _, states = runtime_session.lane_states(team, "lane", {}, now)
     assert [(lead[0], lead[1]) for lead in states["r"]] == expected
     assert active == expected_active
