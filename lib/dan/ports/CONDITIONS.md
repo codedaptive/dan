@@ -252,7 +252,7 @@
 
 - DeckPorts.open_terminals takes a session name: a working Terminals for a named session, none for an empty name — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
 - An opener given a session name gives a working core of generation 1, and gives none for an empty name — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
-- HcCore.ensure returns whether it started a core, and stop stops it — lib/dan/contracts/integration/test_hc_core.py::test_hc_core
+- HcCore.ensure(session) returns whether it started the named core, and HcCore.stop(session) stops it — lib/dan/contracts/integration/test_hc_core.py::test_hc_core
 - On the socket adapter, a dead core raises TerminalError `core_unreachable`, and a non-JSON reply to `version` or event subscription raises `bad_reply` — lib/dan/contracts/test_terminals.py::test_socket_failures
 
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
