@@ -1,10 +1,11 @@
 # codechi:test rit
 """The deck on another Mac: HOME is a tmp folder and every path the deck is given (a collect argument, an
 environment variable, a team_manifests argument, the log's variable, the manifest's repo and worktree_root) uses ~.
-The team's paths in the snapshot and the log land under that home, and the snapshot names no /Users/bob path
-outside that home."""
+The team's paths in the snapshot and the log land under that home, and the snapshot names no path under the real home
+outside the tmp home."""
 from loop_support import deck_inputs
 import json
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +17,7 @@ from dan.deck.server.log_error import log_error
 from dan.deck.collect.team_manifests import team_manifests
 
 ENV = {"queue_dir": "CODETEAM_QUEUE_DIR", "queue_conf": "CODETEAM_QUEUE_CONF"}
+REAL_HOME = str(Path.home())
 
 @pytest.mark.parametrize(("key", "env"), [
     ("teams_dir", None), ("projects_dir", None), ("tasks_dir", None), ("state_dir", None),
@@ -62,5 +64,4 @@ def test_deck_on_another_home(home, monkeypatch):  # noqa: F811
     assert (team["home"], team["root"]) == (str(home / "team-tessa" / "team"), str(home / "team-tessa"))
     log_error(deck_inputs(), "collect failed")
     assert (home / "Library" / "Logs" / "codeteam-deck.log").read_text().endswith(" collect failed\n")
-    # The tmp home may itself sit under /Users/bob, so paths under it are taken out before the check.
-    assert "/Users/bob" not in json.dumps(snap).replace(str(home), "~")
+    assert REAL_HOME not in json.dumps(snap).replace(str(home), "~")
