@@ -1356,9 +1356,14 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   with no end reason; a new run clears the end reason. This field is separate from halt's `stop_reason` `killed`.
 - **Terminal fake at core stop.** `FakeTerminals.stop()` ends its open event streams before finishing its live
   terminals with reason `lost`; each ended stream can drain events already queued but receives no later events.
-  `FakeTerminals.restart()` stops the fake, clears its terminals and screens, and preserves its address counter.
-  The terminals contract stops and starts the fake or a private real hc, checks that the open stream ended, and
-  checks that neither an earlier address nor the ended stream is reused for a new terminal.
+  `FakeTerminals.stop()` alone leaves the fake reachable. `FakeTerminals.down()` also marks it unreachable, so
+  calls reaching the core raise `TerminalError` `core_unreachable` until `restart()`, which stops the fake, clears
+  its terminals and screens and the down state, and preserves its address counter. `FakeHcCore` can be given a
+  mapping from session to `FakeTerminals`: stopping a mapped session brings only its terminals down, and ensuring
+  a session this core stopped restarts those terminals. Ensuring a session not previously stopped by this core
+  keeps its existing terminals; without a mapping the fake core only tracks running sessions. The terminals
+  contracts exercise stop and restart on the fake and a private real hc, including stream end, address non-reuse,
+  `list` and `get` reporting `core_unreachable` while stopped, and a new live terminal after ensure.
 - **Nothing is started again by the loop for being lost.** An absent seat starts as any absent seat does: a standing
   seat when `up` or the reboot return (15.7) starts it, a lane when mail reaches it, with its seat resume.
 
