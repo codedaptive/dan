@@ -54,6 +54,7 @@ def write(ports, folder, ident, rows, meta, modified):
     ("interrupt", "dead", None, None, "interrupt"),
     ("stopped", "dead", None, None, "prompt"),
     ("stopped-before-tail", "quiet", NOW - 600, None, "prompt"),
+    ("stopped-inside-tail", "dead", None, None, "prompt"),
     ("finished", "dead", None, None, "prompt"),
     ("previous-start", "dead", None, None, "prompt"),
     ("old-blocked", "blocked", NOW - 7200, "command make zone-test-one", "tool call Bash"),
@@ -122,13 +123,13 @@ def test_helper_state(patrol_inputs, tmp_path, case, state, since, waits, last_w
         meta["finished"] = True
     folder = tmp_path / "sid" / "subagents"
     ports.files.ensure_folder(folder)
-    if case in ("stopped", "stopped-before-tail"):
+    if case in ("stopped", "stopped-before-tail", "stopped-inside-tail"):
         stop = record("assistant", t, [{"type": "tool_use", "id": "stop1", "name": "TaskStop",
                                          "input": {"task_id": "top"}}])
-        padding = '{"type":"assistant"}\n' * 190_477
+        padding = '{"type":"assistant"}\n' * (185_000 if case == "stopped-inside-tail" else 190_477)
         stop_line = json.dumps(stop) + "\n"
-        ports.files.write_text(tmp_path / "sid.jsonl", stop_line + padding if case == "stopped-before-tail"
-                               else padding + stop_line)
+        ports.files.write_text(tmp_path / "sid.jsonl", padding + stop_line if case == "stopped"
+                               else stop_line + padding)
     write(ports, folder, "top", rows, meta, t)
     if case in ("child", "finished-child"):
         write(ports, folder, "child17", [call(NOW - 60)],
@@ -139,7 +140,7 @@ def test_helper_state(patrol_inputs, tmp_path, case, state, since, waits, last_w
     started_at = NOW - 100 if case == "previous-start" else None
     assert helper_state(ports.files, folder, "top", started_at) == {
         "state": state, "since": since, "waits_on": waits, "last_at": last_at,
-        "last_what": last_what, "stopped": case == "stopped"}
+        "last_what": last_what, "stopped": case in ("stopped", "stopped-inside-tail")}
 
 
 @pytest.mark.parametrize("case,expected", [("matching-lead", "lead42"), ("no-lead", None),
