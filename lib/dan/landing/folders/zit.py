@@ -121,7 +121,8 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
             commit = merge or zone_run_tip(ports, folder)
             answer = gate(ports, team, folder, level="zit", timing=("zone integration tests", commit, zone))
             passed = answer["exit"] == 0
-            row = {"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "result_ids": result_ids(answer)}
+            row = {"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "result_ids": result_ids(answer),
+                   "passed": passed, "exit": answer["exit"]}
             if tips:
                 row["with"] = dict(tips)
             team.log(row)

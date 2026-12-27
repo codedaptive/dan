@@ -2,12 +2,13 @@ from pathlib import Path
 
 from dan.landing.folders.changes import own_work_tree, uncontained_tip
 from dan.landing.folders.remote_push import push_to_remote
+from dan.landing.folders.request_branch_tip import request_branch_tip
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def keep_unique_work(ports: LandingPorts, team: Team, zone: str, workspace: str, tree: Path, *,
+def keep_unique_work(ports: LandingPorts, team: Team, rec: dict, tree: Path, *,
                      joined: bool) -> tuple[str, str] | None:
     """Push the request's tip to a checkpoint ref when the zone does not contain its work, and return the ref and SHA.
     The tip is the folder's, or req/<zone>/<workspace>'s in the team's repository when the folder is not its own work
@@ -19,13 +20,11 @@ def keep_unique_work(ports: LandingPorts, team: Team, zone: str, workspace: str,
     if ports.files.is_dir(tree) and own_work_tree(ports, tree):
         tip = history.resolve(str(tree))
     else:
-        ref = f"refs/heads/req/{zone}/{workspace}"
-        tip = history.refs(repo, (ref,)).get(ref)
-    if not tip:
-        if joined:
-            raise GitError(f"cannot read the tip of req/{zone}/{workspace}: {tree} is not its own work tree and "
+        branch, tip = request_branch_tip(ports, team, rec)
+        if not tip and joined:
+            raise GitError(f"cannot read the tip of {branch}: {tree} is not its own work tree and "
                            f"{repo} has no such branch")
-        return None
-    if uncontained_tip(history, repo, tip, zone, remote) is None:
+    zone = rec["zone"]
+    if not tip or uncontained_tip(history, repo, tip, zone, remote) is None:
         return None
     return push_to_remote(ports, team, zone, tip, to_zone=False)

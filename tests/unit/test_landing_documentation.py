@@ -107,6 +107,39 @@ def test_next_and_done(landing_case):
         jobs.docs_done(team.root, 4)
 
 
+@pytest.mark.parametrize(
+    "done, expected",
+    [
+        pytest.param(
+            True,
+            {"kind": "fix", "id": 2, "commit": "c-review", "report": "review.md",
+             "squash": [], "requests": [], "files": []},
+            id="job-after-fix",
+        ),
+        pytest.param(
+            False,
+            {"id": 1, "squash": ["A"], "requests": [], "files": ["a"]},
+            id="run-stops-at-fix",
+        ),
+    ],
+)
+def test_docs_next_stops_at_fix(landing_case, done, expected):
+    from dan.landing.documents.jobs import DocumentationJobs
+
+    ports, team = landing_case
+    jobs = DocumentationJobs(ports.files, ports.clock)
+    path = team.root / "review.md"
+    ports.files.write_text(path, "details\nFIX\n")
+    jobs.append_docs_job(team.root, "A", "tip", [], ["a"])
+    jobs.record_docs_review(team.root, "c-review", path)
+    jobs.append_docs_job(team.root, "B", "tip", [], ["a"])
+    if done:
+        jobs.docs_done(team.root, 1)
+        expected = {**expected, "report": str(team.root / expected["report"])}
+    item = jobs.docs_next(team.root)
+    assert {key: item[key] for key in expected} == expected
+
+
 @pytest.mark.parametrize("verdict", ["GOOD", "FIX", "unknown"])
 def test_review_job(landing_case, verdict):
     from dan.landing.documents.jobs import DocumentationJobs

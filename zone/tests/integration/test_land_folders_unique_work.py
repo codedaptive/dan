@@ -59,9 +59,10 @@ def test_keep_unique_work(tmp_path, monkeypatch, case):
     prefix = "refs/heads/checkpoint/2.x/app/"
     if case == "both-gone-joined":
         with pytest.raises(GitError):
-            keep_unique_work(ports, team, "app", workspace, tree, joined=True)
+            keep_unique_work(ports, team, {"zone": "app", "workspace": workspace}, tree, joined=True)
         return
-    result = keep_unique_work(ports, team, "app", workspace, tree, joined=case != "both-gone-unjoined")
+    result = keep_unique_work(ports, team, {"zone": "app", "workspace": workspace}, tree,
+                              joined=case != "both-gone-unjoined")
     if case == "both-gone-unjoined":
         assert result is None
         assert git("--git-dir", remote, "for-each-ref", "--format=%(refname)", prefix) == ""

@@ -17,6 +17,7 @@ from dan.landing.landing.workspace import team_env
 from dan.landing.landing.zone_integration_steps import zone_integration_steps
 from dan.landing.reach.paths import touches_zone
 from dan.landing.review.records import read_landing_rows
+from dan.landing.review.zit_verdict import zit_verdict
 from dan.landing.shared.commands import now
 from dan.landing.validation.changes import changed_since
 from dan.paths.build_output_dirs import BUILD_OUTPUT_DIRS
@@ -30,10 +31,9 @@ def standing_zit_pass(ports: LandingPorts, team: Team, zone: str, tip: str) -> s
     """The commit P of landed.log's last G4 row for zone/<zone> (a row with "passed") when that row passed and the
     files changed from P to tip touch nothing G4 ran on, the zone folder's paths (zone_folder_paths: the whole tree
     for orc) (SPEC v5.5 §1 principle 7, §6 step 5); else None, also when git cannot say what changed."""
-    key = f"zone/{zone}"
     row = next((row for row in reversed(read_landing_rows(team, ports=ports))
-                if row.get("zit") == key and "passed" in row), None)
-    if not row or row["passed"] is not True:
+                if zit_verdict(row, zone) is not None), None)
+    if not row or not zit_verdict(row, zone):
         return None
     changed = changed_since(ports, team, row["commit"], tip)
     if changed is None or touches_zone({zone: zone_folder_paths(ports, team, zone)}, changed, zone):
