@@ -7,9 +7,9 @@ from codeteam2.cli import main
 
 
 @pytest.mark.parametrize("argv, arguments, token", [
-    (["ensure-loop", "--help"], ("manifest",), "herdr's server"),
+    (["ensure-loop", "--help"], ("manifest",), "hc core"),
     (["status", "--help"], ("manifest",), "real state"),
-    (["up", "--help"], ("manifest", "targets", "--no-loop"), "workspace"),
+    (["up", "--help"], ("manifest", "targets", "--no-loop"), "hc core"),
     (["down", "--help"], ("manifest", "--close"), "every session"),
     (["say", "--help"], ("manifest", "channel", "sender", "type", "to", "text"), "message"),
     (["status", "some.toml", "--help"], ("manifest",), "real state"),

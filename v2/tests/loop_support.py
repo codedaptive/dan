@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from dan.fakes.terminals import FakeTerminals
 from dan.testing.stagger import Clock as Clock
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
@@ -202,7 +203,6 @@ class KilledStartSetup:
         for s in self.team.sessions():
             s.kind = "staff"
         self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
-        self.herdr.ensure_server = lambda _: False
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
@@ -296,8 +296,28 @@ def docs_review_steps(tmp_path, monkeypatch, case, land):
     return steps, ctx
 
 
-def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None):
+class AllTerminals(FakeTerminals):
+    def __init__(self):
+        super().__init__()
+        self.operations = []
+
+    def list(self, labels=None, machine=None):
+        prefix = self._scope(machine)
+        return [t for t in self._terms.values() if t.address.startswith(prefix)
+                and (labels or {}).items() <= t.labels.items()]
+
+    def kill(self, terminal, machine=None):
+        self.operations.append(("kill", terminal))
+        return super().kill(terminal, machine)
+
+    def rm(self, terminal, machine=None):
+        self.operations.append(("rm", terminal))
+        return super().rm(terminal, machine)
+
+
+def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None, hc_core=None):
     from dataclasses import replace
+    from dan.fakes.hc_core import FakeHcCore
     from dan.fakes.panes import FakePanes
     from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
@@ -320,7 +340,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, log, hc_core=FakeHcCore() if hc_core is None else hc_core)
 
 
 def deck_inputs():

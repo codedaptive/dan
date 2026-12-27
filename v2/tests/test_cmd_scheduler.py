@@ -23,7 +23,6 @@ from dan.testing.scheduler_put_seat import put_seat
 from loop_support import DiskTeam, ExitDialogPane, KilledStartSetup, make_runtime
 from dan.testing.scheduler_panes import FakeHerdr
 
-
 class CommandStartTests(KilledStartSetup, unittest.TestCase):
     def setUp(self):
         super().setUp()
@@ -40,7 +39,8 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
 
         clock = Clock()
         terminals = FakeTerminals(on_start=run)
-        self.rt = Runtime(self.team, replace(self.rt.ports, open_terminals=lambda _: terminals), self.logs.append)
+        self.rt = Runtime(self.team, replace(self.rt.ports, open_terminals=lambda _: terminals), self.logs.append,
+                          hc_core=self.rt.hc_core)
         with mock.patch("dan.testing.scheduler.clock.now", clock.now), mock.patch("dan.testing.scheduler.clock.sleep", clock.sleep):
             with self.assertRaises(KeyboardInterrupt):
                 cmd_up(commands(), self.team, self.rt, self.args)
@@ -105,7 +105,6 @@ class CommandStartTests(KilledStartSetup, unittest.TestCase):
         self.assertTrue(disk.get("a", {}).get("wake_requested"))
         self.assertEqual(listed(), [])
 
-
 @pytest.mark.parametrize("status, age, dialog, prompts, first_key, included, excluded, reason, bg", [
     pytest.param("working", 60, False, [], None, "restarted", "/exit sent", None, False,
                  id="recent-restart-forced"),
@@ -145,15 +144,19 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     else:
         assert not saved.get("bg_until")
 
-
+@pytest.mark.parametrize("loop_listed", [True, False], ids=["loop-alive", "loop-absent"])
 @pytest.mark.parametrize("listed, recorded, expected", [
     pytest.param(True, True, "working", id="listed-recorded"),
     pytest.param(False, True, "absent", id="unlisted-recorded"),
     pytest.param(True, False, "absent", id="listed-unrecorded"),
 ])
-def test_cmd_status_terminal_listing(exit_dialog_setup, capsys, listed, recorded, expected):
+def test_cmd_status_terminal_listing(exit_dialog_setup, capsys, listed, recorded, expected, loop_listed):
     setup = exit_dialog_setup
     terminals = setup.rt.ports.open_terminals({})
+    loop.files.write_text(setup.team.dir / "heartbeat", str(int(loop.clock.now())))
+    if loop_listed:
+        terminals.run("loop", str(setup.team.data.root), ["loop"],
+                      labels={"dan.team": setup.team.product, "dan.seat": "loop"})
     seat = setup.session
     term = terminals.run(seat.agent, str(seat.cwd), ["bash"],
                          labels={"dan.team": setup.team.product, "dan.seat": seat.agent})
@@ -165,9 +168,10 @@ def test_cmd_status_terminal_listing(exit_dialog_setup, capsys, listed, recorded
     if not listed:
         terminals.exit(term.address, 0)
     cmd_status(commands(), setup.team, setup.rt, SimpleNamespace())
-    line = next(line for line in capsys.readouterr().out.splitlines() if seat.display in line)
+    output = capsys.readouterr().out
+    assert ("loop alive" if loop_listed else "loop NOT RUNNING") in output
+    line = next(line for line in output.splitlines() if seat.display in line)
     assert line.split()[1] == expected
-
 
 def test_cmd_sleep_terminal_listing(exit_dialog_setup):
     setup = exit_dialog_setup
@@ -185,7 +189,6 @@ def test_cmd_sleep_terminal_listing(exit_dialog_setup):
     cmd_sleep(commands(), setup.team, rt, SimpleNamespace(name=seat.display, force=False))
     assert sent == [(term.address, "/exit\r")]
     assert loop.clock.now() == before
-
 
 @pytest.mark.parametrize("live", [pytest.param(True, id="listed"), pytest.param(False, id="absent")])
 def test_cmd_launch_terminal_listing(exit_dialog_setup, capsys, live):
@@ -210,11 +213,23 @@ def test_cmd_launch_terminal_listing(exit_dialog_setup, capsys, live):
         assert len(terminals.list()) == 1
         assert setup.team.load_state()[seat.key]["reason"] == "up"
 
-
+@pytest.mark.parametrize("mode", ["no-loop", "start-loop", "alive-loop"])
 @pytest.mark.parametrize("live", [pytest.param(True, id="listed"), pytest.param(False, id="absent")])
-def test_cmd_up_terminal_listing(exit_dialog_setup, capsys, live):
+def test_cmd_up_terminal_listing(exit_dialog_setup, capsys, live, mode):
     setup = exit_dialog_setup
-    terminals = setup.rt.ports.open_terminals({})
+    setup.team.product = "demo"
+    observed = []
+    terminals = FakeTerminals(on_start=lambda address, argv, env: observed.append(set(rt.hc_core.running)))
+    rt = make_runtime(setup.team, herdr=setup.herdr, store=setup.store, terminals=terminals, log=setup.logs.append)
+    markers = []
+    setup.team.render_roles = lambda: (observed.append(set(rt.hc_core.running)), markers.append(
+        (loop.files.exists(setup.team.dir / "up"), loop.files.exists(setup.team.dir / "down"))))
+    loop.files.write_text(setup.team.dir / "down", "down")
+    labels = {"dan.team": "demo", "dan.seat": "loop"}
+    old_loop = None
+    if mode == "alive-loop":
+        old_loop = terminals.run("old-loop", str(setup.team.data.root), ["loop"], labels=labels)
+        loop.files.write_text(setup.team.dir / "heartbeat", str(int(loop.clock.now())))
     seat = setup.session
     seat.kind = "staff"
     setup.herdr.status[seat.agent] = "absent"
@@ -226,15 +241,21 @@ def test_cmd_up_terminal_listing(exit_dialog_setup, capsys, live):
     setup.team._write_state({seat.key: rec})
     if not live:
         terminals.exit(term.address, 0)
-    cmd_up(commands(), setup.team, setup.rt,
-           SimpleNamespace(if_was_up=False, loop_only=False, targets=[seat.key], resume=False, no_loop=True))
+    observed.clear()
+    cmd_up(commands(), setup.team, rt,
+           SimpleNamespace(if_was_up=False, loop_only=False, targets=[seat.key], resume=False, no_loop=mode == "no-loop"))
+    assert markers == [(True, False)]
+    assert observed and all(core == {"dan-demo"} for core in observed)
+    loops = terminals.list(labels)
+    assert len(loops) == (0 if mode == "no-loop" else 1)
+    if old_loop:
+        assert loops[0].address == old_loop.address
     if live:
         assert "already running" in capsys.readouterr().out
-        assert [t.address for t in terminals.list()] == [term.address]
+        assert terminals.get(term.address).state == "live"
     else:
-        assert len(terminals.list()) == 1
+        assert len(terminals.list({"dan.team": "demo", "dan.seat": seat.agent})) == 1
         assert setup.team.load_state()[seat.key]["reason"] == "up"
-
 
 def test_cmd_down_terminal_listing(tmp_path):
     team = DiskTeam(tmp_path, ["a", "b"])
@@ -258,7 +279,6 @@ def test_cmd_down_terminal_listing(tmp_path):
     for seat in team.sessions():
         assert saved[seat.key]["stopping_at"]
         assert saved[seat.key]["stop_reason"] == "asked"
-
 
 def test_cmd_halt_terminal_listing(exit_dialog_setup, capsys):
     setup = exit_dialog_setup

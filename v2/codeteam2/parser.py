@@ -12,7 +12,7 @@ def parser() -> argparse.ArgumentParser:
         sp = sub.add_parser(name, description=description)
         sp.add_argument("manifest", help="the team's manifest file" if description else None)
         return sp
-    sp = p("up", "Bring the team up: its herdr workspace, the roles, the staff sessions (one start at a time) "
+    sp = p("up", "Bring the team up: its hc core, the roles, the staff sessions (one start at a time) "
                  "and the loop.")
     sp.add_argument("targets", nargs="*",
                     help="the sessions to start; none named starts every staff session that is not held "
@@ -75,6 +75,6 @@ def parser() -> argparse.ArgumentParser:
     sp = p("halt"); sp.add_argument("--wait", type=int, default=180); sp.add_argument("--grace", type=int, default=60)
     sp.add_argument("--reason", default="")
     sp = p("unhalt"); sp.add_argument("targets", nargs="*")
-    p("ensure-loop", "Start herdr's server and the loop if the team is up and they are not.")
+    p("ensure-loop", "Start the team's hc core and the loop if the team is up and they are not.")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     return ap

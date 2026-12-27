@@ -1,5 +1,6 @@
 """Build the loop's session and history on demand, shared within this process."""
 import os
+import shutil
 import sys
 from functools import cache, partial
 from pathlib import Path
@@ -18,6 +19,7 @@ from dan.team.install import install_record
 from .central_team_memory import central_team_memory
 from .lazy_team_memory import LazyTeamMemory
 from .machine import machine, open_panes
+from .team_terminals import team_terminals
 
 
 @cache
@@ -70,13 +72,14 @@ model_turns_path = partial(machine_path, "CODETEAM_MODEL_TURNS", "model-turns.js
 resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.json")
 
 
-def open_runtime(team, log=print, herdr=None, store=None, transport=None, terminals=None):
+def open_runtime(team, log=print, herdr=None, store=None, transport=None, terminals=None,
+                 hc_core=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
+    from dan.adapters.hc_core import HcServer
     from dan.adapters.mailstore import SqliteMailStore
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger
-    from dan.adapters.terminals import SocketTerminals
     from dan.ports.scheduler import SchedulerPorts
     from dan.program.mirror import SWEEP_BRANCHES
     from dan.scheduler.runtime import Runtime
@@ -92,7 +95,10 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     panes = herdr or open_panes(team.herdr_session)
     mail = store or SqliteMailStore(team.dir / "messages.db", team.dir / "messages.log", files=files, clock=clock)
     if terminals is None:
-        terminals = SocketTerminals.from_environ(os.environ)
+        terminals = team_terminals(team.product, os.environ)
+    if hc_core is None:
+        seat_env = {name: team.expand(value) for name, value in team.data.manifest.get("env", {}).items()}
+        hc_core = HcServer(shutil.which("hc") or str(Path.home() / ".local/bin/hc"), os.environ, seat_env)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
         panes=panes, open_terminals=lambda _env: terminals, store=mail,
@@ -101,4 +107,4 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES)
-    return Runtime(team, ports, log)
+    return Runtime(team, ports, log, hc_core=hc_core)
