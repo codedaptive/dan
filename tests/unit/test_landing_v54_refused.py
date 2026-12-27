@@ -6,18 +6,19 @@ from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import memory
 
 
-@pytest.mark.parametrize("land,refused", [
-    ("enabled = true\nv55 = false", True),
-    ("enabled = true\nv55 = 1", True),
-    ('enabled = true\nv55 = "true"', True),
-    ("enabled = true", False),
-], ids=["refused", "integer-refused", "string-refused", "accepted"])
-def test_team_manifest_v54_refusal(land, refused, capsys):
+@pytest.mark.parametrize("land,refused,repo", [
+    ("enabled = true\nv55 = false", True, True),
+    ("enabled = true\nv55 = 1", True, True),
+    ('enabled = true\nv55 = "true"', True, True),
+    ("enabled = true", False, True),
+    ("enabled = true\nv55 = false", True, False),
+], ids=["refused", "integer-refused", "string-refused", "accepted", "no-repo-refused"])
+def test_team_manifest_v54_refusal(land, refused, repo, capsys):
     ports = memory()
     ports.home = ports.files.home
     home = ports.home
     ports.files.ensure_folder(home)
-    ports.files.write_text(home / "m.toml", 'repo = "~/repo"\nworktree_root = "~/worktrees"\n[land]\n' + land)
+    ports.files.write_text(home / "m.toml", ('repo = "~/repo"\n' if repo else '') + 'worktree_root = "~/worktrees"\n[land]\n' + land)
     ports.files.symlink(home / "link.toml", "m.toml")
     fault_log = fault_log_path(ports.home)
     if refused:
