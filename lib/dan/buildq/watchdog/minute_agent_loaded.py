@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from dan.runtime.init.agent_label import agent_label
+from dan.model.agent_label import agent_label
 
 
 def minute_agent_loaded(ports, manifest: Path) -> bool:
