@@ -43,7 +43,8 @@ def _undo(ctx, root: Path, base: str, rel: str, quarantine: Path) -> str:
         return f"left as it is, since git could not restore it to the request's base (see {quarantine})"
     if git.changed_paths(repo, base, "HEAD", paths=(rel,)):
         return (f"put back to the request's base {base[:12]} in the worktree and the index (what it held is in "
-                f"{quarantine}), but HEAD still holds the commit that changed it, so G1 will refuse it at landing")
+                f"{quarantine}), but HEAD still holds the commit that changed it, so the request tests' walls check "
+                "will refuse it before it joins")
     return done
 
 
