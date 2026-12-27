@@ -182,9 +182,15 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
 
         with closing(SqliteMailStore(state.parent / "messages.db", files=ports.files, clock=ports.clock)) as store:
             store.add("general", "Orc", "REQUEST", "Coord-a", "a", "work")
-    ports = replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
-                    open_terminals=lambda environ: None if scenario == "unavailable" else terminals)
+    sessions = []
+
+    def open_terminals(session):
+        sessions.append(session)
+        return None if scenario == "unavailable" else terminals
+
+    ports = replace(ports, open_terminals=open_terminals)
     snap = collect(ports, now=NOW, ps_text="", **folders)
+    assert sessions == ["dan-tessa"]
     rows = [row for team in snap["teams"] for row in team["sessions"] if row["key"] == "a"]
     assert len(rows) == (0 if expected is None else 1)
     if rows:
@@ -193,4 +199,6 @@ def test_collect_terminal_seat_status(tmp_path, monkeypatch, scenario, expected,
             assert rows[0]["mail"]["waiting"] == 1
         assert rows[0]["idle_exit_in_s"] == idle_exit
     assert len(snap["errors"]) == errors
+    if errors:
+        assert snap["errors"][0].startswith("terminals dan-tessa: ")
     assert terminals.list.call_count == (0 if scenario == "unavailable" else 1)

@@ -1,9 +1,12 @@
 """_v2_team: the row of a team on codeteam2: its flags, mail, milestones, task-list lines and session rows."""
 from types import SimpleNamespace
 
+from dan.model.team_session import team_session
+
 from ._messages import _messages
 from ._session_row import _session_row
 from ._sig import _sig
+from ._start_terminals import _start_terminals
 from .cache import RECENT_END_S
 from .read_state import read_state
 from .team_flags import team_flags
@@ -13,25 +16,24 @@ from .team_task_lists import team_task_lists
 TERMINALS_WAIT_S = 15
 
 
-def _read_terminals(job, errors):
-    """The live terminals by address, or None (and one line in errors) when there is no list."""
+def _read_terminals(job, session, errors):
     if job is None:
-        errors.append("terminals: HC_SESSION is not set")
+        errors.append(f"terminals {session}: no hc socket")
         return None
     try:
         return {t.address: t for t in job.result(timeout=TERMINALS_WAIT_S) if t.state == "live"}
     except TimeoutError:
-        errors.append(f"terminals: no answer in {TERMINALS_WAIT_S} s")
+        errors.append(f"terminals {session}: no answer in {TERMINALS_WAIT_S} s")
     except Exception as e:
-        errors.append(f"terminals: {e}")
+        errors.append(f"terminals {session}: {e}")
     return None
 
 
-def _terminals_view(ctx):
-    """_read_terminals of this refresh's list, read once and shared by every team."""
-    if "terminals" not in ctx.views:
-        ctx.views["terminals"] = _read_terminals(ctx.terminals_job, ctx.errors)
-    return ctx.views["terminals"]
+def _terminals_view(ports, ctx, session):
+    key = ("terminals", session)
+    if key not in ctx.views:
+        ctx.views[key] = _read_terminals(_start_terminals(ports, ctx, session), session, ctx.errors)
+    return ctx.views[key]
 
 
 def _seat_status(view, rec):
@@ -85,7 +87,7 @@ def _v2_team(ports, ctx, path, v1t, t2):
     messages = ctx.cache.every(("messages", str(t2.dir)), ctx.now, 5, lambda: _messages(ports, ctx, t2.dir / "messages.db"))
     sessions, keep_awake = _team_sessions(ports, ctx.cache, path, t2)
     team_ctx = SimpleNamespace(t2=t2, messages=messages, recent=_recent_index(messages), keep_awake=keep_awake)
-    view = _terminals_view(ctx)
+    view = _terminals_view(ports, ctx, team_session(t2.product))
     rows = []
     for s in sessions:
         rec = state.get(s.key) or {}

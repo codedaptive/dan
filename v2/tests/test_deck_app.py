@@ -1,48 +1,62 @@
 # codechi:test rit
-"""Workspace selection and the deck command's handoff to each display."""
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from dan.deck.pane import pane
-from dan.fakes.panes import FakePanes
-from dan.team.constants import CODETEAM2
+from dan.deck.deck_terminal import deck_terminal
+from dan.fakes.hc_core import FakeHcCore
+from dan.fakes.terminals import FakeTerminals
+from dan.team.constants import CODETEAM2, CT_HOME
 from dan.testing import scheduler as loop
 from dan.testing.deck import fake_deck
 
 
-@pytest.mark.parametrize("no_motion", [False, True])
-def test_deck_pane(tmp_path, no_motion):
-    panes = FakePanes(loop.clock)
-    other = panes.workspace_create(str(tmp_path), "other")
-    output = []
-    teams = ["moot", "tessera"]
-    assert pane(panes, output.append, teams, no_motion) == 0
-    deck, = [w for w in panes.workspaces() if w["label"] == "deck"]
-    screen, = panes.panes(deck["workspace_id"])
-    assert screen["label"] == "deck"
-    assert panes.panes(other["workspace"]["workspace_id"]) == [other["root_pane"]]
-    command = f"{CODETEAM2} deck moot tessera" + (" --no-motion" if no_motion else "")
-    assert panes.runs == [(screen["pane_id"], command)]
-    action = panes.last_action
-    assert pane(panes, output.append, teams, no_motion) == 0
-    assert output == [f"deck already running in pane {screen['pane_id']}"]
-    assert panes.last_action == action
+@pytest.mark.parametrize("teams,no_motion,session,labels,running", [
+    pytest.param(["alpha"], False, "dan-forge", {"dan.team": "forge", "dan.seat": "deck"}, set(), id="one-team"),
+    pytest.param(["alpha"], True, "dan-forge", {"dan.team": "forge", "dan.seat": "deck"}, set(), id="one-team-no-motion"),
+    pytest.param(["beta"], False, "dan-tessa", {"dan.team": "tessa", "dan.seat": "deck"}, set(), id="other-team"),
+    pytest.param(["alpha", "beta"], False, "dan-deck", {"dan.seat": "deck"}, {"dan-deck"}, id="several-teams"),
+    pytest.param([], False, "dan-deck", {"dan.seat": "deck"}, {"dan-deck"}, id="no-teams"),
+])
+def test_deck_terminal(tmp_path, teams, no_motion, session, labels, running):
+    hc_core = FakeHcCore()
+    hc_core.ensure = Mock(wraps=hc_core.ensure)
+    started = []
+    terminals = {}
 
+    def open_terminals(name):
+        if name not in terminals:
+            terminals[name] = FakeTerminals(on_start=lambda *_: started.append(set(hc_core.running)))
+        return terminals[name]
 
-@pytest.mark.parametrize("failure", [None, TimeoutError("workspace list"), FileNotFoundError("herdr")])
-def test_pane_reports_errors(failure):
-    panes = FakePanes(loop.clock, running=False)
-    if failure:
-        def unavailable():
-            raise failure
-        panes.workspaces = unavailable
+    products = {"alpha": "forge", "beta": "tessa"}
+    ports = fake_deck(open_terminals=open_terminals, manifest=lambda path: SimpleNamespace(product=products[path.stem]))
+    ports.files.ensure_folder(tmp_path)
+    for name, product in products.items():
+        ports.files.write_atomic(tmp_path / f"{name}.toml", f'product = "{product}"\n')
     output = []
-    assert pane(panes, output.append, []) == 1
-    message, = output
-    assert message.startswith("herdr: ") and (str(failure) if failure else "stopped") in message
-    assert not panes.runs
+    assert deck_terminal(ports, hc_core, output.append, teams, no_motion, teams_dir=tmp_path) == 0
+    assert set(terminals) == {session}
+    assert hc_core.running == running
+    assert started == [running]
+    if running:
+        hc_core.ensure.assert_called_with("dan-deck")
+    else:
+        hc_core.ensure.assert_not_called()
+    terminal, = terminals[session].list()
+    assert terminal.name == "deck"
+    assert terminal.cwd == str(CT_HOME)
+    assert terminal.argv == tuple([str(CODETEAM2), "deck", *teams, *(["--no-motion"] if no_motion else [])])
+    assert terminal.labels == labels
+    assert deck_terminal(ports, hc_core, output.append, teams, no_motion, teams_dir=tmp_path) == 0
+    assert output == ["deck already running"]
+    assert set(terminals) == {session}
+    assert terminals[session].list() == [terminal]
+    assert started == [running]
+    if not running:
+        hc_core.ensure.assert_not_called()
 
 
 @pytest.mark.program

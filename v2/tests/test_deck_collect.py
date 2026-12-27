@@ -20,7 +20,8 @@ import pytest
 from dan.testing.deck import NOW, RUNNER_KEYS, job, queue_class
 from deck_support import (
     QUEUE_TOML, CollectEndToEndCase, CollectReaderCase, QueueReadCase, assert_same, lane_agent, put_file,
-    put_job, quiet_disk_free, seated, silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner
+    put_job, quiet_disk_free, seated, silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest,
+    write_runner
 )
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
@@ -283,8 +284,7 @@ def test_collect_blocked_sources(tmp_path, request, row):
             patch("dan.deck.collect._v2_team.TERMINALS_WAIT_S", 0), \
             patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):
         inputs = deck_inputs()
-        inputs = replace(inputs, environ={**inputs.environ, "HC_SESSION": "test"},
-                         open_terminals=lambda environ: SimpleNamespace(list=list_terminals))
+        inputs = replace(inputs, open_terminals=lambda session: SimpleNamespace(list=list_terminals))
         snap = collect(inputs, now=NOW, ps_text="", cache=cache, **folders)
         if row == "inflight":
             collect(inputs, now=NOW, ps_text="", cache=cache, **folders)
@@ -295,7 +295,8 @@ def test_collect_blocked_sources(tmp_path, request, row):
         assert snap["volume"]["free_gb"] is None
         assert "volume: no answer in 0 s" in snap["errors"]
     elif row == "terminals":
-        assert [e for e in snap["errors"] if e.startswith("terminals")] == ["terminals: no answer in 0 s"]
+        assert [e for e in snap["errors"] if e.startswith("terminals")] == ["terminals dan-tessa: no answer in 0 s"]
+        assert next(s for s in snap["teams"][0]["sessions"] if s["key"] == "a")["herdr"]["status"] == "?"
     else:
         assert (calls.count("volume"), calls.count("terminals")) == (1, 1)
 
