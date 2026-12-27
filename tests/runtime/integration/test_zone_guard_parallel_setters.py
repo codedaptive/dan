@@ -62,6 +62,7 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export PARALLEL=; coproc PARALLEL ( cat ); parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-coproc-parens"),
     pytest.param("eval 'f() { read PARALLEL <<< --jobs; }'; export PARALLEL=; f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-eval"),
     pytest.param("eval 'f() { read PARALLEL <<< --jobs; }'; export PARALLEL=; eval f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-eval-called-in-eval"),
+    pytest.param("eval 'eval \"g() { read PARALLEL <<< --jobs; }\"'; export PARALLEL=; g; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-nested-eval"),
     pytest.param("export PARALLEL=; coproc cat; parallel echo ::: a", False, None, id="setter_forms-coproc-unnamed"),
 ])
 def test_parallel_setters(guard, command, refused, token):
