@@ -86,7 +86,8 @@ def rerun_g7_steps(
     for name, command in steps:
         _check_parses(ports, folder, name, command)
     try:
-        results = step_results(ports, folder, list(steps), team_env(ports, team, "integration"), concurrent=False)
+        results = step_results(ports, folder, list(steps), team_env(ports, team, "integration"),
+                               team=team, concurrent=False)
     except ProcessError as error:
         names = ", ".join(dict.fromkeys(name for name, _ in steps))
         raise ToolFault(f"G7 rerun of {names}: could not start: {error}") from error

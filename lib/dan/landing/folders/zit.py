@@ -15,9 +15,12 @@ from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.refused_cause import refused_cause
+from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.folders.set_member import set_member
+from dan.landing.folders.unbound_set_refusal import unbound_set_refusal
 from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
-from dan.landing.folders.validation import plain_zit_run, standing_zit_pass, zone_run_tip
+from dan.landing.folders.pinned_zit_row import pinned_zit_row
+from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zit_partners import zit_partners
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.zone_push import zone_push
@@ -32,11 +35,7 @@ from dan.ports.team import LandingTeam as Team
 def cmd_zit(ports: LandingPorts, team, a):
     require_v55(ports, "zit", team)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
-    member = set_member(ports, team, a.zone)
-    if member and (reason := unjoined_partner_refusal(ports, team, a.zone)):
-        print(f"zit {a.zone}: REFUSED: {reason}")
-        sys.exit(REFUSED)
-    partners = zit_partners(ports, team, a.zone) if member else []
+    partners = _partners(ports, team, a.zone)
     owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {_refresh_back: None} if partners else {}
     try:
         with jj_failures(ports, f"zit {a.zone}"):
@@ -58,11 +57,24 @@ def cmd_zit(ports: LandingPorts, team, a):
     _push_passed(ports, team, folder, a.zone)
 
 
+def _partners(ports: LandingPorts, team: Team, zone: str) -> list[str]:
+    member = set_member(ports, team, zone)
+    refusal = unjoined_partner_refusal if member else unbound_set_refusal
+    if reason := refusal(ports, team, zone):
+        print(f"zit {zone}: REFUSED: {reason}")
+        sys.exit(REFUSED)
+    partners = zit_partners(ports, team, zone) if member else []
+    if member and not partners and ports.zone_set(team, zone) is None:
+        if retired := retired_zone_set(ports, team, zone):
+            print(f"zit {zone}: retired set {retired['name']}: its requests have closed; zit runs {zone} alone")
+    return partners
+
+
 def _push_passed(ports: LandingPorts, team: Team, folder: Path, zone: str) -> None:
-    """Push the zone's tip when the pass stands for the zone alone; a set run's pass does not."""
+    """Push the zone's own tip when its standalone or combined pass still stands."""
     tip = zone_run_tip(ports, folder, zone)
-    zit_commit = standing_zit_pass(ports, team, zone, tip)
-    if zit_commit is not None and (code := zone_push(ports, team, zone, zit_commit, tip)):
+    row = pinned_zit_row(ports, team, zone, tip)
+    if row is not None and (code := zone_push(ports, team, zone, row, tip)):
         sys.exit(code)
 
 

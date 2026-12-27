@@ -3,12 +3,13 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import Mock
 
 import pytest
 from dan.landing.documents import queue
-from dan.landing.land_files import POSITIONS_FILE
+from dan.landing.land_files import POSITIONS_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.positions import accept
+from dan.landing.publication import followups as publication_followups
 from dan.landing.validation.loops import restart_repo_loops
 from dan.model.process import Result
 from dan.testing.validation import validation_inputs
@@ -75,6 +76,48 @@ def test_accept_closes_only_newly_published_changes(monkeypatch, publish):
     ports.output.assert_called_once_with("published change to main at landed (accept-positions)")
 
 
+@pytest.mark.parametrize(
+    "commits,retired",
+    [(["alpha-landed", "bravo-landed"], True), (["alpha-landed"], False)],
+    ids=["all-accepted", "one-accepted"],
+)
+def test_accept_retires_set_only_after_all_members_land(monkeypatch, commits, retired):
+    ports = memory()
+    team = SimpleNamespace(dir=ports.here.parent, repo=ports.here.parent, root=ports.here.parent,
+                           integration="integration", m={})
+    record = {"named": "t", "members": [
+        {"zone": "alpha", "wo": "wo-A", "outcome": "released"},
+        {"zone": "bravo", "wo": "wo-B", "outcome": "released"},
+    ]}
+    ports.files.write_text(team.dir / SETS_FILE, json.dumps({"S": record}))
+    ports.git_history = Mock()
+    ports.git_history.resolve.return_value = "base"
+    ports.git_history.refs.return_value = {}
+    ports.published_row = Mock(side_effect=lambda rec, target, repo: {
+        "change_id": rec["change_id"], "zone": rec["zone"], "commit": rec["commit"],
+        "landed": rec["position"], "wos": {"alpha": ["wo-A"], "bravo": ["wo-B"]}[rec["zone"]],
+    })
+    ports.output, ports.close_published_fixes = Mock(), Mock()
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0, b"a/file.py\n"))
+    ports.docs_queue = Mock()
+    monkeypatch.setattr(accept, "_first_parent_line", Mock(return_value=commits))
+    monkeypatch.setattr(accept, "landed_squash", lambda ports, repo, commit: {
+        "alpha-landed": {"change_id": "change-A", "zone": "alpha", "commit": "alpha-squash", "position": "alpha-landed"},
+        "bravo-landed": {"change_id": "change-B", "zone": "bravo", "commit": "bravo-squash", "position": "bravo-landed"},
+    }[commit])
+    monkeypatch.setattr(publication_followups, "squash_wos", lambda ports, repo, commit: {
+        "alpha-squash": ["wo-A"], "bravo-squash": ["wo-B"],
+    }[commit])
+
+    accept.accepted_publications(ports, team, {"refs/heads/main": "base"}, {"refs/heads/main": "new-base"})
+
+    assert json.loads(ports.files.read_text(team.dir / SETS_FILE)) == ({} if retired else {"S": record})
+    retired_path = team.dir / RETIRED_SETS_DIR / "S.retired.json"
+    assert ports.files.exists(retired_path) is retired
+    if retired:
+        assert json.loads(ports.files.read_text(retired_path)) == record
+
+
 @pytest.mark.parametrize("merge", [False, True])
 def test_published_squash_uses_own_or_second_parent_trailers(merge):
     ports = memory()
@@ -85,23 +128,43 @@ def test_published_squash_uses_own_or_second_parent_trailers(merge):
     }
 
 
-def test_docs_publish_skips_own_work_and_preserves_request_order(monkeypatch):
+@pytest.mark.parametrize(
+    "zone,approval,review_commit,row,landed,job_target,job_wos",
+    [
+        ("docs:docs-follow-1", None, None, {"landed": "landed", "wos": ["b", "a"]}, "target", None, None),
+        ("orc", {"commit_id": "squash", "zone": "docs:docs-follow-1"}, "reviewed",
+         {"landed": "landed", "wos": ["b", "a"]}, "reviewed", None, None),
+        ("orc", {"commit_id": "squash", "zone": "docs:x", "published": True}, None,
+         {"landed": "landed", "wos": ["b", "a"]}, "target", None, None),
+        ("app", {"commit_id": "squash", "zone": "app", "how": "docs-seat"}, None,
+         {"landed": "landed", "wos": ["b", "a"]}, "target", None, None),
+        ("app", {"commit_id": "squash", "zone": "app", "how": "review"}, None,
+         {"landed": "landed", "wos": ["b", "a"]}, None, "landed", ["b", "a"]),
+        ("orc", {"commit_id": "other", "zone": "docs:x"}, None,
+         {"landed": "landed", "wos": ["b", "a"]}, None, "landed", ["b", "a"]),
+        ("app", None, None, {}, None, "target", []),
+    ],
+    ids=["g8-docs-key", "accept-docs-approval", "land-by-name-docs-approval-published",
+         "zone-squash-docs-seat-approval", "code-squash", "orc-other-commit", "code-squash-no-wos"],
+)
+def test_queue_docs_job(zone, approval, review_commit, row, landed, job_target, job_wos):
     ports = memory()
-    team = SimpleNamespace(root=ports.here.parent)
+    team = SimpleNamespace(root=ports.here.parent, dir=ports.here.parent / "team")
+    ports.files.ensure_folder(team.dir / "approvals")
+    if approval is not None:
+        ports.files.write_text(team.dir / "approvals" / f"{approval['commit_id']}.json", json.dumps(approval))
     docs = Mock()
     ports.docs_queue = lambda: docs
-    own = Mock(side_effect=[False, True])
-    monkeypatch.setattr(queue, "docs_seat_commit", own)
-    for name, row in [("first", {"wos": ["b", "a"], "landed": "first-landed"}),
-                      ("docs", {"wos": ["d"]}), ("last", {"landed": "last-squash"})]:
-        rec = dict(change_id=name, commit=name + "-squash", changed=[name + ".py"])
-        queue.queue_docs_job(ports, team, rec, "target", row, team.root)
-    assert docs.append_docs_job.call_args_list == [
-        call(team.root, "first", "first-landed", ["b", "a"], ["first.py"]),
-        call(team.root, "last", "last-squash", [], ["last.py"]),
-    ]
-    assert docs.record_docs_landed.call_args_list == [call(team.root, "docs", "target")]
-    assert own.call_count == 2
+    rec = {"zone": zone, "change_id": "change", "commit": "squash", "changed": ["a.py"]}
+    if review_commit is not None:
+        rec["review_commit"] = review_commit
+    queue.queue_docs_job(ports, team, rec, "target", row)
+    if landed is not None:
+        docs.append_docs_job.assert_not_called()
+        docs.record_docs_landed.assert_called_once_with(team.root, "change", landed)
+    else:
+        docs.record_docs_landed.assert_not_called()
+        docs.append_docs_job.assert_called_once_with(team.root, "change", job_target, job_wos, ["a.py"])
 
 
 @pytest.mark.parametrize("job", [None, {"id": 1, "squash": ["A"], "requests": ["r1"], "files": ["a"]}])

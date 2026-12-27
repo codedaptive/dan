@@ -11,6 +11,7 @@ from dan.landing.checks.g7_kept_records import g7_kept_records
 from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.g7_record import g7_record
 from dan.landing.checks.g7_step import g7_step
+from dan.landing.checks.held_notices import HeldNotices
 from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
 from dan.landing.landing.outcomes import step_lines
@@ -58,7 +59,7 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
-                           on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
+                           team=team, on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
     failed = any(step_failed(r["outcome"]) for r in results)
     passed = sum(r["outcome"] == "PASS" for r in results)
     _record_failed(ports, team, rec, results, merge=step is not None, second=second)
@@ -72,7 +73,8 @@ def _plan_missing(ports: LandingPorts, team: Team) -> None:
         if "g7" in waiting:
             return
     rec = dict(waiting)
-    checks_owners.g7_steps(ports, team, team.root / INTEGRATION_FOLDER, rec)
+    planning = HeldNotices(team)
+    checks_owners.g7_steps(ports, planning, team.root / INTEGRATION_FOLDER, rec)
     with Lock(ports, team):
         current = _read(ports, team)
         if any(current.get(key) != waiting.get(key) for key in ("time", "position")):
@@ -80,6 +82,8 @@ def _plan_missing(ports: LandingPorts, team: Team) -> None:
         current["g7"] = rec["g7"]
         copy_unplaced(rec, current)
         save_record(ports, team.dir / LANDING_FILE, current)
+        for notice in planning.notices:
+            team.notify(*notice)
 
 
 def _landing(ports: LandingPorts, team: Team, step: str | None, second: bool) -> tuple[dict, list[tuple[str, str]]]:
@@ -110,18 +114,16 @@ def _landing(ports: LandingPorts, team: Team, step: str | None, second: bool) ->
 
 
 def _record_failed(ports: LandingPorts, team: Team, ran: dict, results: list[dict], *, merge: bool, second: bool) -> None:
-    """Notify for newly refused steps and steps stopped before any test ran, and save results only if the same
-    landing still waits."""
-    for result in results:
-        if result["outcome"] == "REFUSED":
-            refusal_notice(ports, team, ran["position"], result["refused"])
-        elif "pre_test_stop" in result:
-            refusal_fault(ports, team.root / INTEGRATION_FOLDER, result["pre_test_stop"], result["seconds"])
-            refusal_notice(ports, team, ran["position"], result["pre_test_stop"])
-    if any("records" in result for result in results):
-        results = g7_kept_records(ports, team, ran["position"], results)
     path = team.dir / LANDING_FILE
     with Lock(ports, team):
+        for result in results:
+            if result["outcome"] == "REFUSED":
+                refusal_notice(ports, team, ran["position"], result["refused"])
+            elif "pre_test_stop" in result:
+                refusal_fault(ports, team, team.root / INTEGRATION_FOLDER, result["pre_test_stop"], result["seconds"])
+                refusal_notice(ports, team, ran["position"], result["pre_test_stop"])
+        if any("records" in result for result in results):
+            results = g7_kept_records(ports, team, ran["position"], results)
         if not is_file(path, ports=ports):
             return
         rec = json.loads(ports.files.read_text(path))

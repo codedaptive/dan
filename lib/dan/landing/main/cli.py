@@ -1,6 +1,10 @@
+import errno
+
 from dan.landing.docs_pass.versions import LEVELS
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
+from dan.landing.shared.commands import die
+from dan.model.errors import FileError
 
 
 def parser():
@@ -316,4 +320,9 @@ def main(open_ports, argv):
                 or a.cmd in ("findings-count", "docs-review-count", "folder-widen", DRAIN_CHECK)
             ),
         )
-        commands[a.cmd](team, a)
+        try:
+            commands[a.cmd](team, a)
+        except FileError as error:
+            if error.errno != errno.ETIMEDOUT:
+                raise
+            die(ports, f"{a.cmd} refused: {error.filename}: {error.strerror}; run it again")

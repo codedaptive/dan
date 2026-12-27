@@ -160,6 +160,57 @@ def held_set_case(tmp_path, monkeypatch, request):
     return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[3] / "bin")
 
 
+@pytest.mark.xfail(strict=True, reason="app:APP now pins at zone/app and join WEB moves, after which wo-cut passes "
+                   "refuse_stale_partners; the real wo-cut of APP then dies in ensure_ccwuji_repo, since this "
+                   "fixture's main holds no zone paths (folders/setup.py reads them at main) and its own "
+                   "wuji.initialize zones differ from setup's; fixture case handed back")
+def test_real_member_join_clears_stale_partner_copy(tmp_path, monkeypatch, capsys):
+    from dan.landing.wo_trees import cut
+
+    ports, team, git, repo, _, web, _, _ = make_held_set_case(
+        tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin")
+    team.m["land"]["check_command"] = ["sh", "-c", "printf '{\"exit\":0,\"findings\":[]}'"]
+    (web / "app").mkdir(exist_ok=True)
+    (web / "app/stale").write_text("app work\n")
+    git(web, "add", "--sparse", "app/stale")
+    git(web, "commit", "-m", "old app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
+    stale = git(web, "rev-parse", "HEAD")
+    zone = tmp_path / "zwt/app"
+    (zone / "app").mkdir(exist_ok=True)
+    (zone / "app/stale").write_text("app work\n")
+    git(zone, "add", "app/stale")
+    git(zone, "commit", "-m", "new app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
+    args = SimpleNamespace(zone="app", wo="APP", goal="g", done="d", with_=["web/WEB"])
+    with pytest.raises(SystemExit) as refused:
+        cut.cmd_wo_cut(ports, team, args)
+    assert refused.value.code == 1
+    stderr = capsys.readouterr().err
+    assert stale in stderr
+    assert f"codeteam-land {team.manifest} join WEB" in stderr
+
+    try:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
+    except SystemExit as stopped:
+        join_code = stopped.code
+    else:
+        join_code = 0
+    join_output = capsys.readouterr().out
+    if join_code == 3 and join_output.startswith("moved WEB"):
+        try:
+            joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
+        except SystemExit as stopped:
+            join_code = stopped.code
+        else:
+            join_code = 0
+        join_output += capsys.readouterr().out
+    try:
+        cut.cmd_wo_cut(ports, team, args)
+    except SystemExit as stopped:
+        pytest.fail(f"join WEB exited {join_code}: {join_output}; wo-cut exited {stopped.code}: "
+                    f"{capsys.readouterr().err}")
+    assert team.wo_file("APP").exists()
+
+
 @pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base",
                                            "partner_order_flips", "set_partner_order", "set_replay"], indirect=True)
 def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch, tmp_path):
@@ -329,14 +380,16 @@ def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypat
     ]
     result = tool_check(ports, team, app, wo, [])
     output = capsys.readouterr().out
-    if status_error is True:
+    if status_error:
         assert result == 2
         assert "tool-check: REFUSED:" in output
-        assert "wuji store locked" in output
-        assert not (team.dir / "checks/APP.jsonl").exists()
+        if status_error is True:
+            assert "wuji store locked" in output
+            assert not (team.dir / "checks/APP.jsonl").exists()
+        else:
+            assert sleeps == []
+            assert json.loads((team.dir / "checks/APP.jsonl").read_text().splitlines()[-1])["exit"] == 2
     else:
         assert result == 0
         assert "app/file Reason:" in output
         assert "web/file Reason:" not in output
-        if status_error == "vanished-sibling":
-            assert sleeps == [2]

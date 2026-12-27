@@ -71,7 +71,7 @@ def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str) -> list
         folders_sets.partner_side(ports, team, word),
         "--not",
         branch,
-        *_squash_sources(ports, team.repo, branch),
+        *_squash_sources(ports, team, team.repo, branch),
         "--",
     )
     commits = []
@@ -82,11 +82,11 @@ def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str) -> list
     return commits
 
 
-def _squash_sources(ports: LandingPorts, repo: Path, branch: str) -> list[str]:
+def _squash_sources(ports: LandingPorts, team: Team, repo: Path, branch: str) -> list[str]:
     """Keep only squash tips still available as commits, even after Git has pruned old history."""
     history = git(ports, repo, "log", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", branch, "--")
     tips = {line for line in history.stdout.splitlines() if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", line)}
-    return commit_objects(ports, repo, list(tips), branch)
+    return commit_objects(ports, team, repo, list(tips), branch)
 
 
 def open_request(ports: LandingPorts, record: dict, zone: str) -> bool:

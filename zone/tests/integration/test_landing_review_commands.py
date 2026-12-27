@@ -12,6 +12,7 @@ from dan.landing.approval import accept, fold, inspect, preview, returns, send_b
 from dan.landing.landing import integration
 from dan.model.errors import JjError
 from tests.unit.landing_cases import landing_case  # noqa: F401
+from test_landing_backout_record import _batch, _git
 
 
 @pytest.mark.parametrize(
@@ -76,7 +77,9 @@ def test_fix_folder(landing_case, monkeypatch, ledger, docs, capsys):
         with pytest.raises(SystemExit) as exc:
             inspect.cmd_fix_folder(ports, team, Args(change="old"))
         assert exc.value.code == 5
-        assert capsys.readouterr().err.strip() == "fix-folder old: no zone's squash out is at tip"
+        assert capsys.readouterr().err.strip() == (
+            "fix-folder old: docs:docs-follow-107 is a docs squash; the docs seat fixes it in a new docs request"
+        )
         assert not ports.files.exists(parent)
         ports.history.fix_folder.assert_not_called()
         return
@@ -252,6 +255,56 @@ def test_open_rounds(landing_case, previous, dropped, expected):
     team.save_record(path, dict(change_id="A", earlier=[review_round("first")], **latest))
     assert [r["what"] for r in returns.sent_back_open(ports, team, "app")] == expected
     assert returns.sent_back_open(ports, team, "web") == []
+
+
+@pytest.mark.parametrize("squash_out,expected_exit", [
+    pytest.param(True, 0, id="docs-squash-out"),
+    pytest.param(False, 5, id="docs-no-squash"),
+])
+def test_squash_withdraw_docs_request(tmp_path, monkeypatch, capsys, squash_out, expected_exit):
+    ports, team, repo, _, record_file, _ = _batch(tmp_path, monkeypatch, 0)
+    record_file.unlink()
+    team.notify = Mock()
+    team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"})
+    change = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    _git(repo, "checkout", "-b", "docs-work")
+    _git(repo, "commit", "--allow-empty", "-m", f"docs squash\n\nWuji-Change-Id: {change}")
+    commit = _git(repo, "rev-parse", "HEAD")
+    ref = "refs/wuji/request-squash/orc/rwt-docs-follow-107"
+    if squash_out:
+        _git(repo, "update-ref", ref, commit)
+    storage.save_approval(ports, team, "docs:docs-follow-107", commit, "review", None)
+    calls = []
+
+    def wuji(args, cwd):
+        calls.append(args)
+        _git(cwd, "update-ref", "-d", ref)
+        return {"change_id": change, "commit": commit}
+
+    monkeypatch.setattr(ports.workflow, "codeteam_ccwuji", wuji)
+    exit_code = 0
+    try:
+        withdraw.cmd_squash_withdraw(ports, team, Args(zone="docs:docs-follow-107", reason="conflict"))
+    except SystemExit as exc:
+        exit_code = exc.code
+    assert exit_code == expected_exit
+    if not squash_out:
+        assert calls == []
+        assert storage.approved_commit(ports, team, "docs:docs-follow-107") == commit
+        assert not (team.dir / "withdrawn" / f"{change}.json").exists()
+        return
+    assert calls == [["withdraw", "orc", "--only", "rwt-docs-follow-107"]]
+    assert _git(repo, "for-each-ref", "--format=%(objectname)", f"refs/archive/squash/{change}") == commit
+    assert _git(repo, "for-each-ref", "--format=%(refname)", ref) == ""
+    assert all(
+        record.get("zone") != "docs:docs-follow-107" or record.get("published")
+        for record in (json.loads(path.read_text()) for path in (team.dir / "approvals").glob("*.json"))
+    )
+    path = team.dir / "withdrawn" / f"{change}.json"
+    assert path.exists()
+    record = json.loads(path.read_text())
+    assert (record["zone"], record["commit_id"], record["reason"]) == ("docs:docs-follow-107", commit, "conflict")
+    assert f"withdrew {change} {commit}; kept as refs/archive/squash/{change}" in capsys.readouterr().out
 
 
 def test_withdraw_requires_reason(landing_case):

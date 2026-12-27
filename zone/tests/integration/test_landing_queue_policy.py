@@ -303,19 +303,31 @@ def test_zone_retry_runs_before_lock_only_when_gates_are_open(team, monkeypatch,
     assert ports.retry_zone_moves.called == ports.lane_hold_moved_owed.called == (not hold)
 
 
-@pytest.mark.parametrize("v55", [True, False])
-def test_checkout_notice_names_the_set_and_only_legacy_stage_waits(team, v55):
+@pytest.mark.parametrize("v55,held", [(True, False), (False, False), pytest.param(True, True, id="held-past-deadline")])
+def test_checkout_notice_names_the_set_and_only_legacy_stage_waits(team, v55, held):
+    from dan.landing.landing.workspace import Lock
     from dan.landing.recheck.journal import recheck_checkout_notice
 
     ports = queue_ports(team.dir)
     team.v55 = v55
     row = {"wo": "first", "overlapping": ["second"], "M": "1234567890abcdef"}
-    ports.files.write_text(team.dir / "recheck.jsonl", json.dumps(row) + "\n")
+    path = team.dir / "recheck.jsonl"
+    record = json.dumps(row) + "\n"
+    ports.files.write_text(path, record)
     result = {"time": "now", "set": ["first", "second"], "error": "checkout failed"}
-    assert recheck_checkout_notice(team, row, result, ports=ports)
-    recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == ("orc", "NOTE") and "first, second" in text
-    assert ("Stage 6 waits for it" in text) == (not v55)
+    if held:
+        team.m = {"land": {"lock_wait_deadline_s": 5}}
+        holder = Lock(ports, team)
+        holder.__enter__()
+        ports.clock.call_later(6, lambda: holder.__exit__(None, None, None))
+        assert recheck_checkout_notice(team, row, result, ports=ports) is False
+        assert ports.files.read_bytes(path) == record.encode()
+        team.notify.assert_not_called()
+    else:
+        assert recheck_checkout_notice(team, row, result, ports=ports)
+        recipient, kind, text = team.notify.call_args.args
+        assert (recipient, kind) == ("orc", "NOTE") and "first, second" in text
+        assert ("Stage 6 waits for it" in text) == (not v55)
 
 
 @pytest.mark.parametrize("v55,command", [(True, "squash app"), (False, "land <wo>")])

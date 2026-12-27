@@ -2,6 +2,7 @@
 """The packaged parser and manifest reader own argument and default handling."""
 from types import SimpleNamespace
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import Mock
 import pytest
 from dan.landing.main.cli import main, parser
@@ -91,6 +92,33 @@ def test_team_home_and_switch(land, expected, override, monkeypatch):
     assert team.v55 is expected and team.landing == "landing"
     if override:
         uses_v55.assert_called_once_with({"repo": "~/repo", "worktree_root": "~/worktrees", "land": {"v55": 1}})
+
+
+def test_main_refuses_feature_done_when_landing_lock_times_out(capsys):
+    from dan.landing.landing.workspace import Lock
+    from dan.program.landing_commands import commands
+
+    ports = memory()
+    ports.home, ports.pid = Path("/home/test"), 101
+    team = SimpleNamespace(dir=Path("/tree"), cfg={}, c={}.get, m={"land": {"lock_wait_deadline_s": 5}})
+    ports.files.ensure_folder(team.dir / "features")
+    ports.files.ensure_folder(team.dir / "wo")
+    path = team.dir / "features/example.json"
+    record = '{"feature":"example","done":false,"landed":[],"rounds":[]}\n'
+    ports.files.write_text(path, record)
+    ports.manifest_scope = nullcontext
+    ports.dispatch = lambda: (lambda manifest, create: team, commands(ports))
+    holder = Lock(ports, team)
+    holder.__enter__()
+    ports.clock.call_later(6, lambda: holder.__exit__(None, None, None))
+
+    with pytest.raises(SystemExit) as exc:
+        main(lambda: ports, ["team.toml", "feature-done", "example"])
+    assert exc.value.code == 5
+    output = capsys.readouterr()
+    assert len(output.err.splitlines()) == 1 and str(team.dir / "lock") in output.err
+    assert "Traceback" not in output.out + output.err
+    assert ports.files.read_text(path) == record
 
 
 def test_disabled_guard_has_no_effects():

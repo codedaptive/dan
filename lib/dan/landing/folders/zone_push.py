@@ -25,12 +25,17 @@ class _PushFailed(Exception):
         self.owner = owner
 
 
-def zone_push(ports: LandingPorts, team: Team, zone: str, zit_commit: str, tip: str) -> int:
+def zone_push(ports: LandingPorts, team: Team, zone: str, row: dict, tip: str) -> int:
     """Push the zone's tested tip to the checkpoint remote, read it back, then close the joined requests it holds.
     With the remote turned off one line names the manifest key and the requests close on the local tip. Exit 0: every
     closed folder is removed, 6: a closed request's folder is kept, 7: the remote is local or not configured, or the
     push or its read-back failed (one fault line), and nothing is closed."""
-    branch, evidence = f"zone/{zone}", {"zit": zit_commit}
+    branch = f"zone/{zone}"
+    evidence = {"zit": row["commit"]}
+    if "with" in row:
+        evidence |= {"kind": "combined", "with": dict(row["with"])}
+    else:
+        evidence["kind"] = "standalone"
     try:
         remote = checkpoint_remote(ports, team)
         if remote is None:

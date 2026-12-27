@@ -138,11 +138,12 @@ def recheck_result(team, tree: Path, row: dict, *, ports: LandingPorts) -> dict:
     step_zones = {}
     compile, tests = recheck_steps(team, tree, row["zones"], row.get("files", []), step_zones, ports=ports)
     env = team_env(ports, team, "integration")
-    results = step_results(ports, tree, compile, env, concurrent=False, keep_text=True, group="compile")
+    results = step_results(ports, tree, compile, env, team=team, concurrent=False, keep_text=True, group="compile")
     if not any(step_failed(result["outcome"]) for result in results):
         judge = no_check_judge(ports,
             team, step_zones.get, lambda: [f for f in git(ports, tree, "ls-files", "-z").stdout.split("\0") if f])
-        results.extend(step_results(ports, tree, tests, env, keep_text=True, group="integration", on_result=judge))
+        results.extend(step_results(ports, tree, tests, env, team=team, keep_text=True,
+                                    group="integration", on_result=judge))
     keep_recheck_logs(team, row["M"], results, ports=ports)
     result = integration_result(row, results, now(ports))
     flag = slow_tests_flag(result["tests"])

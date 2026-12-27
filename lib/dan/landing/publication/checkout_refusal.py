@@ -31,8 +31,8 @@ def _collisions(ports, wt, changes):
     }
 
 
-def _refuse(ports, wt, reason):
-    refusal_fault(ports, wt, reason, 0)
+def _refuse(ports, team, wt, reason):
+    refusal_fault(ports, team, wt, reason, 0)
     die(ports, reason)
 
 
@@ -46,6 +46,6 @@ def refuse_stale_checkout(ports: LandingPorts, team: LandingTeam) -> None:
             changed = _tracked(ports, wt, old, target)
             changed.update(_collisions(ports, wt, ports.git_history.changes(wt, old, target)))
             if changed:
-                _refuse(ports, wt, f"G8: {wt} has changes at {', '.join(sorted(changed))}; nothing was moved")
+                _refuse(ports, team, wt, f"G8: {wt} has changes at {', '.join(sorted(changed))}; nothing was moved")
     except (GitError, ProcessError) as error:
-        _refuse(ports, wt, f"G8: cannot check {wt}: {error}; nothing was moved")
+        _refuse(ports, team, wt, f"G8: cannot check {wt}: {error}; nothing was moved")

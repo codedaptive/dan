@@ -3,6 +3,7 @@ from pathlib import Path
 from dan.failures.append_fault import append_fault
 from dan.landing.folders.changes import own_work_tree, uncommitted, uncontained_tip
 from dan.landing.folders.save_push_remote import save_push_remote
+from dan.landing.shared.fault_notice import fault_notice
 from dan.manifest.reader import runs_ccjin
 from dan.model.errors import JjError, WujiRefused
 from dan.model.text_without_credentials import text_without_credentials
@@ -24,14 +25,15 @@ def _dirty(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> str:
     return "\n".join(lines)
 
 
-def _failure(ports: LandingPorts, tree: Path, label: str, error: JjError) -> int:
+def _failure(ports: LandingPorts, team: Team, tree: Path, label: str, error: JjError) -> int:
     answer = error.answer if isinstance(error, WujiRefused) else {}
     outcome = answer.get("outcome", "push-failed")
     ports.output(f"{label}: not pushed: ccwuji save-push {outcome}")
     for line in answer.get("lines", [str(error)]):
         ports.output(text_without_credentials(line))
-    append_fault(ports.files, ports.clock, fault_log_path(ports.home), tool="ccwuji", version="unknown",
-                 reason=f"save-push-{outcome} {label}", folder=str(tree), minutes_lost=0)
+    record = append_fault(ports.files, ports.clock, fault_log_path(ports.home), tool="ccwuji", version="unknown",
+                          reason=f"save-push-{outcome} {label}", folder=str(tree), minutes_lost=0)
+    fault_notice(ports, team, record)
     return NOT_PUSHED
 
 
@@ -52,7 +54,7 @@ def save_push_checkpoint(ports: LandingPorts, team: Team, rec: dict, step: str, 
     try:
         answer = ports.history.wuji.save_push(tree)
     except JjError as error:
-        return _failure(ports, tree, label, error)
+        return _failure(ports, team, tree, label, error)
     if removal and answer.get("unsaved"):
         ports.output(f"{label}: kept {tree}; unsaved paths: {', '.join(answer['unsaved'])}")
         return NOT_PUSHED

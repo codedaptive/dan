@@ -16,6 +16,7 @@ from dan.landing.land_files import (
     POSITIONS_FILE,
 )
 from dan.landing.landing.batch_exclusions import batch_exclusions
+from dan.landing.landing.end_landed_sets import end_landed_sets
 from dan.landing.landing.member_changes import member_changes
 from dan.landing.landing.still_landed import still_landed
 from dan.landing.positions.guard import record_positions, recorded_positions
@@ -63,6 +64,7 @@ def land_batch(
     a landing set (landing_set, §17) carries "v55_set": the set's name. A skipped or conflicted member takes its set
     and all dependent partners out. If any had landed, integration resets once onto the batch's base (with `landed`,
     as below). Only unaffected additions land again, in order, before the remaining queued members.
+    Complete sets retire at G6 and their names stay in the waiting record for restoration on back-out.
     After the last member the change list over base..its position is printed once
     (landing_list, §8 step 2) as the record's "changed"; its caller saves it. Returns integration's folder and it, or
     (None, None) if none stays on.
@@ -98,13 +100,18 @@ def land_batch(
         rec = _save(ports, team, base, members, level)
     if len(members) == len(kept):
         return None, None
-    return folder, _record(
+    record = _record(
         base,
         members,
         rec.get("added", rec["time"]),
         landing_membership.landing_list(ports, team, folder, base, members[-1]["position"]),
         level,
     )
+    ended = level.get("ended_sets", []) + end_landed_sets(ports, team, members)
+    if ended:
+        record["ended_sets"] = list(dict.fromkeys(ended))
+        save_record(ports, team.dir / LANDING_FILE, record)
+    return folder, record
 
 
 def _member_zone(ports: LandingPorts, team: Team, change_id: str, zones: dict[str, str] | None) -> str | None:

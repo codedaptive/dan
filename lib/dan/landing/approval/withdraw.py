@@ -14,22 +14,31 @@ from dan.ports.landing import LandingPorts
 
 
 def cmd_squash_withdraw(ports: LandingPorts, team, a):
-    """Take the zone's squash out of review (codeteam_jj.withdraw), retiring its change ID while its work stays on the
-    zone, keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
-    closing its review and carrying its fixes entry to the zone's next squash; tells Kong, and Nagatha when it was
-    approved. Exit 0 done, 1 a library refusal, the squash's commit could not
-    be kept, or git could not tell whether that commit is on base (then nothing is withdrawn), or a step failed after
-    the change ID was retired or while it could not be read whether it was (then the withdrawal stays recorded), 2 a
-    blank --reason, 3 the zone's ZIT lock held, 5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
-    waited for G8's approvals window."""
     require_v55(ports, "squash-withdraw", team)
+    step = f"squash-withdraw {a.zone}"
     if not a.reason.strip():
-        die(ports, f"squash-withdraw {a.zone}: --reason must give the reason", CONFLICT)
-    folder = existing_zone_folder(ports, team, "squash-withdraw", a.zone)
-    origin = team.m.get("base", "main")
-    change_id, made, approved = _withdraw_under_zit_lock(ports, team, a, folder, origin)
-    _tell_withdrawn(team, a.zone, change_id, made.commit_id, a.reason, approved)
-    ports.emit(f"withdrew {change_id} {made.commit_id}; kept as refs/archive/squash/{change_id}")
+        die(ports, f"{step}: --reason must give the reason", CONFLICT)
+    if a.zone.startswith("docs:"):
+        from dan.landing.documents.squash import request_squash_ref
+        from dan.landing.documents.withdraw_docs_request import withdraw_docs_request
+
+        with jj_failures(ports, step):
+            squash = request_squash_ref(ports, team, a.zone)
+            if squash is None:
+                die(ports, f"{step}: {a.zone} has no squash out")
+            _, commit, change_id = squash
+            if change_id in approval_storage.waiting_landing(ports, team):
+                die(ports, f"{step}: {change_id} is on integration waiting for its verdict: land-verdict "
+                    f"{change_id} pass|fail first")
+            approved = withdraw_docs_request(
+                ports, team, a.zone.removeprefix("docs:"), change_id, commit, a.reason, step=step
+            )
+    else:
+        folder = existing_zone_folder(ports, team, "squash-withdraw", a.zone)
+        change_id, made, approved = _withdraw_under_zit_lock(ports, team, a, folder, team.m.get("base", "main"))
+        commit = made.commit_id
+    _tell_withdrawn(team, a.zone, change_id, commit, a.reason, approved)
+    ports.emit(f"withdrew {change_id} {commit}; kept as refs/archive/squash/{change_id}")
 
 
 def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):

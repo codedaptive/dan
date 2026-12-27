@@ -13,7 +13,7 @@ from dan.landing.folders import coordinators, validation
 from dan.landing.folders.membership import zone_set
 from dan.landing.folders.index_tool import CCTING_DB
 from dan.landing.interface_changes import callers
-from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE, SETS_FILE
+from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.landing import (
     assemble,
     attribution,
@@ -91,6 +91,48 @@ def test_land_batch_head_partner_out(landing_case, monkeypatch, order, outcome, 
         reset_onto.assert_not_called()
     assert line in emitted
     assert [member["change_id"] for member in assemble.split_landed(rec)[0]] == ["C"]
+
+
+@pytest.mark.parametrize("changes,ended", [
+    pytest.param(["A", "B"], True, id="all-landed"),
+    pytest.param(["A"], False, id="one-out"),
+])
+def test_land_batch_retires_complete_sets(landing_case, monkeypatch, changes, ended):
+    ports, team = landing_case
+    zones = {"A": "alpha", "B": "bravo"}
+    team.zones = {"alpha": [], "bravo": []}
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    base = git.commit(repo, "base", allow_empty=True)
+    git.update_ref(repo, "refs/heads/main", base)
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base}})
+    set_record = {"named": "t", "members": [
+        {"zone": "alpha", "wo": "wo-A", "outcome": "released"},
+        {"zone": "bravo", "wo": "wo-B", "outcome": "released"},
+    ]}
+    team.save_record(team.dir / SETS_FILE, {"S": set_record})
+    ports.proc.programs["git"] = lambda call: (0, Result(0, b""))
+    ports.ting, ports.graph, ports.which = "ccting", "codegraph", lambda tool: None
+    ports.zone_set = partial(zone_set, ports)
+    monkeypatch.setattr(assemble.folders_membership, "landing_set", lambda p, t, z:
+                        {"name": "S", "zones": ["alpha", "bravo"]} if z in zones.values() else None)
+    monkeypatch.setattr(assemble.landing_merge, "land_under_zit_lock", lambda p, t, change, cid, zone:
+                        (team.repo, cid, SimpleNamespace(landed=True, position=f"position-{cid}", resolved=[])))
+    monkeypatch.setattr(assemble, "record_positions", Mock())
+
+    _, rec = assemble.land_batch(ports, team, changes, zones=zones)
+
+    sets = json.loads(ports.files.read_text(team.dir / SETS_FILE))
+    retired = team.dir / RETIRED_SETS_DIR / "S.retired.json"
+    saved = json.loads(ports.files.read_text(team.dir / LANDING_FILE))
+    assert rec.get("ended_sets", []) == (["S"] if ended else [])
+    assert saved.get("ended_sets", []) == (["S"] if ended else [])
+    if ended:
+        assert "S" not in sets
+        assert json.loads(ports.files.read_text(retired)) == set_record
+    else:
+        assert sets == {"S": set_record}
+        assert not ports.files.exists(retired)
 
 
 @pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
@@ -413,9 +455,20 @@ def test_owed_before_waiting_record_cleared(landing_case):
 
 
 @pytest.mark.parametrize("origin", [None, "moved"])
-def test_reset_waiting_landing(landing_case, monkeypatch, origin):
+@pytest.mark.parametrize("ended", [True, False], ids=["ended-set", "unrelated-retired-set"])
+def test_reset_waiting_landing(landing_case, monkeypatch, origin, ended):
     ports, team = landing_case
     rec = {"base": "original", "batch": [{"change_id": "A"}, {"change_id": "B"}]}
+    if ended:
+        rec["ended_sets"] = ["S"]
+    set_record = {"named": "t", "members": [
+        {"zone": "alpha", "wo": "wo-A", "outcome": "released"},
+        {"zone": "bravo", "wo": "wo-B", "outcome": "released"},
+    ]}
+    retired = team.dir / RETIRED_SETS_DIR / "S.retired.json"
+    ports.files.ensure_folder(retired.parent)
+    team.save_record(retired, set_record)
+    team.save_record(team.dir / SETS_FILE, {"other": {"named": "earlier", "members": []}})
     path = team.dir / LANDING_FILE
     team.save_record(path, rec)
     ports.history.reset_integration = Mock(return_value="visible")
@@ -426,6 +479,13 @@ def test_reset_waiting_landing(landing_case, monkeypatch, origin):
     ports.history.reset_integration.assert_called_once_with(team.repo, team.integration, origin or "original")
     record.assert_called_once_with(ports, team, {"refs/heads/integration": "visible"}, "land-change")
     assert not ports.files.exists(path)
+    sets = json.loads(ports.files.read_text(team.dir / SETS_FILE))
+    if ended:
+        assert sets == {"other": {"named": "earlier", "members": []}, "S": set_record}
+        assert not ports.files.exists(retired)
+    else:
+        assert sets == {"other": {"named": "earlier", "members": []}}
+        assert json.loads(ports.files.read_text(retired)) == set_record
 
 
 def test_held_zones(landing_case):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.integration.git_blob_at import git_blob_at
 from dan.landing.shared.commands import git, out
 from dan.model.errors import JjError, ProcessError
 from dan.model.history import Landing
@@ -32,9 +33,11 @@ def cargo_lock_resolution(
         for path in paths:
             lock = root / path
             ports.files.remove(lock, missing_ok=True)
-            base = git(ports, team.repo, "show", f"{onto}:{path}", check=False)
-            if not base.returncode:
-                ports.files.write_text(lock, base.stdout)
+            base, fault = git_blob_at(team.repo, onto, path, ports)
+            if fault == "unreadable":
+                return None
+            if base is not None:
+                ports.files.write_text(lock, base)
         for path in paths:
             if not _regenerate(ports, root / path):
                 return None

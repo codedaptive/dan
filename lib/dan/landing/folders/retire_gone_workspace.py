@@ -11,6 +11,7 @@ from dan.landing.folders.retirement import mark_removed, retire_request
 from dan.landing.folders.ting_index import forget_folder
 from dan.landing.folders.unique_files import unique_files
 from dan.landing.shared.commands import die, now
+from dan.landing.shared.fault_notice import fault_notice
 from dan.landing.shared.records import save_record
 from dan.paths.fault_log import fault_log_path
 from dan.ports.landing import LandingPorts
@@ -48,9 +49,10 @@ def retire_gone_workspace(ports: LandingPorts, team: Team, rec: dict, retired: P
     print(f"{request} kept: {kept}")
     owner = folders_coordinators.zone_coordinator(team, rec["zone"])
     with suppress(OSError):
-        append_unless_logged(ports.files, ports.clock, fault_log_path(ports.home), tool="ccdan", version="unknown",
-                             reason=f"{rec['wo']} folder kept, owner {owner}: {kept}", folder=str(tree),
-                             minutes_lost=0)
+        record = append_unless_logged(ports.files, ports.clock, fault_log_path(ports.home), tool="ccdan", version="unknown",
+                                      reason=f"{rec['wo']} folder kept, owner {owner}: {kept}", folder=str(tree),
+                                      minutes_lost=0)
+        fault_notice(ports, team, record)
 
 
 def _retire_kept(ports: LandingPorts, team: Team, rec: dict, retired: Path | None, reason: str) -> None:

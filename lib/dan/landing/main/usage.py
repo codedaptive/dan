@@ -56,8 +56,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              no landing lock
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
-                                             (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
-                                             paused, or the request or its zone is in a landing set;
+                                             (exit 3: rebased onto the moved zone, or refused with nothing
+                                             moved: a member down its set chain is stale or a set member's
+                                             pin cannot be read; 2: conflicted, or its zone paused, or the
+                                             request or its zone is in a landing set;
                                              4: joined, but the zone folder's sync failed; 7: not joined,
                                              its checkpoint was not pushed); the folder stays until the
                                              request closes, at the zone's next passing zit

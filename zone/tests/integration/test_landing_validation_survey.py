@@ -58,7 +58,7 @@ class FakeTeam:
 
 
 def survey(team, lines, changed):
-    log = "\n".join(f"/Users/x/landing/mootx01-ee/{p}:{ln}:5: warning: {w} took {ms}ms to type-check"
+    log = "\n".join(f"/home/fixture/landing/mootx01-ee/{p}:{ln}:5: warning: {w} took {ms}ms to type-check"
                     for p, ln, w, ms in lines)
     diff = SimpleNamespace(stdout="\n".join(changed), returncode=0)
     team.ports.git = lambda *args, **kwargs: diff

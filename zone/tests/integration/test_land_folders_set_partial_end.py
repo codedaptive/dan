@@ -12,7 +12,7 @@ from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import tool_check
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.set_command import cmd_set
-from dan.landing.land_files import SETS_FILE
+from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
 from dan.model.errors import JjError
 from test_landing_sets_held import make_held_set_case
 from tests.unit.landing_cases import landing_case
@@ -53,10 +53,9 @@ def test_release_closed_requests(landing_case, tmp_path, closed):
         assert next(m for m in sets["pair"]["members"] if m["wo"] == "A")["outcome"] == "released"
         assert next(m for m in sets["pair"]["members"] if m["wo"] == "B").get("outcome") != "released"
     else:
-        assert "pair" not in sets
-        assert ports.files.exists(team.dir / "sets/pair.retired.json")
-        retired = json.loads(ports.files.read_text(team.dir / "sets/pair.retired.json"))
-        assert {m["wo"]: m["outcome"] for m in retired["members"]} == {"A": "released", "B": "released"}
+        assert "pair" in sets
+        assert {m["wo"]: m["outcome"] for m in sets["pair"]["members"]} == {"A": "released", "B": "released"}
+        assert not ports.files.exists(team.dir / RETIRED_SETS_DIR / "pair.retired.json")
 
 
 @pytest.mark.skipif(shutil.which("ccwuji") is None, reason="ccwuji is not on PATH")

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dan.buildq.read_json import read_json
 from dan.landing.checks.base_did_not_build import base_did_not_build
 from dan.landing.checks.check_key import check_key
 from dan.landing.checks.check_rules import check_rules
@@ -13,6 +12,7 @@ from dan.landing.checks.compose_pins import compose_pins
 from dan.landing.checks.composition_id import composition_id
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.could_not_run import ENGINE_FAILED, CouldNotRun
+from dan.landing.checks.member_folder import member_folder
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.partner_ancestry import partner_ancestry
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash, own_diff_paths
@@ -24,6 +24,8 @@ from dan.landing.checks.validated_report import CLEAN, validated_report
 from dan.landing.findings.tools import record_tool_findings
 from dan.landing.folders.member_joined import member_joined
 from dan.landing.folders.retired_sets import retired_sets
+from dan.landing.folders.set_lock import set_lock
+from dan.landing.folders.waiting_members import waiting_members
 from dan.landing.land_files import SETS_FILE
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import read_record
@@ -37,11 +39,12 @@ def tool_check_set(ports: LandingPorts, team: Team, name: str) -> int:
     """Check set name's composed pins once and append one row per member not joined to its checks/<wo>.jsonl, keyed
     by the composition id, with the findings on its own lines recorded under its wo; return 0. Return the exit, after
     the line `tool-check --set <name>: REFUSED: the check could not run: <why>`, with nothing recorded, when the set is
-    unknown, a member cannot be pinned, a member down the chain is stale (off the pin of a member it is built on, or
-    built on a stale one), a source's own diff is empty, the pins do not merge cleanly, or the run, its report or the
-    recording fails."""
+    unknown, an unjoined member has no request folder, git cannot read a pin, a member down the chain is stale (off
+    the pin of a member it is built on, or built on a stale one), a source's own diff is empty, the pins do not merge
+    cleanly, or the run, its report or the recording fails."""
     try:
-        return _check_set(ports, team, name)
+        with set_lock(ports, team, name):
+            return _check_set(ports, team, name)
     except CouldNotRun as e:
         return e.refuse(ports, f"tool-check --set {name}")
     except (RuntimeError, OSError, ValueError) as e:
@@ -56,7 +59,7 @@ def _set_sources(ports: LandingPorts, team: Team, name: str) -> tuple[list[str],
         raise CouldNotRun(f"no landing set {name}")
     members = landing_set["members"]
     pins = set_pins(ports, team, members)
-    if text := stale_chain(ports, team, name, members):
+    if text := stale_chain(ports, team, name, waiting_members(members)):
         raise CouldNotRun(text)
     sources = [_source(ports, team, name, member, pins) for member in members
                if not member_joined(ports, team, member["zone"], member["wo"])]
@@ -88,11 +91,15 @@ def _check_set(ports: LandingPorts, team: Team, name: str) -> int:
 
 
 def _source(ports: LandingPorts, team: Team, name: str, member: dict, pins: list[str]) -> dict:
-    rec = read_json(ports.files, team.wo_file(member["wo"]))
-    tree = Path(rec["tree"])
+    zone, wo = member["zone"], member["wo"]
+    label = f"{zone}:{wo}"
+    rec = read_record(ports.files, team.wo_file(wo), {})
+    tree = member_folder(ports, zone, rec)
+    if tree is None:
+        raise CouldNotRun(f"{label} has not joined and has no request folder, so it has no tree to check; "
+                          f"cut it (codeteam-land {team.manifest} wo-cut {zone} {wo}) or join it first")
     base = tool_check_base(ports, team, tree)
     paths = own_diff_paths(ports, team, tree, base, rec.get("paths"))
-    label = f"{member['zone']}:{member['wo']}"
     if not paths:
         raise CouldNotRun(f"{label} has an empty own diff (no own file added, changed or deleted)"
                           + partner_ancestry(ports, team, rec, base, name))

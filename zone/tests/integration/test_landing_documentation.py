@@ -1,6 +1,7 @@
 # codechi:test zit
 """Document policy and squash trailers, independent of the landing entry."""
 
+import json
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -9,6 +10,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.documents.squash import cmd_docs_land, request_squash_ref
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.landing.approval.squash import with_doc_levels
 from dan.landing.landing.documentation import code_read_docs, doc_fix_crew_docs, doc_fix_crew_refusal
 from dan.testing.landing_folders import folder_case
@@ -248,8 +250,9 @@ def test_review_job(landing_case, verdict):
 
 
 @pytest.mark.parametrize("approved, expected_exit", [(True, None), (False, 5)], ids=["approved", "refused"])
-def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_exit):
+def test_cmd_docs_land_uses_registered_request(landing_case, monkeypatch, approved, expected_exit):
     ports, team = landing_case
+    ports.proc.programs["git"] = lambda call: (0, Result({"merge-base": 1, "update-ref": 0}[call.argv[1]]))
     team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": "base"})
     calls = []
 
@@ -262,6 +265,7 @@ def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_
     ports.workflow = SimpleNamespace(codeteam_ccwuji=wuji, zit_lock=lambda *args: nullcontext())
     ports.commit_header = Mock(return_value=(["parent"], ["Wuji-Squash-Of: source"]))
     ports.history_git = Mock(side_effect=[SimpleNamespace(stdout=""), SimpleNamespace(stdout="docs: follow squash x\n")])
+    monkeypatch.setattr(ports.git_history, "merge_bases", lambda *a, **k: ["base"], raising=False)
     ports.docs_seat_squash = Mock(return_value=approved)
     ports.output = Mock()
     docs = Mock()
@@ -275,6 +279,8 @@ def test_cmd_docs_land_uses_registered_request(landing_case, approved, expected_
     expected_calls = [["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]]
     if not approved:
         expected_calls.append(["withdraw", "orc", "--only", "rwt-docs-follow-107"])
+        record = json.loads(ports.files.read_text(team.dir / "withdrawn" / "change-1.json"))
+        assert (record["zone"], record["commit_id"]) == ("docs:docs-follow-107", "commit-1")
     assert calls == expected_calls
     assert exit_code == expected_exit
     assert ports.docs_seat_squash.call_args.args[1] == "docs:docs-follow-107"

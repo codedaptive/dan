@@ -18,7 +18,6 @@ from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
-from dan.landing.publication.follow_checked_out_base import follow_checked_out_base
 from dan.landing.publication.publish_refused_text import publish_refused_text
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
@@ -44,7 +43,7 @@ def publish_batch(
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
     its partners (sets and head partners, transitively) leave (_without) and the rest land again from G6
     (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
-    (exit 3). After the move, checked-out base worktrees follow before the new position is recorded. Each member
+    (exit 3). Each member
     zone is marked published in the moves record
     (mark_published_moves), so every member zone that moves (zone_movers: a zwt folder or a zone/<zone> branch) moves
     as published, the placeless failures rec carries in "g7_placeless" move to OWED_FILE (off_path_fix_forward with
@@ -107,8 +106,6 @@ def publish_batch(
             GATE,
         )
     members = landing_membership.landing_members(rec)
-    if target != expected:
-        follow_checked_out_base(ports, team, expected or rec.get("base"), target, members[0]["change_id"])
     record_positions(ports, team, {base_ref: target}, "publish")
     moves_records.mark_published_moves(ports, team, [member["zone"] for member in members])
     checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)

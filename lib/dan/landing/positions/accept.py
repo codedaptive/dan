@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dan.landing.documents.queue import queue_docs_job
 from dan.landing.findings.squash import file_squash_fix_forwards
+from dan.landing.folders.names_request import names_request
+from dan.landing.landing.end_landed_sets import end_landed_sets
 from dan.landing.positions.first_parent_paths import first_parent_paths
 from dan.landing.positions.hotfix_commit import hotfix_commit
 from dan.landing.positions.landed_squash import landed_squash
@@ -21,17 +23,8 @@ from dan.ports.team import LandingTeam as Team
 def accepted_publications(
     ports: LandingPorts, team: Team, recorded: dict[str, str] | None, current: dict[str, str]
 ) -> None:
-    """When base moves, give each landed squash or hand hotfix on base's
-    first-parent line from the recorded base (exclusive) to the new base, oldest first, the row publish_landing
-    gives it (published_row, appended to PUBLISHED_FILE) and print `published <change_id> to <base> at <target>
-    (accept-positions)`. Landing sets and their members' partners stay as they are.
-    Close the findings it fixes (close_published_fixes). File the squash's FIX-FORWARD lines
-    and clear the zone's squash ref if it points to that squash or a void rework. A recorded base that is missing or
-    not an ancestor of the new base reads only the new base commit. A change already in PUBLISHED_FILE gets no
-    second row. A hotfix uses its commit SHA as the change ID. Every accepted row queues a docs job with the files its
-    commit changes against its first parent (queue_docs_job), except the docs seat's own squash. Callers hold the
-    landing lock."""
     from dan.landing.positions.clear_void_squash_ref import clear_void_squash_ref
+    from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
 
     base = team.m.get("base", "main")
     target = current.get(f"refs/heads/{base}", "")
@@ -40,6 +33,8 @@ def accepted_publications(
         return
     refuse_stale_checkout_after_move(ports, team, old, target)
     published = {row.get("change_id") for row in published_rows(ports, team)}
+    wrote_row = False
+    members = []
     for commit in _first_parent_line(ports, team.repo, old, target):
         squash = landed_squash(ports, team.repo, commit)
         rec = squash or hotfix_commit(ports, team, commit)
@@ -47,15 +42,35 @@ def accepted_publications(
             continue
         if squash:
             rec = {**squash, "changed": first_parent_paths(ports, team.repo, squash["commit"])}
+            if member := _accepted_member(ports, team, squash):
+                members.append(member)
         published.add(rec["change_id"])
         row = ports.published_row(rec, target, team.repo)
         append_row(ports.files, team.dir / PUBLISHED_FILE, row)
+        wrote_row = True
         ports.output(f"published {rec['change_id']} to {base} at {target} (accept-positions)")
-        queue_docs_job(ports, team, rec, target, row, team.repo)
+        queue_docs_job(ports, team, rec, target, row)
         ports.close_published_fixes(team, rec["change_id"], target, rec["commit"])
         file_squash_fix_forwards(ports, team, team.repo, rec, row)
         _clear_squash_ref(ports, str(team.repo), rec)
         clear_void_squash_ref(ports, team, rec["zone"], rec["commit"], "accept-positions")
+    end_landed_sets(ports, team, members)
+    if wrote_row:
+        close_docs_after_publish(ports, team)
+
+
+def _accepted_member(ports: LandingPorts, team: Team, squash: dict) -> dict | None:
+    import dan.landing.publication.followups as publication_followups
+    from dan.landing.folders.membership import zone_set
+
+    zone = squash["zone"]
+    record = zone_set(ports, team, zone)
+    if record is None:
+        return None
+    wos = publication_followups.squash_wos(ports, team.repo, squash["commit"])
+    if any(names_request(record["members"], zone, wo) for wo in wos or []):
+        return {"zone": zone, "v55_set": record["name"]}
+    return None
 
 
 def _first_parent_line(ports: LandingPorts, repo: Path, old: str, target: str) -> list[str]:

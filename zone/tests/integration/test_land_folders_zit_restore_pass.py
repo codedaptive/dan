@@ -103,7 +103,8 @@ def test_zit_records_pass_when_restore_is_retried_or_refused(tmp_path, monkeypat
         if case == "lock-held-then-released":
             assert exit_code is None
             assert sleeps == [2]
-            assert out.rstrip().endswith("zit app: PASS")
+            assert out.splitlines()[-2:] == [
+                "zit app: PASS", f"zone-push app: no remote (heads_remote none); local close on {tested['tip']}"]
             rows = passes()
             assert len(rows) == 1
             assert (rows[0]["tip"], rows[0]["commit"]) == (tested["tip"], tested["commit"])

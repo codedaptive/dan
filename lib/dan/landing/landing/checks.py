@@ -8,6 +8,7 @@ from dan.ports.landing import LandingPorts
 from dan.testsel.kinds import kinds_by_name
 
 TEST_TEMPLATE = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
+NO_FANOUT = "ZONE_TEST_ONE_NO_FANOUT=1"
 
 
 def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(), roots=None, base=None):
@@ -22,11 +23,13 @@ def zone_tests(ports: LandingPorts, team, tree, zone, cls, group="unit", files=(
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", TEST_TEMPLATE)
     steps = []
+    no_fanout = ""
     if roots is None:
         roots = test_folders(ports, team, tree, zone, group, files, base=base)
+        no_fanout = f" {NO_FANOUT}"
     elif group == "integration":
         roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
     for d in roots:
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
-        steps.append((f"tests {zone} ({d})", cmd))
+        steps.append((f"tests {zone} ({d})", cmd + no_fanout))
     return steps

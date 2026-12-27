@@ -102,9 +102,15 @@ def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
             exit_code = stopped.code
         else:
             exit_code = 0
-        assert exit_code == (3 if outcome in ("fail", "no-merge") else 0)
+        assert exit_code == (5 if outcome == "unnamed" else 3 if outcome in ("fail", "no-merge") else 0)
         output = capsys.readouterr().out
         rows = read_landing_rows(team, ports=ports)[before:]
+        if outcome == "unnamed":
+            assert any(line.startswith("zit app: REFUSED:") and all(word in line for word in ("pair", "APP", "WEB"))
+                       for line in output.splitlines())
+            assert not rows and not merged and not ports.jin.calls
+            assert not (ports.here / "ran").exists()
+            continue
         if outcome == "no-merge":
             assert not rows
             assert not ports.jin.calls
@@ -116,16 +122,11 @@ def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
         assert row["zit"] == f"zone/{zone}"
         assert row.get("tip") == git(repo, "rev-parse", f"zone/{zone}")
         assert row.get("passed") is (outcome != "fail")
-        if outcome == "unnamed":
-            assert not merged
-            assert "with" not in row and "origin" not in row
-            assert row["commit"] == git(repo, "rev-parse", "zone/app")
-        else:
-            assert row.get("with") == {partner: git(repo, "rev-parse", f"zone/{partner}")}
-            assert row["commit"] == merged[-1][0]
-            assert row.get("origin") == origin
-            git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", f"zone/{zone}"), row["commit"])
-            git(repo, "merge-base", "--is-ancestor", row["with"][partner], row["commit"])
+        assert row.get("with") == {partner: git(repo, "rev-parse", f"zone/{partner}")}
+        assert row["commit"] == merged[-1][0]
+        assert row.get("origin") == origin
+        git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", f"zone/{zone}"), row["commit"])
+        git(repo, "merge-base", "--is-ancestor", row["with"][partner], row["commit"])
         if jin == 2:
             assert row["result_ids"] == ["set-result"]
     if outcome == "pass":
@@ -241,6 +242,7 @@ def test_set_member_squash(set_case, capsys, jin, case):
         from dan.landing.land_files import SETS_FILE
         from dan.landing.shared.records import save_record
         save_record(ports, team.dir / SETS_FILE, {})
+        row["tip"] = git(repo, "rev-parse", "zone/app")
     if case not in ("missing", "unnamed-missing"):
         if case == "lone":
             del row["with"]
@@ -268,7 +270,7 @@ def test_set_member_squash(set_case, capsys, jin, case):
         git(repo, "update-ref", "refs/heads/zone/edges", moved)
     ref = "refs/wuji/squash/app"
     before = ports.git_history.refs(str(repo), (ref,))
-    if case in ("fresh", "recut-member-found", "joined-tip-preferred", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "unnamed-lone"):
+    if case in ("fresh", "recut-member-found", "joined-tip-preferred", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "not-in-set", "unnamed-lone"):
         try:
             cmd_squash(ports, team, args)
         except SystemExit as stopped:

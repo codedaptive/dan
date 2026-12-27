@@ -110,8 +110,8 @@ def test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order(stage2):
     repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
     repo_integration.assert_not_called()
     assert run.call_args_list == [
-        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
-        call("tree", [("repo unit", "run unit")], {"group": "unit"}, concurrent=True, on_result=ANY),
+        call("tree", [("compile", "check")], {"group": "integration"}, team=team, concurrent=False, on_result=ANY),
+        call("tree", [("repo unit", "run unit")], {"group": "unit"}, team=team, concurrent=True, on_result=ANY),
     ]
 
 
@@ -129,8 +129,8 @@ def test_d_unit_failure_exits_gate_before_integration(stage2):
         check(team, rec, False)
     assert exc.value.code == 3
     assert run.call_args_list == [
-        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
-        call("tree", [("repo unit", "run unit")], {"group": "unit"}, concurrent=True, on_result=ANY),
+        call("tree", [("compile", "check")], {"group": "integration"}, team=team, concurrent=False, on_result=ANY),
+        call("tree", [("repo unit", "run unit")], {"group": "unit"}, team=team, concurrent=True, on_result=ANY),
     ]
     repo_integration.assert_not_called()
 
@@ -141,7 +141,7 @@ def test_d_empty_unit_steps_skip_unit_batch(stage2):
     assert check(team, rec, False) == ["A", "B"]
     repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
     assert run.call_args_list == [
-        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
+        call("tree", [("compile", "check")], {"group": "integration"}, team=team, concurrent=False, on_result=ANY),
     ]
 
 

@@ -11,7 +11,7 @@ from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 
 
-def real_request(tmp_path, monkeypatch, *, lock=False, extra=False):
+def real_request(tmp_path, monkeypatch, *, lock=False, extra=False, checkpoint=False):
     binary = shutil.which("ccwuji")
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
@@ -49,15 +49,25 @@ def real_request(tmp_path, monkeypatch, *, lock=False, extra=False):
     git(tmp_path, "init", "--bare", str(remote))
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "origin", "main")
+    if checkpoint:
+        backup = tmp_path / "backup.git"
+        git(tmp_path, "init", "--bare", str(backup))
+        git(repo, "remote", "add", "backup", "ssh://checkpoints.invalid/backup.git")
+        git(repo, "config", f"url.{backup}.insteadOf", "ssh://checkpoints.invalid/backup.git")
+        hook = backup / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\njin = 2\n'
+                        + ('heads_remote = "backup"\n[v2]\nsave_push = true\n' if checkpoint else '')
+                        + '[land]\nenabled = true\nv55 = true\njin = 2\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     team = ports.team(manifest)
     wuji = ports.history.wuji
-    wuji.initialize(repo, "main", "integration", {"app": ["app"]})
+    wuji.initialize(repo, "main", "integration", {"app": ["app"]},
+                    checkpoint_remote="backup" if checkpoint else None)
     wuji.zone_folder(repo, "app", tmp_path / "zone-app")
     request = tmp_path / "wo/app/rwt-R"
     wuji.request_folder(repo, "app", "rwt-R", request, ("app",))
