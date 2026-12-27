@@ -5,10 +5,10 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
-    pytest.param("zoned", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-zoned-echo"),
-    pytest.param("zoned", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-zoned-outside"),
-    pytest.param("orc-only", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-echo"),
-    pytest.param("orc-only", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-outside"),
+    pytest.param("zoned", "sem echo x", ("cannot tell what `sem` runs in a lane",), id="setters_sem-zoned-echo"),
+    pytest.param("zoned", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs in a lane",), id="setters_sem-zoned-outside"),
+    pytest.param("orc-only", "sem echo x", ("cannot tell what `sem` runs in a lane",), id="setters_sem-orc-only-echo"),
+    pytest.param("orc-only", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs in a lane",), id="setters_sem-orc-only-outside"),
     pytest.param("designer", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-designer-profile"),
     pytest.param("designer", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-designer-parallel"),
     pytest.param("designer", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-designer-home"),

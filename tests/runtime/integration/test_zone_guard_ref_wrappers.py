@@ -305,8 +305,8 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export"),
     pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty"),
     pytest.param("read HOME; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-read"),
-    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-lane-echo"),
-    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-lane-outside"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs in a lane", id="setters_sem-lane-echo"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs in a lane", id="setters_sem-lane-outside"),
 ])
 def test_wrapped_commands(guard, command, refused, token):
     guard(command, refused, token)
@@ -339,8 +339,8 @@ def test_prior_wrapped_commands(guard, run_hook, command, token):
     pytest.param("HOME=/tmp/x parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-prefix-packages-only"),
     pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export-packages-only"),
     pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty-packages-only"),
-    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-echo-packages-only"),
-    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-outside-packages-only"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs in a lane", id="setters_sem-echo-packages-only"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs in a lane", id="setters_sem-outside-packages-only"),
 ])
 def test_packages_only_lane(guard, command, refused, token):
     guard(command, refused, token, packages_only=True)
