@@ -154,6 +154,11 @@ The record of why is ADR 2011.
   claim. A refused seat is not started and its mail stays queued; the orchestrator is notified once of a refusal
   other than its own. At a `/model` switch the loop currently checks the transcript model against the Claude harness;
   background work holds the stop, which the loop retries. The agy launcher and other call sites remain separate work.
+  Runtime's `settings_files(files, config_folder, cwd, isolate)` reads the seat's `.claude/.gitignore` and uses
+  `dan.manifest.settings_files` to list candidates. It skips missing files and paths already seen after resolution,
+  and returns each remaining path with its parsed JSON or read/parse error. The generated launch script removes
+  `.claude/settings.local.json` when deleting ASCII whitespace from `.claude/.gitignore` leaves exactly `*`. The
+  reader's Python whitespace stripping also recognizes Unicode whitespace, so the two checks can differ.
 - **The policy is pure code:** the family table and the route check (Appendix A: the route, settings
   and launch checks) go in one pure package, in shared's walls, called by the runtime, the hooks
   and the loop. The agy launcher is an adapter behind the processes port. Appendix B's cases become its unit
