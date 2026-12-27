@@ -6,6 +6,7 @@ from dan.paths.env_name import env_name
 from dan.zone.is_declared_rust_module import is_declared_rust_module
 from dan.zone.is_own_test_one import is_own_test_one
 from dan.zone.is_rust_target_dir import is_rust_target_dir
+from dan.zone.is_sibling_rust_root import is_sibling_rust_root
 from dan.zone.ports import Ports
 from dan.zone.refused_text import refused_text
 from dan.zone.run_group import test_group
@@ -50,8 +51,8 @@ def _rust_file_group(root: Path, path: Path, ports: Ports) -> tuple[str | None, 
     for parent in path.parents:
         crate = parent.parent.parent
         if (parent.parent.name == "tests" and crate.is_relative_to(root)
-                and is_file(crate / "Cargo.toml", ports=ports)
-                and is_file(parent.parent / f"{parent.name}.rs", ports=ports)):
+                and parent != root / "tests/validation" and is_file(crate / "Cargo.toml", ports=ports)
+                and is_sibling_rust_root(parent, ports=ports)):
             return "integration", parent
     return None, None
 
