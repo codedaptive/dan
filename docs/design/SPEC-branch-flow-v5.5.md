@@ -214,6 +214,8 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 **A squash that crosses no zone lands at once** (Bob, 2026-12-11, creator #31314 (3): the batch rule is about the cost of integration across zones, not about one zone's work or docs). A squash that is comment-only (step 5's test, docs-only included), or whose reach names no kit outside its own zone (step 2's rule, applied to its diff), is landed as soon as it is approved. Nagatha takes it with whatever else is approved and waiting, and waits for no squash that is about to be approved. It waits only for a landing already in flight (principle 4). The tool decides this from the squash's diff, never from a flag. Only a squash whose reach crosses zones may wait for one about to be approved, so that both share one G7 run (rule 13).
 
+The patrol's unanswered-request policy uses the shared `dan.model.land_subject.land_subject` parser to recognize landing subjects and match their zone to the lane.
+
 **Adding to a landed batch** (Coord-land #29985 and Orc-Codeteam-jj #29980, from Orc-Jin #29973). This covers the add that `land-change --all` makes before G7 starts:
 - **Order.** Each added squash goes through G6 as step 1 says. It is merged onto integration after the members already landed, and the added squashes go in approval order among themselves. A landed member is never merged again, even when an added squash was approved before it (one G6 skipped earlier). A resolution that takes the later-approved squash's side (step 1) still goes by approval time, not by place in the merge.
 - **Sets.** A set is added whole or not at all, in its own order (§17). A member that is not approved or is held keeps the whole set out of the add.
