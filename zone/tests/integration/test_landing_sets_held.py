@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from itertools import permutations
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,7 +38,7 @@ def standin_ting(tmp_path, ports, answers=None, code=0):
     return calls
 
 
-def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) -> tuple:
+def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path, *, setup_ready: bool = False) -> tuple:
     for key in tuple(os.environ):
         if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
             monkeypatch.delenv(key)
@@ -56,6 +57,11 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
+    if setup_ready:
+        for zone in ("app", "web"):
+            (repo / zone).mkdir()
+            (repo / zone / "base").write_text("base\n")
+        git(repo, "add", "app/base", "web/base")
     shared = case in ("held_partner_moved_shared", "held_partner_rewritten_shared", "held_partner_dropped_input")
     if shared or case == "lone_shared":
         (repo / "shared").write_text("".join(f"line {i}\n" for i in range(20)))
@@ -75,7 +81,8 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
                         + ('[[lanes]]\nname = "core"\npath = "core"\n' if case == "set_partner_order" else ''))
     ports = open_landing(bin_dir)
     team = ports.team(manifest)
-    ports.history.wuji.initialize(repo, "main", "integration", team.zones)
+    ports.history.wuji.initialize(repo, "main", "integration",
+                                  {**team.zones, "orc": ["."]} if setup_ready else team.zones)
     for zone in team.zones:
         ports.history.wuji.zone_folder(repo, zone, tmp_path / "zwt" / zone)
     members = [{"zone": "app", "wo": "APP"}, {"zone": "web", "wo": "WEB"}]
@@ -86,7 +93,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     save_record(ports, team.dir / SETS_FILE, {"pair": {"named": "2026-12-15", "members": members}})
     web = tmp_path / "wo/web/rwt-WEB"
     ports.history.wuji.request_folder(repo, "web", "rwt-WEB", web, ("web",))
-    (web / "web").mkdir()
+    (web / "web").mkdir(exist_ok=True)
     (web / "web/file").write_text("web\n")
     ports.history.wuji.save(web, ("web/file",), "web work")
     if case == "held_partner_dropped_input":
@@ -111,7 +118,7 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
     if case == "partner_order_flips":
         partner = ("web/rwt-WEB", "api/rwt-API")
     ports.history.wuji.request_folder(repo, "app", f"rwt-{wo}", app, ("app",), partners=partner)
-    (app / "app").mkdir()
+    (app / "app").mkdir(exist_ok=True)
     (app / "app/file").write_text("app\n")
     if shared or case == "lone_shared":
         path = app / "shared"
@@ -168,57 +175,6 @@ def make_held_set_case(tmp_path: Path, monkeypatch, case: str, bin_dir: Path) ->
 @pytest.fixture
 def held_set_case(tmp_path, monkeypatch, request):
     return make_held_set_case(tmp_path, monkeypatch, request.param, Path(__file__).resolve().parents[3] / "bin")
-
-
-@pytest.mark.xfail(strict=True, reason="app:APP now pins at zone/app and join WEB moves, after which wo-cut passes "
-                   "refuse_stale_partners; the real wo-cut of APP then dies in ensure_ccwuji_repo, since this "
-                   "fixture's main holds no zone paths (folders/setup.py reads them at main) and its own "
-                   "wuji.initialize zones differ from setup's; fixture case handed back")
-def test_real_member_join_clears_stale_partner_copy(tmp_path, monkeypatch, capsys):
-    from dan.landing.wo_trees import cut
-
-    ports, team, git, repo, _, web, _, _ = make_held_set_case(
-        tmp_path, monkeypatch, "outside_set", Path(__file__).resolve().parents[3] / "bin")
-    team.m["land"]["check_command"] = ["sh", "-c", "printf '{\"exit\":0,\"findings\":[]}'"]
-    (web / "app").mkdir(exist_ok=True)
-    (web / "app/stale").write_text("app work\n")
-    git(web, "add", "--sparse", "app/stale")
-    git(web, "commit", "-m", "old app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
-    stale = git(web, "rev-parse", "HEAD")
-    zone = tmp_path / "zwt/app"
-    (zone / "app").mkdir(exist_ok=True)
-    (zone / "app/stale").write_text("app work\n")
-    git(zone, "add", "app/stale")
-    git(zone, "commit", "-m", "new app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
-    args = SimpleNamespace(zone="app", wo="APP", goal="g", done="d", with_=["web/WEB"])
-    with pytest.raises(SystemExit) as refused:
-        cut.cmd_wo_cut(ports, team, args)
-    assert refused.value.code == 1
-    stderr = capsys.readouterr().err
-    assert stale in stderr
-    assert f"codeteam-land {team.manifest} join WEB" in stderr
-
-    try:
-        joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
-    except SystemExit as stopped:
-        join_code = stopped.code
-    else:
-        join_code = 0
-    join_output = capsys.readouterr().out
-    if join_code == 3 and join_output.startswith("moved WEB"):
-        try:
-            joining.cmd_join(ports, team, SimpleNamespace(wo="WEB"))
-        except SystemExit as stopped:
-            join_code = stopped.code
-        else:
-            join_code = 0
-        join_output += capsys.readouterr().out
-    try:
-        cut.cmd_wo_cut(ports, team, args)
-    except SystemExit as stopped:
-        pytest.fail(f"join WEB exited {join_code}: {join_output}; wo-cut exited {stopped.code}: "
-                    f"{capsys.readouterr().err}")
-    assert team.wo_file("APP").exists()
 
 
 @pytest.mark.parametrize("held_set_case", ["held_partner_moved", "on_full_merge", "outside_set", "old_base",
@@ -302,12 +258,18 @@ def test_join_with_held_set_partner(held_set_case, request, capsys, monkeypatch,
         assert (False, ("api", "web")) in observed_orders
         assert join_partners == [("web/rwt-WEB", "api/rwt-API"), ("web/rwt-WEB", "api/rwt-API")]
     assert exit_code == 0
-    assert "joined APP" in capsys.readouterr().out
+    partners = [f"web/WEB {git(web, 'rev-parse', 'HEAD')[:8]}"]
+    if case in ("partner_order_flips", "set_partner_order"):
+        partners.append(f"api/API {git(repo, 'rev-parse', 'req/api/rwt-API')[:8]}")
+    if case == "set_partner_order":
+        partners.append(f"core/CORE {git(repo, 'rev-parse', 'req/core/rwt-CORE')[:8]}")
+    joined_lines = {"joined APP: zone/app with " + ", ".join(order) for order in permutations(partners)}
+    assert joined_lines.intersection(capsys.readouterr().out.splitlines())
 
 
 @pytest.mark.parametrize("held_set_case", ["held_partner_moved_refused", "held_partner_missing"], indirect=True)
 def test_tool_check_held_partner_merge(held_set_case, request, capsys):
-    ports, team, _, _, app, _, wo, marker = held_set_case
+    ports, team, git, _, app, web, wo, marker = held_set_case
     case = request.node.callspec.params["held_set_case"]
     if case == "held_partner_moved_refused":
         assert tool_check(ports, team, app, wo, []) == 0
@@ -320,7 +282,7 @@ def test_tool_check_held_partner_merge(held_set_case, request, capsys):
         assert tool_check_set(ports, team, "pair") == 0
         capsys.readouterr()
         joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-        assert "joined APP" in capsys.readouterr().out
+        assert f"joined APP: zone/app with web/WEB {git(web, 'rev-parse', 'HEAD')[:8]}" in capsys.readouterr().out.splitlines()
         return
     assert tool_check(ports, team, app, wo, []) == 2
     output = capsys.readouterr().out

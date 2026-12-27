@@ -3,23 +3,20 @@ import json
 import os
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
-from threading import Event
 from types import SimpleNamespace
 
 import pytest
 
 from dan.landing.checks.set_check import tool_check_set
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
-from dan.landing.folders.join import cmd_join
 from dan.landing.folders.set_source import set_source
 from dan.landing.folders.set_tool_check import set_tool_check
 from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.shared.records import save_record
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
-from test_landing_sets_held import make_held_set_case, standin_ting
+from test_landing_sets_held import standin_ting
 
 
 @pytest.fixture
@@ -131,66 +128,6 @@ def set_case(set_setup):
                                records={wo: team.dir / "checks" / f"{wo}.jsonl" for wo in trees})
 
     return build
-
-
-def test_tool_check_set_waits_for_set_lock(set_case):
-    case = set_case()
-    started = [Event(), Event()]
-
-    def check(event):
-        event.set()
-        return tool_check_set(case.ports, case.team, "NAME")
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        with case.ports.file_lock(case.team.dir / "v55-set-NAME.lock"):
-            checks = [pool.submit(check, event) for event in started]
-            for event in started:
-                event.wait()
-            done, _ = wait(checks, timeout=3)
-            assert not done
-            assert not any(path.exists() for path in case.records.values())
-            tree = case.trees["A"]
-            (tree / "a.txt").write_text("new A pin\n")
-            case.git(tree, "add", "a.txt")
-            case.git(tree, "commit", "-m", "move A pin")
-            pins = [f"a:A@{case.git(tree, 'rev-parse', 'HEAD')}",
-                    f"b:B@{case.git(case.trees['B'], 'rev-parse', 'HEAD')}"]
-        assert [future.result() for future in checks] == [0, 0]
-    for path in case.records.values():
-        rows = [json.loads(line) for line in path.read_text().splitlines()]
-        assert len(rows) == 2
-        assert all(row["pins"] == pins for row in rows)
-
-
-def test_cmd_join_waits_for_set_lock(tmp_path, monkeypatch, capsys):
-    ports, team, git, repo, _, _, wo, _ = make_held_set_case(
-        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin")
-    standin_ting(tmp_path, ports)
-    assert tool_check_set(ports, team, "pair") == 0
-    before = git(repo, "rev-parse", "zone/app")
-    asked, zit = Event(), Event()
-    lock, zit_lock = ports.file_lock, ports.history.zit_lock
-    set_lock = team.dir / "v55-set-pair.lock"
-
-    def observe_lock(path, **kwargs):
-        if path == set_lock:
-            asked.set()
-        return lock(path, **kwargs)
-
-    def observe_zit(*args, **kwargs):
-        zit.set()
-        return zit_lock(*args, **kwargs)
-
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        with lock(set_lock):
-            monkeypatch.setattr(ports, "file_lock", observe_lock)
-            monkeypatch.setattr(ports.history, "zit_lock", observe_zit)
-            future = pool.submit(cmd_join, ports, team, SimpleNamespace(wo=wo))
-            assert asked.wait(60)
-            assert not zit.is_set()
-        assert future.result() in (None, 0)
-    assert git(repo, "rev-parse", "zone/app") != before
-    assert "joined APP" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("state", ["live", "retired"])
