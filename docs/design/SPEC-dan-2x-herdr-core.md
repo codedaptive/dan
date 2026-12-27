@@ -1299,7 +1299,7 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **Landed loop wiring.** `up`, `ensure-loop` and `unhalt` through `up --resume` ensure the team's hc core; the
   loop terminal is named `loop`. When the loop is not alive, every terminal with its team and loop labels is removed;
   live terminals are killed first, while finished terminals are removed without a kill. `ensure-loop` does nothing
-  when the team lacks its `up` marker or has a `down` marker. The core's seat environment comes from the manifest's
+  when the team lacks its `up` marker, has a `down` marker, or is halted. The core's seat environment comes from the manifest's
   expanded `[env]` table.
 - **What retires:** `ensure_daemon_pane`, the herdr `ensure_server` calls in `up`, `ensure-loop` and the loop's run,
   and `pane_run` for the loop have been removed. The deck's `--pane` launch moves the same way, labelled `dan.seat` = `deck`.
@@ -1330,7 +1330,8 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   its screen with `Terminals.read` at the recorded address, and `exit_dialog` decides from the plain text. The answer
   goes with `Terminals.keys` to the same address, with today's choices: a forced stop (`halt`, an asked stop) takes
   "Exit and stop tasks"; any other stop takes "Stay" and holds the seat for its background work. Enter is sent only
-  with the ❯ on the chosen row; otherwise Esc. A seat with no recorded address is never read or sent to.
+  with the ❯ on the chosen row; otherwise Esc. A seat with no recorded address is never read or sent to. The loop's
+  late-dialog check attempts one screen read per stop, recording the stop time before reading even if the read fails.
 - **What retires:** every herdr `agent_read` and `agent_send_keys` in `confirm_exit` and in `halt`. `down --close`,
   which closes the herdr workspace, goes to step 6.
 
@@ -1354,6 +1355,7 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   with `end_reason` `lost` (§13.7), and the seat is absent. A lost event, a refreshed list missing the recorded
   address, or a start that finds the last run gone records the loss. A normally finished run retains its exit code
   with no end reason; a new run clears the end reason. This field is separate from halt's `stop_reason` `killed`.
+  When an end reason is present, the run-end log line includes it, preserving the reason in the log after a new run.
 - **Terminal fake at core stop.** `FakeTerminals.stop()` ends its open event streams before finishing its live
   terminals with reason `lost`; each ended stream can drain events already queued but receives no later events.
   `FakeTerminals.stop()` alone leaves the fake reachable. `FakeTerminals.down()` also marks it unreachable, so
@@ -1375,8 +1377,8 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 - **Run at login, without Bob.** A per-user launchd agent, written by `ccdan init` for each team on this Mac, runs
   that command at login, and `ensure-loop` every minute after. The herdr plugin's startup hook no longer brings a
   team back. The agent's file names the manifest and nothing else; removing the team removes it.
-- **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up and not down, it ensures the
-  core and that the loop is alive (15.2). It starts no seat.
+- **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
+  ensures the core and that the loop is alive (15.2). It starts no seat.
 
 ### 15.8 Tests
 
