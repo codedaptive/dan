@@ -65,6 +65,18 @@ nonempty string, otherwise by the manifest file's stem, using
 `dan.model.team_session.team_session` from that team name; ambient `HC_SESSION`
 does not select it.
 
+`TeamPorts` requires an `env` field carrying the process environment; the program
+supplies it rather than lower-level code reading the process environment itself.
+The pure `dan.manifest.claude_config_folder(exports, env, home, cwd)` selects
+`CLAUDE_CONFIG_DIR` from manifest exports when the key is present, otherwise from
+`env`. A nonempty value is resolved against `cwd` (an absolute value remains
+absolute); an empty or absent value selects `home/.claude`.
+`dan.manifest.settings_files(seat_folder, config_folder, isolate, ignore_text)`
+returns, in order, the seat's `.claude/settings.json`, its
+`.claude/settings.local.json` unless the stripped ignore text is exactly `*`, and
+the config folder's `settings.json` unless the seat is isolated. Both functions
+use their inputs without reading files.
+
 A Director assistant (`agent = "director"`) renders `roles/assistants/director.md`.
 The common role values include `director`, the Director line for the orchestrator
 and designer, and `decide_cmd`, `decisions_cmd` and `milestone_cmd`, which use
