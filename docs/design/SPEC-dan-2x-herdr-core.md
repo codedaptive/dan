@@ -1405,6 +1405,11 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   init but not yet loaded does not suppress the watchdog's repair.
 - **`ensure-loop`** (each minute) does what it does now, on hc: when the team is up, not down and not halted, it
   ensures the core and that the loop is alive (15.2). It starts no seat, and refuses a halted team.
+- **Shared launchd helpers.** `dan.model.agent_label.agent_label(manifest, kind)` returns
+  `com.codeteam.dan.<manifest-stem>.<kind>`. `dan.model.launchd_job.launchd_job` builds a job dictionary from a label,
+  arguments and home: its PATH joins optional leading entries, `/opt/homebrew/bin`, `<home>/.local/bin` and an optional
+  tail (default `/usr/bin:/bin:/usr/sbin:/sbin`); it also accepts environment variables and additional job keys.
+  The default `ProcessType` is `Interactive`. `RuntimePorts` requires a home path and a launchd port.
 
 ### 15.8 Tests
 
