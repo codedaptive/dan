@@ -9,7 +9,7 @@ from dan.fakes.clock import FakeClock
 from dan.team.team import Team
 from dan.testing.commands import commands
 from dan.testing.scheduler import FakeStore
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 
 NOW = 1_800_000_000.0
@@ -26,7 +26,7 @@ NOW = 1_800_000_000.0
 ])
 def test_restart_when_safe(tmp_path, capsys, names, marked, unknown):
     team = Team(*team_inputs(tmp_path, product="demo", lanes=["core"],
-                             assistants={"Designer-Demo": {"role": "designer"}}))
+                             assistants={"Designer-Demo": {"role": "designer"}}), SAVE_PUSH_OFF)
     messages = []
     store = FakeStore()
     store.add("general", "Orc", "NOTE", "Coord-core", "core", "existing")

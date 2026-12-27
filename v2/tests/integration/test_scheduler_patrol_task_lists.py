@@ -5,7 +5,7 @@ from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.model.process import Result
 from dan.team.team import Team
-from dan.testing.team import patrol_manifest, write_tasks
+from dan.testing.team import patrol_manifest, write_tasks, SAVE_PUSH_OFF
 
 from loop_support import make_runtime
 
@@ -17,7 +17,7 @@ def list_patrol(tmp_path, team_inputs, bind_patrol):
     def build(enabled):
         team = Team(*team_inputs(tmp_path, product="demo", lanes=["core"],
                                  assistants={"Designer-Demo": {"role": "designer"}},
-                                 cfg={"status_lists": enabled, "patrol_min": 30}))
+                                 cfg={"status_lists": enabled, "patrol_min": 30}), SAVE_PUSH_OFF)
         team.t = patrol_manifest(team)
         bind_patrol(team)
         clock = team.ports.clock
@@ -38,7 +38,7 @@ def test_integration_tick_delivers_mail_while_patrol_carries_lanes(tmp_path, tea
 
     manifest, settings, ports = team_inputs(tmp_path, product="fake", lanes=["alpha", "beta", "gamma"],
                                             cfg={"patrol_min": 1, "gather_s": 0})
-    team = Team(manifest, settings, replace(ports, files=loop.files, clock=loop.clock))
+    team = Team(manifest, settings, replace(ports, files=loop.files, clock=loop.clock), SAVE_PUSH_OFF)
     team.t = patrol_manifest(team)
     sessions = team.sessions()
     gamma = next(session for session in sessions if session.key == "gamma")
@@ -89,7 +89,7 @@ def test_integration_patrol_persists_start_before_findings_and_restart(list_patr
     rt.ports.proc.programs["ps"] = ps
     rt.patrol({"core": "working"}, team.load_state(), 1_800_000_000)
 
-    restarted_team = Team(team.manifest, team.settings, team.ports)
+    restarted_team = Team(team.manifest, team.settings, team.ports, SAVE_PUSH_OFF)
     restarted_team.t = patrol_manifest(restarted_team)
     restarted = make_runtime(restarted_team, log=lambda line: None, store=store)
     restarted.patrol({"core": "working"}, restarted_team.load_state(), 1_800_000_005)

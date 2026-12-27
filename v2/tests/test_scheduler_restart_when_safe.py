@@ -7,7 +7,7 @@ from dan.failures.parse_fault_line import parse_fault_line
 from dan.paths.fault_log import fault_log_path
 from dan.team.team import Team
 from dan.testing import scheduler as loop
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 from loop_support import (
     SCREEN_DRAFTED_SUBAGENT_VIEW,
@@ -46,7 +46,7 @@ NOW = 1_800_000_000.0
 def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
     team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
                              cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0,
-                                      gather_s=0 if case in ("mail", "stop-retry") else 10**10, warm_s=0)))
+                                      gather_s=0 if case in ("mail", "stop-retry") else 10**10, warm_s=0)), SAVE_PUSH_OFF)
     team.disk_check_s = 0
     loop.files.ensure_folder(team.session("orc").cwd)
     team.ports.files.write_text(team.settings.claude_json, "{}")
@@ -145,7 +145,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
 def test_restart_deadline(tmp_path, monkeypatch, age, turned, becomes_idle, exit_sent, mail, readable):
     team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
                              cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0,
-                                      gather_s=0 if mail else 10**10, warm_s=0)))
+                                      gather_s=0 if mail else 10**10, warm_s=0)), SAVE_PUSH_OFF)
     team.disk_check_s = 0
     loop.files.ensure_folder(team.session("orc").cwd)
     team.ports.files.write_text(team.settings.claude_json, "{}")

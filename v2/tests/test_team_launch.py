@@ -13,12 +13,13 @@ from dan.model.env_prefix import env_prefix
 from dan.model.team import Session
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 @pytest.mark.parametrize("transcript_at_launch_cwd", [False, True], ids=["no-transcript", "transcript"])
 def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, team_inputs, transcript_at_launch_cwd):
     cwd = tmp_path / "zwt" / "alpha"
-    team = Team(*team_inputs(tmp_path, manifest={"lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}))
+    team = Team(*team_inputs(tmp_path, manifest={"lanes": [{"name": "alpha", "path": ".", "workdir": str(cwd)}]}), SAVE_PUSH_OFF)
     files = team.ports.files
     other_cwd = tmp_path / "old-cwd"
     handoff = tmp_path / "workcrews/alpha/ledger/reports/handoff.md"
@@ -59,7 +60,7 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check, re
         temporary_home = tempfile.TemporaryDirectory(dir="/tmp")
         request.addfinalizer(temporary_home.cleanup)
         home = Path(temporary_home.name).resolve()
-    team = Team(*team_inputs(home, lanes=["alpha"], manifest={"env": {"EXAMPLE_PATH": "~/e"}}))
+    team = Team(*team_inputs(home, lanes=["alpha"], manifest={"env": {"EXAMPLE_PATH": "~/e"}}), SAVE_PUSH_OFF)
     path, _ = team.write_launch_script(team.session("alpha"))
     script = team.ports.files.read_text(path).replace(str(CT_HOME), "")
     if check == "env-expanded":
@@ -72,7 +73,7 @@ def test_write_launch_script_uses_isolated_home(tmp_path, team_inputs, check, re
 
 def launch_exports(team_inputs, d, key, land=False, env=None):
     team = Team(*team_inputs(d, product="smoke", lanes=["alpha"],
-                             manifest={"env": env or {}, "land": {"enabled": land}}))
+                             manifest={"env": env or {}, "land": {"enabled": land}}), SAVE_PUSH_OFF)
     path, _ = team.write_launch_script(team.session(key))
     out = {}
     for line in team.ports.files.read_text(path).splitlines():

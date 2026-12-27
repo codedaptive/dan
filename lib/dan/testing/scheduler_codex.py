@@ -22,6 +22,7 @@ def install_record_stand_in(codex_path: str | None = None) -> dict:
         "harness_bin": {},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
         "mirror_remote": "origin",
+        "codex_hooks_sha256": None,
     }
     if codex_path is not None:
         record["harness"]["codex"] = True

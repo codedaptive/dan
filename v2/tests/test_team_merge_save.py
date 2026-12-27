@@ -1,10 +1,11 @@
 # codechi:test rit
 """Tests for saving a newer start's fields together."""
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 def test_save_moves_newer_start_whole(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path))
+    team = Team(*team_inputs(tmp_path), SAVE_PUSH_OFF)
     team.save_state({"a": {"sid": "old", "starting_at": 100, "first_turn_seen": False,
                            "startup_mids": [3], "awaiting_turn": False, "last_mids": [],
                            "wake_requested": None, "status": "idle"}})

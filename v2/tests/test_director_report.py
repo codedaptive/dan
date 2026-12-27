@@ -6,7 +6,7 @@ import pytest
 
 from dan.cli.director_report import director_report
 from dan.team.team import Team
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 
 @pytest.mark.parametrize("case,name,error", [
@@ -21,7 +21,7 @@ from dan.testing.team import team_inputs
     pytest.param("link", "today.md", OSError, id="symlinked-reports"),
 ])
 def test_director_report(tmp_path, case, name, error):
-    team = Team(*team_inputs(tmp_path, assistants={"Director-Test": {"agent": "director"}}))
+    team = Team(*team_inputs(tmp_path, assistants={"Director-Test": {"agent": "director"}}), SAVE_PUSH_OFF)
     env = {"CODETEAM_SESSION": "Director-Test", "CODETEAM_MANIFEST": team.manifest}
     args = SimpleNamespace(sender="Director-Test", channel="reports", to=name)
     reports = tmp_path / "design" / "Director-Test" / "ledger" / "reports"

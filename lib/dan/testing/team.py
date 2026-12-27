@@ -10,6 +10,9 @@ from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
 
 
+SAVE_PUSH_OFF = (None, False, "save_push off")
+
+
 def team_inputs(root, *, product="fixture", lanes=(), assistants=None, cfg=None, manifest=None,
                 cap="16", config=None, record=None, log=None, tool=None):
     clock = FakeClock(1_800_000_000)

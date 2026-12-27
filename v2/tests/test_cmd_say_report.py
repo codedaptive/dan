@@ -8,7 +8,7 @@ import pytest
 from dan.cli.cmd_say import cmd_say
 from dan.team.team import Team
 from dan.testing.commands import SayStore, commands
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 
 @pytest.mark.parametrize("case", [
@@ -16,7 +16,7 @@ from dan.testing.team import team_inputs
     pytest.param("no-director-folder", id="no-director-folder"),
 ])
 def test_cmd_say_report(tmp_path, case):
-    team = Team(*team_inputs(tmp_path, assistants={"Director-Test": {"agent": "director"}}))
+    team = Team(*team_inputs(tmp_path, assistants={"Director-Test": {"agent": "director"}}), SAVE_PUSH_OFF)
     out = []
     ports = commands(env={"CODETEAM_SESSION": "Director-Test", "CODETEAM_MANIFEST": team.manifest},
                      out=out.append, channels=lambda team: SimpleNamespace(assistants={}, managed=lambda ch: False))

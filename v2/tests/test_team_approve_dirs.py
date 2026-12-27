@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 INSTALL_YES = {
     "exists": True,
@@ -40,7 +41,7 @@ def test_approve_dirs(tmp_path, team_inputs, monkeypatch, initial, has_sessions,
         initial = json.dumps({"projects": {str(dirs[0]): 1}}).encode()
     elif initial == "unreadable":
         initial = b'{}'
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES), SAVE_PUSH_OFF)
     files = team.ports.files
     if initial is not None:
         files.write_atomic(config, initial)
@@ -80,7 +81,7 @@ def _denied(path):
 
 def test_approve_dirs_config_is_directory(tmp_path, team_inputs):
     config = tmp_path / "claude.json"
-    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES))
+    team = Team(*team_inputs(tmp_path, config=config, record=INSTALL_YES), SAVE_PUSH_OFF)
     files = team.ports.files
     files.ensure_folder(config)
     team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / "first")]
@@ -114,7 +115,7 @@ def test_approve_dirs_needs_installer_yes(tmp_path, team_inputs, record, manifes
     elif record == "raise":
         record = ValueError("/tmp/home/.codeteam/install.toml: bad TOML")
     config = tmp_path / "claude.json"
-    team = Team(*team_inputs(tmp_path, config=config, record=record, manifest=manifest))
+    team = Team(*team_inputs(tmp_path, config=config, record=record, manifest=manifest), SAVE_PUSH_OFF)
     files = team.ports.files
     files.write_atomic(config, b'{"marker": "keep"}')
     team.sessions = lambda: [SimpleNamespace(cwd=tmp_path / name) for name in ("first", "second")]

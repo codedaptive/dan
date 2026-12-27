@@ -8,10 +8,11 @@ import pytest
 from dan.model.errors import ManifestError
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 def test_live_settings(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path, cap="9"))
+    team = Team(*team_inputs(tmp_path, cap="9"), SAVE_PUSH_OFF)
     files = team.ports.files
     assert team.cap == 9
     team.data.manifest["max_awake_lanes"] = 5
@@ -29,13 +30,21 @@ def test_live_settings(tmp_path, team_inputs):
     assert team.halted() and team.held("a") and not team.held("b")
 
 
-@pytest.mark.parametrize("manifest,expected", [
-    pytest.param({"local_only": True}, False, id="local-only"),
-    pytest.param({}, True, id="origin"),
+@pytest.mark.parametrize("cfg,answer,expected,reason", [
+    pytest.param({"save_push": True}, None, None, None, id="no-answer"),
+    pytest.param({"save_push": True}, (None, False, "local remote origin: /srv/r.git"),
+                 False, "local remote origin: /srv/r.git", id="answer-off-wins-over-cfg-on"),
+    pytest.param({}, ("git@host:r.git", True, "network remote origin: git@host:r.git"),
+                 True, "network remote origin: git@host:r.git", id="answer-on-wins-over-cfg-off"),
 ])
-def test_save_push_switch(tmp_path, team_inputs, manifest, expected):
-    team = Team(*team_inputs(tmp_path, cfg={"save_push": True}, manifest=manifest))
+def test_team_save_push_answer(tmp_path, team_inputs, cfg, answer, expected, reason):
+    if answer is None:
+        with pytest.raises(TypeError):
+            Team(*team_inputs(tmp_path, cfg=cfg))
+        return
+    team = Team(*team_inputs(tmp_path, cfg=cfg), save_push_answer=answer)
     assert team.save_push is expected
+    assert team.save_push_reason == reason
 
 
 @pytest.mark.parametrize("manifest,expected", [
@@ -46,9 +55,9 @@ def test_save_push_switch(tmp_path, team_inputs, manifest, expected):
 def test_disk_budget_at_open(tmp_path, team_inputs, manifest, expected):
     if expected is ManifestError:
         with pytest.raises(ManifestError, match=re.escape("[disk] budget_gb")):
-            Team(*team_inputs(tmp_path, manifest=manifest))
+            Team(*team_inputs(tmp_path, manifest=manifest), SAVE_PUSH_OFF)
         return
-    team = Team(*team_inputs(tmp_path, manifest=manifest))
+    team = Team(*team_inputs(tmp_path, manifest=manifest), SAVE_PUSH_OFF)
     if expected is None:
         assert team.disk_budget_gb is None
     else:
@@ -64,12 +73,12 @@ def test_disk_budget_at_open(tmp_path, team_inputs, manifest, expected):
 def test_v2_must_be_a_table_before_launch_folder(tmp_path, team_inputs, value):
     inputs = team_inputs(tmp_path, manifest={"v2": value})
     with pytest.raises(ManifestError, match=re.escape("[v2] must be a table")):
-        Team(*inputs)
+        Team(*inputs, SAVE_PUSH_OFF)
     assert not inputs[2].files.exists(tmp_path / "v2" / "launch")
 
 
 def test_state_lock_and_update(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path))
+    team = Team(*team_inputs(tmp_path), SAVE_PUSH_OFF)
     files = team.ports.files
     files.write_text(team.state_path(), "{broken")
     assert team.load_state() == {}
@@ -88,7 +97,7 @@ def test_state_lock_and_update(tmp_path, team_inputs):
 
 
 def test_channel_line(tmp_path, team_inputs):
-    team = Team(*team_inputs(tmp_path))
+    team = Team(*team_inputs(tmp_path), SAVE_PUSH_OFF)
     team.mirror_to_channel_log("general", "Orc", "NOTE", "A", "  two\n words ")
     stamp = dt.datetime.fromtimestamp(team.ports.clock.now())
     assert team.ports.files.read_text(team.data.general) == f"{stamp:%Y-%m-%d %H:%M} | Orc | NOTE A | two words\n"
@@ -99,7 +108,7 @@ def test_lists_match_launch_overlays(tmp_path, team_inputs):
     team = Team(*team_inputs(tmp_path, lanes=["alpha"], assistants={"design": {"role": "Designer"}},
                              cfg={"status_lists": True, "session_env": {
                                  "Coord-alpha": {var: "first"}, "fixture-alpha": {var: "{root}/list"},
-                                 "Orc-Fixture": {var: ""}}}))
+                                 "Orc-Fixture": {var: ""}}}), SAVE_PUSH_OFF)
     assert seat_list_ids(team) == {"alpha": f"{tmp_path}/list", "design": "fixture-milestones"}
     assert team.keep_awake() == {"orc", "design"}
     assert team.resolve_recipient("unknown", "coord-alpha").key == "alpha"
@@ -109,7 +118,7 @@ def test_lists_match_launch_overlays(tmp_path, team_inputs):
 
 def test_default_log_receives_installer_failure_once(tmp_path, team_inputs):
     lines = []
-    team = Team(*team_inputs(tmp_path, log=lines.append, record=ValueError("bad TOML")))
+    team = Team(*team_inputs(tmp_path, log=lines.append, record=ValueError("bad TOML")), SAVE_PUSH_OFF)
     assert team.approve_dirs() == 0
     assert lines == ["trust: installer record not read, no trust entries written: ValueError: bad TOML"]
     assert not team.ports.files.exists(team.settings.claude_json)

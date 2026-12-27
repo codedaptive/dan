@@ -12,7 +12,7 @@ from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import COMPACT
 from dan.testing.scheduler import utc_stamp as stamp
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 from loop_support import FakeHerdr, FakeTeam, make_runtime, owned
 
@@ -93,7 +93,7 @@ def write_transcript(path, ctx, connected=True, filed=None, background=False, id
 
 
 def test_team_idle_mode_default(tmp_path):
-    assert Team(*team_inputs(tmp_path, product="scratch")).idle_mode == "compact"
+    assert Team(*team_inputs(tmp_path, product="scratch"), SAVE_PUSH_OFF).idle_mode == "compact"
 
 
 def test_tick_compact_uses_refresh(scenario, monkeypatch):

@@ -9,7 +9,7 @@ import pytest
 from dan.team.constants import CT_HOME
 from dan.team.team import Team
 from dan.testing import scheduler as loop
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 from loop_support import FakeTeam, make_runtime
 
@@ -53,7 +53,7 @@ PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
     pytest.param("backup_min = 0\n", 60.0, id="backup-min-ignored"),
 ])
 def test_team_mirror_min(repo, tmp_path, monkeypatch, setting, expected):
-    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting)))
+    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting)), SAVE_PUSH_OFF)
     assert team.mirror_min == expected
     if setting == "backup_min = 0\n":
         rt, started = backup_runtime(repo, monkeypatch, None)
@@ -68,13 +68,13 @@ def test_team_mirror_min(repo, tmp_path, monkeypatch, setting, expected):
 
 
 
-@pytest.mark.parametrize("setting, count", [
-    pytest.param("save_push = true\n", 0, id="save-push-on-mirror-stops"),
-    pytest.param("save_push = false\n", 1, id="save-push-off-mirror-runs"),
-    pytest.param("", 1, id="save-push-absent-mirror-runs"),
+@pytest.mark.parametrize("answer, count", [
+    pytest.param(("git@host:r.git", True, "network remote origin: git@host:r.git"),
+                 0, id="save-push-on-mirror-stops"),
+    pytest.param((None, False, "save_push off"), 1, id="save-push-off-mirror-runs"),
 ])
-def test_team_save_push_mirror(repo, tmp_path, monkeypatch, setting, count):
-    team = Team(*team_inputs(tmp_path, cfg=tomllib.loads(setting)))
+def test_team_save_push_mirror(repo, tmp_path, monkeypatch, answer, count):
+    team = Team(*team_inputs(tmp_path), save_push_answer=answer)
     rt, started = backup_runtime(repo, monkeypatch, ["lane/a"])
     rt.team.save_push = team.save_push
     st = {}

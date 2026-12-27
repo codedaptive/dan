@@ -21,7 +21,7 @@ from dan.testing.scheduler_team import FakeTeam
 
 from loop_support import DiskTeam, SCREEN_EMPTY, make_runtime
 from dan.team.team import Team
-from dan.testing.team import team_inputs as make_inputs
+from dan.testing.team import team_inputs as make_inputs, SAVE_PUSH_OFF
 
 
 @pytest.fixture(autouse=True)
@@ -259,7 +259,7 @@ def exit_dialog_setup(tmp_path):
 def _halt_team(root, v55):
     """A team at root with lanes alpha and beta and each lane's ledger file; returns it and its zone folders."""
     team = Team(*make_inputs(root, product="fake", lanes=["alpha", "beta"],
-                             manifest={"repo_name": "fixture", "land": {"v55": v55}}))
+                             manifest={"repo_name": "fixture", "land": {"v55": v55}}), SAVE_PUSH_OFF)
     team.poll_s = 0
     files = team.ports.files
     for lane in ("alpha", "beta"):
@@ -389,7 +389,7 @@ def lists_case(tmp_path):
 
     def build(settings, tasks):
         team = Team(*make_inputs(tmp_path, lanes=["alpha"], assistants={"designer": {"role": "designer"}},
-                                cfg=tomllib.loads(settings)))
+                                cfg=tomllib.loads(settings)), SAVE_PUSH_OFF)
         write_tasks(team.ports, tasks)
         return team
 

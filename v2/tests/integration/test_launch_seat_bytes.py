@@ -9,7 +9,7 @@ from dan.model.team import Session
 from dan.paths.env_name import env_name
 from dan.team.constants import CT_HOME, V2_DIR
 from dan.team.team import Team
-from dan.testing.team import team_inputs
+from dan.testing.team import team_inputs, SAVE_PUSH_OFF
 
 
 @pytest.mark.parametrize("key,kind", [("alpha", "lane"), ("orc", "staff")])
@@ -18,7 +18,7 @@ def test_write_launch_script_bytes(tmp_path, key, kind):
                              manifest={"worktree_root": str(tmp_path / "team"),
                                        "env": {"REMOVE_ME": "original", "KEEP_ME": "hello",
                                                "EXPANDED": "{root}/shared"}},
-                             cfg={"status_lists": True, "session_env": {"alpha": {"REMOVE_ME": "", "ADDED": "overlay"}}}))
+                             cfg={"status_lists": True, "session_env": {"alpha": {"REMOVE_ME": "", "ADDED": "overlay"}}}), SAVE_PUSH_OFF)
     files = team.ports.files
     files.write_text(team.home / "team.json", json.dumps({"lanes": {"alpha": {
         "path": "pkg/alpha", "test": "make check", "owns": ["pkg/a", "pkg/b"]}}}))

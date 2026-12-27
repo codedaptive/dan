@@ -2,13 +2,14 @@
 """v5.5 launch environment and script compatibility."""
 from dan.team.constants import CT_HOME, V2_DIR
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 def script_lines(team_inputs, root, *, remove=True):
     manifest = {"land": {"v55": True}, "env": {"BASE_ONLY": "/x/base.toml", "JJ_CONFIG": "/x/jj.toml",
                                                "FAKE_ONLY": "{root}/from-session"}}
     cfg = {"session_env": {"orc": {"BASE_ONLY": ""}}} if remove else {}
-    team = Team(*team_inputs(root, product="Test", manifest=manifest, cfg=cfg))
+    team = Team(*team_inputs(root, product="Test", manifest=manifest, cfg=cfg), SAVE_PUSH_OFF)
     team.ports.seats.path_head.insert(0, str(CT_HOME / "share/head"))
     path, _ = team.write_launch_script(team.session("orc"))
     return team.ports.files.read_text(path).splitlines()

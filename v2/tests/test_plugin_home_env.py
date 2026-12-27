@@ -5,6 +5,7 @@ import json
 from dan.plugin.config_path import config_path
 from dan.plugin.cmd_startup import cmd_startup
 from dan.testing.commands import plugin_inputs
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 def test_plugin_config_path_expands_home():
@@ -21,7 +22,7 @@ def test_plugin_startup_log_expands_home():
 def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
     from dan.team.team import Team
     team = Team(*team_inputs(tmp_path, manifest={"repo": str(tmp_path / "session")}, config="~/c.json",
-                             record={"exists": True, "harness": {"claude_code": True}}))
+                             record={"exists": True, "harness": {"claude_code": True}}), SAVE_PUSH_OFF)
     files = team.ports.files
     files.write_text(tmp_path / "c.json", '{"marker": "home"}')
     files.ensure_folder("~")

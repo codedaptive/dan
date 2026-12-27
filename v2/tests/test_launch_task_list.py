@@ -5,10 +5,11 @@ import shlex
 import pytest
 
 from dan.team.team import Team
+from dan.testing.team import SAVE_PUSH_OFF
 
 
 def script_lines(team_inputs, root, cfg, assistants, key, kind):
-    team = Team(*team_inputs(root, product="mortar", lanes=["core"], assistants=assistants, cfg=cfg))
+    team = Team(*team_inputs(root, product="mortar", lanes=["core"], assistants=assistants, cfg=cfg), SAVE_PUSH_OFF)
     session = team.session(key)
     assert session.kind == kind
     path, _ = team.write_launch_script(session)
