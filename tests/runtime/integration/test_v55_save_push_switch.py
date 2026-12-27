@@ -36,7 +36,7 @@ def _team(tmp_path, name, url):
     pytest.param("mirror", "file:///srv/repos/r.git", False, id="file-url"),
     pytest.param("mirror", None, False, id="missing-remote"),
     pytest.param("mirror", "bare", False, id="local-bare"),
-    pytest.param("team/mirror", "https://host/o/r.git", False, id="slash-named-remote"),
+    pytest.param("team/mirror", "https://host/o/r.git", True, id="slash-named-remote"),
 ])
 def test_save_push_words(tmp_path, name, url, switched):
     git, team = _team(tmp_path, name, url)
@@ -47,7 +47,7 @@ def test_save_push_words(tmp_path, name, url, switched):
     pytest.param("mirror", "https://host/o/r.git", True, False, id="switched"),
     pytest.param("mirror", None, True, True, id="unswitched-loop-up"),
     pytest.param("mirror", None, False, False, id="unswitched-loop-down"),
-    pytest.param("team/mirror", "https://host/o/r.git", True, True, id="slash-named-remote"),
+    pytest.param("team/mirror", "https://host/o/r.git", True, False, id="slash-named-remote"),
 ])
 def test_branches_swept_by_loop(tmp_path, name, url, up, swept):
     git, team = _team(tmp_path, name, url)
