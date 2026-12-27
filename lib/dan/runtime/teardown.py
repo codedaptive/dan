@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.runtime.git import git
+from dan.runtime.init.login_agents import login_agents
 
 from .resources import Resources
 from dan.ports.files import is_file
@@ -25,15 +26,15 @@ class Teardown(Resources):
             f"branches: {', '.join(b['name'] for b in branches)}",
             file=self.ports.stdout(),
         )
-        # CodeGraph roots to unregister: the team's created worktrees and anything under
-        # workcrews/, where CodeGraph registered request worktrees on its own. Teardown deletes both, and a registered
-        # root whose folder is gone would linger in CodeGraph's project list.
         codegraph_scopes = [*(w["path"] for w in worktrees), t.root / "workcrews"]
+        agents = login_agents(self.ports, t.manifest)
         if args.dry_run:
             for w in worktrees:
                 self.say_line(f"would remove worktree {w['path']}")
             for b in branches:
                 self.say_line(f"would delete branch {b['name']}")
+            for path, _ in agents:
+                self.say_line(f"would remove {path}")
             self.say_line(f"would remove {t.home}")
             self.unregister_codegraph(codegraph_scopes, dry_run=True)
             return
@@ -54,10 +55,11 @@ class Teardown(Resources):
             r = git(self.ports, repo, "branch", "-D", name, check=False)
             git(self.ports, repo, "config", "--unset", f"branch.{name}.pushRemote", check=False)
             self.say_line(f"branch {name}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
-        # Remove only the folders codeteam makes. A team folder can also hold
-        # things codeteam did not create (a clone, data folders); those stay.
+        for path, _ in agents:
+            if self.ports.files.exists(path):
+                self.ports.files.remove(path)
+                self.say_line(f"removed {path}")
         if self.ports.files.exists(t.team_file):
-            # In design/, only the session folders: the base checkout is not codeteam's.
             owned = [
                 t.home,
                 t.root / "workcrews",

@@ -1,4 +1,5 @@
 # codechi:test zut
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +21,8 @@ def test_init_plan(land, verbs, new, case, branch, tmp_path, shared_files):
     from dan.runtime.init.plan import init_plan
     proc = FakeProc(shared_files.clock)
     proc.programs["git"] = lambda job: (0, Result(int(not branch), branch.encode()))
-    session.ports = SimpleNamespace(files=shared_files, checkout=session.TOOL_DIR, proc=proc, env={})
+    session.ports = SimpleNamespace(files=shared_files, checkout=session.TOOL_DIR, proc=proc, env={},
+                                    agents=Path('/agents'), python='/python')
     designer = tmp_path / "designer"
     t = SimpleNamespace(m={"land": land} if land else {}, manifest=tmp_path / "team.toml",
                         root=tmp_path / "root", repo=tmp_path / "repo", home=tmp_path / "home", base="main",
@@ -36,6 +38,8 @@ def test_init_plan(land, verbs, new, case, branch, tmp_path, shared_files):
         f"  would make the designer's home {designer}",
         *(f"  would run {session.TOOL_DIR / 'bin/codeteam-land'} {t.manifest} {verb}" for verb in verbs),
         f"  would add {t.manifest} to the herdr plugin's teams.toml",
+        "  would write /agents/com.codeteam.dan.team.login.plist",
+        "  would write /agents/com.codeteam.dan.team.minute.plist",
         *([f"  would write {t.home / 'HALTED'}"] if new else []),
         f"  would run codeteam-check-team {t.manifest}",
     ]
