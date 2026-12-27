@@ -2,6 +2,7 @@
 """Whole-run budgets, check scope and retry rules with an in-memory request folder."""
 import fnmatch
 import json
+from pathlib import Path
 
 import pytest
 from dan.model.process import Result
@@ -184,6 +185,31 @@ def test_corrected_command(request_ports, capsys):
     assert cmd_test([*args, "corrected-ran", "0"], ports=p) == 0
     lines = capsys.readouterr().out.splitlines()
     assert any("already recorded" in line for line in lines) and "corrected-ran" not in lines
+
+
+def test_listing_does_not_answer_or_create_pass(request_ports, capsys):
+    p = request_ports
+    def echo(call):
+        _, _, word, code = call.argv
+        return 0, Result(int(code), (word + "\n").encode())
+
+    p.proc.programs["sh"] = echo
+    key = "one pkg/x.py test-group=validation"
+    args = ["--cached", "--key", key, "--", "sh", "-c", "command-ran", "0"]
+    log = Path(p.git.git_dir(str(p.cwd))) / "zone-test-commits.jsonl"
+    for listing, result in [(True, "LISTED"), (False, "PASS"), (True, "LISTED")]:
+        before = p.files.read_text(log) if p.files.exists(log) else ""
+        if listing:
+            p.env["LIST"] = "1"
+        else:
+            p.env.pop("LIST", None)
+        assert cmd_test(args, ports=p) == 0
+        output = capsys.readouterr().out
+        assert "command-ran" in output.splitlines()
+        assert "already recorded" not in output
+        assert json.loads(p.files.read_text(record_path(p.cwd, key)))["result"] == result
+        if listing:
+            assert (p.files.read_text(log) if p.files.exists(log) else "") == before
 
 
 def test_check_scopes(request_ports, capsys):
