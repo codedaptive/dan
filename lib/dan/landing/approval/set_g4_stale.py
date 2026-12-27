@@ -1,5 +1,6 @@
 from dan.landing.approval.missing_partners_stale import missing_partners_stale
 from dan.landing.folders.membership import zone_set
+from dan.landing.folders.partner_trees_match import partner_trees_match
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.retired_zone_set import retired_zone_set
 from dan.landing.review.records import read_landing_rows
@@ -23,20 +24,13 @@ def set_g4_stale(ports: LandingPorts, team: LandingTeam, zone: str) -> bool:
         return True
     if missing_partners_stale(ports, team, row, partners):
         return True
-    return _evidence_changed(ports, team, row["origin"], row["with"])
+    return not partner_trees_match(ports, team, row["with"]) or _origin_changed(ports, team, row["origin"])
 
 
-def _evidence_changed(ports: LandingPorts, team: LandingTeam, origin: str, recorded: dict[str, str]) -> bool:
-    refs = [team.m.get("base", "main")]
-    for partner, tip in recorded.items():
-        if not tip:
-            return True
-        refs.extend((f"zone/{partner}^{{tree}}", f"{tip}^{{commit}}^{{tree}}"))
+def _origin_changed(ports: LandingPorts, team: LandingTeam, origin: str) -> bool:
     try:
-        current = git(ports, team.repo, "rev-parse", "--revs-only", "--end-of-options", *refs, check=False)
+        current = git(ports, team.repo, "rev-parse", "--revs-only", "--end-of-options",
+                      team.m.get("base", "main"), check=False)
     except (OSError, ProcessError):
         return True
-    resolved = current.stdout.splitlines()
-    if current.returncode or len(resolved) != len(refs):
-        return True
-    return resolved[0] != origin or resolved[1::2] != resolved[2::2]
+    return current.returncode != 0 or current.stdout.splitlines() != [origin]
