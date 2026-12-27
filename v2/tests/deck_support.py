@@ -34,8 +34,7 @@ def seated(ports, statuses=()):
         if status is not None:
             terminals.report(terminal.address, status)
         addresses[key] = terminal.address
-    return replace(ports, environ={**ports.environ, "HC_SESSION": "test"},
-                   open_terminals=lambda environ: terminals), terminals, addresses
+    return replace(ports, open_terminals=lambda session: terminals), terminals, addresses
 
 
 def seat_state(path, addresses):
