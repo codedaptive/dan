@@ -180,6 +180,10 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
         assert "codeteam-land example.toml join <name>" in orc
         assert "codeteam-land example.toml squash orc" in orc
         assert "migrate-v54" not in orc
+        nagatha = shared_files.read_text(t.home / "roles/nagatha.md")
+        assert "codeteam-land example.toml combined-tests-run" in nagatha
+        assert "g7-run" not in nagatha
+        assert "g7-check" not in nagatha
     if "zone" in selected_lanes:
         assert "Coordinator-zone" in shared_files.read_text(t.home / "roles/zone.md")
     at = "detached at the tip of `main`" if land.get("enabled") else "on `main`"

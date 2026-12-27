@@ -26,8 +26,8 @@ class RoleValues(Resources):
     def branch_rows(self, t, lane_branch="Lane branches"):
         if landing(t):
             return (
-                f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
-                f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
+                f"| `{t.base}` | Proven code; moved only by the landing script's publish (publication). |\n"
+                f"| `{t.integration}` | Where one approved squash at a time is landed and tested (landing and combined integration tests); only the "
                 "landing script moves it. |\n"
                 "| `zone/<zone>` | One per zone, orc included: the zone's work since "
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
@@ -149,7 +149,7 @@ class RoleValues(Resources):
             ),
             "g2_review": "does the change review",
             "lead_review": "",
-            "join_rerun": "run G1 again",
+            "join_rerun": "run the request tests again",
             "lead_ccjin": "",
             **self.land_role_values(t),
             **self.history_words(t),
