@@ -28,7 +28,7 @@ def _write_words(command, options):
         yield from words
         yield from operands
         return
-    own = next((seg for seg in segments(words) if seg and os.path.basename(seg[0]) in ("sed", "gsed")), [])
+    own = next(iter(segments(words)), [])
     arguments, _ = split_redirects(own)
     yield from Counter(words) - (Counter(arguments) & operands)
 
