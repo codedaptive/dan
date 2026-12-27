@@ -1134,7 +1134,7 @@ On a ccjin team no line is written and the commit's ccjin receipts answer (`bin/
 every finished `test` run with a commit appends one JSON line to
 `<git_dir(root)>/zone-test-commits.jsonl`, in this worktree's own git directory, not in the working tree or the
 common git directory of linked worktrees. Each line has `commit`, `clean`, `group`, `key`, `result`, `exit`, `time`
-and `record` (the record's file name). Results include PASS, NO TESTS, FAIL, HUNG and BROKEN.
+and `record` (the record's file name). Results include PASS, NO TESTS, FAIL, HUNG and BROKEN. If the bounded lock reaches its deadline, zone-tool appends the line once without the lock, with `reason: "lock-wait"` and `detail: "unlocked"`, and reports the unlocked write on stderr. The shared lock reports the fault.
 
 A matching cached or single-run record also appends a line with `answered: true` when the tree is clean now and the
 record's group (missing means `unit`) equals the current group. This applies both to `test` and to `job submit`'s
@@ -1170,7 +1170,7 @@ or without a leading `./`. The one match gets one more whole run, stored under i
 `{time, key, reason, by}` (`by` is `CODETEAM_SESSION`). No match exits 2 with the guard file unchanged and prints
 `counted whole-run keys:` and each counted key's short form. Several (keys differing only in `owns=` or in DIR's
 spelling) exit 2 the same way and print `name one by its full key:` and each matching full key. A damaged guard file raises, naming
-its path, before any matching.
+its path, before any matching. If the guard lock reaches its deadline, the guard file is not saved, no grant is recorded, and grant reports the deadline on stderr and exits 7.
 
 The budget: in a worktree whose path contains `/wo/` or `/requests/`, each key gets `ZONE_WHOLE_BUDGET` (default 4)
 whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
@@ -1293,7 +1293,7 @@ The writer is `record_review(folder, review, *, zone, wo, ports) -> dict` in `da
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
 append, then atomic replace through a temp name unique to the write, all under the guard file's lock
 `<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
-than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
+than being replaced. If the guard lock reaches its deadline, the review is not written; `record_review` raises a timeout naming the unit and verdict and asks the caller to record it again. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
 take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept; they
 too raise on a guard file that cannot be read or parsed rather than replacing it. A `zone-tool job submit` that would
 queue a run refuses a damaged or unreadable guard file with REFUSED (5), naming the file; the file is left unchanged and
@@ -1528,6 +1528,7 @@ fails the check skips nothing; a Wuji request folder (one with a land record) is
   `queued`; a job the runner already started carries on as a wait). With a ticket it runs the test in a detached child in its own session (killing the client or its process group does not stop it; the job's `pid` becomes the child's); the child writes the output to the job's log and settles the job; the client waits, settles only if still `running`, then prints the log, then
   the `zone-tool: queued N s, ran M s (job <ticket>)` line and the summary, as `job wait` prints a done job. With no ticket the test runs in a child of the client, its output written through. A fallback whose test was answered from an existing record (`--cached` or `--single`) is settled
   `answered` by the runner's rule (States, above), with no ran line and the summary `answered from record`.
+  When a zone-tool queue write gives up waiting for `Q/.lock`, it reports the purpose and outcome through `ZoneRules.lock_wait_fault`, without a traceback. A stalled cancel prints `<ticket>: the cancel could not be recorded (the queue lock could not be taken); left as it is` and exits 7. A stalled job update is not written and returns the distinct falsy `STALLED` sentinel; `None` still means the job is missing or its state did not match. If the fallback claim stalls, the job stays queued while the test runs here; the runner can also start it. A fallback settle attempts a write only while the observed state is queued or running, conditioned on that state still matching under the lock. If the settle stalls, it prints the job log without a queue verdict or `zone-test` line. If the state changed before the write, it rereads the job and prints the settled job as held by the queue; if it is missing or still unsettled, it prints the run's return-code summary instead. A stalled attempt to clear the submitter leaves it unchanged.
   **The fallback run is never unqueued** (Orc-Dan #48971, from zonetool's zone-test-one-all-slotted; creator, 12-23:
   "no unslotted fallback"; ADR 0231). The child, with a ticket or without, runs under `codeteam-slot --always`, which
   takes an allocation of its own from the queue, so the test runs only once the queue serves it. The fallback's spawn
@@ -1700,7 +1701,7 @@ name> --tree <root>` and prints its stdout as is; its stderr passes straight thr
 under `CODETEAM_LANDING=1` and inside a build-queue job whose ticket verifies: `CODETEAM_BUILDQ_TICKET` is set and
 the held-ticket check (build-queue.md "Inheriting") passes on it. When a named running non-slot job has no pid yet and its runner is alive, zone-tool's held-ticket check waits up to `CODETEAM_BUILDQ_START_WAIT` for the pid before deciding whether the ticket verifies. A ticket variable alone, empty or naming a job that
 fails the check, skips nothing, and the folder is widened as for any other call (ADR 0228). When a widen record exists, the widen takes `<gitdir>/codeteam-widen.json.lock`; if the lock cannot be made it prints `zone-tool: request folder not widened: <error>` and the check and widen run without the lock. Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
-`JjError` before the widen starts, not a stderr line.
+`JjError` before the widen starts, not a stderr line. If the widen lock reaches its deadline, zone-tool reports `widen lock held past its deadline; widen record not written` on stderr, still attempts a needed widen, and does not write the widen record without the lock.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
 `sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after it;
