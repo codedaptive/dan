@@ -1804,7 +1804,7 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-`CODETEAM_EXCHANGE` is the exchange worktree `zone-tool warm` also clones from; a leading `~` is read as HOME.
+`CODETEAM_EXCHANGE` is the exchange worktree `zone-tool warm` also clones from; a leading `~` is read as HOME. Dan's lane launch does not export `CODETEAM_EXCHANGE` for a lab team.
 
 Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `tests/zone/unit/test_zone_tool_start_runner.py` (a leading `~` in the override expands to HOME), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
 (the team guarantee, the quick lane and the heartbeat's `teams`), `tests/zone/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
