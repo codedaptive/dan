@@ -12,6 +12,10 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git rm -r :/", "clean", 2, "git rm on `:/`", id="whole-rm-top-holds-private"),
     pytest.param("git mv . ../moved", "clean", 2, "git mv on `.`", id="whole-mv-root-holds-private"),
     pytest.param("git add .", "untracked", 2, "git add on `.`", id="whole-add-root-untracked-private"),
+    pytest.param("git add private", "untracked", 2, "git add on `private`", id="whole-add-untracked-private-folder"),
+    pytest.param("git add private/file", "untracked", 2, "git add on `private/file`", id="whole-add-untracked-private-file"),
+    pytest.param("git add -f .", "ignored", 2, "git add on `.`", id="whole-add-force-ignored-private"),
+    pytest.param("git add .", "ignored", 0, None, id="whole-add-ignored-private"),
     pytest.param("git add .", "deleted", 2, "git add on `.`", id="whole-add-root-deleted-private"),
     pytest.param("git rm -r .", "deleted", 2, "git rm on `.`", id="whole-rm-root-deleted-private"),
     pytest.param("git add :/", "untracked", 2, "git add on `:/`", id="whole-add-top-untracked-private"),
@@ -86,10 +90,12 @@ def test_pretool_whole_lane_holding_orchestrator_path(
             git = ctx.ports.git
             git.stage(str(root))
             git.commit(str(root), "fixture")
-            if state in ("untracked", "secret-untracked"):
+            if state in ("untracked", "secret-untracked", "ignored"):
                 target = "secret/file" if state == "secret-untracked" else "private/file"
                 git.remove_files(str(root), (target,), index_only=True)
                 git.commit(str(root), "untrack fixture")
+                if state == "ignored":
+                    git.working(str(root)).files[".gitignore"] = b"private\n"
             elif state in ("deleted", "git-fails"):
                 (private / "file").unlink()
                 private.rmdir()
