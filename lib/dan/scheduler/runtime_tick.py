@@ -33,6 +33,7 @@ PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell
 
 
 def tick(self):
+    self.read_budget.reset()
     self.waited = 0
     ws = self.workspace()
     obs = self.observe(ws)

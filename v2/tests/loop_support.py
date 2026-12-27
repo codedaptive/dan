@@ -1,4 +1,5 @@
 """Shared loop, screen, team and deck test inputs."""
+import datetime as dt
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -152,6 +153,24 @@ def _jsonl(path, rows, mode="w"):
 # A long typed prompt as Claude Code 2.1.307 records it: wrapped in a pasted_content tag.
 WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, oldest first:\n\n'
                   '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
+
+def stamp(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
+
+
+def record(kind, t, content=None):
+    row = {"type": kind, "timestamp": stamp(t)}
+    if content is not None:
+        row["message"] = {"model": "claude-opus-5-5", "content": content}
+    return row
+
+
+def write(ports, folder, ident, rows, meta, modified):
+    path = folder / f"agent-{ident}.jsonl"
+    ports.clock.wall_ns = int(modified * 1e9)
+    ports.files.write_text(path, "".join(json.dumps(row) + "\n" for row in rows))
+    ports.files.write_text(folder / f"agent-{ident}.meta.json", json.dumps(meta))
+
 
 NOW = 1_000_000.0
 S = [("orc", "staff"), ("a", "lane"), ("b", "lane")]

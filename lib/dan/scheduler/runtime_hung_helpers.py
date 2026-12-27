@@ -3,6 +3,7 @@ the session (SPEC-api-retry-wait-2026-12-02 §4.2-4.5)."""
 
 from dan.model.team import Session
 from dan.paths.new_stored_names import NEW_STORED
+from dan.policy.read_budget import ReadBudget
 from dan.timefmt.stamp import Stamp, stamp
 
 from ._dead_helpers import _dead_helpers
@@ -18,22 +19,19 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
     rec["helpers"][id] with when the loop first found it waiting. Once a seat of its family has finished a turn after
     that, it is hung: every helper found hung in one tick goes in ONE NOTE to the session, which stops its own helper
     that is hung or holds a hung one and starts it again (the parent knows what it was doing, §7.5). A helper
-    is named once; one not named that no longer waits is dropped. Then, at most once a minute
-    (rec["helpers_checked_at"]), the helpers whose records show them dead (helper_state) go in ONE NOTE of their own
-    (_note_dead)."""
+    is named once; deferred helpers keep their wait clocks. A separate NOTE names dead helpers once a minute;
+    a helper whose stop record stays unreadable for 30 minutes is named once marked unknown-stop, and an
+    unfinished pass retries on the next tick."""
     rec = st.setdefault(s.key, {})
     path = self.transcript(rec)
     if not path:
         return
     now = self.clock.now()
-    waiting = waiting_helpers(self.files, path, rec.get("starting_at"), now, reads=self.transcript_reads)
+    deferred = set()
+    waiting = waiting_helpers(self.files, path, rec.get("starting_at"), now, reads=self.transcript_reads,
+                              deferred=deferred)
     seen = rec.setdefault("helpers", {})
-    ids = {h["id"] for h in waiting}
-    for i, e in list(seen.items()):
-        if not e.get("named") and i not in ids:
-            e.pop("found", None)
-            if not e:
-                del seen[i]
+    _drop_waits(seen, deferred | {h["id"] for h in waiting})
     hung = []
     for h in waiting:
         entry = seen.setdefault(h["id"], {})
@@ -43,8 +41,11 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
             hung.append(h)
     checked = rec.setdefault("helpers_checked_at", now)
     if now - checked >= DEAD_CHECK_S:
-        rec["helpers_checked_at"] = now
-        _note_dead(self, s, _dead_helpers(self.files, rec, path))
+        before = ReadBudget.deferred(self.transcript_reads)
+        dead = _dead_helpers(self.files, rec, path, now=now, reads=self.transcript_reads)
+        if ReadBudget.deferred(self.transcript_reads) == before:
+            rec["helpers_checked_at"] = now
+        _note_dead(self, s, dead)
     if not hung:
         return
     msg = ("codeteam: these helper agents of yours have waited on an API request for over 15 minutes while the API "
@@ -52,6 +53,14 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
            "that is hung or holds a hung one, and start it again.")
     self.store.add("general", NEW_STORED.sender, "NOTE", s.display, s.key, msg)
     self.log(f"{s.display}: NOTE naming hung helper(s) {', '.join(h['id'] for h in hung)}")
+
+
+def _drop_waits(seen: dict, ids: set[str]) -> None:
+    for i, e in list(seen.items()):
+        if not e.get("named") and i not in ids:
+            e.pop("found", None)
+            if not e:
+                del seen[i]
 
 
 def _named(h: dict) -> str:
@@ -78,4 +87,8 @@ def _named_dead(h: dict) -> str:
     one the session's own helper it runs under."""
     at = "?" if h["last_at"] is None else stamp(h["last_at"], Stamp.MINUTE)
     text = f"{h['id']} ({h['description']}), records in {h['folder']}, last entry at {at} ({h['last_what']})"
-    return text if h["top"] == h["id"] else f"{text}, under your helper {h['top']} ({h['top_description']})"
+    if h["top"] != h["id"]:
+        text += f", under your helper {h['top']} ({h['top_description']})"
+    if h.get("unknown_stop"):
+        text += ", unknown-stop: its stop record could not be read for 30 minutes, so it may have been stopped"
+    return text

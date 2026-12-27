@@ -8,19 +8,12 @@ from dan.paths.fault_log import fault_log_path
 from dan.testing.scheduler_codex import seat_harness_stand_in
 
 
-@pytest.fixture
-def tmp_path(tmp_path):
-    folder = tmp_path / "team-zit"
-    folder.mkdir()
-    return folder
-
-
 @pytest.mark.parametrize("fail_append", [
     pytest.param(False, id="restart-repeat"),
     pytest.param(True, id="restart-append-fails"),
 ])
-def test_restart_repeated_fault_note(scenario, monkeypatch, fail_append):
-    team, herdr, store, rt = scenario
+def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, fault_notes, fail_append):
+    team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     herdr.status["a"] = "working"
@@ -37,30 +30,23 @@ def test_restart_repeated_fault_note(scenario, monkeypatch, fail_append):
     rt.tick()
     records = [parse_fault_line(line) for line in rt.files.read_text(path).splitlines()]
     assert [record.reason for record in records] == [reason]
-    assert not [row for row in store.recent(limit=-1) if row["kind"] == "NOTE" and row["body"].startswith("fault ")]
+    assert not fault_notes(store)
 
     panes = Path(__file__).parent.parent / "fixtures" / "codex" / "panes"
     herdr.screen = (panes / "hook-trust-prompt.txt").read_text()
     herdr.completions["a"] = 3
     rt.tick()
-    append = rt.files.append
     failed = []
 
-    def append_or_fail(target, data, **kwargs):
-        if Path(target) == path:
-            failed.append(target)
-            raise OSError("fault log unavailable")
-        return append(target, data, **kwargs)
-
     if fail_append:
-        monkeypatch.setattr(rt.files, "append", append_or_fail)
+        failed = fail_fault_append(rt, path)
     herdr.screen = None
     herdr.completions["a"] = 4
     rt.tick()
     records = [parse_fault_line(line) for line in rt.files.read_text(path).splitlines()]
     assert sum(record.reason == reason for record in records) == (1 if fail_append else 2)
     assert len(failed) == int(fail_append)
-    notes = [row for row in store.recent(limit=-1) if row["kind"] == "NOTE" and row["body"].startswith("fault ")]
+    notes = fault_notes(store)
     if fail_append:
         assert notes == []
     else:
@@ -69,5 +55,5 @@ def test_restart_repeated_fault_note(scenario, monkeypatch, fail_append):
             "ccdan", "orc", "Test Orchestrator"
         )
         assert notes[0]["body"] == (
-            f"fault {reason} seen twice within 60 minutes, in {team.dir} and {team.dir}; owner codeteam2"
+            f"fault {reason} seen twice within 60 minutes, in {team.dir} and {team.dir}; owner Dan"
         )

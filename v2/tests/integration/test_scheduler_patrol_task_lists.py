@@ -30,6 +30,52 @@ def list_patrol(tmp_path, team_inputs, bind_patrol):
     return build
 
 
+def test_integration_tick_delivers_mail_while_patrol_carries_lanes(tmp_path, team_inputs):
+    from dataclasses import replace
+    from dan.testing import scheduler as loop
+    from dan.testing.scheduler_panes import FakeHerdr
+    from loop_support import SCREEN_EMPTY
+
+    manifest, settings, ports = team_inputs(tmp_path, product="fake", lanes=["alpha", "beta", "gamma"],
+                                            cfg={"patrol_min": 1, "gather_s": 0})
+    team = Team(manifest, settings, replace(ports, files=loop.files, clock=loop.clock))
+    team.t = patrol_manifest(team)
+    sessions = team.sessions()
+    gamma = next(session for session in sessions if session.key == "gamma")
+    herdr = FakeHerdr({session.agent: "idle" if session.key == "gamma" else "absent" for session in sessions})
+    herdr.screen = SCREEN_EMPTY
+    state = team.load_state()
+    for session in sessions:
+        herdr.births[session.agent] = 1000.0
+        state.setdefault(session.key, {})["identity"] = herdr.agent_identity(session.agent)
+    state["_patrol"] = {"at": loop.clock.now() - 1000}
+    for lane, size in (("alpha", 600), ("beta", 1400), ("gamma", 600)):
+        transcript = tmp_path / f"{lane}.jsonl"
+        loop.write(transcript, "{}\n")
+        loop.write(transcript.with_suffix("") / "subagents" / "agent-helper.jsonl", "x" * size)
+        state[lane].update(sid=lane, transcript=str(transcript))
+    team.save_state(state)
+    store = FakeMailStore(loop.clock)
+    mail = store.add("general", "sender", "REQUEST", gamma.display, "gamma", "work")
+    rt = make_runtime(team, log=lambda line: None, herdr=herdr, store=store)
+    rt.read_budget.limit = 1000
+    stamp = team.dir / "patrol.json"
+    previous = state["_patrol"]["at"]
+
+    rt.tick()
+    assert 1000 - rt.read_budget.left <= 2000
+    assert store.get(mail)["state"] == "delivered"
+    assert not rt.files.exists(stamp)
+    assert team.load_state()["_patrol"]["at"] == previous
+    for _ in range(5):
+        rt.tick()
+        assert 1000 - rt.read_budget.left <= 2000
+        if rt.files.exists(stamp):
+            break
+    assert rt.files.exists(stamp)
+    assert team.load_state()["_patrol"]["at"] == loop.clock.now()
+
+
 def test_integration_patrol_persists_start_before_findings_and_restart(list_patrol):
     team, _, store, _ = list_patrol(True)
     rt = make_runtime(team, log=lambda line: None, store=store)

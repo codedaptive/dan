@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
+from dan.policy.read_budget import ReadBudget
+
 if TYPE_CHECKING:
     from dan.ports.scheduler import SchedulerPorts, Screen
     from dan.team.team import Team
@@ -22,6 +24,7 @@ def __init__(self, team: Team, ports: SchedulerPorts, codex_screen: Screen,
     self.obs_at = 0.0
     self.waited = 0
     self.seen = set()
-    self.transcript_reads = {}
+    self.read_budget = ReadBudget()
+    self.transcript_reads = {ReadBudget.KEY: self.read_budget}
     self.creator_sender = None
     self.forward_retrier = None

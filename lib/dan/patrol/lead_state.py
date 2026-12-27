@@ -5,14 +5,19 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.model.patrol import PATROL_DEAD_MIN
-from dan.policy.changed_transcripts import changed_transcripts
 from dan.policy.ledger import lead_ids
+from dan.policy.read_budget import ReadBudget
+from dan.policy.read_deferred import ReadDeferred
 from dan.team.entries import directory, entries
 from dan.team.helper_meta import helper_meta
-from dan.team.helper_state import helper_state
+from dan.team.helper_prompts import helper_prompts
 from dan.team.prompts_name import prompts_name
 
-ALIVE = ("blocked", "retry wait", "quiet")  # lead states that count as a running lead (§4.4: not shown ended)
+from .folder_leads import folder_leads
+from .found_lead import found_lead
+
+ALIVE = ("blocked", "retry wait", "quiet")
+ROUND_LEADS = "patrol_leads"
 
 
 def at_work(lead: dict | None, fallback: Callable[[], bool]) -> bool:
@@ -25,10 +30,9 @@ def lead_state(files, rec: dict, trees, ids=(), reads=None) -> dict | None:
     helpers, one an `agent-<id>` token in ids names, or one of the session's own (meta with no parentAgentId) whose
     first prompt, a later prompt or a SendMessage resume names one of the trees' paths at a name boundary, so a
     longer folder name that starts with a tree's path does not count (prompts_name); the most recently written match
-    wins. Its helper_state with `id` and `description` added; None when none is found, and
-    when rec has no transcript or neither trees nor ids are given. `rec` is the session's loop record (transcript,
-    starting_at). `reads` is a dict the caller keeps between calls, so a helper transcript whose size and mtime have not
-    changed is not searched for the same names again; None keeps nothing."""
+    wins. Return its helper_state with `id` and `description`, or None without a match or when its state read
+    is deferred. `reads` keeps prompt texts, offsets and unfinished lines across calls, and completed judgments
+    while the helpers, session transcript and starting time are unchanged. None keeps nothing."""
     transcript = rec.get("transcript")
     if not transcript or not (trees or ids):
         return None
@@ -36,36 +40,57 @@ def lead_state(files, rec: dict, trees, ids=(), reads=None) -> dict | None:
     names = [str(tree) for tree in trees]
     named = set(lead_ids(ids))
     written = sorted(_written(files, folder), reverse=True)
-    prompted = _prompted(files, folder, {agent: signature for _, agent, signature in written}, names,
-                         {} if reads is None else reads)
-    for _, agent, _ in written:
-        meta = helper_meta(files, folder, agent)
-        if agent in named or not meta.get("parentAgentId") and prompted(agent):
-            return {**helper_state(files, folder, agent, rec.get("starting_at")), "id": agent,
-                    "description": meta.get("description", "")}
+    kept = _folder_prompts(reads, folder, written)
+    started_at = rec.get("starting_at")
+    metadata, answers = folder_leads(files, folder, written, started_at, reads)
+    for _, agent, signature in written:
+        if agent not in metadata:
+            metadata[agent] = helper_meta(files, folder, agent)
+        meta = metadata[agent]
+        if agent in named or not meta.get("parentAgentId") and _matches(
+                files, folder, agent, signature, names, kept, reads):
+            return found_lead(files, folder, agent, started_at, meta, reads, answers,
+                              reads.get(ROUND_LEADS) if reads is not None else None)
     return None
 
 
-def _prompted(files, folder: Path, stats: dict, names: list[str], reads: dict) -> Callable[[str], bool]:
-    """prompted(agent): whether a prompt of the helper names one of names (prompts_name). stats: each helper's signature.
-    The answers are kept in reads per folder and names, and one is used again while its helper's signature is the
-    same. A helper not asked about, or whose transcript cannot be read, keeps no answer, so it is read when next asked."""
-    key = ("prompts", folder, tuple(names))
-    seen, answers = reads.get(key, ({}, {}))
-    to_read, stats = changed_transcripts(stats, seen)
-    kept = stats.keys() - set(to_read)
-    seen, answers = {agent: stats[agent] for agent in kept}, {agent: answers[agent] for agent in kept}
-    reads[key] = seen, answers
+def _folder_prompts(reads: dict | None, folder: Path, written: list) -> dict:
+    """Keep prompt entries only for helpers still present in this folder."""
+    if reads is None:
+        return {}
+    key = ("prompt_texts", folder)
+    previous = reads.get(key, {})
+    reads[key] = {agent: previous[agent] for _, agent, _ in written if agent in previous}
+    return reads[key]
 
-    def prompted(agent: str) -> bool:
-        if agent not in answers:
-            answer = prompts_name(files, folder / f"agent-{agent}.jsonl", names)
-            if answer is None:
+
+def _matches(files, folder: Path, agent: str, signature: tuple[int, int], names: list[str], kept: dict, reads) -> bool:
+    """Carry partial lines across grants and match only once the scan reaches the observed size."""
+    if not names:
+        return False
+    seen, offset, rest, texts = kept.get(agent, (None, 0, b"", []))
+    if seen == signature:
+        return prompts_name(texts, names)
+    size, _ = signature
+    if size <= offset:
+        offset, rest, texts = 0, b"", []
+    grant = ReadBudget.grant(reads, size - offset)
+    if grant:
+        path = folder / f"agent-{agent}.jsonl"
+        result = helper_prompts(files, path, offset, grant, rest)
+        if result is None:
+            try:
+                ReadBudget.fail(reads, ("prompts", path), signature)
+            except ReadDeferred:
                 return False
-            seen[agent], answers[agent] = stats[agent], answer
-        return answers[agent]
-
-    return prompted
+            kept[agent] = None, offset, rest, texts
+            return False
+        ReadBudget.read_ok(reads, ("prompts", path))
+        offset, rest, added = result
+        texts.extend(added)
+    complete = offset == size
+    kept[agent] = signature if complete else None, offset, rest, texts
+    return complete and prompts_name(texts, names)
 
 
 def _written(files, folder: Path) -> list[tuple[float, str, tuple[int, int]]]:

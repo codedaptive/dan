@@ -141,14 +141,13 @@ def rollout_stand_in():
     return copy
 
 
-@pytest.fixture
-def scenario(tmp_path):
+def _scenario(root):
     from dataclasses import replace
     from functools import partial
     from unittest.mock import Mock
     from dan.testing.scheduler_codex import install_record_stand_in, with_typing
 
-    team = FakeTeam(tmp_path, ["a"])
+    team = FakeTeam(root, ["a"])
     team.settings = SimpleNamespace(install_record=install_record_stand_in("/opt/codex/bin/codex"))
     herdr = with_typing(FakeHerdr({"a": "idle"}), loop.clock)
     herdr.screen = SCREEN_EMPTY
@@ -156,8 +155,52 @@ def scenario(tmp_path):
     team.state["a"]["sid"] = "T"
     store = loop.FakeMailStore(loop.clock)
     rt = make_runtime(team, log=Mock(), herdr=herdr, store=store)
-    rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(tmp_path / "home")))
+    rt.ports = replace(rt.ports, child_env=partial(dict, HOME=str(root / "home")))
     return team, herdr, store, rt
+
+
+@pytest.fixture
+def scenario(tmp_path):
+    return _scenario(tmp_path)
+
+
+@pytest.fixture
+def team_zit_path(tmp_path):
+    folder = tmp_path / "team-zit"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def team_zit_scenario(team_zit_path):
+    return _scenario(team_zit_path)
+
+
+@pytest.fixture
+def fail_fault_append(monkeypatch):
+
+    def install(rt, path):
+        append = rt.files.append
+        failed = []
+
+        def append_or_fail(target, data, **kwargs):
+            if Path(target) == path:
+                failed.append(target)
+                raise OSError("fault log unavailable")
+            return append(target, data, **kwargs)
+
+        monkeypatch.setattr(rt.files, "append", append_or_fail)
+        return failed
+
+    return install
+
+
+@pytest.fixture
+def fault_notes():
+    def notes(store):
+        return [row for row in store.recent(limit=-1) if row["kind"] == "NOTE" and row["body"].startswith("fault ")]
+
+    return notes
 
 
 @pytest.fixture
