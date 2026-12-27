@@ -79,6 +79,31 @@ def test_validation_tick_skips_comment_only_proof(has_pass, comment_only):
             assert len(rows) == 2 and rows[1]['commit'] == 'C'
 
 
+def test_validation_tick_runs_only_unpassed_platform():
+    ports = validation_inputs()
+    team = RequestTeam(ports)
+    team.m = {'land': {'jin': 2, 'v55': True}}
+    team.lab = False
+    tier = {'local': True, 'suite': 's', 'platforms': {'macos': {}, 'windows': {'host': 'gamma'}}}
+    prior = [
+        {'commit': 'C', 'result': 'pass', 'platform': 'macos', 'tests': [], 'result_ids': ['mac']},
+        {'commit': 'C', 'result': 'fail', 'platform': 'windows', 'tests': [], 'result_ids': ['win']},
+    ]
+    path = team.dir / 'validation-results.jsonl'
+    ports.files.write_text(path, ''.join(json.dumps(row) + '\n' for row in prior))
+    with patch.object(runner, 'comment_only_squash', return_value=False), \
+            patch.object(runner, 'unchanged_since_pass', return_value=None), \
+            patch.object(runner, 'validate_one', return_value={'commit': 'C', 'result': 'pass', 'tests': []}) as run:
+        runner.run_validation_tick(ports, team, tier, 'C')
+    assert run.call_count == 1
+    args = run.call_args.args
+    assert args[0] is ports and args[1] is team and args[3] == 'C'
+    assert args[2]['platform'] == 'windows'
+    assert args[2]['host'] == 'gamma'
+    assert args[2]['local'] is True and args[2]['suite'] == 's'
+    assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == prior
+
+
 @pytest.mark.parametrize('exit_code,refusal,findings,details,remaining,tests', [
     (3, 'no base', [], ['no base'], 0, []),
     (2, None, ['inventory unavailable'], ['inventory unavailable'], 0, []),
@@ -185,20 +210,29 @@ def test_v54_promotion_accepts_load_row():
         assert promotion.promotion_target(ports, team) == 'C'
 
 
-@pytest.mark.parametrize('rows,target,expected', [
-    ([{'commit': 'old', 'result': 'unproven'}], 'old', False),
-    ([{'commit': 'old', 'result': 'unproven'}], 'new', True),
-    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'old', False, id='no-checks-same-tip'),
-    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'new', True, id='no-checks-new-tip'),
+@pytest.mark.parametrize('rows,target,platforms,expected', [
+    ([{'commit': 'old', 'result': 'unproven'}], 'old', None, False),
+    ([{'commit': 'old', 'result': 'unproven'}], 'new', None, True),
+    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'old', None, False, id='no-checks-same-tip'),
+    pytest.param([{'commit': 'old', 'result': 'no checks'}], 'new', None, True, id='no-checks-new-tip'),
     pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
-                   'detail': 'ran nothing: the suite recorded no test'}], 'old', False, id='ran-nothing-same-tip'),
+                   'detail': 'ran nothing: the suite recorded no test'}], 'old', None, False, id='ran-nothing-same-tip'),
     pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
-                   'detail': 'ran nothing: the suite recorded no test'}], 'new', True, id='ran-nothing-new-tip'),
+                   'detail': 'ran nothing: the suite recorded no test'}], 'new', None, True, id='ran-nothing-new-tip'),
     pytest.param([{'commit': 'old', 'result': 'could not run', 'time': '1970-01-01T00:00:00+00:00',
-                   'detail': 'jin refused: ting-not-ready'}], 'old', True, id='tool-fault-same-tip'),
+                   'detail': 'jin refused: ting-not-ready'}], 'old', None, True, id='tool-fault-same-tip'),
+    pytest.param([{'commit': 'C', 'result': 'pass', 'platform': 'macos'},
+                  {'commit': 'C', 'result': 'error', 'platform': 'windows', 'time': '1970-01-01T00:00:00+00:00'}],
+                 'C', ['macos', 'windows'], True, id='windows-error-retry-due'),
+    pytest.param([{'commit': 'C', 'result': 'pass', 'platform': 'macos'},
+                  {'commit': 'C', 'result': 'fail', 'platform': 'windows'}],
+                 'C', ['macos', 'windows'], False, id='windows-hard-fail-waits'),
 ])
-def test_validate_due_waits_for_new_tip_or_tool_fault(rows, target, expected):
-    assert history.validate_due(rows, target, 1000, 60) is expected
+def test_validate_due_waits_for_new_tip_or_tool_fault(rows, target, platforms, expected):
+    if platforms is None:
+        assert history.validate_due(rows, target, 1000, 60) is expected
+    else:
+        assert history.validate_due(rows, target, 1000, 60, platforms=platforms) is expected
 
 
 @pytest.fixture(autouse=True)
