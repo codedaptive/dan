@@ -370,8 +370,23 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
   when there is none, the cause:
   - `local_only` set: `(None, "local_only")`. This wins when `heads_remote = "none"` is set too.
   - `heads_remote = "none"`: `(None, "heads_remote none")`.
-  - Otherwise the stripped `heads_remote` value, or `origin` when it is unset or blank, with cause `None`.
-- `checkpoint_remote(manifest: dict) -> str | None` returns the first item of that pair. Its result is unchanged.
+  - A local path or `file://` URL: `(None, "local remote <value>")`. A value beginning with `.`, `/`, `~` or `file://` is local.
+  - Otherwise the stripped `heads_remote` value, or `origin` when it is unset or blank, with cause `None`. This manifest-only reader does not check whether a named remote exists.
+- `checkpoint_remote(manifest: dict) -> str | None` returns the first item of that pair.
+- `checkpoint_url_key(manifest)` returns `remote.<name>.url` for a checkpoint remote whose name contains no colon, and `None` otherwise. `dan.wujiflow.checkpoint_url(git, repo, manifest)` reads that key through the git port and returns its value, or `None` when there is no key or configured URL.
+- `save_push_state(flag, remote, url=UNRESOLVED)` distinguishes an omitted URL from an explicitly resolved missing URL (`None`). With the switch on, a local remote or a resolved local URL reads off; a resolved missing name without a colon reads off as `missing remote <name>: no such remote`. An unresolved name can read on. A network URL has a colon before its first slash and does not start with `file://`.
+- `lock_wait_deadline(team)` reads `[land] lock_wait_deadline_s`, defaulting to 1800 seconds. It accepts numbers, including zero and negative numbers, and raises `ManifestError` for a non-number or a `[land]` value that is not a table.
+
+### Shared package paths
+
+- `dan.paths.code_package_folder(files, path, repo_root)` resolves the path and repository root and returns the nearest enclosing folder below the root with a `Cargo.toml`, `Package.swift` or `pyproject.toml` file. A path naming one of those markers below the root returns its parent; the root itself and paths outside it return `None`. An unreadable marker is skipped.
+- `dan.paths.is_fixtures_path(parts)` recognizes a path component named `fixtures` case-insensitively. `dan.paths.check_prefixes.CHECK_PREFIXES` holds `dan-proof-`, `dan-tool-check-`, `dan-base-reds-` and `dan-zit-`.
+
+### Shared lock waits and fault records
+
+- `dan.failures.bounded_lock` waits at most its bound for the requested lock. On a stall it records the measured wait as a `lock-wait` fault when possible and raises `FileError` with `errno.ETIMEDOUT` and the lock path; it does not retake the lock without a deadline. The fault-log lock receives only the time remaining in the same bound. Failure to write the fault does not replace the timeout error.
+- When the fault-log lock cannot be taken, `append_fault` makes an unlocked append and preserves the reason, adding `detail="unlocked"` to the fault line. `append_unless_logged` likewise uses a best-effort unlocked scan and append after its lock times out. A fault line includes `detail` only when supplied. Unreadable-record logging includes Dan's version but deduplicates a record regardless of the version on an earlier line.
+- Wuji's held-lock wait reports one `lock-wait` fault, when a fault log is configured, after its `bound` seconds (1800 by default), measured from the first held answer. Other than the save-push deadline, the wait continues after reporting. Save-push instead has one 600-second default deadline from the call's start, including held-lock retries; each child gets the remaining time, and expiry raises `WujiRefused` with outcome `timeout`.
 
 ### Patrol's git ports in `dan.ports.patrol` and `dan.ports.scheduler` (shared's patrol-git-checkout, ca0589cc4)
 
@@ -520,12 +535,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   - `save_paths(folder, paths, sentence, *, run=None) -> tuple`: `ccwuji save <sentence> --path <path>...` in `folder`, with
     no `--actor`. `paths` are plain paths, never revsets. Returns `((path, change), ...)` from ccwuji's `saved` list, `()` when
     ccwuji answers `unchanged`. A refusal's answer carries `refused_paths`.
-- `remove_folder(cwd, name, *, run=None) -> None`: raises `ValueError` for an empty or malformed identity, then runs
-  `git worktree list --porcelain` in `cwd`; the one worktree on a branch
-  `refs/heads/req/<zone>/<name>` is removed with `ccwuji folder remove <path>` in `cwd`, and nothing else runs. With none,
-  or with more than one, it raises `JjError` naming the identity and the candidates, and nothing is removed. A silent
-  no-op hid removals aimed at the wrong folder (Kong via shared #43806, Orc-Dan #43932; ADR 0188). A caller whose own
-  record already says the folder is gone treats the zero-match error as done; any other caller reports it. A Wuji request folder is a git worktree in cone sparse mode, where `git status` does not list files outside the cone.
+- `remove_folder(cwd, name=None, *, folder=None, zone=None, request=None) -> str` accepts exactly one identity: a positional request-folder name, a folder path, or both `zone` and `request`. A blank or whitespace-only name or request, or one containing `/`, is malformed; a zone must not be blank or whitespace-only but may contain `/`. Invalid combinations and malformed identities raise `ValueError` before listing worktrees. The name form matches request branches ending in `/<name>`; the zone and request form matches `refs/heads/req/<zone>/<request>` exactly; the folder form matches the resolved worktree path. It removes the one matching worktree with `ccwuji folder remove <path>` in `cwd` and returns its path. With none or more than one, it raises `JjError` and removes nothing. A caller whose own record already says the folder is gone treats the zero-match error as done; any other caller reports it. A Wuji request folder is a git worktree in cone sparse mode, where `git status` does not list files outside the cone.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
   exclusive `fcntl.flock` on `<repo>/.git/codeteam-zit-<zone>.lock` (for a git worktree, in the main repository's common git folder), the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
@@ -2340,7 +2350,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   steps when their run time totals over 900 s. Each record a step's `zone-test: ... ; record <path>` line names gives a row
   (`record_row`): its start (the record's `time`), its end (start plus `seconds`) and, when `build_seconds` is a number, its
   build. `slow_tests_flag` measures the union of the rows' run intervals less each build, so steps side by side count once. A
-  record that cannot be read, or whose time is before the second the step started in, is not the step's run. A step with none
+  `BuildClock` counts SwiftPM and Cargo reported durations only on their whole completion lines after colour is stripped and trailing whitespace removed: SwiftPM's `Build complete! (...)` begins at column zero, and Cargo's `Finished ... target(s) in ...` has its usual four-space indentation. Completions inside a recognized pytest or Cargo captured-output section do not count; only that section's own tool's closer ends it. Xcode build-phase timing is separate and does not apply those capture or colour rules.
+  A record that cannot be read, or whose time is before the second the step started in, is not the step's run. A step with none
   keeps its own row (zone-tool's `ran` when the step reports it; `step_run_seconds`). A row from the `stage2_record`
   fallback, where the build-queue wait cannot be known, reports no run time, so queue time is never counted as test time
   (slow#31 counted 34.7 min of queue for 3.5 s of tests; land 122cd8e7f; Orc-Dan #39468; ADR 0170).
@@ -2358,8 +2369,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   A `Cargo.lock` in no zone's scope whose reach cannot be read (no base, a side that does not parse or is missing,
   or no workspace manifest) runs every zone present in the tree and writes one
   tool-fault line (tool `ccdan`) to the shared log, once per folder and reason. A changed crate no zone holds adds no
-  zone and widens nothing: the lock still reaches the zones of the crates that are placed (ADR 0279). When the shared reach answer also reports an unplaced cause, including an unowned crate, landing records the unplaced entry and fault and sends the orchestrator a request; a partial answer keeps its placed zones. A lock absent
-  from the tree reaches no zone.
+  zone and widens nothing: the lock still reaches the zones of the crates that are placed (ADR 0279). When the shared reach answer also reports an unplaced cause, including an unowned crate, landing records the unplaced entry and fault and sends the orchestrator a request; a partial answer keeps its placed zones. The shared
+  `unscoped_reach(tree, path, base, docs, owners, *, ports)` returns `(zones, cause)`: a set of reached zones, or
+  `None` when reach cannot be placed, and a cause or `None`. A changed lock with unplaced packages retains its
+  placed zones and reports `unplaced-package:<sorted names>` as its cause. A lock absent from the tree reaches no zone.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check slot's step for the
   landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
   `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> g7-check <zone>=<folder> ...` step
