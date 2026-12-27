@@ -97,7 +97,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "uv run timeout 300 pytest x", 2, None, id="lane-uv-timeout"),
     pytest.param("lane", "uv run env pytest x", 2, None, id="lane-uv-env"),
     pytest.param("lane", 'uv run sh -c "pytest x"', 2, None, id="lane-uv-shell"),
-    pytest.param("lane", "uv run parallel {} ::: pytest x", 0, None, id="lane-uv-parallel-placeholder"),
+    pytest.param("lane", "uv run parallel {} ::: pytest x", 2, "command word `$RUNNER_INPUT`", id="lane-uv-parallel-placeholder"),
 ])
 def test_pretool_tests_via_jin(run_hook, team_env, tmp_path, session, command, exit_code, token):
     repo, env = team_env(tmp_path, session)

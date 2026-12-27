@@ -13,7 +13,17 @@ from dan.hooks.zone_guard.check_tool import check_tool
 from dan.hooks.zone_guard.check_workshop_command import check_workshop_command
 from dan.hooks.words.config import PACKAGE_MANAGERS
 from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
+from dan.hooks.zone_guard.segment_prefix import UNREAD_EXPORT
 from dan.hooks.zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
+
+
+def _check_lane(ctx, words, cwd, packages_only, envs, shell_vars):
+    if ctx.LANE:
+        cargo_publish_refusal(ctx, words, cwd, shell_vars)
+        tests_via_jin_refusal(ctx, words, cwd,
+                              shell_vars | {UNREAD_EXPORT: "1"} if UNREAD_EXPORT in envs else shell_vars, packages_only)
+    if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
+        check_test_route(ctx, words, cwd, shell_vars)
 
 
 def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, prefix: list[str],
@@ -28,11 +38,7 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
         refuse_environment_program_keys(ctx, cmd, {**envs, **tool_env})
     if cmd == "ccwuji":
         check_ccwuji_landing(ctx, args)
-    if ctx.LANE:
-        cargo_publish_refusal(ctx, words, cwd, shell_vars)
-        tests_via_jin_refusal(ctx, words, cwd, shell_vars, packages_only)
-    if (active(ctx) and not packages_only) or (ctx.LANE and jin_team(ctx)):
-        check_test_route(ctx, words, cwd, shell_vars)
+    _check_lane(ctx, words, cwd, packages_only, envs, shell_vars)
     if cmd in PACKAGE_MANAGERS:
         check_package_manager(ctx, words, cwd, envs)
     elif cmd == "eval":

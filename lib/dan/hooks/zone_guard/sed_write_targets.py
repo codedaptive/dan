@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 from dan.hooks.zone_guard.designer_seat import designer_seat
-from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.mentioned_docs import mentioned_docs
 from dan.hooks.zone_guard.resolve import resolve
@@ -73,26 +72,29 @@ def _collect(ctx, options, cwd, fallback_texts):
     scripts, ambiguous = _scripts(options)
     targets = []
     failure = None
+    file_failure = None
     parsed_any = False
     for kind, value in scripts:
         parsed, reason = _parse(ctx, kind, value, cwd, fallback_texts)
         if parsed is None:
             failure = failure or reason
+            if kind == "f":
+                file_failure = file_failure or reason
             continue
         parsed_any = True
         outputs, executes = parsed
         if executes and lane_session(ctx):
-            return [], "sed: the script runs the pattern space as a shell command"
+            return [], "sed: the script runs the pattern space as a shell command", file_failure
         targets.extend(outputs)
-    return targets, None if ambiguous and parsed_any else failure
+    return targets, None if ambiguous and parsed_any else failure, file_failure
 
 
-def _script_refusal(ctx, options):
+def _script_refusal(ctx, options, process):
     files = [word for key, word in options if key == "f"]
-    if not files or designer_seat(ctx) or docs_seat(ctx):
+    if not files or designer_seat(ctx):
         return None
     for word in files:
-        if _is_stream(word):
+        if process or _is_stream(word):
             return (f"sed: the guard cannot read a sed script from stdin: `{word}`; "
                     "write the script to a file or pass it with -e")
     if ctx.state.AHEAD:
@@ -102,13 +104,15 @@ def _script_refusal(ctx, options):
 
 
 def sed_write_targets(ctx, options: list[tuple[str, str]], args: list[str],
-                      cwd: str | None) -> tuple[list[str], str | None]:
-    if reason := _script_refusal(ctx, options):
+                      cwd: str | None, process: bool = False) -> tuple[list[str], str | None]:
+    if reason := _script_refusal(ctx, options, process):
         return [], reason
     fallback_texts = []
-    targets, failure = _collect(ctx, options, cwd, fallback_texts)
+    targets, failure, file_failure = _collect(ctx, options, cwd, fallback_texts)
     if lane_session(ctx):
         return targets, failure
+    if file_failure and not designer_seat(ctx):
+        return [], file_failure
     if failure or any(key == "unknown" for key, _ in options):
         targets.extend(mentioned_docs(" ".join(args + fallback_texts)))
     return targets, None

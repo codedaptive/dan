@@ -41,3 +41,11 @@ def test_substitutions(command, expected, limit, steps, monkeypatch):
     assert calls <= limit
     if steps is not None:
         assert step_calls <= steps
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(r"echo \<<<E", id="escaped-here-string-refused"),
+])
+def test_substitutions_refused(command):
+    with pytest.raises(ValueError, match="a here-doc the guard cannot place"):
+        substitutions(command)

@@ -38,6 +38,19 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("echo $(( 1 << x ))\ngit branch -D zone/x\nx\n))", True, "zone/x", id="dollar-arithmetic-shift-heredoc"),
     pytest.param("cat <<<E\ngit branch -D zone/x\nE", True, "zone/x", id="here-string-heredoc"),
     pytest.param("(( x = 1 << 2 )); cat <<'E'\ngit branch -D zone/x\nE", False, None, id="arithmetic-then-heredoc-kept"),
+    pytest.param("echo $[ 1 << x ]\ngit branch -D zone/x\nx", True, "zone/x", id="dollar-bracket-shift-heredoc"),
+    pytest.param("echo ${x:-1<<y}\ngit branch -D zone/x\ny", True, "zone/x", id="brace-shift-heredoc"),
+    pytest.param("(\\\n(1 << x))\ngit branch -D zone/x\nx", True, "zone/x", id="joined-arithmetic-heredoc"),
+    pytest.param("echo $(\\\n(1 << x))\ngit branch -D zone/x\nx\n))", True, "zone/x", id="joined-dollar-arithmetic-heredoc"),
+    pytest.param("echo ${x:-1}; cat <<'E'\ngit branch -D zone/x\nE", False, None, id="brace-then-heredoc-kept"),
+    pytest.param("echo $[ 1 # ] <<E\ngit branch -D zone/x\nE", True, "zone/x", id="dollar-bracket-comment-heredoc"),
+    pytest.param("a[1<<x]=v\ngit branch -D zone/x\nx", True, "zone/x", id="subscript-shift-heredoc"),
+    pytest.param("a=( 1<<x )\ngit branch -D zone/x\nx", True, "zone/x", id="array-shift-heredoc"),
+    pytest.param("x=a+=(<<E\ngit branch -D zone/x\nE", True, "zone/x", id="nested-append-array-heredoc"),
+    pytest.param("echo x[ 1<<x] ... x]\nx]\ngit branch -D zone/x\nx", True, "zone/x", id="subscript-word-delimiter-heredoc"),
+    pytest.param("cat <<E; a=(|\ngit branch -D zone/x\nE", True, "zone/x", id="array-after-heredoc-opener-heredoc"),
+    pytest.param('echo "${x:-"a<<E"}"\ngit branch -D zone/x\nE', True, "zone/x", id="quoted-brace-nested-quote-heredoc"),
+    pytest.param("cat <<E <<F\nbody\nE\necho <<G\nF\ngit branch -D zone/x\nG", True, "zone/x", id="second-heredoc-on-opener-heredoc"),
     pytest.param("awk '{ print $1 > \"outside/x\" }' f", True, "{repo}/outside/x", id="awk-write-outside"),
     pytest.param("awk '/a\\\n+/ { print > \"outside/x\" }' f", True, "{repo}/outside/x", id="awk-regex-backslash-newline-write-outside"),
     pytest.param("awk 'length > 120 {print FILENAME > \"outside/x\"}' f", True, "{repo}/outside/x", id="awk-compare-write-outside"),
@@ -104,6 +117,15 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("parallel -I XX 'echo {}; rm' ::: {outside}/tracked", True, "outside/tracked", id="replace-option-appends"),
     pytest.param("parallel 'echo {..}; rm' ::: {outside}/tracked", True, "outside/tracked", id="plus-absent-appends"),
     pytest.param("parallel --plus 'echo {..}; rm' ::: {outside}/tracked", False, None, id="plus-given-no-append"),
+    pytest.param("parallel '{}' ::: make", True, "command word `$RUNNER_INPUT`", id="parallel-input-only"),
+    pytest.param("echo make | parallel '{}'", True, "command word `$RUNNER_INPUT`", id="parallel-input-only-stdin"),
+    pytest.param("PARALLEL='-I XX' parallel 'echo {}; rm' ::: {outside}/tracked", True, "with `PARALLEL` set", id="parallel-env-bypass"),
+    pytest.param("export PARALLEL_HOME=/tmp/parallel; parallel echo ::: a", True, "with `PARALLEL_HOME` set", id="parallel-home-export"),
+    pytest.param("parallel -J p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-short"),
+    pytest.param("parallel -Jp echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-short-attached"),
+    pytest.param("parallel --profile p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-long"),
+    pytest.param("parallel --profile=p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-long-equals"),
+    pytest.param("PARALLEL= parallel --plus 'echo {..}; rm' ::: {outside}/tracked", False, None, id="parallel-empty-env-control"),
     pytest.param("parallel --rpl '{g} s/^/git/' '{g} branch -D zone/b' ::: x", True, "command word `$RUNNER_INPUT`", id="rpl-first-word-readable"),
     pytest.param("parallel 'echo {a $(git branch -D zone/x)}' ::: a", True, "git branch on `zone/x", id="brace-substitution-inner-judged"),
     pytest.param("parallel 'echo {= s/a/b/ =}' ::: a", False, None, id="perl-substitute-allowed"),
@@ -268,6 +290,23 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("strace git branch -D zone/x", True, "zone/x", id="r4-strace"),
     pytest.param("ltrace git branch -D zone/x", True, "zone/x", id="r4-ltrace"),
     pytest.param("time -f '%e' git branch -D zone/x", True, "zone/x", id="r4-time-format"),
+    pytest.param("export PARALLEL=; read PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-read"),
+    pytest.param("export PARALLEL=; read -r PARALLEL <<< x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-read-here-string"),
+    pytest.param("export PARALLEL=; printf -v PARALLEL x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-printf"),
+    pytest.param("export PARALLEL=; mapfile PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-mapfile"),
+    pytest.param("export PARALLEL=; readarray PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-readarray"),
+    pytest.param("export PARALLEL=; declare PARALLEL=x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-declare"),
+    pytest.param("export PARALLEL=; typeset PARALLEL=x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-typeset"),
+    pytest.param("export PARALLEL=; let PARALLEL=1; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-let"),
+    pytest.param("export PARALLEL=; getopts a PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-getopts"),
+    pytest.param("set -a; read PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-allexport-read"),
+    pytest.param("read PARALLEL; parallel echo ::: a", False, None, id="setters_sem-unexported-read-control"),
+    pytest.param("HOME=/tmp/x parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-prefix"),
+    pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export"),
+    pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty"),
+    pytest.param("read HOME; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-read"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-lane-echo"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-lane-outside"),
 ])
 def test_wrapped_commands(guard, command, refused, token):
     guard(command, refused, token)
@@ -286,9 +325,36 @@ def test_prior_wrapped_commands(guard, run_hook, command, token):
     pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"git branch -D zone/x\"' '{u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-first-word-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"../outside/x\"' 'echo x > {u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-code-packages-only"),
+    pytest.param("PARALLEL_HOME=/tmp/parallel parallel echo ::: a", True, "with `PARALLEL_HOME` set", id="parallel-home-prefix-packages-only"),
+    pytest.param("export PARALLEL='-I XX'; parallel echo ::: a", True, "with `PARALLEL` set", id="parallel-env-export-packages-only"),
+    pytest.param("parallel -J p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-short-packages-only"),
+    pytest.param("parallel -Jp echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-short-attached-packages-only"),
+    pytest.param("parallel --profile p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-long-packages-only"),
+    pytest.param("parallel --profile=p echo ::: a", True, "`-J`/`--profile`", id="parallel-profile-long-equals-packages-only"),
+    pytest.param("PARALLEL= parallel --plus 'echo {..}; rm' ::: {outside}/tracked", False, None, id="parallel-empty-env-packages-only"),
+    pytest.param("export PARALLEL=; read PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-read-packages-only"),
+    pytest.param("export PARALLEL=; printf -v PARALLEL x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-printf-packages-only"),
+    pytest.param("export PARALLEL=; declare PARALLEL=x; parallel echo ::: a", True, "with `PARALLEL` set", id="setters_sem-export-declare-packages-only"),
+    pytest.param("HOME=/tmp/x parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-prefix-packages-only"),
+    pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export-packages-only"),
+    pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty-packages-only"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-echo-packages-only"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-outside-packages-only"),
 ])
 def test_packages_only_lane(guard, command, refused, token):
     guard(command, refused, token, packages_only=True)
+
+
+@pytest.mark.parametrize("name,value,packages_only,token", [
+    pytest.param("PARALLEL", "-I XX", False, "with `PARALLEL` set", id="session-parallel-lane"),
+    pytest.param("PARALLEL_HOME", "/tmp/parallel", False, "with `PARALLEL_HOME` set", id="session-home-lane"),
+    pytest.param("PARALLEL", "-I XX", True, "with `PARALLEL` set", id="session-parallel-packages-only"),
+    pytest.param("PARALLEL_HOME", "/tmp/parallel", True, "with `PARALLEL_HOME` set", id="session-home-packages-only"),
+])
+def test_parallel_session_environment(request, scratch, monkeypatch, name, value, packages_only, token):
+    monkeypatch.setitem(scratch.env, name, value)
+    guard = request.getfixturevalue("guard")
+    guard("parallel echo ::: a", True, token, packages_only=packages_only)
 
 
 @pytest.mark.parametrize("command,refused,token", [
