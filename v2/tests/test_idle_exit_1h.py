@@ -47,12 +47,18 @@ def test_tick_cleans_only_idle_exited_lanes(tmp_path, monkeypatch, reason, kind,
     assert cleans == []
     actions.clear()
     if cancel:
-        herdr.pane = ExitDialogPane(1, "close")
-        herdr.screen = herdr.pane.screen()
-        rt.terminals.write(address, herdr.screen)
+        pane = ExitDialogPane(1, "close")
+        rt.terminals.write(address, pane.screen())
+
+        def on_input(target, text):
+            inputs.append((target, text))
+            rt.terminals._screens[target] = pane.press(text)
+
+        rt.terminals._input = on_input
         rt.terminals.report(address, "blocked", "question")
         rt.tick()
-        assert herdr.keys == [("a", "3")]
+        assert inputs == [(address, "/exit\r"), (address, "3")]
+        assert herdr.keys == []
         assert cleans == []
     rt.terminals.exit(address, 0)
     rt.tick()

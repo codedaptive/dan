@@ -910,16 +910,34 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
     setup.herdr.births["extract"] = NOW - 120
     owned(setup.herdr, st, "extract")
     sent = []
-    setup.rt.terminals._input = lambda *text: sent.append(text)
-    setup.herdr.pane = ExitDialogPane(selected, mode)
-    setup.herdr.screen = setup.herdr.pane.screen()
-    setup.rt.terminals.write(address, setup.herdr.screen)
-    setup.herdr.fail_after_1 = fails
-    setup.herdr.reads = list(reads)
+    terminals = setup.rt.terminals
+    pane = ExitDialogPane(selected, mode)
+    show(terminals, address, pane.screen())
+    read, terminal_keys = terminals.read, terminals.keys
+    calls = []
+
+    def on_input(target, text):
+        sent.append((target, text))
+        show(terminals, target, pane.press(text))
+
+    def read_screen(target, lines=0, machine=None):
+        calls.append((target, lines))
+        if fails == "read" and sent:
+            raise TerminalError("finished", "gone")
+        if reads and len(calls) > 1:
+            return reads.pop(0)
+        return read(target, lines, machine)
+
+    def send_keys(target, pressed, machine=None):
+        if fails == "enter" and sent:
+            raise TerminalError("finished", "gone")
+        return terminal_keys(target, pressed, machine)
+
+    terminals._input, terminals.read, terminals.keys = on_input, read_screen, send_keys
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert setup.rt.stop(setup.session, st) is stopped
-    assert setup.herdr.keys == keys
-    assert sent == []
+    assert sent == [(address, {"enter": "\r", "esc": "\x1b"}.get(key, key)) for _, key in keys]
+    assert setup.herdr.keys == []
     assert "bg_until" not in st["extract"]
     assert {k: st["extract"].get(k) for k in fields} == fields
     if log:
@@ -938,18 +956,26 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
     setup.team._write_state({"extract": rec})
     address = put_seat(setup.rt, setup.session, "extract")
     st = setup.team.load_state()
+    terminals = setup.rt.terminals
+    sent = []
     if selected:
-        setup.herdr.pane = ExitDialogPane(selected, mode)
-        setup.herdr.screen = setup.herdr.pane.screen()
+        pane = ExitDialogPane(selected, mode)
+        show(terminals, address, pane.screen())
+
+        def on_input(target, text):
+            sent.append((target, text))
+            show(terminals, target, pane.press(text))
+
+        terminals._input = on_input
     else:
-        setup.herdr.screen = ("A previous dialog looked like this:\n```\nBackground work is running\n"
-                              "❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n```\n"
-                              "That was a quote, not a live dialog.\n────────────────────────────────\n"
-                              "❯\n────────────────────────────────\n")
-    setup.rt.terminals.write(address, setup.herdr.screen)
+        show(terminals, address, "A previous dialog looked like this:\n```\nBackground work is running\n"
+             "❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n```\n"
+             "That was a quote, not a live dialog.\n────────────────────────────────\n"
+             "❯\n────────────────────────────────\n")
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert [setup.rt.screen_hold(setup.session, st) for _ in range(reads)] == holds
-    assert setup.herdr.keys == [("extract", key) for key in keys]
+    assert sent == [(address, {"enter": "\r", "esc": "\x1b"}.get(key, key)) for key in keys]
+    assert setup.herdr.keys == []
     rec = st["extract"]
     if bg:
         assert rec["bg_until"] == NOW + 600
@@ -976,13 +1002,66 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     st = setup.team.load_state()
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     pane = ExitDialogPane(1, mode)
-    setup.herdr.screen = "❯ " if late else pane.screen()
-    setup.herdr.pane = None if late else pane
+    terminals = setup.rt.terminals
+    sent = []
+
+    def on_input(target, text):
+        sent.append((target, text))
+        show(terminals, target, pane.press(text))
+
+    terminals._input = on_input
+    show(terminals, address, "❯ " if late else pane.screen())
     setup.rt.confirm_exit(setup.session, st)
     if late:
-        assert setup.herdr.keys == []
-        setup.herdr.pane, setup.herdr.screen = pane, pane.screen()
-        setup.rt.terminals.write(address, pane.screen())
+        assert sent == []
+        show(terminals, address, pane.screen())
         assert setup.rt.screen_hold(setup.session, st) == "exit dialog"
-    assert setup.herdr.keys == [("extract", key) for key in keys]
+    assert sent == [(address, {"enter": "\r", "esc": "\x1b"}.get(key, key)) for key in keys]
+    assert setup.herdr.keys == []
     assert {k: st["extract"].get(k) for k in fields} == fields
+
+
+@pytest.mark.parametrize("reason, stopping_at, dialog, down, keys, reads, hold", [
+    pytest.param("asked", 999910.0, True, False, ["1", "\r"], True, False, id="asked-at-grace"),
+    pytest.param("sleep", 999910.0, True, False, ["3"], True, True, id="sleep-at-grace"),
+    pytest.param("asked", 999911.0, True, False, [], False, False, id="before-grace"),
+    pytest.param("asked", 999910.0, False, False, [], True, False, id="no-dialog"),
+    pytest.param("asked", 999910.0, True, True, ["1", "\r"], True, False, id="down-marker"),
+])
+def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_at, dialog, down, keys, reads, hold):
+    setup = exit_dialog_setup
+    setup.team._write_state({"extract": {"stop_reason": reason, "stopping_at": stopping_at,
+                                         "exit_confirmed": False, "status": "working",
+                                         "state_since": 999800.0}})
+    address = put_seat(setup.rt, setup.session, "extract")
+    terminals = setup.rt.terminals
+    terminals.report(address, "working")
+    pane = ExitDialogPane(1, "close" if hold else "unchanged")
+    show(terminals, address, pane.screen() if dialog else "❯ ")
+    sent, observed = [], []
+    read = terminals.read
+
+    def on_input(target, text):
+        sent.append((target, text))
+        show(terminals, target, pane.press(text))
+
+    def read_screen(target, lines=0, machine=None):
+        observed.append((target, lines))
+        return read(target, lines, machine)
+
+    terminals._input, terminals.read = on_input, read_screen
+    if down:
+        loop.files.write_text(setup.team.dir / "down", "down\n")
+    monkeypatch.setattr(loop.clock, "now", lambda: NOW)
+    setup.rt.tick()
+    assert sent == [(address, key) for key in keys]
+    assert bool(observed) is reads
+    assert all(target == address for target, _ in observed)
+    assert setup.herdr.keys == []
+    rec = setup.team.load_state()["extract"]
+    if hold:
+        assert rec["bg_until"] == 1_000_600.0
+        assert rec["stopping_at"] is None
+    if not dialog or not reads:
+        assert rec["stopping_at"] == stopping_at
+        assert rec["exit_confirmed"] is False

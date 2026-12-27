@@ -72,7 +72,11 @@ def parser() -> argparse.ArgumentParser:
     sp = p("down", "Ask every session to end; one that cannot stop safely is left running and named.")
     sp.add_argument("--close", action="store_true",
                     help="also remove the workspace, unless a session's owner is unknown (then it is kept)")
-    sp = p("halt"); sp.add_argument("--wait", type=int, default=180); sp.add_argument("--grace", type=int, default=60)
+    sp = p("halt", "Halt the team and keep it down. Any seat still live after --wait seconds is killed.")
+    sp.add_argument("--wait", type=int, default=180,
+                    help="seconds to wait before killing any remaining seats")
+    sp.add_argument("--grace", type=int, default=60,
+                    help="seconds before a seat still working is interrupted and sent /exit again")
     sp.add_argument("--reason", default="")
     sp = p("unhalt"); sp.add_argument("targets", nargs="*")
     p("ensure-loop", "Start the team's hc core and the loop if the team is up and they are not.")

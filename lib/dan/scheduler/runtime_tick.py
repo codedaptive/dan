@@ -1,10 +1,7 @@
-"""Runtime.tick: one observation of the team and the actions it calls for.
-
-The observation, delivery decisions and state save share one tick snapshot."""
 import copy
 import datetime as dt
 
-from dan.model.errors import HerdrError
+from dan.model.errors import HerdrError, TerminalError
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.scheduler import START_GRACE_S
 from dan.policy.at_input import AT_INPUT
@@ -17,6 +14,7 @@ from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
+from .late_exit_dialog import late_exit_dialog
 from .pending_request import pending_request
 from .plan import plan
 from .refresh_in_progress import refresh_in_progress
@@ -119,8 +117,9 @@ def tick(self):
         if here != "absent" and (here == "blocked" or st.get(k, {}).get("view")):
             try:
                 self.screen_hold(s, st)
-            except HerdrError as e:
+            except (HerdrError, TerminalError) as e:
                 self.log(f"screen {s.display}: {e}")
+    late_exit_dialog(self, sessions, status, st, now)
     for k, s in sessions.items():
         rec, here = st.get(k, {}), status.get(k)
         p = self.transcript(rec) if here == "working" and not rec.get("api_retry") else None
@@ -132,10 +131,8 @@ def tick(self):
             try:
                 if due:
                     getattr(self, act)(s, st, here)
-            except (HerdrError, OSError) as e:
+            except (HerdrError, TerminalError, OSError) as e:
                 self.log(f"{act} {s.display}: {e}")
-    # A lead can keep herdr at working through many turns. Establish the seat's own turn end before
-    # checking the hook, even with no pending mail. A command that ran can also settle awaiting_turn.
     between = set()
     for k in sessions:
         rec = st.get(k, {})
@@ -168,15 +165,8 @@ def tick(self):
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                 held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
                 keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
-    # A session marked by `restart-when-safe` is ended once it is safe to (keep_awake does not exempt it); its
-    # next start writes a fresh launch script. Only pending's queued mail keeps it: held mail and mail behind a
-    # no-turn episode stay in the store across the restart, and nothing releases them while it stays idle.
     acts += restart_marked(list(sessions), status, pending, st, now, held=held, acts=acts)
     if self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)():
-        # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
-        # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start, prompt and stop
-        # nothing. Claude's exit question is still answered (confirm_exit; the screen pass above answers it
-        # too) and alerts still go. Mail is still taken in and patrol still records; no mail reaches a session.
         acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
     waited = 0
     for a in acts:
@@ -204,17 +194,16 @@ def tick(self):
                 self.confirm_exit(s, st)
             elif a[0] == "redeliver":
                 self.redeliver(s, a[2], st)
-        except HerdrError as e:
+        except (HerdrError, TerminalError) as e:
             self.log(f"{a[0]} {s.display}: {e}")
     self.waited = waited
     if waited:
         self.log(f"{waited} action(s) wait for a fresh observation: this loop acted after its last observation")
     if not (self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)()):
-        # idle_mode "clear": an idle session goes to a handoff and is cleared instead of compacted (idle_clear).
         idle = "idle_clear" if getattr(self.team, "idle_mode", "compact") == "clear" else "refresh_idle"
         try:
             getattr(self, idle)(status, pending, st, now, held, sessions)
-        except Exception as e:          # a refresh or a clear is an economy: it never stops the loop
+        except Exception as e:
             self.log(f"{idle}: {type(e).__name__}: {e}")
         actions = AgentCheck(self.team, self.store, self.herdr, self.transcript, self.stop, self.log, self._waits)
         check_agents(self.files, self.ports.resume_turn(), actions, sessions, status, st, now, held)

@@ -7,26 +7,51 @@ import pytest
 from dan.cli.cmd_down import cmd_down
 from dan.cli.cmd_halt import cmd_halt
 from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.scheduler.runtime import Runtime
 from dan.testing.commands import commands
 from dan.testing.scheduler_put_seat import put_seat
 
-from loop_support import SCREEN_EMPTY, Clock, FakeHerdr
+from loop_support import SCREEN_EMPTY, Clock, ExitDialogPane, FakeHerdr
 
 
-def test_cmd_halt_answers_exit_dialog(halt_teams):
+@pytest.mark.parametrize("read_error, expected", [
+    pytest.param(False, ["1", "\r"], id="dialog"),
+    pytest.param(True, ["\x1b", "/exit\r"], id="read-error"),
+])
+def test_cmd_halt_answers_exit_dialog(halt_teams, read_error, expected):
     setup = halt_teams("source-and-ledger", False)
     team, rt = setup.teams[0], setup.rt
     session = team.sessions()[0]
     rt.herdr = FakeHerdr({session.agent: "working"})
     rt.herdr.births[session.agent] = 1001.0
-    rt.herdr.reads = ["Exit and stop tasks"] * 3
     team.save_state({session.key: {"starting_at": 1000.0}})
-    rt.terminals.report(put_seat(rt, session, "staff"), "working")
-    with pytest.raises(SystemExit):
-        cmd_halt(replace(setup.commands, clock=Clock()), team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
-    assert rt.herdr.keys[0] == (session.agent, "enter")
-    assert rt.herdr.prompts == []
+    address = put_seat(rt, session, "staff")
+    rt.terminals.report(address, "working" if read_error else "idle")
+    rt.terminals.write(address, SCREEN_EMPTY)
+    sent, output = [], []
+    read = rt.terminals.read
+
+    def on_input(target, text):
+        sent.append((target, text))
+        if text == "/exit\r":
+            rt.terminals._screens[target] = ExitDialogPane(1, "unchanged").screen()
+        elif text == "\r":
+            rt.terminals.exit(target, 0)
+
+    def read_screen(target, lines=0, machine=None):
+        if read_error and sent:
+            raise TerminalError("finished", "gone")
+        return read(target, lines, machine)
+
+    rt.terminals._input, rt.terminals.read = on_input, read_screen
+    ports = replace(setup.commands, clock=Clock(), out=output.append)
+    args = SimpleNamespace(reason="test", wait=6, grace=0 if read_error else 100)
+    cmd_halt(ports, team, rt, args)
+    if not read_error:
+        assert f"{session.display}: background work stopped, exiting" in output
+    assert sent == [(address, "/exit\r")] + [(address, key) for key in expected]
+    assert rt.herdr.keys == rt.herdr.prompts == []
 
 
 @pytest.mark.parametrize("workspace, closed", [(False, []), (True, ["w1"])])

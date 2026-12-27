@@ -1,7 +1,10 @@
 import copy
 
 from dan.policy.at_input import AT_INPUT
+from dan.scheduler.constants import STOP_WAIT_S
 from dan.scheduler.listed_seats import listed_seats
+from dan.scheduler.recorded_address import recorded_address
+from dan.scheduler.wait_ended import wait_ended
 
 RESTART_GRACE_S = 300
 
@@ -20,17 +23,27 @@ def cmd_sleep(ports, team, rt, a):
         ports.out(f"{s.display}: the loop restarted it {int(restarted_ago)} s ago, so it is not ended now; "
               f"run sleep again after {RESTART_GRACE_S // 60} minutes")
     elif status in AT_INPUT or a.force:
-        if not rt.stop(s, st, "asked" if a.force else "sleep"):
-            ports.out(_left_running_line(ports, s, st, base, a.force))
-        elif a.force:
-            ports.out(f"{s.display}: /exit sent; it ends with its background work")
-        else:
-            ports.out(f"{s.display}: /exit sent; it ends, or is left running if background work is running "
-                  f"(--force ends it with its work)")
-        team.save_state(st, base)
+        _stop_and_wait(ports, team, rt, s, st, base, a.force)
     else:
         ports.out(f"{s.display} is {status}: not ended, and nothing is queued; run sleep again once it is idle, "
               f"or use --force to end it now (its background agents with it)")
+
+
+def _stop_and_wait(ports, team, rt, s, st, base, force):
+    stopped = rt.stop(s, st, "asked" if force else "sleep")
+    if not stopped:
+        ports.out(_left_running_line(ports, s, st, base, force))
+    elif force:
+        ports.out(f"{s.display}: /exit sent; it ends with its background work")
+    else:
+        ports.out(f"{s.display}: /exit sent; it ends, or is left running if background work is running "
+                  f"(--force ends it with its work)")
+    team.save_state(st, base)
+    if stopped and (address := recorded_address(st[s.key])) is not None:
+        if wait_ended(rt.terminals, ports.clock, [address], STOP_WAIT_S):
+            ports.out(f"{s.display}: still running after {STOP_WAIT_S} s")
+        else:
+            ports.out(f"{s.display}: ended")
 
 
 def _left_running_line(ports, s, st, base, force):

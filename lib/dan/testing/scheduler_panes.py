@@ -22,21 +22,9 @@ class FakeHerdr(FakePanes):
         self.pane_calls = []
         self.workspace_closes = []
         self.closed = []
-        self.pane = None
-        self.reads = []
-        self.fail_after_1 = None
-
-    def _fails(self, call):
-        if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
-            raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys):
-        for k in keys:
-            if k == "enter":
-                self._fails("enter")
-            self.keys.append((target, k))
-            if self.pane:
-                self.screen = self.pane.press(k)
+        self.keys.extend((target, k) for k in keys)
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -82,8 +70,7 @@ class FakeHerdr(FakePanes):
         return self.screen
 
     def agent_read(self, target, lines=60):
-        self._fails("read")
-        return self.reads.pop(0) if self.reads else self.screen or ""
+        return self.screen or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))

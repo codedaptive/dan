@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.fakes.terminals import FakeTerminals
+from dan.model.errors import TerminalError
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
@@ -60,60 +62,111 @@ def test_exit_dialog(screen, expected):
     assert exit_dialog(screen) is expected
 
 
-@pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold, record", [
-    ("sleep", True, "close", False, ["3"], True, "address"),
-    ("idle", True, "close", False, ["3"], True, "address"),
-    ("swap", True, "close", False, ["3"], True, "address"),
-    ("agents", True, "close", False, ["3"], True, "address"),
-    pytest.param("asked", True, "unchanged", False, ["1", "enter"], False, "address", id="pending-forced"),
-    pytest.param("sleep", True, "close", False, [], False, "none", id="pending-no-identity"),
-    pytest.param("sleep", True, "close", False, [], False, "identity-only", id="identity-no-address"),
-    pytest.param("sleep", False, "close", False, [], False, "address", id="no-pending"),
-    pytest.param("sleep", False, "close", False, [], False, "confirmed", id="already-confirmed"),
-    ("sleep", True, "unchanged", False, ["3", "esc"], True, "address"),
-    ("sleep", True, "selected", False, ["3", "enter"], True, "address"),
-    ("sleep", False, "close", True, [], False, "none"),
-    ("sleep", False, "permission", False, [], False, "none"),
+@pytest.mark.parametrize("reason, pending, mode, expected_keys, hold, record", [
+    pytest.param("sleep", True, "close", ["3"], True, "address", id="sleep"),
+    pytest.param("idle", True, "close", ["3"], True, "address", id="idle"),
+    pytest.param("swap", True, "close", ["3"], True, "address", id="swap"),
+    pytest.param("agents", True, "close", ["3"], True, "address", id="agents"),
+    pytest.param("asked", True, "unchanged", ["1", "\r"], False, "address", id="pending-forced"),
+    pytest.param("sleep", True, "close", [], False, "none", id="pending-no-address"),
+    pytest.param("sleep", True, "close", [], False, "identity-only", id="identity-no-address"),
+    pytest.param("sleep", False, "close", [], False, "address", id="no-pending"),
+    pytest.param("sleep", False, "close", [], False, "confirmed", id="already-confirmed"),
+    pytest.param("sleep", True, "unchanged", ["3", "\x1b"], True, "address", id="unchanged"),
+    pytest.param("sleep", True, "selected", ["3", "\r"], True, "address", id="selected"),
+    pytest.param("sleep", False, "permission", [], False, "address", id="permission"),
+    pytest.param("sleep", True, "close", [], False, "no-terminals", id="no-terminals"),
+    pytest.param("asked", True, "read-error", [], False, "address", id="forced-read-error"),
 ])
-def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, check_hold, record):
-    keys, logs = [], []
-    screen = ["Allow this permission?" if mode == "permission" else DIALOG]
+def test_confirm_exit(tmp_path, reason, pending, mode, expected_keys, hold, record):
+    keys, logs, reads = [], [], []
+    terminals = FakeTerminals()
+    address = terminals.run("agent-a", str(tmp_path), ["claude"]).address
+    terminals.write(address, "Allow this permission?" if mode == "permission" else DIALOG)
+    read = terminals.read
 
-    def send(agent, key):
-        keys.append(key)
-        if key == "3" and mode == "close":
-            screen[0] = "❯ "
-        elif key == "3" and mode == "selected":
-            screen[0] = DIALOG.replace("❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
+    def observe_read(target, lines=0, machine=None):
+        reads.append((target, lines))
+        if mode == "read-error":
+            raise TerminalError("finished", "gone")
+        return read(target, lines, machine)
 
-    herdr = SimpleNamespace(agent_read=lambda agent, lines: screen[0], agent_send_keys=send,
-                            agent_identity=lambda agent: {"pid": 4100, "birth": 1000.0})
-    team = SimpleNamespace(halted=lambda: halted, dir=tmp_path)
-    rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append)
+    def on_input(target, key):
+        keys.append((target, key))
+        if key == "3" and mode in ("close", "selected"):
+            terminals._screens[target] = "❯ " if mode == "close" else DIALOG.replace(
+                "❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
+
+    terminals.read = observe_read
+    terminals._input = on_input
+    rt = SimpleNamespace(terminals=None if record == "no-terminals" else terminals,
+                         team=SimpleNamespace(dir=tmp_path), log=logs.append,
+                         clock=loop.clock, ports=loop_screen(), files=loop.files)
     rec = {"stop_reason": reason, "stopping_at": NOW - 1 if pending else None,
            "exit_confirmed": not pending, "state_since": NOW - 120,
            "clean_on_exit": True, "seat_resume": "a"}
-    if record in ("address", "confirmed"):
-        rec.update(seat_run("terminal-a"))
+    if record in ("address", "confirmed", "no-terminals"):
+        rec.update(seat_run(address))
     if record == "identity-only":
         rec["identity"] = {"pid": 4100, "birth": 1000.0}
     if record == "confirmed":
         rec["stopping_at"] = NOW - 1
-    rt.clock = loop.clock
-    rt.ports = loop_screen()
-    rt.files = loop.files
     with patch.object(loop.clock, "now", return_value=NOW):
         Runtime.confirm_exit(rt, SESSION, {"a": rec})
-    assert keys == expected_keys
+    assert keys == [(address, key) for key in expected_keys]
     assert rec["dialog_checked"] == rec["state_since"]
-    if check_hold:
-        assert rec["stopping_at"] is None
-        assert rec["bg_until"] == NOW + 600
-        assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
-        assert rec["clean_on_exit"] is None and rec["seat_resume"] is None
-    if not pending or record in ("none", "identity-only"):
+    if record in ("none", "identity-only", "confirmed", "no-terminals") or not pending:
+        assert reads == []
         assert rec.get("bg_until") is None
         assert rec["clean_on_exit"] is True
         assert rec["seat_resume"] == "a"
-    if mode == "permission":
-        assert logs == []
+    else:
+        assert reads and all(item == (address, 20) for item in reads)
+    if hold:
+        assert rec["stopping_at"] is None
+        assert rec["bg_until"] == 1_000_600.0
+        assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
+        assert rec["clean_on_exit"] is None and rec["seat_resume"] is None
+    if mode == "read-error":
+        assert rec["stopping_at"] is None
+
+
+@pytest.mark.parametrize("choice, selected, mode, expected, keys", [
+    pytest.param("1. Exit and stop tasks", 1, "close", None, ["1"], id="exit-close"),
+    pytest.param("1. Exit and stop tasks", 1, "unchanged", "enter", ["1", "\r"], id="exit-selected"),
+    pytest.param("1. Exit and stop tasks", 2, "unchanged", "esc", ["1", "\x1b"], id="exit-elsewhere"),
+    pytest.param("3. Stay", 1, "close", None, ["3"], id="stay-close"),
+    pytest.param("3. Stay", 3, "unchanged", "enter", ["3", "\r"], id="stay-selected"),
+    pytest.param("3. Stay", 2, "unchanged", "esc", ["3", "\x1b"], id="stay-elsewhere"),
+    pytest.param("1. Exit and stop tasks", 1, "read-error", "error", ["1"], id="read-error"),
+    pytest.param("3. Stay", 3, "key-error", "error", [], id="key-error"),
+])
+def test_answer_exit_dialog(tmp_path, choice, selected, mode, expected, keys):
+    from dan.scheduler.answer_exit_dialog import answer_exit_dialog
+    from loop_support import ExitDialogPane
+
+    sent = []
+    pane = ExitDialogPane(selected, mode)
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), ["claude"]).address
+    terminals.write(address, pane.screen())
+
+    def on_input(target, text):
+        sent.append((target, text))
+        terminals._screens[target] = pane.press(text)
+
+    terminals._input = on_input
+    if mode == "read-error":
+        def refuse_read(*args, **kwargs):
+            raise TerminalError("finished", "gone")
+        terminals.read = refuse_read
+    if mode == "key-error":
+        def refuse_keys(*args, **kwargs):
+            raise TerminalError("finished", "gone")
+        terminals.keys = refuse_keys
+    if expected == "error":
+        with pytest.raises(TerminalError):
+            answer_exit_dialog(terminals, loop_screen().screen, address, choice)
+    else:
+        assert answer_exit_dialog(terminals, loop_screen().screen, address, choice) == expected
+    assert sent == [(address, key) for key in keys]
