@@ -13,7 +13,7 @@ _KEEPS_START = _KEYWORDS | {"", ")"}
 _CLOSERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
 _PLAIN = re.compile(
     r"%[bc]|[-/F.@=p*%rwxAIERWXsStUG^MTNDn,]|[oO][nLlamcdN]|f[=+-]?[0-7?]+|[ugdY]\d+|[amc][Mwhmsd]?[-+]?\d+"
-    r"|L[kKmMpPgGtT]?[-+]?\d+|l[-+]?\d+|\[[^]]*\]"
+    r"|f[=+-][rwxstX]*|L[kKmMpPgGtT]?[-+]?\d+|l[-+]?\d+|\[[^]]*\]"
 )
 _DELIMITED = re.compile(r"([oO]?e|[fugP])(.)", re.S)
 _MAY_RUN = re.compile(r"[e+$`]")
@@ -22,10 +22,6 @@ _BRACES = re.compile(r"\{.*(?:,|\.\.).*\}", re.S)
 
 
 def glob_qualifier_commands(cmd: str) -> list[str]:
-    """Return unquoted zsh glob qualifier bodies (`e`, `oe`, `Oe`) in order, ending at the first closing delimiter.
-    An unclosed delimited form stops the list unless an expansion could close it. Raise GlobUnread for commands
-    run by name and unreadable lists that may run commands. At a command-start keyword the group can also be a
-    subshell: keep bodies read before a failure there, but still raise for a command run by name."""
     try:
         pieces = _pieces(ShellReader.lines(cmd))
     except ValueError as e:
@@ -89,7 +85,7 @@ def _keyword_bodies(pieces, start, end, word):
     try:
         return _read_group(pieces, start, end, word)[1]
     except GlobUnread as e:
-        if e.by_name:
+        if e.by_name or e.closable:
             raise
         return e.bodies
 
@@ -100,42 +96,55 @@ def _read_group(pieces, start, end, word):
     if end is None:
         raise GlobUnread(f"{word}({raw}", [])
     shown = f"{word}({raw})"
-    return shown if raw.strip() else "", _bodies(_list_text(group, shown), shown)
+    return shown if raw.strip() else "", _bodies(shown, *_list_text(group))
 
 
-def _list_text(group, shown):
-    extended = group[:2] == ["#", "q"]
-    if not extended and (group[:1] == ["#"] or "(" in group or "|" in group):
-        return ""
-    if _BRACES.search("".join(p if len(p) == 1 else "x" for p in group)):
-        raise GlobUnread(shown, [])
-    return "".join(_unquoted(p, shown) for p in group[2 * extended:])
+def _list_text(group):
+    if group[:2] == ["#", "q"]:
+        group = group[2:]
+    elif group[:1] == ["#"] or "(" in group or "|" in group:
+        return "", ""
+    braces = _BRACES.search("".join(p if len(p) == 1 else "x" for p in group))
+    limit = braces.start() if braces else len(group)
+    cut = next((i for i, p in enumerate(group[:limit]) if p.startswith("$'") and "\\" in p), limit)
+    return "".join(map(_unquoted, group[:cut])), "".join(group[cut:])
 
 
-def _bodies(text, shown):
+def _bodies(shown, text, rest):
     bodies, i = [], 0
     while i < len(text) and text[i] != ":":
         if plain := _PLAIN.match(text, i):
             i = plain.end()
             continue
         m = _DELIMITED.match(text, i)
-        end = text.find(_CLOSERS.get(m[2], m[2]), m.end()) if m else -1
+        if not m:
+            if rest or _MAY_RUN.search(text, i):
+                raise GlobUnread(shown, bodies, text.startswith(("+", "o+", "O+"), i),
+                                 closable=_EXPANSION.match(text, i) is not None)
+            return bodies
+        end = text.find(_CLOSERS.get(m[2], m[2]), m.end())
         if end < 0:
-            if (_EXPANSION if m else _MAY_RUN).search(text, i):
-                raise GlobUnread(shown, bodies, text.startswith(("+", "o+", "O+"), i))
-            break
+            return _unclosed(shown, bodies, m, rest)
         if m[1].endswith("e"):
             bodies.append(text[m.end():end])
         i = end + 1
+    if rest:
+        raise GlobUnread(shown, bodies, closable=rest.startswith("$'") or bool(_MAY_RUN.search(rest)))
     return bodies
 
 
-def _unquoted(piece, shown):
+def _unclosed(shown, bodies, m, rest):
+    expansion = _EXPANSION.search(m.string, m.start())
+    if not expansion and not rest:
+        return bodies
+    before = m.string[m.start():expansion.start() if expansion else None]
+    raise GlobUnread(shown, bodies, closable=not m[2].isalnum() or not re.search(r"\s", before))
+
+
+def _unquoted(piece):
     if len(piece) == 1 or piece[0] == "`" or piece.startswith("$("):
         return piece
     if piece.startswith("$'"):
-        if "\\" in piece:
-            raise GlobUnread(shown, [])
         return piece[2:-1]
     if piece[0] == "\\":
         return piece[1]

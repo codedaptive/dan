@@ -157,6 +157,8 @@ def test_cleanup_command_refused(tmp_path, seat, command, refused):
         ("keyword-unread-after-body", f"if(e:'{_G}':Z+f)", True),
         ("keyword-brace-after-body", f"if(e:'{_G}':{{a,b}})", True),
         ("keyword-ansi-after-body", f"if(e:'{_G}':$'\\x41')", True),
+        ("keyword-ansi-function", "if(e:'ls':$'\\x2bf')", ("glob qualifier",)),
+        ("keyword-expansion", "if(.$y)", ("glob qualifier",)),
         ("keyword-brace-in-body", f"if(e:{{'{_G}',x}}:)", ("glob qualifier",)),
         ("keyword-brace-then-function", "if(e:'ls':{.,/}+f)", ("glob qualifier",)),
         ("keyword-unclosed-expansion", "if(e:$y)", ("glob qualifier",)),
