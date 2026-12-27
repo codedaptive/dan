@@ -8,7 +8,6 @@ from zone_guard_config_seats import check_config_write, config_seat
 @pytest.mark.parametrize("seat", ["orc", "packages-lane"])
 @pytest.mark.parametrize("command,refused,check_orc_wording", [
     pytest.param("HOME='$X' git zap", ("`HOME`",), True, id="unreadable-home-alias"),
-    pytest.param("git -C ~+/r zap", ("`~+/r`",), True, id="unreadable-dir-stack-c-alias"),
     pytest.param("GIT_DIR='$X' git zap", ("`GIT_DIR`",), True, id="unreadable-git-dir-alias"),
     pytest.param("git --config-env=alias.zap=V zap", ("`--config-env=alias.zap=V`",), True,
                  id="unset-config-env-alias"),

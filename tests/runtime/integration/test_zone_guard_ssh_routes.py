@@ -53,6 +53,9 @@ from zone_guard_config_seats import check_config_write, config_seat
     ],
     *(pytest.param(seat, "git -c alias.x='!git x a' x", ("GIT:", "10 deep"),
                    id=f"ssh-route-growing-alias-{seat}") for seat in ("zoned", "designer")),
+    *(pytest.param(seat, "git -C ~+/r zap", refused, id=f"ssh-route-dir-stack-c-alias-{seat}")
+      for seat, refused in (("orc", ("git `zap`", "cannot read")), ("designer", ("git `zap`", "cannot read")),
+                            ("packages-lane", "the folder `~+/r`"))),
     *(pytest.param(seat, 'GIT_CONFIG_PARAMETERS="$X" git fetch',
                    ("GIT_CONFIG_PARAMETERS", "the guard cannot read"),
                    id=f"ssh-route-parameters-unread-value-git-{seat}")
