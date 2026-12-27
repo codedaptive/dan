@@ -183,9 +183,20 @@ prints the bytes freed per folder and in total.
   `DEV_CCJIN_SHARE` do not apply to it, nor to the quick lane, which obeys the same holds (xzpk#2; ADR 0240); it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
   job in its worktree with the same port, per `share/codeteam_job_port.py`: the port is rust or swift for a zone test
   in a Cargo or Swift package (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for
-  any other zone test; a repo job gets the port a zone test on its folder gets; every lane job shares one port,
+  any other zone test (a Swift zone test's port narrows to `swift <package root>` only as the next paragraph says); a repo job gets the port a zone test on its folder gets; every lane job shares one port,
   `lane tests`, so lane jobs take turns with each other but not with a zone test or repo job; a slot job's port is
-  its key; and any other job's is `*` (the whole tree, matching every port)). Nothing is kept for a
+  its key; and any other job's is `*` (the whole tree, matching every port)).
+  **Swift packages with their own build root** (creator #60837, buildq #60779; ADR 0284). A Swift zone or repo
+  test's port is `swift <package root>`, where the package root is the nearest folder at or above the test's folder,
+  inside the worktree, holding a `Package.swift`, written relative to the worktree, only when the team declares that
+  each Swift package builds into a root of its own: `[env] CODETEAM_SWIFT_BUILD_ROOT = "package"` in its manifest
+  (creator's setup value; Moot's per-package DerivedData is the case), read from the job record, which keeps it
+  (`job_env_keep`). Two such jobs in different package roots run side by side; two in the same root take turns. In
+  every other case the port stays `swift` for the whole tree: the key unset or any other value, no `Package.swift`
+  found, a root that cannot be read, or any error resolving it. A `swift` port matches every `swift <package root>`
+  port in the same worktree, so a job whose root is shared or unknown waits for, and holds off, every Swift job
+  there. Rust keeps one port per tree, because its packages share one cargo target folder. The budget, the
+  ceilings and every other hold are unchanged. Nothing is kept for a
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.

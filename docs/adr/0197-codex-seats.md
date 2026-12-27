@@ -344,3 +344,20 @@ form for a plugin command, so typing `/refocus` would do nothing a queued turn d
 words the refocus step for Codex. So step 7 now types only the slash commands Codex itself defines, and queues
 Dan's commands as mail naming the installed file (loop's codex-refresh-bodies, zone/loop 3f356da48). The ambiguity
 was the designer's wording in amendment 10.
+
+## Amendment 12 (2026-12-27): where the hooks-file hash lives (runtime #60463)
+
+**Who decided:** the designer, on runtime #60463 (answered #60481); shared built it (codex-hooks-sha-field,
+849cc90af).
+
+**What changed in §33 step 1:** amendment 6 said setup records the hooks-file hash "beside the trust". The trust sits
+in the team's `config.toml`, whose allowlist (amendment 7) refuses any other key, so the text had no home for the
+hash. It now names one: `hooks_sha256` under `[codex]` in the team's `install.toml`, written by the approval run
+that copies the trust and read through the install record by the launch check. A record with no hash refuses as
+`codex-trust-stale`, like a mismatch.
+
+**Why:** the install record already holds what setup installed, and the launch check already reads it. Keeping
+`config.toml` to Codex's own keys keeps amendment 7's allowlist closed.
+
+**Option not taken:** a key in `config.toml`. Codex owns that file's schema, and an extra key would open the
+allowlist.

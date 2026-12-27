@@ -3074,9 +3074,11 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
          the old one, read-only or not, with no error. So the file's mode protects nothing. The hash check before
          launch is the guard, and it refuses a profile that was replaced.
        - **Trust is kept current before launch.** The setup step that approves the plugin's hooks (step 11) records
-         the hash of the installed plugin's hooks file beside the trust it copied into `config.toml`. The launch
-         check hashes the installed hooks file again, and a mismatch refuses the launch with one §28 fault line,
-         `codex-trust-stale`, naming the approval step. A seat never starts into a trust prompt.
+         the sha256 of the installed plugin's hooks file in the same run that copies the trust into `config.toml`.
+         The hash lives in the team's install record, as `hooks_sha256` under `[codex]` in `install.toml`, never in
+         `config.toml`, whose allowlist above stays closed. The launch check hashes the installed hooks file again,
+         and a mismatch, or a record with no hash, refuses the launch with one §28 fault line, `codex-trust-stale`,
+         naming the approval step. A seat never starts into a trust prompt.
        - **A prompt in a seat's pane anyway** is never answered by loop. Loop writes one fault line, `codex-trust-prompt`,
          and the seat waits for the approval step.
      - **One explicit model.** The argv carries `-m` exactly once, with the resolver's approved model, and no `-c`,
