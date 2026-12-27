@@ -220,11 +220,11 @@ The patrol's unanswered-request policy uses the shared `dan.model.land_subject.l
 - **Order.** Each added squash goes through G6 as step 1 says. It is merged onto integration after the members already landed, and the added squashes go in approval order among themselves. A landed member is never merged again, even when an added squash was approved before it (one G6 skipped earlier). A resolution that takes the later-approved squash's side (step 1) still goes by approval time, not by place in the merge.
 - **Sets.** A set is added whole or not at all, in its own order (§17). A member that is not approved or is held keeps the whole set out of the add.
 - **The docs stamp.** The add makes no second stamp. The landing's stamp (step 4) covers the published squashes owed on the batch's base, which has not moved since. The added squashes are owed only once they publish (step 4, "Each squash is stamped once"). An add makes the stamp only when the landing's own stamp failed.
-- **When G7 has started.** The add is refused once the batch's G7 has started by any route. The tool sees that G7 started only from the mark `g7-run` leaves, and a G7 run by hand leaves none. So after an add, the batch's verdict comes only from a G7 that `g7-run` runs after the add, for the whole batch with the added squashes in its union (step 3). `land-verdict pass` is refused until then. No added squash publishes on a G7 that did not test it.
+- **When G7 has started.** The add is refused once the batch's G7 has started by any route. The tool sees that G7 started only from the mark `combined-tests-run` leaves, and a G7 run by hand leaves none. So after an add, the batch's verdict comes only from a G7 that `combined-tests-run` runs after the add, for the whole batch with the added squashes in its union (step 3). `land-verdict pass` is refused until then. No added squash publishes on a G7 that did not test it.
   - **A marker whose run is dead does not count** (Dan 1.x 8364a7a1f, ported by Coord-land #3189; ADR 2016).
-    `g7-run` records its pid and the process's start time beside the started mark. A mark whose combined-tests run
+    `combined-tests-run` records its pid and the process's start time beside the started mark. A mark whose combined-tests run
     is dead, has had its pid reused, or names no pid counts as absent, so it blocks neither an add nor a back-out. A
-    finished run no longer blocks them either. `g7-run` refuses to start while another live run holds the mark.
+    finished run no longer blocks them either. `combined-tests-run` refuses to start while another live run holds the mark.
     `land-verdict` still reads the mark as recorded, so a stale result never publishes.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.

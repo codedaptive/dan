@@ -1995,9 +1995,9 @@ use the published fallback.
   included), its rounds by `sent_back_records.py`, which `sent_back_open` reads through: `findings` lists a round's
   findings until an approval of the round's zone (published or not, or an old-form one of its change) is at or after
   that round's time, a later round's non-null `previous_approval` counting as one. A round carrying a `dropped` entry is not listed; its `previous_approval` still closes the earlier rounds. It
-  prints four lines: `findings <total>: land/findings <n>, sent-back <m>`,
+  prints four lines: `findings <total>: land/findings <n>, change review <m>`,
   `by kind: ...`, `by Reason: ...` and `by raiser: ...`, each `<name> <count>` ordered by count descending, then name.
-  Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
+  The human-readable raiser label maps stored `G7` to `combined integration tests`; `--json` retains `G7`. Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
   `(none)` and raiser Kong. The rows `record_tool_findings` files are counted with the rest, raiser `cctao`.
   Reason is the first `Reason: <tag>` in the finding's `what`, the tag a leading letter followed by letters, digits,
   `_` and `-` (so a rule id such as `secret2_x` counts whole); `(none)` when there is none.
@@ -2112,7 +2112,7 @@ use the published fallback.
     under v5.4 (`promote_validated` -> `stage7` -> `check_promotion`); under v5.5 no promote runs, and G8's
     `publish_landing` calls no validation check.
   - **The log.** One JSON object per line, each with `time`, `kind`, `rule`, `reason` (a sentence naming the rule and
-    citing SPEC v5.5 Stage 7 step N, creator #7311) and `commit`. Kinds: `load failure` (+ `test`, `zone`,
+    citing validation run step N, creator #7311) and `commit`. Kinds: `load failure` (+ `test`, `zone`,
     `run_seconds`, `test_seconds`, `load_average`, `passed_at` (rule 1; null for rule 2), `load_failures`, the count
     so far); `real failure` (+ `test`, `zone`); `fix request` (+ `test`, `zone`, `load_failures`); `run counted as
     passed` (+ `tests`); `skipped run` (+ `last_pass`). `load_average` is the tier machine's one-minute load
@@ -2164,7 +2164,7 @@ use the published fallback.
   `{"time", "zit": "zone/<zone>", "commit", "slow_tests": <flag>}` to `land/landed.log`, opens or finds the zone's
   follow-up `slow#N` in `land/slow-tests.json` (none is opened within `REPEAT_HOURS` of a closed one on the same slowest step), sends the zone's coordinator, when one is opened, a REQUEST (`slow_squash_request`) that
   asks for the fix in the zone's next squash, closed by `codeteam-land <m> squash <zone> --fixes <id>`, and sends
-  the orchestrator a `SLOW TESTS zit zone/<zone>: G4 tests ran ...` NOTE. It never holds: the zit still passes or
+  the orchestrator a `SLOW TESTS zit zone/<zone>: zone integration tests ran ...` NOTE. It never holds: the zit still passes or
   fails on its tests. `report_slow_tests` takes a keyword `request` (default `slow_followup_request`) for the
   REQUEST text.
 - **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
@@ -2173,7 +2173,7 @@ use the published fallback.
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check slot's step for the
   landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
-  `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> g7-check <zone>=<folder> ...` step
+  `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> combined-tests-check <zone>=<folder> ...` step
   over the distinct folders of those zones (one step per folder when `ZONE_CHECK_CMD` is empty, since `make check`
   alone takes no folders), labelled `compile <zone>, ... (<folder>, ...)`, run with `ZONE_CHECK=1` and the manifest's
   `ZONE_CHECK_CMD` (`check_slot_command`) pinned in front of it; none when the team has no `make check` and no `ZONE_CHECK_CMD`, and
@@ -2205,17 +2205,17 @@ use the published fallback.
   of the files reach nothing themselves, but with the suffixes off every tracked document is a naming node in
   `share/codeteam_reaching_tests.py`'s `_nodes`, so a document that names a code-read document can pull in the scripts
   that name it: the view can reach more than code would, never less. `reaching_tests` considers top-level `.py` and `.sh` scripts other than `conftest.py` and `__init__.py`, and nested `test_*.py` and `*_test.py` files, excluding dot folders and `TEST_ONE_SKIP_DIRS`. A changed file inside the test folder that is not a top-level script, including a nested test, selects the whole folder. The landing planner currently retains only top-level reached names when making steps.
-  It prints `G7: run these commands in <folder>, and only these:` and then each command, unindented, between a line
-  `--- G7 step <i> of <n>: <step> ---` and a line `--- end of G7 step <i> ---`. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
+  It prints `combined integration tests: run these commands in <folder>, and only these:` and then each command, unindented, between a line
+  `--- combined integration test step <i> of <n>: <step> ---` and a line `--- end of combined integration test step <i> ---`. Each command, printed and stored, is `( export GROUP=integration CODETEAM_TEST_GROUP=integration;
   <command>` with `)` on the next line, so a trailing `#` comment in the step command cannot swallow it; it sets both
   variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
   zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
   a persistent shell leaves neither variable set.
-  `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same steps; on a team that runs ccjin at run time it works them out again first.
+  `codeteam-land <m> combined-tests-run` (the next bullet) is the other way to run the same steps; on a team that runs ccjin at run time it works them out again first.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
-  `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
+  `combined integration tests: none reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each error's `<path>:<line>` (not a warning's) to `land-verdict fail` as a `--failure`, wherever it falls
-  (the `G7 check: fails in <folder>` lines name the reached folders the errors fall in; `G7 check: the failure names no
+  (the `combined integration check: fails in <folder>` lines name the reached folders the errors fall in; `combined integration check: the failure names no
   reached folder` says none does). The verdict sends back the squash of the zone that is the path's specific owner
   (`bin/land_v55/specific_owner.py`: the zone whose longest owned entry holding the path is neither `.` nor empty; a path held only by
   `.` or empty entries, or tied between zones, has none) or, with no specific owner or when its zone has no squash in the landing,
@@ -2223,11 +2223,11 @@ use the published fallback.
   fix-forward for the zone owning the failing code (orc on a tie or with no owner); that failure does not fail the landing, and the members no failure sends back land through G8 on the other steps' verdict.
   The same line says that a check step that prints `the check could not run:` names no code: it sends no squash back,
   so Nagatha holds the verdict and tells the orchestrator (from S-54: a refusal's file:line picks the squash).
-  Whenever there are steps it then prints one last line: `G7: give every failure that ran (a check's or a test step's, never a warning)
-  to land-verdict fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no place
-  lies on no squash: the verdict files it to orc as a finding on the landing's first change, which holds nothing, so
-  when no failure names a place nothing goes back and the landing lands through G8. A check that could not run is not
-  such a failure: it holds the verdict.` The waiting record
+  Whenever there are steps it then prints guidance beginning `combined integration tests:`: give each failure that ran
+  to `land-verdict fail` as a `--failure`, starting with its place when it has one and then its printed message. A failure
+  naming a missing item goes back to each squash that removed it. Other placeless failures hold no squash and are filed
+  to orc; when no failure names a place or a removed item, the base run decides whether the landing publishes, a squash
+  goes back, or the batch is held. A check that could not run is not such a failure: it holds the verdict. The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. On a team that runs ccjin it also keeps `"g7_no_checks"` when the landing reaches paths: the reached zones when no integration check covers the batch, else `[]`; `bin/land_v55/g7_steps.py` `g7_steps` works out both, for a single landing and a batch alike (a batch drops the files only comment-only members changed). A comment-only landing or batch has no G7
   lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
   `comment_only_squash(team, commit, base=None)` (the diff is against `base`, else the commit's parent), a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
@@ -2246,21 +2246,21 @@ use the published fallback.
   once the work order has landed (SPEC v5.4:61); G7 and
   `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
-- **G7's steps run side by side, or one after another on a ccjin team (`codeteam-land <m> g7-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
+- **G7's steps run side by side, or one after another on a ccjin team (`codeteam-land <m> combined-tests-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
   the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` or `land_batch` stores) and runs
   every step (`step_results`) in the integration folder, at once on a team that does not run ccjin, one after another in the record's order with the check slot's compile step first on a team that does (every step still runs), with the integration group's environment, each
   command as recorded (it exports `GROUP=integration` itself). On a team that runs ccjin at run time (`runs_ccjin`), it first
   works the steps out again (`g7_steps`) and saves them, with `"g7_no_checks"` when the landing reaches paths, so a landing that waited across the team's move to
   ccjin runs ccjin's steps and `land-verdict` commits G7's receipts. That read, rework and save hold the landing lock; any other team
-  runs the saved steps. Starting a run records `g7_started`, `g7_pid` and `g7_birth`; a marker with no pid, a dead process or a pid whose recorded birth differs from the live process counts as absent. A live marker refuses a second run with `combined-tests-run: combined integration tests started at <time> (combined-tests run pid <pid>) still run` (exit 5). A step's `make zone-test-one` submits to the build queue, so
-  on a team that does not run ccjin the queue, not `g7-run`, decides how many builds run together. The steps run with no landing lock held: they run for tens of
+  runs the saved steps. Starting a run records `g7_started`, `g7_pid` and `g7_birth`; a marker with no pid, a dead process or a pid whose recorded birth differs from the live process counts as absent. A live marker refuses a second run with `combined-tests-run: combined integration tests started at <time> (combined-tests-run pid <pid>) still run` (exit 5). A step's `make zone-test-one` submits to the build queue, so
+  on a team that does not run ccjin the queue, not `combined-tests-run`, decides how many builds run together. The steps run with no landing lock held: they run for tens of
   minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed or was skipped (outcome `SKIPPED`: its command exited 8, zone-tool's no check to run) with its outcome line alone;
   On a non-Jin-2 team a step that exits 0 but selects nothing fails when its zone holds an integration test file; a `rits` step uses the relevant RIT files instead. For this check an integration test file counts as a RIT file only if the file itself contains the literal `rit_selector` at a word start; another file in the same RIT root does not count merely because the root contains the selector. An unreadable file does not count. A reached zone holding a relevant test file but having no planned step gets a failing `(no step)` step. This failure goes through the base run. On the base and one-out trials, the zone's G7 selection is replanned from the landing's changed paths; no step, a step that does not pass, or a step selecting nothing fails the replanned selection.
   A failed step (any outcome but `PASS` and `SKIPPED`) is printed with its outcome line, then every line of its output prefixed `  | `, because the
   `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
-  `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed` (`<p>` counts `PASS` steps only: a skipped step proves nothing). Exit 0 when no step failed (a skipped step does not fail), 3 when one
-  did; the names of the failed steps are saved on the waiting record as `"g7_failed"`. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
-  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team g7-run's steps are the ones worked out at run time. When comparing a failed combined-tests run, each affected recorded step is rerun whole and compared by step; individual test IDs are not requested, and there is no requested-ID fault.
+  `step_lines` keeps. The last line is `combined-tests-run: <p> of <n> steps passed` (`<p>` counts `PASS` steps only: a skipped step proves nothing). Exit 0 when no step failed (a skipped step does not fail), 3 when one
+  did; the names of the failed steps are saved on the waiting record as `"g7_failed"`. With no record it refuses (`combined-tests-run: no landing waits for a verdict`); with a record that has no steps it
+  prints `combined-tests-run: no combined integration test steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team combined-tests-run's steps are the ones worked out at run time. When comparing a failed combined-tests run, each affected recorded step is rerun whole and compared by step; individual test IDs are not requested, and there is no requested-ID fault.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
@@ -2269,20 +2269,20 @@ use the published fallback.
   limit, logs `{"time", "g7": <the squash's change, or a batch's changes joined ", " in approval order>, "commit": <the squash's commit, or a batch's position>, "slow_tests"}` to `land/landed.log` and calls
   `report_slow_tests` with stage `G7` and `slow_squash_request` (its source `wo` is the squash's `zone/<zone>`, or every member's, joined ", "), the same follow-up as G4 (closed by
   `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
-- **`codeteam-land <m> g7-check ZONE=FOLDER ...`** (`bin/land_v55/cmd_g7_check.py`), run by each G7 check step
+- **`codeteam-land <m> combined-tests-check ZONE=FOLDER ...`** (`bin/land_v55/cmd_g7_check.py`), run by each G7 check step
   (`g7_check_step`, under G7's commands). It runs the pinned `ZONE_CHECK_CMD` once in the current folder as
   `sh -c '<cmd> "$@"' zone-check <distinct folders>` (in the arguments' order), or `make --no-print-directory check`
   when it is empty, with `DIR` the folder when there is only one, else `.`. It does not go through `zone-tool check`,
   which prints only the check's verdict lines and the path of its full output. It prints the whole output; on a non-zero exit, one line
-  `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
+  `combined integration check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
   holding it; `.` holds every path; an absolute path is read relative to the current folder). A line starting `error`
   opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
   that itself begins with `<path>:<line>` (cctao's findings) counts unless its text after the place (past an optional
   `:<column>` and `:`, and any white space) begins `warning`: such a line ends an error block and its places never
   count. When no error falls in a reached folder the step prints
-  `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. It sends no message: `land-verdict fail`
+  `combined integration check: the failure names no reached folder: it is the batch's (<zones>)`. It sends no message: `land-verdict fail`
   attributes the errors and files any fix-forward. Last, always,
-  `G7 check: wall time <s> s`. The step's exit code is still the check's.
+  `combined integration check: wall time <s> s`. The step's exit code is still the check's.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
     current commit (`how` `review`). CHANGE, a change ID or a commit, is resolved once, to its change ID (used only in
