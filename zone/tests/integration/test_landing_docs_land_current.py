@@ -93,21 +93,23 @@ def test_docs_land_approves_only_the_current_squash(
 
 
 @pytest.mark.parametrize(
-    "shape, expected_exit, expected_calls",
+    "shape, own, expected_exit, expected_calls",
     [
-        pytest.param("moved", None, [SQUASH], id="moved-onto-newer-develop"),
-        pytest.param("diverged", None, [SQUASH], id="diverged-boundary-joins"),
-        pytest.param("ahead", None, [SQUASH], id="ahead-boundary"),
-        pytest.param("orphan", 5, [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]],
-                     id="no-common-history"),
+        pytest.param("moved", "docs: follow squash y", None, [SQUASH], id="moved-onto-newer-develop"),
+        pytest.param("moved", "zone fix y", 5, [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]],
+                     id="moved-own-ineligible-commit"),
+        pytest.param("diverged", "docs: follow squash y", None, [SQUASH], id="diverged-boundary-joins"),
+        pytest.param("ahead", "docs: follow squash y", None, [SQUASH], id="ahead-boundary"),
+        pytest.param("orphan", "docs: follow squash y", 5,
+                     [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="no-common-history"),
     ],
 )
 def test_docs_land_counts_subjects_from_the_moved_base(
-    tmp_path, monkeypatch, capsys, shape, expected_exit, expected_calls
+    tmp_path, monkeypatch, capsys, shape, own, expected_exit, expected_calls
 ):
     ports, team, repo, _, _, _ = _batch(tmp_path, monkeypatch, 0)
     base = _git(repo, "rev-parse", "HEAD")
-    for subject in ("develop x", "develop d"):
+    for subject in ("develop x", "docs: land docs-315"):
         _git(repo, "commit", "--allow-empty", "-m", subject)
     develop = _git(repo, "rev-parse", "HEAD")
     tree = _git(repo, "rev-parse", "HEAD^{tree}")
@@ -119,7 +121,7 @@ def test_docs_land_counts_subjects_from_the_moved_base(
     elif shape == "orphan":
         boundary = _git(repo, "commit-tree", tree, "-m", "orphan z")
     source = _git(repo, "commit-tree", tree, "-p", boundary if shape == "ahead" else develop,
-                  "-m", "docs: follow squash y")
+                  "-m", own)
     squash = _git(repo, "commit-tree", tree, "-p", develop, "-p", source, "-m", "docs: land docs-follow-107")
     _git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", squash)
     team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": boundary})
@@ -147,12 +149,13 @@ def test_docs_land_counts_subjects_from_the_moved_base(
     assert exit_code == expected_exit
     assert approved_commit(ports, team, KEY) == (None if expected_exit else squash)
     assert calls == expected_calls
-    if shape == "orphan":
+    if expected_exit:
         path = team.dir / "withdrawn" / "change-1.json"
         assert path.exists()
         record = json.loads(path.read_text())
         assert (record["zone"], record["commit_id"]) == (KEY, squash)
         assert _git(repo, "for-each-ref", "--format=%(objectname)", "refs/archive/squash/change-1") == squash
+    if shape == "orphan":
         lines = capsys.readouterr().err.splitlines()
         assert len(lines) == 1
         assert boundary in lines[0] and develop in lines[0]
