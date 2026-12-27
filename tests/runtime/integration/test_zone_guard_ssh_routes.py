@@ -92,12 +92,12 @@ def test_ssh_routes(tmp_path, seat, command, refused):
                                     ("unquoted-tilde-root-alias", "home-root", "git -C ~ x"))],
     *[pytest.param(seat, "home", f"git -C {value} x", refused or f"`{value}`",
                    id=f"ssh-folder-{name}-{seat}")
-      for seat, refused in (("orc", ("git `x`", "cannot read")), ("designer", ("git `x`", "cannot read")),
+      for seat, refused in (("orc", "cannot read the alias"), ("designer", "cannot read the alias"),
                             ("packages-lane", None))
       for name, value in (("tilde-user", "~user/r"), ("tilde-plus", "~+/r"),
                           ("tilde-minus", "~-/r"), ("tilde-number", "~2/r"))],
     *[pytest.param(seat, "home", f"git -C {value} x", refused, id=f"ssh-folder-{name}-{seat}")
-      for seat, refused in (("orc", ("git `x`", "cannot read")), ("designer", "cannot read the alias"),
+      for seat, refused in (("orc", "cannot read the alias"), ("designer", "cannot read the alias"),
                             ("packages-lane", "cannot read the alias"), ("zoned", "cannot read the alias"))
       for name, value in (("tilde-glob", "~/r*"), ("tilde-brace", "~/{r,s}"), ("tilde-bracket", "~/[r]"))],
     *[pytest.param(seat, "home", f"git {option} x", "`~/x`", id=f"ssh-folder-{name}-{seat}")
