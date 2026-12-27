@@ -24,3 +24,10 @@ not be acted on without looking up what G7 was and who owned it.
 - Status lines, reports and command output say "combined integration tests failed" rather than "G7 failed", and say
   who acts next.
 - `combined-tests-run` and the other descriptive command names appear in help; the old names still run.
+
+## Amendment 1 (2026-12-27)
+
+No alias is kept. The hidden alias for the old command spellings, in "What changed" and "What a user sees" above, is
+replaced by ADR 2029 (no backward compatibility) and SPEC v5.5 §27 item 4: `g7-run` and `g7-check` are
+`combined-tests-run` and `combined-tests-check`, the old names do not run, and callers moved in the same batch
+(published 36b555c8e).
