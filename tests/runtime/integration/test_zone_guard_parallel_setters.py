@@ -64,9 +64,39 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("eval 'f() { read PARALLEL <<< --jobs; }'; export PARALLEL=; eval f; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-eval-called-in-eval"),
     pytest.param("eval 'eval \"g() { read PARALLEL <<< --jobs; }\"'; export PARALLEL=; g; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-fn-defined-in-nested-eval"),
     pytest.param("export PARALLEL=; coproc cat; parallel echo ::: a", False, None, id="setter_forms-coproc-unnamed"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs :; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-special-colon-prefix"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs export X=1; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-special-export-prefix"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs trap - INT; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-special-trap-prefix"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs unset X; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-special-unset-prefix"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs . /dev/null; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-special-dot-prefix"),
+    pytest.param("export PARALLEL=; : <<EOF\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-heredoc-colon-parameter"),
+    pytest.param("export PARALLEL=; read X <<EOF\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-heredoc-read-parameter"),
+    pytest.param("export PARALLEL=; set -A PARALLEL --jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-zsh-set-A"),
+    pytest.param("export PARALLEL=; set +A PARALLEL --jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-zsh-set-plus-A"),
+    pytest.param("export PARALLEL=; zparseopts -- j:=PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-zparseopts-array-spec"),
+    pytest.param("export PARALLEL=; zparseopts -D -- j:=PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-zparseopts-D-array-spec"),
+    pytest.param("export PARALLEL=; zparseopts -a PARALLEL j:; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-zparseopts-a"),
+    pytest.param("export PARALLEL=x; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_more-export-plain-value"),
+    pytest.param("export PARALLEL=; PARALLEL=--jobs cat; parallel echo ::: a", False, None, id="setter_forms_more-external-command-prefix"),
+    pytest.param("export PARALLEL=; : <<'EOF'\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a", False, None, id="setter_forms_more-heredoc-quoted"),
+    pytest.param("export PARALLEL=; zparseopts -- j:=X; parallel echo ::: a", False, None, id="setter_forms_more-zparseopts-other-name"),
 ])
 def test_parallel_setters(guard, command, refused, token):
     guard(command, refused, token)
+
+
+@pytest.mark.parametrize("session,command,refused", [
+    pytest.param({"PARALLEL": ""}, "n=PARALLEL; read $n <<< --jobs; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_more-session-read-expanded"),
+    pytest.param({"PARALLEL": ""}, "n=PARALLEL; printf -v $n %s --jobs; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_more-session-printf-expanded"),
+    pytest.param({"PARALLEL": ""}, 'PARALLEL=x eval "PARALLEL=--jobs"; parallel echo ::: a', ("with `PARALLEL` set",), id="setter_forms_more-session-eval-shadow"),
+    pytest.param({"PARALLEL": ""}, "PARALLEL=--jobs :; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_more-session-colon-prefix"),
+    pytest.param({}, "n=PARALLEL; read $n <<< --jobs; parallel echo ::: a", False, id="setter_forms_more-no-session-read-expanded"),
+    pytest.param({"PARALLEL": ""}, "parallel echo ::: a", False, id="setter_forms_more-session-empty-plain"),
+])
+def test_parallel_setters_session(tmp_path, session, command, refused):
+    setup = config_seat(tmp_path, "zoned")
+    setup[0].env.update(session)
+    check_config_write(setup, command, refused)
 
 
 @pytest.mark.parametrize("command,refused", [
