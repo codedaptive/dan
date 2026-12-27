@@ -48,12 +48,6 @@ def _clone_options(words):
 
 def refuse_ssh_command(ctx, args: list[str], cwd: str | None, envs: dict[str, str], *,
                        packages_only: bool) -> list[tuple[str, dict[str, str]]]:
-    """Judges each ssh command the line hands git (its words `args` after `git`, a clone's own config options, the
-    aliases in force, and the variables `envs`) as a command line git runs, under the seat's own rules (packages_only
-    as check_command takes it). An alias the line does not set is read only when check_git has placed the -C words
-    in `cwd`, from that folder's git config. A variable's value or a config the guard cannot read is refused.
-    Returns the body of each `!` alias the line runs, followed by the call's own trailing words, not yet judged,
-    with the aliases in force there."""
     if unread_parameters(envs):
         deny(f"{PKG_ROUTE}git with `GIT_CONFIG_PARAMETERS`: the guard cannot read the config git would apply; "
              "set it with -c or run git without it")
@@ -76,9 +70,10 @@ def refuse_ssh_command(ctx, args: list[str], cwd: str | None, envs: dict[str, st
         if name in GIT_BUILTINS:
             return None
         expansion = known.get(name.lower())
-        if expansion is None and cwd is not None and not _left_to_apply_alias(
-                unreadable_config(ctx, placed, envs, extra), option_aliases(placed_options + extra, envs)[1]):
-            expansion = config_alias(ctx, name, cwd, placed, envs, extra)
+        if expansion is None and cwd is not None:
+            unknown = unreadable_config(ctx, args, envs, extra)
+            if not _left_to_apply_alias(unknown, option_aliases(placed_options + extra, envs)[1]):
+                expansion = config_alias(ctx, name, cwd, args if unknown else placed, envs, extra)
         if expansion and expansion.startswith("!"):
             body = " ".join([expansion[1:], shlex.join(words[1:])]) if words[1:] else expansion[1:]
             bodies.append((body, known.copy()))

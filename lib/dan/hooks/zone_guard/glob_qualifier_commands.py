@@ -37,7 +37,10 @@ def glob_qualifier_commands(cmd: str) -> list[str]:
             found += _keyword_bodies(pieces, i, closes.get(i), word)
             word = ""
         else:
-            word, bodies = _read_group(pieces, i, closes.get(i), word)
+            shown, bodies = _read_group(pieces, i, closes.get(i), word)
+            if word.startswith("~"):
+                raise GlobUnread(shown, bodies)
+            word = shown
             found += bodies
             i = closes[i]
         i += 1
