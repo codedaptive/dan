@@ -24,6 +24,16 @@ def test_substitution_budget(guard, monkeypatch, command):
     assert result and "cannot judge this many command substitutions (5," in result
 
 
+def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
+    from dan.hooks.zone_guard import judge_substitutions
+
+    monkeypatch.setattr(judge_substitutions, "_BUDGET", 5)
+    line = "echo " + " ".join("a(e:'ls':)" for _ in range(6))
+    assert guard.decide("Bash", {"command": "echo a(e:'ls':) a(e:'ls':)"}, str(guard.a)) is None
+    result = guard.decide("Bash", {"command": line}, str(guard.a))
+    assert result and "(5," in result
+
+
 @pytest.mark.parametrize("command,refused", [
     pytest.param('codeteam2 say M general X NOTE Y "unclosed text', "message:could not read this command line", id="quoted-parens-unclosed-quote"),
     pytest.param("echo `cp {af} {bf}`", "f", id="u1-backtick-word"),
