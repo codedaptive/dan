@@ -5,4 +5,5 @@
 - Acknowledge a known documentation job and refuse an unknown ID with exit 5 — tests/unit/test_landing_external_publication.py::test_docs_done_refuses_unknown_ids
 - Completing a documentation job advances the queue — tests/unit/test_landing_documentation.py::test_next_and_done
 - List the published docs commits in order, each with the job its docs-land noted and that job's kind — tests/unit/test_landing_docs_landed.py::test_docs_landed
-- docs-land notes the docs-next job it follows before approval, and a failed note is one stderr line — tests/unit/test_landing_documentation.py::test_cmd_docs_land_notes_job
+- docs-land notes the docs-next job it follows (or none) and its request before approval, and a failed note is one stderr line — tests/unit/test_landing_documentation.py::test_cmd_docs_land_notes_job
+- docs-done and a direct docs follow-up's publish remove each closed, published docs request folder once zone/orc's newest passing ZIT run holding its commit reads back on the remote, and keep it with one kept line otherwise — tests/unit/test_landing_docs_cleanup.py::test_docs_folder_cleanup

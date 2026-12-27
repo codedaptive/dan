@@ -1714,9 +1714,9 @@ The request name is that folder's name. Before reading, the hook renames the fil
 
 ### bin/codeteam-land: docs landing and staged squashes
 
-`docs-land <wo> [--job ID]` squashes a staff-as-orc docs request alone. When
-`--job` is given, it notes the job and squash in `land/docs-landed.jsonl`
-before the approval checks; a note failure is reported on stderr. A refused
+`docs-land <wo> [--job ID]` squashes a staff-as-orc docs request alone. It
+notes the squash, request and `--job` ID (null without `--job`) in
+`land/docs-landed.jsonl` before the approval checks; a note failure is reported on stderr. A refused
 squash is withdrawn, but its note remains. The first failing check is named:
 no request commits, a subject without the `docs: follow squash` prefix, a
 squash that is not comment-only, or a squash that does not merge cleanly.
@@ -1724,6 +1724,17 @@ Published docs rows in that file carry `id`, `time`, `commit`, `squash`,
 `kind` and `job`; the reader skips notes without an `id` and returns an empty
 list when the file is missing. `kind` is `fix` for a review-fix job and `docs`
 otherwise.
+
+`docs-done <id>`, and the publish of a direct docs follow-up, remove each noted
+docs request folder whose squash is published and whose job is done or absent.
+Removal requires a passing zone/orc ZIT run holding the published commit, its
+commit read back on `[land] zone_remote`, and a folder with no uncommitted
+changes. Land uses the newest passing run that holds the commit and takes
+`folder-remove --force`'s steps, preserving a unique tip at a checkpoint ref;
+the record is retired with `removed_by` set to `docs-done` or `publish`. A
+folder failing a check is kept with one `kept <wo>: …` line and retried on the
+next `docs-done` or direct landing. Notes without a request and unpublished or
+withdrawn squashes are skipped.
 
 While a zone's squash is a landed, unpublished integration member, `squash`
 refuses its rework and `approve` refuses a different patch, both with exit 5.
