@@ -86,7 +86,7 @@ class ContinuePorts:
     open_team: Callable
     open_panes: Callable
     identity_refused: Callable
-    open_terminals: Callable[[Mapping[str, str]], Terminals | None]
+    open_terminals: Callable[[str], Terminals | None]
     open_seat_record: Callable[[Any], SeatRecord]
 
 

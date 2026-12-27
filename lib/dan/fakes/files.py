@@ -105,17 +105,25 @@ class FakeFiles:
     def _resolve(self, path, *, strict):
         if "\0" in str(path):
             raise ValueError("embedded null byte")
-        path = Path(path)
-        for _ in range(40):
-            for parent in (*reversed(path.parents), path):
-                if parent in self.links:
-                    path = _path(parent.parent / self.links[parent] / path.relative_to(parent))
-                    break
-            else:
-                return _path(path)
-        if strict:
-            raise _error(errno.ELOOP, path)
-        return _path(path)
+        prefix = Path()
+        pending = list(reversed(Path(path).parts))
+        hops = 0
+        while pending:
+            part = pending.pop()
+            if part == "..":
+                prefix = prefix / part if not prefix.parts or prefix.name == ".." else prefix.parent
+                continue
+            prefix /= part
+            if prefix not in self.links:
+                continue
+            if hops == 40:
+                if strict:
+                    raise _error(errno.ELOOP, path)
+                return prefix.joinpath(*reversed(pending))
+            hops += 1
+            pending.extend(reversed(Path(self.links[prefix]).parts))
+            prefix = prefix.parent
+        return prefix
 
     def expand_home(self, path, home):
         from dan.paths.home import expand_home

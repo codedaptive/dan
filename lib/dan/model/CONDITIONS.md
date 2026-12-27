@@ -107,6 +107,7 @@
 
 ## terminals
 
+- team_session(product) is "dan-<product>" — lib/dan/tests/test_team_session.py
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
 - The task is the final argument, and terminal labels survive lookup, filtering and changes to other labels — lib/dan/contracts/test_terminals.py::test_run_labels
 - Status events identify the state and blocking kind, and leaving working advances the turn by one — lib/dan/contracts/test_terminals.py::test_status_events

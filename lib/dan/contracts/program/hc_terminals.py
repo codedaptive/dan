@@ -32,7 +32,7 @@ def hc_live():
         folder = root / key.lower()
         folder.mkdir()
         env["XDG_RUNTIME_DIR" if key == "RUNTIME" else f"XDG_{key}_HOME"] = str(folder)
-    path = hc_socket_path(env, Path.home(), os.getuid(), Path.is_dir)
+    path = hc_socket_path(env["HC_SESSION"], env, Path.home(), os.getuid(), Path.is_dir)
     try:
         start_hc_core(binary, env, path)
         yield path, binary, env

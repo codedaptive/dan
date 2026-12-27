@@ -246,12 +246,13 @@
 
 ## Session ports
 
-- ContinuePorts requires `open_terminals` (an opener from the environment to a Terminals port, `None` with no hc) and `open_seat_record` (the team object to its SeatRecord), both with no default, and refuses `draft` — lib/dan/contracts/test_continue_ports.py::test_continue_ports
+- ContinuePorts requires `open_terminals` (an opener from a session name to a Terminals port, `None` with no hc) and `open_seat_record` (the team object to its SeatRecord), both with no default, and refuses `draft` — lib/dan/contracts/test_continue_ports.py::test_continue_ports
 
 ## terminals
 
-- The deck opens the terminals port from its environment: a working Terminals when HC_SESSION is set, none otherwise — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
-- An opener built from a configured environment gives a working core of generation 1, and gives none without HC_SESSION — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- DeckPorts.open_terminals takes a session name: a working Terminals for a named session, none for an empty name — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- An opener given a session name gives a working core of generation 1, and gives none for an empty name — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- HcCore.ensure returns whether it started a core, and stop stops it — lib/dan/contracts/integration/test_hc_core.py::test_hc_core
 - On the socket adapter, a dead core raises TerminalError `core_unreachable`, and a non-JSON reply to `version` or event subscription raises `bad_reply` — lib/dan/contracts/test_terminals.py::test_socket_failures
 
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor

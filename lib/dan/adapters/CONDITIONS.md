@@ -206,7 +206,10 @@
 
 ## terminals
 
-- SocketTerminals.from_environ finds hc's socket in hc's own order and opens a working core; without HC_SESSION it gives none — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- SocketTerminals.for_session(session, environ) finds that session's hc socket in hc's own order and opens a working core; an empty session gives none — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- hc_socket_path takes the session from its caller; an empty session gives none, and HC_SESSION in the environment is not read — lib/dan/tests/test_hc_socket_path.py
+- core_env passes only HOME, USER, LOGNAME, LANG, TMPDIR and PATH from the caller, then the seat env, then HC_SESSION and the routing keys the caller sets — lib/dan/tests/test_core_env.py
+- HcServer starts and stops a real core — lib/dan/contracts/integration/test_hc_core.py
 
 - The core must be generation 1 and version 0.1.23 or newer — lib/dan/contracts/test_terminals.py::test_version_floor
 - The task is the final argument, and terminal labels survive lookup, filtering and changes to other labels — lib/dan/contracts/test_terminals.py::test_run_labels

@@ -20,6 +20,7 @@ from dan.contracts.program.test_files import (
     record_link,
     wait_clock,
 )
+from dan.contracts.program.test_files_resolve import link_tree
 from dan.contracts.program.test_git import committed_seed, empty_repository, history_calls, repository
 from dan.contracts.program.test_git_detach import working_file
 from dan.contracts.program.test_index_backup import database

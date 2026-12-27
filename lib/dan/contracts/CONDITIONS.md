@@ -30,6 +30,7 @@
 - Both file implementations run the record and manifest contracts in files.py — lib/dan/contracts/test_files.py::test_manifest
 - Both file implementations run the lock contracts on their corresponding clock — lib/dan/contracts/test_files.py::test_timed_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
+- A link reached after '..', and a chain of links before '..', resolve as realpath does: the resolved prefix is collapsed, never the spelled path — lib/dan/contracts/test_files_resolve.py::test_resolve_through_parent
 
 ## team
 
@@ -56,7 +57,7 @@
 ## Hook team
 
 - The HookTeam contract runs against the program, fake and loop's lightweight `team_hook` — lib/dan/contracts/integration/test_hook_team.py::test_session, fixture lib/dan/contracts/integration/program/test_hook_team.py::hook_team
-- `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats, access and narrowing — lib/dan/fakes/memory_check_table.py
+- `commands()` defaults `memory_check` to `MemoryCheckTable`, which returns `None` when allowed and a rule text when refused. A test needing a refusal supplies its own seat, seats, access and narrowing — lib/dan/contracts/test_memory_check.py::test_memory_check
 
 ## Fault log
 
@@ -141,7 +142,8 @@
 - Exit, kill, removal and unknown machine produce their specified outcomes — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - Both cores emit a signaled lost event for the terminal when its kept program is killed — lib/dan/contracts/test_terminals.py::test_lost
 - No address is given out again after the core restarts: a removed terminal's and a live terminal's addresses never return, and the live one is gone — lib/dan/contracts/test_terminals.py::test_address_not_reused
-- The opener row runs on the in-memory core and on the suite's own scratch hc core, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- The opener row takes a session and runs on the in-memory core and on the suite's own scratch hc core, whose private session is named by argument, in the integration group — lib/dan/contracts/integration/test_terminals.py::test_open_terminals
+- ensure and the session's opener reach one socket; after stop the opener reports core_unreachable — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_session_socket
 - Terminals.events returns an EventStream whose take(0) returns [] when no events are waiting and whose take(timeout) returns the waiting events — lib/dan/contracts/test_terminals.py::test_take
 - A dead core socket raises TerminalError `core_unreachable` and a non-JSON reply raises `bad_reply`, from `version` and from `events`, on the real leg — lib/dan/contracts/test_terminals.py::test_socket_failures
 

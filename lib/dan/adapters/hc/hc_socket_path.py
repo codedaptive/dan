@@ -2,8 +2,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 
-def hc_socket_path(environ: Mapping[str, str], home: Path, uid: int, is_dir: Callable[[Path], bool]) -> Path | None:
-    session = environ.get("HC_SESSION")
+def hc_socket_path(session: str, environ: Mapping[str, str], home: Path, uid: int,
+                   is_dir: Callable[[Path], bool]) -> Path | None:
     if not session:
         return None
     if chosen := environ.get("HC_SOCKET"):

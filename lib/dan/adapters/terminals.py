@@ -102,8 +102,8 @@ class SocketTerminals(Terminals):
         self._core: TerminalCore | None = None
 
     @classmethod
-    def from_environ(cls, environ: Mapping[str, str]) -> "SocketTerminals | None":
-        path = hc_socket_path(environ, Path.home(), os.getuid(), Path.is_dir)
+    def for_session(cls, session: str, environ: Mapping[str, str]) -> "SocketTerminals | None":
+        path = hc_socket_path(session, environ, Path.home(), os.getuid(), Path.is_dir)
         return None if path is None else cls(str(path))
 
     @contextmanager

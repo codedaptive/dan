@@ -37,6 +37,6 @@ def continue_ports_arguments(continue_team: Team) -> dict:
         open_team=lambda *args: None,
         open_panes=lambda *args: None,
         identity_refused=lambda *args: None,
-        open_terminals=lambda env: terminals,
+        open_terminals=lambda session: terminals,
         open_seat_record=records.__getitem__,
     )

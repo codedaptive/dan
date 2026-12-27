@@ -25,7 +25,7 @@ class DeckPorts(HomePaths):
     manifest: Callable[[Path], object]
     open_team: Callable[[Path], object]
     disk_free_gib: Callable[[Path], float | None]
-    open_terminals: Callable[[Mapping[str, str]], Terminals | None]
+    open_terminals: Callable[[str], Terminals | None]
 
 
 class Screen(Protocol):

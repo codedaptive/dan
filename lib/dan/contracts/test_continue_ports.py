@@ -27,7 +27,7 @@ def test_continue_ports(continue_ports_arguments, continue_team, missing) -> Non
         return
 
     ports = ContinuePorts(**continue_ports_arguments)
-    terminals = ports.open_terminals({"HC_SOCKET": "socket"})
+    terminals = ports.open_terminals("dan-team")
     assert terminals is not None
     assert terminals.version() == TerminalCore("0.1.23", 1)
     assert ports.open_seat_record(continue_team).live_address("frey") == "t2"
