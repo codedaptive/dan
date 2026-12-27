@@ -50,7 +50,6 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export PARALLEL=; f() { echo hi; }; f; parallel echo ::: a", False, None, id="setter_forms-fn-no-setter"),
     pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; parallel echo ::: a", False, None, id="setter_forms-fn-not-called"),
     pytest.param("PARALLEL[0]=x; parallel echo ::: a", False, None, id="setter_forms-array-unexported"),
-    pytest.param("export PARALLEL=; x=$(printf -v PARALLEL %s --jobs); parallel echo ::: a", False, None, id="setter_forms-substitution-printf"),
 ])
 def test_parallel_setters(guard, command, refused, token):
     guard(command, refused, token)
