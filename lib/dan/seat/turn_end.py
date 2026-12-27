@@ -35,8 +35,7 @@ class TurnEnd:
                 msg = event.status.msg if event.status is not None else ""
             elif event.type == "turn":
                 assert event.turn is not None
-                if event.turn <= after_turn:
+                if event.turn <= after_turn or event.state is None:
                     continue
-                assert event.state is not None
                 return cls(event.turn, event.state, msg)
         return None

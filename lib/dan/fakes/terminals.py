@@ -7,6 +7,7 @@ from weakref import WeakValueDictionary
 from dan.fakes.fake_event_stream import FakeEventStream
 from dan.fakes.fake_terminals_down import FakeTerminalsDown
 from dan.fakes.fake_terminals_input import FakeTerminalsInput
+from dan.fakes.fake_terminals_state import FakeTerminalsState
 from dan.model.errors import TerminalError
 from dan.model.terminal import Terminal
 from dan.model.terminal_core import TerminalCore
@@ -17,7 +18,7 @@ from dan.ports.event_stream import EventStream
 from dan.ports.terminals import Terminals
 
 
-class FakeTerminals(FakeTerminalsInput, FakeTerminalsDown, Terminals):
+class FakeTerminals(FakeTerminalsState, FakeTerminalsInput, FakeTerminalsDown, Terminals):
     def __init__(self, core: TerminalCore = TerminalCore("0.1.23", 1),
                  on_input: Callable[[str, str], None] | None = None, machines: Set[str] = frozenset(),
                  on_start: Callable[[str, list[str], dict[str, str]], None] | None = None):

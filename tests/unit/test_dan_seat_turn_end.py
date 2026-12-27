@@ -42,6 +42,16 @@ from dan.seat.turn_end import TurnEnd
              TerminalEvent(2, "turn", "t1", turn=2, state="done")],
             1, (2, "done", ""), id="skip-prior-turn",
         ),
+        pytest.param(
+            [],
+            [TerminalEvent(1, "turn", "t1", turn=2, state=None),
+             TerminalEvent(2, "turn", "t1", turn=3, state="done")],
+            1, (3, "done", ""), id="null-state-then-state",
+        ),
+        pytest.param(
+            [], [TerminalEvent(1, "turn", "t1", turn=2, state=None)],
+            1, None, id="null-state-only",
+        ),
     ],
 )
 def test_turn_end_read(reports, feed, after_turn, expected):
@@ -54,4 +64,6 @@ def test_turn_end_read(reports, feed, after_turn, expected):
     if feed is not None:
         events = iter(feed)
 
-    assert TurnEnd.read(terminals, events, seat.address, after_turn) == TurnEnd(*expected)
+    assert TurnEnd.read(terminals, events, seat.address, after_turn) == (
+        TurnEnd(*expected) if expected is not None else None
+    )
