@@ -23,7 +23,7 @@ R = "https://user:token@host/x?access_token=y"
                                   "deploy:s3cr3t@host:x.git"),
                      "branch audit skipped (RuntimeError: git ls-remote https://mirror:backup/x.git refs/backup/*: "
                      "denied: deploy@host:x.git)",
-                     id="each-part-scrubbed-later-parts-kept"),
+                     id="later-part-scrubbed-first-url-kept"),
         pytest.param(None, None, id="clean"),
     ],
 )

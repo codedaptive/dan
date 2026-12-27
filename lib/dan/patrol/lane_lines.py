@@ -20,27 +20,27 @@ def lane_lines(ports, t, n, r, status, st, pending, now, idle_min, records=(), w
     ASLEEP WITH WORK, ABSENT WITH MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the
     loop's state per session; pending: key -> the count of its waiting mail that wakes (neither ride-along nor no-wake);
     idle_min: minutes idle before a lane with work is named; records: the team's open work-order records
-    (work_order_records); wake_mail: key -> the store ts of that waking mail (FLAG_NO_WAKE), oldest first. The lane's
-    wait rows (wait_rows: those whose stage starts with a WAIT_STAGE word) are found once and never judged or counted as
-    running, on any team. Every judged row (judged_rows: each dead row, and each non-queued ledger row with a tree or an
-    `agent-` token that v1's skip rules do not skip; never a wait row) is judged, in ledger order, by its lead's own
-    records (lead_state on the lane's session with the row's trees and tokens, §4.6), never by a quiet folder or the
-    processes in it: DEAD LEAD only when they show it ended; BLOCKED LEAD, LEAD IN RETRY WAIT or QUIET LEAD when it is
-    alive or not shown ended; HANDED BACK LEAD when it handed back; LEAD NOT FOUND when no helper of the lane's current
-    session is named by the row's `agent-` token or names its folder in a prompt, but a row whose lead ids come only
-    from its stage (stage_only_row: no `agent-` token, tree gone) gets a line only if its lead is found, listed or not.
-    Running leads, which IDLE WITH WORK and SERIAL judge, are the active non-wait rows whose lead is not found
-    (listed stage-only ones too), the judged rows whose lead is blocked, in the retry wait or quiet, and the lane's open
-    work orders whose lead is at work and whose tree no judged row and no wait row names (open_work_order_leads, which
-    measures the tree only when no lead is found; a row's trees are ports.ledger.lead_paths of its tree tokens); only a
-    dead lead counts as dead work for IDLE WITH WORK. Those work orders are counted only for an awake lane given
-    records. The parked line counts v1's parked rows less the wait rows among them (wait_rows_parked) and the judged
-    rows in neither v1 list whose lead is blocked, in the retry wait or quiet, and is left out at 0. ABSENT WITH MAIL
-    (an absent lane whose oldest such mail has waited over idle_min) is the only line a lane with no ledger rows can
-    get. v1.lane_states splits the rows by the leads of the lane's current session transcript (st[n]["transcript"], the
-    record lead_state reads); with no transcript it gets "", so v1 reads no registry and each judged row but a
-    stage-only one reads LEAD NOT FOUND. The queue, which IDLE WITH WORK, SERIAL and ASLEEP WITH WORK name, leaves out
-    retired names, a queued row whose work order the landing tool holds (ports.ledger.landing_holds on
+    (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither ride-along nor no-wake
+    (FLAG_NO_WAKE), oldest first. The lane's wait rows (wait_rows: those whose stage starts with a WAIT_STAGE word) are
+    found once and never judged or counted as running. Every judged row (judged_rows: each dead row, and each non-queued
+    ledger row with a tree or an `agent-` token that v1's skip rules do not skip; never a wait row) is judged, in ledger
+    order, by its lead's own records (lead_state on the lane's session with the row's trees and tokens, §4.6), never by
+    a quiet folder or the processes in it: DEAD LEAD only when they show it ended; BLOCKED LEAD, LEAD IN RETRY WAIT or
+    QUIET LEAD when it is alive or not shown ended; HANDED BACK LEAD when it handed back; LEAD NOT FOUND when no helper
+    of the lane's current session is named by the row's `agent-` token or names its folder in a prompt, but a row whose
+    lead ids come only from its stage (stage_only_row: no `agent-` token, tree gone) gets a line only if its lead is
+    found, listed or not. Running leads, which IDLE WITH WORK and SERIAL judge, are the active non-wait rows whose lead
+    is not found (listed stage-only ones too), the judged rows whose lead is blocked, in the retry wait or quiet, and
+    the lane's open work orders whose lead is at work and whose tree no judged row and no wait row names
+    (open_work_order_leads, which measures the tree only when no lead is found; a row's trees are
+    ports.ledger.lead_paths of its tree tokens); only a dead lead counts as dead work for IDLE WITH WORK. Those work
+    orders are counted only for an awake lane given records. The parked line counts v1's parked rows less the wait rows
+    among them (wait_rows_parked) and the judged rows in neither v1 list whose lead is blocked, in the retry wait or
+    quiet, and is left out at 0. ABSENT WITH MAIL (an absent lane whose oldest such mail has waited over idle_min) is
+    the only line a lane with no ledger rows can get. v1.lane_states splits the rows by the leads of the lane's current
+    session transcript (st[n]["transcript"]); with no transcript it gets "", so v1 reads no registry and each judged row
+    but a stage-only one reads LEAD NOT FOUND. The queue, which IDLE WITH WORK, SERIAL and ASLEEP WITH WORK name, leaves
+    out retired names, a queued row whose work order the landing tool holds (ports.ledger.landing_holds on
     <root>/wo/<lane>/<row>) and, for an awake lane given records, a row named by open_work_order_leads."""
     lane = ports.ledger.lane_states(t, n, r, now, lane_session(st, n))
     rows, active, dead = lane.rows, lane.active, lane.dead
