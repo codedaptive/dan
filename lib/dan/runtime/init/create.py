@@ -45,9 +45,9 @@ def cmd_init(session: Session, t, args):
     git(ports, t.repo, "rev-parse", "--git-dir")
     plan = Worktrees.v55_provision(session, t)
     if head_branch(ports, t.repo) != t.base and not (plan and detached_on_base(ports, t)):
-        sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
+        sys.exit(f"{t.repo} must be the checkout of {t.base}{', on it or detached at its tip' if plan else ''}; it is on "
                  f"'{head_branch(ports, t.repo) or 'no branch'}'")
-    Packages.refuse_unowned_packages(session, t)     # a code package under no lane refuses init, --dry-run too, before any write
+    Packages.refuse_unowned_packages(session, t)
     if t.repo != t.design_wt_expected():
         Output.warn(session, f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = Records.load_json(session, t.team_file, {"product": t.product, "lanes": {}})
@@ -84,6 +84,8 @@ def cmd_init(session: Session, t, args):
         return
     if stop:
         sys.exit(f"init stops at a hand step:\n  {stop}")
+    if plan and head_branch(ports, t.repo) == t.base:
+        git(ports, t.repo, "switch", "--detach", t.base)
     add_docs_seat(ports, t, new)
 
     for sub in ("roles", "launch"):

@@ -16,7 +16,7 @@ You are {{name}}, a standing session in the {{product}} codeteam, reporting to {
 
 | Item | Value |
 |---|---|
-| Checkout | `{{cwd}}`, on `{{branch}}` |
+| Checkout | `{{cwd}}`, {{checkout_at}} |
 | Your channel | `{{channel}}`, shared with {{orc}} |
 | General room | `{{general}}` |
 

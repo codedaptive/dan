@@ -34,6 +34,23 @@ def test_lane_folder_paths_and_branch(lab, branch, lab_roles):
     assert all(token in text for token in (branch, "team/wo/alpha", "ledgers/alpha/reports/archive"))
 
 
+@pytest.mark.parametrize("manifest,detached", [
+    pytest.param({"land": {"enabled": True}}, True, id="landing"),
+    pytest.param({}, False, id="non-landing"),
+])
+def test_design_folder_checkout(lab_roles, manifest, detached):
+    t = lab_roles.team(False)
+    t.m = manifest
+    t.staff = lambda: ["orc"]
+    t.tier_of = lambda name: "design"
+    t.tier_wt = lambda tier: t.repo
+    t.tier_branch = lambda tier: t.base
+    t.tiers = lambda: ["design"]
+    text = lab_roles.cl.folders_section(t, {"lanes": {}}, "orc")
+    assert ("detached at the tip of `main`" in text) is detached
+    assert ("on `main`" in text) is not detached
+
+
 def team(builder="", guard="", assistants=None):
     a = assistants or {}
     return SimpleNamespace(builder=builder, guard=guard, assistants=a, orc_name=lambda: "Orc-X",
@@ -155,6 +172,8 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
     selected_lanes = lanes if selected == "all" else {"zone": lanes["zone"]} if selected == "zone" else {}
     t = render_team(land)
     t.lab = lab
+    t.tier_of = lambda name: "design" if name in ("orc", "model-coordinator") else None
+    t.display = lambda name: name
     runtime_session.render_roles(t, {"lanes": selected_lanes})
     if land.get("enabled"):
         orc = shared_files.read_text(t.home / "roles/orc.md")
@@ -163,6 +182,10 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
         assert "migrate-v54" not in orc
     if "zone" in selected_lanes:
         assert "Coordinator-zone" in shared_files.read_text(t.home / "roles/zone.md")
+    at = "detached at the tip of `main`" if land.get("enabled") else "on `main`"
+    for seat in ("orc", "designer", "backporter", "model-coordinator"):
+        assert at in shared_files.read_text(t.home / f"roles/{seat}.md"), seat
+    assert "refs/heads/main:refs/heads/main" in shared_files.read_text(t.home / "roles/backporter.md")
     handoff = runtime_session.common_values(t)["handoff"]
     rendered = shared_files.glob(t.home / "roles", "*.md")
     assert rendered, str(t.home / "roles")
