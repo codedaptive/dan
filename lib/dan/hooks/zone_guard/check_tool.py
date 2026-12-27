@@ -1,6 +1,5 @@
 import os
 from functools import partial
-from itertools import repeat
 
 from dan.hooks.zone_guard.active import active
 from dan.hooks.zone_guard.check_build_tool import check_build_tool
@@ -18,9 +17,7 @@ from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.words.config import DIR_HELPERS, GIT_ROUTE
 from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.inner_git import inner_git
-from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.lane_session import lane_session
-from dan.hooks.zone_guard.program_text_index import program_text_index
 from dan.hooks.zone_guard.refuse_named_doc import refuse_named_doc
 from dan.hooks.zone_guard.orc_only import orc_only
 from dan.hooks.zone_guard.path_args import path_args
@@ -50,10 +47,8 @@ def check_tool(ctx, cmd, words, cwd, envs, stdin=None, process=False):
     args = words[1:]
     check_command_word(ctx, words[0], args, stdin=stdin)
     refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
-    if lane_session(ctx) and not ctx.ORC_ZONE:
-        check_interpreter_writes(ctx, cmd, words, cwd, partial(check_write, literal=True))
-        if cmd == "perl" and (index := program_text_index(cmd, words)) is not None and "`" in words[index]:
-            judge_substitutions(ctx, words[index], repeat([(cwd, stdin)]), False, envs, process)
+    write = partial(check_write, literal=True) if lane_session(ctx) and not ctx.ORC_ZONE else None
+    check_interpreter_writes(ctx, cmd, words, cwd, write, False, envs, stdin, process)
     inner_git(ctx, cmd, words, cwd, envs, stdin=stdin)
     if (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
             or cmd.startswith("python") or words[0].endswith("/moot-test")):

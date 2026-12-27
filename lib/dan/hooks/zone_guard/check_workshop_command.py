@@ -81,7 +81,7 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
         for word in sed_perl_inplace_files(cmd, args):
             check_staff_write(ctx, word, cwd, f"{cmd} -i on")
         refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
-        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write)
+        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write, True, envs or {}, stdin, process)
         return
     if cmd in ("mv", "cp", "rsync", "install", "ln", "ditto", "link"):
         _check_rsync_writes(ctx, cmd, args, cwd)
@@ -93,5 +93,5 @@ def check_workshop_command(ctx, cmd: str, args: list[str], cwd: str | None, stdi
             check_staff_write(ctx, word, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     else:
         refuse_named_doc(ctx, cmd, args, cwd, stdin, process)
-        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write)
+        check_interpreter_writes(ctx, cmd, words, cwd, check_staff_write, True, envs or {}, stdin, process)
         inner_git(ctx, cmd, words, cwd, envs or {}, workshop_only=True, stdin=stdin)

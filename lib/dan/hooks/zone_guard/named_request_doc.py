@@ -8,6 +8,7 @@ from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.mentioned_docs import PROTECTED_PREFIXES, mentioned_docs
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
+from dan.hooks.zone_guard.program_text import program_text
 from dan.hooks.zone_guard.resolve import resolve
 from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
 from dan.hooks.zone_guard.shows_write import shows_write
@@ -45,13 +46,30 @@ def _target_refusal(ctx, cmd, word, cwd, explicit):
     return None
 
 
+def _reads_only(cmd, args, text, fed):
+    if cmd == "find":
+        return not any(a.startswith(("-delete", "-exec", "-ok", "-fprint", "-fls")) for a in args)
+    if cmd in ("awk", "gawk", "mawk", "nawk"):
+        return not shows_write(cmd, text)
+    if cmd == "perl":
+        if sed_perl_inplace_files(cmd, args):
+            return False
+    elif cmd in ("python", "python3"):
+        if args[:2] in (["-m", "py_compile"], ["-m", "compileall"]):
+            return True
+    elif cmd != "node":
+        return False
+    if program := program_text(cmd, [cmd, *args]):
+        return not shows_write(cmd, program[1])
+    return fed and not shows_write(cmd, text)
+
+
 def _written_docs(ctx, cmd, args, stdin):
     text = " ".join(args)
-    if stdin is UNREAD or stdin is PIPED:
+    fed = stdin is UNREAD or stdin is PIPED
+    if fed:
         text = f"{text} {ctx.state.TOP_LEVEL_COMMAND}"
-    if shows_write(text) or (cmd == "perl" and sed_perl_inplace_files(cmd, args)):
-        return mentioned_docs(text)
-    return []
+    return [] if _reads_only(cmd, args, text, fed) else mentioned_docs(text)
 
 
 def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object,
