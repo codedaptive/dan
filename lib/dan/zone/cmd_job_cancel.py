@@ -2,9 +2,10 @@ import signal
 from pathlib import Path
 
 from dan.model.errors import ProcessError
+from dan.zone.constants import COULD_NOT_RUN
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
-from dan.zone.update_job import update_job
+from dan.zone.update_job import STALLED, update_job
 
 
 def cmd_job_cancel(args, *, ports):
@@ -18,15 +19,27 @@ def cmd_job_cancel(args, *, ports):
     if not tickets:
         print("nothing queued to cancel")
         return 0
+    stalled = False
     for t in tickets:
-        done = update_job(q, t, when="queued", state="broken", reason="cancelled", exit="unknown",
-                          exit_reason="cancelled", finished=ports.clock.now(), ports=ports)
-        print(f"{t}: {'cancelled' if done else _NOT_QUEUED if by_worktree else _stop_running(q, t, ports)}")
-    return 0
+        outcome = _cancel(q, t, by_worktree, ports)
+        print(f"{t}: {outcome}")
+        stalled = stalled or outcome == _NOT_RECORDED
+    return COULD_NOT_RUN if stalled else 0
 
 
 _NOT_QUEUED = "not queued (running, finished or unknown); left as it is"
 _NOT_HERE = "not queued or running (finished or unknown); left as it is"
+_NOT_RECORDED = "the cancel could not be recorded (the queue lock could not be taken); left as it is"
+
+
+def _cancel(q, t, by_worktree, ports):
+    done = update_job(q, t, when="queued", state="broken", reason="cancelled", exit="unknown",
+                      exit_reason="cancelled", finished=ports.clock.now(), ports=ports)
+    if done is STALLED:
+        return _NOT_RECORDED
+    if done:
+        return "cancelled"
+    return _NOT_QUEUED if by_worktree else _stop_running(q, t, ports)
 
 
 def _stop_running(q, t, ports):
@@ -38,6 +51,8 @@ def _stop_running(q, t, ports):
     if job.get("stopped") is not None:
         return "already stopping; left as it is"
     job = update_job(q, t, when="running", stopped=ports.clock.monotonic(), reason="cancelled", ports=ports)
+    if job is STALLED:
+        return _NOT_RECORDED
     if job is None:
         return _NOT_HERE
     if job.get("fallback"):

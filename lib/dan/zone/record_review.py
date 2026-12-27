@@ -1,4 +1,8 @@
 """Record one review's verdict and findings in a worktree's test guards' state file."""
+import errno
+from contextlib import ExitStack
+
+from dan.model.errors import FileError
 from dan.zone._guards_load_strict import _guards_load_strict
 from dan.zone._guards_save import _guards_save
 from dan.zone.guards_lock import guards_lock
@@ -32,7 +36,14 @@ def record_review(folder, review: dict, *, zone: str, wo: str, ports) -> dict:
         "findings": findings,
         "time": local_time(ports.clock).isoformat(timespec="seconds"),
     }
-    with guards_lock(folder, ports=ports):
+    with ExitStack() as held:
+        try:
+            held.enter_context(guards_lock(folder, ports=ports))
+        except OSError as error:
+            if error.errno != errno.ETIMEDOUT:
+                raise
+            raise FileError(errno.ETIMEDOUT, f"review {row['unit']} verdict {row['verdict']} not recorded, the guard "
+                            "lock was held past its deadline; record it again", error.filename) from error
         g = _guards_load_strict(folder, ports=ports)
         g.setdefault("reviews", []).append(row)
         _guards_save(folder, g, ports=ports)

@@ -16,6 +16,7 @@ from dan.zone.constants import COULD_NOT_RUN
 from dan.zone.exit_on_crash import exit_on_crash
 from dan.zone.jin_team import jin_team
 from dan.zone.print_done import print_done
+from dan.zone.print_job_log import print_job_log
 from dan.zone.read_job import read_job
 from dan.zone.record_running_pid import record_running_pid
 from dan.zone.run_slot_argv import run_slot_argv
@@ -24,12 +25,13 @@ from dan.zone.run_slot_fault_line import run_slot_fault_line
 from dan.zone.run_slot_missing import RunSlotMissing
 from dan.zone.run_on_new_slot import run_on_new_slot
 from dan.zone.settle_ccjin import settle_ccjin
-from dan.zone.update_job import update_job
+from dan.zone.update_job import STALLED, update_job
 
 TICKET = env_name("CODETEAM_BUILDQ_TICKET")
 
 
 _NO_EXIT = "no exit code was collected"
+_UNSETTLED = ("queued", "running")
 
 
 def run_here(q, ticket, why, test_args, *, ports):
@@ -48,10 +50,17 @@ def run_here(q, ticket, why, test_args, *, ports):
     job = fault = None
     with contextlib.suppress(Exception):
         job = read_job(q, ticket, ports=ports)
-        if job is None or job["state"] == "running":
+        if job is None or job["state"] in _UNSETTLED:
             fault = run_slot_fault_line(rc, _log_text(q / f"{ticket}.log", ports=ports))
-            job = _settle_fault(q, ticket, rc, fault, ports=ports) if fault else _settle(q, ticket, rc, ports=ports)
-    print_done(q, job or {"ticket": ticket, "record": None, **exit_fields(rc, _NO_EXIT)}, ports=ports)
+            job = _settle_fault(q, job, rc, fault, ports=ports) if fault else _settle(q, ticket, rc, ports=ports)
+    if job is None:
+        with contextlib.suppress(Exception):
+            held = read_job(q, ticket, ports=ports)
+            job = held if held is not None and held["state"] not in _UNSETTLED else None
+    if job is STALLED:
+        print_job_log(q / f"{ticket}.log", ports=ports)
+    else:
+        print_done(q, job or {"ticket": ticket, "record": None, **exit_fields(rc, _NO_EXIT)}, ports=ports)
     return COULD_NOT_RUN if fault else rc
 
 
@@ -62,10 +71,10 @@ def _log_text(path, *, ports):
         return ""
 
 
-def _settle_fault(q, ticket, rc, fault, *, ports):
+def _settle_fault(q, job, rc, fault, *, ports):
     print(fault, file=sys.stderr, flush=True)
-    return update_job(q, ticket, state="broken", reason=fault, finished=ports.clock.now(),
-                      **exit_fields(rc, _NO_EXIT), ports=ports)
+    return job and update_job(q, job["ticket"], when=job["state"], state="broken", reason=fault,
+                              finished=ports.clock.now(), **exit_fields(rc, _NO_EXIT), ports=ports)
 
 
 def _spawn(q, ticket, test_args, *, ports):
@@ -78,22 +87,27 @@ def _spawn(q, ticket, test_args, *, ports):
 
 
 def _settle(q, ticket, rc, *, ports):
-    """Settle the job. On a ccjin team (jin_team) settle_ccjin settles it from rc alone (SPEC-build-job-exit §3): rc 0
-    done PASS, 1 done FAIL, and any other exit or a signal broken, with its exit and exit_reason kept and the no-verdict
-    reason settle_ccjin gives. Off a ccjin team it settles the job done:
+    """Settle the job, only while it is still queued (its claim stalled) or running: a job in any other state, one a
+    cancel marked broken included, is returned as read. On a ccjin team (jin_team) settle_ccjin settles it from rc
+    alone (SPEC-build-job-exit §3): rc 0 done PASS, 1 done FAIL, and any other exit or a signal broken, with its exit
+    and exit_reason kept and the no-verdict reason settle_ccjin gives. Off a ccjin team it settles the job done:
     when the test answered from an existing record (the job log says so, see log_answered)
     and that record says PASS or FAIL, the job settles as the runner's finish_run settles an answered job: the
     record's result and exit, flagged answered; this comes first, since a restamped record is fresh but still answered.
     Otherwise the exit is rc (a kill by signal N is -N, with its killed-by reason in exit_reason), with the record's
     result only when this run wrote the record (its mtime is newer than the claim's record_mtime). A record it cannot
-    read leaves the result out, never the settle. The updated job, or None."""
-    job = read_job(q, ticket, ports=ports) or {}
+    read leaves the result out, never the settle. The updated job, None when it is gone or changed state meanwhile, or
+    STALLED when Q/.lock could not be taken."""
+    job = read_job(q, ticket, ports=ports)
+    if job is None or job["state"] not in _UNSETTLED:
+        return job
+    when = job["state"]
     changes = exit_fields(rc, _NO_EXIT)
     if job.get("stopped") is not None:
-        return update_job(q, ticket, state="broken", reason=job.get("reason"), finished=ports.clock.now(),
-                          **changes, ports=ports)
+        return update_job(q, ticket, when=when, state="broken", reason=job.get("reason"),
+                          finished=ports.clock.now(), **changes, ports=ports)
     if jin_team(ports.env, ports=ports):
-        return settle_ccjin(q, ticket, rc, changes, ports=ports)
+        return settle_ccjin(q, ticket, rc, changes, when=when, ports=ports)
     path = job.get("record")
     record, fresh = {}, False
     with contextlib.suppress(OSError, ValueError):
@@ -106,7 +120,7 @@ def _settle(q, ticket, rc, *, ports):
         changes = {**exit_fields(record.get("exit", rc), _NO_EXIT), "result": record["result"], "answered": True}
     elif fresh:
         changes["result"] = record.get("result")
-    return update_job(q, ticket, state="done", finished=ports.clock.now(), **changes, ports=ports)
+    return update_job(q, ticket, when=when, state="done", finished=ports.clock.now(), **changes, ports=ports)
 
 
 def fallback_child(q, ticket, args, *, ports):

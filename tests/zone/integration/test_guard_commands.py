@@ -6,6 +6,7 @@ import json
 import pytest
 from dan.model.process import Result
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.testing.zone import fake_tree
 from dan.zone._key_groups import _key_groups
 from dan.zone._key_parts import _key_parts
@@ -14,6 +15,7 @@ from dan.zone.cmd_grant import cmd_grant
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.guard_file import GUARD_FILE
 from dan.zone.guard_run import guard_run
+from dan.zone.guards_write_back import guards_write_back
 from dan.zone.record_hit import record_hit
 from dan.zone.record_path import record_path
 
@@ -35,6 +37,39 @@ def request_ports(zone_ports, tmp_path):
 
 def save(p, key, result, time, **more):
     p.files.write_atomic(record_path(p.cwd, key), json.dumps(dict(key=key, result=result, time=time, **more)))
+
+
+def test_guards_write_back_lock_deadline(checkout, capsys, lock_deadline):
+    ports, root = checkout.ports, checkout.root
+    guard = root / ".git" / GUARD_FILE
+    guards_write_back(root, {"checks": {"first": "PASS"}}, ports=ports)
+    before = ports.files.read_bytes(guard)
+    changed = json.loads(before)
+    changed["checks"]["waited"] = "PASS"
+    lock_deadline("dan.zone.guards_lock")
+    guards_write_back(root, changed, ports=ports)
+    assert ports.files.read_bytes(guard) == before
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("zone-tool: ") and "Lock still held" in lines[0]
+    assert not ports.files.exists(fault_log_path(ports.files.expanduser("~")))
+
+
+def test_grant_lock_deadline(request_ports, capsys, lock_deadline):
+    p = request_ports
+    root = p.cwd
+    p.env["ZONE_CHECK"] = "0"
+    guard_run(root, "one pk/A", "clean", False, ports=p)
+    guard = root / ".git" / GUARD_FILE
+    before = p.files.read_bytes(guard)
+    capsys.readouterr()
+    lock_deadline("dan.zone.guards_lock")
+    code = cmd_grant([str(root), "pk/A", "--reason", "review round"], ports=p)
+    output = capsys.readouterr()
+    assert code == 7
+    assert output.out == ""
+    assert any("no grant recorded" in line and "deadline" in line for line in output.err.splitlines())
+    assert p.files.read_bytes(guard) == before
 
 
 @pytest.mark.parametrize("landing", [False, True])

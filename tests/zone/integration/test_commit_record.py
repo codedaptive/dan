@@ -4,8 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-from dan.failures.parse_fault_line import parse_fault_line
-from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 from dan.paths.fault_log import fault_log_path
 from dan.zone.append_commit_record import append_commit_record
 from dan.zone.cmd_commit_record import cmd_commit_record
@@ -25,22 +23,19 @@ def sparse_repo(checkout, request):
     return checkout
 
 
-def test_append_commit_record_lock_wait(checkout):
+def test_append_commit_record_lock_wait(checkout, capsys, lock_deadline):
     ports, root = checkout.ports, checkout.root
     path = Path(ports.git.git_dir(str(root))) / "zone-test-commits.jsonl"
-    holder = ports.files.lock(path)
-    assert holder is not None
-    ports.files.write_locked(holder, '{"pid": 4242}\n')
-    ports.clock.call_later(LOCK_WAIT_BOUND + 1, lambda: ports.files.unlock(holder))
+    lock_deadline("dan.zone.append_commit_record")
     append_commit_record(root, "waited", {"commit": "abc", "clean": True, "group": "unit",
                                           "result": "PASS", "time": "now"}, ports=ports)
-    log = fault_log_path(ports.files.expanduser("~"))
-    lines = ports.files.read_text(log).splitlines() if ports.files.exists(log) else []
+    entry = json.loads(ports.files.read_text(path).splitlines()[-1])
+    assert (entry["commit"], entry["key"], entry["result"], entry["reason"], entry["detail"]) == (
+        "abc", "waited", "PASS", "lock-wait", "unlocked")
+    lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1
-    fault = parse_fault_line(lines[0])
-    assert fault is not None
-    assert (fault.tool, fault.reason, fault.folder, fault.minutes_lost) == ("ccdan", "lock-wait", f"{path} pid 4242", 30.0)
-    assert json.loads(ports.files.read_text(path).splitlines()[-1])["key"] == "waited"
+    assert lines[0].startswith("zone-tool: ") and "Lock still held" in lines[0]
+    assert not ports.files.exists(fault_log_path(ports.files.expanduser("~")))
 
 
 SKIPPED = (".test-record.json", ".test-record-extra.log", ".ledger.md", ".ledger-closed", ".comment-review")

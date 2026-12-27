@@ -1,8 +1,10 @@
 """zone-tool grant: one more whole run of a counted key in a request worktree, logged in its guard file."""
+import sys
 
 from dan.paths.env_name import env_name
 from dan.zone.ports import local_time
 from dan.zone._guards_load_strict import _guards_load_strict
+from dan.zone.constants import COULD_NOT_RUN
 from dan.zone.grant_key import grant_key
 from dan.zone.guards_write_back import guards_write_back
 from dan.zone.key_short import key_short
@@ -40,7 +42,9 @@ def cmd_grant(args, *, ports):
     g["grants"][key] = int(g["grants"].get(key, 0)) + 1
     g["log"].append({"time": local_time(ports.clock).isoformat(timespec="seconds"), "key": key, "reason": reason,
                      "by": ports.env.get(env_name("CODETEAM_SESSION")) or "?"})
-    guards_write_back(wt, g, ports=ports)
+    if not guards_write_back(wt, g, ports=ports):
+        print(f"zone-tool grant: guard lock held past its deadline; no grant recorded in {wt}", file=sys.stderr)
+        return COULD_NOT_RUN
     shown = f"whole run of {key_short(key)}" if key.startswith("one ") else key
     print(f"granted one more {shown} in {wt}: {reason}")
     return 0

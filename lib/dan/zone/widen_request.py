@@ -1,4 +1,5 @@
 """Refresh a request's sparse paths before a check or a queue submission."""
+import errno
 import hashlib
 import json
 import sys
@@ -81,7 +82,7 @@ def _not_widened(error):
     print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
 
 
-def _widen(root, command, environ, *, ports):
+def _widen(root, command, environ, *, ports, write_record=True):
     state = widen_state(root, ports=ports)
     try:
         result = ports.proc.run(command, capture="stdout", stdin=None, env=dict(environ))
@@ -93,7 +94,7 @@ def _widen(root, command, environ, *, ports):
     if result.returncode:
         print(f"zone-tool: request folder not widened: exit {result.returncode} (the widen's stderr is above)",
               file=sys.stderr)
-    elif state is not None and state[1] is not None:
+    elif write_record and state is not None and state[1] is not None:
         try:
             write_in_place(state[0], json.dumps(state[1]), ports=ports)
         except OSError as error:
@@ -119,10 +120,16 @@ def widen_request(root, environ, *, ports):
         _widen(root, command, environ, ports=ports)
         return
     lock = state[0].with_name(state[0].name + ".lock")
+    locked_out = False
     with ExitStack() as held:
         try:
             held.enter_context(bounded_lock(ports.files, ports.clock, lock, log=fault_log_path(ports.home)))
         except OSError as error:
-            _not_widened(error)
+            locked_out = error.errno == errno.ETIMEDOUT
+            if locked_out:
+                print(f"zone-tool: widen lock held past its deadline; widen record not written: {error}",
+                      file=sys.stderr)
+            else:
+                _not_widened(error)
         if _paths_missing(root, command, environ, ports=ports):
-            _widen(root, command, environ, ports=ports)
+            _widen(root, command, environ, ports=ports, write_record=not locked_out)

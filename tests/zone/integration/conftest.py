@@ -1,9 +1,26 @@
+import errno
+from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path
 
 import pytest
+from dan.model.errors import FileError
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.testing.zone import Checkout, fake_tree
+
+
+@pytest.fixture
+def lock_deadline(monkeypatch):
+    @contextmanager
+    def deadline(files, clock, path, *, log, **kwargs):
+        raise FileError(errno.ETIMEDOUT, "Lock still held after 30 seconds", str(path))
+        yield
+
+    def install(module):
+        monkeypatch.setattr(import_module(module), "bounded_lock", deadline)
+
+    return install
 
 
 @pytest.fixture

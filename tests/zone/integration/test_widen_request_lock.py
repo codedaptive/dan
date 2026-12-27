@@ -82,6 +82,25 @@ def test_widen_once(request_tree, zone_ports, case, expected, observe_land):
         assert not files.exists(fault_log_path(zone_ports.home))
 
 
+def test_widen_request_lock_deadline(capsys, request_tree, zone_ports, observe_land, lock_deadline):
+    root, manifest = request_tree
+    git, repo = zone_ports.git, str(root)
+    git.working(repo).files["pkg/a.py"] = b"value = 1\n"
+    git.stage(repo)
+    base = git.commit(repo, "initial")
+    zone_ports.files.write_atomic(zone_ports.root / "team/land/wo/request-42.json", json.dumps({"base": base}))
+    lock_deadline("dan.zone.widen_request")
+    calls = observe_land(zone_ports, root, manifest)
+    assert widen_request(root, zone_ports.env, ports=zone_ports) is None
+    assert calls == ["check", "widen"]
+    assert not zone_ports.files.exists(zone_ports.root / "gitdirs/request-42/codeteam-widen.json")
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert "Lock still held" in lines[0] and "widen record not written" in lines[0]
+    assert "request folder not widened" not in lines[0]
+    assert not zone_ports.files.exists(fault_log_path(zone_ports.home))
+
+
 def test_lock_unavailable_widens_without_lock(capsys, request_tree, zone_ports, tmp_path, observe_land):
     root, manifest = request_tree
     gitdir = tmp_path / "gitdirs/request-42"

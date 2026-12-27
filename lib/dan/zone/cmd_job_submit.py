@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from dan.jin.argv import proof_level
-from dan.model.errors import CouldNotRunRefusal, JinError
+from dan.model.errors import CouldNotRunRefusal, JinError, LockStall
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.ccjin_unselected import ccjin_unselected
@@ -19,6 +19,7 @@ from dan.zone.jin_team import jin_team
 from dan.zone.lane_nameless import lane_nameless
 from dan.zone.new_job import new_job
 from dan.zone.parse_submit import parse_submit
+from dan.zone.pause_until import pause_until
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
@@ -122,6 +123,10 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
     try:
         ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports, prove=use_jin)
         why = ensure_runner(q, deadline=deadline, ports=ports) if written else None
+    except LockStall as e:
+        ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose="queue the job",
+                                    outcome="the test runs here without a job")
+        why = f"the queue failed: {type(e).__name__}: {e}"
     except Exception as e:
         why = f"the queue failed: {type(e).__name__}: {e}"
     if why and (not use_jin or ticket is None):
@@ -137,11 +142,15 @@ def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
 
 
 def _clear_submitter(q, ticket, *, ports):
-    with ports.rules.queue_lock(ports, q):
-        job = read_job(q, ticket, ports=ports)
-        if job is not None and job["state"] == "queued" and job.get("submitter") == ports.pid:
-            job["submitter"] = None
-            ports.rules.store_job(ports, q, ticket, job)
+    try:
+        with ports.rules.queue_lock(ports, q):
+            job = read_job(q, ticket, ports=ports)
+            if job is not None and job["state"] == "queued" and job.get("submitter") == ports.pid:
+                job["submitter"] = None
+                ports.rules.store_job(ports, q, ticket, job)
+    except LockStall as e:
+        ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"clear the submitter of job {ticket}",
+                                    outcome="the job keeps its submitter")
 
 
 def _wait_for_submission(q, ticket, wait, record, test_args, deadline, use_jin, *, ports):
@@ -155,3 +164,4 @@ def _wait_for_submission(q, ticket, wait, record, test_args, deadline, use_jin, 
             return submit_exit(code, job, ports.env, ports=ports)
         if here is not None:
             return here
+        pause_until(deadline, ports=ports)

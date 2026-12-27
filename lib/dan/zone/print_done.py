@@ -1,7 +1,8 @@
 """Print a done job's log, its queue and run times, then its summary line."""
 import json
-import sys
 from pathlib import Path
+
+from dan.zone.print_job_log import print_job_log
 
 
 def _read_record(path: str | Path | None, *, ports) -> dict:
@@ -29,9 +30,7 @@ def print_done(q, job, *, ports):
     run_here) is BROKEN, and otherwise exit 0 is PASS and any other exit FAIL (a slot job's 65 included).
     The line ends `; record <path>` (`; answered from record <path>` for an answered job) only when the job has a
     record path: `zone-test: PASS (exit 0)` for a ccjin run."""
-    if ports.files.exists(q / f"{job['ticket']}.log"):
-        log = ports.files.read_text(q / f"{job['ticket']}.log", errors="replace")
-        sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
+    print_job_log(q / f"{job['ticket']}.log", ports=ports)
     times = [job.get(key) for key in ("submitted", "started", "finished")]
     if not job.get("answered") and all(isinstance(t, (int, float)) for t in times):
         submitted, started, finished = times

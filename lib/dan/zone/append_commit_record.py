@@ -1,5 +1,8 @@
 """Log one run's result at its commit in this worktree's private commit log."""
+import errno
 import json
+import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 from dan.failures.bounded_lock import bounded_lock
@@ -17,5 +20,15 @@ def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False
     if answered:
         entry["answered"] = True
     path = Path(ports.git.git_dir(str(root))) / "zone-test-commits.jsonl"
-    with bounded_lock(ports.files, ports.clock, path, log=fault_log_path(ports.files.expanduser("~")), mode=0o666):
+    with ExitStack() as held:
+        try:
+            held.enter_context(bounded_lock(ports.files, ports.clock, path,
+                                            log=fault_log_path(ports.files.expanduser("~")), mode=0o666))
+        except OSError as error:
+            if error.errno != errno.ETIMEDOUT:
+                raise
+            entry.update(reason="lock-wait", detail="unlocked")
+            ports.files.append(path, json.dumps(entry) + "\n")
+            print(f"zone-tool: commit log written without its lock: {error}", file=sys.stderr)
+            return
         ports.files.append(path, json.dumps(entry) + "\n")

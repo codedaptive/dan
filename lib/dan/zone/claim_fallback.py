@@ -1,6 +1,7 @@
 """Mark a queued job running outside the runner (a fallback run) so the runner leaves it alone."""
 import json
 
+from dan.model.errors import LockStall
 from dan.model.pid_started import pid_started
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
@@ -43,9 +44,10 @@ def claim_fallback(q, ticket, why, record, *, ports):
     its run's child's pid once it starts it; the record's mtime before the run) so the runner leaves it alone, but
     only while it is still queued and no live running job it sees (its scan and Q/.fallback-claims) holds its
     worktree and port (tree_busy; a running job with no pid counts as live). True: claimed, the test runs in the
-    fallback (run_here), also when the queue cannot be reached. False: the runner started it first, and that run is
-    the job's. None: the tree is busy, so the job stays queued. A claim rewrites Q/.fallback-claims to the claims
-    still live plus its own, so the file stays small."""
+    fallback (run_here), also when the job file is gone or the claim fails on any error. When Q/.lock could not be
+    taken it writes a lock-wait fault line and the job stays queued until the run settles it. False: not claimed; the
+    runner started it first, and that run is the job's. None: the tree is busy, so the job stays queued. A claim
+    rewrites Q/.fallback-claims to the claims still live plus its own, so the file stays small."""
     try:
         candidates = _same_tree(q, ticket, ports=ports)
         with ports.rules.queue_lock(ports, q):
@@ -63,6 +65,9 @@ def claim_fallback(q, ticket, why, record, *, ports):
                        pid_stamp=now, started=now, record_mtime=ports.files.info(record).mtime if ports.files.exists(record) else None)
             ports.rules.store_job(ports, q, job["ticket"], job)
             _record_claims(q, [*(j["ticket"] for j in live if j["ticket"] in claims), ticket], ports=ports)
+    except LockStall as e:
+        ports.rules.lock_wait_fault(ports, e, tool="zone-tool", purpose=f"claim job {ticket} for a fallback run",
+                                    outcome="the job stays queued and the test runs here")
     except Exception:
         pass
     return True
