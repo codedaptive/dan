@@ -674,8 +674,10 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `git rev-parse --verify refs/heads/<integration>`, or ending `"; integration's position could not be read: <git's error>"`, with ccwuji's answer on `answer`.
   On success, returns ccwuji's integration commit when it equals origin's, else `JjError("ccwuji back-out left integration at <position>, not at <origin> (<commit>)")`.
   `integration` is used for the empty check and the position read after a failed back-out.
-- `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
-  `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
+- `PublishRefused(JjError)`: attributes `base`, `expected`, `position` and `checked_out`, a tuple of worktree paths,
+  empty for an origin-moved refusal. With paths, the message names the checked-out base and gives a
+  `git -C <path> switch --detach` step for each path, then says to repeat. Otherwise the message is
+  `"base <base> is at <position>, not <expected>; nothing moved"`.
 - `FoldersOpen(JjError)`: defined for callers outside this module (`codeteam_jj_folders_open.py`); no function on this page raises it. Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
@@ -2353,7 +2355,7 @@ use the published fallback.
   - **The live checkout.** `bin/land_v55/publish_landing.py` `publish_landing`, which publishes a lone squash (and each
     batch member after `publish_batch`), moves the team's live checkout onto base itself when this publish moved base
     from its recorded position (`move_live_checkout`; a batch member's publish, base already there, leaves it be): a
-    clean checkout moves (`git checkout --detach <base>`, SPEC v5.5 §9 step 8), and a dirty one
+    clean checkout moves (`git switch --detach <base>`, SPEC v5.5 §9 step 8), and a dirty one
     stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file, smudged or holding its
     committed pointer, whose pointer the base keeps does not make it dirty: it moves with the checkout and keeps its
     content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, the codeteam2 loops running from it then restart (`restart_repo_loops`) only if the diff from the recorded base
@@ -2442,7 +2444,7 @@ use the published fallback.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
     member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or origin's base (when `ls-remote` reads it) is not integration's. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
-    working copy is clean (`move_live_checkout`: `git checkout --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
+    working copy is clean (`move_live_checkout`: `git switch --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
     checkout and keeps its content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, it then restarts the codeteam2 loops running from it (`restart_repo_loops`) only if the diff
     from the recorded base touches loop code (including runtime Python files under `lib/dan/` and these current or retired paths in `restart_targets`: `bin/codeteam`, `share/codeteam_launchd.py`, `share/codeteam_runner_jobs.py`,
@@ -2451,7 +2453,11 @@ use the published fallback.
     codeteam's own checkout it also requests the build queue's restart (`request_buildq_restart`, with the changed
     `bin/codeteam-buildq` and `bin/buildq/` files) under the same conditions with `restart_targets`' `buildq`; a failed
     request is a NOTE. When the checkout holds `bin/codeteam-land`, it requests the landing runners' restart (`request_runner_restarts`; each runner of that program restarts between jobs) under the same conditions with `restart_targets`' `runners`; a failed request is a NOTE. Then it records each member as published in order (its `land/v55-published.jsonl` row, `published <id>`,
-    fixes closed, NOTEs and review through `publish_landing`). A refused publish (the base moved, or a member sent back or withdrawn after it landed, `unapproved_members`) resets the batch. A member so found leaves with its set partners and its zone is told; the rest land again from G6 and publish through G8 with no second G7 (`reland_rest`). If none of the rest lands again, the publish refuses, exit 3. A single landing so found is refused with base unmoved, exit 3 (`publish_landing`). A refused move of base names `land-change --all`. Each member's record carries `review_commit`, its own squash commit, so its review request
+    fixes closed, NOTEs and review through `publish_landing`). Before publishing, if `team.repo` has HEAD attached to
+    the base, it is detached at its current commit without changing the tree; a failed detach emits one NOTE and
+    publishing continues. A Wuji refusal because the base is checked out leaves the landing intact: nothing is reset
+    or sent back. It exits 3, names every worktree path, gives a `git -C <path> switch --detach` step for each, and
+    says to repeat the same command. A refused publish (the base moved, or a member sent back or withdrawn after it landed, `unapproved_members`) resets the batch. A member so found leaves with its set partners and its zone is told; the rest land again from G6 and publish through G8 with no second G7 (`reland_rest`). If none of the rest lands again, the publish refuses, exit 3. A single landing so found is refused with base unmoved, exit 3 (`publish_landing`). A refused move of base names `land-change --all`. Each member's record carries `review_commit`, its own squash commit, so its review request
     (`bin/land_v55/ask_review.py` `ask_review`) reads that member's change (`git diff <commit>^ <commit>`), not the
     batch target.
   - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, rec, folder, failures)`:
