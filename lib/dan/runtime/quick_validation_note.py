@@ -10,6 +10,6 @@ if TYPE_CHECKING:
 
 def quick_validation_note(t: Team) -> str:
     return (
-        f"The manifest names `validate`, so Stage 7 starts no run and there is no G9: {t.orc_name()} runs quick "
+        f"The manifest names `validate`, so no full build, RIT or validation run starts: {t.orc_name()} runs quick "
         f"validation (`{validate_command(t)}`) on `candidate` before the candidate-to-main push."
     )

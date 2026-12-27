@@ -12,4 +12,4 @@ def test_nagatha_rest_runs_g7_again(runtime_session, seat_role_team):
     template = Path(__file__).resolve().parents[3] / "roles" / "assistants" / "nagatha-v55.md"
     text = runtime_session.render(template.read_text(), values)
     assert "no second G7" not in text
-    assert text.count("G7 again in full") == 2
+    assert text.count("the combined integration tests again in full") == 2

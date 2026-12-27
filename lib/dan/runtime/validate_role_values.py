@@ -18,7 +18,7 @@ def validate_role_values(t: Team, land: str) -> dict[str, str]:
                 "records the quick validation result in the push message."
             ),
             "validate_row": (
-                "| Validate the base branch's tip | none: the manifest names `validate`, so Stage 7 starts no run; "
+                "| Validate the base branch's tip | none: the manifest names `validate`, so no full build, RIT or validation run starts; "
                 f"{t.orc_name()} runs quick validation on `candidate` |"
             ),
             "validation_findings_note": "",

@@ -1,5 +1,7 @@
 # Lane: {{lane}}
 
+Name the action, not a gate or stage number; each update says the change, what ran, the result, what is blocked and who acts next.
+
 You are `{{coord}}`, zone coordinator for `{{lane}}` in the {{product}} team. Request leads do the zone's work in their own worktrees; you decide what is accepted into your standing worktree. This file is the mechanics of your seat: paths, commands, channels. Your agent file is the procedure; `rules/` are the rules. When they differ, the rules win, then this file, then the agent file.
 
 ## Your job

@@ -34,10 +34,10 @@ def land_template(ports: RuntimePorts, t, folder: Path, stem: str) -> Path | Non
 
 
 _APPROVAL_V55 = {
-    "send-back": "approved by {reviewer} (G5) and landed by {lander}; findings go back to the zone's coordinator.",
-    "fix-forward": ("approved by {reviewer} (G5) and landed by {lander}; {reviewer} sends no findings back: after the publish each "
+    "send-back": "approved by {reviewer} in approval review and landed by {lander}; findings go back to the zone's coordinator.",
+    "fix-forward": ("approved by {reviewer} in approval review and landed by {lander}; {reviewer} sends no findings back: after the publish each "
                     "code finding goes to the zone's coordinator as a FIX-FORWARD request."),
-    "scripted": ("approved by the landing tool (G5) and landed by {lander}; no finding goes back before it lands: "
+    "scripted": ("approved by the landing tool in approval review and landed by {lander}; no finding goes back before it lands: "
                  "after the publish the landing tool's checks and reviews file each finding as a FIX-FORWARD request "
                  "to the zone's coordinator."),
 }
@@ -49,8 +49,8 @@ def landing_note(t) -> str:
     reviewer = seat_name(t.m, "reviewer")
     approval = _APPROVAL_V55[review_mode(t)].format(reviewer=reviewer, lander=seat_name(t.m, "lander"))
     return (f"\n\nOn a team that lands with {program_name('codeteam-land')} (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
-            f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
-            f"`{t.integration}` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
+            f"`{t.base}` holds proven code and moves only when the landing script publishes a squash; "
+            f"`{t.integration}` is where one approved squash at a time is landed and tested by the combined integration tests. Each zone's "
             f"work goes up as one squash, {approval} "
             f"{landing_validation_sentence(t)}Only the landing script moves `{t.base}` and "
             f"`{t.integration}`; nobody commits on them.")

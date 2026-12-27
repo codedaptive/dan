@@ -4,6 +4,7 @@ import json
 from collections import OrderedDict
 from pathlib import Path
 
+from dan.policy.changed_transcripts import changed_transcripts
 from dan.ports.files import Files
 
 
@@ -20,7 +21,8 @@ class RecordsCache:
         except OSError:
             return []
         key = info.size, info.mtime_ns
-        if cached is not None and cached[0] == key:
+        to_read, _ = changed_transcripts({path: key}, {path: cached[0]} if cached is not None else {})
+        if cached is not None and not to_read:
             self._entries[path] = cached
             return cached[1]
         text = files.read_text(path, errors="replace")

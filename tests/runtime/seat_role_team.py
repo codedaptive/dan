@@ -23,7 +23,6 @@ def seat_role_team(tmp_path):
         tier_dir=lambda tier: root / tier, tiers=lambda: [], managed=lambda name: True,
         display=lambda name: name, staff=lambda: ["orc", "Docs"],
     )
-    ns.lane_exchange = lambda: None if ns.lab else ns.ex_wt()
     return ns
 
 

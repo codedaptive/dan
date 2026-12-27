@@ -27,7 +27,6 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
         assistant_link_channel=lambda name, other: root / name / other,
         tier_of=lambda name: None, staff=lambda: ["orc", "Backporter"],
     )
-    team.lane_exchange = lambda: None if team.lab else team.ex_wt()
     values = runtime_session.common_values(team)
     assert values["plan_check"] == "codeteam plan-check"
     rule = values["harness_rule"]

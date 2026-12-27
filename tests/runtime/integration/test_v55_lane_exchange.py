@@ -1,6 +1,8 @@
 # codechi:test zit
 import pytest
 
+from dan.runtime.lane_exchange import lane_exchange
+
 
 @pytest.mark.parametrize(
     ("mode", "expected"),
@@ -16,6 +18,7 @@ def test_lane_exchange(runtime_session, shared_files, tmp_path, mode, expected):
         f'worktree_root = "{tmp_path}/root"\nrepo_name = "repo"\n'
         f'integration = "merge/topic"\nmode = "{mode}"\n',
     )
-    assert runtime_session.Team(manifest).lane_exchange() == (
-        tmp_path / expected if expected is not None else None
-    )
+    team = runtime_session.Team(manifest)
+    want = tmp_path / expected if expected is not None else None
+    assert lane_exchange(team) == want
+    assert team.lane_exchange() == want
