@@ -69,9 +69,9 @@ def test_parallel_setters(guard, command, refused, token):
 
 
 @pytest.mark.parametrize("command,refused", [
-    pytest.param("f() { read PARALLEL <<< --jobs; }; x=f; export PARALLEL=; $x; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-variable-command"),
-    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; ${x:-f}; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-default-command"),
-    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; x=$(printf '\\146'); $x; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms-fn-substitution-command"),
+    pytest.param("f() { read PARALLEL <<< --jobs; }; x=f; export PARALLEL=; $x; parallel echo ::: a", ("is rewritten by the shell",), id="setter_forms-fn-variable-command"),
+    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; ${x:-f}; parallel echo ::: a", ("is rewritten by the shell",), id="setter_forms-fn-default-command"),
+    pytest.param("f() { read PARALLEL <<< --jobs; }; export PARALLEL=; x=$(printf '\\146'); $x; parallel echo ::: a", ("is rewritten by the shell",), id="setter_forms-fn-substitution-command"),
 ])
 def test_parallel_setters_no_lane(tmp_path, command, refused):
     check_config_write(config_seat(tmp_path, "orc"), command, refused)
