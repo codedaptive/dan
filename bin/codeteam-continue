@@ -58,7 +58,8 @@ def _run(job, *args, **kwargs):
     ports = ContinuePorts(files=LocalFiles(), clock=SystemClock(), home=HOME, log=LOG, state=STATE,
                           session=SESSION, plain=screen_mod.plain, prompt=screen_mod.PROMPT,
                           open_team=Team, open_panes=Herdr, identity_refused=identity_refused,
-                          open_terminals=SocketTerminals.from_environ, open_seat_record=TeamSeatRecord)
+                          open_terminals=lambda session: SocketTerminals.for_session(session, os.environ),
+                          open_seat_record=TeamSeatRecord)
     return job(ports, *args, **kwargs)
 
 
@@ -67,7 +68,7 @@ teams = partial(_run, continue_tool.teams)
 stopped = partial(_run, continue_tool.stopped)
 last_lines_above_box = partial(_run, continue_tool.last_lines_above_box)
 owner_refused = partial(_run, continue_tool.owner_refused)
-main = partial(_run, continue_tool.main, os.environ, screen_mod)
+main = partial(_run, continue_tool.main, screen_mod)
 
 
 if __name__ == "__main__":

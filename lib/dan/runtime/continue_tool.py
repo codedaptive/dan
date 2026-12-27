@@ -1,25 +1,23 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from functools import partial
 from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from dan.manifest import reader
 from dan.model.errors import HerdrError, Refused, TerminalError
 from dan.model.team_name import team_name
+from dan.model.team_session import team_session
 from dan.policy.at_input import AT_INPUT
 from dan.ports.session import ContinuePorts
 from dan.seat.terminals_transport import TerminalsTransport
 
 from .team_seats import team_seats
-
-if TYPE_CHECKING:
-    from dan.ports.terminals import Terminals
 
 
 def log(ports: ContinuePorts, msg):
@@ -104,11 +102,10 @@ class IdleSeat(NamedTuple):
     herdr_product: str | None = None
 
 
-def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
-                   tmap: dict[str, Path]) -> tuple[list[IdleSeat], dict[str, set[str]]]:
+def recorded_seats(ports: ContinuePorts, tmap: dict[str, Path]) -> tuple[list[IdleSeat], dict[str, set[str]]]:
     """The seats at their input box, at their recorded addresses, and for each team that is not stopped the agent
-    names that have a run record. A manifest or team that does not load is left out, so one bad team does not stop the
-    sweep. When hc does not answer, its team has no live seats."""
+    names that have a run record. Each team's terminals are opened by its own hc session. A manifest or team that does
+    not load is left out, so one bad team does not stop the sweep. When hc does not answer, its team has no live seats."""
     idle, recorded = [], {}
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
@@ -118,6 +115,7 @@ def recorded_seats(ports: ContinuePorts, terminals: Terminals | None,
             t = ports.open_team(str(manifest))
             st = t.load_state()
             record = ports.open_seat_record(t)
+            terminals = ports.open_terminals(team_session(product))
             try:
                 live, herdr = team_seats(terminals, record, t, st)
             except (TerminalError, OSError) as e:
@@ -196,10 +194,10 @@ def nudge(ports: ContinuePorts, h, screen, seat: IdleSeat, rec: dict, now: float
     log(ports, f"{name}: '{ERROR}' was its last output; typed continue")
 
 
-def main(ports: ContinuePorts, environ: Mapping[str, str], screen):
+def main(ports: ContinuePorts, screen):
     h = ports.open_panes(ports.session)
     tmap = teams(ports)
-    idle, recorded = recorded_seats(ports, ports.open_terminals(environ), tmap)
+    idle, recorded = recorded_seats(ports, tmap)
     st = json.loads(ports.files.read_text(ports.state)) if ports.files.exists(ports.state) else {}
     now = ports.clock.now()
     for seat in chain(idle, herdr_seats(ports, h, tmap, recorded)):
