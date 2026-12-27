@@ -118,3 +118,4 @@
 - Interrupting work returns stopped and the terminal reports idle — lib/dan/contracts/test_terminals.py::test_interrupt
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
+- `is_backporter(key, row)` is true when the row's role, or the key when the row has no role, is `backporter` in any case — lib/dan/tests/test_is_backporter.py::test_is_backporter
