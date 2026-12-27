@@ -905,18 +905,20 @@ ordered on its own once step 1 has landed, beside step 2 (§6). The designer's c
 
 ### 12.1 Which tab a seat sits in
 
+Bob's layout (Bob through creator, 2026-12-27). Tabs are named by role, never by a seat's persona or display name.
+
 | Tab | Seats |
 |---|---|
-| `direct` | The Director (an `[[assistants]]` entry with agent `director`) and the designer (role `designer`). |
-| The orchestrator's display name: `[seats] orchestrator` through `seat_name` (SPEC v5.5 §24 item 3), `Orchestrator` by default, `Orc-Dan2x` on this team | The orchestrator and the lander (`[seats] lander`, Nagatha). |
-| `staff` | Every other staff seat, as today. |
+| `Leads` | The Director (an `[[assistants]]` entry with agent `director`) and the designer (role `designer`). |
+| `Orc` | The orchestrator and the Backporter. |
+| `Staff` | The spec guard, the integration builder (the lander) and the security reviewer. |
+| `Team` | The codeteam script: the loop's own terminal (§15.2). |
 | The lane's name | Each lane, as today. |
 
 - **One rule gives a seat's tab.** It is `tab_of`, moved to the lowest place that both the herdr panes and step 2's
   start can reach, `lib/dan/manifest/tab_of.py`, and it is never copied.
 - **Who uses it.** The herdr panes use the rule until step 9, and the `herdr.tab` label uses it from step 2.
-- **The first tab.** The workspace's first tab is still the orchestrator's. It is named with the orchestrator's display
-  name (`Orchestrator` unless the manifest sets one), where today it is named `orc` (deck #7250).
+- **The first tab.** The workspace's first tab is still the orchestrator's, now named `Orc`.
 - **What does not change.** Nothing in `v2/codeteam2/herdr/` changes. Step 6 shows the tabs in the Herdr app.
 
 ### 12.2 A timed wake
@@ -1399,7 +1401,10 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   and `com.codeteam.dan.<manifest-stem>.minute` uses `StartInterval` 60 to run `codeteam2 ensure-loop <manifest>`.
   Init loads neither; launchd loads them at the next login. `codeteam teardown` unloads each agent before removing its
   plist and reports `<label>: still loaded` if unloading does not succeed. The herdr plugin's startup hook no longer
-  brings a team back.
+  brings a team back. On a v2 team, v1's `codeteam wake` stands aside and runs nothing; its plan names the minute
+  agent instead.
+- **At a team's cutover to 2.x** `ccdan init` writes both agents and they are loaded before v1's wake stands aside,
+  so the team is never without a minute `ensure-loop` runner.
 - **What retires:** runtime's cron line that runs `codeteam2 ensure-loop` every minute, once the launchd agents
   are published, so the minute agent is the one runner. The watchdog retains its missing or stale heartbeat notice;
   it calls `ensure-loop` for repair only when that team's minute agent is not loaded in launchd. A plist written by
