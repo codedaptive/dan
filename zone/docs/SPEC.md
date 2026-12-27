@@ -44,7 +44,7 @@ What each call guarantees, what it refuses, and what other zones may rely on.
 
 ### Build queue lock fault reporting
 
-`ZoneRules.queue_lock(ports, q, ticket=None)` bounds a take of `Q/.lock` by `CODETEAM_BUILDQ_LOCK_WAIT`. On timeout it raises `LockStall` without running the body; an OS error raises `LockStall` with that error as its cause. The lock operation writes no fault line. A caller that catches the stall reports its own give-up with `ports.rules.lock_wait_fault(ports, error, tool="zone-tool", purpose=..., outcome=...)`. The writer accepts an optional reason and a keyword-only tool, defaulting to the slot tool; it distinguishes a failed take from a timed-out wait, and suppresses an OS error writing the fault log.
+`ZoneRules.queue_lock(ports, q, ticket=None)` bounds a take of `Q/.lock` by `CODETEAM_BUILDQ_LOCK_WAIT`. On timeout it raises `LockStall` without running the body; an OS error raises `LockStall` with that error as its cause. The lock operation writes no fault line. A caller that catches the stall reports its own give-up with `ports.rules.lock_wait_fault(ports, error, tool="zone-tool", purpose=..., outcome=...)`. The writer accepts an optional reason, a keyword-only job and a keyword-only tool, defaulting to the slot tool; it uses the job's worktree for the fault folder when a job is supplied, otherwise the caller's folder. It distinguishes a failed take from a timed-out wait and writes `lock-wait: <failure> to <purpose> (ticket <t>); <outcome>`, omitting the ticket clause when no ticket was supplied. Deduplication uses the whole line, so different tickets are distinct. It suppresses an OS error writing the fault log.
 
 ### Lane edit rules in `dan.paths.walls`
 
@@ -1461,12 +1461,14 @@ when it prints nothing and its tree's CPU stays under `CODETEAM_HANG_CPU_PCT` pe
 the watch writes `FAILED: <scheme>: xcodebuild printed nothing for <M.m> min (<reason>); last output: <line>` on
 stderr, TERMs the tree, KILLs what survives after 10 s, and exits 124. A slot job settles itself `done` with the tool's exit when the tool ends. When its pid is gone or no longer runs its tool, the runner settles it `done` with exit `"unknown"`, only if the job file still says `running`.
 
+**Run-job claim.** Before the runner marks a run job `running`, it exclusively creates `Q/<ticket>.claim`, containing a JSON JobClaim with its pid, host and start time. If the marker exists, the runner skips the ticket for the rest of that decision. If its running-state write misses, or starting raises while the job remains queued, it removes its own marker; a successful runner settle removes the marker. A queued run job with a parsed claim naming this host and a pid no longer alive since the claim time is settled `broken` with reason `claimed by pid <pid> on <host>, which ended without running or settling the job`. An unreadable or invalid claim, a claim on another host, or a live claim is not settled by this reconciliation.
+
 **Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
 (24).
 
 **The runner's state: `Q/../queue-runner.json`** (not in Q, so every `Q/*.json` is a job). Rewritten
 atomically at every decision, and every `CODETEAM_BUILDQ_TICK` while one of the decision's writes waits for `Q/.lock`;
-a decision that raises writes no end-of-decision beat, and the next decision writes no wait beat:
+a decision that raises writes no end-of-decision beat, and the next decision writes no wait beat. During startup queue writes, each wait beat reloads the queue configuration and swap reading and writes the heartbeat directly rather than settling through a normal runner write:
 `{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "swap", "swap_max", "swap_hold", "teams"}`. `teams` is
 `{<team without its "team-" prefix>: {"running": n, "waiting": n}}` for every team with a running or queued job; jobs
 with no team count under `"-"`, and `waiting` counts every queued job, held or not. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner, and so does a held lock with no beat file once the lock is older than `CODETEAM_BUILDQ_STALE`: its age is read from the lock itself (the time the runner wrote into it, else the file's mtime), never from when a waiter started, so every waiter and `ensure_runner` agree (Coord-zonetool #41047; ADR 0172). This is the one definition: `ensure_runner` and `job wait` both use it, and `job wait` answers a hung runner as below (Coord-zonetool #39790; ADR 0170).
