@@ -14,7 +14,7 @@
 - Join locks the partner zones in order and checks membership again under lock — tests/unit/test_land_folders_ccwuji_join.py::test_join_lock_order
 - A join requires a passing check on the work tree — tests/unit/test_land_folders_require_tool_check.py::test_require_tool_check
 - Rebase overlap contains only files both sides changed, excluding root Jin output
-- Reject incomplete or unresolved Ting results before selecting checks
+- Reject cut-short or not-indexed Ting results before selecting checks; an unresolved count alone does not refuse: it is recorded on the work order, with selection_incomplete while above zero
 - Receipts replay creates, changes and deletes files idempotently
 - Zone refresh retries release the run lock before waiting — zone/tests/integration/test_land_folders_cmd_zit.py::test_zit_folder_refresh_waits_outside_lock
 - A ZIT records its tested tip, left-out paths and receipts
