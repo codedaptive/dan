@@ -27,25 +27,30 @@ WITHDRAW = ["withdraw", "orc", "--only", "rwt-docs-follow-107"]
 
 
 @pytest.mark.parametrize(
-    "ref_commit, prior, comment_only, expected_exit, approved, refusal, expected_calls",
+    "ref_commit, prior, comment_only, waiting, expected_exit, approved, refusal, expected_calls",
     [
-        pytest.param("commit-2", None, True, 5, None, f"{KEY}'s squash moved from commit-1 to commit-2",
+        pytest.param("commit-2", None, True, False, 5, None, f"{KEY}'s squash moved from commit-1 to commit-2",
                      [SQUASH], id="moved"),
-        pytest.param("commit-1", None, True, None, "commit-1", None, [SQUASH], id="current"),
-        pytest.param("commit-1", "commit-0", False, 5, None, None,
+        pytest.param("commit-1", None, True, False, None, "commit-1", None, [SQUASH], id="current"),
+        pytest.param("commit-1", "commit-0", False, False, 5, None, None,
                      [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="refused-drops-approval"),
-        pytest.param("commit-1", None, False, 5, None, None,
+        pytest.param("commit-1", None, False, False, 5, None, None,
                      [SQUASH, ["withdraw", "orc", "--only", "rwt-docs-follow-107"]], id="refused-no-approval"),
+        pytest.param("commit-1", None, False, True, 5, None, "land-verdict change-1",
+                     [SQUASH], id="refused-on-integration"),
     ],
 )
 def test_docs_land_approves_only_the_current_squash(
-    landing_case, monkeypatch, capsys, ref_commit, prior, comment_only, expected_exit, approved, refusal, expected_calls
+    landing_case, monkeypatch, capsys, ref_commit, prior, comment_only, waiting, expected_exit, approved, refusal,
+    expected_calls
 ):
     ports, team = landing_case
     ports.proc.programs["git"] = lambda call: (0, Result({"merge-base": 1, "update-ref": 0}[call.argv[1]]))
     team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": "base"})
     if prior:
         save_approval(ports, team, KEY, prior, "docs-seat", None)
+    if waiting:
+        team.save_record(team.dir / LANDING_FILE, dict(change_id="change-1"))
     assert approved_commit(ports, team, KEY) == prior
     calls = []
 
@@ -88,7 +93,9 @@ def test_docs_land_approves_only_the_current_squash(
     assert (landable or {}).get("commit_id") == approved
     if refusal:
         assert refusal in capsys.readouterr().err
-    if not comment_only:
+    if waiting:
+        assert not ports.files.exists(team.dir / "withdrawn" / "change-1.json")
+    elif not comment_only:
         record = json.loads(ports.files.read_text(team.dir / "withdrawn" / "change-1.json"))
         assert (record["zone"], record["commit_id"]) == (KEY, "commit-1")
 
@@ -125,6 +132,9 @@ def test_docs_land_counts_subjects_from_the_moved_base(
     squash = _git(repo, "commit-tree", tree, "-p", develop, "-p", source, "-m", "docs: land docs-follow-107")
     _git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", squash)
     team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107", "zone_boundary": boundary})
+    if shape == "orphan":
+        save_approval(ports, team, KEY, base, "docs-seat", None)
+        assert approved_commit(ports, team, KEY) == base
     calls = []
 
     def wuji(args, repo):
@@ -176,6 +186,7 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch, by):
          f"Wuji-Squash-Of: {source}\nWuji-Squash-Request: rwt-docs-follow-107")
     commit = _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/wuji/request-squash/orc/rwt-docs-follow-107", commit)
+    team.save_wo({"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"})
     ensure_ccwuji_repo(ports, team)
     assert _git(repo, "for-each-ref", "--format=%(refname)", "refs/wuji/squash/") == ""
     save_approval(ports, team, "docs:docs-follow-107", commit, "review", None)
@@ -190,8 +201,14 @@ def test_land_change_lands_docs_request_squash(tmp_path, monkeypatch, by):
     assert _git(repo, "show", "refs/heads/integration:A") == "docs content"
 
 
-@pytest.mark.parametrize("kind", ["retired", "landed", "code", "none"])
-def test_approve_then_land_change_docs_request_squash_beside_paused_zone_squash(
+@pytest.mark.parametrize("kind", [
+    pytest.param("live", id="live"),
+    pytest.param("retired", id="retired"),
+    pytest.param("landed", id="landed"),
+    pytest.param("code", id="code"),
+    pytest.param("none", id="none"),
+])
+def test_approve_then_land_change_docs_request_squash_beside_whole_zone_squash(
     tmp_path, monkeypatch, capsys, kind
 ):
     ports, team, repo, folder, record_file, _ = _batch(tmp_path, monkeypatch, 0)
@@ -200,12 +217,12 @@ def test_approve_then_land_change_docs_request_squash_beside_paused_zone_squash(
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "user.email", "test@example.invalid")
     _git(repo, "checkout", "-b", "orc-work")
-    (repo / "B").write_text("paused zone content\n")
+    (repo / "B").write_text("whole zone content\n")
     _git(repo, "add", "B")
     _git(repo, "commit", "-m", "orc squash\n\nWuji-Change-Id: zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\nWuji-Zone: orc")
-    paused = _git(repo, "rev-parse", "HEAD")
-    _git(repo, "update-ref", "refs/wuji/squash/orc", paused)
-    save_approval(ports, team, "orc", paused, "review", None)
+    whole = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/wuji/squash/orc", whole)
+    save_approval(ports, team, "orc", whole, "review", None)
     _git(repo, "checkout", "main")
     _git(repo, "checkout", "-b", "docs-work")
     (repo / "A").write_text("docs content\n")
@@ -220,12 +237,14 @@ def test_approve_then_land_change_docs_request_squash_beside_paused_zone_squash(
         rec = {"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"}
         if kind == "code":
             rec.update(goal="implement feature", done=["feature works"])
-        suffix = "retired" if kind == "code" else kind
-        (team.dir / "wo" / f"docs-follow-107.{suffix}.json").write_text(json.dumps(rec))
+        if kind in ("live", "code"):
+            team.save_wo(rec)
+        else:
+            team.wo_file("docs-follow-107").with_suffix(f".{kind}.json").write_text(json.dumps(rec))
     ensure_ccwuji_repo(ports, team)
     team.notify = Mock()
     args = SimpleNamespace(change=change, commit=commit, with_fix=None)
-    if kind in ("retired", "landed"):
+    if kind == "live":
         cmd_approve(ports, team, args)
         assert approved_commit(ports, team, KEY) == commit
         cmd_land_change(ports, team, SimpleNamespace(change=change))
@@ -237,12 +256,21 @@ def test_approve_then_land_change_docs_request_squash_beside_paused_zone_squash(
         assert exc.value.code == 5
         assert "no zone's squash out is at" in capsys.readouterr().err
         assert approved_commit(ports, team, KEY) is None
-    assert _git(repo, "rev-parse", "refs/wuji/squash/orc") == paused
-    assert approved_commit(ports, team, "orc") == paused
+        with pytest.raises(SystemExit) as exc:
+            cmd_land_change(ports, team, SimpleNamespace(change=change))
+        assert exc.value.code == 5
+        assert not ports.files.exists(team.dir / LANDING_FILE)
+    assert _git(repo, "rev-parse", "refs/wuji/squash/orc") == whole
+    assert approved_commit(ports, team, "orc") == whole
 
 
-def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", ["docs-cut", "code-cut"])
+def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch, kind):
     ports, team, repo, folder, record_file, _ = _batch(tmp_path, monkeypatch, 0)
+    rec = {"wo": "docs-follow-107", "zone": "orc", "workspace": "rwt-docs-follow-107"}
+    if kind == "code-cut":
+        rec.update(goal="implement feature", done=["feature works"])
+    team.save_wo(rec)
     record_file.unlink()
     _git(repo, "worktree", "remove", str(folder))
     old = _git(repo, "rev-parse", "HEAD")
@@ -254,8 +282,15 @@ def test_accept_positions_records_docs_request_squash(tmp_path, monkeypatch):
          f"Wuji-Squash-Of: {old}\nWuji-Squash-Request: rwt-docs-follow-107")
     commit = _git(repo, "rev-parse", "HEAD")
     team.notify = Mock()
-    ports.docs_queue = lambda: Mock()
+    queue = Mock()
+    ports.docs_queue = lambda: queue
     guard.cmd_accept_positions(ports, team, None)
     rows = published_rows(ports, team)
     assert [(row["change_id"], row["zone"], row["commit"]) for row in rows] == [(change, "orc", commit)]
     assert published_change(ports, team, change[:12]) == rows[0]
+    if kind == "docs-cut":
+        queue.record_docs_landed.assert_called_once_with(team.root, change, commit)
+        queue.append_docs_job.assert_not_called()
+    else:
+        queue.append_docs_job.assert_called_once()
+        queue.record_docs_landed.assert_not_called()

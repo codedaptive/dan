@@ -279,8 +279,6 @@ def test_cmd_docs_land_uses_registered_request(landing_case, monkeypatch, approv
     expected_calls = [["squash", "orc", "--only", "rwt-docs-follow-107", "--message=docs: land docs-follow-107"]]
     if not approved:
         expected_calls.append(["withdraw", "orc", "--only", "rwt-docs-follow-107"])
-        record = json.loads(ports.files.read_text(team.dir / "withdrawn" / "change-1.json"))
-        assert (record["zone"], record["commit_id"]) == ("docs:docs-follow-107", "commit-1")
     assert calls == expected_calls
     assert exit_code == expected_exit
     assert ports.docs_seat_squash.call_args.args[1] == "docs:docs-follow-107"
