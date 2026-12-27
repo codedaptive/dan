@@ -36,8 +36,18 @@ def _approved_tables(profile: Mapping, team: str) -> dict:
     return tables
 
 
+def _replaced_header(header: dict, tables: dict) -> bool:
+    hooks = header.get("hooks")
+    if isinstance(hooks, dict):
+        return "state" in hooks
+    return "tui" in header and "tui" in tables
+
+
 def _replace_tables(path: Path, text: str, tables: dict) -> str:
-    expected = tomllib.loads(text) | tables
+    original = tomllib.loads(text)
+    expected = original | tables
+    if isinstance(original.get("hooks"), dict):
+        expected["hooks"] = original["hooks"] | tables["hooks"]
     kept = []
     lines = text.splitlines(keepends=True)
     start = 0
@@ -53,7 +63,7 @@ def _replace_tables(path: Path, text: str, tables: dict) -> str:
         if keep:
             kept.extend(lines[start:index])
         start = index
-        keep = tables.keys().isdisjoint(header)
+        keep = not _replaced_header(header, tables)
     if keep:
         kept.extend(lines[start:])
     if kept and not kept[-1].endswith("\n"):
