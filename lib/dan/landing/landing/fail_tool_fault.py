@@ -23,7 +23,7 @@ def fail_tool_fault(
     try:
         for entry in rec.get("g7_failures") or []:
             if "fault" in entry:
-                raise ToolFault(f"G7 step {entry['step']}: {entry['fault']}")
+                raise ToolFault(f"combined integration test step {entry['step']}: {entry['fault']}")
         fail = landing_failure.fail_batch if "batch" in rec else landing_failure.fail_landing
         fail(ports, team, rec, folder, failures)
     except ToolFault as fault:
@@ -34,7 +34,12 @@ def fail_tool_fault(
             record_positions(ports, team, {f"refs/heads/{team.integration}": position}, "land-verdict")
             ports.files.write(path, text)
         tool_fault_notice(
-            ports, team, waiting["position"], str(fault), tool="G7 rerun", program="codeteam-land",
-            folder=str(folder), minutes_lost=(ports.clock.now() - started) / 60,
+            ports, team, waiting["position"], str(fault), tool="combined integration tests rerun",
+            program="codeteam-land", folder=str(folder), minutes_lost=(ports.clock.now() - started) / 60,
         )
-        die(ports, f"{what} fail: G7 rerun tool fault: {fault}; the landing still waits for a verdict", REFUSED)
+        die(
+            ports,
+            f"{what} fail: combined integration tests rerun tool fault: {fault}; "
+            "the landing still waits for a verdict",
+            REFUSED,
+        )

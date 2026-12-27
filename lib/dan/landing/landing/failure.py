@@ -45,7 +45,9 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
     failing, unowned = failing_members(ports, team, folder, rec, placed) if placed else ({}, [])
     if not failing and jin2(team.m):
         team.notify(
-            seat_recipient(team.m, "orc"), "NOTE", f"G7 failed; batch held for attribution: {rec.get('result_ids', [])}"
+            seat_recipient(team.m, "orc"),
+            "NOTE",
+            f"combined integration tests failed; batch held for attribution: {rec.get('result_ids', [])}",
         )
         return
     if not failing:
@@ -81,7 +83,7 @@ def _told(member: dict, members: list[dict], failing: dict[str, list[str]]) -> s
             for other in members
             if other.get("v55_set") == member["v55_set"] and failing.get(other["change_id"])
         )
-        + " failed at G7; the set lands again whole once that is fixed and squashed again"
+        + " failed in the combined integration tests; the set lands again whole once that is fixed and squashed again"
     )
 
 
@@ -196,13 +198,14 @@ def g7_fix_forward(ports: LandingPorts, team: Team, rec: dict, where: str | None
     m = f"codeteam-land {team.manifest}"
     if where is None:
         why = (
-            f"G7 failure that names no place: {failure} | It lies on no squash, so nothing goes back for it and it "
-            "holds nothing"
+            f"combined integration test failure that names no place: {failure} | It lies on no squash, "
+            "so nothing goes back for it and it holds nothing"
         )
     else:
         why = (
-            f"{where} failed in G7: {failure} | No squash in the landing changes a line on its path and it fails "
-            "on the base too, so nothing goes back and the landing lands through G8"
+            f"{where} failed in the combined integration tests: {failure} | No squash in the landing changes "
+            "a line on its path and it fails on the base too, so nothing goes back and the landing lands through "
+            "publication"
         )
     team.notify(
         folders_coordinators.zone_coordinator(team, owner),
@@ -212,7 +215,7 @@ def g7_fix_forward(ports: LandingPorts, team: Team, rec: dict, where: str | None
         f"Not real: {m} finding-drop {fid} --reason <why>.",
     )
     if where is None:
-        ports.emit(f"placeless G7 failure ({failure}): to zone/orc as {fid}")
+        ports.emit(f"placeless combined integration test failure ({failure}): to zone/orc as {fid}")
     else:
         ports.emit(f"no squash in the batch lies on {where}'s path: back to zone/{owner} as {fid}")
     return fid

@@ -69,7 +69,7 @@ def test_conflicting_batch_arguments(landing_case):
     "guard,cause",
     [
         ("no_build", "land-change: A is landed and waits for its verdict"),
-        ("g7_started", "land-change: combined integration tests started at then (combined-tests run pid {pid})"),
+        ("g7_started", "land-change: combined integration tests started at then (combined-tests-run pid {pid})"),
         (None, None),
     ],
 )

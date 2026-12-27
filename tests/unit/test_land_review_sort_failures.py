@@ -60,8 +60,8 @@ def test_history_failure_becomes_load_and_run_passes(ports, tmp_path):
         "passed_at": "P",
         "load_failures": 1,
     }
-    assert "SPEC v5.5 Stage 7 step" in failure["reason"] and "creator #7311" in failure["reason"]
-    assert failure["reason"].startswith("rule 1:") and "SPEC v5.5 Stage 7 step 5" in failure["reason"]
+    assert "SPEC v5.5 validation run step" in failure["reason"] and "creator #7311" in failure["reason"]
+    assert failure["reason"].startswith("rule 1:") and "SPEC v5.5 validation run step 5" in failure["reason"]
     assert any(line["kind"] == "run counted as passed" and line["tests"] == ["a"] for line in lines)
 
 
@@ -95,7 +95,7 @@ def test_no_history_rerun_result_and_log(ports, tmp_path, rerun, result, rule, k
     assert (line["rule"], line["test"], line["zone"]) == (2, "a", "app")
     if rule:
         assert line["passed_at"] is None
-        assert line["reason"].startswith("rule 2:") and "SPEC v5.5 Stage 7 step 5" in line["reason"]
+        assert line["reason"].startswith("rule 2:") and "SPEC v5.5 validation run step 5" in line["reason"]
 
 
 def test_touched_history_reruns_and_mixed_results_stay_failed(ports, tmp_path):

@@ -13,27 +13,27 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 _CHECK_GUIDE = (
-    'G7: a check step that prints "the check could not run:" names no code: hold the verdict and tell '
+    'combined integration tests: a check step that prints "the check could not run:" names no code: hold the verdict and tell '
     "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
     "as a --failure, wherever it falls, with the error's message line as printed after it (a compile "
-    'error\'s, its code included, names the missing item) ("G7 check: fails in <folder>" lines name the '
-    'reached folders the errors fall in; "G7 check: the failure names no reached folder" says none '
+    'error\'s, its code included, names the missing item) ("combined integration check: fails in <folder>" lines name the '
+    'reached folders the errors fall in; "combined integration check: the failure names no reached folder" says none '
     "does): a failure naming a missing item goes back to each squash that removed it; otherwise the "
     "verdict sends back the squash of the zone that owns the failing code or, when that zone has no "
     "squash in the landing, each squash whose changed lines lie on its path, and when none does, files a "
     "fix-forward for the zone that owns the failing code (the orchestrator on a tie or with no owner), "
-    "and that failure does not fail the landing (the batch lands through G8; on a ccwuji team only once the "
+    "and that failure does not fail the landing (the batch lands through publication; on a ccwuji team only once the "
     "base run shows those failures on the base too)"
 )
 _PLACELESS_GUIDE = (
-    "G7: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
+    "combined integration tests: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
     "fail as a --failure, starting with its <path>:<line> when it has one, then its message line as "
     "printed (a compile or import error's, its code included, names the missing item); a failure "
     "naming a missing item goes back to each squash that removed it, placed or not; any other failure "
     "that names no place lies on no squash and holds nothing: the tool files it to orc once, when the "
     "landing, or the landing that lands again, publishes, else with the send-back, the hold or the "
     "refusal; so when no failure names a place or a removed item, the base run decides: "
-    "the landing lands through G8 when they fail on the base too, else the squash whose removal clears "
+    "the landing lands through publication when they fail on the base too, else the squash whose removal clears "
     "them goes back, or, when none does or the one squash lies outside their cover, the batch is held and orc "
     "told. A check that could not run "
     "is not such a failure: it holds the verdict."
@@ -59,14 +59,14 @@ def g7_commands(ports: LandingPorts, team: Team, folder: Path, base: str, paths:
             before=checks,
         )
     if not steps:
-        ports.emit("G7: no integration tests reach this landing")
+        ports.emit("combined integration tests: none reach this landing")
         return []
     commands = [{"step": name, "command": command} for name, command in steps]
-    ports.emit(f"G7: run these commands in {folder}, and only these:")
+    ports.emit(f"combined integration tests: run these commands in {folder}, and only these:")
     for i, step in enumerate(commands, 1):
-        ports.emit(f"--- G7 step {i} of {len(commands)}: {step['step']} ---")
+        ports.emit(f"--- combined integration test step {i} of {len(commands)}: {step['step']} ---")
         ports.emit(step["command"])
-        ports.emit(f"--- end of G7 step {i} ---")
+        ports.emit(f"--- end of combined integration test step {i} ---")
     if checks:
         ports.emit(_CHECK_GUIDE)
     ports.emit(_PLACELESS_GUIDE)

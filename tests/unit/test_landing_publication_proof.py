@@ -88,7 +88,7 @@ def test_publish_detaches_base_checkout(publication_worktree, capsys, conflicted
         assert git.resolve(team.repo, "refs/heads/main") == tip
 
 
-def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
+def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch, capsys):
     ports, team = case
     marker = check_marker(ports, "live")
     ports.pid = marker["g7_pid"]
@@ -99,6 +99,7 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch):
     with pytest.raises(SystemExit) as stop:
         g7.cmd_g7_run(ports, team, None)
     assert stop.value.code == 0
+    assert "combined-tests-run: 1 of 1 steps passed" in capsys.readouterr().out.splitlines()
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     row = json.loads(ports.files.read_text(path))
     assert set(row) == {"time", "base", "position", "g7_started", "g7_pid", "g7_birth", "g7_tested", "result_ids"}
@@ -121,7 +122,7 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
         assert stop.value.code == 5
         assert (
             f"combined-tests-run: combined integration tests started at then "
-            f"(combined-tests run pid {rec['g7_pid']}) still run"
+            f"(combined-tests-run pid {rec['g7_pid']}) still run"
             in capsys.readouterr().err
         )
         assert saved == rec
@@ -130,7 +131,20 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
     assert stop.value.code == 0
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     assert saved["g7_pid"] == ports.pid != rec["g7_pid"]
-def test_g7_run_prints_failure_timing_before_full_output(tmp_path):
+
+
+@pytest.mark.parametrize("steps,exit_code,expected", [
+    pytest.param([{"step": "unit", "command": "printf '%s\\n' 'zone-tool: queued 3 s, ran 5 s (job a)' "
+                                             "'zone-test: FAIL (exit 1); record /r.json'; exit 1"}], 3,
+                 ["FAIL unit (0 s)", "  queued 3 s, ran 5 s",
+                  "  | zone-tool: queued 3 s, ran 5 s (job a)",
+                  "  | zone-test: FAIL (exit 1); record /r.json", "combined-tests-run: 0 of 1 steps passed"],
+                 id="failed-step"),
+    pytest.param([{"step": "unit", "command": "exit 0"}], 0,
+                 ["PASS unit (0 s)", "combined-tests-run: 1 of 1 steps passed"], id="passing-step"),
+    pytest.param([], 0, ["combined-tests-run: no combined integration test steps wait"], id="no-steps"),
+])
+def test_g7_run_prints_step_results(tmp_path, steps, exit_code, expected):
     ports = landing_ports(tmp_path)
     ports.clock = FakeClock(100)
     ports.pid = os.getpid()
@@ -140,15 +154,11 @@ def test_g7_run_prints_failure_timing_before_full_output(tmp_path):
                            m={"env": {"TMPDIR": str(tmp_path)}}, cfg={"enabled": True})
     team.dir.mkdir()
     (team.root / INTEGRATION_FOLDER).mkdir()
-    command = ("printf '%s\\n' 'zone-tool: queued 3 s, ran 5 s (job a)' "
-               "'zone-test: FAIL (exit 1); record /r.json'; exit 1")
-    (team.dir / LANDING_FILE).write_text(json.dumps({"time": "t", "g7": [{"step": "unit", "command": command}]}))
+    (team.dir / LANDING_FILE).write_text(json.dumps({"time": "t", "g7": steps}))
     with pytest.raises(SystemExit) as stop:
         g7.cmd_g7_run(ports, team, None)
-    assert stop.value.code == 3
-    assert lines == ["FAIL unit (0 s)", "  queued 3 s, ran 5 s",
-                     "  | zone-tool: queued 3 s, ran 5 s (job a)",
-                     "  | zone-test: FAIL (exit 1); record /r.json", "g7-run: 0 of 1 steps passed"]
+    assert stop.value.code == exit_code
+    assert lines == expected
 
 
 @pytest.mark.parametrize("comments", [True, False])

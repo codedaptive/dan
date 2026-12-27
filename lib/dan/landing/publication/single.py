@@ -88,7 +88,7 @@ def publish_landing(
         die(
             ports,
             f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
-            f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
+            f"the moved {base} (accept-positions), land it again: land-change {rec['change_id']}",
             GATE,
         )
     record_positions(ports, team, {base_ref: target}, "publish")

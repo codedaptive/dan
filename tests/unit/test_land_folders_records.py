@@ -54,7 +54,7 @@ def test_evidence_refusal(landing, code, capsys):
         evidence.add_evidence(ports, team, "approval", "abc")
     if code == 3:
         assert exc.value.code == 3
-        assert capsys.readouterr().err == "G6 land stopped: ccwuji refused evidence approval on abc: refused\n"
+        assert capsys.readouterr().err == "landing stopped: ccwuji refused evidence approval on abc: refused\n"
     else:
         assert exc.value is error
 

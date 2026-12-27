@@ -28,7 +28,7 @@ def test_skip_writes_pass_and_log_without_notification(ports, tmp_path):
     assert json.loads(ports.files.read_text((tmp_path / "validation-results.jsonl"))) == expected
     log = json.loads(ports.files.read_text((tmp_path / "load-failures.jsonl")))
     assert (log["kind"], log["rule"], log["commit"], log["last_pass"]) == ("skipped run", 5, "C", "P")
-    assert "SPEC v5.5 Stage 7 step 1, creator #7311" in log["reason"]
+    assert "SPEC v5.5 validation run step 1, creator #7311" in log["reason"]
     team.notify.assert_not_called()
 
 

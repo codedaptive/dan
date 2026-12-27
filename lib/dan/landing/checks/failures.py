@@ -59,9 +59,9 @@ def _faultless_results(ports: LandingPorts, team: Team, folder: Path, steps: lis
     results = _run_steps(ports, team, folder, steps)
     for result in results:
         name = result["name"]
-        ports.emit(f"G7 rerun in {folder}: {name}: {result['outcome']}")
+        ports.emit(f"combined integration tests rerun in {folder}: {name}: {result['outcome']}")
         if not result.get("selected_nothing") and (reason := step_fault(ports, folder, result)):
-            raise ToolFault(f"G7 rerun of {name}: {reason}")
+            raise ToolFault(f"combined integration tests rerun of {name}: {reason}")
     return results
 
 
@@ -73,14 +73,14 @@ def _run_steps(ports: LandingPorts, team: Team, folder: Path, steps: list[tuple[
                             on_result=partial(g7_selected_nothing, ports, team, folder), keep_text=True)
     except ProcessError as error:
         names = ", ".join(name for name, _ in steps)
-        raise ToolFault(f"G7 rerun of {names}: could not start: {error}") from error
+        raise ToolFault(f"combined integration tests rerun of {names}: could not start: {error}") from error
 
 
 def _check_parses(ports: LandingPorts, folder: Path, name: str, command: str) -> None:
     try:
         result = ports.proc.run(["/bin/sh", "-n", "-c", command], cwd=str(folder))
     except ProcessError as error:
-        raise ToolFault(f"G7 rerun of {name}: could not start /bin/sh -n: {error}") from error
+        raise ToolFault(f"combined integration tests rerun of {name}: could not start /bin/sh -n: {error}") from error
     if result.returncode:
         first = next(iter(result.error_text().splitlines()), "")
-        raise ToolFault(f"G7 rerun of {name}: does not parse (/bin/sh -n exit {result.returncode}): {first}")
+        raise ToolFault(f"combined integration tests rerun of {name}: does not parse (/bin/sh -n exit {result.returncode}): {first}")

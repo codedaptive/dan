@@ -72,4 +72,6 @@ def integration_onto_base(ports: LandingPorts, team: Team, folder: Path) -> None
         return
     position = publication_reset.reset_onto(ports, team, folder, base_sha)
     record_positions(ports, team, {integ_ref: position}, "land-change")
-    ports.emit(f"{team.integration} moved from {integ} onto {base} at {position} before landing (G6 lands on origin)")
+    ports.emit(
+        f"{team.integration} moved from {integ} onto {base} at {position} before landing (the landing step lands on origin)"
+    )

@@ -61,9 +61,9 @@ def g7_slow_tests(ports: LandingPorts, team: Team, folder: Path, rec: dict) -> N
         report_slow_tests(
             team,
             flag,
-            f"g7 {name}",
-            "G7",
-            {"wo": ", ".join(f"zone/{member['zone']}" for member in members), "stage": "G7", "commit": commit},
+            f"landing {name}",
+            "combined integration tests",
+            {"wo": ", ".join(f"zone/{member['zone']}" for member in members), "stage": "combined integration tests", "commit": commit},
             request=partial(slow_squash_request, ports),
             ports=ports,
         )

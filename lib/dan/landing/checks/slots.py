@@ -33,7 +33,7 @@ def g7_check_step(
     ports: LandingPorts, team: Team, tree: str | Path, zones: Iterable[str]
 ) -> list[tuple[str, str]] | None:
     """None when the team has no check slot (check_slot_command). The folders are the distinct folders of zones'
-    team.zones entries, in zone order; no folder: []. Every step runs `codeteam-land <manifest> g7-check
+    team.zones entries, in zone order; no folder: []. Every step runs `codeteam-land <manifest> combined-tests-check
     <zone>=<folder> ...` (cmd_g7_check) with the slot's command pinned as ZONE_CHECK_CMD. With a slot command: one
     step over every folder, `compile <zone>, ... (<folder>, ...)` naming every zone that holds a folder, one word per
     zone and folder it holds. With an empty one (a make-only team, whose make check takes no folders): a step per
@@ -51,12 +51,10 @@ def g7_check_step(
 
 
 def _step(ports: LandingPorts, team: Team, check_cmd: str, pairs: list[tuple[str, str]]) -> tuple[str, str]:
-    """The labelled g7-check step over pairs' (zone, folder) words."""
+    """The labelled combined-tests-check step over pairs' (zone, folder) words."""
     names = ", ".join(dict.fromkeys(zone for zone, _ in pairs))
     label = f"compile {names} ({', '.join(dict.fromkeys(folder for _, folder in pairs))})"
-    words = [str(ports.here / "codeteam-land"), str(team.manifest), "g7-check", *(f"{z}={f}" for z, f in pairs)]
-    # ZONE_CHECK=1 undoes team_env's ZONE_CHECK=0 for a team check that calls zone-tool check (make zone-check), which
-    # skips on 0; the command is pinned so a value inherited from the shell that runs the step cannot select another.
+    words = [str(ports.here / "codeteam-land"), str(team.manifest), "combined-tests-check", *(f"{z}={f}" for z, f in pairs)]
     return label, f"ZONE_CHECK=1 ZONE_CHECK_CMD={shlex.quote(check_cmd)} {shlex.join(words)}"
 
 
@@ -91,11 +89,11 @@ def cmd_g7_check(ports: LandingPorts, team: Team, a: object) -> None:
         hit = {_holder(path, list(zones)) for path, _ in _error_places(ports, r.text())} - {None}
         failing = [folder for folder in zones if folder in hit]
         for folder in failing:
-            ports.emit(f"G7 check: fails in {folder} ({', '.join(zones[folder])})")
+            ports.emit(f"combined integration check: fails in {folder} ({', '.join(zones[folder])})")
         if not failing:
             every = dict.fromkeys(zone for owners in zones.values() for zone in owners)
-            ports.emit(f"G7 check: the failure names no reached folder: it is the batch's ({', '.join(every)})")
-    ports.emit(f"G7 check: wall time {wall:.1f} s")
+            ports.emit(f"combined integration check: the failure names no reached folder: it is the batch's ({', '.join(every)})")
+    ports.emit(f"combined integration check: wall time {wall:.1f} s")
     raise SystemExit(r.returncode)
 
 

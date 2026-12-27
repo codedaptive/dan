@@ -102,10 +102,10 @@ def _affected(ports: LandingPorts, team: Team, folder: Path, code: list[str]) ->
     code path is missing from team.repo, since that index cannot name the tests of a file it lacks."""
     root = index_root(ports, team, folder)
     if not ports.files.exists(root / ".codegraph" / "codegraph.db"):
-        ports.emit(f"G7 test owners: no CodeGraph index in {root}, zones by path reach")
+        ports.emit(f"combined integration test owners: no CodeGraph index in {root}, zones by path reach")
         return None
     if not ports.which(ports.graph):
-        ports.emit("G7 test owners: codegraph not installed, zones by path reach")
+        ports.emit("combined integration test owners: codegraph not installed, zones by path reach")
         return None
     if root != folder and not all(ports.files.exists(root / path) for path in code):
         return None

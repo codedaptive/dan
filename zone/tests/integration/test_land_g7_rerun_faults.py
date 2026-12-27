@@ -192,7 +192,7 @@ def test_g7_run_records_fault(land_case, output, is_fault):
         assert len(lines) == 1
         fault = parse_fault_line(lines[0])
         assert fault is not None and fault.tool == "codeteam-land"
-        assert fault.reason == f"G7 step {STEP}: {failures[0]['fault']}"
+        assert fault.reason == f"combined integration test step {STEP}: {failures[0]['fault']}"
         assert fault.minutes_lost == 2.0
         notes = [text for to, kind, text in team.notifications if to == "creator" and kind == "NOTE"]
         assert len(notes) == 1 and "0123456789" in notes[0] and fault.reason in notes[0]
@@ -237,7 +237,7 @@ def test_land_verdict_fault_preserves_landing(land_case, kind):
             g7.cmd_g7_run(ports, team, None)
         assert stopped.value.code == 3
         saved = json.loads(ports.files.read_text(path))
-        reason = f"G7 step {STEP}: {saved['g7_failures'][0]['fault']}"
+        reason = f"combined integration test step {STEP}: {saved['g7_failures'][0]['fault']}"
         shared = fault_log_path(ports.files.expanduser("~", strict=True))
         assert ports.files.exists(shared)
         lines = ports.files.read_text(shared).splitlines()
@@ -265,9 +265,9 @@ def test_land_verdict_fault_preserves_landing(land_case, kind):
     if kind != "pass":
         notes = [text for to, kind_, text in team.notifications if to == "creator" and kind_ == "NOTE"]
         assert len(notes) == 1 and position[:10] in notes[0]
-        assert "G7" in notes[0]
+        assert "combined integration test" in notes[0]
         if kind == "rerun":
-            assert "G7 rerun" in notes[0]
+            assert "combined integration tests rerun" in notes[0]
         rows = ports.files.read_text(team.dir / "validation-tool-faults.jsonl").splitlines()
         assert len(rows) == 1 and json.loads(rows[0])["commit"] == position
         shared = fault_log_path(ports.files.expanduser("~", strict=True))
@@ -275,7 +275,7 @@ def test_land_verdict_fault_preserves_landing(land_case, kind):
         lines = ports.files.read_text(shared).splitlines()
         assert len(lines) == 1
         fault = parse_fault_line(lines[0])
-        assert fault is not None and fault.tool == "codeteam-land" and "G7" in fault.reason
+        assert fault is not None and fault.tool == "codeteam-land" and "combined integration test" in fault.reason
     assert not [n for n in team.notifications if n[1] == "REQUEST"]
     assert holds.squash_holds(ports, team) == {}
     assert ports.files.exists(team.dir / "approvals" / "a.json")

@@ -21,7 +21,7 @@ from dan.zone.storage import is_file
 def cmd_back_out(ports: LandingPorts, team: Team, a: object) -> None:
     """Back the landing in flight out (SPEC v5.5 §11, "On request, after a G6 split"). Each --hold is paired in order
     with a --because; a count that differs, or a blank reason, is a usage error (exit 2) before anything moves. Under
-    the landing lock: no landing record or a live g7-run marker means refusal (exit 5) with nothing moved or recorded.
+    the landing lock: no landing record or a live combined-tests-run marker means refusal (exit 5) with nothing moved or recorded.
     A dead or pid-less marker counts as absent. Then every --hold is resolved (hold_target): an unknown
     change, or one that is no zone's squash out, exits 5 with nothing moved or recorded. Integration then goes back on
     the record's base (reset_landing, step "back-out"), which removes the landing record and records the position; only
@@ -36,7 +36,7 @@ def cmd_back_out(ports: LandingPorts, team: Team, a: object) -> None:
             die(ports, "back-out: no landing in flight")
         rec = without_dead_g7(ports, json.loads(ports.files.read_text(path)))
         if "g7_started" in rec:
-            die(ports, "back-out: the landing's G7 has started")
+            die(ports, "back-out: the landing's combined integration tests have started")
         targets = [
             (*landing_holds.hold_target(ports, team, change, what=f"back-out --hold {change}"), because)
             for change, because in holds

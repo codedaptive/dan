@@ -119,7 +119,7 @@ def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tupl
     try:
         if jin2(team.m):
             commit = merge or zone_run_tip(ports, folder)
-            answer = gate(ports, team, folder, level="zit", timing=("G4", commit, zone))
+            answer = gate(ports, team, folder, level="zit", timing=("zone integration tests", commit, zone))
             passed = answer["exit"] == 0
             row = {"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "result_ids": result_ids(answer)}
             if tips:

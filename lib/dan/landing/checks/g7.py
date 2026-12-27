@@ -29,31 +29,31 @@ PASSED, FAILED = 0, 3
 
 
 def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
-    require_landing(ports, "g7-run", team)
+    require_landing(ports, "combined-tests-run", team)
     rec = _landing(ports, team)
     if jin2(team.m):
         ok = prove_landing(ports, team, team.root / INTEGRATION_FOLDER, rec)
         with Lock(ports, team):
             waiting = _read(ports, team)
             if any(rec.get(key) != waiting.get(key) for key in ("time", "position", "g7_started")):
-                die(ports, "g7-run: the waiting landing changed; no proof saved", FAILED)
+                die(ports, "combined-tests-run: the waiting landing changed; no proof saved", FAILED)
             waiting.pop("g7_tested", None)
             waiting["result_ids"] = rec["result_ids"]
             if ok:
                 waiting["g7_tested"] = rec["g7_tested"]
             save_record(ports, team.dir / LANDING_FILE, waiting)
-        ports.emit(f"g7-run: {int(ok)} of 1 steps passed", flush=True)
+        ports.emit(f"combined-tests-run: {int(ok)} of 1 steps passed", flush=True)
         raise SystemExit(PASSED if ok else FAILED)
     steps = [(s["step"], s["command"]) for s in rec.get("g7", [])]
     if not steps:
-        ports.emit("g7-run: no G7 steps wait")
+        ports.emit("combined-tests-run: no combined integration test steps wait")
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
                            on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
     failures = _record_step_failures(ports, team, rec, folder, results)
     passed = sum(r["outcome"] == "PASS" for r in results)
-    ports.emit(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
+    ports.emit(f"combined-tests-run: {passed} of {len(results)} steps passed", flush=True)
     raise SystemExit(FAILED if failures else PASSED)
 
 
@@ -68,13 +68,13 @@ def _record_step_failures(ports: LandingPorts, team: Team, rec: dict, folder: Pa
             entry["selected_nothing"] = True
         elif reason := step_fault(ports, folder, result):
             entry["fault"] = reason
-            faults.append((f"G7 step {result['name']}: {reason}", result["seconds"] / 60))
+            faults.append((f"combined integration test step {result['name']}: {reason}", result["seconds"] / 60))
         failures.append(entry)
     _record_failed(ports, team, rec, [entry["step"] for entry in failures], failures)
     if position := rec.get("position"):
         for reason, minutes in faults:
             tool_fault_notice(
-                ports, team, position, reason, tool="G7 rerun", program="codeteam-land",
+                ports, team, position, reason, tool="combined integration tests rerun", program="codeteam-land",
                 folder=str(folder), minutes_lost=minutes,
             )
     return failures
@@ -86,7 +86,7 @@ def _landing(ports: LandingPorts, team: Team) -> dict:
         live = without_dead_g7(ports, rec)
         if "g7_started" in live:
             die(ports, f"combined-tests-run: combined integration tests started at {live['g7_started']} "
-                       f"(combined-tests run pid {live['g7_pid']}) still run")
+                       f"(combined-tests-run pid {live['g7_pid']}) still run")
         if jin2(team.m):
             for key in (
                 "g7",
@@ -127,7 +127,7 @@ def _record_failed(ports: LandingPorts, team: Team, ran: dict, failed: list[str]
 def _read(ports: LandingPorts, team: Team) -> dict:
     path = team.dir / LANDING_FILE
     if not is_file(path, ports=ports):
-        die(ports, "g7-run: no landing waits for a verdict")
+        die(ports, "combined-tests-run: no landing waits for a verdict")
     return json.loads(ports.files.read_text(path))
 
 

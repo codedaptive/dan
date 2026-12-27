@@ -19,17 +19,24 @@ def team(ports, tmp_path):
     return SimpleNamespace(dir=tmp_path, ports=ports)
 
 
-def test_findings_text_names_agreement_and_fix(ports, tmp_path, monkeypatch, capsys):
-    items = [
+@pytest.mark.parametrize("items,expected", [
+    pytest.param([
         {"id": "feat#1", "state": "open", "severity": 2, "kind": "spec", "zone": "app", "wos": ["W1", "W2"], "by": "A", "also": ["B"], "where": "a.py:3", "what": "broken", "fixed_by": None},
         {"id": "feat#2", "state": "closed", "severity": 1, "kind": "test", "zone": "app", "wos": ["W3"], "by": "C", "also": [], "where": "b.py:4", "what": "missing", "fixed_by": "fix"},
-    ]
+    ], ("feat#1  open  sev 2 spec  zone app  wos W1,W2  by A+B  a.py:3: broken\n"
+        "feat#2  closed  sev 1 test  zone app  wos W3  by C  b.py:4: missing  fixed by fix\n"), id="agreement-and-fix"),
+    pytest.param([
+        {"id": "feat#1", "state": "open", "severity": 2, "kind": "test", "zone": "app", "wos": ["W1"], "by": "G7", "also": [], "where": "G7", "what": "broken"},
+        {"id": "feat#2", "state": "open", "severity": 1, "kind": "spec", "zone": "app", "wos": ["W2"], "by": "Kong", "also": [], "where": "a.py:1", "what": "missing"},
+    ], ("feat#1  open  sev 2 test  zone app  wos W1  by combined integration tests  combined integration tests: broken\n"
+        "feat#2  open  sev 1 spec  zone app  wos W2  by Kong  a.py:1: missing\n"), id="combined-integration-tests"),
+])
+def test_findings_text_names_agreement_and_fix(ports, tmp_path, monkeypatch, capsys, items, expected):
     monkeypatch.setattr("dan.landing.review.findings.load_findings", lambda team, key, *, ports: items)
     team = SimpleNamespace(dir=tmp_path)
     args = SimpleNamespace(feature="feat", open=False, zone=None, json=False)
     cmd_findings(team, args, ports=ports)
-    assert capsys.readouterr().out == ("feat#1  open  sev 2 spec  zone app  wos W1,W2  by A+B  a.py:3: broken\n"
-                                       "feat#2  closed  sev 1 test  zone app  wos W3  by C  b.py:4: missing  fixed by fix\n")
+    assert capsys.readouterr().out == expected
 
 
 def args(feature=None, open=False, zone=None, json=False):

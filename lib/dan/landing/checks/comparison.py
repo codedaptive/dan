@@ -48,7 +48,7 @@ def off_path_failure(
     if runs is None:
         return
     kind = "batch" if "batch" in rec else "landing"
-    because = f"G7: {_named(passing)} fail with the {kind} and pass on the base"
+    because = f"combined integration tests: {_named(passing)} fail with the {kind} and pass on the base"
     for member in members:
         landing_holds.hold_squash(ports, team, member["change_id"], because)
     checks_owed.file_placeless(ports, team, rec)
@@ -62,7 +62,7 @@ def off_path_failure(
     team.notify(
         folders_coordinators.zone_coordinator(team, "orc"),
         "REQUEST",
-        f"G7 {kind} {ids}: {_named(passing)} fail with the {kind} and pass on the base, and {why}. The {kind} "
+        f"combined integration tests: {kind} {ids}: {_named(passing)} fail with the {kind} and pass on the base, and {why}. The {kind} "
         f"stays backed out and each member is held until released: codeteam-land {team.manifest} land-hold "
         f"<change> --release.{named}",
     )
@@ -129,7 +129,7 @@ def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list
         team.notify(
             coordinator,
             "REQUEST",
-            f"{member['change_id']} failed at G7 off the traced path: {_named(passing)} fail with it and pass "
+            f"{member['change_id']} failed in the combined integration tests off the traced path: {_named(passing)} fail with it and pass "
             "without it; it comes back to the zone with the same change ID to fix and squash again",
         )
         ports.emit(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")

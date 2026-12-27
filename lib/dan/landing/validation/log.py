@@ -36,7 +36,7 @@ def load_fix_request(ports: LandingPorts, team: Team, name: str, C: str, when: s
         "REQUEST",
         f"LOAD-FAILURE {name} | zone {zone} | its third load failure in validation (C {C[:10]}). Remove its "
         f"dependence on time: wait on the event, not a clock (rule 11: a test proves an outcome, never how "
-        f"fast; SPEC v5.5 Stage 7 step 5, creator #7311). This is the only request for this test; later load "
+        f"fast; SPEC v5.5 validation run step 5, creator #7311). This is the only request for this test; later load "
         f"failures go to land/{LOAD_FAILURES_FILE} only.",
     )
     append_load_log(
@@ -51,7 +51,7 @@ def load_fix_request(ports: LandingPorts, team: Team, name: str, C: str, when: s
             "zone": zone,
             "load_failures": count,
             "reason": "rule 4: a test's third load failure asks its zone once to remove its dependence on time "
-            "(SPEC v5.5 Stage 7 step 5, creator #7311)",
+            "(SPEC v5.5 validation run step 5, creator #7311)",
         },
     )
     return True
@@ -81,7 +81,7 @@ def skip_validation(ports: LandingPorts, team: Team, C: str, P: str) -> dict:
             "commit": C,
             "last_pass": P,
             "reason": f"rule 5: nothing since the last pass {P[:10]} changed product code or a validation test, so no "
-            f"run started (SPEC v5.5 Stage 7 step 1, creator #7311)",
+            f"run started (SPEC v5.5 validation run step 1, creator #7311)",
         },
     )
     return row

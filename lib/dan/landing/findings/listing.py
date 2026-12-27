@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.landing.findings.raiser_name import raiser_name
 from dan.landing.review.publications import published_change
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -37,6 +38,6 @@ def finding_line(x: dict) -> str:
     about = f"change {x['change_id'][:12]}" if x.get("change_id") else f"wos {','.join(x['wos'])}"
     return (
         f"{x['id']}  {x['state']}  sev {x['severity']} {x['kind']}  zone {x['zone']}  {about}  "
-        f"by {'+'.join([x['by'], *x['also']])}  {x['where']}: {x['what'][:100]}"
+        f"by {'+'.join(map(raiser_name, [x['by'], *x['also']]))}  {raiser_name(x['where'])}: {x['what'][:100]}"
         + (f"  fixed by {x['fixed_by']}" if x.get("fixed_by") else "")
     )
