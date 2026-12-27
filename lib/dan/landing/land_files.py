@@ -1,12 +1,10 @@
 """The names of the [land] v55 files in the team's land/ folder and of the integration folder, the drain-check verb,
 and the results of a validation run that did not finish."""
 
-# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 MOVES_FILE = "v55-moves.json"
-ZONE_BASES_FILE = "zone-bases.json"
 # The G7 failures still owed (SPEC v5.5 §11): placeless ones to orc, and in case 1 the unowned ones against their path,
 # [{"landing": the landing's record, "failures": [...]}] oldest first. owe_failures puts them here, each once: the
 # verdict's placeless ones as fail_landing or fail_batch starts, a landing's carried "g7_placeless" (at reset_landing,

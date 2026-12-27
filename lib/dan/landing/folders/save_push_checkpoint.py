@@ -5,6 +5,7 @@ from dan.landing.folders.changes import own_work_tree, uncommitted, uncontained_
 from dan.landing.folders.save_push_remote import save_push_remote
 from dan.manifest.reader import runs_ccjin
 from dan.model.errors import JjError, WujiRefused
+from dan.model.text_without_credentials import text_without_credentials
 from dan.paths.fault_log import fault_log_path
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -28,7 +29,7 @@ def _failure(ports: LandingPorts, tree: Path, label: str, error: JjError) -> int
     outcome = answer.get("outcome", "push-failed")
     ports.output(f"{label}: not pushed: ccwuji save-push {outcome}")
     for line in answer.get("lines", [str(error)]):
-        ports.output(line)
+        ports.output(text_without_credentials(line))
     append_fault(ports.files, ports.clock, fault_log_path(ports.home), tool="ccwuji", version="unknown",
                  reason=f"save-push-{outcome} {label}", folder=str(tree), minutes_lost=0)
     return NOT_PUSHED

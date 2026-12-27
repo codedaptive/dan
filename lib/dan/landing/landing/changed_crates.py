@@ -12,7 +12,7 @@ def changed_crates(ports: LandingPorts, tree: str | Path, files: Iterable[str], 
     for path in files:
         if posixpath.basename(path) not in ("Cargo.toml", "Cargo.lock"):
             continue
-        folders = ports.unscoped_reach(tree, path, base, (), lambda folder: {folder})
+        folders, _cause = ports.reach_answer(tree, path, base, (), lambda folder: {folder})
         if folders is None:
             return None
         crates.update(dict.fromkeys(sorted(folders)))

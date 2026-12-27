@@ -12,7 +12,7 @@ from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
-from dan.landing.moves.record_zone_base import record_zone_base
+from dan.landing.moves.advance import move_zones_onto
 from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, fault_lines, joined, remote_refs
 
@@ -182,7 +182,6 @@ def test_cmd_zone_push_replayed_tip(zone_push_case):
     replay2 = c.git(c.repo, "commit-tree", other_content, "-p", replay1, "-m", "replayed other")
     assert c.git(c.repo, "cherry", replay2, other, original) == f"- {other}"
     c.git(c.repo, "update-ref", "refs/heads/zone/app", replay2)
-    record_zone_base(c.ports, c.team, "app", new_base)
     c.team.log({"zit": "zone/app", "commit": replay2, "tip": replay2, "passed": True})
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
     branch = "refs/heads/zone-replay/1.x/app/" + new_base[:12]
@@ -197,6 +196,50 @@ def test_cmd_zone_push_replayed_tip(zone_push_case):
     c.team.log({"zit": "zone/app", "commit": later, "tip": later, "passed": True})
     assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
     assert remote_refs(c) == {"refs/heads/zone/1.x/app": original, branch: later}
+    newer_base = c.git(c.repo, "commit-tree", tree, "-p", new_base, "-m", "newer develop")
+    c.git(c.repo, "update-ref", "refs/heads/develop-1.x", newer_base)
+    later_tree = c.git(c.repo, "rev-parse", later + "^{tree}")
+    newer_tip = c.git(c.repo, "commit-tree", later_tree, "-p", newer_base, "-m", "replayed later zone work")
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", newer_tip)
+    c.team.log({"zit": "zone/app", "commit": newer_tip, "tip": newer_tip, "passed": True})
+    assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
+    assert remote_refs(c) == {"refs/heads/zone/1.x/app": original, branch: later,
+                              "refs/heads/zone-replay/1.x/app/" + newer_base[:12]: newer_tip}
+    rebuilt = c.git(c.repo, "commit-tree", later_tree, "-p", newer_base, "-m", "rebuilt zone work")
+    c.git(c.repo, "update-ref", "refs/heads/zone/app", rebuilt)
+    c.team.log({"zit": "zone/app", "commit": rebuilt, "tip": rebuilt, "passed": True})
+    assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
+    assert remote_refs(c) == {"refs/heads/zone/1.x/app": original, branch: later,
+                              "refs/heads/zone-replay/1.x/app/" + newer_base[:12]: newer_tip,
+                              "refs/heads/zone-replay/1.x/app/" + newer_base[:12] + "-" + rebuilt[:12]: rebuilt}
+
+
+def test_cmd_zone_push_after_move(zone_push_case):
+    c = zone_push_case
+    args = SimpleNamespace(zone="app")
+    assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
+    original = c.git(c.repo, "rev-parse", "zone/app")
+    c.team.log({"zit": "zone/app", "commit": original, "tip": original, "passed": True})
+    assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
+    old_base = c.git(c.repo, "rev-parse", "develop-1.x")
+    develop_tree = c.repo.parent / "develop-work"
+    c.git(c.repo, "worktree", "add", "--detach", develop_tree, old_base)
+    (develop_tree / "web/next").write_text("new base work\n")
+    c.git(develop_tree, "add", "web/next")
+    tree = c.git(develop_tree, "write-tree")
+    commit = c.git(c.repo, "commit-tree", tree, "-p", old_base, "-m", "new develop")
+    c.git(c.repo, "update-ref", "refs/heads/develop-1.x", commit)
+    new_base = c.git(c.repo, "rev-parse", "develop-1.x")
+    assert move_zones_onto(c.ports, c.team, "develop-1.x", ["app"])["app"] == "moved"
+    moved_tip = c.git(c.repo, "rev-parse", "zone/app")
+    assert moved_tip != original
+    assert c.git(c.repo, "merge-base", "--is-ancestor", new_base, "zone/app") == ""
+    c.team.log({"zit": "zone/app", "commit": moved_tip, "tip": moved_tip, "passed": True})
+    assert exit_code(cmd_zone_push, c.ports, c.team, args) == 0
+    refs = remote_refs(c)
+    assert refs == {"refs/heads/zone/1.x/app": original,
+                    "refs/heads/zone-replay/1.x/app/" + new_base[:12]: moved_tip}
+    assert "refs/heads/zone-replay/1.x/app/" + old_base[:12] not in refs
 
 
 def test_cmd_zit_pushes_on_pass(zone_push_case, capsys):

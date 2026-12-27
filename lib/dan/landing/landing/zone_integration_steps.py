@@ -9,16 +9,13 @@ from dan.landing.queue.units import root_run_step, unit_plan
 from dan.paths.moves import folder_kind
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.testsel.kinds import kinds_by_name
 
 
 def zone_integration_steps(
     ports: LandingPorts, team: Team, tree: str | Path, zone: str, cls: str, group: str = "integration",
     files: Iterable[str] = (), base: str | None = None,
 ) -> list[tuple[str, str]]:
-    """A named zone's integration steps: one root run when a by-name lane owns tests outside its test folders,
-    else zone_tests' steps."""
-    if kinds_by_name(getattr(team, "m", {}).get("env", {})) and not lane_rec(team, zone).get("test"):
+    if not lane_rec(team, zone).get("test"):
         plan = unit_plan("integration", ports=ports)
         if ports.loose_owned_tests(Path(tree), team.zones.get(zone, []),
                                    test_folders(ports, team, tree, zone, "integration"),

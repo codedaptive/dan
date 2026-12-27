@@ -15,6 +15,7 @@ from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.shared.commands import git
 from dan.landing.shared.records import open_records
 from dan.model.errors import JjError
+from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -44,7 +45,7 @@ def _finish(ports: LandingPorts, team: Team, rec: dict, tip: str) -> bool:
     """Remove the closed request's folder and retire its record; a folder that stays is named with its reason."""
     reason = _keep_reason(ports, team, rec, tip)
     if reason is not None:
-        wo, reason = rec["wo"], " ".join(reason.split())
+        wo, reason = rec["wo"], text_without_credentials(" ".join(reason.split()))
         ports.emit(f"kept {wo}: {reason}; folder-remove {wo} removes it")
         zone_push_fault(ports, team, f"coord-{rec['zone']}", f"zone-push-kept {wo}: {reason}")
     retire_request(ports, team, rec, "zone-push", quiet=True, kept=reason is not None)

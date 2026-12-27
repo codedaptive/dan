@@ -7,8 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+import dan.landing.folders.docs_close as docs_close
 from dan.failures.parse_fault_line import parse_fault_line
 from dan.landing.folders.docs_close_command import cmd_docs_close
+from dan.model.errors import GitError
 from dan.paths.env_prefix import env_prefix
 from dan.paths.fault_log import fault_log_path
 from dan.program.landing import open_landing
@@ -94,7 +96,9 @@ def _exit(ports, team):
 @pytest.mark.parametrize("case", [
     "job-closed", "follow-closed", "unpublished", "no-approval", "dirty",
     "read-back-failed", "no-ccting-uninit", "parent-index-kept",
-    "sibling-index-kept", "active-holder",
+    "sibling-index-kept", "active-holder", "read-back-plain",
+    "read-back-credentials-emit", "read-back-credentials-fault",
+    "kept-credentials-emit", "kept-credentials-fault",
 ])
 def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     c = docs_close_case
@@ -108,6 +112,21 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
         unsaved.write_text("unsaved")
     if case == "read-back-failed":
         c.remote.rename(c.remote.with_name("away.git"))
+    if case.startswith("read-back-credentials") or case == "read-back-plain":
+        remote = "https://user:token@host/x"
+        if case != "read-back-plain":
+            c.team.m["heads_remote"] = remote
+
+        def fail_read_back(*args, **kwargs):
+            message = "fatal: refused" if case == "read-back-plain" else f"fatal: unable to access {remote}"
+            raise GitError("git failed", stderr=message.encode())
+
+        monkeypatch.setattr(c.ports.git_history, "remote_refs", fail_read_back)
+    if case.startswith("kept-credentials"):
+        def fail_remove(*args, **kwargs):
+            raise OSError("cannot remove from https://user:token@host/x")
+
+        monkeypatch.setattr(docs_close, "request_worktree", fail_remove)
     if case in ("no-ccting-uninit", "active-holder"):
         own_index = _index(folder.tree, "own index")
     if case == "no-ccting-uninit":
@@ -142,6 +161,30 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     output = capsys.readouterr().out.splitlines()
     live = c.team.wo_file(wo)
     retired = live.with_suffix(".retired.json")
+    if case == "read-back-plain" or "credentials" in case:
+        lines = fault_log.read_text().splitlines()
+        assert lines[:len(prior_faults)] == prior_faults
+        assert len(lines) == len(prior_faults) + 1
+        fault = parse_fault_line(lines[-1])
+        assert fault is not None
+        if case == "read-back-plain":
+            assert result == 7
+            assert fault.reason == "docs-close-read-back backup develop-1.x: fatal: refused"
+            assert fault.reason in output
+        else:
+            is_kept = case.startswith("kept-")
+            assert result == (6 if is_kept else 7)
+            prefix = f"kept {wo}: " if is_kept else "docs-close-read-back "
+            if case.endswith("emit"):
+                line = next(line for line in output if line.startswith(prefix))
+            else:
+                line = fault.reason
+                assert line.startswith(f"docs-close-kept {wo}: " if is_kept else prefix)
+            assert "https://host/x" in line
+            assert "user:token" not in line and "token" not in line
+            assert all("token" not in line for line in output)
+        assert folder.tree.exists() and live.exists() and not retired.exists()
+        return
     kept = {"unpublished": "is not on develop-1.x", "no-approval": "no docs approval",
             "dirty": "unsaved changes", "active-holder":
             f"an active holder uses it (pid {holder.pid})" if holder else ""}

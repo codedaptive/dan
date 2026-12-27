@@ -186,7 +186,7 @@ def test_recheck_narrows_callers_only_with_changed_files(selector, files, second
     monkeypatch.setattr(results, "compile_steps", Mock(return_value=[]))
     monkeypatch.setattr(results, "repo_integration_steps", Mock(return_value=[]))
     monkeypatch.setattr(results, "test_folders", lambda p, t, tree, z, *a: [z + "/tests"])
-    monkeypatch.setattr(results, "zone_tests", lambda p, t, tree, z, *a, **kw: [(f"tests {z} ({z}/tests)", z)])
+    monkeypatch.setattr(results, "zone_integration_steps", lambda p, t, tree, z, *a, **kw: [(f"tests {z} ({z}/tests)", z)])
     _, selected = results.recheck_steps(scope_team(selector), Path("/tree"), ["owner", "caller"], files, ports=ports)
     assert [name for name, _ in selected] == ["tests owner (owner/tests)", f"{second} caller (caller/tests)"]
 

@@ -87,12 +87,13 @@ def test_itest_checkout_present_keeps_outputs():
 def test_recheck_steps_only_type_check_and_integration():
     team, tree = Mock(), Path("tree")
     team.c.side_effect = lambda key, default: default
+    team.zones = {"A": ["a"], "B": ["b"]}
     compile_ = Mock(return_value=[("compile A (a)", "check"), ("repo gates", "gates")])
-    tests = Mock(side_effect=[[("tests A", "a")], [("tests B", "b")]])
+    tests = Mock(side_effect=[[("tests A (a)", "a")], [("tests B (b)", "b")]])
     repo = [("integration tests (tests/integration)", "repo")]
     ports = queue_ports()
     ports.compile_steps = compile_
-    ports.zone_tests = tests
+    ports.zone_integration_steps = tests
     ports.repo_integration_steps = Mock(return_value=repo)
     ports.zone_steps = partial(zone_steps, find_tool=lambda name: (name, []))
     ports.ccjin_g7_steps = Mock()
@@ -100,7 +101,7 @@ def test_recheck_steps_only_type_check_and_integration():
     ports.test_folders = Mock()
     steps = partial(recheck_steps, ports=ports)
     assert steps(team, tree, ["A", "B"], ["tools/p/a.swift"]) == (
-        [("compile A (a)", "check")], [("tests A", "a"), ("tests B", "b"), *repo])
+        [("compile A (a)", "check")], [("tests A (a)", "a"), ("tests B (b)", "b"), *repo])
     compile_.assert_called_once_with(team, tree, ["A", "B"])
     # the landing's files reach each zone's tests, for the test roots below a plain owned folder (Q-tooling-roots (c))
     assert tests.call_args_list == [call(team, tree, "A", "land", group="integration", files=["tools/p/a.swift"]),
@@ -141,4 +142,4 @@ def test_recheck_findings_transitions():
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, queue_units, 'commit_record', 'out', 'unit_step_keys')
-    isolate(monkeypatch, recheck_results, 'compile_steps', 'git', 'repo_integration_steps', 'test_folders', 'zone_tests')
+    isolate(monkeypatch, recheck_results, 'compile_steps', 'git', 'repo_integration_steps', 'test_folders', 'zone_integration_steps')

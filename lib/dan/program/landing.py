@@ -41,6 +41,7 @@ from dan.integration.merged_base import merged_base
 from dan.integration.merged_landing import merged_landing
 from dan.integration.program_modules import program_modules
 from dan.integration.reach import reaching_tests
+from dan.integration.reach_answer import reach_answer
 from dan.integration.recheck_at import recheck_at
 from dan.integration.refresh_lanes import refresh_lanes
 from dan.integration.rit_roots import rit_roots
@@ -48,7 +49,6 @@ from dan.integration.seed_zones import seed_zones
 from dan.integration.serial_results import serial_results
 from dan.integration.source_mtimes import source_mtimes
 from dan.integration.unlanded_commits import unlanded_commits
-from dan.integration.unscoped_reach import unscoped_reach
 from dan.integration.warm_itest import warm_itest
 from dan.integration.zone_steps import zone_steps
 from dan.landing.approval.returns import sent_back_open, sent_back_records
@@ -237,7 +237,7 @@ def open_landing(here):
     ports.merged_base = partial(merged_base, environment=ports.environment)
     ports.source_mtimes = partial(source_mtimes, files=ports.files)
     ports.itest_lock = partial(itest_lock, files=ports.files)
-    ports.unscoped_reach = partial(unscoped_reach, ports=ports)
+    ports.reach_answer = partial(reach_answer, ports=ports)
     ports.seed_zones = partial(seed_zones, run=lambda argv: text_command(argv, proc=ports.proc, timeout=60).stdout)
     ports.ensure_zone_branch = partial(ensure_zone_branch, ports)
     ports.exit_on_paused = partial(exit_on_paused, ports)

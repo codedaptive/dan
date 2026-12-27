@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ from dan.fakes.git import FakeGit
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
+from dan.integration.loose_owned import loose_owned_tests
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
 
@@ -69,6 +71,7 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
                             git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
                             GATE=3, CONFLICT=2, pid=pid, home=home,
                             zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
+    vars(ports).setdefault("loose_owned_tests", partial(loose_owned_tests, ports=ports))
     install_make(ports)
     return ports
 

@@ -497,8 +497,8 @@ def test_zit_kind_selection(landing_case, monkeypatch, enabled, loose):
     monkeypatch.setattr(zone_integration_steps, "unit_plan", lambda *a, **kw: None)
     monkeypatch.setattr(zone_integration_steps, "root_run_step", lambda *a, **kw: ("root", "r"))
     steps = validation.zone_zit_steps(ports, team, team.repo, "app")
-    assert steps == ([("root", "r")] if enabled and loose else [("zone", "z")])
-    assert ports.loose_owned_tests.called is enabled
+    assert steps == ([("root", "r")] if loose else [("zone", "z")])
+    assert ports.loose_owned_tests.called
 
 
 @pytest.mark.parametrize("truncated,total,usable", [(False, 21, True), (True, 21, False), (False, 22, False)])

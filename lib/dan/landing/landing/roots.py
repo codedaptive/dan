@@ -20,8 +20,8 @@ def lane_rec(team, zone):
 
 
 def test_folder(ports: LandingPorts, tree: str | Path, folder: str, path_lane: bool) -> bool:
-    if folder.strip("/") in ("", "."):
-        return False  # a whole-repo lane has no test folder of its own
+    if folder.strip("/") in ("", ".") or "fixtures" in Path(folder).parts:
+        return False
     p = Path(tree) / folder
     if not ports.files.is_dir(p):
         return False
