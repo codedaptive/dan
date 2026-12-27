@@ -58,7 +58,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             sent.append(address)
             self.terminals.report(address, "working")
 
-        self.terminals._input = on_input
+        self.terminals.set_input(on_input)
         a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
         b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
         with (patch.object(loop.clock, "now", lambda: wall[0]),

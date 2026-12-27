@@ -111,7 +111,7 @@ class RealTickRunTests(unittest.TestCase):
             self.rt.terminals.report(address, "working")
             self.herdr.last_action = self.now()
 
-        self.rt.terminals._input = on_input
+        self.rt.terminals.set_input(on_input)
         self.ids = [self.store.add("general", "Orc", "REQUEST", f"Coord-{k}", k, f"for {k}") for k in "abc"]
 
     def test_run_delivers_three_due_messages_in_three_ticks_with_quick_pauses(self):

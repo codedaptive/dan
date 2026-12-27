@@ -37,7 +37,7 @@ KEYS = {"down": "down", "up": "up", "\r": "enter", "\x1b": "esc"}
 
 
 def show(terminals, address, screen):
-    terminals._screens[address] = ""
+    terminals.set_screen(address, "")
     terminals.write(address, screen)
 
 
@@ -925,7 +925,8 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
             raise TerminalError("finished", "gone")
         return terminal_keys(target, pressed, machine)
 
-    terminals._input, terminals.read, terminals.keys = on_input, read_screen, send_keys
+    terminals.set_input(on_input)
+    terminals.read, terminals.keys = read_screen, send_keys
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)
     assert setup.rt.stop(setup.session, st) is stopped
     assert sent == [(address, {"enter": "\r", "esc": "\x1b"}.get(key, key)) for _, key in keys]
@@ -965,7 +966,7 @@ def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, 
             sent.append((target, text))
             show(terminals, target, pane.press(text))
 
-        terminals._input = on_input
+        terminals.set_input(on_input)
     else:
         show(terminals, address, "A previous dialog looked like this:\n```\nBackground work is running\n"
              "❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n```\n"
@@ -1010,7 +1011,7 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
         sent.append((target, text))
         show(terminals, target, pane.press(text))
 
-    terminals._input = on_input
+    terminals.set_input(on_input)
     show(terminals, address, "❯ " if late else pane.screen())
     setup.rt.confirm_exit(setup.session, st)
     if late:
@@ -1051,7 +1052,8 @@ def test_tick_late_exit_dialog(exit_dialog_setup, monkeypatch, reason, stopping_
         observed.append((target, lines, len(sent)))
         return read(target, lines, machine)
 
-    terminals._input, terminals.read = on_input, read_screen
+    terminals.set_input(on_input)
+    terminals.read = read_screen
     if down:
         loop.files.write_text(setup.team.dir / "down", "down\n")
     monkeypatch.setattr(loop.clock, "now", lambda: NOW)

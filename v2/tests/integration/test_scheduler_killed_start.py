@@ -205,7 +205,7 @@ def test_runtime_start_records_terminal(case, expected_reason):
     seat = team.session("a")
     terminals = rt.ports.open_terminals({})
     inputs = []
-    terminals._input = lambda address, text: inputs.append((address, text))
+    terminals.set_input(lambda address, text: inputs.append((address, text)))
     old_address = None
     if case in ("ended", "live", "finished", "mail_lost_run", "grace_end"):
         old = terminals.run("a", str(seat.cwd), ["bash", "old.sh"])

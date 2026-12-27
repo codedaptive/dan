@@ -124,7 +124,7 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     def on_input(target, text):
         sent.append((target, text))
         if pane is not None:
-            terminals._screens[target] = pane.press(text)
+            terminals.set_screen(target, pane.press(text))
 
     terminals = FakeTerminals(on_input=on_input)
     rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)

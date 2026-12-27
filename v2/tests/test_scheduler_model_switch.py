@@ -34,7 +34,7 @@ def setup(tmp_path, monkeypatch):
     for key in state:
         addresses[key] = put_seat(rt, team.session(key), key)
         rt.terminals.report(addresses[key], "idle")
-    rt.terminals._input = lambda *sent: inputs.append(sent)
+    rt.terminals.set_input(lambda *sent: inputs.append(sent))
     return SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, state=team.load_state(), addresses=addresses,
                            inputs=inputs)
 

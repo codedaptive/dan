@@ -84,7 +84,7 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     address = put_seat(rt, team.session("a"), "a")
     rt.terminals.report(address, "idle")
     inputs = []
-    rt.terminals._input = lambda *sent: inputs.append(sent)
+    rt.terminals.set_input(lambda *sent: inputs.append(sent))
     sessions = {s.key: s for s in team.sessions()}
     args = ({"a": "idle", "other": "working"}, {}, team.state, NOW + 0.5 if guard == "fractional" else NOW,
             set(), sessions)

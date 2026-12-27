@@ -76,7 +76,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         rt.terminals.write(address, SCREEN_SUBAGENT_VIEW)
     if case == "draft":
         rt.terminals.write(address, SCREEN_TYPED)
-    rt.terminals._input = lambda *sent: inputs.append(sent)
+    rt.terminals.set_input(lambda *sent: inputs.append(sent))
     if case in ("no-turn-mail", "held-mail"):
         rt.tick()
         state = team.load_state()

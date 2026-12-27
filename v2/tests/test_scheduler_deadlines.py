@@ -66,7 +66,7 @@ def test_clear_then_resume_stamps_follow_prompt(seat):
         clock.sleep(3)
         rt.terminals.report(address, "working")
 
-    rt.terminals._input = on_input
+    rt.terminals.set_input(on_input)
     cleared = []
     for cmd in ("/clear", "/seat-resume a"):
         rt.terminals.report(address, "idle")

@@ -84,8 +84,8 @@ def test_confirm_exit(tmp_path, reason, pending, mode, expected_keys, hold, reco
     def on_input(target, key):
         keys.append((target, key))
         if key == "3" and mode in ("close", "selected"):
-            terminals._screens[target] = "❯ " if mode == "close" else DIALOG.replace(
-                "❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
+            terminals.set_screen(target, "❯ " if mode == "close" else DIALOG.replace(
+                "❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay"))
 
     terminals = FakeTerminals(on_input=on_input)
     address = terminals.run("agent-a", str(tmp_path), ["claude"]).address
@@ -152,7 +152,7 @@ def test_answer_exit_dialog(tmp_path, choice, selected, mode, expected, keys):
     pane = ExitDialogPane(selected, mode)
     def on_input(target, text):
         sent.append((target, text))
-        terminals._screens[target] = pane.press(text)
+        terminals.set_screen(target, pane.press(text))
 
     terminals = FakeTerminals(on_input=on_input)
     address = terminals.run("seat", str(tmp_path), ["claude"]).address

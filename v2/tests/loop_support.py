@@ -276,7 +276,7 @@ def starts_turns(terminals):
         sent.append((address, text))
         terminals.report(address, "working")
 
-    terminals._input = on_input
+    terminals.set_input(on_input)
     return sent
 
 
@@ -302,9 +302,7 @@ class AllTerminals(FakeTerminals):
         self.operations = []
 
     def list(self, labels=None, machine=None):
-        prefix = self._scope(machine)
-        return [t for t in self._terms.values() if t.address.startswith(prefix)
-                and (labels or {}).items() <= t.labels.items()]
+        return self.list_all(labels, machine)
 
     def kill(self, terminal, machine=None):
         self.operations.append(("kill", terminal))

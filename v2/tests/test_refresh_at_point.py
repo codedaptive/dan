@@ -176,7 +176,7 @@ def test_slash_last_refresh_outlasts_a_turn_end_in_its_own_second(seat):
 
 
 def test_compact_that_starts_no_turn_holds_the_seat_for_its_grace(seat):
-    seat.rt.terminals._input = lambda *sent: seat.sent.append(sent)
+    seat.rt.terminals.set_input(lambda *sent: seat.sent.append(sent))
     record(seat, "system", subtype="turn_duration")
     seat.rt.terminals.report(seat.address, "idle")
     seat.rec.update(queue_compaction(seat.store, seat.team.session("a"), loop.clock.now()))
