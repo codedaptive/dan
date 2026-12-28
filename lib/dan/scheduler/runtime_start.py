@@ -134,7 +134,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
                "last_mids": [],
                "stopping_at": None, "stop_reason": None,
                "clean_on_exit": None,
-               "restart_pending": None,
+               "restart_pending": None, "restart_marked_at": None,
                "seat_resume": None,
                "idle_clear": None,
                "identity": None, "unknown_owner": None, "unknown_owner_since": None,

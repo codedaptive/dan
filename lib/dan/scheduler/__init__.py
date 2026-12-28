@@ -69,7 +69,8 @@ facts instead of guesses:
   `unknown owner: <pid>` for such a seat, not its herdr state. Mail and replies to permission prompts go to
   the seat's recorded terminal address (runtime_deliver.py and runtime_permission_no.py);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
-  background work, and starts fresh on its next message (restart_marked.py);
+  background work, or at its first turn end an hour after the mark, even when busy, and starts fresh on its
+  next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
   along once, when first seen, to the orchestrator and a changed milestone summary to each designer, waking no one;
 - a session held in Claude Code's API retry wait (runtime_api_retry.py) gets an Esc, after the identity check, once the retry
