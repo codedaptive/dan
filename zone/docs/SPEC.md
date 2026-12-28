@@ -264,8 +264,8 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   `lib/dan/hooks/zone_guard/generated_write.py`): a write (the Write and Edit tools, or a shell write) the walls
   refuse still goes through when the path is in one of the lane's v5.5 request folders (`<team>/wo/<lane>/<name>`;
   a Wuji request folder of this lane (`wuji_kind`,
-  `lib/dan/hooks/zone_guard/wuji_kind.py`; shared's `dan.paths.record_path` locates its
-  `wuji-folder.json` in the worktree's git dir, and `dan.paths.folder_record` reads it;
+  `lib/dan/hooks/zone_guard/wuji_kind.py`; shared's `dan.paths.read_folder_record` finds its
+  `wuji-folder.json` in the git dir the folder's `.git` file names, and reads it; a plain repository's `.git` directory is not a record source;
   a `.git` pointer whose first line is exactly `gitdir: ` names no record; the reader uses the first line, treats ENOENT and ENOTDIR as missing, and raises `WujiRecordFault` naming the path when the `.git` entry or record cannot otherwise be checked)), the
   manifest's `[land] generated` table is not
   empty, `generated_crossing` (`lib/dan/paths/walls.py`) lets the path cross given the request's changed paths
