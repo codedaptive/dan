@@ -2,7 +2,6 @@
 import glob
 import os
 import platform
-import resource
 import secrets
 import shutil
 from functools import cached_property, partial
@@ -46,6 +45,11 @@ class LocalZone(LocalGit, ZoneContext):
         return process_table(self.proc)
 
 
+def _child_rusage():
+    import resource
+    return resource.getrusage(resource.RUSAGE_CHILDREN)
+
+
 def zone_ports():
     from dan.program.zone_rules import ZoneRules
     from dan.adapters.clock import SystemClock
@@ -57,7 +61,7 @@ def zone_ports():
         files, SystemClock(), ZoneRules(files),
         env, Path.cwd(), ROOT, Path.home(),
         os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
-        lambda: os.getloadavg()[0], lambda: resource.getrusage(resource.RUSAGE_CHILDREN),
+        lambda: os.getloadavg()[0], _child_rusage,
         os.path.expanduser, shutil.which, lambda root, pattern: glob.glob(pattern, root_dir=root),
         secrets.token_hex, str(ROOT / "bin/zone-fallback"),
     )
