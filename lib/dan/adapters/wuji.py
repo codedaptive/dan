@@ -45,7 +45,7 @@ class Wuji:
             try:
                 result = self.proc.run(argv, cwd=str(cwd), capture="both", stdin=b"", env=env)
             except ProcessError as error:
-                if not self.files.exists(cwd):
+                if not self.files.exists(cwd) or (isinstance(error.__cause__, NotADirectoryError) and not self.files.is_dir(cwd)):
                     raise JjError(f"no folder at {cwd}") from error
                 if self.history and isinstance(error.__cause__, FileNotFoundError):
                     raise JjError("ccwuji not found") from error

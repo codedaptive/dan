@@ -97,10 +97,11 @@
 
 ## Herdr app
 
-- Whether herdr-app is installed, true even when its window refuses a command — lib/dan/contracts/integration/test_herdr_app.py::test_available
-- Naming a space the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown "no space \"<id>\"" and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_space
-- Naming a tab the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown "no tab \"<id>\"" and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
-- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing, and is never HerdrAppUnknown — lib/dan/contracts/integration/test_herdr_app.py::test_failure
+- Whether herdr-app's command is installed: installed gives true, a missing binary gives false; it makes no claim about the window — lib/dan/contracts/integration/test_herdr_app.py::test_available
+- Naming a space the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_space
+- Naming a tab the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
+- An app refusal, a missing app or a run past the deadline raises HerdrAppError, never HerdrAppUnknown; a rename error means the name is not confirmed, and a hung-up rename may still land when the window resumes (on the fake and command legs nothing is named). The app-error, window-error and hung rows run on the fake and command legs only — lib/dan/contracts/integration/test_herdr_app.py::test_failure
+- The suite runs against the real app only when its caller passes scratch ids in HERDR_APP_REAL_IDS=<space>,<tab> (the §16.6 observation); otherwise that leg is skipped — lib/dan/contracts/integration/test_herdr_app.py
 - HerdrAppUnknown, a HerdrAppError, is raised by the fake and the command adapter when the app has no space or tab with the id (the app answers exit 1 with {"error": "no space \"<id>\""}) — lib/dan/contracts/integration/test_herdr_app.py::test_name_space, lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
 
 ## git
