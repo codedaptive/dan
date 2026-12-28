@@ -1346,7 +1346,7 @@ Readers take no lock. The runner holds `lock(Q/.runner.lock)` while it serves Q:
 At an idle exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` runs
-once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which keeps the pid, runs the tool as its child (a gated xcodebuild under the silence watch), records the tool's exit in the job file and ends the way the tool did.
+once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which keeps the pid, runs the tool as its child (a gated xcodebuild under the silence watch), records the tool's exit in the job file and ends the way the tool did. The tool supervisor registers TERM, HUP, USR1, USR2, INT and QUIT only where the platform provides them. It delays forwarding INT and QUIT by 2 seconds; on Windows it registers TERM and INT, with only INT delayed.
 
 | field | meaning |
 |---|---|
