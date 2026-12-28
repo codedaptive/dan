@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.hooks.words.brace_words import brace_words
 from dan.hooks.words.command_words import command_words
+from dan.hooks.words.glob_group import glob_group
 from dan.hooks.words.left_words import left_words
 from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
@@ -20,6 +21,8 @@ from dan.hooks.zone_guard.writer_options import writer_options
 
 
 def _line_words(command):
+    if glob_group(command):
+        raise ValueError("glob group")
     inners = substitutions(command)
     words = left_words(command) if inners else tokens(command)
     yield from words
