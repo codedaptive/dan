@@ -4,6 +4,7 @@ from dan.hooks.zone_guard.check_staff_diff import check_staff_diff
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.refuse_designer_include import refuse_designer_include
 from dan.hooks.zone_guard.refuse_include_gate import refuse_include_gate
+from dan.hooks.zone_guard.refuse_sourced_tilde import refuse_sourced_tilde
 from dan.hooks.zone_guard.refuse_ssh_command import refuse_ssh_command
 from dan.hooks.zone_guard.refuse_staff_include import refuse_staff_include
 from dan.hooks.zone_guard.session_value import session_value
@@ -78,6 +79,7 @@ def _staff_git(ctx, args, cwd, envs, workshop_only, stdin, process):
 
 def check_git(ctx, args: list[str], cwd: str | None, envs=None, *, workshop_only: bool = False,
               config_only: bool = False, stdin: object = None, process: bool = False) -> None:
+    refuse_sourced_tilde(ctx, args)
     envs = envs or {}
     options = _options(ctx, args, cwd, envs)
     packages_only = workshop_only or (config_only and not ctx.ORC_ZONE)

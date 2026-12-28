@@ -1,5 +1,6 @@
 from functools import partial
 from itertools import repeat
+from os.path import basename
 import re
 
 from dan.hooks.words.literal_words import literal_words
@@ -24,6 +25,7 @@ from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
 from dan.hooks.zone_guard.refuse_prompt_setting import refuse_prompt_setting
+from dan.hooks.zone_guard.refuse_sourced_tilde import refuse_sourced_tilde
 from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stdin_file import stdin_file
@@ -65,6 +67,11 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
         _check_segment(ctx, words, prefix_folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
                        _shell_vars(envs) | marked, None, stdin, process, passed, folder_vars=_shell_vars(own))
         return cwd
+    program = basename(words[0])
+    if program in ("source", "."):
+        ctx.state.SOURCED = True
+    if program == "git" and ctx.ORC_ZONE:
+        refuse_sourced_tilde(ctx, words[1:])
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
                          {**(folder_vars or {}), **(handed or {}), **own})
 
@@ -95,6 +102,7 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
         ctx.state.TOP_LEVEL_COMMAND = cmd
         ctx.state.SUBSTITUTIONS_JUDGED = 0
         ctx.state.ASSIGNED = {}
+        ctx.state.SOURCED = False
         ctx.state.EXPORTED = {}
     exported = ctx.state.EXPORTED
     try:
