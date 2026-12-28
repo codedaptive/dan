@@ -1,3 +1,5 @@
+import re
+
 from dan.hooks.session import Session
 from dan.hooks.words.config import GIT_ROUTE
 from dan.hooks.words.deny import deny
@@ -10,7 +12,7 @@ def refuse_sourced_tilde(ctx: Session, args: list[str]) -> None:
         return
     folders = vars(ctx.state).setdefault("SOURCED_TILDE", [])
     for option, value in git_options(["git", *args])[0]:
-        if option == "-C" and value.startswith("~"):
+        if option == "-C" and re.match(r"~|\$HOME(?![A-Za-z_0-9])|\$\{HOME\}", value):
             folders.append(value)
     if folders and getattr(ctx.state, "SOURCED", False):
         value = folders[0]
