@@ -4,6 +4,7 @@ import pytest
 
 from codeteam2.program import open_runtime
 from dan.adapters.terminals import SocketTerminals
+from dan.fakes.herdr_app import FakeHerdrApp
 from dan.fakes.terminals import FakeTerminals
 from dan.fakes.hc_core import FakeHcCore
 from dan.team.team import Team
@@ -23,8 +24,10 @@ def test_open_runtime_transport(tmp_path, team_inputs, monkeypatch, case):
     monkeypatch.setenv("HC_SOCKET", str(tmp_path / "fixture.sock"))
     kwargs = {"terminals": terminals} if case == "terminals" else {}
     core = FakeHcCore()
-    runtime = open_runtime(team, herdr=panes, store=FakeStore(), hc_core=core, **kwargs)
+    app = FakeHerdrApp()
+    runtime = open_runtime(team, herdr=panes, store=FakeStore(), hc_core=core, herdr_app=app, **kwargs)
     assert runtime.hc_core is core
+    assert runtime.herdr_app is app
     if case != "terminals":
         assert isinstance(runtime.terminals, SocketTerminals)
         assert runtime.transport.terminals is runtime.terminals

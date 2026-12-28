@@ -13,7 +13,7 @@ as a library) and replaces the runtime with herdr:
 
 | Runtime job | v1 | v2 |
 |---|---|---|
-| Windows | tmux groups, Terminal tabs | one herdr session `codeteam`: each team has one workspace with an Orc tab (orchestrator, Backporter), a Leads tab (director, designer), a Staff tab, a tab per lane, and a Team tab for the loop's own terminal |
+| Windows | tmux groups, Terminal tabs | one herdr session `codeteam`: each team has one workspace with an Orc tab (orchestrator, Backporter), a Leads tab (director, designer), a Staff tab, a tab per lane (named by the lane key), and a Team tab for the loop's own terminal. A terminal's tab label is `<team>.<tab>`, where `<team>` is the product. `up` and a seat's start or restart name the team's space after the product and each tab in use (id `<team>.<tab>`, name `<tab>`) through the herdr app |
 | Starting a session | launch script + PID registry | the same launch script, started in an hc terminal; the start writes the seat's run record (its hc address, with no end carried over from an earlier run) before it returns. A seat whose recorded run is still live is not started again, and a start is refused when no terminals port is available. The team terminals use the `dan-<product>` hc session, not ambient `HC_SESSION`. A stop sends `/exit` to the recorded address and returns without waiting. A seat the loop stopped has its terminal removed once it finishes; a seat that exits on its own keeps its terminal. A terminal carrying a seat's labels at another address is reported once, as a log line and a NOTE to the orchestrator, and never touched |
 | Who is working or stuck | transcript age, PIDs, guesses | one hc event stream per team: a seat's state is its recorded run's, and the run is marked ended when the stream reports it finished, lost or missed, or, at the loop's first tick, when it is no longer live. A seat with no live recorded run is absent. A seat whose turn ended on an error shows as `error` in `status` and the loop's records; it takes mail, counts as quiet, and can be slept, swapped, idle-exited, refreshed and restarted as an idle seat can. A start whose first prompt carries the seat's due timed wake files no second wake in that tick; the next wake is due one period after the start. `status`, `up`, `down`, `launch` and `sleep` list the team's terminals once and never wait on an exit |
 | Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); mail goes only to the seat's live recorded hc address, when it is idle, done or in error, or for a first delivery when its own turn has ended but background leads keep it working; not into a dialog, permission prompt or subagent view. A seat without a live recorded address gets no loop send; the companion tools retain a draft hold for herdr-pane seats. The loop walks a subagent view back to main through its agent list, one key a tick; after 8 keys in one view episode it stops and raises the hold once. Queued mail goes in one prompt; after three prompts with no turn the orchestrator gets one NOTE and Bob one notification (none again for mail already named), and the recipient's mail waits until its state changes. A session started for mail gets it in its first prompt. Slash commands count as delivered when send returns, whether or not a turn started, and are not redelivered. |
@@ -105,7 +105,8 @@ $V2/bin/codeteam2 handoff <manifest> [--read [SEAT]]   # write your seat's hando
                                          # --read prints a seat's handoff (yours by default)
 $V2/bin/codeteam2 decide <manifest> <subject> <text...> [--by WHO] [--scope repo|central]   # record the decision on a subject;
                                          # the one it replaces is kept as replaced; a retire that failed prints
-                                         # 'retire <fact_id>: <state>' and exits 1 when still active or unknown
+                                         # 'retire <fact_id>: <state>' (plus ' (<reason>)') and exits 1 when
+                                         # still active or unknown
 $V2/bin/codeteam2 decisions <manifest> [words...] [--replaced] [--scope repo|central]   # the matching decisions, newest first
 $V2/bin/codeteam2 milestone-status <manifest> [text...] [--scope repo|central]   # set the milestone status, or print it with no text
                                          # first line: date, then ' | WHO' if stored (date alone on moot);
@@ -116,7 +117,9 @@ $V2/bin/codeteam2 deck [teams...] [--json|--pane|--web [--port N]] [--no-motion]
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running)
 $V2/bin/codeteam2 drop <manifest> <id...>   # take queued, held, or prompted-but-no-turn-yet messages out of
                                             # the queue (kept on record); one line per id, exit 1 if any was not dropped
-$V2/bin/codeteam2 down <manifest> [--close]
+$V2/bin/codeteam2 down <manifest> [--close]   # end every session; --close then removes the team's finished
+                                         # terminals, the loop's included, and names each live one (a live
+                                         # loop as `loop`); the workspace is not closed
 ```
 
 `halt` interrupts an hc seat still mid-turn through hc (`Terminals.interrupt`, then `/exit`) and waits on hc's get.
