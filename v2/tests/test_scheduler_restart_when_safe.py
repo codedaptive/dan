@@ -34,6 +34,8 @@ NOW = 1_800_000_000.0
     ("done", "alpha", "done", True),
     ("keep-awake", "orc", "idle", True),
     ("becomes-idle", "alpha", "working", True),
+    ("deadline", "alpha", "working", True),
+    ("before-deadline", "alpha", "working", False),
     ("absent-start", "orc", "absent", False),
 ])
 def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
@@ -53,6 +55,8 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         rec["view"] = "request-lead"
     if case == "background":
         rec["bg_until"] = NOW + 600
+    if case in ("deadline", "before-deadline"):
+        rec.update(bg_until=NOW + 600, restart_marked_at=NOW - (3600 if case == "deadline" else 3599))
     if case in ("no-turn-mail", "held-mail"):
         rec["restart_pending"] = False
     team.save_state({key: rec})
@@ -85,7 +89,11 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         if case == "no-turn-mail":
             state["alpha"]["no_turn"] = {"seq": None, "prompt": None, "since": NOW - 1}
         team.save_state(state)
-    if case in ("mail", "absent-start", "no-turn-mail", "held-mail"):
+    if case in ("deadline", "before-deadline"):
+        rt.tick()
+        rt.terminals.report(address, "idle")
+        rt.terminals.report(address, "working")
+    if case in ("mail", "absent-start", "no-turn-mail", "held-mail", "deadline", "before-deadline"):
         mid = store.add("general", "sender", "REQUEST", key, key, "work")
         if case == "held-mail":
             store.mark(mid, "held", "agent_blocked")
@@ -96,7 +104,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         assert team.load_state()["alpha"].get("restart_pending")
         rt.terminals.report(address, "idle")
         rt.tick()
-    elif not exit_sent and case != "absent-start":
+    elif not exit_sent and case not in ("absent-start", "before-deadline"):
         rt.tick()
     assert len(store.recent()) == count
     if case == "no-turn-mail":

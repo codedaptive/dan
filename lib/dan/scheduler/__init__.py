@@ -54,22 +54,14 @@ facts instead of guesses:
   the session is compacted instead, logged only. When a command the clear types has no file the session can see,
   staff gets the refresh instead (queued only when its own commands have files) and a lane is left to the idle
   exit, logged once (runtime_idle_clear.py);
-- no stop (idle, swap, sleep, down, halt, restart-when-safe) sends /exit or Esc to a session unless herdr's pid and
-  birth token for its pane equal the identity the tick recorded for its start, checked before the /exit
-  (for halt's /exit this holds only for seats in a herdr pane)
-  (capture_identity.py, identity_refused.py; a session started before identities were recorded is adopted by the
-  tick when its process was born within START_GRACE_S of its start record, else its stop is refused); a dialog answer follows only such a checked stop (confirm_exit answers only a pending stop whose record holds an
-  identity; any other dialog is left for a person), and halt's Enter is checked again itself; otherwise its record gets `unknown owner: <pid>`, logged, and the session is left running
-  (`down --close` then keeps the workspace). A refused stop is tried again after STOP_RETRY_S, doubling per refusal up to
-  STOP_RETRY_MAX_S, and the idle, swap, sleep and agents stops make no herdr call until then. A seat refused for
-  UNKNOWN_OWNER_RECOVER_S (10 min) has its pane's process read once (recover_unknown_owner.py): a `claude` command line with
-  the seat's session id (current or earlier) or `--name <display>` is adopted as its identity and the episode ends;
-  otherwise the orchestrator gets one NOTE (none when the seat is the orchestrator) and creator one record, and the
-  seat is left alone. `codeteam2 status` shows
-  `unknown owner: <pid>` for such a seat, not its herdr state. Mail and replies to permission prompts go to
-  the seat's recorded terminal address (runtime_deliver.py and runtime_permission_no.py);
+- no stop (idle, swap, sleep, down, halt, restart-when-safe) sends a key, /exit, interrupt or kill unless the
+  terminal at the seat's recorded address carries this team's and this seat's labels (own_terminal.py). A gone
+  terminal, or one labelled for another seat or team, is named an unknown owner and left alone, and halt exits 1 while
+  one remains. confirm_exit answers only a pending stop; any other dialog is left for a person. Mail and replies to
+  permission prompts go to the seat's recorded terminal address (runtime_deliver.py and runtime_permission_no.py);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
-  background work, and starts fresh on its next message (restart_marked.py);
+  background work, or at its first turn end an hour after the mark, even when busy, and starts fresh on its
+  next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
   along once, when first seen, to the orchestrator and a changed milestone summary to each designer, waking no one;
 - a session held in Claude Code's API retry wait (runtime_api_retry.py) gets an Esc, after the identity check, once the retry

@@ -165,7 +165,7 @@ def tick(self):
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                 held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
                 keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
-    acts += restart_marked(list(sessions), status, pending, st, now, held=held, acts=acts)
+    acts = restart_marked(list(sessions), status, pending, st, now, ended, held=held, acts=acts)
     if self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)():
         acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
     waited = 0
@@ -182,10 +182,13 @@ def tick(self):
             elif a[0] == "stop":
                 self.stop(s, st, a[2] if len(a) > 2 else "asked")
             elif a[0] == "restart":
-                if self.stop(s, st, "sleep"):
+                if self.stop(s, st, a[2]):
                     st[s.key].pop("restart_pending", None)
+                    st[s.key].pop("restart_marked_at", None)
                     st[s.key]["start_reason"] = "restart"
                     self.log(f"{s.display}: ended for its restart")
+                elif a[3]:
+                    self.deliver(s, a[3], st)
             elif a[0] == "alert":
                 self.alert(s, a[2], st)
             elif a[0] == "starve":

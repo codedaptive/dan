@@ -4,6 +4,7 @@ from dan.policy.at_input import AT_INPUT
 from dan.scheduler.constants import STOP_WAIT_S
 from dan.scheduler.listed_seats import listed_seats
 from dan.scheduler.recorded_address import recorded_address
+from dan.scheduler.unknown_owner_line import unknown_owner_line
 from dan.scheduler.wait_ended import wait_ended
 
 RESTART_GRACE_S = 300
@@ -18,7 +19,7 @@ def cmd_sleep(ports, team, rt, a):
     status = listed_seats(rt.terminals, team, st)[s.key][0]
     restarted_ago = ports.clock.now() - (st.get(s.key, {}).get("starting_at") or 0)
     if status == "absent":
-        ports.out(f"{s.display}: not running")
+        ports.out(unknown_owner_line(rt.terminals, team.product, s, st.get(s.key, {})) or f"{s.display}: not running")
     elif restarted_ago < RESTART_GRACE_S:
         ports.out(f"{s.display}: the loop restarted it {int(restarted_ago)} s ago, so it is not ended now; "
               f"run sleep again after {RESTART_GRACE_S // 60} minutes")
