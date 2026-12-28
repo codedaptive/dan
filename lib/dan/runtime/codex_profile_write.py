@@ -4,7 +4,6 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from dan.manifest.check_codex_launch import check_codex_launch
-from dan.manifest.codex_launch_refused import CodexLaunchRefused
 from dan.manifest.codex_policy import CodexPolicy
 from dan.manifest.codex_profile_stem import codex_profile_stem
 from dan.manifest.toml_text import toml_text
@@ -21,8 +20,6 @@ def codex_profile_write(files: Files, team: str, seat: str, developer_instructio
     data = toml_text({"developer_instructions": developer_instructions,
                       "plugins": {f"ccdan@dan-{team}": {"enabled": True}}}).encode()
     stem = codex_profile_stem(team, seat, data)
-    if not environ.get("CODEX_HOME", "").strip():
-        raise CodexLaunchRefused("codex-home-unset", "CODEX_HOME")
     home = codex_home(environ, files.expanduser)
     check_codex_launch(team, seat, data, files.read_bytes(home / "config.toml"),
                        codex_launch_argv(codex, folder, stem, selection), policy=policy, environ=environ,

@@ -38,6 +38,8 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
         assert "fix it" not in rule
         assert not any(line.startswith("- ") for line in rule.splitlines())
     else:
-        say = f"{tools / 'v2' / 'bin' / 'codeteam2'} say {manifest} general"
+        say = f"{tools / 'v2' / 'bin' / 'codeteam2'} say {root / 'team.toml'} general"
         assert f"{say} Orc-Example REQUEST creator" in rule
+        assert say == f"{values['link_say']} general"
+        assert str(manifest) not in rule
         assert "REQUEST Orc-Codeteam-jj" not in rule

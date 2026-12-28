@@ -4,8 +4,8 @@ import hashlib
 import pytest
 
 from dan.adapters.files import LocalFiles
-from dan.manifest.codex_launch_refused import CodexLaunchRefused
 from dan.manifest.codex_policy import CodexPolicy
+from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.model.harness.harness import Harness
 from dan.model.harness.selection import Selection
 from dan.runtime.codex_profile_write import codex_profile_write
