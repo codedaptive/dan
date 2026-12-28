@@ -14,7 +14,7 @@ def refuse_prompt_setting(prefix_value: str, words: list[str]) -> None:
     targets = []
     if pairs is not None:
         nameref = words[0] != "export" and any(w[:1] == "-" and w[:2] != "--" and "n" in w for w in words[1:])
-        if nameref and any(not sign or _PS4.fullmatch(value) or "$" in value or "`" in value
+        if nameref and any(not sign or _PS4.fullmatch(name) or _PS4.fullmatch(value) or "$" in value or "`" in value
                            for name, sign, value in pairs if name[:1] != "-"):
             deny("a nameref (declare -n) naming PS4, or with no target or one the shell builds, can point at PS4, "
                  "which bash expands before each traced command and runs any $( ) in it; name the variable itself")
