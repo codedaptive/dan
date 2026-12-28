@@ -292,6 +292,10 @@ team's folder, and the manifest picks one.
   - `still active`: the old fact is still live. Exit 1.
   - `unknown`: the read is incomplete, timed out or finds no record. Exit 1.
 
+  When the retire failed because the store never answered (a network error with no status) and the read-back says
+  `still active`, the verb retries the retire once. A retry that succeeds is `settled`; a retry that fails is read
+  back again and reports what that read shows. There is no second retry (shared squash suummszm).
+
   The new fact stays filed in each case. A non-zero exit says that the old fact may still be live, and the caller
   retires it again or reports it.
 

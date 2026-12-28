@@ -1668,6 +1668,10 @@ it with no file of ours.
      - **An empty value is not a name** (Orc-Dan2x #2643). A `[seats]` key set to `""` reads as unset: `seat_name`
        gives the default and `seat_is_set` answers no, as for a missing key. Mail can't be sent to an empty name, so
        no seat is ever called `""`, and nothing that writes a manifest writes one.
+     - **`seats` must be a table.** A manifest whose `seats` is present but not a table is refused: `seat_name` and
+       every lookup through it fail with `[seats] is not a table`, and no default is given in its place (shared squash
+       suummszm). A caller that can carry on without the name, such as `init` adding the docs seat (§9 step 8, "At init"), skips
+       that step.
    - **Runtime:** seat displays, coordinator names in role and launch text, and question-writer authorization use
      the shared seat naming functions. With no configured orchestrator the runtime uses `Orchestrator`, and a lane's
      default coordinator is `Coordinator-<lane>`.
