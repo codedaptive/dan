@@ -545,7 +545,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `rework`: `ccwuji squash <z> --message=<text>` (one argument; same change ID); `lock` is passed on to `zit_lock`.
 - `move_zones` and `fix_folder`: see their bullets below.
 
-- Constants: `GIT = "/opt/homebrew/bin/git"`, `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
+- Constants: `GIT = "git"` (found on `PATH` by the process, so one git serves every platform), `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
   `SQUASH_PREFIX = "codeteam-squash-"`, `SQUASH_COMMIT_PREFIX = "codeteam-commit-"` (it must not start with
   `SQUASH_PREFIX`: the loop reads every `codeteam-squash-*` file of the state folder as a change-ID record).
 - `JjError(Exception)`: every failure of a ccwuji or git call, and a refusal by a function below. It has an optional `answer` attribute
@@ -811,7 +811,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 
 A git call (`_git`) runs `[GIT, ...]` as `run(argv, cwd=str(cwd), env=dict(os.environ), capture_output=True, text=True, stdin=subprocess.DEVNULL)`; `run` defaults to
 `subprocess.run` looked up at call time. Errors, all `JjError`: a
-missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
+missing git gives `"git not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"git <first two args> exited <code>: <stderr>"` (stderr stripped). `_git` runs `rev-parse`, `for-each-ref`, `log`, `show`, `diff`, `branch --show-current`,
 `worktree add`, `worktree list --porcelain`, `ls-tree`, `rev-list` and `sparse-checkout list`, with the same keyword arguments, `env` and errors.
 
