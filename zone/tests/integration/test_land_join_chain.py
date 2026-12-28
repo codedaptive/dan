@@ -17,7 +17,7 @@ from test_land_tool_check_set_chain import advice, chain_case, change
     pytest.param("pair", "B", "A", False, (), id="cycle-own-partner"),
     pytest.param("linear", "A", "B", False, (), id="linear-own-staleness"),
     pytest.param("two", "A", "B", False, (), id="two-member-own-staleness"),
-    pytest.param("two", "missing", "B", False, (), id="unpinnable-upstream"),
+    pytest.param("two", "missing", "B", False, (), id="folderless-upstream-pins"),
 ])
 def test_cmd_join_chain(chain_case, capsys, monkeypatch, kind, member, target, refused, stale):
     case = chain_case(kind)
