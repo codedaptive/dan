@@ -22,7 +22,8 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    requirement name to the revision it compares (`--revision-of`, ADR 2059 amendment 2); a name it omits uses `revision`.
    - `Evaluation` is a plain record with `eligible` (bool), `requirements`, `missing`, `failed`, `stale` (lists of
      policy item text) and `reasons` (each alternative's own status).
-   - Land and runtime use only this interface (house rule 2).
+   - Land and runtime use only this interface (house rule 2). Land reaches it as `LandingPorts.promotion`, a field
+     the program binds after the ports are built (house rule 3), as runtime's `RuntimePorts.git` is bound.
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
    --revision --scope --policy <file> --results <file> --json` with no `--order`, so no store is opened. It parses
    the answer.
