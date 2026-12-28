@@ -1,6 +1,8 @@
 # codechi:test zit
 """Process promises shared by the local and simulated program runners."""
+import os
 import signal
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,43 @@ def test_failures(processes):
     with pytest.raises(ProcessError) as failure:
         processes.proc.run([processes.sleep, "5"], timeout=.03)
     assert failure.value.timeout == .03
+
+
+@pytest.mark.parametrize("operation", ["signal", "deadline"])
+def test_missing_platform_signals(processes, monkeypatch, operation):
+    proc = processes.proc
+    if operation == "signal":
+        pid = proc.start_job(processes.hold, stream=False)
+        processes.children.append(pid)
+    with monkeypatch.context() as signals:
+        if not processes.real:
+            signals.delattr(signal, "SIGKILL", raising=False)
+            signals.delattr(signal, "SIGHUP", raising=False)
+        if operation == "signal":
+            proc.signal(pid, signal.SIGTERM)
+        else:
+            with pytest.raises(ProcessError) as failure:
+                proc.run(processes.hold, timeout=0.2)
+            assert failure.value.timeout == 0.2
+    if operation == "signal":
+        processes.await_exit(pid)
+        assert not proc.pid_alive(pid)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+@pytest.mark.parametrize("options,leads_group", [({}, False), ({"new_group": True}, True)])
+def test_start_job_group(processes, options, leads_group):
+    proc = processes.proc
+    pid = proc.start_job(processes.hold, stream=False, **options)
+    processes.children.append(pid)
+    if leads_group:
+        proc.signal(pid, signal.SIGTERM, group=True)
+        processes.await_exit(pid)
+        assert not proc.pid_alive(pid)
+    else:
+        with pytest.raises(ProcessError):
+            proc.signal(pid, signal.SIGTERM, group=True)
+        assert proc.pid_alive(pid)
 
 
 def test_detached(processes):
@@ -225,3 +264,21 @@ def test_checked_command(processes):
         processes.proc.checked(argv, env={"KEY": "value"})
     assert error.value.returncode == 9
     assert error.value.cmd == argv
+
+
+@pytest.mark.parametrize("signal_name,exit_code", [("SIGINT", 3), ("SIGTERM", 15)])
+def test_windows_signal_started_group(console_adapter, signal_name, exit_code):
+    script = ("import signal, sys, time\n"
+              "signal.signal(signal.SIGBREAK, lambda *a: sys.exit(3))\n"
+              "print('ready', flush=True)\n"
+              "while True: time.sleep(0.05)\n")
+    proc = console_adapter
+    pid = proc.start_job([sys.executable, "-c", script], new_group=True)
+    try:
+        assert proc.read_line(pid) == b"ready\n"
+        proc.signal(pid, getattr(signal, signal_name))
+        assert proc.wait(pid, timeout=10) == exit_code
+    finally:
+        if proc.pid_alive(pid):
+            proc.signal(pid, signal.SIGTERM)
+            proc.wait(pid, timeout=10)

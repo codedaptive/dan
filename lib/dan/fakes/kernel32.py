@@ -7,6 +7,7 @@ class FakeKernel32:
         self.error = 0
         self.handles = set()
         self.terminated = []
+        self.ctrl_events = []
 
     def open_process(self, pid: int, access: int) -> object | None:
         row = self.table.get(pid)
@@ -41,6 +42,14 @@ class FakeKernel32:
             return False
         self.terminated.append((pid, code))
         row["exit"] = code
+        return True
+
+    def generate_console_ctrl_event(self, event: int, group: int) -> bool:
+        row = self.table.get(group)
+        if row is None or row.get("gone"):
+            self.error = ERROR_INVALID_PARAMETER
+            return False
+        self.ctrl_events.append((event, group))
         return True
 
     def close(self, handle) -> None:

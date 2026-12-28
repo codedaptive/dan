@@ -63,6 +63,7 @@ class FakeGit:
         self.missing_folders: set[str] = set()
         self.repositories: dict[str, Repository] = {}
         self.clock = clock
+        self.remote_seconds = 0.0
 
     def init(self, repo):
         store = Repository(repo)
@@ -700,22 +701,32 @@ class FakeGit:
             raise GitError(f"unknown remote {remote}")
         return self._repo(path)
 
-    def remote_refs(self, repo, remote, patterns=()):
+    def _wait_for_remote(self, remote, timeout):
+        if timeout is not None and self.remote_seconds > timeout:
+            self.clock.sleep(timeout)
+            raise GitError(f"remote {remote} passed its {timeout}s deadline", timeout=timeout)
+        self.clock.sleep(self.remote_seconds)
+
+    def remote_refs(self, repo, remote, patterns=(), *, timeout=None):
         store = self._remote(repo, remote)
+        self._wait_for_remote(remote, timeout)
         refs = store.refs.copy()
         if store.checkouts[store.root].branch in refs:
             refs["HEAD"] = self.resolve(store.root)
         return {k: v for k, v in refs.items() if not patterns or any(
             fnmatch.fnmatchcase(k, s) or fnmatch.fnmatchcase(k, "*/" + s) for s in patterns)}
 
-    def fetch_branch(self, repo, name):
+    def fetch_branch(self, repo, name, *, timeout=None):
         source, dest = self._remote(repo, "origin"), self._repo(repo)
+        self._wait_for_remote("origin", timeout)
         key = self.resolve(source.root, "refs/heads/" + name)
         dest.copy_history(source, key)
         dest.refs["refs/remotes/origin/" + name] = key
 
-    def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None):
+    def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None,
+                 timeout=None):
         dest = self._remote(repo, remote)
+        self._wait_for_remote(remote, timeout)
         if source is None:
             if ref not in dest.refs:
                 raise GitError("no remote ref")

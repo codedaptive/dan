@@ -3,9 +3,9 @@ import errno
 import os
 from contextlib import contextmanager
 
-from dan.adapters.proc_os.kernel32_constants import (ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, PROCESS_QUERY_INFORMATION,
-                                             PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, PROCESS_VM_READ,
-                                             STILL_ACTIVE)
+from dan.adapters.proc_os.kernel32_constants import (CTRL_BREAK_EVENT, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER,
+                                             PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+                                             PROCESS_TERMINATE, PROCESS_VM_READ, STILL_ACTIVE)
 
 _UNIX_EPOCH_FILETIME = 116444736000000000
 _MAX_PID = 0xFFFFFFFF
@@ -42,6 +42,11 @@ class WindowsProcesses:
                 return
             error = self._system.last_error()
         raise OSError(_ERRNOS.get(error, errno.EIO), f"cannot terminate pid {pid}: Windows error {error}")
+
+    def interrupt(self, pid):
+        if not self._system.generate_console_ctrl_event(CTRL_BREAK_EVENT, pid):
+            error = self._system.last_error()
+            raise OSError(_ERRNOS.get(error, errno.EIO), f"cannot interrupt pid {pid}: Windows error {error}")
 
     def table(self):
         rows = self._system.snapshot()

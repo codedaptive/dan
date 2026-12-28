@@ -45,3 +45,4 @@
 - Landing selection preserves legacy enabled teams and the strict boolean v5.5 switch — v2/tests/test_patrol_ports.py::test_landing_settings
 - An explicit `[land] jin` integer decides: 2 is true, any other integer is false. `jin.toml` in `root_files` counts only when `jin` is unset or not an integer (a bool or a string) — tests/unit/test_dan_manifest_jin2.py::test_jin2
 - Session plans and landing folders use `runs_ccjin`, which follows `jin2` even when `jin = 0` and `root_files` lists `jin.toml` — tests/unit/test_dan_manifest_jin2.py::test_runs_ccjin, tests/runtime/test_plan_check.py::test_plan_walls, tests/unit/test_land_folders_setup.py::test_ensure_ccwuji_repo
+- `tab_label(team, tab)` (dan.manifest.tab_label) is a terminal's herdr.tab label, `<team>.<tab>`: the team, a dot, then the bare tab name, e.g. `dan-2x.Leads` (herdr-core §16.2). The tab part is exactly the bare Tab value, which stays the display name — tests/unit/test_dan_seat_start.py::test_start_seat

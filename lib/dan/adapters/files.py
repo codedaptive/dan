@@ -10,8 +10,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.adapters.file_lock.flock_lock import FlockLock
+from dan.adapters.file_lock.kernel32_close_handle import kernel32_close_handle
+from dan.adapters.file_lock.kernel32_create_file import kernel32_create_file
 from dan.adapters.file_lock.lock_entry import lock_entry
 from dan.adapters.file_lock.msvcrt_lock import MsvcrtLock
+from dan.adapters.file_lock.windows_create_new import windows_create_new
 from dan.model.clock import duration
 from dan.model.encoding import record_bytes
 from dan.model.errors import FileError, TextError
@@ -42,7 +45,7 @@ class _file_errors:
             raise FileError(errno.EINVAL, str(error), str(self.path)) from error
 
 
-def _open_lock(path, create, mode, follow):
+def _open_lock(path, create, mode, follow, create_new):
     flags = (os.O_RDWR | os.O_CREAT if create else os.O_RDONLY) | _BINARY
     if follow:
         return os.open(path, flags, mode)
@@ -52,7 +55,7 @@ def _open_lock(path, create, mode, follow):
             os.lstat(path)
         except FileNotFoundError:
             try:
-                fd = os.open(path, flags | os.O_EXCL, mode)
+                fd = create_new(path, flags, mode)
             except FileExistsError:
                 pass
     if fd is None:
@@ -67,13 +70,13 @@ def _open_lock(path, create, mode, follow):
         raise
 
 
-def _platform_lock():
+def _platform_locking():
     try:
         import fcntl
     except ImportError:
         import msvcrt
-        return MsvcrtLock(msvcrt, os.lseek)
-    return FlockLock(fcntl)
+        return MsvcrtLock(msvcrt, os.lseek), windows_create_new(kernel32_create_file, kernel32_close_handle, msvcrt)
+    return FlockLock(fcntl), lambda path, flags, mode: os.open(path, flags | os.O_EXCL, mode)
 
 
 class LocalFiles:
@@ -82,7 +85,7 @@ class LocalFiles:
         self._tokens = count(1)
         self._held: dict[int, int] = {}
         self._mutex = allocate_lock()
-        self._lock = _platform_lock()
+        self._lock, self._create_new = _platform_locking()
         self._abandoned: dict[tuple[int, int], list[_Waiter]] = {}
 
     def expanduser(self, value: str, *, strict: bool = False) -> str:
@@ -325,7 +328,7 @@ class LocalFiles:
             if truncate:
                 fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC | _BINARY, mode)
             else:
-                fd = _open_lock(path, create, mode, follow)
+                fd = _open_lock(path, create, mode, follow, self._create_new)
             try:
                 self._lock.take(fd, wait=timeout is None)
             except BlockingIOError:

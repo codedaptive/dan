@@ -1,5 +1,6 @@
 import errno
 import os
+import sys
 
 import pytest
 
@@ -65,7 +66,9 @@ def test_windows_append(windows_files, tmp_path, contended):
     assert not fake.held
 
 
-@pytest.mark.parametrize("case", ["dangling", "swapped"], ids=["dangling", "swapped"])
+@pytest.mark.parametrize("case", ["dangling", pytest.param("swapped", marks=pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows creates through CreateFileW, never os.open with O_EXCL"))],
+    ids=["dangling", "swapped"])
 def test_lock_refuses_symlink_on_create(monkeypatch, tmp_path, case):
     from dan.adapters import files as files_module
     from dan.adapters.files import LocalFiles
@@ -104,6 +107,78 @@ def test_lock_refuses_symlink_on_create(monkeypatch, tmp_path, case):
                 os.fstat(opened[0])
             assert closed.value.errno == errno.EBADF
             assert target.read_text() == "untouched"
+    finally:
+        if token is not None:
+            files.unlock(token)
+
+
+@pytest.mark.parametrize("case", ["flags", "swapped", "junction"], ids=["flags", "swapped", "junction"])
+def test_windows_create_never_follows(windows_files, monkeypatch, tmp_path, case):
+    from dan.model.errors import FileError
+
+    _, fake_msvcrt = windows_files
+    files_module = sys.modules["dan.adapters.files"]
+    path = tmp_path / "lock"
+    victim = tmp_path / "victim"
+    create_calls = []
+    handle_calls = []
+
+    def fake_create(name, access, share, disposition, flags):
+        create_calls.append((name, access, share, disposition, flags))
+        if case == "swapped":
+            path.symlink_to(victim)
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), name)
+        return os.open(name, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+
+    def fake_open_osfhandle(handle, flags):
+        handle_calls.append((handle, flags))
+        return handle
+
+    monkeypatch.setattr(files_module, "kernel32_create_file", fake_create, raising=False)
+    monkeypatch.setattr(fake_msvcrt, "open_osfhandle", fake_open_osfhandle, raising=False)
+    files = files_module.LocalFiles()
+
+    if case == "junction":
+        path.write_text("existing")
+        real_lstat = os.lstat
+
+        class ReparseStat:
+            st_file_attributes = 0x400
+
+            def __init__(self, result):
+                self.result = result
+
+            def __getattr__(self, name):
+                return getattr(self.result, name)
+
+        def reparse_lstat(name, *args, **kwargs):
+            result = real_lstat(name, *args, **kwargs)
+            return ReparseStat(result) if os.fspath(name) == os.fspath(path) else result
+
+        monkeypatch.setattr(files_module.os, "lstat", reparse_lstat)
+
+    token = None
+    try:
+        if case == "flags":
+            token = files.lock(path, follow=False)
+            assert token is not None
+            assert len(create_calls) == 1
+            name, access, share, disposition, flags = create_calls[0]
+            assert os.fspath(name) == os.fspath(path)
+            assert access == 0xC0000000
+            assert share == 3
+            assert disposition == 1
+            assert flags & 0x00200000
+            assert len(handle_calls) == 1
+        else:
+            with pytest.raises(FileError) as error:
+                token = files.lock(path, follow=False)
+            assert error.value.errno == errno.ELOOP
+            if case == "swapped":
+                assert len(create_calls) == 1
+                assert not victim.exists()
+            else:
+                assert not create_calls
     finally:
         if token is not None:
             files.unlock(token)

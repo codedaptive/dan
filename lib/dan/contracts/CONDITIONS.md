@@ -74,7 +74,7 @@
 ## proc
 
 - Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/integration/test_proc.py::test_run
-- A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures
+- A failed launch and an expired deadline raise distinguishable process errors; at the deadline the whole tree is ended and the pipes are drained, and the call returns even when a process outside the tree still holds a pipe — lib/dan/contracts/test_proc.py::test_failures, lib/dan/contracts/integration/test_proc.py::test_run_deadline_ends_tree
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
@@ -111,6 +111,7 @@
 - Local settings, ignore rules, attributes and sparse paths follow repository state — lib/dan/contracts/test_git.py::test_settings
 - Linked worktrees share refs, isolate files and protect dirty checkouts — lib/dan/contracts/test_git.py::test_worktrees
 - Detaching HEAD keeps staged and unstaged changes and leaves the branch where it was; when a change would be overwritten it raises GitError and HEAD stays on the branch, in FakeGit and the real git — lib/dan/contracts/test_git_detach.py::test_detach_keeps_changes
+- Remote ref reads and pushes take a deadline; past it they raise GitError with its timeout set, in FakeGit and the real git — lib/dan/contracts/test_git_remote_deadline.py::test_remote_deadline
 - Previewing a merge preserves HEAD and records both parents on a successful merge — lib/dan/contracts/test_git.py::test_merge
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay

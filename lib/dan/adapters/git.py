@@ -60,7 +60,7 @@ class GitAdapter:
             self.env["CODETEAM_LAND_TOOL"] = "1"
         self.guarded = guarded
 
-    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None):
+    def _run(self, repo, *args, ok=(0,), stdin=b"", index=None, timeout=None):
         env = _without_pathspecs(self.env)
         if self.guarded:
             env = {k: v for k, v in env.items() if not k.startswith("GIT_")}
@@ -70,15 +70,15 @@ class GitAdapter:
             env = dict(env, GIT_INDEX_FILE=index)
         try:
             if self.history and self.executable == "git":
-                r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin)
+                r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin, timeout=timeout)
             else:
-                r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin)
+                r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin, timeout=timeout)
         except ProcessError as e:
             if self.history and isinstance(e.__cause__, FileNotFoundError):
                 if not self._files.is_dir(repo):
                     raise GitError(f"no folder at {repo}") from e
                 raise GitError(f"{self.executable} not found") from e
-            raise GitError(f"git {args[0]} in {repo}: {e}") from e
+            raise GitError(f"git {args[0]} in {repo}: {e}", timeout=e.timeout) from e
         if r.returncode not in ok:
             location = "" if self.history else f" in {repo}"
             label = args[:2]
@@ -90,8 +90,8 @@ class GitAdapter:
                            f"{r.stderr.decode(errors='replace').strip()}", r.returncode, r.stdout, r.stderr)
         return r
 
-    def _line(self, repo, *args):
-        return self._run(repo, *args).text().removesuffix("\n")
+    def _line(self, repo, *args, timeout=None):
+        return self._run(repo, *args, timeout=timeout).text().removesuffix("\n")
 
     def inside_worktree(self, repo):
         r = self._run(repo, "rev-parse", "--is-inside-work-tree", ok=(0, 128))
@@ -433,18 +433,19 @@ class GitAdapter:
         return {name: self._line(repo, "remote", "get-url", name)
                 for name in self._line(repo, "remote").splitlines()}
 
-    def remote_refs(self, repo, remote, patterns=()):
-        rows = self._line(repo, "ls-remote", remote, *patterns)
+    def remote_refs(self, repo, remote, patterns=(), *, timeout=None):
+        rows = self._line(repo, "ls-remote", remote, *patterns, timeout=timeout)
         return {name: oid for oid, name in (row.split() for row in rows.splitlines())}
 
-    def fetch_branch(self, repo, name):
-        self._run(repo, "fetch", "origin", f"+refs/heads/{name}:refs/remotes/origin/{name}")
+    def fetch_branch(self, repo, name, *, timeout=None):
+        self._run(repo, "fetch", "origin", f"+refs/heads/{name}:refs/remotes/origin/{name}", timeout=timeout)
 
-    def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None):
+    def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None,
+                 timeout=None):
         flags = (["--force"] if force else []) + (["--no-verify"] if validation else [])
         if receive_pack:
             flags.append(f"--receive-pack={receive_pack}")
-        self._run(repo, "push", "-q", *flags, remote, f"{source or ''}:{ref}")
+        self._run(repo, "push", "-q", *flags, remote, f"{source or ''}:{ref}", timeout=timeout)
 
     def clone_for_checks(self, repo, path):
         self._run(repo, "clone", "-q", "--shared", "--no-checkout", self.root(repo), path)
