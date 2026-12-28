@@ -40,7 +40,9 @@ When `codeteam-continue` discovers teams and checks a managed session's owner, i
 
 On initialization, Dan regenerates the orchestrator's, managed assistants' and lanes' launch scripts from the current team settings and session IDs. It writes each script atomically and reports the path; a refused model produces a warning and leaves that seat's script unchanged while initialization continues. External assistants' scripts are not regenerated. For a new landing team without a docs assistant, initialization adds one unless the freshly read manifest is invalid TOML or its `seats` value is not a table; in either case it silently leaves the manifest and assistants unchanged.
 
-`codeteam plan-check` checks the paths changed by the request's own saved commits, identified by the `Wuji-Request: rwt-<request>` trailer, against its plan and zone walls. It considers commits reachable from HEAD but not from the zone branch or the recorded cut base, and includes both paths of a rename. Other commits and working-copy changes are not checked. If there are candidate commits but none belongs to the request, it lists their abbreviated IDs and exits 2 without checking; if there are no candidate commits, there are no changed paths to check.
+`codeteam-check-team` starts on platforms without `os.getuid`. When no UID is available, it skips the launchd runner checks without calling `launchctl` and reports them as INFO rather than PASS.
+
+`codeteam plan-check` checks the paths changed by the request's own saved commits, identified by the `Wuji-Request: rwt-<request>` trailer, against its plan and zone walls. It considers commits reachable from HEAD but not from the zone branch or the recorded cut base, and includes both paths of a rename. Other commits and working-copy changes are not checked. If there are candidate commits but none belongs to the request, it lists their abbreviated IDs and exits 2 without checking; if there are no candidate commits, there are no changed paths to check. A git history error is printed and exits 2. Every own commit's paths are judged, even if a later commit removes the change.
 
 `dan.program.zone` can be imported on Python platforms without the `resource` module, including Windows; child resource usage loads that module only when read. `zone_ports()` uses a `None` UID where `os.getuid` is unavailable and returns a `None` load sample where `os.getloadavg` is unavailable. The shared `LocalFiles` adapter imports without `fcntl` and selects a Windows `msvcrt` lock when `fcntl` is unavailable. These changes alone do not establish complete Windows support for zone commands.
 
@@ -128,7 +130,7 @@ the team has; a name two seats share is refused, naming their seat keys, and not
 `CODETEAM_SESSION` that names a display two seats share is refused the same way by `handoff`, `decide` and
 `milestone-status`, and an unknown `CODETEAM_SESSION` is refused as naming no session, both before any access check.
 `handoff` stamps the handoff with a full UTC time (`YYYY-MM-DDTHH:MM:SSZ`). `handoff --read` reads only through team
-memory: a seat's old `ledger/reports/handoff.md` is not read, imported or deleted. `decide --by WHO` names the
+memory, with no old-file fallback. At cutover `ccdan init` carries each available old `ledger/reports/handoff.md` once unless the seat already has a 2.x handoff; it leaves the old file in place. `decide --by WHO` names the
 decider; it does not give you permission to write.
 The commands also exit non-zero if the team's store (moot or files) does not answer.
 
