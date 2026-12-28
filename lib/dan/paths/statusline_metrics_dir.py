@@ -14,4 +14,8 @@ def statusline_metrics_dir(
     value = environ.get("CLAUDE_METRICS_DIR") if environ is not None else None
     if not value:
         return Path(home) / ".local/state/ccdan/statusline"
-    return Path(expand_home(value, str(home) or ".", named_user or (lambda user: None)))
+    try:
+        expanded = expand_home(value, str(home) or ".", named_user or (lambda user: None))
+    except ValueError:
+        return Path(value)
+    return Path(expanded)
