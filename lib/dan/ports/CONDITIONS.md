@@ -92,7 +92,7 @@
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants
-- When available, process birth has microsecond precision and guards against pid reuse; it answers on macOS and on Linux, where it is precise to one clock tick, a zombie is not alive and a gone pid gives None — lib/dan/contracts/test_proc.py::test_signals, lib/dan/contracts/test_proc.py::test_birth_matches_procfs
+- When available, process birth has microsecond precision and guards against pid reuse; it answers on macOS and on Linux, where it is precise to one clock tick; a zombie is not alive but may still have a birth token, and a gone pid gives None — lib/dan/contracts/test_proc.py::test_signals, lib/dan/contracts/test_proc.py::test_birth_matches_procfs
 - `Proc.start_job(..., new_group=False)`: with new_group=True the job leads its own process group, so a group signal reaches it; without it a group signal is refused — lib/dan/contracts/test_proc.py::test_start_job_group
 - `Proc.start_job(..., stdin_null=False)`: with stdin_null=True the job's input is /dev/null, so a read gets end-of-file at once; the default inherits input, and `log=` still closes it — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null
 - Where the platform has no SIGKILL or SIGHUP, signals and run deadlines still end the job — lib/dan/contracts/test_proc.py::test_missing_platform_signals

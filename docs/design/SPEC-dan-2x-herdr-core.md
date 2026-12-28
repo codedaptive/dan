@@ -1558,7 +1558,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **The adapter** `lib/dan/adapters/herdr_app.py` runs `herdr-app do space.rename` and the matching tab command
   (`~/devlop/3rdParty/herdr-app/defaults/AGENTS.md`). Each call is bounded by a deadline. A failure is raised as
   `HerdrAppError` with the command's message. The adapter starts no app and opens no window.
-- **The fake** `lib/dan/fakes/herdr_app.py` records the names it was given.
+- **The fake** `lib/dan/fakes/herdr_app.py` records calls, including refused naming attempts. Tests register valid ids with `know_space` and `know_tab`; an unknown id raises `HerdrAppUnknown`, a `HerdrAppError`. The adapter raises that subtype for the app's exact unknown-id error for the requested id.
 - **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake. Against the real app it runs
   only in 16.4's observation, never in a test run, because a test must not change the screen of the app Bob is using
   (the rule "Never the running core", §5, applied to the app).
@@ -1593,7 +1593,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **Retired here.** The loop's herdr-server placement for the team (`scheduler/runtime_workspace.py`'s tab rename,
   program `session.py`'s `_workspace`, and the `workspace` and `tab_id` records) has no caller once the space is named
   through the app port. Each is deleted when its lane confirms it has no caller (§7). Anything still called stays
-  until step 9.
+  until step 9. The Panes port has dropped `workspace_create`, `workspace_close`, `tabs`, `tab_create` and `tab_rename`; `workspaces()` remains for its callers. The scheduler's workspace lookup remains for status.
 - **Done when:** on `develop-2.x` with unit tests against the terminals and app fakes.
 
 ### 16.3 `down --close` (loop)

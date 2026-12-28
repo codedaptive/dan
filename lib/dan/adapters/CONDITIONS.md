@@ -68,7 +68,7 @@
 ## proc
 
 - macOS birth tokens match the full libproc value for this process and a child — lib/dan/contracts/test_proc.py::test_birth_matches_libproc
-- On Linux, birth is the start ticks in /proc/<pid>/stat over SC_CLK_TCK plus /proc/stat btime, precise to one clock tick; a zombie is not alive and a gone pid gives None — lib/dan/contracts/test_proc.py::test_birth_matches_procfs
+- On Linux, birth is the start ticks in /proc/<pid>/stat over SC_CLK_TCK plus /proc/stat btime, precise to one clock tick; a zombie is not alive but may still have a birth token, and a gone pid gives None — lib/dan/contracts/test_proc.py::test_birth_matches_procfs
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/test_proc.py::test_watch_separates_streams
 - Supervised jobs can append both streams to the job log — lib/dan/contracts/test_proc.py::test_supervised_log
 - Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/test_proc.py::test_supervised_priority
