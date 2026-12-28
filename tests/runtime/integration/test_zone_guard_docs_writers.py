@@ -18,6 +18,7 @@ _TOKENS = {
     "uniq -f 1 x zone/docs/SPEC.md": "is a protected request file",
     "sed -n '$w zone/docs/SPEC.md' x": "is a protected request file",
     "sed -i 's/a$/b/w zone/docs/SPEC.md' x.md": "is a protected request file",
+    "gsed -I 's/a$/b/w zone/docs/SPEC.md' x.md": "is a protected request file",
     "gsed -n s/a/b/wzone/docs/SPEC.md x": "is a protected request file",
     "sed -f {sed_script} x": "is a protected request file",
     "gsed -bf {sed_script} x": "is a protected request file",
@@ -83,6 +84,8 @@ _TOKENS = {
     "while sed -f g.sed x; do tar -xf x.tgz; done": "run sed -f on its own line",
     "until sed -f g.sed x; do tar -xf x.tgz; done": "run sed -f on its own line",
     "sed -f x.sed x | tee *": "writes the sed script it reads",
+    "sed -f x.sed x | tee x.(sed|txt)": "writes the sed script it reads",
+    "sed -f x.sed x | tee x.(se)d": "writes the sed script it reads",
     'sed -f x.sed x "#" | tee x.s*': "writes the sed script it reads",
     "sh -c 'sed -f x.sed x \"#\" | tee x.s*'": "writes the sed script it reads",
     'sed -f x.sed x | tee {x.s*,"x y"}': "writes the sed script it reads",
@@ -253,6 +256,11 @@ _TOKENS = {
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "echo `sed -f x.sed * `", "request", "", 0, False, id="lane-sed-script-glob-input-backtick"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sh -c 'echo `sed -f x.sed x | tee {y,{X.S*,z}}`'", "request", "", 2, False, id="lane-sed-script-glob-tee-backtick-brace-case"),
     pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sh -c 'sed -f x.sed *; tee *'", "request", "", 2, False, id="lane-sed-script-glob-input-shell-string-then-tee"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x | tee x.(sed|txt)", "request", "", 2, False, id="lane-sed-script-glob-group-tee"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x | tee x.(se)d", "request", "", 2, False, id="lane-sed-script-glob-group-glued-after-tee"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "sed -f x.sed x | tee 'x.(sed|txt)'", "request", "", 0, False, id="lane-sed-script-quoted-group-tee"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "gsed -I 's/a$/b/w zone/docs/SPEC.md' x.md", "request", "", 2, False, id="lane-gsed-capital-i-substitute-w-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/SPEC.md", "gsed -I 's/a/b/' README.md", "request", "", 0, False, id="lane-gsed-capital-i-readme"),
 ])
 def test_pretool_docs_writers(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop):
     pretool_docs_files(run_hook, docs_team, tmp_path, session, tool, path, command, kind, docs, expected, workshop, tokens=_TOKENS)

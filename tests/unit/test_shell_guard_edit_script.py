@@ -18,6 +18,8 @@ from dan.hooks.harness_guard.edit_script import edit_script
     pytest.param(["sed", "-I", "", "s", "f"], (True, {2, 3}), id="sed-bsd-capital-i-empty-suffix"),
     pytest.param(["sed", "-I.bak", "s", "f"], (True, {2}), id="sed-bsd-capital-i-suffix"),
     pytest.param(["gsed", "-i", "s", "f"], (True, {2}), id="gsed-i"),
+    pytest.param(["sed", "-x", "s", "f"], (True, {2}), id="sed-unknown-letter-in-place"),
+    pytest.param(["gsed", "-I", "s", "f"], (True, {2}), id="gsed-capital-i"),
     pytest.param(["sed", "-l", "5", "-i", "s", "f"], (True, {4}), id="sed-line-length-short"),
     pytest.param(["sed", "--line-length", "5", "-i", "s", "f"], (True, {4}), id="sed-line-length-long"),
     pytest.param(["sed", "--in-place=.b", "s", "f"], (True, {2}), id="sed-long-suffix"),
