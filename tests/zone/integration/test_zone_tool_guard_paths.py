@@ -80,6 +80,15 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param("one crates/folders", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
                  (None, True), False, "make zone-test-one DIR=crates/folders/tests/repeat.rs",
                  id="rust-top-level-own-makefile"),
+    pytest.param("one crates/folders/tests", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
+                 (None, False), False, "make zone-test-one DIR=crates/folders/tests/repeat",
+                 id="rust-top-level-non-own-unit-line"),
+    pytest.param("one crates/folders/tests group=integration", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
+                 (None, False), False, "GROUP=integration make zone-test-one DIR=crates/folders/tests/repeat",
+                 id="rust-top-level-non-own-integration-line"),
+    pytest.param("one crates/folders/tests", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
+                 ("one crates/folders/tests/repeat", False), True, None,
+                 id="rust-top-level-non-own-unit-cleared"),
     pytest.param("one . group=validation", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  (None, True), False, "only a validation run clears crates/folders/tests/folders/repeat.rs: validation runs after landing, not in the zone",
                  id="rust-nested-validation-no-line"),
@@ -112,6 +121,8 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     if isinstance(passed, tuple):
         passed, own_makefile = passed
         checkout.write(tail.split()[1], "test\n")
+        if tail.split()[1] == "crates/folders/tests/repeat.rs" and not own_makefile:
+            checkout.write("crates/folders/Cargo.toml", '[package]\nname = "folders"\n')
         if tail.split()[1] in ("crates/folders/tests/folders/repeat.rs", "crates/folders/tests/folders/smoke.rs"):
             manifest = '[package]\nname = "folders"\n'
             if tail.split()[1] == "crates/folders/tests/folders/smoke.rs":
@@ -145,6 +156,8 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
+        if key.split()[1] == "crates/folders/tests" and tail == "FAIL crates/folders/tests/repeat.rs (exit 1)":
+            assert f"  {clearing}.rs" not in result.stdout.splitlines(), result.stdout
     if "group=validation" in key:
         assert result.stdout.splitlines().count(f"  {clearing}") == 1, result.stdout
         assert not any("make zone-test-one DIR=crates/folders" in line for line in result.stdout.splitlines()), result.stdout
