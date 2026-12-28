@@ -15,6 +15,7 @@ from loop_support import starts_turns
 def test_deliver_to_recorded_address(exit_dialog_setup, ended, state):
     setup = exit_dialog_setup
     address = put_seat(setup.rt, setup.session, "extract")
+    assert setup.rt.terminals.get(address).labels["herdr.tab"] == "fake.extract"
     inputs = starts_turns(setup.rt.terminals)
     st = setup.team.load_state()
     st["extract"].update(starting_at=1000.0)

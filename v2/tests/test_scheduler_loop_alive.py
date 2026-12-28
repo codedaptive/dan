@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 import pytest
-from loop_support import AllTerminals, make_runtime
+from loop_support import RecordingTerminals, make_runtime
 
 
 @pytest.mark.parametrize(
@@ -20,7 +20,7 @@ from loop_support import AllTerminals, make_runtime
 )
 def test_loop_alive(tmp_path, terminal, age, poll_s, expected):
     team = SimpleNamespace(dir=tmp_path, poll_s=poll_s, product="example")
-    rt = make_runtime(team, terminals=AllTerminals() if terminal == "killed" else None)
+    rt = make_runtime(team, terminals=RecordingTerminals() if terminal == "killed" else None)
     if terminal != "none":
         labels = {"dan.team": "other" if terminal == "other" else "example", "dan.seat": "loop"}
         term = rt.terminals.run("loop", "/work", ["run"], labels=labels)

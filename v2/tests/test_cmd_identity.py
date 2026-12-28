@@ -57,19 +57,15 @@ def test_cmd_halt_answers_exit_dialog(halt_teams, read_error, expected):
     assert rt.herdr.keys == rt.herdr.prompts == []
 
 
-@pytest.mark.parametrize("workspace, closed", [(False, []), (True, ["w1"])])
-def test_cmd_down_close_at_recorded_address(exit_dialog_setup, workspace, closed):
+def test_cmd_down_at_recorded_address(exit_dialog_setup):
     setup = exit_dialog_setup
     setup.herdr.screen = SCREEN_EMPTY
     setup.herdr.births["extract"] = 1001.0
-    if not workspace:
-        setup.herdr.workspaces = lambda: []
     setup.team.save_state({"extract": {"starting_at": 1000.0}})
     sent = []
     terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
     rt = Runtime(setup.team, replace(setup.rt.ports, open_terminals=lambda _: terminals), log=setup.logs.append)
     terminals.report(put_seat(rt, setup.session, "extract"), "idle")
     cmd_down(commands(), setup.team, rt, SimpleNamespace(close=True))
-    assert setup.herdr.workspace_closes == closed
     assert sent == [("t1", "/exit\r")]
     assert setup.herdr.prompts == []

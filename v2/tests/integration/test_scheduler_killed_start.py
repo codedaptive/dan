@@ -269,7 +269,7 @@ def test_runtime_start_records_terminal(case, expected_reason):
         term = terminals.get(listed[0].address)
         assert (term.name, term.cwd, term.argv) == ("a", str(seat.cwd), ("bash", str(team.dir / "launch.sh")))
         assert term.labels == {"dan.team": "fake", "dan.seat": "a", "dan.zone": "staff",
-                               "herdr.space": "fake", "herdr.tab": "Staff"}
+                               "herdr.space": "fake", "herdr.tab": "fake.Staff"}
         record = team.load_state()["a"]
         assert record["address"] == term.address
         assert record["ended_at"] is None

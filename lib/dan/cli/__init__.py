@@ -32,7 +32,7 @@
                                             exits 1 when any id was not dropped
     codeteam2 ensure-loop <manifest>        start the team's hc core and the loop if the team is up and they are not
                                             (run every minute by the team's per-user launchd agent)
-    codeteam2 down <manifest> [--close]     end every session; --close removes the workspace, except when a session's owner is unknown (kept)
+    codeteam2 down <manifest> [--close]     end every session; --close then removes the team's finished terminals (a live one is named)
 
 Everything else (unit, squash, push-up, integrate, promote, sweep, ...) is codeteam v1's.
 """

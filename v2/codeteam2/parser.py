@@ -72,7 +72,7 @@ def parser() -> argparse.ArgumentParser:
     sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
     sp = p("down", "Ask every session to end; one that cannot stop safely is left running and named.")
     sp.add_argument("--close", action="store_true",
-                    help="also remove the workspace, unless a session's owner is unknown (then it is kept)")
+                    help="also remove the team's finished terminals; a terminal still running is named, not removed")
     sp = p("halt", "Halt the team and keep it down. Any seat still live after --wait seconds is killed.")
     sp.add_argument("--wait", type=int, default=180,
                     help="seconds to wait before killing any remaining seats")

@@ -54,7 +54,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
             terminals, session.agent, str(repo), str(script), team.product, "staff", tab))
         assert terminals.get(address).labels == {
             "dan.team": "e2eteam", "dan.zone": "staff", "dan.seat": "e2eteam-orc",
-            "herdr.space": "e2eteam", "herdr.tab": "Orc",
+            "herdr.space": "e2eteam", "herdr.tab": "e2eteam.Orc",
         }
         saved = team.load_state()
         record_start(saved.setdefault(session.key, {}), address, 1.0, "mail", None)

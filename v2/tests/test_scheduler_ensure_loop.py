@@ -5,14 +5,14 @@ import pytest
 from dan.model.errors import TerminalError
 from dan.team.constants import CODETEAM2
 
-from loop_support import AllTerminals, make_runtime
+from loop_support import RecordingTerminals, make_runtime
 
 
 @pytest.mark.parametrize("case", ["no-terminal", "stale", "fresh", "finished"])
 def test_ensure_loop(tmp_path, case):
     team = SimpleNamespace(dir=tmp_path, poll_s=2, product="example", manifest=tmp_path / "team.toml",
                            data=SimpleNamespace(root=tmp_path / "root"))
-    rt = make_runtime(team, terminals=AllTerminals() if case == "finished" else None)
+    rt = make_runtime(team, terminals=RecordingTerminals() if case == "finished" else None)
     old = []
     if case != "no-terminal":
         old.append(rt.terminals.run("loop", "/old", ["old"], labels={"dan.team": "example", "dan.seat": "loop"}))
@@ -39,4 +39,4 @@ def test_ensure_loop(tmp_path, case):
     assert result.name == "loop"
     assert result.cwd == str(tmp_path / "root")
     assert result.argv == (str(CODETEAM2), "run", str(tmp_path / "team.toml"))
-    assert result.labels == {"dan.team": "example", "dan.seat": "loop", "herdr.tab": "Team"}
+    assert result.labels == {"dan.team": "example", "dan.seat": "loop", "herdr.tab": "example.Team"}
