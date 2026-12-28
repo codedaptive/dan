@@ -9,6 +9,20 @@ from dan.program.hooks import LocalPorts
 from zone_guard_config_seats import check_config_write, config_seat
 
 
+_SOURCED_TILDE_R = (
+    "GIT:git -C `~/r` with a source on the line: the sourced file can set HOME, "
+    "so the guard cannot tell which folder `~/r` is; write the folder out in place of `~`"
+)
+_SOURCED_TILDE_BARE = (
+    "GIT:git -C `~` with a source on the line: the sourced file can set HOME, "
+    "so the guard cannot tell which folder `~` is; write the folder out in place of `~`"
+)
+_REDIRECTED_CONFIG = (
+    "PKG:git `status` with `GIT_CONFIG_GLOBAL`: the guard cannot read redirected git config; "
+    "run git without redirected config"
+)
+
+
 @pytest.mark.parametrize("seat,command,refused", [
     *[
         pytest.param(seat, f"git -C {word} zap",
@@ -72,17 +86,25 @@ from zone_guard_config_seats import check_config_write, config_seat
                              ("printf", "printf -v HOME /x;"))
     ],
     *[
-        pytest.param(seat, command,
-                     "GIT:git -C `~/r` after a source on the line: the sourced file can set HOME, "
-                     "so the guard cannot tell which folder `~/r` is; write the folder out in place of `~`"
-                     if refused else False,
-                     id=f"sourced-tilde-{name}-{seat}")
+        pytest.param(seat, command, expected, id=f"sourced-tilde-{name}-{seat}")
         for seat in ("orc", "designer")
-        for name, command, refused in (
-            ("source", "source f; git -C ~/r status", True),
-            ("dot", ". f; git -C ~/r status", True),
-            ("quoted", 'source f; git -C "~/r" status', True),
+        for name, command, expected in (
+            ("source", "source f; git -C ~/r status", _SOURCED_TILDE_R),
+            ("dot", ". f; git -C ~/r status", _SOURCED_TILDE_R),
+            ("quoted", 'source f; git -C "~/r" status', _SOURCED_TILDE_R),
+            ("bare", "source f; git -C ~ status", _SOURCED_TILDE_BARE),
             ("control", "git -C ~/r status", False),
+        )
+    ],
+    *[
+        pytest.param(seat, command, expected, id=f"sourced-tilde-{name}-{seat}")
+        for seat, expected in (("orc", _REDIRECTED_CONFIG), ("designer", _SOURCED_TILDE_R))
+        for name, command in (
+            ("after", "git -C ~/r status; source f"),
+            ("loop", "for i in 1 2; do git -C ~/r status; source f; done"),
+            ("function", "f() { git -C ~/r status; }; source x; f"),
+            ("eval-loop", 'for i in 1 2; do git -C ~/r status; eval "source f"; done'),
+            ("dot-loop", "for i in 1 2; do git -C ~/r status; . f; done"),
         )
     ],
     pytest.param("designer", "ls ~/r(N)",
