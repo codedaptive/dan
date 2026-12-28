@@ -19,7 +19,7 @@ def _start(sample: _Sample) -> Future[_Tree]:
     return future
 
 
-class BoundedSample:
+class HangTreeSample:
     def __init__(self, sample: _Sample, wait: float,
                  start: Callable[[_Sample], Future[_Tree]] = _start) -> None:
         self._sample = sample

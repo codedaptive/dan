@@ -10,13 +10,13 @@ from dan.zone.read_duration_line import read_duration_line
 from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
-from dan.zone.bounded_sample import BoundedSample
 from dan.zone.cargo_filtered_none import cargo_filtered_none
 from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.commit_state import commit_state
 from dan.zone.empty_legs import ran_no_test
 from dan.zone.group_ran_none import group_ran_none
 from dan.zone.hang_sample import hang_sample
+from dan.zone.hang_tree_sample import HangTreeSample
 from dan.zone.hang_wait import hang_wait
 from dan.zone.jin_team import jin_team
 from dan.zone.load_span import LoadSpan
@@ -171,7 +171,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
 
     join = ports.proc.pump_lines(pid, output)
     try:
-        tree = BoundedSample(partial(ports.tree_cpu, pid), max(poll, 1.0))
+        tree = HangTreeSample(partial(ports.tree_cpu, pid), max(poll, 1.0))
         rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(load, tree),
                                poll, ports=ports, stopped=run_stopped(ports))
         if rc is None:

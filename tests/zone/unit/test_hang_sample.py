@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.zone.bounded_sample import BoundedSample
+from dan.zone.hang_tree_sample import HangTreeSample
 from dan.zone.hang_sample import hang_sample
 from dan.zone.load_span import LoadSpan
 
@@ -47,7 +47,7 @@ def test_hang_sample(polls):
         return future
 
     load = LoadSpan(lambda: 1.0)
-    tree = BoundedSample(lambda: new_value, 0.25, start=start)
+    tree = HangTreeSample(lambda: new_value, 0.25, start=start)
     for previous_done, new_done, new_value, expected, starts, count in polls:
         before = len(futures)
         if futures:
