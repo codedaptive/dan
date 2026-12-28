@@ -29,7 +29,6 @@ def test_open_panes_implements_port():
 def test_absence_with_runtime_panes(runtime_session, monkeypatch, running, present, found, expected):
     ports = runtime_session.ports
     monkeypatch.setattr(machine, "proc", ports.proc)
-    monkeypatch.setattr(ports, "workspace", lambda team, create: "workspace", raising=False)
     monkeypatch.setattr(ports, "timeout_error", TimeoutError, raising=False)
     panes = [{"label": "other"}]
     if present:
@@ -38,9 +37,9 @@ def test_absence_with_runtime_panes(runtime_session, monkeypatch, running, prese
         "error": {"code": "agent_not_found", "message": "not found"}}
     responses = {
         ("status", "server"): b"status: running" if running else b"status: stopped",
-        ("pane", "list", "--workspace", "workspace"): json.dumps({"result": {"panes": panes}}).encode(),
+        ("pane", "list"): json.dumps({"result": {"panes": panes}}).encode(),
         ("agent", "get", "pane-1"): json.dumps(agent).encode(),
     }
     ports.proc.programs[HERDR_BIN] = lambda call: (0, Result(0, responses[call.argv[1:]]))
-    seat = {"product": "sample", "label": "seat", "others": ["other"]}
+    seat = {"label": "seat", "others": ["other"]}
     assert runtime_session._absence(runtime_ports().open_panes("sample"), seat) == expected

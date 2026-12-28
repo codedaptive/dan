@@ -48,12 +48,6 @@ def _plugin_writer():
     return register
 
 
-def _workspace(team, *, create):
-    from dan.scheduler.runtime_workspace import workspace
-
-    return workspace(team, create=create)
-
-
 def _route_away(*args):
     from dan.program.mail import mail_route
 
@@ -195,7 +189,6 @@ def runtime_ports(*, checkout=ROOT, run=None):
         route_away=_route_away,
         open_team=_open_team, open_panes=_open_panes, plugin_writer=_plugin_writer,
         land_module=land_module,
-        workspace=_workspace,
         agent_name=agent_name,
         package_rules=(PACKAGE_MARKERS, code_package_folder),
         process_tools=lambda: supervisor(ports),
