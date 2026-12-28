@@ -1,9 +1,13 @@
-"""The team folder a manifest names. A relative root starts at the real manifest's folder."""
+from __future__ import annotations
+
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from dan.manifest.reader import session_root
-from dan.model.team import Team
+from dan.manifest.session_root import session_root
+
+if TYPE_CHECKING:
+    from dan.model.team import Team
 
 
 def team_folder(files, team: Team, manifest_path: str | os.PathLike[str]) -> str:
