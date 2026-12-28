@@ -119,3 +119,41 @@ def test_zone_push_credentials(zone_push_case, capsys, monkeypatch, case, channe
     if case == "pushed":
         assert json.loads(retired.read_text())["closed"]["remote"] == "https://host/x"
         assert "token" not in retired.read_text()
+
+
+@pytest.mark.parametrize("case,expected", [
+    ("removal-exits", 6),
+    ("no-guard-file", 0),
+    ("read-back-mismatch", 7),
+])
+def test_zone_push_kept_reason_and_read_back(zone_push_case, capsys, monkeypatch, case, expected):
+    c = zone_push_case
+    tip, retired = joined(c, capsys)
+    c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    held = "1111111111111111111111111111111111111111"
+    if case == "removal-exits":
+        monkeypatch.setattr(c.ports.history.wuji, "remove", lambda *a, **k: None)
+    elif case == "no-guard-file":
+        guard = Path(c.git(c.tree, "rev-parse", "--absolute-git-dir")) / "codeteam-test-guards.json"
+        guard.unlink(missing_ok=True)
+        assert not guard.exists()
+    else:
+        monkeypatch.setattr(c.ports.git_history, "remote_refs",
+                            lambda repo, remote, patterns=(): {ref: held for ref in patterns})
+    assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app")) == expected
+    output = capsys.readouterr().out.splitlines()
+    faults = fault_lines(c)
+    if case == "removal-exits":
+        line = next(line for line in output if line.startswith("kept APP: "))
+        assert f"{c.tree} is still there; nothing recorded." in line and "(exit 5)" in line
+        assert len(faults) == 1 and faults[0].reason.startswith("zone-push-kept APP: ")
+        assert f"{c.tree} is still there; nothing recorded." in faults[0].reason
+        assert "(exit 5)" in faults[0].reason
+        assert c.tree.exists()
+    elif case == "no-guard-file":
+        assert not c.tree.exists() and json.loads(retired.read_text())["closed"]["joined"] == tip
+        assert not faults
+    else:
+        assert c.tree.exists() and c.team.wo_file("APP").exists() and not retired.exists()
+        assert len(faults) == 1 and faults[0].reason.startswith("zone-push-read-back ")
+        assert all(value in faults[0].reason for value in ("backup", tip, held))
