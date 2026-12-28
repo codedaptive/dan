@@ -155,7 +155,7 @@ comparison and hashing behavior is unchanged.
 
 ### Shared ports and adapters
 
-- `SchedulerPorts` requires a `herdr_app` implementing `HerdrApp`. `FakeHerdrApp.calls` records `available`, `name_space` and `name_tab` calls in order as tuples of the method name and supplied arguments; naming attempts are recorded even when they raise `HerdrAppError`.
+- `SchedulerPorts` requires a `herdr_app` implementing `HerdrApp`. `open_runtime` accepts an optional `herdr_app` and passes it to the scheduler; when none is supplied it constructs `HerdrAppCommand(proc)`. `FakeHerdrApp.calls` records `available`, `name_space` and `name_tab` calls in order as tuples of the method name and supplied arguments; naming attempts are recorded even when they raise `HerdrAppError`.
 - `HistoryGit.commit_requests(repo, revisions)` replaces `request_trailers`. It accepts separate Git revision arguments and returns commits oldest first as `(sha, values)` pairs, where `values` is the list of unfolded `Wuji-Request` trailers; a commit without one has an empty list.
 - `RuntimePorts.git` is a late-bound `HistoryGit` field, omitted from representation and equality; it is unavailable until wired. `LandingPorts.promotion` is a late-bound `PromotionPolicy` field, not an initializer argument. `LocalLanding` binds promotion to `Ccwko`, using `~/.local/bin/ccwko` when it exists and otherwise `ccwko` on PATH.
 - `LandingPorts.uid` accepts an integer or `None`. `dan.paths.landing.QUEUE_RUN_LOG` is `queue-run.log`; build queue settlement uses it for the landing runner log and as its default runner log name.
