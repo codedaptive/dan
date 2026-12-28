@@ -9,7 +9,7 @@ def memory_path(
 ) -> tuple[str, str] | None:
     target = Path(path.casefold())
     root = Path(str(devlop).casefold()) if devlop is not None else None
-    if target.parts[-3:] == OLD_HANDOFF_PATH.parts:
+    if target.parts[-3:-1] == OLD_HANDOFF_PATH.parts[:-1] and target.name.startswith(OLD_HANDOFF_PATH.name):
         if own_home is not None and target.parents[2] == Path(str(own_home).casefold()):
             return "handoff", seat
         return "old-handoff", Path(path).parents[2].name
