@@ -29,7 +29,7 @@ def _repeated_script(command, word, options, args):
     name = Path(word).name
     if not name or stream_script_word(word):
         return False
-    plain = command.translate(str.maketrans("", "", "'\"\\")).replace("`", " ")
+    plain = command.translate(str.maketrans("", "", "'\"\\"))
     if len(re.findall(rf"{re.escape(name)}(?![\w.-])", plain, re.IGNORECASE)) > 1:
         return True
     for pattern in _write_words(plain, options, args):
