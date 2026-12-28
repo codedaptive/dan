@@ -44,10 +44,9 @@ def test_cron_path(monkeypatch, system, path, expected, calls):
 def test_prepare_session_environment_ssh_command(monkeypatch, system, initial, expected, calls):
     monkeypatch.setenv("PATH", os.environ["PATH"])
     monkeypatch.setattr("dan.program.session.platform.system", lambda: system)
+    monkeypatch.setenv("GIT_SSH_COMMAND", initial or "")
     if initial is None:
-        monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
-    else:
-        monkeypatch.setenv("GIT_SSH_COMMAND", initial)
+        monkeypatch.delenv("GIT_SSH_COMMAND")
     for _ in range(calls):
         prepare_session_environment(ssh=False)
         assert os.environ["GIT_SSH_COMMAND"] == expected
