@@ -67,6 +67,20 @@ def test_single_and_status(runner):
     assert status.returncode == 0 and status.stdout.splitlines() == [header, line]
 
 
+@pytest.mark.parametrize("listing_first", [True, False])
+def test_single_listing_and_real_do_not_join(runner, listing_first):
+    if listing_first:
+        runner.p.env["LIST"] = "1"
+    first = submit(runner, "--single", "--key", "one pkg")
+    if listing_first:
+        runner.p.env.pop("LIST")
+    else:
+        runner.p.env["LIST"] = "1"
+    second = submit(runner, "--single", "--key", "one pkg")
+    assert second != first
+    assert len(runner.jobs()) == 2
+
+
 @pytest.mark.parametrize("mode", ["queued", "warm", "stale", "submit", "joined", "busy", "busy-late"])
 def test_queue_wait(runner, mode):
     if mode in ("busy", "busy-late"):
