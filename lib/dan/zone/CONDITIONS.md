@@ -9,7 +9,7 @@
 - A missing folder has no findings — tests/zone/integration/test_zone_review_findings.py::test_missing_folder_has_no_findings
 - A concurrent review survives guard updates — tests/zone/integration/test_zone_review_findings.py::test_interleaved_reviews_survive_check
 - A planted temporary link cannot redirect a review — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
-- A lock link cannot create a victim file (on Windows, except in the window between the lstat check and the open, which shared leaves open as a sev 3 fix-forward) — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
+- A lock link cannot create a victim file — tests/zone/integration/test_zone_review_findings.py::test_symlink_is_never_a_write_target
 - Published records are complete after replacement — lib/dan/contracts/test_files.py::test_atomic_publication
 - A changed test group prevents record reuse — untested
 - Teams using Jin run one tree proof for any target — tests/zone/unit/test_jin2.py::test_proves_tree_only
