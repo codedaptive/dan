@@ -78,6 +78,7 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
     from dan.adapters.hc_core import HcServer
+    from dan.adapters.herdr_app import HerdrAppCommand
     from dan.adapters.mailstore import SqliteMailStore
     from dan.adapters.net import HttpNet
     from dan.adapters.patrol import SessionLedger
@@ -107,5 +108,5 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
-        context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES)
+        context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES, herdr_app=HerdrAppCommand(proc))
     return Runtime(team, ports, log, hc_core=hc_core)

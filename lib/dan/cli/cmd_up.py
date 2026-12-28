@@ -1,5 +1,7 @@
 from functools import partial
 
+from dan.manifest.tab import Tab
+from dan.manifest.tab_of import tab_of
 from dan.model.team_session import team_session
 from dan.policy.start_resumes import start_resumes
 from dan.scheduler.listed_seats import listed_seats
@@ -36,6 +38,12 @@ def cmd_up(ports, team, rt, a):
     if not a.no_loop:
         term = rt.ensure_loop()
         log(f"loop started in terminal {term.address}" if term else "loop running")
+    rt.name_tabs(_tabs_in_use(team, seats(team.load_state()), loop=not a.no_loop))
+
+
+def _tabs_in_use(team, obs, *, loop: bool) -> list[str]:
+    tabs = [tab_of(s, team.data.manifest) for s in team.sessions() if obs[s.key][0] != "absent"]
+    return [*tabs, Tab.TEAM] if loop else tabs
 
 
 def _left_down(files, team, marker) -> str | None:

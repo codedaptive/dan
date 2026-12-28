@@ -25,7 +25,11 @@ def hc_team(case, tmp_path, monkeypatch, bounded, stand_in_prompt):
     session = "dan-" + product
     binary = Path(__file__).resolve().parents[2] / "bin" / "codeteam2"
     hc = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
-    path = str(Path.home() / ".local/bin") + os.pathsep + os.environ.get("PATH", "")
+    no_app = tmp_path / "no-herdr-app"
+    no_app.mkdir()
+    (no_app / "herdr-app").write_text("#!/bin/sh\nexit 1\n")
+    (no_app / "herdr-app").chmod(0o755)
+    path = os.pathsep.join([str(no_app), str(Path.home() / ".local/bin"), os.environ.get("PATH", "")])
     env = {key: os.environ.get(key, "") for key in ("USER", "LOGNAME", "LANG")}
     env.update(PATH=path, SHELL="/bin/sh", HOME=str(scratch / "home"), TMPDIR=str(scratch))
     for name, folder in (("HOME", "home"), ("XDG_RUNTIME_DIR", "run"), ("XDG_STATE_HOME", "state"),

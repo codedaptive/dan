@@ -311,9 +311,11 @@ class RecordingTerminals(FakeTerminals):
         return super().rm(terminal, machine)
 
 
-def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None, hc_core=None):
+def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=None, terminals=None, hc_core=None,
+                 herdr_app=None):
     from dataclasses import replace
     from dan.fakes.hc_core import FakeHcCore
+    from dan.fakes.herdr_app import FakeHerdrApp
     from dan.fakes.panes import FakePanes
     from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
@@ -326,6 +328,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     terminals = terminals or FakeTerminals()
     ports = loop.scheduler_ports(
         open_terminals=lambda _env: terminals,
+        herdr_app=herdr_app if herdr_app is not None else FakeHerdrApp(),
         panes=panes, store=store or FakeStore(),
         transport=transport or TerminalsTransport(terminals, TeamSeatRecord(team)),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),

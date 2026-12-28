@@ -16,11 +16,11 @@ def __init__(self, team: Team, ports: SchedulerPorts, log=print, hc_core: HcCore
     self.clock, self.files = ports.clock, ports.files
     self.log = log
     self.herdr, self.store = ports.panes, ports.store
+    self.herdr_app, self.herdr_app_found = ports.herdr_app, None
+    self.space_named, self.named_tabs = False, set()
     self.terminals = ports.open_terminals(ports.child_env())
     self.seat_stream, self.seat_runs, self.seats_stale, self.strays_reported = None, {}, True, set()
     self.transport = ports.transport
     self.obs_at = 0.0
     self.waited = 0
-    # Sessions this loop has observed at least once. A session's first tick in this process releases its
-    # held mail (a loop start is a change), whether or not the state file remembers an earlier status.
     self.seen = set()

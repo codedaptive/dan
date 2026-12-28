@@ -153,4 +153,5 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         st.setdefault(s.key, {}).update(rec)
         st[s.key].pop("start_reason", None)
         _log_start(self, s, address, resume_sid and sid == resume_sid, mail)
-        return True
+    self.name_tabs([tab_of(s, self.team.data.manifest)])
+    return True
