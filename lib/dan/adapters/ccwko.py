@@ -51,5 +51,5 @@ class Ccwko:
         try:
             return _evaluation(result)
         except PolicyFault as error:
-            error.detail = (result.error_text() or result.text()).strip()
+            error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
             raise
