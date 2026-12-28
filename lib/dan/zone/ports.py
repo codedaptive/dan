@@ -12,7 +12,6 @@ from dan.ports.files import Files
 from dan.ports.git import GitHistory, GitIndex, GitRefs, GitWorktrees
 from dan.ports.launchd import Launchd
 from dan.ports.proc import Proc
-from dan.ports.wuji import Wuji
 from dan.ports.zone import ZoneRules
 
 
@@ -52,7 +51,6 @@ class Ports(ZoneContext):
     git: Git
     wuji_git: Git
     jin: Jin
-    wuji: Wuji
     launchd: Launchd
     tree_cpu: Callable[[int], dict[int, float] | None]
     read_table: Callable[[], dict[int, tuple[int, float]]]
