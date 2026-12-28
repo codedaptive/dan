@@ -41,7 +41,9 @@ import pytest
         pytest.param(seat, "git zap", "config-shell", 2, "`!` alias", id=f"r4-1b-{seat.lower()}-config-shell-alias")
         for seat in ("Kong", "Docs")
     ],
-    pytest.param("Kong", '''frob 'git -C "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "SPEC.md",
+    pytest.param("Kong", '''frob 'git -C "~/x" zap x.diff' ''', "literal-tilde-alias", 2,
+                 "GIT:git `zap` with `~/x` set from `$`, a backtick or `~`: the guard cannot read the alias; "
+                 "run the git commands the alias stands for by name",
                  id="kong-runner-git-c-quoted-tilde-repo-alias"),
     pytest.param("Kong", '''frob 'git --git-dir "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "cannot read the alias",
                  id="kong-runner-git-dir-quoted-tilde-alias"),

@@ -32,6 +32,7 @@ _ROUTES = {
 def test_failed_read_routes(tmp_path, route, seat, args):
     ctx, cwd, _ = config_seat(tmp_path, seat)
     ctx.state.TILDE_QUOTES = {"~/r": False}
+    ctx.state.ASSIGNED = {}
     ctx.ports.git.init(cwd)
     ctx.ports.git.missing_folders.add(cwd)
     with pytest.raises(Denied) as error:
