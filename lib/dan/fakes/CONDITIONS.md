@@ -181,6 +181,7 @@
 
 - Commit verification returns an empty result for unknown revisions and noncommit objects — lib/dan/contracts/test_git.py::test_verified_commit
 - Git history reads preserve tree names, revision parents, squash refs, trailers and diffs — lib/dan/contracts/test_git.py::test_history_reads
+- `FakeGit.commit_requests` (fakes/git_requests.py) understands `a..b`, `--not` and `^rev` — lib/dan/contracts/test_git.py::test_commit_requests
 - A version-checked request starts at the reported zone base — lib/dan/contracts/test_wuji.py::test_prechecked_request
 - Omitting a later request preserves the original patch and change ID — lib/dan/contracts/test_wuji.py::test_squash_without
 - Initialization writes evidence rules and guard setup refuses foreign hooks — lib/dan/contracts/test_wuji.py::test_guard_setup

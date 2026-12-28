@@ -221,6 +221,7 @@
 
 - Commit verification returns an empty result for unknown revisions and noncommit objects — lib/dan/contracts/test_git.py::test_verified_commit
 - Git history reads preserve tree names, revision parents, squash refs, trailers and diffs — lib/dan/contracts/test_git.py::test_history_reads
+- `HistoryGit.commit_requests(repo, revisions)` lists each commit of the revision arguments oldest first, as (sha, that commit's `Wuji-Request` values in trailer order); a commit without the trailer gives an empty list. It replaces `request_trailers` — lib/dan/contracts/test_git.py::test_commit_requests
 - A version-checked request starts at the reported zone base — lib/dan/contracts/test_wuji.py::test_prechecked_request
 - Omitting a later request preserves the original patch and change ID — lib/dan/contracts/test_wuji.py::test_squash_without
 - Initialization writes evidence rules and guard setup refuses foreign hooks — lib/dan/contracts/test_wuji.py::test_guard_setup
@@ -248,6 +249,7 @@
 ## Session ports
 
 - ContinuePorts requires `open_terminals` (an opener from a session name to a Terminals port, `None` with no hc) and `open_seat_record` (the team object to its SeatRecord), both with no default, and refuses `draft` — lib/dan/contracts/test_continue_ports.py::test_continue_ports
+- `RuntimePorts`' late-bound members (`proc`, `history`, `zit_try_lock`, `git`) are not constructor arguments; the program fills them, and `git` is left out of repr and comparison — tests/unit/test_dan_ports_env_repr.py::test_runtime_ports_late_bound_fields
 
 ## terminals
 
@@ -269,6 +271,8 @@
 
 - `PromotionPolicy.evaluate(transition, parent, revision, scope, policy, results, *, revisions=None)` returns an `Evaluation`, whose `eligible` is the verdict — lib/dan/contracts/test_promotion.py::test_evaluate
 - A refusal raises `PolicyFault` carrying its outcome, never an `Evaluation` — lib/dan/contracts/test_promotion.py::test_evaluate, tests/unit/test_dan_adapters_ccwko.py::test_evaluate_fault
+- `LandingPorts` carries `promotion: PromotionPolicy`, a program-wired port (not an init argument) that the landing program fills; landing evaluates promotion only through it and never imports an adapter. Until the program wires it, reading it raises `AttributeError` — tests/unit/test_dan_ports_landing_promotion.py
+- `LandingPorts.uid` is an int, or None where `os.getuid` does not exist (Windows) — tests/unit/test_dan_ports_landing_promotion.py::test_landing_ports_uid_is_optional
 
 ## team memory
 

@@ -1,6 +1,7 @@
 """Names shared by landing and session maintenance."""
 
 PUBLISHED_FILE = "v55-published.jsonl"
+QUEUE_RUN_LOG = "queue-run.log"
 RECEIPT_DIRS = ("validation/jin/", ".jin/")
 RECEIPT_GLOBS = tuple(root + "**" for root in RECEIPT_DIRS)
 

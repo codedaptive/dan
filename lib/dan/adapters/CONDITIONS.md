@@ -35,10 +35,15 @@
 - Append keeps the inode and updates byte counts — lib/dan/contracts/test_files.py::test_append_and_info
 - Manifest failures keep their original diagnostics — lib/dan/contracts/test_files.py::test_manifest_errors
 - Lock probes never truncate the record — lib/dan/contracts/test_files.py::test_lock_probe
-- Blocking flock waits for release — lib/dan/contracts/test_files.py::test_blocking_handoff
-- Bounded flock supports retries after expiry — lib/dan/contracts/test_files.py::test_lock_timeout
+- Blocking exclusive lock waits for release — lib/dan/contracts/test_files.py::test_blocking_handoff
+- Bounded exclusive lock supports retries after expiry — lib/dan/contracts/test_files.py::test_lock_timeout
 - A lock granted within the bound is handed to the writer — lib/dan/contracts/test_files.py::test_timed_handoff
 - Private scratch copies retain mode, mtime and contents and cannot discard unrelated folders — lib/dan/contracts/test_files.py::test_private_copy
+- `LocalFiles` imports without fcntl and chooses msvcrt — tests/unit/test_dan_files_lock.py::test_windows_lock
+- The msvcrt lock is exclusive, waits without a bound and expires with one — tests/unit/test_dan_files_lock.py::test_windows_lock
+- The msvcrt unlock releases the region that was locked — tests/unit/test_dan_files_lock.py::test_windows_unlock
+- A locked append waits for the holder and releases its lock — tests/unit/test_dan_files_lock.py::test_windows_append
+- A locked record can be rewritten where `os.pwrite` does not exist — tests/unit/test_dan_files_lock.py::test_write_locked_without_pwrite
 
 ## team
 
@@ -155,6 +160,7 @@
 - Retirement leaves unrelated plists alone — lib/dan/contracts/test_launchd.py::test_retire_unloaded_copies
 - Missing jobs can be unloaded and fail to start — lib/dan/contracts/test_launchd.py::test_absent_job
 - Listing returns sorted labels or a LaunchdError — lib/dan/contracts/test_launchd.py::test_job_list
+- `Launchctl` reads the caller's uid when it first addresses the GUI domain, not when it is built; off macOS the CPU reader answers unknown without loading libproc — tests/unit/test_dan_adapters_launchd.py, tests/unit/test_dan_adapters_cpu.py
 
 ## net
 
