@@ -1559,7 +1559,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   (`~/devlop/3rdParty/herdr-app/defaults/AGENTS.md`). Each call is bounded by a deadline. A failure is raised as
   `HerdrAppError` with the command's message. The adapter starts no app and opens no window.
 - **The fake** `lib/dan/fakes/herdr_app.py` records the names it was given.
-- **The contract suite** `lib/dan/contracts/test_herdr_app.py` runs against the fake. Against the real app it runs
+- **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake. Against the real app it runs
   only in 16.4's observation, never in a test run, because a test must not change the screen of the app Bob is using
   (the rule "Never the running core", §5, applied to the app).
 - **Done when:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
