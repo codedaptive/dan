@@ -18,7 +18,7 @@ def test_tick_settles_stalled_running_job(ports, tmp_path, monkeypatch, case):
     monkeypatch.setitem(ports.env, env_name("CODETEAM_BUILDQ_LOCK_WAIT"), "0")
     alive = [case != "fresh-record"]
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: alive[0])
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     path = q / "stalled.json"

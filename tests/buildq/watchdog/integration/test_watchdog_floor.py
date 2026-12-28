@@ -19,6 +19,7 @@ from dan.buildq.watchdog.manifests import manifests
 from dan.buildq.watchdog.runs_from import runs_from
 from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
 from dan.model.jobs import PREFIX as LABEL_PREFIX
+from dan.model.process import Result
 
 
 class TestFloor:
@@ -96,6 +97,20 @@ class TestFloor:
         with patch.object(self.ports.proc, "pid_alive", side_effect=lambda pid: pid != 222):
             busy = busy_module.busy_land_clones(self.ports, stages, command=commands.get)
         assert busy == {('/m/teams/t.toml', 'validate'), ('*', 'itest')}
+
+    @pytest.mark.parametrize("stage, expected", [
+        pytest.param("Stage 5", {("*", "itest")}, id="stage-5-ps-timeout"),
+        pytest.param("Stage 6", {("*", "validate")}, id="stage-6-ps-timeout"),
+    ])
+    def test_busy_land_clones_ps_timeout(self, stage, expected):
+        self.ports.env["CODETEAM_QUEUE_DIR"] = str(self.tmp)
+        self.ports.proc.programs["landing"] = lambda call: (60, Result(0))
+        pid = self.ports.proc.start_job(["landing"], stream=False)
+        self.ports.files.write_atomic(self.tmp / "stage.json", json.dumps({"stage": stage, "pid": pid}))
+        calls = []
+        self.ports.proc.programs["ps"] = lambda call: (calls.append(call.argv) or 6, Result(0, b"landing"))
+        assert busy_module.busy_land_clones(self.ports, self.tmp) == expected
+        assert calls == [("ps", "-ww", "-o", "command=", "-p", str(pid))]
 
     def test_busy_land_clone_with_other_users_process(self):
         tmp = self.tmp

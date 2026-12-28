@@ -4,6 +4,7 @@ from dan.buildq.runner.constants import KILL_AFTER
 from dan.buildq.runner.runner_log import runner_log
 from dan.buildq.runner.say import say
 from dan.buildq.runner.slot_verdict import slot_verdict
+from dan.model.errors import ProcessError
 from dan.model.exit_fields import exit_fields
 
 
@@ -19,9 +20,19 @@ class RunnerHang:
             return now - job["started"]
         return now - max(job["started"], output)
 
+    def _try_kill_tree(self, pid: int, sig: int) -> None:
+        try:
+            self.ports.proc.kill_tree(pid, sig)
+        except ProcessError as error:
+            say(f"buildq: runner kill_tree: pid {pid}: {' '.join(str(error).split())}")
+
     def enforce_slot_deadline(self, job: dict, now: float) -> None:
         ticket = job["ticket"]
-        kids = self.ports.proc.descendants(job["pid"])
+        try:
+            kids = self.ports.proc.descendants(job["pid"])
+        except ProcessError as error:
+            say(f"buildq: runner descendants: pid {job['pid']}: {' '.join(str(error).split())}")
+            return
         limits = self.slot_limits
         g7 = job.get("class") in ("land", "full") or "--full" in job.get("command", [])
         wall = limits.g7_wall_s if g7 else limits.wall_s
@@ -39,7 +50,7 @@ class RunnerHang:
         if self._stop_slot(job, verdict, wall) is not None:
             self.slot_faults.discard(ticket)
             for kid in kids:
-                self.ports.proc.kill_tree(kid, 9)
+                self._try_kill_tree(kid, 9)
 
     def _stop_slot(self, job: dict, verdict: str, wall: float) -> dict | None:
         if verdict == "end":
@@ -62,16 +73,22 @@ class RunnerHang:
         self.enforce_hang(job, self.ports.clock.monotonic(), cpu)
 
     def enforce_hang(self, job: dict, now: float, cpu: dict[int, float] | None) -> None:
-        """Watch run jobs using monotonic time, output growth and CPU samples. The stop is written only while the job
-        file says running; for a settled job whose child the runner still has, its time is kept in `self.stops`."""
         if job.get("kind") != "run":
             return
         ticket = job["ticket"]
         stopped = self.stops.get(ticket) if job.get("stopped") is None else job["stopped"]
         if stopped is not None:
             if now - stopped >= KILL_AFTER:
-                self.ports.proc.kill_tree(job["pid"], 9)
+                self._try_kill_tree(job["pid"], 9)
             return
+        if reason := self._hang_reason(job, now, cpu):
+            self._try_kill_tree(job["pid"], 15)
+            written = self.write(ticket, {"stopped": now, "reason": reason}, expect="running")
+            if written is None and self.has_child(ticket):
+                self.stops[ticket] = now
+
+    def _hang_reason(self, job: dict, now: float, cpu: dict[int, float] | None) -> str | None:
+        ticket = job["ticket"]
         if ticket not in self.watches:
             window, cpu_pct = self.hang_settings.get(ticket) or self.ports.rules.settings(job.get("env") or {})
             self.watches[ticket] = self.ports.rules.watch(2 * window, cpu_pct, now)
@@ -84,8 +101,4 @@ class RunnerHang:
             watch.output(now)
         self.log_sizes[ticket] = size
         watch.sample(now, cpu)
-        if reason := watch.hung(now):
-            self.ports.proc.kill_tree(job["pid"], 15)
-            written = self.write(ticket, {"stopped": now, "reason": reason}, expect="running")
-            if written is None and self.has_child(ticket):
-                self.stops[ticket] = now
+        return watch.hung(now)

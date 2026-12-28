@@ -508,6 +508,27 @@ run job at start and uses that recorded status while settling it, even if the ma
 
 A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Apart from the retries above, any other exit or a kill by signal is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, or a kill by signal)", and keeps its `exit` and `exit_reason` as above. A job the runner adopted after a restart is `broken` with exit `unknown`; when its log, after its `log_offset`, holds Jin's JSON report with an exit, the reason is `Jin's report gave exit N[; refusal: R][; M tests remaining].`; otherwise it is `ccjin prove gave no exit of its own (exit unknown).` The job is not requeued, and an in-flight prove restarts on Jin (`jin2`) as before. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
+## Bounded process-table reads (ps-bounded, Omega ps pile-up)
+
+Every `ps` that buildq starts (runner reconcile, slot watch sampling, the watchdog's `runs` and `busy_land_clones`,
+the throttle) has a timeout of 5 s. A timed-out `ps` is killed with its process group and reaped. When it times out,
+or its child survived SIGKILL, the answer is unknown. On unknown, the runner leaves a running slot job unsettled and
+looks again at the next decision, and the watchdog treats the job as not running its tool.
+
+When a `ps` child survives SIGKILL, its record is written to `<queue>/ps-survivor-<path>.pid` (path is `runner`,
+`slot`, `watchdog` or `throttle`), and that path starts no new `ps` while the survivor lives. The record holds
+`<pid> <start epoch second>`, or `<pid> -` when the survivor's start time cannot be read; then the record's own write
+time stands in as the start bound. The guard blocks a new `ps` only while that pid is alive and started no later than
+the recorded second. A reused pid, a bare-pid record from before this change, or an unreadable record is cleared.
+
+A timeout from `descendants` or `kill_tree` is an unknown sample: the runner skips that decision, and the slot watch
+sends SIGTERM to the child directly. Each `ProcessError` caught from a bounded `ps` in the runner's hang and deadline
+checks and in the slot watch writes one stderr line, `buildq: <site>: pid <pid>: <error>`, and the code carries on.
+
+`codeteam-throttle` runs from cron every minute. It does nothing when the 1-minute load is below the core count. It
+makes the queue folder if needed and holds `<queue>/throttle.lock`, so two runs never overlap. It puts
+`/bin:/usr/bin:/usr/sbin:/sbin` ahead of the inherited PATH.
+
 ## Install (Bob, not run here)
 
 `codeteam-buildq install` writes the runner's launchd job from this Mac's home and the checkout it runs from, and loads it. Before writing anything it boots out the `com.bob.codeteam-buildq` job, whatever it runs, then every other `com.bob.` job whose plist in `~/Library/LaunchAgents` runs this checkout's `bin/codeteam-buildq`, whatever its label suffix (such as `com.bob.codeteam-jj-buildq`), found by program path through shared's `old_prefix_labels`, each through shared's `retire_old_label`, which removes every plist in `~/Library/LaunchAgents` whose Label is that label, under whatever file name it has, and `<label>.plist`, whether or not its bootout worked; a `com.bob.` job with another suffix that runs another checkout's program is left alone. While launchd still has any of those jobs loaded it writes no plist, names the label and exits 1. Otherwise it creates `~/Library/LaunchAgents` and `<checkout>/run` if missing, writes `~/Library/LaunchAgents/<LABEL_PREFIX>.codeteam-buildq.plist` (`LABEL_PREFIX` of `share/codeteam_runner_jobs.py`, now `com.codeteam`) and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist, prints the reason and exits 1. Nothing is kept in `share/`: the plist is generated at install, never copied.

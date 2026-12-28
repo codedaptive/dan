@@ -7,8 +7,20 @@ import json
 import re
 
 import pytest
+from dan.buildq.watchdog.runs import runs
 from dan.buildq.watchdog.sweep_queue import sweep_queue
 from dan.model.process import Result
+
+
+@pytest.mark.parametrize("duration, expected", [pytest.param(6, False, id="ps-timeout")])
+def test_runs(ports, tmp_path, duration, expected):
+    ports.env["CODETEAM_QUEUE_DIR"] = str(tmp_path)
+    ports.proc.programs["cargo"] = lambda call: (60, Result(0))
+    pid = ports.proc.start_job(["cargo"], stream=False)
+    calls = []
+    ports.proc.programs["ps"] = lambda call: (calls.append(call.argv) or duration, Result(0, b"cargo"))
+    assert runs(ports, {"pid": pid, "started": 1800000000, "tool": "cargo"}) is expected
+    assert calls == [("ps", "-ww", "-o", "command=", "-p", str(pid))]
 
 
 @pytest.mark.parametrize(
