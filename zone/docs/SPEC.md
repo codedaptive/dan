@@ -42,6 +42,12 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 
 What each call guarantees, what it refuses, and what other zones may rely on.
 
+### Shared path and mirror helpers
+
+`dan.paths.expand_home_or_literal(path, home, named_user)` returns a path containing NUL unchanged. Otherwise it returns `expand_home(path, home, named_user)`, or the original path if expansion raises `ValueError`.
+
+`dan.manifest.mirror_on(manifest, save_push=False)` returns false when `save_push` or `local_only` is true, or `mirror_remote` is exactly `"none"`; otherwise it returns true. An unset, empty, whitespace-only or padded `" none "` value leaves the mirror on. `dan.model.patrol_text(heads_remote, mirror_on=False)` includes the hourly backup-mirror clause only when `mirror_on` is true; callers must supply the effective mirror state to include it.
+
 ### Build queue lock fault reporting
 
 `ZoneRules.queue_lock(ports, q, ticket=None)` bounds a take of `Q/.lock` by `CODETEAM_BUILDQ_LOCK_WAIT`. On timeout it raises `LockStall` without running the body; an OS error raises `LockStall` with that error as its cause. The lock operation writes no fault line. A caller that catches the stall reports its own give-up with `ports.rules.lock_wait_fault(ports, error, tool="zone-tool", purpose=..., outcome=...)`. The writer accepts an optional reason, a keyword-only job and a keyword-only tool, defaulting to the slot tool; it uses the job's worktree for the fault folder when a job is supplied, otherwise the caller's folder. It distinguishes a failed take from a timed-out wait and writes `lock-wait: <failure> to <purpose> (ticket <t>); <outcome>`, omitting the ticket clause when no ticket was supplied. Deduplication uses the whole line, so different tickets are distinct. It suppresses an OS error writing the fault log.
@@ -455,6 +461,7 @@ removal is attempted after the link operation.
 
 - `dan.failures.bounded_lock` waits at most its bound for the requested lock. On a stall it records the measured wait as a `lock-wait` fault when possible and raises `FileError` with `errno.ETIMEDOUT` and the lock path; it does not retake the lock without a deadline. The fault-log lock receives only the time remaining in the same bound. Failure to write the fault does not replace the timeout error.
 - When the fault-log lock cannot be taken, `append_fault` makes an unlocked append and preserves the reason, adding `detail="unlocked"` to the fault line. `append_unless_logged` likewise uses a best-effort unlocked scan and append after its lock times out. A fault line includes `detail` only when supplied. Unreadable-record logging includes Dan's version but deduplicates a record regardless of the version on an earlier line.
+- `append_unless_logged` accepts an optional `then` callback, called with the appended record after the write while the fault-log lock is held. On the timeout fallback the append and callback run unlocked. A duplicate that is not appended does not invoke the callback; callback exceptions propagate.
 - If `append_unless_logged` encounters an OS error writing the fault log, it prints `Could not write the fault log <path>: <error>.` and returns `None`. Its optional `stderr` sink, also accepted by `log_unreadable_records`, receives that line; without one it uses standard error at call time.
 - `bounded_lock` accepts optional `orchestrator`, `team` and `send` arguments. After recording a stalled lock it attempts a repeated-fault notice when both orchestrator and send are supplied; a notice failure does not replace the timeout. Repeated-fault detection matches the reason and, when a team is supplied, the team derived from the record's folder; with no team it matches the tool machine-wide instead. It alerts on a second matching record within an hour, at most once per reason per rolling hour, and names the tool's owner (or `Dan` if no owner is known).
 - Wuji's held-lock wait reports one `lock-wait` fault, when a fault log is configured, after its `bound` seconds (1800 by default), measured from the first held answer. Other than the save-push deadline, the wait continues after reporting. Save-push instead has one 600-second default deadline from the call's start, including held-lock retries; each child gets the remaining time, and expiry raises `WujiRefused` with outcome `timeout`.
@@ -781,7 +788,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `"conflicted"` (the re-squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
   `error` is the `JjError` text when `status` is `"failed"` (when reading a squash out failed, prefixed
-  `zone <zone>: reading whether origin holds squash <commit>: ` or `zone <zone>: reading the parent of squash
+  `zone <zone>: reading squash refs/wuji/squash/<zone>: `, `zone <zone>: reading whether origin holds squash <commit>: ` or `zone <zone>: reading the parent of squash
   <commit>: `, ADR 0287), ccwuji's refusal text when it is `"refused"`, and the
   re-squash's refusal when the zone is `"moved"` but its squash could not be remade, so it stays `"pending"` at the
   squash already out; else None. One such refusal is a zone commit holding both a carried and a held-back
@@ -797,8 +804,8 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   out of the call and answered `"refused"`, with `zone <z>'s squash <c> is on origin: name it as the published zone`,
   since ccwuji refuses a whole after-publish that would `--move` it; the other zones move, and it moves when a caller
   names it. A busy answer still leaves every zone `"later"`, that one included (Coord-shared #50603, f56e9dd27;
-  ADR 0250). If reading whether origin holds a squash or reading its parent fails, that zone is `"failed"` with the zone,
-  squash commit, read and error named; its branch and squash ref stay put and other zones still move. That failure remains
+  ADR 0250). If reading the squash ref, whether origin holds a squash or its parent fails, that zone is `"failed"` with the zone,
+  ref or squash commit, read and error named; its branch and squash ref stay put and other zones still move. A missing squash ref is not a read failure. That failure remains
   `"failed"` even when after-publish answers busy. `ccwuji after-publish [<published>] --move <unpublished>...` moves the published zone and the unpublished zones of `folders` whose ZIT locks are free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
   `ValueError("a zone name is required")` for an empty zone name. A zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`, its files in `ccwuji status` there), a
   zone ccwuji did not move is `"failed"` with `ccwuji after-publish did not move zone <z>` (ccwuji's refusal appended when ccwuji
