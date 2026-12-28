@@ -2129,7 +2129,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `cctao`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
     First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
-- **Set pin refusals.** `tool-check --set` refuses with exit 2 before moving anything when set members have stale pins. The check compares each named partner's recorded pin from the newest set-check row that names it with its current pin, and tests whether the member's HEAD already contains the current pin. A partner that only gains commits does not trigger the rewrite test. The current implementation also counts a same-tree rewrite as a move; this discrepancy is filed for correction. Staleness propagates to members that name a stale member, including through cycles. The refusal names the stale members, their request folders and join commands, then the set check command. `join` refuses with exit 3 when a stale member is upstream of its target outside the target's own cycle; the target's own staleness does not by itself refuse its join.
+- **Set pin refusals.** `tool-check --set` refuses with exit 2 before moving anything when set members have stale pins. A member is stale when a named partner's recorded pin is no longer an ancestor of its current pin, the member's HEAD does not contain the current pin, and the partner's tree changed. A partner that only gains commits or whose rewrite leaves the same tree does not trigger the rewrite test. Staleness propagates to members that name a stale member, including through cycles. The refusal names stale members upstream first, their request folders and join commands, then the set check command. `join` refuses with exit 3 when a stale member is upstream of its target outside the target's own cycle; the target's own staleness and its cycle partners' staleness do not by themselves refuse its join.
+  `tool-check --set` holds the set lock `v55-set-NAME.lock` from the pin read through row appends. The lock order is the set lock, member zones' ZIT locks, then `checks/.lock`; no caller takes the set lock while holding a ZIT lock. A joined member is pinned at its joined commit; an unjoined member is pinned at its request folder's HEAD, or at its zone tip if it has no request folder. A folderless member has no commits of its own and is never stale. A join is also refused when a member's pin cannot be read, but not merely because a member has no folder. `tool-check --set` refuses an unjoined member without a request folder because it has no tree to check; cut the folder first.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
     `cctao_check_run.py`, `check_command_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py`, `json_or_none.py`, `missing_root_files.py` and `print_tool_findings.py`) is the check a
@@ -2474,7 +2475,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   zone and widens nothing: the lock still reaches the zones of the crates that are placed (ADR 0279). When the shared reach answer also reports an unplaced cause, including an unowned crate, landing records the unplaced entry and fault and sends the orchestrator a request; a partial answer keeps its placed zones. The shared
   `unscoped_reach(tree, path, base, docs, owners, *, ports)` returns `(zones, cause)`: a set of reached zones, or
   `None` when reach cannot be placed, and a cause or `None`. A changed lock with unplaced packages retains its
-  placed zones and reports `unplaced-package:<sorted names>` as its cause. A lock absent from the tree reaches no zone.
+  placed zones and reports `unplaced-package:<sorted names>` as its cause. A lock absent from the tree reaches no zone. For a missing non-lock file, an unreadable or no-base cause from the reach port is retained. A deleted lock's base read distinguishes a missing lock from an unreadable lock.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check slot's step for the
   landing's zones (S-54; the zones that depend on them, Orc's g7-dependent-zones, moot fact b2ba0f61; SPEC v5.5 §8 step 3 does not name the check slot):
   `g7_check_step` (`bin/land_v55/g7_check_step.py`), one `codeteam-land <manifest> g7-check <zone>=<folder> ...` step
@@ -2642,7 +2643,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     whose work order exists and is a docs cut, then the docs key of each approval record not marked published.
     `zone_for_squash` reads the same list. So a docs seat's squash, which stands under `docs:<request>` and not under
     `orc`, is found by every command that finds a zone from a squash (vmnkkuot#127; ADR 0272). Mail for a `docs:` key
-    goes to the orchestrator, since the docs seat works as orc (`zone_coordinator`). Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
+    goes to the orchestrator, since the docs seat works as orc (`zone_coordinator`). A docs squash is refused by `fix-folder`: the docs seat makes its fix in a new docs request. Then, for other squashes, it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
     before the folder is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
     folder's commit) leaves the folder; and `fix_folder` can leave a parent folder this made empty.
@@ -2902,7 +2903,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **Landing sets (SPEC v5.5 §17).** `land/v55-sets.json` (`SETS_FILE`) holds `{NAME: {"members": [{"zone", "wo"},
   ...], "named", "g4": {}}}`. An existing record may still hold `squashed`; nothing reads it.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`lib/dan/landing/folders/set_command.py`) records no
-    squashes. **`set NAME --end`** exits 2 when members are given or for a name `SETS_FILE` does not hold (`set
+    squashes. The command holds the set lock across its read, release and write, including `--end`. **`set NAME --end`** exits 2 when members are given or for a name `SETS_FILE` does not hold (`set
     NAME: no such set`). Otherwise it releases each live member request's folder (`release_set_folders`: a record
     whose request has partners (`request_partners`) is released. When its folder is a git work tree, ccwuji `folder
     release` takes every partner merge off it (SPEC v5.5 §17 step 8), and one line `set NAME: <wo> drops its
@@ -2914,11 +2915,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     release; a kept member retains its partner metadata. An unjoined partner holds the whole release. Otherwise
     `end_set` retires the set record under `land/sets/<name>.retired.json`, printing `set NAME: ended`, even when a
     release conflicts; exit 3 names those requests. If the set is replaced during release, the new set is kept.
+  - **Set release and landing.** A member is released at its zone-push close and its request folder goes; the set stays live. At G6, `land_batch` ends the set through `end_set` once every member zone has a squash in the landing carrying that set, retires it to `sets/NAME.retired.json`, and records it in `ended_sets` in the landing record. `accept-positions` does the same for squashes accepted in one move. A G7 back-out restores each set in `ended_sets` unless its name or a member zone is live again.
   - **`codeteam-land <m> accept-positions`** (`dan.landing.positions.accept` `accepted_publications`): a landed
-    squash that base reached outside the tool gets its PUBLISHED_FILE row, then ends each landing set that
-    publication completes, as publish does (SPEC v5.5 §17 step 8): the set ends once every member has published a
-    squash (`set NAME: ended`); before that, when the squash's zone has published all its named orders, the other
-    members' open requests are released (`set NAME: <wo> taken out of the set`).
+    squash that base reached outside the tool gets its PUBLISHED_FILE row. A request squash with `Wuji-Change-Id` and `Wuji-Zone` trailers is recorded with that zone; whether it queues a docs job follows the docs-seat rule. `approve` and `land-change` accept a `docs:<request>` squash when the request's live, retired, or landed record identifies it as a docs cut, even if the live work-order file is gone.
     `accept-positions` records a commit on base's first-parent line that has no `Wuji-Change-Id`/`Wuji-Zone`
     trailers (a hand hotfix) as a published change. Its change id is the commit sha. Its zone is the one zone that
     owns all the files it changes against its first parent, or `orc` when they belong to several zones or none. The
@@ -2930,7 +2929,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     cutting zone and every `--with` zone are zones of one recorded set (SPEC v5.5 §17). The refusal names both ways
     on: name a set (`codeteam-land <m> set NAME <zone>:WO <partner>:WO`), or cut without `--with` and wait for the
     partner to publish (§19). The missing-partner warning on a cut advises `--with <partner>` only when one set
-    holds both zones; otherwise it names the set step.
+    holds both zones; otherwise it names the set step. A set member cut is refused, exit 1, without making a folder or record, when a partner member holds its own copies of the cutting zone's commits outside the zone tip and its published squash sources whose patches already match commits on that zone. The refusal names the copies and member, then the member's join in its own folder and `tool-check --set NAME`; rerun its tests before joining if it moved. For a bare-zone partner it instead names the partner coordinator's squash and then the set check. Unmatched partner commits do not refuse the cut, and the refusal moves no other member.
     A cut with partners records `ccwuji status`'s base as both `base` and zone boundary. When `ccwuji status` gives
     no base, the cut is refused: the folder it added is removed, the work order record is put back as it was before
     the cut, and `wo-cut` exits 1 with `wo-cut <wo>: base not recorded: <reason>`, also naming the folder when it
@@ -2942,10 +2941,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     under the ZIT lock, through `zone_boundary(rec, zone)`: a request never joined (no `joined` in its record) gets the zone commit; for
     a request joined before, the recorded boundary stays when that zone commit is one of the request's own commits, or
     when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it. The zone folder's add or widen, the request folder's add and its widen each wait with no deadline while ccwuji's folders lock is held (`ccwuji_folder_retry`).
-  - **`join WO`** (`bin/land_v55/cmd_join.py`) first runs `bin/land_v55/carry_receipts.py`: on a team that runs ccjin (its manifest sets `[land] jin = 2`), when every path git's status lists is under `validation/jin/`, they are saved with one
+  - **`join WO`** (`lib/dan/landing/folders/join.py`) first runs `bin/land_v55/carry_receipts.py`: on a team that runs ccjin (its manifest sets `[land] jin = 2`), when every path git's status lists is under `validation/jin/`, they are saved with one
     `ccwuji save receipts` naming each path, and the join brings that commit with the request's commits; a folder with any other unsaved change is not saved and join refuses it as
     uncommitted, and a refused save fails the join (exit 1). Then, under the zone's ZIT lock, `codeteam_jj.join` brings the request's last commit onto the zone and the record is saved with `zone_boundary`. It prints `joined WO:
-    zone/ZONE` and exits 0, or 4 when the zone folder's sync failed. The request folder stays: the join removes
+    zone/ZONE`, followed when partners exist by ` with ` and the request folder Wuji status partners, each as `ZONE/REQUEST` or `ZONE` and the first eight characters of its joined commit, separated by comma and space; it exits 0, or 4 when the zone folder's sync failed. A set member join holds the set lock from the stale-pin check through the join, before the ZIT locks; a zone outside a set takes no set lock. A set changed before the lock is taken refuses with exit 3 and nothing moved; join again. A moved pin is named with its recorded and current twelve-character IDs and the set-check command. The request folder stays: the join removes
     nothing, writes no `removed_by`, and keeps the record live, marked "joined". The folder goes at the request's
     close (SPEC v5.5 §5 steps 4 and 6): the tool removes it after the zone's passing `zit` and the zone push's
     read-back, with no `folder-remove` by hand, and the join's keep ships only together with that close (ADR 0262
@@ -2956,7 +2955,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     conflicts is refused, exit 3, with nothing moved, naming the partner: `refused <wo>: partner <zone>/<wo>
     conflicts and <folder> is off its side; nothing moved; resolve with the partner, then join again`. A member
     that is behind its zone and conflicts still gets exit 2.
-- **zit's exits and restore** (`folders/zit.py`, `folders/restore_zone_folder.py`). `codeteam-land <m> zit <zone>`
+- **zit's exits and restore** (`folders/zit.py`, `folders/restore_zone_folder.py`). A live set naming a zone whose commits name no waiting member request is refused with exit 5, naming the set, members, named requests and the join or set step to take. A member of a retired set with no partners runs alone and prints the retired set's name. `codeteam-land <m> zit <zone>`
   runs the zone's tests under the ZIT lock and writes the G4 row from the tests alone. A pass stands for squash
   whatever the restore does. It exits 0 on success or 3 on a test failure, with the test cause; a restore fault
   then also writes its fault line.
@@ -2967,7 +2966,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past the deadline succeeds. A shorter wait writes no line. A lasting refusal that is not about a lock, after
   green tests, is a tool fault: one fault line, `zit <zone>: REFUSED: zone folder not brought back to its zone:
   ...`, exit 5.
-- **Zone checkpoint pushes.** If a zone branch push is refused as non-fast-forward, the replay ref is named from the first merge base of the tested tip and the local base branch at push time. If that base-named replay ref is also refused as non-fast-forward, land tries a sibling ref named for both that base and the tip; it never forces the base-named ref. A missing merge base or a failed push or read-back leaves the requests unclosed. Zone-push, docs-close and cleanup output and fault records redact credentials from remote names and git errors; closed-request remote evidence is redacted too. Save-push output and fault reasons likewise redact credentials, while git and Wuji receive the original remote.
+- **Landing lock deadlines.** The landing lock reads the shared manifest deadline; a timeout writes a fault and refuses the step before its protected block runs, naming the holder pid when it can be read. A missing or local checkpoint remote on an enabled save-push writes one fault line and does not invoke save-push; setup may pass the missing remote name on to Wuji after recording the fault.
+- **Zone checkpoint pushes.** A standing combined set ZIT pass can push the tested zone tip as well as a standalone pass: its recorded zone tip must still match and every partner's current tree must match its recorded tree. Push evidence marks the pass `combined` and records the partners, or marks it `standalone`. To close a joined request after a zone move, the tested tip must contain its joined commit or the copy named by Wuji's `refs/wuji/replayed/<zone>/<commit>` record; patch equality alone does not close it. If a zone branch push is refused as non-fast-forward, the replay ref is named from the first merge base of the tested tip and the local base branch at push time. If that base-named replay ref is also refused as non-fast-forward, land tries a sibling ref named for both that base and the tip; it never forces the base-named ref. A missing merge base or a failed push or read-back leaves the requests unclosed. Zone-push, docs-close and cleanup output and fault records redact credentials from remote names and git errors; closed-request remote evidence is redacted too. Save-push output and fault reasons likewise redact credentials, while git and Wuji receive the original remote.
 - **zit removes no request folder before the read-back.** A joined request's folder goes at its close, which follows
   the passing run's zone push and its read-back, automatically and in the same step (SPEC v5.5 §5 step 6; ADR 0262
   amendment 1).
@@ -2985,7 +2985,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   two-port kit's Swift root and its `rust/` crate, a Swift kit's child packages, and a crate nested deeper, such as
   Moot's `<kit>/rust/schema-migrations`. An untracked build file adds nothing. One reader in shared,
   `dan.paths.kit_crates`, lists these folders for zit and for every other caller (house rule 1), and it covers all
-  three build file names. This holds for a zone the manifest
+  three build file names. Land supplies `ZONE_TEST_ONE_NO_FANOUT=1` to its zone-test-one steps, so its own root expansion submits each crate once rather than letting make expand it again. This holds for a zone the manifest
   names, except that a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead, whether the kinds switch is on or off (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`; on a ccjin team G9 runs ccjin, `ccjin_validate`, not `validate-suite`): the repo's `tests/integration` in group integration and `tests/validation` in group

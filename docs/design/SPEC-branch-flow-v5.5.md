@@ -2138,7 +2138,9 @@ at promote or publish (step 5).
    Orc-Dan #50589; ADR 0248). A single publish's landed commit is its target. A
    hotfix (§22) adds a job the same way, and so does a squash `accept-positions` records with its trailers (§22 step 4,
    "A hotfix made by hand gets its published row"; Coord-land #42859, ADR 0173). The docs seat's own commits (step 3), and the landing tool's own cuts (§8
-   step 6), add none.
+   step 6), add none. The docs seat's squash is identified by its `docs:<request>` zone key or an approval at its
+   commit whose `how` is `docs-seat` or whose zone is a `docs:` key; it is recorded as landed instead of enqueuing
+   another job. This applies on each publication path, including `accept-positions`.
    - **A published squash is found from the landing records, never from a squash ref** (creator #49027, from
      Dan 2.x #49017; ADR 0233). After a publish the zone's squash ref (`refs/wuji/squash/<zone>`) moves to
      the next squash or is cleared, so a change ID resolved through it later names the wrong commit or none. Every
@@ -2203,6 +2205,9 @@ at promote or publish (step 5).
        A docs squash already on integration in a landing in flight is never withdrawn or re-approved, as §7 step 6
        and ADR 0232 hold for every squash there. `docs-land` refuses it, exit 5, naming the landing, before anything
        moves, and its approval stands (land's `waiting_landing`, as `squash-withdraw` uses; vmnkkuot#37; ADR 0272).
+     - To check the request commit subjects, it excludes both the squash's first parent and the recorded zone boundary
+       from the source history. A boundary behind, ahead of or diverged from the first parent is accepted when they
+       share history; a boundary with no common history makes the tool withdraw the squash and refuse, naming both.
      - Exit 1: a ccwuji, git or value error.
      - On exit 5 or 1 the seat sends the orchestrator a BLOCKED request with the output and stops (runtime's
        `Chose:` line).
@@ -2213,7 +2218,8 @@ at promote or publish (step 5).
      - This replaces the interim flow, used until Wuji's `squash --only` shipped (land #31841; Kong #31940). Under
        it, the seat joined its folder into the orc zone, and its docs commits went up in the orchestrator's next orc
        squash under Kong's approval.
-   - **Closing docs folders.** `codeteam-land <manifest> docs-close`, also run after publication, reads back the base tip from the checkpoint remote, or from the local repository when the remote is off. For each live docs cut named `docs-*`, it closes and removes the folder only when the latest approved docs commit is contained in that tip and the folder has no unsaved or later work and no active holder. Unapproved, unpublished, dirty or otherwise unsafe folders are named and kept. A failed read-back closes none; a kept folder leaves the command at exit 6, and a failed read-back exits 7. The close does not run `tingclean` or `ccting uninit`.
+   - **Withdrawing a docs squash.** `squash-withdraw docs:<request> --reason <why>` handles the docs request's squash under zone/orc's ZIT lock, preserving it under `refs/archive/squash/<change ID>` and dropping its review. It refuses a squash on integration waiting for its verdict, as for other squashes.
+   - **Closing docs folders.** `codeteam-land <manifest> docs-close`, also run after publication and after `accept-positions` records a published row, reads back the base tip from the checkpoint remote, or from the local repository when the remote is off. For each live docs cut named `docs-*`, it closes and removes the folder only when the latest approved docs commit is contained in that tip and the folder has no unsaved or later work and no active holder. A withdrawn docs squash's folder can also be removed after the safety checks, with its dropped refs preserved. Unapproved, unpublished, dirty or otherwise unsafe folders are named and kept. A failed read-back closes none; a kept folder leaves the command at exit 6, and a failed read-back exits 7. The close does not run `tingclean` or `ccting uninit`.
 4. **ADRs are work orders.** The designer writes an ADR with the status line `accepted, not built`, and the
    orchestrator cuts code orders from it.
    - **A squash that builds a pending ADR.** When a job sees that its squash builds such an ADR, it sets the status
