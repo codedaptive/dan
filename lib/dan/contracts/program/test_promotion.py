@@ -22,7 +22,7 @@ _cases = [case for fixture in _fixtures for case in promotion_cases(fixture)]
 def promotion_policy(request):
     if request.param == "fake":
         return FakePolicy(_fixtures)
-    binary = local_binary(os.path.expanduser, "ccwko")
+    binary = local_binary(os.path.expanduser, os.path.exists, "ccwko")
     if os.path.isabs(binary):
         if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
             pytest.skip("ccwko not installed")
