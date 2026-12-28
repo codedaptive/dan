@@ -1,6 +1,6 @@
 # 0291: the 12-28 folds: mirror_on's home, a colon value's folder, the audit with the mirror off, the patrol interval, lane run-time names
 
-- **Status:** built; this records it.
+- **Status:** partly built. The runtime audit still reads `refs/backup` when the mirror is off, and no caller supplies `mirror_min` to `patrol_text`; those parts remain open.
 - **Date:** 2026-12-28
 - **Who decided:** the designer: mirror-on-home (Orc-Dan #63512, srtmxzry#8), save-push-colon-remote-missing-folder
   (b), audit-backup-off-orphans (runtime #63684, Orc-Dan #63685), patrol-mirror-interval (Coord-shared #63608,
