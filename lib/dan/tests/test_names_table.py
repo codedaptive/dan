@@ -4,7 +4,6 @@ import re
 import pytest
 
 from dan.paths.check_prefixes import CHECK_PREFIXES
-from dan.paths.checkout_path import checkout_path
 from dan.paths.command_name import command_name
 from dan.paths.env_name import env_name
 from dan.paths.env_prefix import env_prefix
@@ -92,14 +91,6 @@ def test_team(actual: str, expected: str) -> None:
 ])
 def test_check_prefixes(actual: tuple[str, ...], expected: tuple[str, ...]) -> None:
     assert actual == expected
-
-
-@pytest.mark.parametrize("team,expected", [
-    pytest.param("ccdan", "~/devlop/team-ccdan/design/ccdan", id="ccdan"),
-    pytest.param("moot", "~/devlop/team-moot/design/moot", id="moot"),
-])
-def test_checkout_path(team: str, expected: str) -> None:
-    assert checkout_path(team) == expected
 
 
 @pytest.mark.parametrize("instance,field,expected", [

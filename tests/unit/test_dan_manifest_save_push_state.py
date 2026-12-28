@@ -47,3 +47,11 @@ def test_save_push_state(flag, remote, url, on, tokens, prefix):
         assert all(token in reason for token in tokens)
         if prefix is not None:
             assert reason.startswith(prefix)
+
+
+@pytest.mark.parametrize("cause,expected", [
+    pytest.param("local remote .", (False, "local remote ."), id="dot"),
+    pytest.param("local remote /srv/repos/x.git", (False, "local remote /srv/repos/x.git"), id="path"),
+])
+def test_save_push_state_checkpoint_cause(cause, expected):
+    assert save_push_state(True, None, checkpoint_cause=cause) == expected

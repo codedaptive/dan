@@ -4,7 +4,7 @@ from dan.paths.cli import main
 
 
 @pytest.mark.parametrize("argv, environ, expected_exit, expected_stdout", [
-    pytest.param(["install-root"], {"HOME": "/home/u"}, 0, "/home/u/devlop/team-ccdan/design/ccdan\n", id="install-root-default"),
+    pytest.param(["install-root"], {"HOME": "/home/u"}, 0, "/home/u/devlop/team-dan/design/dan\n", id="install-root-default"),
     pytest.param(["install-root"], {"HOME": "/home/u", "CODETEAM_INSTALL_ROOT": "~/elsewhere"}, 0, "/home/u/elsewhere\n", id="install-root-override"),
     pytest.param(["install-root"], {"HOME": "/home/u/", "CODETEAM_INSTALL_ROOT": "~/elsewhere"}, 0, "/home/u/elsewhere\n", id="install-root-home-trailing-slash"),
     pytest.param(["install-root"], {"HOME": "/", "CODETEAM_INSTALL_ROOT": "~/x"}, 0, "/x\n", id="install-root-home-root"),
