@@ -2,8 +2,7 @@
 
 - **Status:** built by land (verdict-publish-heads-remote) and hooks (#64); this records both.
 - **Date:** 2026-12-28
-- **Who decided:** the heads-remote push is creator's terms (#62697, amended #62702), closing Kong's severity 1
-  finding on it; the HOME reading is the designer's decision designer-guard-line-home (Orc-Dan #63089, hooks
+- **Who decided:** the heads-remote push is creator's terms (#62697, amended #62702); the HOME reading is the designer's decision designer-guard-line-home (Orc-Dan #63089, hooks
   security finding #64).
 
 ## What changed in the spec
@@ -16,6 +15,9 @@
 - **zone/docs/SPEC.md, command reader; lib/dan/hooks/zone_guard/SPEC.md, config pointers.** A `HOME` set on the
   line or exported is no longer refused. The guard judges with it: `~` in words expands from the session's HOME, as
   the shell does, and git's global config and aliases are read at the line's HOME.
+- **Amendment 1 (2026-12-28, Orc-Dan #63292, hooks #63289 from Kong's check of ff-uzw-sed):** on a `sed -f` line a
+  bare zsh glob group is refused like a glued one. zsh globs `(sed|txt)` and it can name a script file; the guard
+  fails closed on what zsh expands that it does not follow (decision guard-unmodelled-shell-forms).
 
 ## Why
 
