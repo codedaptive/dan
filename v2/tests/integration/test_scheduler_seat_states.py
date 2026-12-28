@@ -172,7 +172,7 @@ def test_tick_finished_after_turn_without_state(tmp_path):
     seed_owned(herdr, team)
     terminals = FakeTerminals()
     address = terminals.run("a", str(tmp_path), ["claude"],
-                            labels=seat_labels(team.product, team.session("a").display)).address
+                            labels=seat_labels(team.product, team.session("a").agent)).address
     team.state["a"].update(seat_run(address), status="idle", turn=0)
     logs = []
     rt = make_runtime(team, log=logs.append, herdr=herdr, terminals=terminals)

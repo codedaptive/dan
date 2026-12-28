@@ -6,6 +6,7 @@ from dan.model.decision import Decision
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
+from dan.model.retire_outcome import RetireOutcome
 from dan.ports.team_memory import TeamMemory
 
 
@@ -39,14 +40,14 @@ class LazyTeamMemory:
     def handoff(self, seat: str) -> Handoff | None:
         return self._memory.handoff(seat)
 
-    def decide(self, decision: Decision) -> None:
-        self._memory.decide(decision)
+    def decide(self, decision: Decision) -> list[RetireOutcome]:
+        return self._memory.decide(decision)
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:
         return self._memory.decisions(words, replaced)
 
-    def set_milestone_status(self, status: MilestoneStatus) -> None:
-        self._memory.set_milestone_status(status)
+    def set_milestone_status(self, status: MilestoneStatus) -> list[RetireOutcome]:
+        return self._memory.set_milestone_status(status)
 
     def milestone_status(self) -> MilestoneStatus | None:
         return self._memory.milestone_status()

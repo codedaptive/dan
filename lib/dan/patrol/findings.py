@@ -13,10 +13,8 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .lane_lines import lane_lines
-from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
-from .queue_refusals import queue_refusals
-from .request_age_lines import request_age_lines
+from .request_lines import request_lines
 from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
@@ -30,21 +28,6 @@ if TYPE_CHECKING:
 
 
 def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, log=None):
-    """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
-    holds (team/held/<lane>, read each round) gets no lane line, and its work orders count neither as stalled
-    nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
-    to every lane's lines, to the stalled check (with the trees the lanes' ledgers stage as waiting,
-    staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
-    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
-    worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
-    and integration branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives
-    none.
-
-    It also reports requests rebased 3 or more times, alive leads started over 4 h ago, a landing refusal in the queue
-    runner's fresh log, and once a day the work orders held on purpose (stamped in team.dir/parked.json).
-
-    A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
-    they ride along once when first seen and never wake (patrol_wakes)."""
     ports.ledger.begin_round()
     now = now or ports.clock.now()
     t, tj = ports.ledger.patrol_team(team), team.team_json()
@@ -87,11 +70,6 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, now, st, log=log)
-    flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
-    try:
-        flags += queue_refusals(ports.files, t.root / "land", now)
-    except Exception:
-        pass
     try:
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
                 and not ports.files.exists(team.dir / "down"):
@@ -115,10 +93,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                          + ", ".join(names[:6]))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
-    try:
-        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
-    except Exception:
-        pass
+    flags += request_lines(ports, team, t, records, st, now, held)
     return flags
 
 

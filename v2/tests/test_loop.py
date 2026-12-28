@@ -53,10 +53,10 @@ def test_finished_terminal_removed_after_loop_stop(tmp_path, source, stopped, en
     terminals = FakeTerminals()
     session = team.session("a")
     address = terminals.run("a", str(tmp_path), ["claude"],
-                            labels=seat_labels(team.product, session.display)).address
+                            labels=seat_labels(team.product, session.agent)).address
     team.state["a"].update(seat_run(address), status="idle", stopping_at=1 if stopped else None,
                            turn=0, ended_at=ended_at)
-    stream = terminals.events(labels=seat_labels(team.product, session.display))
+    stream = terminals.events(labels=seat_labels(team.product, session.agent))
     terminals.exit(address, 0)
     rt = make_runtime(team, log=lambda *_: None, herdr=herdr, terminals=terminals)
     if source == "event":
@@ -79,7 +79,7 @@ def test_alert_blocked_kind(tmp_path, kind):
     herdr = FakeHerdr({"a": "blocked"})
     terminals = FakeTerminals()
     address = terminals.run("a", str(tmp_path), ["claude"],
-                            labels=seat_labels(team.product, session.display)).address
+                            labels=seat_labels(team.product, session.agent)).address
     terminals.report(address, "blocked", kind=kind)
     state = {"a": seat_run(address)}
     store = loop.FakeStore()

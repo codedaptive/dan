@@ -89,7 +89,7 @@ def patrol(self, status, st, now):
     if wake:
         self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
                        "PATROL (codeteam): work has stopped and nothing is waking it. Act on each line now. "
-                       + " | ".join(wake[:12])
+                       + TEXT + " | ".join(wake[:12])
                        + (f" | and {len(wake) - 12} more: {self.team.dir / 'patrol.json'}" if len(wake) > 12 else ""))
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:

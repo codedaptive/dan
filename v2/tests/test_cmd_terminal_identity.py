@@ -9,14 +9,18 @@ from dan.cli.cmd_sleep import cmd_sleep
 from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.runtime import Runtime
 from dan.testing.scheduler_put_seat import put_seat
+from dan.team.team import Team
+from dan.testing import scheduler as loop
+from dan.testing.team import team_inputs
 
-from loop_support import SCREEN_EMPTY, Clock, ExitDialogPane, FakeHerdr
+from loop_support import SCREEN_EMPTY, Clock, ExitDialogPane, FakeHerdr, make_runtime
 
 
 @pytest.fixture(params=[
     pytest.param("own", id="own"),
     pytest.param("other-seat", id="other-seat"),
     pytest.param("other-team", id="other-team"),
+    pytest.param("other-seat-finished", id="other-seat-finished"),
     pytest.param("gone", id="gone"),
 ])
 def identity_case(request, halt_teams):
@@ -34,10 +38,12 @@ def identity_case(request, halt_teams):
         terminals.report(target, "idle")
         terminals.write(target, SCREEN_EMPTY)
     case = request.param
-    if case in ("other-seat", "other-team"):
-        labels = {"dan.seat": "someone-else"} if case == "other-seat" else {"dan.team": "other-team"}
+    if case in ("other-seat", "other-team", "other-seat-finished"):
+        labels = {"dan.team": "other-team"} if case == "other-team" else {"dan.seat": "someone-else"}
         terminals.label(address, labels)
         terminals.set_screen(address, ExitDialogPane(1, "unchanged").screen())
+    if case == "other-seat-finished":
+        terminals.exit(address, 0)
     if case == "gone":
         address = "t99"
         state = team.load_state()
@@ -53,8 +59,8 @@ def test_stop_terminal_identity(identity_case):
     stopped = c.rt.stop(c.first, c.team.load_state())
     assert stopped is (c.case == "own")
     assert [text for address, text in c.sent if address == c.address] == (["/exit\r"] if c.case == "own" else [])
-    if c.case != "own":
-        assert any(c.first.display in line and "unknown owner" in line for line in c.logs)
+    assert any(c.first.display in line and "unknown owner" in line for line in c.logs) is (
+        c.case in ("other-seat", "other-team"))
 
 
 def test_cmd_down_terminal_identity(identity_case):
@@ -62,7 +68,8 @@ def test_cmd_down_terminal_identity(identity_case):
     cmd_down(c.ports, c.team, c.rt, SimpleNamespace(close=False))
     assert [text for address, text in c.sent if address == c.other] == ["/exit\r"]
     assert [text for address, text in c.sent if address == c.address] == (["/exit\r"] if c.case == "own" else [])
-    assert any(c.first.display in line and "unknown owner" in line for line in c.output) is (c.case != "own")
+    assert any(c.first.display in line and "unknown owner" in line for line in c.output) is (
+        c.case in ("other-seat", "other-team"))
 
 
 def test_cmd_sleep_terminal_identity(identity_case):
@@ -70,14 +77,17 @@ def test_cmd_sleep_terminal_identity(identity_case):
     cmd_sleep(c.ports, c.team, c.rt, SimpleNamespace(name=c.first.key, force=False))
     assert [text for address, text in c.sent if address == c.address] == (["/exit\r"] if c.case == "own" else [])
     if c.case != "own":
-        assert any(c.first.display in line and "unknown owner" in line for line in c.output)
-        assert not any(c.first.display in line and "not running" in line for line in c.output)
+        assert any(c.first.display in line and "unknown owner" in line for line in c.output) is (
+            c.case in ("other-seat", "other-team"))
+        assert any(c.first.display in line and "not running" in line for line in c.output) is (
+            c.case in ("gone", "other-seat-finished"))
 
 
 @pytest.mark.parametrize("identity_case", [
     pytest.param("own", id="own"),
     pytest.param("other-seat", id="other-seat"),
     pytest.param("other-team", id="other-team"),
+    pytest.param("other-seat-finished", id="other-seat-finished"),
     pytest.param("gone", id="gone"),
     pytest.param("other-seat-during-wait", id="other-seat-during-wait"),
     pytest.param("other-team-during-wait", id="other-team-during-wait"),
@@ -124,8 +134,9 @@ def test_cmd_halt_terminal_identity(identity_case, monkeypatch):
     if c.case.endswith("-during-wait"):
         assert len(transition) == 1
     unknown = [line for line in c.output if c.first.display in line and "unknown owner" in line]
-    assert len(unknown) == (0 if c.case in ("own", "gone-during-wait") else 1)
-    assert exit_code == (None if c.case in ("own", "gone-during-wait") else 1)
+    quiet = c.case in ("own", "gone", "other-seat-finished", "gone-during-wait")
+    assert len(unknown) == (0 if quiet else 1)
+    assert exit_code in ((None, 0) if quiet else (1,))
     assert (c.other, "/exit\r") in c.sent
     assert c.other in killed
     assert c.terminals.get(c.other).state == "finished"
@@ -149,3 +160,29 @@ def test_cmd_halt_terminal_identity(identity_case, monkeypatch):
         assert c.address not in interrupted and c.address not in killed
         if before is not None:
             assert c.terminals.get(c.address) == before
+
+
+@pytest.mark.parametrize("action", [pytest.param("start", id="start"), pytest.param("restart", id="restart")])
+def test_restart_mark_cleared(tmp_path, monkeypatch, action):
+    now = 1_800_000_000.0
+    team = Team(*team_inputs(tmp_path, product="fake", lanes=["alpha"],
+                             cfg=dict(idle_exit_h=0, patrol_min=0, mirror_min=0, gather_s=10**10, warm_s=0),
+                             env={"HOME": str(tmp_path)}))
+    team.disk_check_s = 0
+    team.ports.files.write_text(team.settings.claude_json, "{}")
+    team.save_state({"alpha": {"restart_pending": True, "restart_marked_at": now - 120,
+                               "status": "idle", "state_since": now - 120}})
+    monkeypatch.setattr(loop.clock, "now", lambda: now)
+    rt = make_runtime(team, herdr=FakeHerdr({}), store=loop.FakeMailStore(loop.clock))
+    loop.capture_job(rt.ports.proc, "/bin/sh", [])
+    seat = team.session("alpha")
+    if action == "start":
+        assert rt.start(seat, team.load_state())
+    else:
+        address = put_seat(rt, seat, "alpha")
+        rt.terminals.report(address, "idle")
+        sent = []
+        rt.terminals.set_input(lambda *item: sent.append(item))
+        rt.tick()
+        assert sent == [(address, "/exit\r")]
+    assert team.load_state()["alpha"].get("restart_marked_at") is None

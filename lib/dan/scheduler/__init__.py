@@ -56,9 +56,10 @@ facts instead of guesses:
   exit, logged once (runtime_idle_clear.py);
 - no stop (idle, swap, sleep, down, halt, restart-when-safe) sends a key, /exit, interrupt or kill unless the
   terminal at the seat's recorded address carries this team's and this seat's labels (own_terminal.py). A gone
-  terminal, or one labelled for another seat or team, is named an unknown owner and left alone, and halt exits 1 while
-  one remains. confirm_exit answers only a pending stop; any other dialog is left for a person. Mail and replies to
-  permission prompts go to the seat's recorded terminal address (runtime_deliver.py and runtime_permission_no.py);
+  terminal is not running and is left unnamed; a live terminal labelled for another seat or team is named an unknown
+  owner and left alone, and halt exits 1 while one remains. confirm_exit answers only a pending stop; any other
+  dialog is left for a person. Mail and replies to permission prompts go to the seat's recorded terminal address
+  (runtime_deliver.py and runtime_permission_no.py);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
   background work, or at its first turn end an hour after the mark, even when busy, and starts fresh on its
   next message (restart_marked.py);

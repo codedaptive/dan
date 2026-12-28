@@ -21,6 +21,7 @@ DISABLED_MANIFESTS = [{}, {"land": {}}, {"land": {"enabled": False}}]
     ("HANDED BACK LEAD", ("lead finished", "lane takes up its hand-back")),
     ("LEAD NOT FOUND", ("ask the lane", "lead still runs")),
     ("SERIAL", ("tell the lane to start a lead now for every queued request",)),
+    ("LANDING REFUSED", ("accept-positions",)),
     ("BRANCHES", ("find whose they are; finished work's branches go (here and on GitHub)",)),
 ])
 def test_patrol_text_finding_routing_tokens(manifest, label, action):
