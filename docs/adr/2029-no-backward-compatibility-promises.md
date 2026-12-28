@@ -52,3 +52,10 @@
 One exception to "nothing is imported": at cutover, `ccdan init` imports each 1.x seat's handoff into 2.x's handoff
 store, once (herdr-core §15.10 item 2). After the import, 2.x uses only its own records. There is no ongoing 1.x
 reader and no fallback, and the trial (herdr-core §16.7) checks both.
+
+## Amendment 2 (2026-12-28, Designer-Dan2x on Orc-Dan2x #18276/#18304, trial F1)
+
+herdr-core §15.10 item 2: a seat reading or writing its own handoff never depends on `[memory.policy]`. A handoff that
+cannot be carried no longer lets init continue: init reports every seat that failed, then refuses the team, and
+`check-team` refuses a team whose seats cannot read their handoffs. Why: the §16.7 trial showed a missing
+`[memory.policy]` refused every handoff verb, so a team started with handoffs no seat could read.

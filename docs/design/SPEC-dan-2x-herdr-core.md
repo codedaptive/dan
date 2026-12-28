@@ -1494,8 +1494,10 @@ gaps. Each one either closes here or stands for the reason given.
    writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`, unless that seat already has
    a 2.x handoff. Init considers the team's seats and lanes, silently skips missing files, and checks for an existing
    handoff before reading an old file. It opens team memory only when a source exists, stamps a carried handoff with
-   the current UTC time, and prints `handoff carried: <seat>: <source>`. A team-memory error during a seat's lookup or
-   write prints `handoff not carried: <seat>: <error>` and continues with the other seats. The old files are unchanged.
+   the current UTC time, and prints `handoff carried: <seat>: <source>`. A seat's own handoff store does not depend on
+   `[memory.policy]`. An error during a seat's lookup or write prints `handoff not carried: <seat>: <error>`, init
+   checks the remaining seats, then refuses the team (non-zero exit), and `check-team` refuses a team whose seats
+   cannot read their handoffs (ADR 2029 amendment 2). The old files are unchanged.
    After the import, 2.x uses only its own records: nothing reads the old path again for a seat with a handoff, and
    there is no 1.x reader or fallback. The trial (§16.7) checks both.
 3. **`restart-when-safe` keeps 1.x's one-hour deadline.** A marked seat that is never idle restarts at its first turn
