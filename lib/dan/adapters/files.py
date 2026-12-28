@@ -1,8 +1,7 @@
-"""Local records. Use a sibling temporary file for publication and flock for exclusion."""
+"""Local records. Use a sibling temporary file for publication and a platform file lock for exclusion."""
 from __future__ import annotations
 
 import errno
-import fcntl
 import os
 import stat
 from _thread import allocate_lock
@@ -10,6 +9,8 @@ from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.adapters.file_lock.flock_lock import FlockLock
+from dan.adapters.file_lock.msvcrt_lock import MsvcrtLock
 from dan.model.clock import duration
 from dan.model.encoding import record_bytes
 from dan.model.errors import FileError, TextError
@@ -19,6 +20,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from dan.model.team import Team
+
+
+_BINARY = getattr(os, "O_BINARY", 0)
 
 
 class _file_errors:
@@ -38,11 +42,9 @@ class _file_errors:
 
 
 def _open_lock(path, create, mode, follow):
-    flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
+    flags = (os.O_RDWR | os.O_CREAT if create else os.O_RDONLY) | _BINARY
     if follow:
         return os.open(path, flags, mode)
-    # A guard lock must never create a dangling link's target. Create exclusively,
-    # then open an existing file without O_CREAT and verify the inode before use.
     if create:
         try:
             return os.open(path, flags | os.O_EXCL, mode)
@@ -61,12 +63,22 @@ def _open_lock(path, create, mode, follow):
         raise
 
 
+def _platform_lock():
+    try:
+        import fcntl
+    except ImportError:
+        import msvcrt
+        return MsvcrtLock(msvcrt, os.lseek)
+    return FlockLock(fcntl)
+
+
 class LocalFiles:
     def __init__(self):
         self._scratch: set[Path] = set()
         self._tokens = count(1)
         self._held: dict[int, int] = {}
         self._mutex = allocate_lock()
+        self._lock = _platform_lock()
         self._abandoned: dict[tuple[int, int], list[_Waiter]] = {}
 
     def expanduser(self, value: str, *, strict: bool = False) -> str:
@@ -183,14 +195,21 @@ class LocalFiles:
     def append(self, path: FilePath, data: str | bytes, *, mode: int = 0o666, locked: bool = False) -> None:
         payload = data if isinstance(data, bytes) else record_bytes(data)
         with _file_errors(path):
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, mode)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | _BINARY, mode)
             with open(fd, "ab") as stream:
+                taken = False
                 if locked:
                     try:
-                        fcntl.flock(fd, fcntl.LOCK_EX)
+                        self._lock.take(fd, wait=True)
+                        taken = True
                     except OSError:
-                        pass  # Statusline capture still records the turn when flock is unavailable.
-                stream.write(payload)
+                        pass
+                try:
+                    stream.write(payload)
+                    stream.flush()
+                finally:
+                    if taken:
+                        self._lock.release(fd)
 
     def ensure_folder(self, path, *, private=False):
         with _file_errors(path):
@@ -300,11 +319,11 @@ class LocalFiles:
             raise ValueError("truncate requires a writable, following lock")
         with _file_errors(path):
             if truncate:
-                fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, mode)
+                fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC | _BINARY, mode)
             else:
                 fd = _open_lock(path, create, mode, follow)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | (0 if timeout is None else fcntl.LOCK_NB))
+                self._lock.take(fd, wait=timeout is None)
             except BlockingIOError:
                 if timeout is None or timeout <= 0:
                     os.close(fd)
@@ -321,8 +340,6 @@ class LocalFiles:
 
     def _wait(self, fd: int, timeout: float) -> int | None:
         import threading
-        # A blocking flock joins the kernel's wait queue. Polling can lose every release.
-        # Reuse a timed-out waiter on the same inode rather than leaking a thread per tick.
         info = os.fstat(fd)
         key = info.st_dev, info.st_ino
         with self._mutex:
@@ -349,7 +366,7 @@ class LocalFiles:
                 if not granted:
                     self._abandoned.setdefault(key, []).append(waiter)
                 elif cancelled and waiter.error is None:
-                    os.close(waiter.fd)
+                    self._drop(waiter.fd)
         if not granted:
             return None
         if waiter.error is not None:
@@ -358,7 +375,7 @@ class LocalFiles:
 
     def _take(self, key, waiter):
         try:
-            fcntl.flock(waiter.fd, fcntl.LOCK_EX)
+            self._lock.take(waiter.fd, wait=True)
         except OSError as error:
             waiter.error = error
         with self._mutex:
@@ -368,8 +385,10 @@ class LocalFiles:
                 waiting.remove(waiter)
                 if not waiting:
                     del self._abandoned[key]
-            if abandoned or waiter.error is not None:
+            if waiter.error is not None:
                 os.close(waiter.fd)
+            elif abandoned:
+                self._drop(waiter.fd)
             waiter.done.set()
 
     def write_locked(self, token: int, data: str | bytes) -> None:
@@ -377,12 +396,19 @@ class LocalFiles:
         with _file_errors(f"lock {token}"), self._mutex:
             fd = self._held.get(token, -1)
             os.ftruncate(fd, 0)
-            if os.pwrite(fd, payload, 0) != len(payload):
+            os.lseek(fd, 0, os.SEEK_SET)
+            if os.write(fd, payload) != len(payload):
                 raise OSError(errno.EIO, "Incomplete lock holder record")
 
     def unlock(self, token: int) -> None:
         with _file_errors(f"lock {token}"), self._mutex:
-            os.close(self._held.pop(token, -1))
+            self._drop(self._held.pop(token, -1))
+
+    def _drop(self, fd: int) -> None:
+        try:
+            self._lock.release(fd)
+        finally:
+            os.close(fd)
 
 
 class _Waiter:

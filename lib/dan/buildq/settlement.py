@@ -6,6 +6,7 @@ from xml.parsers.expat import ExpatError
 from pathlib import Path
 
 from dan.model.jobs import LABELS, PREFIX, OLD_PREFIX
+from dan.paths.landing import QUEUE_RUN_LOG
 
 
 # A cancel settles a job as state "broken" with reason "cancelled"; there is no cancelled state.
@@ -32,7 +33,7 @@ def clean_settled_env(queue) -> int:
 
 TOP_STATE = re.compile(r"^\tstate = (.+)$", re.M)            # the job's own line; nested ones have two tabs
 LAST_EXIT = re.compile(r"^\tlast exit code = (.+)$", re.M)
-LOGS = {"landing": "queue-run.log", "recheck": "recheck-run.log", "validation": "validate-run.log"}
+LOGS = {"landing": QUEUE_RUN_LOG, "recheck": "recheck-run.log", "validation": "validate-run.log"}
 
 
 def runner_down_note(problem: str, printed: str, root: Path, manifest: Path) -> str:
@@ -44,7 +45,7 @@ def runner_down_note(problem: str, printed: str, root: Path, manifest: Path) -> 
     if exit_code and exit_code not in ("0", "(never exited)"):
         said.append(f"last exit code {exit_code}, so it exits at start and launchd starts it again")
     launchd = f" (launchd: {', '.join(said)})" if said else ""
-    log = Path(root) / "land" / LOGS.get(problem.split(" ")[0], "queue-run.log")
+    log = Path(root) / "land" / LOGS.get(problem.split(" ")[0], QUEUE_RUN_LOG)
     return (f"watchdog: {problem}{launchd}. Its log is {log}. Once the cause is gone, "
             f"`codeteam-land {manifest} service install` starts the runners again.")
 

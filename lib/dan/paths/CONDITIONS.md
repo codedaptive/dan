@@ -23,6 +23,7 @@
 - Temporary widening preserves batch order and reports only newly checked-out paths — zone/tests/test_codeteam_ccwuji_seams.py::test_widen_for_run
 - Widening tracks the request’s sparse state — tests/zone/unit/test_widen_request.py::test_ccwuji_widen_record
 - Zone, land and buildq expand a configured queue and otherwise use the checkout — tests/zone/unit/test_zone_tool_home_paths.py::test_queue_from_home, tests/unit/test_landing_entry_options.py::test_build_queue_expands_home, tests/buildq/runner/test_slot_class.py::test_queue_dir
+- `QUEUE_RUN_LOG` (dan.paths.landing) is the landing runner's log file name, `queue-run.log` — tests/unit/test_dan_paths_landing.py::test_queue_run_log
 - The longest matching lane area wins and ties exclude foreign edits — tests/unit/test_lane_walls_in_area.py::test_in_area
 - The current account expands against the supplied home even when the host account differs — lib/dan/contracts/test_files.py::test_hook_records
 - `pid_started` bounds a job's PID start by a slot's `submitted`, or by a run's `started` (fallback or not) plus one second of slack. It returns `None` for a missing or nonnumeric stamp — tests/unit/test_dan_paths_pid_started.py::test_pid_started
@@ -50,4 +51,4 @@
 - A `~user` form expands through the caller's `named_user` lookup (user to home root, or None); with no lookup, or a user it does not know, it stays as given — tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[named_user], tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[unknown_user]
 - `local_binary(expand, exists, name)` in `dan.paths.local_binary` gives `~/.local/bin/<name>` when HOME expands absolute and that file exists, else the bare name — tests/unit/test_dan_paths_local_binary.py::test_local_binary
 - `ccwuji_binary(expand, exists)` in `dan.paths.wuji` applies that rule to `ccwuji` — tests/unit/test_dan_paths_local_binary.py::test_local_binary
-- With `exists` left out, `ccwuji_binary` assumes the file is installed — zone/tests/test_codeteam_ccwuji.py::test_ccwuji_home
+- `ccwuji_binary` gives the installed file if present, else the bare name on PATH, and a relative HOME gives the bare name; the one-argument call still assumes the file is installed until the default is removed — zone/tests/test_codeteam_ccwuji.py::test_ccwuji_home

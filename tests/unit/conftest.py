@@ -1,5 +1,9 @@
 """Shared queue and landing fixtures."""
-from types import SimpleNamespace
+import errno
+import importlib
+import os
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -45,3 +49,60 @@ def landing_case():
 
     ports = folder_case()
     return ports, RequestTeam(ports)
+
+
+class _Msvcrt(ModuleType):
+    LK_UNLCK = 0
+    LK_LOCK = 1
+    LK_NBLCK = 2
+    LK_RLCK = 3
+    LK_NBRLCK = 4
+
+    def __init__(self):
+        super().__init__("msvcrt")
+        self.calls = []
+        self.sizes = []
+        self.held = {}
+        self.failures = 0
+        self.release = None
+
+    def locking(self, fd, mode, nbytes):
+        stat = os.fstat(fd)
+        position = os.lseek(fd, 0, os.SEEK_CUR)
+        self.calls.append((fd, mode, position))
+        self.sizes.append(stat.st_size)
+        region = (stat.st_dev, stat.st_ino, position, nbytes)
+        if mode == self.LK_UNLCK:
+            if self.held.get(region) != fd:
+                raise OSError(errno.EACCES, "region not held")
+            del self.held[region]
+            return
+        for (dev, ino, start, length), owner in list(self.held.items()):
+            if (dev, ino) == region[:2] and owner != fd and position < start + length and start < position + nbytes:
+                if mode == self.LK_LOCK:
+                    self.failures += 1
+                    if self.failures == 2 and self.release is not None:
+                        self.release()
+                    raise OSError(errno.EDEADLK, "lock held")
+                raise OSError(errno.EACCES, "lock held")
+        self.held[region] = fd
+
+
+@pytest.fixture
+def windows_files(monkeypatch):
+    import dan.adapters
+
+    fake = _Msvcrt()
+    with monkeypatch.context() as patch:
+        original = {name for name in sys.modules if name.startswith("dan.adapters.")}
+        for name in original:
+            patch.delitem(sys.modules, name)
+        patch.delattr(dan.adapters, "files", raising=False)
+        patch.setitem(sys.modules, "fcntl", None)
+        patch.setitem(sys.modules, "msvcrt", fake)
+        try:
+            yield importlib.import_module("dan.adapters.files").LocalFiles(), fake
+        finally:
+            for name in set(sys.modules) - original:
+                if name.startswith("dan.adapters."):
+                    sys.modules.pop(name)

@@ -37,7 +37,7 @@ class LandingPorts(WorktreePorts):
     emit: Callable
     stderr: Callable[[], TextIO]
     python: str
-    uid: int
+    uid: int | None
     launchd: Launchd = field(init=False)
     manifest_scope: Callable
     zone_ports: Callable = field(init=False)
