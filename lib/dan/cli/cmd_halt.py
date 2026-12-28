@@ -10,7 +10,8 @@ from dan.scheduler.own_terminal import own_terminal
 from dan.scheduler.record_kill import record_kill
 from dan.scheduler.recorded_address import recorded_address
 from dan.scheduler.seat_status import seat_status
-from dan.scheduler.unknown_owner_line import unknown_owner_line
+from dan.scheduler.terminal_at import terminal_at
+from dan.scheduler.unknown_owner_lines import unknown_owner_lines
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
 
@@ -28,14 +29,14 @@ def cmd_halt(ports, team, rt, a) -> None:
     ports.files.write_text(halted, a.reason or f"Halted by Bob {dt.datetime.fromtimestamp(ports.clock.now()):%Y-%m-%d %H:%M} (codeteam2 halt). "
                       "Remove this file, or run codeteam2 unhalt, to let the team start again.\n")
     ports.out(f"{team.product}: HALTED ({halted})")
-    before = _unknown_owners(team, rt.terminals)
-    cmd_down(ports, team, rt, SimpleNamespace(close=False))
+    reported = cmd_down(ports, team, rt, SimpleNamespace(close=False))
     survivors = _wait_then_kill(ports, team, rt, a)
-    unknown = [line for line in _unknown_owners(team, rt.terminals) if line in before]
+    unknown = _unknown_at_end(team, rt.terminals, reported)
     if survivors:
         ports.out(f"{team.product}: not ended after the kill: " + ", ".join(s.display for s, _, _ in survivors))
     for line in unknown:
-        ports.out(line)
+        if line not in reported:
+            ports.out(line)
     if not survivors and not unknown:
         ports.out(f"{team.product}: every session has exited")
     _clean_build_output(ports, team)
@@ -107,10 +108,11 @@ def _running(team, terminals):
     return running
 
 
-def _unknown_owners(team, terminals):
+def _unknown_at_end(team, terminals, reported):
+    """A terminal gone now is an unknown owner only if down already named it; otherwise halt stopped it."""
     st = team.load_state()
-    return [line for s in team.sessions()
-            if (line := unknown_owner_line(terminals, team.product, s, st.get(s.key, {})))]
+    return [line for key, line in unknown_owner_lines(terminals, team, st).items()
+            if line in reported or terminal_at(terminals, recorded_address(st[key])) is not None]
 
 
 def _clean_build_output(ports, team):
