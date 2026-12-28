@@ -5,7 +5,7 @@
                   "omega": {"local_name": "omega", "ssh": "claude@omega"}},
      "teams": {"moot": "omega", "aimodel": "omega"}}
 A team not listed lives on the machine named "mac". When `codeteam2 say` or `codeteam say` writes to a team that lives
-on another machine, by the team's own manifest (see is_team_manifest; any other <team>.toml is delivered here), the
+on another machine, by the team's own manifest, the
 command goes to ~/devlop/.codeteam-mail-outbox/ instead, and that machine's forwarder
 (codeteam-mail-forward, launchd every 10 s) runs the same command on the team's machine over ssh. A command the
 forwarder runs carries CODETEAM_MAIL_FORWARDED=1 and is always delivered where it runs, so nothing bounces.
@@ -40,6 +40,7 @@ class MailRoute:
     pid: int
     env: Mapping[str, str]
     emit: Callable[[str], None]
+    install_teams: str
 
     def _home_prefixes(self):
         # On omega /Users/bob is a link to /Users/claude: a path may arrive under either name.
@@ -58,14 +59,22 @@ class MailRoute:
     def team_of(manifest):
         return os.path.splitext(os.path.basename(manifest))[0]
 
-    def is_team_manifest(self, manifest, team):
-        """True when manifest is the team's own: under ~/devlop/team-<team>/ by its own path or the path its links lead
-        to. A file elsewhere that is only named <team>.toml (a test's scratch manifest) is not, so its mail stays here."""
-        for p in (manifest, self.files.realpath(os.path.join(self.cwd, manifest))):
-            r = self.home_relative(p)
-            if r is not None and r.startswith(f"devlop/team-{team}/"):
+    def is_team_manifest(self, manifest: str, team: str) -> bool:
+        path = os.path.join(self.cwd, manifest)
+        try:
+            relatives = [self.home_relative(p) or "" for p in (manifest, self.files.realpath(path))]
+            if any(r.startswith(f"devlop/team-{team}/") for r in relatives):
                 return True
-        return False
+            install_rel = self.home_relative(self.install_teams)
+            if install_rel is not None and f"{install_rel}/{team}.toml" in relatives:
+                return True
+
+            from dan.manifest.team_folder import team_folder
+
+            f_rel = self.home_relative(team_folder(self.files, self.files.read_manifest(path), path))
+        except (OSError, ValueError, RuntimeError):
+            return False
+        return f_rel is not None and any(r.startswith(f"{f_rel}/") for r in relatives)
 
     def this_machine(self, hosts):
         node = self.node.split(".")[0].lower()
