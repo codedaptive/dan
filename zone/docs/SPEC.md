@@ -1730,7 +1730,7 @@ Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart 
 (the team guarantee, the quick lane and the heartbeat's `teams`), `tests/zone/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
 `tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `bin/buildq/runner/tests/test_buildq_install.py`, `buildq-e2e.sh` (the runner),
 `tests/zone/unit/test_queue_commands.py`, `tests/zone/unit/test_queue_fallback.py`, `tests/zone/validation/test_make_job.py` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
-`warm-lock-record.sh` (the warm lock record).
+`zone/tests/test_warm_lock_record.py` (the warm lock record, unit group).
 
 ### share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
