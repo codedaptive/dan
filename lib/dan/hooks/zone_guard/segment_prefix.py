@@ -2,7 +2,6 @@ from collections.abc import Container, Iterable
 from os.path import basename
 
 from dan.hooks.words.allexport import allexport
-from dan.hooks.words.brace_words import brace_words
 from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.expands import expands
 from dan.hooks.words.exports import exports
@@ -70,16 +69,7 @@ def _record_setters(targets, exported, session):
 
 
 def _record_command(words, exported, session):
-    expanded = []
-    for word in words:
-        choices = brace_words(word)
-        if choices is None:
-            _unknown_exports(exported, session)
-            choices = [word]
-        expanded.extend(choice for choice in choices if choice or not word)
-    if not expanded:
-        return
-    command, args = basename(expanded[0]), expanded[1:]
+    command, args = basename(words[0]), words[1:]
     names = setter_names(command, args)
     if command in ("declare", "typeset", "local") and any("n" in arg for arg in args if arg.startswith("-")):
         _unknown_exports(exported, session)
