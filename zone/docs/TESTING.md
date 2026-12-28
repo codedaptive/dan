@@ -48,7 +48,7 @@ CPU readers; it makes no real waits. `tests/zone/unit/test_commit_record.py` che
 and untracked files, failed results, per-key newest results, group filtering and cached answers at a new commit;
 these unit cases use a fake checkout, processes and clock (v52-zone Ruling 1).
 Its table `test_sparse_commit_evidence` models a sparse checkout with the Git fake (sparse to `src/`, a ccwuji manifest, untracked `cargo-target/` output): a passing run is logged as unit evidence at git HEAD, unchanged by the run; an edit inside the sparse paths is not logged. Rows with a tracked `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the run unclean, while an edit to a tracked source file beside it still does.
-`tests/zone/unit/test_request_commit.py` checks request cleanliness with fake Git and Wuji.
+`tests/zone/unit/test_request_commit.py` checks request cleanliness with fake Git and files.
 `tests/zone/integration/test_widen_record.py` checks a temporary widening and narrowing in a scratch Wuji request.
 `tests/zone/validation/test_ccjin_package_cover_real.py` runs a `covers = "package"` check through `zone-tool job submit` in a real ccwuji request folder whose paths leave out a path-dependency crate. The one-run widen brings the crate in, the check is proven, and the folder's `git sparse-checkout list` is the same afterwards.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
