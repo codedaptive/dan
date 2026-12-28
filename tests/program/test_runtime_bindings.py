@@ -41,6 +41,7 @@ def test_cron_path(monkeypatch, system, path, expected, calls):
     ("Windows", "ssh -i k", "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes", 1),
 ], ids=["darwin-unset", "windows-unset-twice", "windows-batch-mode", "windows-no-batch-mode"])
 def test_prepare_session_environment_ssh_command(monkeypatch, system, initial, expected, calls):
+    monkeypatch.setenv("PATH", os.environ["PATH"])
     monkeypatch.setattr("dan.program.session.platform.system", lambda: system)
     if initial is None:
         monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
