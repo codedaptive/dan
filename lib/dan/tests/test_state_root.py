@@ -44,6 +44,7 @@ def test_state_paths(function, home, expected):
     ('/home/fixture', None, None, Path('/home/fixture/.local/state/ccdan/statusline')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, None, Path('~bob/x')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~\x00bob/x'}, None, Path('~\x00bob/x')),
+    pytest.param('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x\x00'}, None, Path('~/x\x00'), id='nul-after-home-prefix'),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'},
      lambda u: '/users/bob' if u == 'bob' else None, Path('/users/bob/x')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~'}, None, Path('/home/fixture')),
@@ -55,3 +56,12 @@ def test_statusline_metrics_dir_environ(home, environ, named_user, expected):
         assert statusline_metrics_dir(home, environ) == expected
     else:
         assert statusline_metrics_dir(home, environ, named_user=named_user) == expected
+
+
+def test_statusline_metrics_dir_named_user_value_error():
+    def named_user(user):
+        assert user == 'bob'
+        raise ValueError('lookup failed')
+
+    with pytest.raises(ValueError, match='lookup failed'):
+        statusline_metrics_dir('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, named_user=named_user)
