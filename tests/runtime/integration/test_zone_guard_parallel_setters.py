@@ -91,7 +91,8 @@ def test_parallel_setters(guard, command, refused, token):
     pytest.param({"PARALLEL": ""}, 'PARALLEL=x eval "PARALLEL=--jobs"; parallel echo ::: a', ("with `PARALLEL` set",), id="setter_forms_more-session-eval-shadow"),
     pytest.param({"PARALLEL": ""}, "PARALLEL=--jobs :; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_more-session-colon-prefix"),
     pytest.param({}, "n=PARALLEL; read $n <<< --jobs; parallel echo ::: a", False, id="setter_forms_more-no-session-read-expanded"),
-    pytest.param({"PARALLEL": ""}, "parallel echo ::: a", False, id="setter_forms_more-session-empty-plain"),])
+    pytest.param({"PARALLEL": ""}, "parallel echo ::: a", False, id="setter_forms_more-session-empty-plain"),
+])
 def test_parallel_setters_session(tmp_path, session, command, refused):
     setup = config_seat(tmp_path, "zoned")
     setup[0].env.update(session)
