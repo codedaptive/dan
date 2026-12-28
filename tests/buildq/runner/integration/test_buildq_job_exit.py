@@ -112,7 +112,7 @@ def test_reconcile_reused_pid(ports, monkeypatch, tmp_path, kind, initial_state,
         return started is None
 
     monkeypatch.setattr(ports.proc, "pid_alive", alive)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "swift test")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "swift test")
     monkeypatch.setattr(ports.rules, "tree_cpu", lambda *args, **kwargs: {})
     runner.reconcile()
     saved = runner.queue.read("T")

@@ -82,7 +82,7 @@ def test_tick_settles_repeated_job_errors(ports, tmp_path, monkeypatch, request,
     warm = ports.files.lock(tmp_path / "warm.lock")
     request.addfinalizer(lambda: ports.files.unlock(warm))
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: pid != 999999)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "bad", "kind": "slot", "class": "dev", "state": "queued", "team": "bad",
@@ -130,7 +130,7 @@ def test_tick_settles_repeated_job_errors(ports, tmp_path, monkeypatch, request,
 ])
 def test_tick_skips_nonstring_state_or_class(ports, tmp_path, monkeypatch, field, value):
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: True)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "bad", "kind": "slot", "class": "dev", "state": "queued", "team": "bad",
@@ -154,7 +154,7 @@ def test_tick_skips_nonstring_state_or_class(ports, tmp_path, monkeypatch, field
 ])
 def test_tick_keeps_settled_job_that_raises(ports, tmp_path, monkeypatch, state, exit_code, reason):
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: True)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "bad", "kind": "slot", "class": "dev", "state": state, "team": "bad",
@@ -183,7 +183,7 @@ def test_tick_keeps_settled_job_that_raises(ports, tmp_path, monkeypatch, state,
 ])
 def test_tick_keeps_running_job_with_bad_cost(ports, tmp_path, monkeypatch, same_tree, same_port, expected):
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: True)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "bad", "kind": "slot", "class": "dev", "state": "running", "team": "bad",
@@ -212,7 +212,7 @@ def test_tick_keeps_running_job_with_bad_cost(ports, tmp_path, monkeypatch, same
 ])
 def test_tick_handles_running_job_with_bad_started(ports, tmp_path, monkeypatch, alive, expected):
     monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, started=None: alive if pid == 999999 else True)
-    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid: "cargo")
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda proc, pid, **_: "cargo")
     q = tmp_path / "queue"
     ports.files.ensure_folder(q)
     job = {"ticket": "bad", "kind": "run", "class": "dev", "state": "running", "team": "bad",
