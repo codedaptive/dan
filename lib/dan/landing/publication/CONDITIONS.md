@@ -10,3 +10,4 @@
 - Recover a retry's own squash from its landed merge — tests/unit/test_landing_published_fixes.py::test_retry_uses_member_squash_from_landed_merge
 - Match a commit-only retry to its published change and skip unpublished squashes — tests/unit/test_landing_published_fixes.py::test_commit_only_retry_requires_a_published_change
 - End a set only after its last member publishes — tests/unit/test_landing_transitions.py::test_set_ends_after_last_publication
+- Push the published base to the configured heads remote and read it back; record and report failure or mismatch, and let the integrator retry the latest published commit without rerunning tests — tests/unit/test_landing_heads_push.py::test_push_heads, tests/unit/test_landing_heads_push.py::test_publish_heads, tests/unit/test_landing_heads_push.py::test_cmd_heads_push
