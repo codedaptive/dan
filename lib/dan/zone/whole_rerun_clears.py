@@ -27,28 +27,34 @@ def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
     return kind != group
 
 
-def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, tuple[str, str]], *, ports) -> list[str]:
-    group = whole_run_group(key.split())
+def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, tuple[str, str]],
+              *, group: str, ports) -> list[str]:
     kinds = f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key.split()
     other = {p for p in paths if _other_kind(root, p, group, kinds, ports=ports)}
     prefix = f"{_key_env(key)}make zone-test-one DIR="
     lines = {prefix + p for p in (paths - other if kinds else paths)}
     for target, filt in nested.values():
-        lines.add(prefix + target + (f" CARGO_TEST_ARGS={shlex.quote(filt)}" if filt else ""))
+        line = prefix + target
+        if group == "unit":
+            line += " GROUP=unit"
+        if filt:
+            line += f" CARGO_TEST_ARGS={shlex.quote(filt)}"
+        lines.add(line)
     return sorted(lines) + ([f"{prefix}{d} PYTEST_ARGS=-x"] if other else [])
 
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> list[str]:
     """Return sorted clearing commands, or [] when no runnable failure holds the guard.
-    Nested Rust failures require the root Makefile and run by target and module.
+    Nested Rust failures require the root Makefile and run by file in integration, otherwise by Cargo target and optional module.
     Other-kind pytest paths add a final -x run instead of their own command in kinds mode.
     """
     d = ports.rules.lane_rel_path(d, root)
     files = rec.get("failing_files") or []
     failed = _failed_test_files(root, key, d, rec, ports=ports)
     tail = [*(rec.get("tail") or []), *files]
+    group = whole_run_group(key.split())
     named, nested = cargo_runnable_paths(
-        root, d, ports.rules.lane_tail_paths(tail, root) if failed is None else failed, ports=ports
+        root, d, ports.rules.lane_tail_paths(tail, root) if failed is None else failed, group=group, ports=ports
     )
     if not named:
         return []
@@ -57,4 +63,4 @@ def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> lis
         unlock_rec.update(tail=sorted(named), failing_files=[*named, *files])
     if lane_whole_unlocked(root, key, d, unlock_rec, _key_parts, _key_groups, ports=ports):
         return []
-    return _commands(root, key, d, named - nested.keys(), nested, ports=ports)
+    return _commands(root, key, d, named - nested.keys(), nested, group=group, ports=ports)

@@ -14,7 +14,9 @@ def _under(p: str, d: str) -> bool:
     return p != d and (d == "." or p.startswith(d + "/"))
 
 
-def cargo_runnable_paths(root: Path, d: str, paths: Iterable[str], *, ports) -> tuple[set[str], dict[str, tuple[str, str]]]:
+def cargo_runnable_paths(
+    root: Path, d: str, paths: Iterable[str], *, group: str, ports
+) -> tuple[set[str], dict[str, tuple[str, str]]]:
     named = {p for p in paths if _under(p, d) and ports.files.exists(root / p)}
     nested = {p: pair for p in named if (pair := cargo_target_filter(p))}
     if nested and not is_own_test_one(ports, root):
@@ -25,11 +27,12 @@ def cargo_runnable_paths(root: Path, d: str, paths: Iterable[str], *, ports) -> 
         relative = (root / path).relative_to(crate)
         targets = cargo_test_targets(crate, ports=ports)
         if (name := targets.get(relative.as_posix())) is not None:
-            runnable[path] = crate.relative_to(root).as_posix(), f"--test {name}"
-            continue
-        target = cargo_module_target(crate, relative, targets, ports=ports)
-        if target is None:
-            named.remove(path)
+            filt = f"--test {name}"
         else:
-            runnable[path] = crate.relative_to(root).as_posix(), f"--test {target[0]} {target[1]}".strip()
+            target = cargo_module_target(crate, relative, targets, ports=ports)
+            if target is None:
+                named.remove(path)
+                continue
+            filt = f"--test {target[0]} {target[1]}".strip()
+        runnable[path] = (path, "") if group == "integration" else (crate.relative_to(root).as_posix(), filt)
     return named, runnable
