@@ -46,7 +46,7 @@ What each call guarantees, what it refuses, and what other zones may rely on.
 
 `dan.paths.expand_home_or_literal(path, home, named_user)` returns a path containing NUL unchanged. Otherwise it returns `expand_home(path, home, named_user)`, or the original path if expansion raises `ValueError`.
 
-`dan.manifest.mirror_on(manifest, save_push=False)` returns false when `save_push` or `local_only` is true, or `mirror_remote` is exactly `"none"`; otherwise it returns true. An unset, empty, whitespace-only or padded `" none "` value leaves the mirror on. It is the one home of the mirror-off rule; `backup_remote` reads only which remote (ADR 0291). `mirror_min <= 0` stops only the scheduled push, not the mirror, so `mirror_on` does not read it. `dan.model.patrol_text(heads_remote, mirror_on=False)` includes the backup-mirror clause only when `mirror_on` is true, naming the interval from `[v2] mirror_min`: `hourly` at 60, `every <n> minutes` otherwise, `no scheduled push` at zero or below; callers must supply the effective mirror state to include it. The loop's patrol passes the manifest and effective save-push state through `mirror_on` for its ride-along text.
+`dan.manifest.mirror_on(manifest, save_push=False)` returns false when `save_push` or `local_only` is true, or `mirror_remote` is exactly `"none"`; otherwise it returns true. An unset, empty, whitespace-only or padded `" none "` value leaves the mirror on. It is the one home of the mirror-off rule; `backup_remote` reads only which remote (ADR 0291). `mirror_min <= 0` stops only the scheduled push, not the mirror, so `mirror_on` does not read it. `dan.model.patrol_text(heads_remote, mirror_on=False)` includes the backup-mirror clause only when `mirror_on` is true, naming the interval from `[v2] mirror_min`: `hourly` at 60, `every <n> minutes` otherwise, `no scheduled push` at zero or below; callers must supply the effective mirror state to include it. The loop's patrol passes the manifest and effective save-push state through `mirror_on` for its ride-along text. The runtime branch audit uses the same effective mirror state to decide whether local heads are the match when backups are off.
 
 ### Build queue lock fault reporting
 
@@ -276,6 +276,11 @@ Dan writes a new top-level entry in ~/devlop."
   `dan.paths.creator_inbox.creator_inbox(home)` is `home/.local/state/ccdan/creator-inbox.log` (ADR 0287).
   `dan.paths.install_root.install_root(env, expand)` is `CODETEAM_INSTALL_ROOT` (named through `env_name`) when it is
   set and not blank, else `~/devlop/team-dan/design/dan`, passed through `expand` (creator #62139; ADR 0287).
+  `codeteam-statusline` leaves an existing `CLAUDE_METRICS_DIR` in the environment and supplies no default of its own;
+  the capture hook uses the shared statusline path default. `codeteam-move` resolves the install root through
+  `dan.paths.cli install-root` and exits 2 if resolution fails, HOME is empty, or the resolved root is not beneath HOME.
+  On a non-Mac node it creates the install root and copies the install from the Mac, using the root relative to HOME
+  as the remote source and the resolved root as the local destination.
   These functions are pure and create no folders. The caller passes `Path.home()` at the edge and creates what it writes. A program that builds a home path of its own
   breaks rule 1, and the change reviewer lists it.
 - **The check that fails when Dan writes a new entry.** It is a test of Dan's code, not a scan of the machine:
