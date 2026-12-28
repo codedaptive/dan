@@ -28,7 +28,7 @@
 - A process is stopped only after its identity, command and working directory match — tests/runtime/test_v55_ownership.py::test_precise_kill_requires_identity_command_and_folder
 - Launch settlement records the process ID and birth time together — tests/runtime/test_v55_ownership.py::test_launching_records_pid_and_birth_together
 - A bounced request waits until the tree changes — tests/runtime/test_v55_maintenance.py::test_landing_holds_until_new_activity
-- Bundle updates leave local files that are absent from the catalog alone — tests/runtime/test_v55_setup.py::test_bundle_replaces_only_recorded_names
+- Bundle updates leave local files that are absent from the catalog alone — tests/runtime/integration/test_v55_setup.py::test_bundle_replaces_only_recorded_names
 - A matching v2 seat supplies the launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
 - An external seat of a v2 team gets v1's launch environment — tests/runtime/test_v55_launch.py::test_seat_environment_prefers_matching_v2_session
 - Each launch names its own team in CODETEAM_TEAM: the manifest's product, else its file stem — tests/runtime/test_v55_launch.py::test_launch_exports_name_the_team
@@ -51,5 +51,5 @@
 - Only ignored team skills are linked, preserving tracked names and exclusion order across repeats. `tests/runtime/test_provision_claude.py::test_tracked_team_skills`
 - An admitted timeout preserves the duration and the timeout program's exit code. `tests/runtime/test_v55_companions.py::test_owned_timeout`
 - The native owner forwards TERM, INT and HUP to the running child. `lib/dan/contracts/test_session.py::test_owned_running_signal`
-- Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/test_v55_setup.py::test_zone_folders`
-- A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
+- Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
+- A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/integration/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
