@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from dan.model.errors import ProcessError
 from dan.paths.new_stored_names import NEW_STORED
+from dan.paths.statusline_metrics_dir import statusline_metrics_dir
 from dan.ports.deck import DeckPorts
 from dan.team.constants import CT_HOME
 
@@ -73,8 +74,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None,
             now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
             projects=expand_user(ports.files, projects_dir or ports.home / ".claude" / "projects"), project_dirs=None,
             tasks=expand_user(ports.files, tasks_dir or ports.home / ".claude" / "tasks"),
-            metrics=expand_user(ports.files, metrics_dir or ports.environ.get("CLAUDE_METRICS_DIR") or ports.home / "devlop"
-                                / "ddfactory" / "control" / "gauntlet" / "statusline"),
+            metrics=expand_user(ports.files, metrics_dir or statusline_metrics_dir(ports.home, ports.environ)),
             queue_dirs=partial(queue_dirs, ports, queue_dir, manifests, home=CT_HOME),
             queue_conf=queue_conf)
         ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
