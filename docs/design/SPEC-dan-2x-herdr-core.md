@@ -685,7 +685,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
 - **Direct file access.** The zone guard refuses a read or write of another seat's handoff file and of another team's
   ledger, unless the table allows it to the agent. A seat's handoff files are both `<team home>/ledger/handoffs/<seat>.md`
   and its old `<seat home>/ledger/reports/handoff.md`, which can be imported at cutover (§15.10) and still holds an earlier
-  handoff, so a read of it would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
+  handoff, so a read of it would get around `handoff`'s `own` and `team` settings. The guard also treats a file in
+  `ledger/reports` whose name starts with `handoff.md` (such as `handoff.md.aside`) as an old handoff; matching is
+  case-insensitive. Other names such as `handoff-notes.md` are not old handoffs. A seat's own files stay its own.
   - **Which tools read.** `Read`, and a `Grep` whose path is a handoff file or a seat's `ledger/handoffs` folder,
     read that file and are judged by this rule. A `Grep` over a wider folder is not refused for the handoff files
     it passes through: the guard stops accidents (ADR 2033), and refusing every wide search would stop ordinary
