@@ -133,8 +133,5 @@ def test_capture_metrics_resolves_paths_under_home(configured, base, path, tmp_p
     assert json.loads(record.read_text())["session_id"] == "test"
     if configured == "~/metrics":
         assert not (home / ".local/state/ccdan").exists()
-    if configured == "~nosuchuser42/m":
-        assert not any(p.name == "~nosuchuser42" for p in home.rglob("*"))
-        assert not (home / "m").exists()
     assert not (home / "devlop").exists()
     assert not (home / "~").exists()

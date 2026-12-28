@@ -5,6 +5,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.hooks.canonical_install import canonical_install
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from dan.model.team import Team
@@ -30,7 +32,7 @@ class TeamPlace:
     def of(cls, env: Mapping[str, str], files: Files) -> TeamPlace:
         home = Path(env["HOME"])
         swt = _expand(env.get("CODETEAM_SWT", ""), home, files)
-        ct_home = Path(_expand(str(Path(env.get("CODETEAM_HOME", home / "devlop/team-dan/design/dan"))), home, files))
+        ct_home = Path(_expand(str(Path(env.get("CODETEAM_HOME", canonical_install(home)))), home, files))
         lane_dir = Path(swt).parent if swt else None
         team_root = lane_dir.parent.parent if lane_dir else None
         explicit = _expand(env.get("CODETEAM_MANIFEST", ""), home, files)

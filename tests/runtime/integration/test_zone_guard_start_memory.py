@@ -24,7 +24,7 @@ def test_mode_start_files_memory(tmp_path, monkeypatch, caller):
     manifest.write_text('product = "example"\nbase = "main"\nrepo_name = "fixture"\n'
                         f'repo = {json.dumps(str(tmp_path / "repo"))}\n'
                         f'worktree_root = {json.dumps(str(team))}\n[memory]\nbackend = "files"\n')
-    TeamMemoryFiles(LocalFiles(), home, now=lambda: 1797336000.0).write_handoff(Handoff("widget", "2026-12-15", "stored handoff"))
+    TeamMemoryFiles(LocalFiles(), home, now=lambda: 1797336000.0).write_handoff(Handoff("widget", "2026-12-15T12:00:00Z", "stored handoff"))
     env = {"HOME": str(tmp_path), "CODETEAM_HOME": str(tmp_path / "tools"),
            "CODETEAM_BIN": "/opt/dan/v2/bin/codeteam2",
            "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": caller,

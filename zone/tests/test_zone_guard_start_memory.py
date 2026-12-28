@@ -68,9 +68,9 @@ def test_mode_start_memory(case):
     files.write_text("/config/example.toml", 'product = "named-team"\n')
     memory = inputs["ports"].team_memory
     if case in ("handoff", "unset-bin", "seat", "ordered", "whole-repo"):
-        memory.write_handoff(Handoff("widget", "2026-12-15", "private handoff text"))
+        memory.write_handoff(Handoff("widget", "2026-12-15T12:00:00Z", "private handoff text"))
     if case in ("no-seat", "team-unbuilt", "team-unread"):
-        memory.write_handoff(Handoff("Coord-widget", "2026-12-15", "private handoff text"))
+        memory.write_handoff(Handoff("Coord-widget", "2026-12-15T12:00:00Z", "private handoff text"))
     if case in ("questions", "questions-no-access", "ordered"):
         memory.ask(QuestionRecord("q1", "2026-12-01", "widget", "first"))
         memory.ask(QuestionRecord("q2", "2026-12-02", "widget", "second"))

@@ -6,3 +6,5 @@
 - Snapshot failures log the last stderr line, the stdout fallback or the launch error — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_snapshot_child_log
 - Live ownership falls back only when the lane record cannot supply the list — tests/unit/test_lane_own_owns.py::test_lane_own_owns
 - A Wuji record that cannot be read logs a snapshot fault and starts nothing — tests/runtime/integration/test_zone_guard_ccwuji_snapshot.py::test_stop_ccwuji_snapshot_fault
+- The status-line metrics hook writes `<cwd basename>.jsonl` to `CLAUDE_METRICS_DIR` (`~` expands to HOME; `~user` to that account's home when the account exists, and an unknown user stays as given; an empty value counts as unset), else to `$HOME/.local/state/ccdan/statusline` — tests/runtime/integration/test_zone_guard_home_neutral.py::test_capture_metrics_resolves_paths_under_home
+- The canonical install is `canonical_install(home)`, HOME/devlop/team-dan/design/dan: the CODETEAM_HOME default and the production checkout the zone guard counts as inside the repository — zone/tests/test_zone_guard_canonical_install.py::test_canonical_install

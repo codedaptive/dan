@@ -1,3 +1,4 @@
+from dan.hooks.canonical_install import canonical_install
 from dan.hooks.zone_guard.lane_copy import lane_copy
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
@@ -13,7 +14,7 @@ def _common_dir(ctx, folder):
 
 
 def in_repository(ctx, p):
-    production = ctx.ports.files.realpath(ctx.HOME / "devlop" / "team-dan" / "design" / "dan").casefold()
+    production = ctx.ports.files.realpath(canonical_install(ctx.HOME)).casefold()
     folded = str(p).casefold()
     if folded == production or folded.startswith(production + "/"):
         return True
