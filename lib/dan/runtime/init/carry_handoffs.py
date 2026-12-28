@@ -14,7 +14,15 @@ def carry_handoffs(
     written_at: str,
     say: Callable[[str], None],
     warn: Callable[[str], None],
+    readable: Callable[[str], str | None],
 ) -> None:
+    refused = [
+        f"handoff not readable: {seat}: {reason}"
+        for seat, source in sources.items()
+        if files.exists(source) and (reason := readable(seat)) is not None
+    ]
+    if refused:
+        raise SystemExit("\n".join(refused))
     memory = None
     for seat, source in sources.items():
         if not files.exists(source):

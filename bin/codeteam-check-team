@@ -38,7 +38,7 @@ def main(teams):
                        package_checks=Packages(runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
     for team in teams or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
         try:
-            setup.check(ports, team)
+            setup.check(ports, team, runtime.handoff_readable)
         except Exception as e:
             setup.say(ports, False, f"check failed: {type(e).__name__}: {e}")
     # Tool versions are machine-wide and advisory.

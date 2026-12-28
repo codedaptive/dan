@@ -20,7 +20,9 @@ from dan.hooks.zone_guard.code_package_folder import (
     PACKAGE_MARKERS,
     code_package_folder,
 )
+from dan.manifest import reader
 from dan.model.errors import ProcessError
+from dan.model.team_name import team_name
 from dan.ports.session import Backup, RuntimePorts
 from dan.program.services import launchctl
 from dan.program.tools import find_tool
@@ -126,6 +128,19 @@ class LocalRuntime(RuntimePorts):
     @launchd.setter
     def launchd(self, port):
         self._launchd = port
+
+    def handoff_readable(self, manifest_path, seat) -> str | None:
+        from dan.program.verb_access import handoff_readable
+
+        path = Path(manifest_path)
+        manifest = reader.loads(self.files.read_text(path))
+        return handoff_readable(
+            manifest, seat,
+            environ={**self.env, "CODETEAM_TEAM": team_name(manifest.get("product"), path.stem)},
+            machine_toml=self.home / ".codeteam" / "machine.toml",
+            manifest_path=path,
+            files=self.files,
+        )
 
 
 def runtime_ports(*, checkout=ROOT, run=None):

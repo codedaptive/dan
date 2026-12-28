@@ -130,6 +130,37 @@ def test_session_process_options(tmp_path, monkeypatch):
 
 
 @pytest.mark.program
+@pytest.mark.parametrize(
+    "text,expected_manifest,expected_team,string_path",
+    [
+        ('product = "shop"\nbase = "main"\n', {"product": "shop", "base": "main"}, "shop", False),
+        ('base = "main"\n', {"base": "main"}, "dan-2x", False),
+        ('product = "shop"\nbase = "main"\n', {"product": "shop", "base": "main"}, "shop", True),
+    ],
+    ids=["product", "filename-fallback", "string-path"],
+)
+def test_handoff_readable_binding(tmp_path, monkeypatch, text, expected_manifest, expected_team, string_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CODETEAM_TEAM", "stale-team")
+    monkeypatch.setenv("HANDOFF_TEST_ENV", "retained")
+    manifest_path = tmp_path / "dan-2x.toml"
+    manifest_path.write_text(text)
+    ports = runtime_ports()
+    spy = Mock(return_value="handoff denied")
+    monkeypatch.setattr("dan.program.verb_access.handoff_readable", spy, raising=False)
+
+    assert ports.handoff_readable(str(manifest_path) if string_path else manifest_path, "reviewer") == "handoff denied"
+    spy.assert_called_once()
+    args, kwargs = spy.call_args
+    assert args == (expected_manifest, "reviewer")
+    assert kwargs["environ"]["CODETEAM_TEAM"] == expected_team
+    assert kwargs["environ"]["HANDOFF_TEST_ENV"] == "retained"
+    assert kwargs["machine_toml"] == tmp_path / ".codeteam" / "machine.toml"
+    assert kwargs["manifest_path"] == manifest_path
+    assert kwargs["files"] is ports.files
+
+
+@pytest.mark.program
 def test_manifest_readers_need_no_process(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     manifest = tmp_path / "sample.toml"

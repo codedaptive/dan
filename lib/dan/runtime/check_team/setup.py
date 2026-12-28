@@ -7,8 +7,7 @@ from dan.ports.session import CheckPorts
 from dan.runtime.check_team.runner_rows import runner_rows
 
 
-def check(ports: CheckPorts, team):
-    # A manifest path (codeteam init passes its own, wherever it lives) names the team by its stem.
+def check(ports: CheckPorts, team, handoff_readable):
     if team.endswith(".toml"):
         mpath = ports.files.resolve(ports.expand(Path(team)))
         team = mpath.stem
@@ -99,10 +98,10 @@ def check(ports: CheckPorts, team):
     v2 = m.get("v2", {})
     say(ports, None, f"mcp_extra: {v2.get('mcp_extra') or 'none'}")
 
-    # staff
     roles = [a.get("role") for a in m.get("assistants", [])]
     say(ports, "designer" in roles, "a designer", "add an assistant with role = \"designer\"")
     say(ports, None, f"orchestrator {m.get('orc_model')}, lanes {m.get('lane_model')}")
+    handoff_rows(ports, m, ports.files.resolve(mpath), handoff_readable)
 
     land = m.get("land") or {}
     if land.get("enabled"):
@@ -126,6 +125,12 @@ def check(ports: CheckPorts, team):
     plug = ports.home / ".config" / "herdr" / "plugins" / "config" / "codeteam.v2" / "teams.toml"
     say(ports, f"teams/{team}.toml" in (ports.files.read_text(plug) if ports.files.exists(plug) else ""), "herdr plugin lists the team")
     say(ports, None, "HALTED" if ports.files.exists(home / 'HALTED') else "not halted")
+
+
+def handoff_rows(ports: CheckPorts, m, manifest, handoff_readable):
+    for seat in ["orc", *(table["name"] for key in ("assistants", "lanes") for table in m.get(key, []))]:
+        reason = handoff_readable(manifest, seat)
+        say(ports, reason is None, f"handoff readable: {seat}", reason or "")
 
 
 def git(ports: CheckPorts, repo, *a):

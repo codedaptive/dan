@@ -28,7 +28,8 @@ def test_carry_handoffs(case, expected, tmp_path, shared_files, monkeypatch):
         memory.write_handoff(Handoff("Orc", "2026-01-01T00:00:00Z", "new text"))
     if case == "second-init":
         carry_handoffs(
-            shared_files, lambda: memory, {"Orc": source}, "2026-12-27T10:00:00Z", say.append, warn.append
+            shared_files, lambda: memory, {"Orc": source}, "2026-12-27T10:00:00Z", say.append, warn.append,
+            lambda seat: None,
         )
         assert memory.handoff("Orc") == expected
         assert say == [f"handoff carried: Orc: {source}"]
@@ -47,7 +48,8 @@ def test_carry_handoffs(case, expected, tmp_path, shared_files, monkeypatch):
             monkeypatch.setattr(shared_files, method, tracked)
 
     result = carry_handoffs(
-        shared_files, lambda: memory, {"Orc": source}, "2026-12-27T10:00:00Z", say.append, warn.append
+        shared_files, lambda: memory, {"Orc": source}, "2026-12-27T10:00:00Z", say.append, warn.append,
+        lambda seat: None,
     )
 
     assert result is None
@@ -64,3 +66,39 @@ def test_carry_handoffs(case, expected, tmp_path, shared_files, monkeypatch):
         assert shared_files.read_text(source) == "Old handoff\n\nNext step.\n"
     else:
         assert warn == []
+
+
+@pytest.mark.parametrize(
+    "reasons, expected",
+    [
+        pytest.param(
+            {"App": "cannot read [memory.policy] in /m/machine.toml"},
+            "handoff not readable: App: cannot read [memory.policy] in /m/machine.toml",
+            id="one-unreadable",
+        ),
+        pytest.param(
+            {"Orc": "Orc denied", "App": "App denied"},
+            "handoff not readable: Orc: Orc denied\nhandoff not readable: App: App denied",
+            id="multiple-unreadable",
+        ),
+    ],
+)
+def test_carry_handoffs_refuses_unreadable(reasons, expected, tmp_path, shared_files):
+    sources = {seat: tmp_path / seat for seat in ("Orc", "Missing", "App")}
+    for seat in ("Orc", "App"):
+        shared_files.write_text(sources[seat], f"{seat} handoff\n")
+    memory = FakeTeamMemory()
+    asked, say, warn = [], [], []
+
+    with pytest.raises(SystemExit) as exc:
+        carry_handoffs(
+            shared_files, lambda: memory, sources, "2026-12-27T10:00:00Z", say.append, warn.append,
+            lambda seat: asked.append(seat) or reasons.get(seat),
+        )
+
+    assert str(exc.value) == expected
+    assert asked == ["Orc", "App"]
+    assert memory.handoff("Orc") is None
+    assert memory.handoff("App") is None
+    assert say == []
+    assert warn == []
