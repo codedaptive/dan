@@ -55,7 +55,7 @@ def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, proc
     if packages_only:
         check_director_segment(ctx, redirs, prefix, words, cwd)
     else:
-        refuse_prompt_setting(own.get("PS4", ""), words)
+        refuse_prompt_setting(own.get("PS4", ""), words, targets)
     own = (config or {}) | own
     envs = {**outer, **own}
     if " split" in envs:

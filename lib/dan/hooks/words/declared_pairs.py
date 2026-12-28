@@ -1,3 +1,6 @@
+from dan.hooks.words.split_assignment import split_assignment
+
+
 _DECLARATIONS = ("export", "declare", "typeset", "local", "readonly", "vared", "integer", "float")
 
 
@@ -11,4 +14,4 @@ def declared_pairs(words: list[str], *, exporting: bool = False) -> list[tuple[s
     (export, or declare or typeset with -x)."""
     if not words or words[0] not in _DECLARATIONS or (exporting and not _exports(words[0], words[1:])):
         return None
-    return [word.partition("=") for word in words[1:]]
+    return [split_assignment(word) for word in words[1:]]
