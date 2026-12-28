@@ -24,6 +24,8 @@
 - Job counts respect defaults and explicit arguments — tests/buildq/slot/test_slot_knob_defaults.py::test_jobs
 - Termination reaches a child even when received before launch — tests/buildq/slot/test_forward_signals.py::test_termination
 - A terminal interrupt is forwarded once after the grace period — tests/buildq/slot/test_forward_signals.py::test_interrupt_is_delayed_once
+- Signals the platform lacks are not registered — tests/buildq/slot/test_slot_wiring.py::test_tool_signals
+- An interrupt is still delayed where the platform lacks SIGQUIT — tests/buildq/slot/test_platform_signals.py::test_receive
 - A slot child preserves the queued tool’s output and exit — tests/program/test_child_entries.py::test_slot_child
 - An unchanged Cargo workspace reuses its first build — tests/buildq/slot/test_cargo_rebuild.py::test_offline_rebuild
 - The cache wrapper selects the intended temporary directory — tests/buildq_program/test_entries.py::test_sccache_tmpdir
