@@ -1,13 +1,8 @@
 """The folders outside a crate that its Rust sources name by a relative path."""
 import re as _re
-from pathlib import Path
 
-from dan.paths.skipped_folder import skipped_folder
-from dan.zone.storage import is_dir, walk
+from dan.zone.storage import is_dir, pruned_walk
 
-# A string literal in a Rust source that climbs out of its folder: a fixture beside the Swift port read at run time
-# ("../Tests/Conformance/x.json", from the crate folder, which is the tests' working folder and CARGO_MANIFEST_DIR) or
-# a file include_str!/include_bytes! takes in (from the source file's own folder).
 RUST_READ = _re.compile(r'"([^"\n]*\.\./[^"\n]*)"')
 
 
@@ -19,12 +14,11 @@ def rust_reads(crate, rroot, *, ports):
     the crate, and a fixture-only fix answered "nothing these tests touch has changed" with the old FAIL)."""
     crate = ports.files.resolve(crate)
     out = set()
-    for folder, dirs, files in walk(crate, ports=ports):
-        dirs[:] = [d for d in dirs if not skipped_folder(d, {"target"})]
+    for sub, files in pruned_walk(crate, skip_dirs={"target"}, ports=ports):
         for name in files:
             if not name.endswith(".rs"):
                 continue
-            f = Path(folder) / name
+            f = crate / sub / name
             for lit in RUST_READ.findall(ports.files.read_text(f, errors="replace")):
                 for start in (crate, f.parent):
                     q = ports.files.resolve(start / lit.lstrip("/"))

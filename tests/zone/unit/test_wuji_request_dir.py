@@ -26,16 +26,44 @@ from dan.zone.wuji_request_dir import wuji_request_dir
     pytest.param(b'\xff\xfe{}', False, SystemExit, id="not-utf8"),
     pytest.param('{"kind": "request", "zone": "zonetool"}', True, SystemExit, id="unreadable"),
     pytest.param('[' * 10**6 + ']' * 10**6, False, SystemExit, id="too-deep"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', "relative", "request", id="relative-gitdir"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', "empty", None, id="empty-gitdir"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', "multiline", None, id="multiline-gitdir"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', "unsearchable", SystemExit, id="unsearchable-gitdir"),
+    pytest.param('{"kind": "request", "zone": "zonetool"}', "unreadable-git", None, id="unreadable-git"),
 ])
 def test_wuji_request_dir(zone_ports, tmp_path, monkeypatch, capsys, content, unreadable, expected):
     folder = tmp_path / "request"
     git_dir = tmp_path / "gitdir"
     record = git_dir / "wuji-folder.json"
-    fake_tree(zone_ports.files, folder, {".git": f"gitdir: {git_dir}\n"})
+    git_line = f"gitdir: {git_dir}\n"
+    if unreadable == "relative":
+        git_line = "gitdir: ../gitdir\n"
+    elif unreadable == "empty":
+        git_line = "gitdir: \n"
+    elif unreadable == "multiline":
+        git_line += "second line\n"
+    fake_tree(zone_ports.files, folder, {".git": git_line})
     zone_ports.files.ensure_folder(git_dir)
     if content is not None:
         fake_tree(zone_ports.files, git_dir, {"wuji-folder.json": content})
-    if unreadable:
+    if unreadable == "empty":
+        fake_tree(zone_ports.files, folder, {"wuji-folder.json": content})
+    if unreadable in ("unsearchable", "unreadable-git"):
+        target = record if unreadable == "unsearchable" else folder / ".git"
+        for name in ("read_text", "read_bytes", "info"):
+            original = getattr(zone_ports.files, name)
+
+            def denied(path, *, _original=original, **kwargs):
+                if path == target:
+                    raise FileError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+                return _original(path, **kwargs)
+
+            monkeypatch.setattr(zone_ports.files, name, denied)
+        if unreadable == "unsearchable":
+            exists = zone_ports.files.exists
+            monkeypatch.setattr(zone_ports.files, "exists", lambda path: False if path == record else exists(path))
+    if unreadable is True:
         read_text = zone_ports.files.read_text
 
         def read_record(path, **kwargs):

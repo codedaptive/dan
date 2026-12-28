@@ -2,6 +2,14 @@
 import json
 from pathlib import Path
 
+from dan.zone.record_skipped_pass import record_skipped_pass
+
+
+def _eligible(rec: dict, commit: str, key: str | None) -> bool:
+    return rec.get("commit") == commit and rec.get("clean") is True and rec.get("group") == "unit" \
+        and (key is None or rec.get("key") == key) \
+        and not record_skipped_pass(rec)
+
 
 def latest_commit_records(root: Path, commit: str, key: str | None, *, ports) -> list[tuple[int, dict]]:
     """File order, not timestamps, decides the newest eligible result for each key."""
@@ -16,10 +24,9 @@ def latest_commit_records(root: Path, commit: str, key: str | None, *, ports) ->
         try:
             rec = json.loads(line)
         except ValueError:
-            continue  # a line cut short by a crash mid-write says nothing about any run
+            continue
         if not isinstance(rec, dict):
             continue
-        if rec.get("commit") == commit and rec.get("clean") is True and rec.get("group") == "unit" \
-                and (key is None or rec.get("key") == key):
+        if _eligible(rec, commit, key):
             latest[rec.get("key", "")] = (position, rec)
     return list(latest.values())

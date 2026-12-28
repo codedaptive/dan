@@ -116,6 +116,32 @@ def test_commit_record_answer(checkout, runs, args, code, prefix):
     assert code == 2 or len(answer.stdout.splitlines()) == 1
 
 
+@pytest.mark.parametrize("case,outputs,result,code,prefix", [
+    pytest.param("pass-skipped", ["= 3 passed, 2 skipped in 0.1s ="], "PASS", 2, "none:", id="pass-skipped"),
+    pytest.param("no-tests", ["= 2 skipped in 0.1s ="], "NO TESTS", 2, "none:", id="no-tests"),
+    pytest.param("clean-then-skipped", ["= 3 passed in 0.1s =", "= 3 passed, 2 skipped in 0.1s ="],
+                 "PASS", 0, "PASS ", id="clean-then-skipped"),
+    pytest.param("legacy-line", ["= 3 passed in 0.1s ="], "PASS", 0, "PASS ", id="legacy-line"),
+])
+def test_commit_record_skipped_proof(checkout, case, outputs, result, code, prefix):
+    repo, tool = checkout.root, checkout.run
+    for stats in outputs:
+        run = tool(cmd_test, "--key", "k", "--", "sh", "-c", f"echo {stats}; exit 0")
+        assert run.returncode == 0
+    record = json.loads(checkout.read(keyed_record(repo, "k")))
+    assert record["result"] == result
+    if case != "legacy-line":
+        assert record["skipped"] == 2
+    if case == "legacy-line":
+        log = repo / ".git/zone-test-commits.jsonl"
+        entry = json.loads(checkout.read(log).splitlines()[-1])
+        entry.pop("skipped", None)
+        checkout.files.write_atomic(log, json.dumps(entry) + "\n")
+    answer = tool(cmd_commit_record, "HEAD", "--key", "k")
+    assert answer.returncode == code, answer.stderr
+    assert answer.stdout.startswith(prefix)
+
+
 @pytest.mark.parametrize("cached,dirty,head_code", [
     pytest.param(False, False, 2, id="record-belongs-to-original-commit"),
     pytest.param(True, False, 0, id="cached-answer-logs-at-new-commit"),
