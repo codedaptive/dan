@@ -13,6 +13,7 @@ import dan.landing.landing.unapproved as landing_unapproved
 import dan.landing.publication.reset as publication_reset
 from dan.landing.findings.store import append_findings
 from dan.landing.owners.paths import fix_forward_owner, specific_owner
+from dan.landing.records.g7_evidence import g7_evidence
 from dan.landing.review.findings import all_findings
 from dan.landing.shared.commands import now
 from dan.landing.shared.seat_recipient import seat_recipient
@@ -30,14 +31,13 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
     through a member of its landing set), the base run decides what happens to the batch, given the failures no
     member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash"), and nothing more
     happens here. Otherwise integration goes back on base (reset_landing), each member with failures of its own
-    (failing_members) has its approval dropped (drop_approval of its zone, at its landed commit for an old-form
-    record), so land-change --all never lands it again unchanged, and goes back to its zone's coordinator with only
-    its own failures; a set partner failing_members adds with an empty list (§17: the set goes back whole) keeps its
-    approval, as its squash did not fail, and is told it comes back with its set and which members failed; the rest
-    (neither of those) land again from G6 (reland_rest) and wait for G7 again in full on their new tip (SPEC
-    v5.5 §11, What a publish runs), and what is owed is filed when that landing publishes. With no rest, or none of it
-    landing again, what is owed is filed now (file_placeless: a failed filing is one stderr line that leaves it and
-    the rest owed)."""
+    (failing_members) has its approval dropped (drop_approval), so land-change --all never lands it again unchanged,
+    and goes back to its zone's coordinator with only its own failures; a set partner failing_members adds with an
+    empty list (§17: the set goes back whole) keeps its approval, as its squash did not fail, and is told it comes
+    back with its set and which members failed; the rest (neither of those) land again from G6 (reland_rest) and
+    wait for G7 again in full on their new tip (SPEC v5.5 §11, What a publish runs), and what is owed is filed when
+    that landing publishes. With no rest, or none of it landing again, what is owed is filed now (file_placeless: a
+    failed filing is one stderr line that leaves it and the rest owed)."""
     placed, placeless = landing_placement.placed_failures(ports, team, rec, failures)
     carried = rec.get("g7_placeless", [])
     fresh = [p for p in dict.fromkeys(placeless) if p not in carried]
@@ -54,11 +54,14 @@ def fail_batch(ports: LandingPorts, team: Team, rec: dict, folder: Path, failure
         checks_comparison.off_path_failure(ports, team, rec, folder, "land-verdict", unowned, fresh)
         return
     members = landing_membership.landing_members(rec)
+    evidence = g7_evidence(ports, team, rec)
     position = publication_reset.reset_landing(ports, team, rec, folder)
     for member in members:
         if member["change_id"] in failing:
             if failing[member["change_id"]]:
-                approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
+                approval_storage.drop_approval(
+                    ports, team, member["zone"], member["commit"], "codeteam-land", evidence
+                )
             team.notify(
                 folders_coordinators.zone_coordinator(team, member["zone"]), "REQUEST", _told(member, members, failing)
             )
@@ -229,10 +232,10 @@ def fail_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path, failu
     beside a send-back"). When the squash owns no failure (its zone is no failure's path's specific owner and its
     changed lines lie on no such failure's path), or no failure names a place, the base run decides, given the
     failures no member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash").
-    Otherwise integration goes back on base (reset_landing), the squash's approval is dropped (drop_approval of its
-    zone, at its landed commit for an old-form record) so land-change --all never lands it again unchanged, and it
-    goes back to its zone's coordinator with the failures it owns; nothing is left to land again, so what is owed is
-    filed now (file_placeless: a failed filing is one stderr line that leaves it and the rest owed)."""
+    Otherwise integration goes back on base (reset_landing), the squash's approval is dropped (drop_approval) so
+    land-change --all never lands it again unchanged, and it goes back to its zone's coordinator with the failures
+    it owns; nothing is left to land again, so what is owed is filed now (file_placeless: a failed filing is one
+    stderr line that leaves it and the rest owed)."""
     if jin2(team.m):
         owned = {rec["change_id"]: failures}
     else:
@@ -244,8 +247,9 @@ def fail_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path, failu
         if rec["change_id"] not in owned:
             checks_comparison.off_path_failure(ports, team, rec, folder, "land-verdict", unowned, fresh)
             return
+    evidence = g7_evidence(ports, team, rec)
     position = publication_reset.reset_landing(ports, team, rec, folder)
-    approval_storage.drop_approval(ports, team, rec["zone"], rec["commit"])
+    approval_storage.drop_approval(ports, team, rec["zone"], rec["commit"], "codeteam-land", evidence)
     team.notify(
         folders_coordinators.zone_coordinator(team, rec["zone"]),
         "REQUEST",

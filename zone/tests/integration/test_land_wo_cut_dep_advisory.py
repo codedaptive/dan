@@ -21,7 +21,7 @@ from dan.program.landing import open_landing
     ids=["on-base", "not-on-base", "in-set"],
 )
 def test_wo_cut_partner_advisory_and_join(tmp_path, monkeypatch, capsys, ahead, in_set, advised):
-    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    binary = shutil.which(ccwuji_binary(os.path.expanduser, os.path.exists))
     if binary is None:
         pytest.fail("ccwuji is unavailable at the path used by the Wuji port")
     home = tmp_path / "home"

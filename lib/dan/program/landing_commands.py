@@ -35,6 +35,7 @@ from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.positions.guard import cmd_accept_positions
 from dan.landing.positions.sync import cmd_keep_sync
+from dan.landing.publication.heads_retry import cmd_heads_push
 from dan.landing.queue.commands import cmd_land_hold
 from dan.landing.queue.display import cmd_queue
 from dan.landing.recheck.advance import cmd_queue_run
@@ -104,6 +105,7 @@ def commands(ports):
         "ensure-ccwuji": partial(native_errors, (FileError, ProcessError), cmd_ensure_ccwuji, ports),
         "accept-positions": partial(cmd_accept_positions, ports),
         "keep-sync": partial(cmd_keep_sync, ports),
+        "heads-push": partial(cmd_heads_push, ports),
         "docs-next": partial(cmd_docs_next, ports),
         "docs-done": partial(cmd_docs_done, ports),
         "docs-review-count": partial(cmd_docs_review_count, ports),

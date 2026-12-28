@@ -13,6 +13,7 @@ import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
 from dan.landing.checks.tool_fault import ToolFault
+from dan.landing.records.g7_evidence import g7_evidence
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -40,7 +41,7 @@ def off_path_failure(
         publication_reset.reset_landing(ports, team, rec, folder)
     members = landing_membership.landing_members(rec)
     if "batch" not in rec:
-        _send_back(ports, team, [rec], passing)
+        _send_back(ports, team, [rec], passing, g7_evidence(ports, team, rec))
         checks_owed.file_placeless(ports, team, rec)
         return
     groups = _groups(members)
@@ -101,7 +102,7 @@ def _one_out(
             publication_reset.reset_landing(ports, team, landed, where)
             raise
         if not again:
-            _send_back(ports, team, group, passing)
+            _send_back(ports, team, group, passing, g7_evidence(ports, team, rec))
             landing_waiting.wait_for_verdict(
                 ports, team, None if "batch" in landed else landed["change_id"], landed, where, step
             )
@@ -122,10 +123,10 @@ def _groups(members: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list[dict]) -> None:
+def _send_back(ports: LandingPorts, team: Team, group: list[dict], passing: list[dict], evidence: list[str]) -> None:
     for member in group:
         coordinator = folders_coordinators.zone_coordinator(team, member["zone"])
-        approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
+        approval_storage.drop_approval(ports, team, member["zone"], member["commit"], "codeteam-land", evidence)
         team.notify(
             coordinator,
             "REQUEST",

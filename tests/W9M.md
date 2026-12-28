@@ -139,7 +139,7 @@ The merged checkout contained 47 unit scripts and 62 integration scripts, includ
 
 W9B had already converted 24 scripts from the W9M base. Its earlier branch point also listed the zone-folder test now in the runtime suite. These rows account for the difference between 48 unit scripts in W9B and 47 after integration.
 
-- `tests/unit/land-v55-zone-folders.py` → `tests/runtime/test_v55_setup.py::test_zone_folders`
+- `tests/unit/land-v55-zone-folders.py` → `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
 - `tests/unit/land-v55-check_slot_steps.py` → `tests/unit/test_landing_check_slots.py::test_check_slot_expands_only_configured_command`
 - `tests/unit/land-v55-drop-squash-review.py` → `tests/unit/test_landing_publish_moves.py::test_drop_review_clears_zone_and_legacy_records`
 - `tests/unit/land-v55-folderless_failures.py` → `tests/unit/test_landing_membership.py::test_folderless_failures`

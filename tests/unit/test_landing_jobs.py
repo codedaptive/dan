@@ -88,7 +88,7 @@ def test_failed_install_restores_existing_plist_and_removes_new_ones(capsys):
     ports.files.write(old, b"previous")
     ports.launchd.bootstrap_errors = ["busy", "still busy"]
     with pytest.raises(SystemExit) as exc:
-        cmd_service(ports, team, SimpleNamespace(action="install"))
+        cmd_service(ports, team, SimpleNamespace(action="install"), system="darwin")
     assert exc.value.code == 1
     assert "2 job(s) not installed" in capsys.readouterr().err
     assert ports.files.read_bytes(old) == b"previous"

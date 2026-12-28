@@ -7,6 +7,7 @@ from dan.program import services
 from dan.program.landing import open_landing
 import os
 import plistlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -39,6 +40,7 @@ def configure(cl, monkeypatch, home, fake):
 
 # refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2); the new
 # plist is then removed, or in refused-existing given back the bytes it had before the install.
+@pytest.mark.skipif(sys.platform != "darwin", reason="launchd service jobs run on macOS only")
 @pytest.mark.parametrize("case,loaded", [("fresh", 0), ("over-old-job", 1), ("refused", 2),
                                          ("refused-existing", 2)])
 def test_service_install(cl, tmp_path, monkeypatch, capsys, case, loaded):
@@ -91,6 +93,7 @@ def test_service_install(cl, tmp_path, monkeypatch, capsys, case, loaded):
                 ("run", ["launchctl", "bootstrap", "gui/501", str(agents / f"{new}.plist")]))
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="launchd service jobs run on macOS only")
 @pytest.mark.parametrize("action,loaded,expected,plists", [
     pytest.param("status", {"com.bob.codeteam-land.sample": 1},
                  "com.bob.codeteam-land.sample: state = running", {}, id="status-old"),

@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime
 from hashlib import sha256
 
-from dan.landing.records.result_at import result_at
+from dan.landing.records.superseded_result import superseded_result
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -17,6 +17,7 @@ def record_result(
     actor: str,
     evidence: list[str],
     replaces: tuple[str | None, ...] = (),
+    supersedes: str | None = None,
 ) -> str:
     fields = {
         "name": name,
@@ -27,10 +28,10 @@ def record_result(
         "actor": actor,
         "evidence": evidence,
     }
-    for previous in replaces:
-        if prior := result_at(ports, team, scope, name, previous):
-            fields["supersedes"] = prior["id"]
-            break
+    if supersedes is None:
+        supersedes = superseded_result(ports, team, scope, name, replaces)
+    if supersedes is not None:
+        fields["supersedes"] = supersedes
     digest = sha256(json.dumps([fields, ports.clock.now_ns()]).encode()).hexdigest()
     result_id = f"{name}-{digest[:12]}"
     path = team.root / "results" / f"{scope}.jsonl"

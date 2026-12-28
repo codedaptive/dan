@@ -39,11 +39,9 @@ def save_withdrawal(ports: LandingPorts, team: Team, rec: dict) -> Path:
 
 
 def drop_squash_review(ports: LandingPorts, team: Team, zone: str, commit: str, change_id: str) -> None:
-    """Remove the approval of the zone's squash out (drop_approval, with commit for an old-form record) and the
-    change's sent-back record, either of which may be absent, so land-change finds no approval and show
-    --since-approval has no review to compare with. drop_approval takes the approvals lock itself; the record is then
-    removed under that lock in a block of its own, since the flock is not re-entrant."""
-    drop_approval(ports, team, zone, commit)
+    """Remove the approval of the zone's squash out (drop_approval) and the change's sent-back record, either of which
+    may be absent."""
+    drop_approval(ports, team, zone, commit, "codeteam-land", [f"land/withdrawn/{change_id}.json"])
     with moves_locks.approvals_lock(ports, team):
         ports.files.remove(team.dir / "sent-back" / f"{change_id}.json", missing_ok=True)
 
@@ -112,13 +110,18 @@ def _kept(ports: LandingPorts, team: Team, others: list[tuple[Path, dict]]) -> s
     ) - {None}
 
 
-def drop_approval(ports: LandingPorts, team: Team, zone: str, commit: str | None = None) -> None:
-    """Remove the approval of the zone's squash out (zone_approvals): the zone's unpublished records and the old-form
-    record at commit, so land-change --all finds no approval for it until Kong approves again. The removal runs under
-    approvals_lock, so a moved zone's re-record (rerecord_if_approved) sees it and does not bring the approval back."""
+def drop_approval(ports: LandingPorts, team: Team, zone: str, commit: str, actor: str, evidence: list[str]) -> None:
+    """Remove the zone's approval records; record a fail at commit and at each other removed record's commit."""
     with moves_locks.approvals_lock(ports, team):
-        for path, _ in zone_approvals(ports, team, zone, commit):
+        records = zone_approvals(ports, team, zone, commit)
+        removed = dict.fromkeys(row["commit_id"] for _, row in records if row.get("commit_id") is not None)
+        answers = commit if commit in removed else approved_commit(ports, team, zone, commit)
+        for path, _ in records:
             ports.files.remove(path, missing_ok=True)
+        record_result(ports, team, "approval", "fail", commit, zone, actor, evidence, replaces=(answers, commit))
+        for other in removed:
+            if other != commit:
+                record_result(ports, team, "approval", "fail", other, zone, actor, evidence, replaces=(other,))
 
 
 def mark_approval_published(ports: LandingPorts, team: Team, zone: str, commit: str) -> None:

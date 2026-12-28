@@ -138,7 +138,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST accept-positions        record integration's and base's current tips as the guarded ones,
                                              first writing the publication rows of the landings base reached and closing their --fixes
   codeteam-land MANIFEST keep-sync BRANCH        fast-forward a branch_keep branch (not the base) to origin's copy
-  codeteam-land MANIFEST docs-next              the docs queue's next job as JSON (consecutive jobs on the same files as
+  codeteam-land MANIFEST heads-push             push the last published commit to heads_remote's base branch
+                                             again (fast-forward only) and read it back; runs no tests (exit 7:
+                                             the push failed or the read-back differs; 5: no heads_remote or
+                                             nothing published)
+  codeteam-land MANIFEST docs-next             the docs queue's next job as JSON (consecutive jobs on the same files as
                                              one), null when none is pending
   codeteam-land MANIFEST docs-done ID            mark the docs queue done through job ID (exit 5: no job ID)
   codeteam-land MANIFEST docs-review-count     the docs reviews' GOOD and FIX totals ([land] docs_review)

@@ -57,6 +57,9 @@ def _kickstart_labels(ports: LandingPorts, team: Team, qdir: Path, agents: Path,
     if not labels:
         return (f"No installed plist in {agents} runs this checkout's build queue for {qdir}; "
                 f"restart it by hand for {tip}")
+    if kickstart is None and ports.uid is None:
+        return (f"launchd is unavailable here, so {', '.join(labels)} was not restarted for "
+                f"{team.m.get('base', 'main')} {tip}; restart it by hand")
     for label in labels:
         try:
             if kickstart is None:

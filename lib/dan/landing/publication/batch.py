@@ -19,6 +19,7 @@ from dan.landing.land_files import (
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.publication import gate
 from dan.landing.publication.die_if_checked_out import die_if_checked_out
+from dan.landing.publication.heads_publish import publish_heads
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
@@ -76,7 +77,10 @@ def publish_batch(
     if target != expected:
         move_live_checkout(ports, team, expected, target)
         publication_journal.pack_refs(ports, team)
+    heads = publish_heads(ports, team, target)
     _publish_members(ports, team, members, rec, folder, step, target)
+    if heads:
+        raise SystemExit(heads)
 
 
 def _publish_members(
@@ -98,7 +102,8 @@ def _publish_members(
             save_record(ports, landing, record)
             saved = True
             publication_single.publish_landing(
-                ports, team, member["change_id"], record, folder, step, recheck=False, published=target, moves=False
+                ports, team, member["change_id"], record, folder, step, recheck=False, published=target, moves=False,
+                heads=False,
             )
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code

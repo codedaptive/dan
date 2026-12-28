@@ -373,7 +373,73 @@ def test_drop_review_clears_zone_and_legacy_records(landing_case):
         team.save_record(approvals / f"{name}.json", record)
     path = team.dir / "sent-back" / "ID.json"
     team.save_record(path, {})
+    results = team.root / "results/app.jsonl"
+    ports.files.ensure_folder(results.parent)
+    seed = {"id": "approval-old", "name": "approval", "outcome": "pass", "revision": "C", "scope": "app",
+            "at": "1970-01-01T00:01:39Z", "actor": "kong", "evidence": ["land/approvals/C.json"]}
+    ports.files.write_text(results, json.dumps(seed) + "\n")
     storage.drop_squash_review(ports, team, "app", "C", "ID")
     assert not ports.files.exists(path)
     assert list(ports.files.glob(approvals, "*.json")) == [approvals / "other.json"]
-    storage.drop_approval(ports, team, "app", "C")
+    rows = [json.loads(line) for line in ports.files.read_text(results).splitlines()]
+    assert len(rows) == 2 and rows[0] == seed
+    rows[-1].pop("id")
+    assert rows[-1] == {"name": "approval", "outcome": "fail", "revision": "C", "scope": "app",
+                        "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                        "evidence": ["land/withdrawn/ID.json"], "supersedes": "approval-old"}
+
+
+@pytest.mark.parametrize("records,commit,expected", [
+    pytest.param(
+        [{"zone": "app", "commit_id": "C"}], "C",
+        [{"name": "approval", "outcome": "fail", "revision": "C", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"],
+          "supersedes": "approval-C"}], id="caller-record",
+    ),
+    pytest.param(
+        [{"zone": "app", "commit_id": "C0"}, {"zone": "app", "commit_id": "C1", "previous": "C0"}], "C0",
+        [{"name": "approval", "outcome": "fail", "revision": "C0", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"],
+          "supersedes": "approval-C0"},
+         {"name": "approval", "outcome": "fail", "revision": "C1", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"],
+          "supersedes": "approval-C1"}], id="multiple-records",
+    ),
+    pytest.param(
+        [{"zone": "app", "commit_id": "P"}], "C",
+        [{"name": "approval", "outcome": "fail", "revision": "C", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"],
+          "supersedes": "approval-P"},
+         {"name": "approval", "outcome": "fail", "revision": "P", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"],
+          "supersedes": "approval-P"}], id="different-commit",
+    ),
+    pytest.param(
+        [], "C",
+        [{"name": "approval", "outcome": "fail", "revision": "C", "scope": "app",
+          "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/landed.log"]}],
+        id="no-record",
+    ),
+])
+def test_drop_approval_records_failures(landing_case, records, commit, expected):
+    ports, team = landing_case
+    approvals = team.dir / "approvals"
+    results = team.root / "results/app.jsonl"
+    ports.files.ensure_folder(approvals)
+    ports.files.ensure_folder(results.parent)
+    seeds = []
+    for record in records:
+        revision = record["commit_id"]
+        team.save_record(approvals / f"{revision}.json", record)
+        seeds.append({"id": f"approval-{revision}", "name": "approval", "outcome": "pass", "revision": revision,
+                      "scope": "app", "at": "1970-01-01T00:01:39Z", "actor": "kong",
+                      "evidence": [f"land/approvals/{revision}.json"]})
+    ports.files.write_text(results, "".join(json.dumps(seed) + "\n" for seed in seeds))
+    storage.drop_approval(ports, team, "app", commit, "codeteam-land", ["land/landed.log"])
+    rows = [json.loads(line) for line in ports.files.read_text(results).splitlines()]
+    assert rows[:len(seeds)] == seeds
+    new_rows = rows[len(seeds):]
+    for row in new_rows:
+        row.pop("id")
+    assert new_rows == expected
+    assert list(ports.files.glob(approvals, "*.json")) == []

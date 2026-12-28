@@ -16,7 +16,7 @@ from dan.program.landing import open_landing
 
 @pytest.mark.parametrize("case", ["lock-held-then-released", "non-lock-refusal"])
 def test_zit_restore_waits_then_passes_or_refuses_after_green_tests(tmp_path, monkeypatch, capsys, case):
-    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    binary = shutil.which(ccwuji_binary(os.path.expanduser, os.path.exists))
     if binary is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     home = tmp_path / "home"
