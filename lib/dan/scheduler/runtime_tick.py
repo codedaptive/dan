@@ -20,6 +20,7 @@ from .plan import plan
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .start_or_hold import start_or_hold
+from .tabs_in_use import tabs_in_use
 from .timed_wake_sent import timed_wake_sent
 from .transcript_scan import _transcript_scan
 
@@ -34,6 +35,7 @@ def tick(self):
     if self.terminals is not None:
         self.watch_events(st, events)
     status = {k: v[0] for k, v in obs.items()}
+    self.name_tabs(tabs_in_use(self.team, obs, loop=True), tick=True)
     ended = set()
     for k, s in status.items():
         rec = st.setdefault(k, {})
