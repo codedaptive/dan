@@ -13,14 +13,7 @@ def _common_dir(ctx, folder):
 
 
 def in_repository(ctx, p):
-    """Whether the resolved path p is inside any worktree of this repository: production's checkout
-    HOME/devlop/codeteam (live for every team, whatever its git), one of this lane's copies, or a worktree
-    (worktree_root) under the team root (a folder with a .git entry, or by position this lane's own
-    wo/<lane>/<name>, zwt/<lane> or requests/<name> tree, or any .claude/worktrees/<name> tree) or sharing the lane worktree's git
-    common dir. A folder outside the team that is its own git repository (a vendored tool's checkout) is not in it
-    (Orc #14213). Production is matched case-folded: on a case-insensitive disk HOME/devlop/CODETEAM is the same
-    checkout (Orc #14673)."""
-    production = ctx.ports.files.realpath(ctx.HOME / "devlop" / "codeteam").casefold()
+    production = ctx.ports.files.realpath(ctx.HOME / "devlop" / "team-dan" / "design" / "dan").casefold()
     folded = str(p).casefold()
     if folded == production or folded.startswith(production + "/"):
         return True

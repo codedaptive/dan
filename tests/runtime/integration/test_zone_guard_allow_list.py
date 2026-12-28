@@ -85,7 +85,8 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         (cwd / "local-folder").mkdir()
         (cwd / "local-folder/notes.txt").write_text("x")
     if operation in ("link-production", "symlink-production"):
-        production = guard.make_production()
+        production = home / "devlop/team-dan/design/dan"
+        (production / ".git").mkdir(parents=True, exist_ok=True)
         (production / "source.txt").write_text("x")
     if operation == "link-own":
         (cwd / "a").write_text("x")
@@ -107,8 +108,8 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         "shell-hardlink": ("Bash", {"command": f"echo x > {shlex.quote(str(file_path))}"}, cwd),
         "shell-hardlink-free": ("Bash", {"command": f"echo x >> {shlex.quote(str(file_path))}"}, cwd),
         "copy-team-dir": ("Bash", {"command": f"cp source.txt {shlex.quote(str(allow_file.parent))}/"}, cwd),
-        "link-production": ("Bash", {"command": f"ln {shlex.quote(str(home / 'devlop/codeteam/source.txt'))} b"}, cwd),
-        "symlink-production": ("Bash", {"command": f"ln -s {shlex.quote(str(home / 'devlop/codeteam/source.txt'))} b"}, cwd),
+        "link-production": ("Bash", {"command": f"ln {shlex.quote(str(home / 'devlop/team-dan/design/dan/source.txt'))} b"}, cwd),
+        "symlink-production": ("Bash", {"command": f"ln -s {shlex.quote(str(home / 'devlop/team-dan/design/dan/source.txt'))} b"}, cwd),
         "link-own": ("Bash", {"command": "ln a b"}, cwd),
         "copy-root-notes": ("Bash", {"command": f"cp notes.txt {team_root}/"}, cwd),
         "copy-root-list": ("Bash", {"command": f"cp guard-allow.toml {team_root}/team/"}, cwd),
@@ -161,9 +162,10 @@ def test_mode_pretool_allow_list(guard, capsys, case):
         other.mkdir(parents=True)
         (wt / ".git").mkdir()
     if case in ("production-listed", "production-case-listed"):
-        production = guard.make_production()
+        production = home / "devlop/team-dan/design/dan"
+        (production / ".git").mkdir(parents=True, exist_ok=True)
         (production / "x").mkdir()
-        other = home / ("devlop/CODETEAM/x" if case == "production-case-listed" else "devlop/codeteam/x")
+        other = home / ("devlop/TEAM-DAN/design/dan/x" if case == "production-case-listed" else "devlop/team-dan/design/dan/x")
     path = other / "f.txt" if case in ("other-lane", "in-repo-listed", "other-worktree-listed", "production-listed", "production-case-listed") else outside / "w/nested/f.txt"
     if case == "allow-file":
         path = allow_file
