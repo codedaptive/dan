@@ -29,7 +29,8 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    the answer.
    - Exit 0 with `"ok": true` is an `Evaluation`.
    - Anything else raises `PolicyFault`, naming the outcome (`bad-policy`, `transition-unknown`, `bad-results`, a
-     missing binary, unreadable JSON).
+     missing binary, unreadable JSON, or `io-error` when the client cannot write or read its temporary policy and
+     results files).
    - A `PolicyFault` is a tool fault and is never read as a pass or as eligible.
    - The binary is `~/.local/bin/ccwko` when that file exists, otherwise `ccwko` on PATH (creator #15045).
 3. **Read `eligible` explicitly.** Success is not eligibility. Every caller branches on `Evaluation.eligible`, and

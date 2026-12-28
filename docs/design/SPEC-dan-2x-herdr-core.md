@@ -170,7 +170,7 @@ That client answers the whole Panes port, including `agent_identity`, while the 
    the port in step 1. The panes port stays until step 9.
 
    **Landed port:** `version`, `run`, `list`, `get`, `label`, `send`, `wait`, `interrupt`, `keys`, `read`, `kill`,
-   `rm` and `events`. Every call except `version` accepts an optional machine; adding machines is not part of this
+   `rm` and `events`. `list(labels, machine, finished=False)` lists live terminals only; with `finished=True` it also lists finished ones. The real core and the fake both behave this way (shared fake-terminals-finished). Every call except `version` accepts an optional machine; adding machines is not part of this
    port. `run` appends an optional task as the last argv word, and labels are plain maps. Terminal status is the
    effective status: the root record, or a blocked child record when there is no root record. hc errors are exposed
    as `TerminalError` with kind, message and hint. Two kinds are the adapter's own, for a failure that never reached
@@ -1558,13 +1558,16 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **The contract suite** `lib/dan/contracts/test_herdr_app.py` runs against the fake. Against the real app it runs
   only in 16.4's observation, never in a test run, because a test must not change the screen of the app Bob is using
   (the rule "Never the running core", §5, applied to the app).
-- **Done:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
+- **Done when:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
 
 ### 16.2 Naming the space and tabs (loop)
 
 - **When.** `up`, `restart` and a seat's start (§15.3) name the team's space after its terminals are running: the
   space is named for the team (its product name), and each tab in use is named from the `Tab` enum (`Orc`, `Leads`,
   `Staff`, `Team`). The ids stay what the labels already carry, so a name never moves a terminal.
+- **Tab ids carry the team** (Orc #15978). Two teams on one machine must never share a tab. The `herdr.tab` label is
+  `<team>.<tab>` (for example `dan-2x.Leads`), not the bare tab name, and `name_tab` gives it the bare name. Seat
+  start (`lib/dan/seat/start_seat.py`) and the loop's own terminal set it that way. The display name stays `Leads`.
 - **Once per run.** The loop names a space and its tabs once per `up` or restart, and again only when a seat starts in
   a tab not yet named. Naming is idempotent, so naming again is harmless.
 - **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts
@@ -1575,7 +1578,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   program `session.py`'s `_workspace`, and the `workspace` and `tab_id` records) has no caller once the space is named
   through the app port. Each is deleted when its lane confirms it has no caller (§7). Anything still called stays
   until step 9.
-- **Done:** on `develop-2.x` with unit tests against the terminals and app fakes.
+- **Done when:** on `develop-2.x` with unit tests against the terminals and app fakes.
 
 ### 16.3 `down --close` (loop)
 
@@ -1586,7 +1589,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **The loop's own terminal** (§15.2) is treated like any other: removed if it has finished, and named as still
   running if it is live. `down` does not end the loop, so after `down --close` the team's space holds at most the
   loop's terminal (Orc #15811, option (a); ending the loop on `down` would be a separate scheduler change).
-- **Done:** on `develop-2.x` with unit tests against the terminals fake.
+- **Done when:** on `develop-2.x` with unit tests against the terminals fake.
 
 ### 16.4 What step 6 leaves out
 
@@ -1610,6 +1613,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
    - one space named for the scratch team;
    - its seats in tabs named `Orc`, `Leads`, `Staff` and `Team`, as `tab_of` gives them;
    - after a `restart`, the same space and tabs;
+   - with a second scratch team up on the same machine, each team's seats only in its own space and tabs;
    - after `down --close`, a space holding nothing but the loop's terminal, if the loop is still running (§16.3).
 
    The lead also runs the app contract suite against the real app once, and records the result in §2. Then it

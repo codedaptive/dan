@@ -152,6 +152,11 @@ comparison and hashing behavior is unchanged.
 
 ### Shared path and model helpers
 
+- `dan.model.patrol` builds the patrol note's text from two parts: `LEAD_IN`, the opening `PATROL (codeteam, riding
+  along): `, and `ROUTING`, the sentence that tells the reader how to act on the lines. `TEXT` is `LEAD_IN + ROUTING`,
+  byte for byte the text it was before the split. A reader that needs only the opening, or only the routing sentence,
+  uses that part and never slices `TEXT`.
+
 - `dan.paths.nested_test_file.is_nested_test(path, skip_dirs=frozenset())`
   accepts a slash-separated path only when it has a folder, its filename matches
   `test_*.py` or `*_test.py` case-sensitively, and no folder begins with `.`
@@ -404,7 +409,25 @@ The default poll interval is 0.2 seconds and the retry delay is 2 seconds. Logic
 Programs supply `dan.adapters.proc.ProcAdapter`. Its `pid_alive(pid, *, started=None)` rejects invalid,
 nonpositive, absent and zombie process IDs. Another user's process may be alive. A known process start later
 than the job's whole start second means the PID was reused. If the kernel cannot report process state, the
-kill-zero probe supplies the answer.
+fallback is per platform: on POSIX the kill-zero probe (`os.kill(pid, 0)`) supplies the answer; on Windows, which has
+no signal 0, the adapter's platform process query answers. On Windows, `signal(pid, 0)` is a liveness check only and
+goes through `pid_alive`; it sends nothing.
+
+The port also answers four process queries. Each one reads and never signals:
+- `command(pid)`: the command line of a running process the caller may read, else None.
+- `cwd(pid)`: the working directory of a running process the caller may read, else None.
+- `children(pid)`: its direct children only, not their descendants (`descendants` gives those).
+- `find(text)`: the readable processes whose command line contains `text`, never the caller itself.
+
+The adapter chooses its POSIX or Windows implementation when it is built. That choice is how the program wires it,
+not part of the port.
+
+`spawn_detached(..., lock=token)` hands a lock the caller holds to the child it starts. The token is a Files lock
+token, never a raw descriptor. On POSIX the adapter passes the lock's descriptor to the child, and the child holds the
+lock until it exits; closing the caller's token afterwards does not release it, so the lock is never free between the
+two. On Windows a child cannot keep a lock once the parent closes its handle, so `lock=` is refused with
+`ProcessError` and no child is started; the caller starts it without a hand-over (Bob, 2026-12-28, `windows-lock-handover` option A: for isolated qualification only, with no competing build run in that worktree while it warms). The fake records the token and keeps the lock taken while its child lives, as the POSIX adapter does. How
+the adapter reaches a token's descriptor (`ProcAdapter(files=...)`) is wiring, not part of the port.
 
 ### share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
 

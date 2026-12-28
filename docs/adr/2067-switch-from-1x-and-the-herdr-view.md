@@ -25,3 +25,8 @@ follow without holding anyone back. The trial proves the pieces together before 
 `down --close` removes every finished terminal of the team, the loop's included, and names a live loop as still
 running. `down` does not end the loop, so the space can keep the loop's terminal. Ending the loop on `down` was the
 other option, and was left out because it is a separate scheduler change for no gain to the view.
+
+## Amendment 2 (2026-12-28, Orc #15978)
+
+The `herdr.tab` label is `<team>.<tab>` rather than the bare tab name, so two teams on one machine never share a tab
+when `name_tab` names it. The step 6 observation also brings up a second scratch team to check this.
