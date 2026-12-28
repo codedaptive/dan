@@ -39,7 +39,11 @@ A team with `[land] enabled = true` uses the v5.5 landing path; runtime reads no
 `[land] v55` switch and uses no landing branch. `codeteam init` runs
 `ensure-ccwuji` first among its landing setup commands. `check-team` checks the
 `queue-run` and `validate-run` launchd runners, and `codeteam-start` enables
-the land and validate labels, not recheck.
+the land and validate labels, not recheck. `codeteam-start` invokes the landing tool from
+`~/devlop/team-dan/design/dan`; `codeteam-move` copies that installation from the Mac, and the mail forwarder uses
+its `teams/codeteam-jj.toml` when reporting a remote refusal to creator. Before invoking the metrics capture hook,
+`codeteam-statusline` exports `CLAUDE_METRICS_DIR`: a non-empty existing value wins; otherwise it sets
+`$HOME/.local/state/ccdan/statusline`.
 
 For a landing provision plan, `init` accepts the repository checkout on the base branch or detached at the base
 commit or an ancestor of it. When it is on the base, `init` switches it detached at the base tip; the dry run lists
