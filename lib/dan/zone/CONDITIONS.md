@@ -183,7 +183,7 @@
 - Updating a linked ledger preserves its target and native write errors — tests/zone/unit/test_ledger_folder.py::test_linked_ledger
 - Cargo package discovery ignores build output and reports duplicate names as ambiguous — tests/integration/test_cargo_folders.py::test_cargo_package_folders
 - A root test run expands only the owned paths and refuses empty ownership — tests/unit/test_codeteam_dir_paths.py::test_dir_paths
-- The pytest child receives its selected group and a filtered environment — tests/unit/test_codeteam_child_command.py::test_child_command
+- The pytest child receives its selected group and a filtered environment; names listed in `ZONE_TEST_KEY_VARS` are kept, unlisted `CODETEAM_` and `HERDR_` names are dropped except for run context, and make settings in the drop list remain dropped even when listed — tests/unit/test_codeteam_child_command.py::test_child_command
 - An unreadable unnamed shell script defaults to the unit group — tests/unit/test_codeteam_shell_kind.py::test_unreadable_unnamed_file_defaults_to_unit
 - Generated paths can be read from a manifest mapping or a file — zone/tests/test_codeteam_generated_key.py::test_generated_key
 - Group selection starts the checkout’s pytest entry and keeps the project import path — lib/dan/contracts/test_zone.py::test_kind_entry

@@ -1590,7 +1590,7 @@ pass that clears it (the test-record `result` row) may come from any command in 
 `CODETEAM_KINDS_BY_NAME=1` (exactly `1` after stripping) makes `test-one` run only the tests named the group (D494)
 and adds ` env:CODETEAM_KINDS_BY_NAME=1` once to the `zone-test-one` key and `zone-test`'s salt, also when
 `ZONE_TEST_KEY_VARS` lists it; its records carry `"kinds": "by-name"` and answer only runs with it on, other records
-only runs with it off.
+only runs with it off. Test child environments retain names listed as whitespace-separated words in `ZONE_TEST_KEY_VARS`, including listed `CODETEAM_` and `HERDR_` names. Unlisted names with those prefixes are dropped except for the always-kept run context. `MAKEFLAGS`, `MFLAGS`, `MAKELEVEL`, `MAKEOVERRIDES`, `DIR` and `PYTEST_ADDOPTS` are dropped even when listed. This filtering also applies to the Swift test child.
 In that mode a planned pytest file whose folder names a kind other than the run's group (`folder_kind` in
 `share/codeteam_folder_kind.py`: its deepest `unit`, `integration` or `validation` folder) does not run (except, in a repo with no makefile of its own and with this mode on, `make zone-test-one DIR=<that file>` alone, for an existing `.py` or `.sh` file: zone.mk then runs it with `CODETEAM_TEST_GROUP=<its kind>` and keys it `test-group=<kind>` in place of the run's group words), and neither
 does a `.sh` file, found in a tests folder, owned or given as DIR, whose `shell_test_kind` is another kind (its folder's,
