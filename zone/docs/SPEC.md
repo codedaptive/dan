@@ -1413,7 +1413,7 @@ own pid is signaled even if it is an ancestor; a signal to a parent does not rea
 
 With no label and no `CODETEAM_BUILDQ_LAUNCH`, nothing is started; the reason names Q, says `no installed launchd job in
 <agents> serves it`, and names `CODETEAM_BUILDQ_LAUNCH`. On codeteam-jj the installed job `com.codeteam.codeteam-jj-buildq`
-(`com.bob.codeteam-jj-buildq` until creator reinstalls the team's jobs under `com.codeteam.`) serves the `run/queue` of `~/devlop/team-codeteam-jj/design/codeteam-jj`, so a client run from that checkout starts it
+(`com.bob.codeteam-jj-buildq` until creator reinstalls the team's jobs under `com.codeteam.`) serves the `run/queue` of `~/devlop/team-dan/design/dan`, so a client run from that checkout starts it
 for that queue with no override.
 A submitter falls back to running the build or test with `build queue unavailable` on stderr; `job wait` does not run it.
 
