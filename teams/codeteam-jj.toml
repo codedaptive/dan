@@ -1,3 +1,4 @@
+mirror_remote = "none"
 # codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone; its only remote
 # is its own private fork, github.com/codedaptive/codeteam-jj. Production ~/devlop/codeteam is locked and is never touched.
 # Not started until Bob says so.
@@ -58,10 +59,8 @@ name = "land"
 path = "."
 role = "zone"
 owns = [
-        "tests/W9M.md",
         "tests/program/golden/codeteam-land.json",
         "lib/dan/program/landing_publication.py",
-        "tests/unit/land_review_cases.py",
         "tests/unit/test_land_review_*.py",
         "lib/dan/program/landing_review.py",
         "lib/dan/testing/landing_review.py",
@@ -81,7 +80,6 @@ owns = [
         "tests/unit/landing_cases.py",
         "lib/dan/program/land_queue.py",
         "lib/dan/testing/landing_folders.py",
-        "lib/dan/testing/base_red_case.py",
         "tests/program/test_land_folders.py",
         "tests/unit/test_land_folders_*",
         "tests/unit/test_land_tool_check_set_key.py",
@@ -89,7 +87,6 @@ owns = [
         "lib/dan/testing/validation.py",
         "tests/unit/test_land_queued.py",
         "tests/unit/test_codeteam_step_run_build.py",
-        "tests/unit/test_names_test.py",
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
 job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
@@ -98,8 +95,7 @@ job = "Landing: bin/codeteam-land and lib/dan/landing (v5.4 and v5.5 stages: que
 name = "runtime"
 path = "."
 role = "zone"
-owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_remote.py", "lib/dan/runtime/backup_target.py", "lib/dan/runtime/mirror_target.py", "lib/dan/runtime/sweep_plan.py", "tests/runtime/integration/test_backup_private_mirror.py", "tests/runtime/test_mirror_target.py", 
-        "share/codex-marketplace",
+owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_remote.py", "lib/dan/runtime/mirror_target.py", "lib/dan/runtime/sweep_plan.py", "tests/runtime/integration/test_backup_private_mirror.py", "tests/runtime/test_mirror_target.py", 
         "lib/dan/testing/runtime.py",
         "tests/runtime/integration/test_forwarder_link_log.py",
         "tests/program/golden/codeteam-continue.json",
@@ -198,6 +194,8 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "tests/runtime/integration/test_lane_work_helper_states.py",
         "tests/runtime/integration/test_codex_hooks_record.py",
         "tests/runtime/integration/test_codex_profile_write.py",
+        "tests/runtime/integration/test_codex_trust_copy.py",
+        "tests/runtime/test_codex_mcp.py",
         "tests/runtime/integration/test_run_*",
         "tests/runtime/integration/test_unowned_packages.py",
         "tests/runtime/integration/test_v55_*",
@@ -324,7 +322,6 @@ owns = [
         "lib/dan/zone/_zone_dir.py",
         "lib/dan/zone/answer_*",
         "lib/dan/zone/append_commit_record.py",
-        "lib/dan/zone/beat_age.py",
         "lib/dan/zone/cargo_*",
         "lib/dan/zone/ccjin_*",
         "lib/dan/zone/check_*",
@@ -392,7 +389,6 @@ owns = [
         "lib/dan/program/zone.py",
         "lib/dan/testing/zone.py",
         "tests/zone",
-        "lib/dan/zone/fallback_stop.py",
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
@@ -433,7 +429,6 @@ owns = [
         "bin/run_tool.py",
         "bin/xcodebuild_watch.py",
         "bin/clear_incremental.py",
-        "lib/dan/buildq/pid_started.py",
         "lib/dan/buildq/process_table.py",
         "lib/dan/buildq/ps_command.py",
         "lib/dan/buildq/queue.py",
@@ -482,7 +477,11 @@ owns = [
         "lib/dan/team/append_channel_line.py",
         "lib/dan/team/check_agents.py",
         "lib/dan/team/clear_wake.py",
+        "lib/dan/team/codex_crew_agents.py",
         "lib/dan/team/constants.py",
+        "lib/dan/team/fault_log_tool.py",
+        "lib/dan/team/record_seat_fault.py",
+        "lib/dan/team/seat_codex_home.py",
         "lib/dan/team/entries.py",
         "lib/dan/team/first_prompt.py",
         "lib/dan/team/helper_*",
@@ -545,6 +544,8 @@ owns = [
         "v2/tests/integration/test_statuscount.py",
         "v2/tests/test_switch_on.py",
         "v2/tests/integration/test_wake_run_launch.py",
+        "v2/tests/integration/test_creator_inbox_home_state.py",
+        "v2/tests/integration/test_patrol_text_runtime.py",
         "v2/tests/test_agent_check_action.py",
         "v2/tests/test_allowed_agents.py",
         "v2/tests/test_backup_*",
@@ -643,7 +644,6 @@ owns = [
         "bin/hook-*.py",
         "lib/dan/testing/hooks.py",
         "lib/dan/testing/request.py",
-        "tests/program/test_hook_entries.py",
         "tests/program/integration/test_hook_entries*",
         "tests/program/golden/*-guard.py.json",
         "tests/program/golden/worktree-*.py.json",
@@ -688,7 +688,6 @@ name = "shared"
 path = "."
 role = "zone"
 owns = [
-        "tests/W9E.md",
         "tests/program/child_process.py",
         "tests/program/entry_team.py",
         "tests/program/test_child_entries.py",
@@ -741,7 +740,6 @@ owns = [
         "lib/dan/program/zone_rules.py",
         "tests/unit/test_codeteam_mail_route_queue.py",
         "tests/integration/test_codeteam_mail_route.py",
-        "tests/unit/test_codeteam_newest_write.py",
         "tests/unit/test_codeteam_order_trees.py",
         "tests/unit/test_codeteam_stale_copies.py",
         "tests/unit/test_codeteam_stale_targets.py",
@@ -755,14 +753,12 @@ owns = [
         "bin/dan",
         "lib/dan/runtime/lane_sync.py",
         "lib/dan/runtime/terminal_start.py",
-        "tests/unit/test_host_reservation.py",
         "tests/unit/test_kinds_switch.py",
         "tests/unit/test_land_diff_plus_lines.py",
         "tests/unit/test_land_merged_base.py",
         "tests/unit/test_land_slow_drop.py",
         "tests/unit/test_lock_reach.py",
         "tests/unit/test_reached_*.py",
-        "tests/unit/test_refresh_lanes.py",
         "tests/unit/test_rit_*.py",
         "tests/unit/test_runner_down_note.py",
         "tests/unit/test_slow_repeat.py",
@@ -771,7 +767,6 @@ owns = [
         "tests/unit/test_codeteam_build_*",
         "tests/unit/test_codeteam_callees_incomplete_clause.py",
         "tests/unit/test_codeteam_carried_*",
-        "tests/unit/test_codeteam_checkout_notice.py",
         "tests/unit/test_codeteam_child_command.py",
         "tests/unit/test_codeteam_class_pick.py",
         "tests/unit/test_codeteam_clean_settled_env.py",
@@ -779,7 +774,6 @@ owns = [
         "tests/unit/test_codeteam_compile_folder_zone.py",
         "tests/unit/test_codeteam_declared_seed.py",
         "tests/unit/test_codeteam_diff_ranges.py",
-        "tests/unit/test_codeteam_dir_paths.py",
         "tests/unit/test_codeteam_doc_*",
         "tests/unit/test_codeteam_documents_only.py",
         "tests/unit/test_codeteam_entry_priority.py",
@@ -791,27 +785,20 @@ owns = [
         "tests/unit/test_codeteam_integration_send_back.py",
         "tests/unit/test_codeteam_interface_blast.py",
         "tests/unit/test_interface_env_items.py",
-        "tests/unit/test_codeteam_itest_lock.py",
         "tests/unit/test_codeteam_job_team.py",
         "tests/unit/test_codeteam_json_paths.py",
-        "tests/unit/test_codeteam_keep_stage2_records.py",
         "tests/unit/test_codeteam_kinds_*",
-        "tests/unit/test_codeteam_land_one.py",
         "tests/unit/test_codeteam_merged_landing.py",
         "tests/unit/test_codeteam_move_doc_fix_tip.py",
         "tests/unit/test_codeteam_open_test_findings.py",
         "tests/unit/test_codeteam_owe_test_moves.py",
         "tests/unit/test_codeteam_own_plus.py",
         "tests/unit/test_codeteam_pool_admits.py",
-        "tests/unit/test_codeteam_program_modules.py",
         "tests/unit/test_codeteam_queue_batch.py",
-        "tests/unit/test_codeteam_reaching_tests.py",
         "tests/unit/test_codeteam_ready_batch.py",
         "tests/unit/test_codeteam_recheck_*",
         "tests/unit/test_codeteam_record_paths.py",
         "tests/unit/test_codeteam_run_*",
-        "tests/unit/test_codeteam_runner_jobs.py",
-        "tests/unit/test_codeteam_seed_zones.py",
         "tests/unit/test_codeteam_serial_results.py",
         "tests/unit/test_codeteam_settled_env.py",
         "tests/unit/test_codeteam_shell_*",
@@ -821,7 +808,6 @@ owns = [
         "tests/unit/test_codeteam_team_*",
         "tests/program/test_term_handlers.py",
         "tests/unit/test_codeteam_test_*",
-        "tests/unit/test_codeteam_tmux_terminal_start.py",
         "tests/unit/test_codeteam_unlanded_commits.py",
         "tests/unit/test_codeteam_unscoped_reach.py",
         "tests/unit/test_codeteam_validation_log.py",
@@ -831,7 +817,6 @@ owns = [
         "tests/unit/test_codeteam_zone_steps.py",
         "tests/unit/test_dan_*.py",
         "tests/unit/test_lane_*",
-        "tests/unit/test_loose_owned_tests.py",
         "tests/unit/test_unit_record_refusal.py",
         "zone/tests/integration/test_codeteam_*",
         "zone/tests/integration/test_jj_*",
