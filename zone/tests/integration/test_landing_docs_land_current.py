@@ -265,6 +265,7 @@ def test_approve_then_land_change_docs_request_squash_beside_whole_zone_squash(
 
 
 @pytest.mark.parametrize("kind, check", [
+    pytest.param("docs-cut", None, id="docs-cut"),
     pytest.param("docs-cut", "matching-ref", id="docs-cut-matching-ref"),
     pytest.param("docs-cut", "approval", id="docs-cut-approval"),
     pytest.param("docs-cut", "other-ref", id="docs-cut-other-ref"),
