@@ -110,6 +110,9 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
         "(codeteam branch-audit lists them): l1",
         "HELD ON PURPOSE (branches): 1 finished work-order backups kept as recovery copies: refs/backup/wo/x",
     ], id="mirror-off-save-push"),
+    pytest.param({"local_only": True}, ["l1"], ["refs/backup/wo/a"], [], [], False, [
+        "BRANCHES: 1 here outside the rule, 0 not mirrored (codeteam branch-audit lists them): l1",
+    ], id="mirror-off-local-only"),
     pytest.param({"mirror_remote": "omega"}, ["l1"], [], [], ["refs/backup/wo/x"], False, [
         "BRANCHES: 1 here and 0 on origin outside the rule, 0 not mirrored "
         "(codeteam branch-audit lists them): l1",
