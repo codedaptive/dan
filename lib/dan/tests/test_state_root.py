@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from dan.paths.creator_inbox import creator_inbox
 from dan.paths.mail_hosts import mail_hosts
 from dan.paths.mail_outbox import mail_outbox
 from dan.paths.metrics_dir import metrics_dir
@@ -26,6 +27,9 @@ from dan.paths.statusline_metrics_dir import statusline_metrics_dir
     (statusline_metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/ccdan/statusline')),
     (statusline_metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/ccdan/statusline')),
     (statusline_metrics_dir, '', Path('.local/state/ccdan/statusline')),
+    (creator_inbox, Path('/home/fixture'), Path('/home/fixture/.local/state/ccdan/creator-inbox.log')),
+    (creator_inbox, '/home/fixture', Path('/home/fixture/.local/state/ccdan/creator-inbox.log')),
+    (creator_inbox, '', Path('.local/state/ccdan/creator-inbox.log')),
 ])
 def test_state_paths(function, home, expected):
     assert function(home) == expected
