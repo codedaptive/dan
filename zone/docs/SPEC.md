@@ -67,7 +67,7 @@ Runtime seat discovery names a team by its manifest's `product` when that is a
 nonempty string, otherwise by the manifest file's stem, using
 `dan.model.team_name`. The team's hc session is `dan-<product>`, derived by
 `dan.model.team_session.team_session` from that team name; ambient `HC_SESSION`
-does not select it.
+does not select it. Seat terminal `herdr.tab` labels use `<team>.<tab>`, formed by `dan.manifest.tab_label.tab_label`; `herdr.space` remains the bare team and the displayed tab name remains the bare tab value.
 
 `TeamPorts` requires an `env` field carrying the process environment; the program
 supplies it rather than lower-level code reading the process environment itself.
@@ -98,9 +98,7 @@ symlink loop on both the local and fake adapters. A missing path is not an error
 `LocalFiles.lock(..., follow=False)` refuses a final symlink with `FileError`
 (`ELOOP`), checking the entry when opening an existing lock and after creating a
 new one. If the post-create check fails, it closes the descriptor and leaves any
-created file in place. On Windows a dangling link swapped in during creation can
-still cause its target to be created empty before the lock is refused; a security
-fix-forward is open for that race.
+created file in place. On Windows a new lock is created without following a reparse point, so a link swapped in during creation does not create its target; an existing reparse point is refused. A separate fix-forward covers a link swapped in while an existing lock is opened.
 
 `codeteam-type-all` reads a herdr seat's pane before applying its dialog,
 agent-view and draft checks. It does not type into an unreadable screen; it
@@ -256,7 +254,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   a Wuji request folder of this lane (`wuji_kind`,
   `lib/dan/hooks/zone_guard/wuji_kind.py`; shared's `dan.paths.record_path` locates its
   `wuji-folder.json` in the worktree's git dir, and `dan.paths.folder_record` reads it;
-  a `.git` pointer whose first line is exactly `gitdir: ` names no record)), the
+  a `.git` pointer whose first line is exactly `gitdir: ` names no record; the reader uses the first line, treats ENOENT and ENOTDIR as missing, and raises `WujiRecordFault` naming the path when the `.git` entry or record cannot otherwise be checked)), the
   manifest's `[land] generated` table is not
   empty, `generated_crossing` (`lib/dan/paths/walls.py`) lets the path cross given the request's changed paths
   plus the path. The changed paths: git's working tree against the
@@ -428,6 +426,8 @@ The port also answers four process queries. Each one reads and never signals:
 The adapter chooses its POSIX or Windows implementation when it is built. That choice is how the program wires it,
 not part of the port.
 
+`ProcAdapter.run` uses a deadline supplied by its caller. On expiry it attempts to end the whole process tree and kills the direct child even if the tree kill fails; it drains the output pipes for at most two seconds, then raises `ProcessError` with the timeout and output collected. `GitRemotes.remote_refs`, `push_ref` and `fetch_branch` accept keyword-only `timeout`: `None` leaves the call unbounded, while an expired deadline raises `GitError` with `timeout` set, `code` None and empty stdout and stderr. The caller supplies the limit; these calls set no default deadline.
+
 `spawn_detached(..., lock=token)` hands a lock the caller holds to the child it starts. The token is a Files lock
 token, never a raw descriptor. On POSIX the adapter passes the lock's descriptor to the child, and the child holds the
 lock until it exits; closing the caller's token afterwards does not release it, so the lock is never free between the
@@ -438,7 +438,7 @@ the adapter reaches a token's descriptor (`ProcAdapter(files=...)`) is wiring, n
 `start_job(..., new_group=False)`: with `new_group=True` the child leads a process group of its own, so an interrupt
 sent to that group reaches it and its children and nothing else. On POSIX the child gets its own group; on Windows it
 is started with `CREATE_NEW_PROCESS_GROUP`, and an interrupt to it goes as `CTRL_BREAK_EVENT`, because Windows
-delivers a console control event only to a group the child leads. The default leaves the child in the caller's group,
+delivers a console control event only to a group the child leads. On Windows the adapter sends that event only to a pid it started as a new-group job; another pid keeps the terminate behavior. The default leaves the child in the caller's group,
 so a caller's own Ctrl+C behaves as before. The build queue's slot and xcodebuild watch pass `new_group=True` (ADR 2072).
 
 ### share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
