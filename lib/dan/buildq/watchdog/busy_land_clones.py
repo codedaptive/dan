@@ -2,6 +2,7 @@ import json
 from functools import partial
 
 from dan.buildq.ps_command import ps_command
+from dan.buildq.ps_guard import PsGuard
 from dan.buildq.watchdog.constants import LAND_STAGES
 
 
@@ -9,7 +10,7 @@ def busy_land_clones(ports, stages, command=None):
     """{(manifest, "itest" | "validate")} for each live Stage 5 or 6 run, read from the landing tool's stage records
     (run/restart/stages; codeteam-land stage_admit). A record holds its runner's pid, and the runner's command line
     names its team's manifest. When that command cannot be read, the record holds that clone of every team ("*")."""
-    command = command or partial(ps_command, ports.proc, missing=None)
+    command = command or partial(ps_command, PsGuard.for_watchdog(ports), missing=None)
     busy = set()
     for f in ports.files.glob(stages, "*.json"):
         try:

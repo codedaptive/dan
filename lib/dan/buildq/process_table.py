@@ -4,14 +4,17 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 
+from dan.buildq.ps_guard import PsGuard
+from dan.buildq.ps_timeout import PS_TIMEOUT_S
 from dan.model.errors import ProcessError
+from dan.ports.proc import Proc
 from dan.timefmt.cputime import parse_cputime
 
 
-def process_table(proc):
+def process_table(proc: Proc | PsGuard) -> dict[int, tuple[int, float]]:
     """A failed or malformed sample is unknown, never idle."""
     try:
-        result = proc.run(["ps", "-A", "-o", "pid=,ppid=,time="], stdin=None)
+        result = proc.run(["ps", "-A", "-o", "pid=,ppid=,time="], stdin=None, timeout=PS_TIMEOUT_S)
         if result.returncode:
             return {}
         table = {}

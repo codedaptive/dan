@@ -11,6 +11,7 @@ from dan.model.job_alive import job_alive
 from dan.model.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
+from dan.buildq.ps_guard import PsGuard
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.missing_env_clause import missing_env_clause
 from dan.buildq.runner.proof import proof_fields
@@ -60,15 +61,14 @@ class RunnerReconcile(RunnerClaimed, RunnerJinRepeat, RunnerSettleOver, RunnerSe
         return written
 
     def reconcile(self) -> None:
-        table = {}
-        if self.children or self.adopted or any(
-                j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()):
-            table = process_table(self.ports.proc)
+        guard = PsGuard(self.ports.proc, self.ports.files, self.q / "ps-survivor-runner.pid")
+        table = process_table(guard) if self.children or self.adopted or any(
+            j.get("state") == "running" and j.get("kind") == "run" for j in self.jobs.values()) else {}
         for job in list(self.jobs.values()):
-            self.guarded(job, lambda j: self.reconcile_job(j, table))
+            self.guarded(job, lambda j: self.reconcile_job(j, table, guard))
         self.slot_faults.intersection_update(ticket for ticket, job in self.jobs.items() if job.get("state") == "running")
 
-    def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]]) -> None:
+    def reconcile_job(self, job: dict, table: dict[int, tuple[int, float]], guard: PsGuard) -> None:
         state, kind = job.get("state"), job.get("kind")
         if state == "queued" and kind == "run":
             self.reconcile_claimed(job)
@@ -76,7 +76,7 @@ class RunnerReconcile(RunnerClaimed, RunnerJinRepeat, RunnerSettleOver, RunnerSe
             if kind == "slot" and not job_alive(job, self.ports.proc.pid_alive):
                 self.settle(job, "broken", reason="submitter gone before start")
         elif state == "running" and kind == "slot":
-            self.reconcile_slot(job)
+            self.reconcile_slot(job, guard)
         elif state == "running":
             self.reconcile_run(job, table)
         elif self.has_child(job["ticket"]):
@@ -138,10 +138,12 @@ class RunnerReconcile(RunnerClaimed, RunnerJinRepeat, RunnerSettleOver, RunnerSe
             self.history.append(job, record, self.ports.clock.now())  # only once the settle wrote: no line for a skipped write
         return written
 
-    def reconcile_slot(self, job: dict) -> None:
-        """When the submitter vanishes, preserve any exit the slot already recorded on disk."""
+    def reconcile_slot(self, job: dict, guard: PsGuard) -> None:
         pid = job.get("pid")
-        if self.ports.proc.pid_alive(pid, started=pid_started(job)) and job["tool"] in ps_command(self.ports.proc, pid):
-            self.enforce_slot_deadline(job, self.ports.clock.now())
-            return
+        if self.ports.proc.pid_alive(pid, started=pid_started(job)):
+            if (command := ps_command(guard, pid, unknown=None)) is None:
+                return
+            if job["tool"] in command:
+                self.enforce_slot_deadline(job, self.ports.clock.now())
+                return
         self.settle(job, "done", expect="running", **exit_fields(None, SLOT_GONE))

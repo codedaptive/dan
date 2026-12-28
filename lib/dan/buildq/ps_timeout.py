@@ -1,0 +1,1 @@
+PS_TIMEOUT_S = 5.0

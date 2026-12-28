@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Optional
 
 from dan.buildq.process_table import process_table
+from dan.buildq.ps_guard import PsGuard
 from dan.buildq.slot.output_copy import OutputCopy
 from dan.buildq.slot.silence_limit import silence_limit
 from dan.model.errors import ProcessError
+from dan.paths.queue import queue_path
 
 KILL_AFTER = 10.0  # seconds from the hang's TERM to the KILL of what is still alive
 
@@ -47,13 +49,15 @@ def watch_build(ports, signals, tool: str, args: list[str], log: Optional[Path] 
         watch = ports.rules.watch(limit, ports.rules.settings(ports.env)[1], start)
         copy = OutputCopy(ports, child, watch, log=log)
         poll, next_sample = min(1.0, limit / 4), start
+        guard = PsGuard(ports.proc, ports.files,
+                        queue_path(ports.env, ports.expand, lambda: ports.root) / "ps-survivor-slot.pid")
         while (code := ports.proc.wait(child, timeout=0)) is None:
             copy.pump(max(0.0, signals.next_due(next_sample) - ports.clock.monotonic()))
             t = ports.clock.monotonic()
             signals.pass_on(t)
             if t < next_sample:
                 continue
-            watch.sample(t, ports.rules.tree_cpu(child, process_table(ports.proc), sample=ports.proc.cpu_seconds))
+            watch.sample(t, ports.rules.tree_cpu(child, process_table(guard), sample=ports.proc.cpu_seconds))
             next_sample = t + poll
             if reason := watch.hung(t):
                 return _end_hung(ports, child, args, copy, t - watch.last_output, reason)
