@@ -1321,8 +1321,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
   core when none answers on the session's socket and returns whether it started one; `stop(session)` stops it. The
   adapter runs hc's own server commands; a fake stands in for it in unit tests.
 - **A clean environment.** The core passes its caller's environment to every seat it starts (§2, 2026-12-20), so
-  the adapter starts it with only `HOME`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `PATH`, what the team's manifest
-  sets for its seats, and `HC_SESSION` set to the team's session. `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and
+  the adapter starts it with nonempty `HOME`, `USER`, `LOGNAME`, `LANG`, `TMPDIR`, `PATH` and
+  `CODETEAM_CLAUDE_BIN` from the caller, then what the team's manifest sets for its seats (which can override those
+  caller values), and `HC_SESSION` set to the team's session. `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and
   `HC_SOCKET` pass through only when the caller has them set, as a scratch run does, so the core, `stop` and the
   resolver of §13.2.1 all name one socket. No `CLAUDE_CODE_*` variable and no task list of the caller reaches a
   seat.
