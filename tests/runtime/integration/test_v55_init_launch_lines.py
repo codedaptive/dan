@@ -1,0 +1,79 @@
+# codechi:test zit
+import json
+import shlex
+
+import pytest
+
+from dan.runtime.init.regenerate_launch import regenerate_launch
+
+
+@pytest.mark.parametrize(
+    "helper_model,written,refusal",
+    [
+        pytest.param("claude-opus-5-5", ("orc", "helper", "app"), "", id="all-managed-seats"),
+        pytest.param(
+            "gemini-helium-high",
+            ("orc", "app"),
+            "helper (helper): refused model gemini-helium-high from --model: "
+            "model not allowed in this harness; allowed harnesses: agy",
+            id="refused-assistant-continues-to-lane",
+        ),
+    ],
+)
+def test_regenerate_launch(runtime_session, shared_files, tmp_path, capsys, helper_model, written, refusal):
+    tool = tmp_path / "tool"
+    root = tmp_path / "team-root"
+    home = root / "team"
+    runtime_session.TOOL_DIR = tool
+    manifest = tmp_path / "team.toml"
+    shared_files.write_text(manifest, f'''
+product = "example"
+repo = "{root / "design" / "repo-main"}"
+repo_name = "repo"
+worktree_root = "{root}"
+base = "main"
+mode = "lab"
+model = "claude-opus-5-5"
+
+[[assistants]]
+name = "helper"
+tier = "design"
+model = "{helper_model}"
+
+[[assistants]]
+name = "visitor"
+external = true
+home = "{tmp_path / "visitor"}"
+
+[[lanes]]
+name = "app"
+path = "."
+''')
+    t = runtime_session.Team(manifest)
+    team = {"product": "example", "lanes": {"app": {"path": "."}}}
+    sessions = {seat: {"id": f"{seat}-id"} for seat in ("orc", "helper", "app")}
+    runtime_session.save_json(t.team_file, team)
+    shared_files.ensure_folder(home / "launch")
+    old = f"'{tool / 'bin/codeteam-statusline'}' '{home / 'questions.md'}'"
+    for seat in ("orc", "helper", "app"):
+        shared_files.write_text(home / "launch" / f"{seat}.sh", f"#!/bin/sh\n{old}\n")
+    external = home / "launch" / "visitor.sh"
+    shared_files.write(external, b"external script\r\n")
+
+    regenerate_launch(runtime_session, t, team, sessions)
+
+    output = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    for seat in written:
+        path = home / "launch" / f"{seat}.sh"
+        script = shared_files.read_text(path)
+        assert "questions.md" not in script
+        command = next(line for line in script.splitlines() if "--settings" in line)
+        words = shlex.split(command)
+        settings = json.loads(words[words.index("--settings") + 1])
+        assert settings["statusLine"]["command"] == f"'{tool / 'bin/codeteam-statusline'}' '{home}'"
+        assert f"launch {seat}: wrote {path}" in output
+    assert shared_files.read_bytes(external) == b"external script\r\n"
+    if refusal:
+        assert f"WARN: {refusal}" in output
+        assert not any(line.startswith("launch helper: wrote") for line in output)
+        assert shared_files.read_text(home / "launch" / "helper.sh") == f"#!/bin/sh\n{old}\n"

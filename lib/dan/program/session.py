@@ -65,28 +65,24 @@ def _archive(path, entries):
             archive.add(entry, arcname=entry.name)
 
 
+def _windows():
+    return platform.system() == "Windows"
+
+
 def _cron_path():
-    os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
+    folders = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:"
+    path = os.environ.get("PATH", "")
+    if not _windows() and not path.startswith(folders):
+        os.environ["PATH"] = folders + path
 
 
 def prepare_session_environment(*, ssh=True):
     _cron_path()
-    # Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
-    # (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
-    # for five minutes). Only set when nobody chose their own.
-    # A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
-    # 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
-    # call from codeteam lives past 5 minutes; the v2 loop's backups retry hourly (backup_min).
-    # Forced, not setdefault (2026-11-04): the herdr server's environment still carried the old value from before the
-    # cap, every pane inherited it, and five loops hung again at a passphrase prompt. Anyone's own value without
-    # BatchMode is replaced too: a loop must never wait at a prompt.
+    wrapper, required = ("", "ConnectTimeout") if _windows() else ("/usr/bin/timeout 300 ", "timeout")
     _ssh = os.environ.get("GIT_SSH_COMMAND", "")
-    if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
-        os.environ["GIT_SSH_COMMAND"] = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+    if "BatchMode=yes" not in _ssh or required not in _ssh:
+        os.environ["GIT_SSH_COMMAND"] = (f"{wrapper}ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
                                          "-o ServerAliveCountMax=4 -o BatchMode=yes")
-    # The ssh agent: a herdr pane's SSH_AUTH_SOCK is herdr's forward of the attached terminal's agent, which goes dead
-    # ("herdr.sock.unavailable") when no terminal is attached, and ssh then falls back to the locked key file. Use the
-    # Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
     if ssh and "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
         restore_agent(ProcAdapter(), os.environ)
 
@@ -122,6 +118,16 @@ class LocalRuntime(RuntimePorts):
     history = cached_property(attrgetter("_flow.history"))
     zit_try_lock = cached_property(attrgetter("_flow.zit_try_lock"))
 
+    @property
+    def launchd(self):
+        if self._launchd is None:
+            self._launchd = launchctl()
+        return self._launchd
+
+    @launchd.setter
+    def launchd(self, port):
+        self._launchd = port
+
 
 def runtime_ports(*, checkout=ROOT, run=None):
     from dan.adapters.session import spawn_owned
@@ -149,7 +155,7 @@ def runtime_ports(*, checkout=ROOT, run=None):
         files=files, clock=clock,
         agents=Path.home() / "Library" / "LaunchAgents",
         home=Path.home(),
-        launchd=launchctl(),
+        launchd=None,
         resume_limit=int(os.environ.get("CT_API_RESUME_PER_RUN", "3")),
         read_tail=partial(read_tail, files),
         wall_reader=partial(wall_reader, files),

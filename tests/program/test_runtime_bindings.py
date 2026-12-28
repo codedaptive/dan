@@ -8,7 +8,8 @@ import pytest
 import subprocess
 from unittest.mock import call, patch
 from dan.adapters.launchd import Launchctl
-from dan.program.session import open_session, runtime_ports
+from dan.program.services import launchctl
+from dan.program.session import _cron_path, open_session, prepare_session_environment, runtime_ports
 from dan.runtime import check_manifests, continue_tool
 from dan.runtime.check_team import setup, versions
 from dan.runtime.own import Own
@@ -17,6 +18,59 @@ from dan.runtime.supervisor import Supervisor
 from dan.runtime.type_all import TypeAll
 from dan.runtime.watch_agent import WatchAgent
 from entry_team import ROOT
+
+@pytest.mark.program
+@pytest.mark.parametrize("system,path,expected,calls", [
+    ("Darwin", "/a/bin:/b/bin", "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:/a/bin:/b/bin", 1),
+    ("Darwin", "/a/bin:/b/bin", "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:/a/bin:/b/bin", 2),
+    ("Windows", r"C:\Tools;C:\Windows\System32", r"C:\Tools;C:\Windows\System32", 2),
+], ids=["darwin", "darwin-twice", "windows-twice"])
+def test_cron_path(monkeypatch, system, path, expected, calls):
+    monkeypatch.setattr("dan.program.session.platform.system", lambda: system)
+    monkeypatch.setenv("PATH", path)
+    for _ in range(calls):
+        _cron_path()
+        assert os.environ["PATH"] == expected
+
+
+@pytest.mark.program
+@pytest.mark.parametrize("system,initial,expected,calls", [
+    ("Darwin", None, "/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes", 1),
+    ("Windows", None, "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes", 2),
+    ("Windows", "ssh -i k -o ConnectTimeout=5 -o BatchMode=yes", "ssh -i k -o ConnectTimeout=5 -o BatchMode=yes", 1),
+    ("Windows", "ssh -i k", "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes", 1),
+], ids=["darwin-unset", "windows-unset-twice", "windows-batch-mode", "windows-no-batch-mode"])
+def test_prepare_session_environment_ssh_command(monkeypatch, system, initial, expected, calls):
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setattr("dan.program.session.platform.system", lambda: system)
+    if initial is None:
+        monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    else:
+        monkeypatch.setenv("GIT_SSH_COMMAND", initial)
+    for _ in range(calls):
+        prepare_session_environment(ssh=False)
+        assert os.environ["GIT_SSH_COMMAND"] == expected
+
+
+@pytest.mark.program
+def test_runtime_ports_launchd_is_lazy(tmp_path, monkeypatch):
+    created = []
+
+    def counted_launchctl():
+        created.append(launchctl())
+        return created[-1]
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("dan.program.session.launchctl", counted_launchctl)
+    ports = runtime_ports()
+    assert len(created) == 0
+    first = ports.launchd
+    assert len(created) == 1
+    assert first is created[0]
+    assert isinstance(first, Launchctl)
+    assert ports.launchd is first
+    assert len(created) == 1
+
 
 @pytest.mark.program
 @pytest.mark.parametrize("tool,owner,names", [
