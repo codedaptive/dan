@@ -63,9 +63,13 @@
 - A process's parent pid is reported while it lives and None once it is gone (a zombie included, on macOS), and invalid pids raise a process error — lib/dan/contracts/test_proc.py::test_ppid
 - The local adapter's parent pid is None for a zombie — lib/dan/contracts/test_proc.py::test_ppid_zombie
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
+- When the process table read inside kill_tree fails (the 10 s bound runs out, or any other ps failure), kill_tree raises nothing. It prints one stderr line naming the pid and the error, sends the given signal to the root only (a root already gone is not an error), and returns. A bad pid still raises ProcessError first. Contract row: test_kill_tree_ps_deadline in lib/dan/contracts/test_proc_ps_deadline.py.
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
 - The pump writes each chunk to the parent's fd 1 and fd 2 per stream, on the adapter and the fake (fake forwarded) — lib/dan/contracts/test_proc.py::test_pump_forwards_streams
-- The process table read that descendants, ancestors and ppid use is limited to 10 s (dan.ports.ps_table). When it runs out, the ps process group is killed and reaped. descendants and ancestors then raise ProcessError with timeout set, and ppid returns None. Each gives the same answer it gives for any other ps failure. Contract row: test_ps_deadline in lib/dan/contracts/test_proc_ps_deadline.py.
+- The process table read that descendants, ancestors and ppid use (dan.ports.ps_table.ps_table) is limited to PS_TIMEOUT_S, 10 s. When it runs out, the ps process group is killed and reaped. descendants and ancestors then raise ProcessError with timeout set, and ppid returns None. Each gives the same answer it gives for any other ps failure. Contract row: test_ps_deadline in lib/dan/contracts/test_proc_ps_deadline.py.
+- A ProcAdapter given files, clock and home keeps a ps survivor record at state_root(home)/ps-survivor.json. While the recorded pid is alive, no ps starts: descendants and ancestors raise ProcessError naming the pid, and ppid returns None. A dead or malformed record is removed and ps runs. Contract row: test_ps_survivor_gate in lib/dan/contracts/test_proc_ps_deadline.py.
+- A ps timeout whose child survived SIGKILL records that pid, ppid included, so the next read refuses without starting ps. Contract row: test_ps_survivor_timeout in lib/dan/contracts/test_proc_ps_deadline.py.
+- PsSurvivor.live_pid() answers a pid only for a record {pid: int, started: finite float} whose pid is alive since started, and otherwise removes the record. save(pid) writes {pid, started: clock.now()} atomically, making its folder first. Contract rows: test_live_pid and test_save in lib/dan/contracts/test_ps_survivor.py.
 
 ## git
 

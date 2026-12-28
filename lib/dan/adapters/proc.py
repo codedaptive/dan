@@ -9,6 +9,7 @@ import selectors
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
@@ -16,8 +17,10 @@ from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dan.model.errors import ProcessError
 from dan.model.signal_interrupt import SignalInterrupt
 from dan.model.process import Result
+from dan.paths.state_root import state_root
 from dan.ports.parent_walk import parent_walk
-from dan.ports.ps_table import _ps_table
+from dan.ports.ps_survivor import PsSurvivor
+from dan.ports.ps_table import ps_table
 
 _REAP_GRACE_S = 2.0
 _STREAMS = {
@@ -68,7 +71,9 @@ def _captured(stream):
 
 
 class ProcAdapter:
-    def __init__(self, *, cpu_reader=None, runner=None):
+    def __init__(self, *, cpu_reader=None, runner=None, files=None, clock=None, home=None):
+        self._survivor = (None if files is None or clock is None or home is None
+                          else PsSurvivor(self, files, clock, state_root(home) / "ps-survivor.json"))
         self._runner = runner
         self._cpu_reader = cpu_reader
         self._children = {}
@@ -297,7 +302,7 @@ class ProcAdapter:
         me = os.getpid()
         if pid == me:
             return []
-        parents = _ps_table(self)
+        parents = ps_table(self, self._survivor)
         children = {}
         for child, parent in parents.items():
             children.setdefault(parent, []).append(child)
@@ -314,14 +319,14 @@ class ProcAdapter:
 
     def ancestors(self, pid: int) -> list[int]:
         _positive(pid)
-        return parent_walk(_ps_table(self), pid)
+        return parent_walk(ps_table(self, self._survivor), pid)
 
     def ppid(self, pid: int) -> int | None:
         _positive(pid)
         if not self.pid_alive(pid):
             return None
         try:
-            return _ps_table(self).get(pid)
+            return ps_table(self, self._survivor).get(pid)
         except ProcessError:
             return None
 
@@ -329,7 +334,13 @@ class ProcAdapter:
         _positive(pid)
         if pid == os.getpid():
             return
-        for target in [*reversed(self.descendants(pid)), pid]:
+        try:
+            targets = [*reversed(self.descendants(pid)), pid]
+        except ProcessError as e:
+            print(f"kill_tree {pid}: process table read failed ({' '.join(str(e).splitlines())}); "
+                  "signalling the root only", file=sys.stderr)
+            targets = [pid]
+        for target in targets:
             try:
                 os.kill(target, sig)
             except (ProcessLookupError, PermissionError):

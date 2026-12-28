@@ -46,7 +46,7 @@ def _lock_wait_bound(files) -> float:
 def workflow(*, proc=None, files=None, clock=None, binary=None):
     files = files or LocalFiles()
     clock = clock or SystemClock()
-    proc = proc or ProcAdapter()
+    proc = proc or ProcAdapter(files=files, clock=clock, home=files.expanduser("~"))
     binary = binary or ccwuji_binary(files.expanduser, files.exists)
     git = GitAdapter(proc, files, env=os.environ, executable=GIT, history=True)
     checkout = GitAdapter(proc, files, env=os.environ, history=True)

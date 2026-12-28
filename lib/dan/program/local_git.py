@@ -18,7 +18,8 @@ class LocalServices:
     @cached_property
     def proc(self):
         from dan.adapters.proc import ProcAdapter
-        return ProcAdapter(cpu_reader=self.cpu_reader)
+        return ProcAdapter(cpu_reader=self.cpu_reader, files=self.files, clock=self.clock,
+                           home=self.files.expanduser("~"))
 
     @cached_property
     def launchd(self):
