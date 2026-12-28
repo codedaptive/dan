@@ -24,3 +24,13 @@ def test_patrol_preamble_names_backup_mirror_cases(remote, token, excluded):
     assert token in text
     if excluded:
         assert excluded not in text
+
+
+@pytest.mark.parametrize("options,contains_backup", [
+    pytest.param({"mirror_on": True}, True, id="mirror-on"),
+    pytest.param({"mirror_on": False}, False, id="mirror-off"),
+    pytest.param({}, False, id="omitted"),
+])
+def test_patrol_preamble_backup_clause(options, contains_backup):
+    text = Patrol(SimpleNamespace()).patrol_preamble("gh", **options)
+    assert ("refs/backup/" in text) is contains_backup

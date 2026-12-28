@@ -12,9 +12,7 @@ from dan.paths.mail_hosts import mail_hosts
 from dan.testing.hooks import INHERITED_PREFIXES
 
 
-@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "busy"])
-def test_codeteam_move_copy_loop(tmp_path, case):
-    rerun = case in ("rerun", "rerun-differs")
+def _move_setup(tmp_path):
     hosts = mail_hosts(tmp_path)
     hosts.parent.mkdir(parents=True)
     hosts.write_text(json.dumps({
@@ -28,7 +26,7 @@ def test_codeteam_move_copy_loop(tmp_path, case):
     }))
     tools = tmp_path / "bin"
     tools.mkdir()
-    for target in ("source-host", "middle-host", "last-host"):
+    for target in ("mac-host", "source-host", "middle-host", "last-host"):
         (tmp_path / "remotes" / target).mkdir(parents=True)
     scripts = {
         "rsync": '#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/rsync.log"\n',
@@ -54,7 +52,8 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         executable.write_text(content)
         executable.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith((*INHERITED_PREFIXES, env_prefix(), "CT_"))}
+           if not key.startswith((*INHERITED_PREFIXES, env_prefix(), "CT_"))
+           and key != env_name("CODETEAM_INSTALL_ROOT")}
     env.update({
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
@@ -63,6 +62,13 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         env_name("CODETEAM_MOVE_PY"): sys.executable,
         env_name("CODETEAM_MOVE_RSYNC"): str(tools / "rsync"),
     })
+    return hosts, env
+
+
+@pytest.mark.parametrize("case", ["partial-copy", "rerun", "rerun-differs", "busy"])
+def test_codeteam_move_copy_loop(tmp_path, case):
+    rerun = case in ("rerun", "rerun-differs")
+    hosts, env = _move_setup(tmp_path)
     if case in ("partial-copy", "rerun", "rerun-differs"):
         env["TEST_FAIL_COPY"] = "middle-host"
     if case == "busy":
@@ -126,3 +132,35 @@ HOME="$HOME/remotes/$target" /bin/bash -c "$*"
         assert "ssh middle-host" in output
         assert "mv ~/.local/state/codeteam/hosts.json.tmp ~/.local/state/codeteam/hosts.json" in output
         assert "every machine" not in output
+
+
+@pytest.mark.parametrize("case", ["default", "home-trailing-slash", "override", "outside-home"])
+def test_codeteam_move_install_copy(tmp_path, case):
+    _, env = _move_setup(tmp_path)
+    env[env_name("CODETEAM_MOVE_NODE")] = "fixture-last"
+    if case == "home-trailing-slash":
+        env["HOME"] = str(tmp_path) + "/"
+    if case == "override":
+        env[env_name("CODETEAM_INSTALL_ROOT")] = str(tmp_path / "opt/dan")
+    elif case == "outside-home":
+        env[env_name("CODETEAM_INSTALL_ROOT")] = str(tmp_path.parent / "elsewhere-dan")
+    script = Path(__file__).resolve().parents[3].parent / "bin/codeteam-move"
+    result = subprocess.run(["/bin/bash", str(script), "aimodel"], cwd=tmp_path, env=env,
+                            text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    log = tmp_path / "rsync.log"
+    lines = log.read_text().splitlines() if log.exists() else []
+    install_lines = [line for line in lines if "--exclude=/run/" in line]
+    if case == "outside-home":
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert not install_lines
+        return
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(install_lines) == 1
+    if case in ("default", "home-trailing-slash"):
+        assert "mac-host:devlop/team-dan/design/dan/" in install_lines[0].split()
+        assert f"{tmp_path}/devlop/team-dan/design/dan/" in install_lines[0].split()
+        assert "team-codeteam-jj" not in "\n".join(lines)
+        assert (tmp_path / "devlop/team-dan/design/dan").is_dir()
+    else:
+        assert "mac-host:opt/dan/" in install_lines[0].split()
+        assert f"{tmp_path}/opt/dan/" in install_lines[0].split()

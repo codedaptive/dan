@@ -15,6 +15,16 @@ print(mail_hosts(""))
 fi
 HOSTS=${paths%$'\n'*}
 REL=${paths##*$'\n'}
+if ! INSTALL=$(PYTHONPATH="$root/lib" "$PY" -m dan.paths.cli install-root); then
+  echo "codeteam-move: could not resolve install root" >&2
+  exit 2
+fi
+home=${HOME:-}
+home=${home%/}
+if [[ -z $home || $INSTALL != "$home"/?* ]]; then
+  echo "codeteam-move: install root '$INSTALL' must be under HOME '${HOME:-}'" >&2
+  exit 2
+fi
 
 case "$team" in
   moot)    FOLDERS="team-moot .repos/mootx01-ee.git .repos/mootx01-ce.git mootx01-ee-ce-backporter"
@@ -77,10 +87,11 @@ else
   done
 
   if [ "$here" != mac ]; then
-    echo "-- codeteam-jj tool, from the Mac"
+    echo "-- Dan install, from the Mac"
+    mkdir -p "$INSTALL"
     "$RSYNC" -rlptDH --delete --exclude=/run/ --exclude=/saved/ --exclude=__pycache__/ \
-      --rsync-path="$RSYNC" -e "$SSH" "$mac_ssh:devlop/team-codeteam-jj/design/codeteam-jj/" \
-      ~/devlop/team-codeteam-jj/design/codeteam-jj/
+      --rsync-path="$RSYNC" -e "$SSH" "$mac_ssh:${INSTALL#"$home"/}/" \
+      "$INSTALL"/
   fi
 
   "$PY" - "$HOSTS" "$team" "$here" <<'EOF'

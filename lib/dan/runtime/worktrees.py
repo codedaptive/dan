@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Protocol
 
 from dan.manifest.landing import land_v55, landing, landing_branch
+from dan.manifest.mirror_on import mirror_on
 from dan.model.text_without_credentials import text_without_credentials
 from dan.model.without_credentials import without_credentials
 from dan.paths.env_name import env_name
@@ -64,17 +65,17 @@ class Worktrees(Resources):
             )
 
     @staticmethod
-    def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool):
+    def v55_mirror(t, remote, local, allow, lines, target, *, heads_enabled: bool, save_push: bool):
         """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
         Branches compare on refs/heads for the base, branch_keep and allow globs, otherwise
-        on refs/backup; with backups off (mirror_remote none) they match their local head. A differing backup
+        on refs/backup; with the mirror off (dan.manifest.mirror_on) they match their local head. A differing backup
         counts as behind only when it is an ancestor. Zone heads (is_zone_head) are never leftover candidates.
         branch_leftovers filters the candidates for team, work order and request refs."""
         backup = {
             ref.replace("refs/backup/", "", 1): sha
             for sha, ref in (l.split() for l in lines("ls-remote", target, "refs/backup/*"))
         } if target else {}
-        backups_off = getattr(t, "mirror_remote", None) == "none"
+        backups_off = not mirror_on(t.m, save_push=save_push)
         heads_name = lambda b: (
             b == t.base or b in t.m.get("branch_keep", []) or any(fnmatch.fnmatch(b, g) for g in allow)
         )
