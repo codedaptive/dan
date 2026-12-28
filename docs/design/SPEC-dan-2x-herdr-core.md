@@ -1464,14 +1464,15 @@ runtime. An item counts as closed when its order lands on `develop-2.x`.
    - `halt` exits 1 when such a seat remains.
    - The kill after a wait (15.5) stands. 1.x killed nothing, and 2.x kills only a terminal it has confirmed is
      its own.
-2. **1.x handoffs carry over at cutover.** When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's
+2. **1.x handoffs carry over at cutover** (waits on Bob, question `cutover-handoff-carry`: it is a one-time
+   import that ADR 2029 rules out). When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's
    `ledger/reports/handoff.md`. It writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`,
    unless that seat already has a 2.x handoff. Then it names each file it carried. Nothing else reads the old path.
 3. **`restart-when-safe` keeps 1.x's one-hour deadline.** A marked seat that is never idle restarts at its first turn
    end one hour after the mark, even with mail queued or background work running. This is 1.x's
    `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
 4. **Patrol keeps 1.x's lines:**
-   - each reviewer gets a REQUEST for its waiting reviews at 2, 4, 8, 16 and 32 hours, as 1.x sends them.
+   - each reviewer gets a REQUEST for its waiting reviews at 4, 8, 16 and 32 hours, as 1.x sends them (`lib/dan/policy/review_requests.py` `STEPS_H`).
      - In 2.x the review wait is a squash waiting for Kong's approval.
      - Land exposes, through its approvals interface, each squash out and not yet approved at its commit. It gives
        the zone, the change ID, the reviewer (the guard seat) and the time the squash was made.
