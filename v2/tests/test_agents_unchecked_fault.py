@@ -21,12 +21,9 @@ def test_tick_agents_unchecked_fault(scenario, harness, has_source, expect_fault
     for _ in range(2):
         rt.tick()
         assert team.state["a"]["agents_checked"] == team.state["a"]["starting_at"]
-        assert rt.files.exists(path) is expect_fault
-        if expect_fault:
-            lines = rt.files.read_text(path).splitlines()
-            assert len(lines) == 1
-            fault = parse_fault_line(lines[0])
-            assert fault is not None
-            assert (fault.reason, fault.tool, fault.folder) == (
-                "codex-agents-unchecked", "codeteam2", str(team.session("a").cwd)
-            )
+        lines = rt.files.read_text(path).splitlines() if rt.files.exists(path) else []
+        faults = [fault for fault in map(parse_fault_line, lines)
+                  if fault is not None and fault.reason == "codex-agents-unchecked"]
+        assert [(fault.tool, fault.folder) for fault in faults] == (
+            [("codeteam2", str(team.session("a").cwd))] if expect_fault else []
+        )

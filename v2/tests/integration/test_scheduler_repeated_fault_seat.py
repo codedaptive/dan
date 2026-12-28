@@ -21,9 +21,11 @@ from dan.testing.scheduler_codex import seat_harness_stand_in
     pytest.param("codex-queue-failed", "append", id="queue-append-fails"),
     pytest.param("codex-home-refused", "append", id="home-append-fails"),
     pytest.param("codex-trust-prompt", "lock", id="trust-lock-held"),
+    pytest.param("codex-trust-prompt", "repeat-oserror", id="trust-repeat-oserror"),
+    pytest.param("codex-trust-prompt", "repeat-runtimeerror", id="trust-repeat-runtimeerror"),
 ])
 def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in, fail_fault_append, hold_fault_lock,
-                                  fault_notes, reason, failure):
+                                  fault_notes, monkeypatch, reason, failure):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     team.t.m["lanes"] = [{"name": "a", "harness": "codex"}]
@@ -51,6 +53,16 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
             failed = fail_fault_append(rt, path)
         elif episode and failure == "lock":
             attempts = hold_fault_lock(rt, path)
+        elif episode and failure.startswith("repeat-"):
+            add = store.add
+            error = OSError("mail store locked") if failure == "repeat-oserror" else RuntimeError("mail store broken")
+
+            def add_or_fail(channel, sender, kind, recipient, target, body, *args, **kwargs):
+                if body.startswith("fault "):
+                    raise error
+                return add(channel, sender, kind, recipient, target, body, *args, **kwargs)
+
+            monkeypatch.setattr(store, "add", add_or_fail)
         if reason == "codex-trust-prompt":
             if episode:
                 herdr.screen = (panes / "idle-after-turn.txt").read_text()
@@ -69,12 +81,20 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
             rt.deliver(team.session("a"), mid, team.state)
         records = [parse_fault_line(line) for line in rt.files.read_text(path).splitlines()]
         assert [record.reason for record in records if record.reason != "lock-wait"] == (
-            [reason, reason] if episode and failure == "none" else [reason]
+            [reason, reason] if episode and failure != "append" else [reason]
         )
         assert sum(record.reason == "lock-wait" for record in records) == (1 if episode and failure == "lock" else 0)
     assert len(failed) == (1 if failure == "append" else 0)
     if failure == "lock":
         assert attempts
+        assert any(call.args[0].startswith(f"{team.session('a').display}: recorded {reason} fault unlocked")
+                   for call in rt.log.call_args_list)
+    elif failure == "append":
+        assert any(call.args[0].endswith(f": could not record {reason} fault: fault log unavailable")
+                   for call in rt.log.call_args_list)
+    elif failure.startswith("repeat-"):
+        assert any(call.args[0].startswith(f"{team.session('a').display}: recorded {reason} fault; "
+                                           f"repeat check failed: {error}") for call in rt.log.call_args_list)
     notes = fault_notes(store)
     if failure != "none":
         assert notes == []

@@ -11,9 +11,11 @@ from dan.testing.scheduler_codex import seat_harness_stand_in
 @pytest.mark.parametrize("failure,expected_reasons,expected_lock_wait", [
     pytest.param("none", 2, 0, id="restart-repeat"),
     pytest.param("append", 1, 0, id="restart-append-fails"),
-    pytest.param("lock", 1, 1, id="restart-lock-held"),
+    pytest.param("lock", 2, 1, id="restart-lock-held"),
+    pytest.param("repeat-oserror", 2, 0, id="restart-repeat-oserror"),
+    pytest.param("repeat-runtimeerror", 2, 0, id="restart-repeat-runtimeerror"),
 ])
-def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_fault_lock, fault_notes,
+def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_fault_lock, fault_notes, monkeypatch,
                                      failure, expected_reasons, expected_lock_wait):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
@@ -44,6 +46,16 @@ def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_
         failed = fail_fault_append(rt, path)
     elif failure == "lock":
         attempts = hold_fault_lock(rt, path)
+    elif failure.startswith("repeat-"):
+        add = store.add
+        error = OSError("mail store locked") if failure == "repeat-oserror" else RuntimeError("mail store broken")
+
+        def add_or_fail(channel, sender, kind, recipient, target, body, *args, **kwargs):
+            if body.startswith("fault "):
+                raise error
+            return add(channel, sender, kind, recipient, target, body, *args, **kwargs)
+
+        monkeypatch.setattr(store, "add", add_or_fail)
     herdr.screen = None
     herdr.completions["a"] = 4
     rt.tick()
@@ -53,6 +65,13 @@ def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_
     assert len(failed) == (1 if failure == "append" else 0)
     if failure == "lock":
         assert attempts
+        assert any(call.args[0].startswith("a: recorded restart fault unlocked") for call in rt.log.call_args_list)
+    elif failure == "append":
+        assert any(call.args == ("a: could not record restart fault: fault log unavailable",)
+                   for call in rt.log.call_args_list)
+    elif failure.startswith("repeat-"):
+        assert any(call.args[0].startswith(f"a: recorded restart fault; repeat check failed: {error}")
+                   for call in rt.log.call_args_list)
     notes = fault_notes(store)
     if failure != "none":
         assert notes == []
