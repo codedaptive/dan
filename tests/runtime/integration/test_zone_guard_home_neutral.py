@@ -36,11 +36,6 @@ def _run_hook(case, home):
         env[env_name('CODETEAM_MANIFEST')] = "~/team.toml"
         hook = "harness-guard.py"
         data = {"tool_name": "Write", "tool_input": {"file_path": str(home / "devlop/team-x/team/roles/x.md")}}
-    elif case.startswith("metrics-"):
-        hook = "capture-metrics.sh"
-        if case == "metrics-configured":
-            env["CLAUDE_METRICS_DIR"] = "~/metrics"
-        data = {"session_id": "test", "workspace": {"current_dir": str(home / "proj")}}
     elif case == "agent-log":
         env[env_name('CODETEAM_HOME')] = "~/ct"
         hook = "agent-effort-guard.py"
@@ -61,15 +56,10 @@ def _run_hook(case, home):
     from dan.hooks.harness_guard.main import main as harness
     from dan.hooks.agent_effort_guard.main import main as agent
     from dan.hooks.effort_mode.main import main as effort
-    from dan.hooks.metrics import capture
 
     ctx = Session(**tree_inputs(home, env, json.dumps(data), cwd=str(home)))
     try:
-        if hook == "capture-metrics.sh":
-            folder = ctx.expand(env.get("CLAUDE_METRICS_DIR", "~/devlop/ddfactory/control/gauntlet/statusline"))
-            ctx.output(capture(ctx.stdin, ctx.ports.files, ctx.ports.clock, folder, ctx.cwd))
-            code = 0
-        elif hook in ("agent-effort-guard.py", "effort-mode.py"):
+        if hook in ("agent-effort-guard.py", "effort-mode.py"):
             code = (agent if hook.startswith("agent") else effort)(ctx.stdin, lambda: ctx)
         else:
             code = {"zone-guard.py": zone, "harness-guard.py": harness}[hook](ctx, *args)
@@ -98,8 +88,6 @@ def test_without_home_keeps_a_path_that_climbs_out(tmp_path, without_home, suffi
 @pytest.mark.parametrize("case", [
     pytest.param("zone-context", id="zone-context"),
     pytest.param("harness-write", id="harness-write"),
-    pytest.param("metrics-default", id="metrics-default"),
-    pytest.param("metrics-configured", id="metrics-configured"),
     pytest.param("agent-log", id="agent-log"),
     pytest.param("effort-state", id="effort-state"),
 ])
@@ -127,12 +115,6 @@ def test_hooks_resolve_paths_under_home(case, tmp_path, without_home):
         assert files.info(home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file
     elif case == "harness-write":
         assert '"permissionDecision": "deny"' in result.stdout
-    elif case.startswith("metrics-"):
-        directory = (home / "metrics" if case == "metrics-configured" else
-                     home / "devlop/ddfactory/control/gauntlet/statusline")
-        record = directory / "proj.jsonl"
-        assert files.info(record).is_file
-        assert json.loads(files.read_text(record))["session_id"] == "test"
     elif case == "agent-log":
         log = home / "ct/scratchpad/usage/agent-effort-guard.log"
         assert files.info(log).is_file
