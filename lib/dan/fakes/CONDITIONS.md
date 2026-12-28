@@ -213,3 +213,13 @@
 - `set_screen(terminal, text, machine=None)` replaces the terminal's whole screen with `text`, finding it as `get` does, so a later `read` returns exactly `text`; fake only, the real core has no such verb — tests/unit/test_dan_fake_terminals_state.py::test_set_screen
 - `set_input(hook)` replaces the input hook given at construction: later `send`, `keys` and `interrupt` deliver `(address, text)` to `hook`, and `None` stops delivery while `send` still succeeds; fake only — tests/unit/test_dan_fake_terminals_state.py::test_set_input
 - `list_all(labels=None, machine=None)` returns every terminal, live and finished, with the same label and machine filters as `list`; a terminal removed with `rm` is gone, and `list` still shows live terminals only; fake only — tests/unit/test_dan_fake_terminals_state.py::test_list_all
+
+## promotion
+
+- `FakePolicy(fixtures)` (dan.fakes.promotion) looks each answer up in the shared fixture files and evaluates nothing — lib/dan/contracts/test_promotion.py::test_evaluate
+- `promotion_cases(fixture)` turns one fixture file into one case per evaluate step: a step's `policy` replaces the file's, its `results` follow the file's, and its `revision_of` gives the revisions — lib/dan/contracts/test_promotion.py::test_evaluate
+
+## team memory
+
+- `FakeTeamMemory(retire_failures=...)` returns those outcomes from `decide` and `set_milestone_status` — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes
+- With no `retire_failures`, both return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status

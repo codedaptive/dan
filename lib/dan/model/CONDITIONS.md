@@ -118,3 +118,14 @@
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
 - `is_backporter(key, row)` is true when the row's role, or the key when the row has no role, is `backporter` in any case — lib/dan/tests/test_is_backporter.py::test_is_backporter
+
+## promotion
+
+- `Evaluation.from_answer` reads `eligible`, the requirement names and the `missing`, `failed`, `held` and `stale` lists; an `eligible` that is absent or not a bool raises `PolicyFault("unreadable-json")` — tests/unit/test_dan_model_promotion.py::test_from_answer
+- `Evaluation.reasons` holds each requirement's `alternatives` unchanged — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_answer
+- `PolicyResult.to_json()` gives the result's fields, `evidence` as a list, with `supersedes` only when set — tests/unit/test_dan_model_policy_result.py::test_to_json
+- `PolicyFault(outcome, detail)` carries the outcome a caller branches on — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_fault
+
+## team memory
+
+- `RetireOutcome(state, fact_id, reason)` is plain data; `state` is one of `settled`, `still active`, `unknown` — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes
