@@ -3,7 +3,6 @@ import datetime as dt
 
 from dan.model.errors import HerdrError, TerminalError
 from dan.model.mail import FLAG_NO_WAKE
-from dan.model.scheduler import START_GRACE_S
 from dan.policy.at_input import AT_INPUT
 from dan.policy.turn_statuses import TURN_STATUSES
 from dan.ports.team import AgentCheck
@@ -19,6 +18,7 @@ from .pending_request import pending_request
 from .plan import plan
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
+from .settle_startup_mail import settle_startup_mail
 from .start_or_hold import start_or_hold
 from .tabs_in_use import tabs_in_use
 from .timed_wake_sent import timed_wake_sent
@@ -48,7 +48,7 @@ def tick(self):
         loaded = base.get(k, {})
         turn_before = loaded.get("turn") if loaded.get("turn_of") == address else None
         if turn and not rec.get("first_turn_seen"):
-            rec.update({"first_turn_seen": True, "startup_mids": [], "awaiting_turn": False})
+            rec.update({"first_turn_seen": True, "awaiting_turn": False})
         was = rec.get("status")
         turned = s != "absent" and turn_before is not None and turn > turn_before
         if turned and rec.get("awaiting_turn"):
@@ -91,7 +91,6 @@ def tick(self):
             if s in TURN_STATUSES:
                 rec["awaiting_turn"] = False
                 rec["first_turn_seen"] = True
-                rec["startup_mids"] = []
                 rec["api_error"] = None
             if s != "blocked":
                 rec["alerted"] = False
@@ -105,8 +104,7 @@ def tick(self):
                         "walk_keys": 0, "walk_capped": False})
         if s == "absent" or (was != s and s != "blocked"):
             rec.update({"prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
-        if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
-            self._put_back_startup_mail(k, rec)
+        settle_startup_mail(self, k, rec, s, turn_before, now)
     self.ingest_v1_inboxes()
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}

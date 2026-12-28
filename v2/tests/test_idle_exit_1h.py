@@ -2,6 +2,7 @@
 """Idle exit deadlines, affected lane folders and the detached make invocation."""
 import importlib
 import tomllib
+from dataclasses import replace
 
 import pytest
 from dan.fakes.terminals import FakeTerminals
@@ -90,11 +91,16 @@ def test_clean_idle_lane_folder(tmp_path, manifest, relative):
     assert jobs[0].argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(CT_HOME / "zone" / "zone.mk"),
                             "zone-clean")
     assert "MAKEFILES" not in jobs[0].env
-    assert jobs[0].env["CODETEAM_HOME"] == str(CT_HOME)
+    assert "CODETEAM_HOME" not in jobs[0].env
 
 
-@pytest.mark.parametrize("exists", [True, False], ids=["detached-clean", "missing-folder"])
-def test_start_zone_clean(tmp_path, monkeypatch, exists):
+@pytest.mark.parametrize("exists, caller_env", [
+    pytest.param(True, None, id="detached-clean"),
+    pytest.param(False, None, id="missing-folder"),
+    pytest.param(True, {"MAKEFILES": "caller.mk", "CODETEAM_HOME": "stale-home", "HOME": "caller-home"},
+                 id="caller-makefiles"),
+])
+def test_start_zone_clean(tmp_path, monkeypatch, exists, caller_env):
     from dan.scheduler.start_zone_clean import start_zone_clean
 
     folder, home = tmp_path / "tree with spaces", tmp_path / "home with spaces"
@@ -103,14 +109,17 @@ def test_start_zone_clean(tmp_path, monkeypatch, exists):
     loop.capture_job(rt.ports.proc, "make", calls)
     if exists:
         rt.files.ensure_folder(folder)
-    assert start_zone_clean(rt.ports, folder, home) is exists
+    ports = replace(rt.ports, child_env=lambda: caller_env) if caller_env is not None else rt.ports
+    assert start_zone_clean(ports, folder, home) is exists
     assert len(calls) == int(exists)
     if exists:
         job, = calls
         assert job.argv == ("make", "--no-print-directory", "-C", str(folder), "-f", str(home / "zone" / "zone.mk"), "zone-clean")
         assert job.cwd == str(folder)
         assert "MAKEFILES" not in job.env
-        assert job.env["CODETEAM_HOME"] == str(home)
+        assert "CODETEAM_HOME" not in job.env
+        if caller_env is not None:
+            assert job.env["HOME"] == "caller-home"
         assert job.new_session and not job.stdin
         assert rt.ports.proc.pid_alive(next(iter(rt.ports.proc.processes)))
         assert rt.clock.monotonic() == 0

@@ -2,6 +2,7 @@ import copy
 import datetime as dt
 
 from dan.model.errors import TerminalError
+from dan.paths.clean_make_env import clean_make_env
 from dan.paths.zone_clean_argv import zone_clean_argv
 from dan.scheduler.answer_exit_dialog import answer_exit_dialog
 from dan.scheduler.end_turn import end_turn
@@ -110,7 +111,7 @@ def _running(team, terminals):
 def _clean_build_output(ports, team):
     """Run make zone-clean in each zone worktree where no process is working."""
     folders = ports.zone_folders(team, team.team_json()["lanes"])
-    env = dict(ports.env, CODETEAM_HOME=str(CT_HOME))
+    env = clean_make_env(ports.env)
     for folder in folders:
         if not own_work_tree(ports.git, ports.files, folder):
             continue

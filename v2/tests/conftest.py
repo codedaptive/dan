@@ -191,12 +191,12 @@ def halt_teams(tmp_path, monkeypatch):
     from dan.team.constants import CT_HOME
 
     files = None
+    make_envs = []
 
     def clean(request):
         assert request.argv == ("make", "--no-print-directory", "-C", request.cwd, "-f", str(CT_HOME / "zone" / "zone.mk"),
                                 "zone-clean")
-        assert "MAKEFILES" not in request.env
-        assert request.env["CODETEAM_HOME"] == str(CT_HOME)
+        make_envs.append(dict(request.env))
         for name in ("cargo-target", "target", ".build"):
             artifact = Path(request.cwd) / name / "artifact"
             assert artifact.is_relative_to(tmp_path)
@@ -215,9 +215,11 @@ def halt_teams(tmp_path, monkeypatch):
                 _halt_zone(team.ports.files, zone, case == "not-own-work-tree" and zone == zones[0][0])
         files = teams[0].ports.files
         ports = commands(files=files, zone_folders=lambda team, lanes: zones[teams.index(team)],
-                         someone_inside=lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
+                         someone_inside=lambda folder: case == "someone-inside" and Path(folder) == zones[0][0],
+                         env={"HOME": str(tmp_path), "MAKEFILES": str(tmp_path / "caller.mk"),
+                              "CODETEAM_HOME": str(tmp_path / "stale-home")})
         rt = make_runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=FakeStore())
-        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt, commands=ports)
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt, commands=ports, make_envs=make_envs)
 
     return build
 
