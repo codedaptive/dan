@@ -144,7 +144,7 @@ class RoleValues(Resources):
                 self.PROCESS_RULE_OTHER_TEAMS
                 if owner is t
                 else self.PROCESS_RULE.format(
-                    orc=t.orc_name(), say=f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {owner.manifest} general"
+                    orc=t.orc_name(), say=f"{self.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {t.manifest} general"
                 )
                 if owner
                 else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
