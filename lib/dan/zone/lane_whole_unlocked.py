@@ -15,20 +15,19 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.zone.lane_failures_gone import lane_failures_gone
+from dan.zone.record_skipped import record_skipped
 from dan.zone.storage import matches
 
 
 def _unlocks(r2: dict, d: str, named: set[str], since: dt.datetime, groups: tuple, root: Path,
              key_parts: Callable, key_groups: Callable, *, ports) -> bool:
-    """Whether record r2 is a later PASS in the same groups that covers the failing tests of DIR d."""
     _, d2, f2 = key_parts(r2.get("key") or "")
     if not d2 or r2.get("result") != "PASS" or key_groups(r2.get("key") or "") != groups \
             or dt.datetime.fromisoformat(r2["time"]) <= since:
         return False
+    if record_skipped(r2) > 0:
+        return False
     d2 = ports.rules.lane_rel_path(d2, root)
-    # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (one test file: Q-23.1,
-    # codegraph's Makefile refuses filters), as a whole word of its last lines, not a substring ('zone' is not
-    # 'bin/zone-tool'); or a whole pass of a wider DIR. Paths compare in lane_rel_path's spelling.
     narrower = d2 != d and (d == "." or d2.startswith(d + "/")) and d2 in named
     wider = not f2 and d2 != d and (d2 == "." or d.startswith(d2 + "/"))
     return bool(d2 == d and f2) or narrower or wider
