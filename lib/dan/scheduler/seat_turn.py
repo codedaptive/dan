@@ -2,14 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.model.team import Session
-from dan.paths.codex_home import codex_home
 
 from .codex_seat import codex_seat
 from .codex_turn import CodexTurn
 from .prepare_point import launch_context
 from .read_codex_turn import read_codex_turn
+from .seat_codex_home import seat_codex_home
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -20,9 +19,8 @@ def seat_turn(rt: Runtime, s: Session, rec: dict) -> CodexTurn | None:
     if not (sid and codex_seat(rt, s.key)):
         return None
     env = {**rt.ports.child_env(), **launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")}
-    try:
-        home = codex_home(env, rt.files.expanduser)
-    except CodexLaunchRefused:
+    home = seat_codex_home(rt, s, rec, env, rt.files.expanduser)
+    if home is None:
         return None
     pattern = home / "sessions/*/*/*" / f"rollout-*-{sid}.jsonl"
     hits = sorted(rt.files.glob(str(pattern)), key=lambda path: rt.files.info(path).mtime)

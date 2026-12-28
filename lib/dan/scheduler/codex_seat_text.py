@@ -31,18 +31,18 @@ def _refresh_words(rt: Runtime) -> set[str]:
     return {c.split(" ", 1)[0] for c in commands} - {"/clear"}
 
 
-def codex_seat_text(rt: Runtime, s: Session, text: str, ctx: dict[str, str] | None = None) -> str:
+def codex_seat_text(rt: Runtime, s: Session, rec: dict, text: str, ctx: dict[str, str] | None = None) -> str:
     if text == "/compact" or text.startswith("/compact "):
         return "/compact"
     if text in (RESUME_LINE, "/recover-from-compact"):
-        root = codex_plugin_root(rt, s, ctx)
+        root = codex_plugin_root(rt, s, rec, ctx)
         recover = (str(root / "commands" / "recover-from-compact.md") if root
                    else "commands/recover-from-compact.md in the ccdan plugin")
         return CODEX_RESUME_LINE.format(recover=recover)
     match = _COMMAND.match(text)
     if not match or text.split(" ", 1)[0] not in _refresh_words(rt):
         return text
-    path = _command_path(rt, codex_plugin_root(rt, s, ctx), match[1])
+    path = _command_path(rt, codex_plugin_root(rt, s, rec, ctx), match[1])
     if match[2] is None:
         return CODEX_COMMAND_LINE.format(path=path)
     return CODEX_COMMAND_ARGUMENTS.format(path=path, args=match[2])
