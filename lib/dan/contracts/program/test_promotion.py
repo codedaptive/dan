@@ -1,0 +1,37 @@
+import json
+import os
+from pathlib import Path
+import shutil
+
+import pytest
+
+from dan.adapters.ccwko import Ccwko
+from dan.adapters.files import LocalFiles
+from dan.adapters.proc import ProcAdapter
+from dan.fakes.promotion import FakePolicy
+from dan.fakes.promotion_cases import promotion_cases
+from dan.paths.local_binary import local_binary
+
+
+_folder = os.environ.get("CCWKO_FIXTURES")
+_fixtures = [json.loads(path.read_text()) for path in sorted(Path(_folder).glob("*.json"))] if _folder else []
+_cases = [case for fixture in _fixtures for case in promotion_cases(fixture)]
+
+
+@pytest.fixture(params=["ccwko", "fake"])
+def promotion_policy(request):
+    if request.param == "fake":
+        return FakePolicy(_fixtures)
+    binary = local_binary(os.path.expanduser, "ccwko")
+    if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
+        binary = shutil.which("ccwko")
+        if binary is None:
+            pytest.skip("ccwko not installed")
+    return Ccwko(ProcAdapter(), LocalFiles(), binary)
+
+
+@pytest.fixture(params=_cases or [None], ids=lambda case: case["name"] if case else "no-fixtures")
+def promotion_case(request):
+    if request.param is None:
+        pytest.skip("no fixtures")
+    return request.param

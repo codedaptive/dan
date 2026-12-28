@@ -1,0 +1,81 @@
+# codechi:test zut
+import json
+
+import pytest
+
+from dan.adapters.ccwko import Ccwko
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.fakes.proc import FakeProc
+from dan.model.errors import PolicyFault
+from dan.model.process import Result
+
+
+@pytest.mark.parametrize("answer", [pytest.param({
+    "ok": True, "eligible": False, "transition": "integration", "parent": "develop-1.0", "scope": "lib",
+    "state": "closed",
+    "requirements": [
+        {"requirement": "zone-test", "status": "satisfied", "alternatives": [
+            {"name": "zone-test", "revision": "r2", "status": "pass", "result": "zt-2"}]},
+        {"requirement": "combined-test|ccjin-proven", "status": "stale", "alternatives": [
+            {"name": "combined-test", "revision": "r2", "status": "stale", "result": None},
+            {"name": "ccjin-proven", "revision": "r2", "status": "missing", "result": None}]},
+    ],
+    "missing": [], "failed": [], "held": [], "stale": ["combined-test|ccjin-proven"],
+}, id="ineligible-example")])
+def test_evaluate_answer(answer):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    calls = []
+
+    def run(invocation):
+        argv = invocation.argv
+        calls.append((argv, json.loads(files.read_text(argv[13])), json.loads(files.read_text(argv[15]))))
+        return 0, Result(0, json.dumps(answer).encode())
+
+    proc.programs["ccwko"] = run
+    policy = {"transitions": {"integration": {"default": ["zone-test"]}}}
+    results = [{"id": "zt-2", "name": "zone-test", "outcome": "pass"}]
+    evaluated = Ccwko(proc, files, "ccwko").evaluate(
+        "integration", "develop-1.0", "r2", "lib", policy, results, revisions={"approval": "C1"})
+    assert evaluated.eligible is False
+    assert evaluated.requirements == ("zone-test", "combined-test|ccjin-proven")
+    assert evaluated.missing == ()
+    assert evaluated.failed == ()
+    assert evaluated.held == ()
+    assert evaluated.stale == ("combined-test|ccjin-proven",)
+    assert evaluated.reasons == (
+        ({"name": "zone-test", "revision": "r2", "status": "pass", "result": "zt-2"},),
+        ({"name": "combined-test", "revision": "r2", "status": "stale", "result": None},
+         {"name": "ccjin-proven", "revision": "r2", "status": "missing", "result": None}),
+    )
+    assert len(calls) == 1
+    argv, written_policy, written_results = calls[0]
+    assert argv == ("ccwko", "evaluate", "--transition", "integration", "--parent", "develop-1.0",
+                    "--revision", "r2", "--revision-of", "approval=C1", "--scope", "lib", "--policy",
+                    argv[13], "--results", argv[15], "--json")
+    assert written_policy == {"transitions": {"integration": {"default": ["zone-test"]}}}
+    assert written_results == [{"id": "zt-2", "name": "zone-test", "outcome": "pass"}]
+
+
+@pytest.mark.parametrize("code,stdout,outcome", [
+    pytest.param(3, b'{"rule":"bad-policy"}', "bad-policy", id="bad-policy"),
+    pytest.param(3, b'{"rule":"transition-unknown"}', "transition-unknown", id="transition-unknown"),
+    pytest.param(3, b'{"rule":"bad-results"}', "bad-results", id="bad-results"),
+    pytest.param(2, b"", "exit 2", id="exit-without-rule"),
+    pytest.param(0, b'{"ok":false}', "ok-false", id="ok-false"),
+    pytest.param(0, b"not json", "unreadable-json", id="not-json"),
+    pytest.param(0, b'{"ok":true,"eligible":"yes"}', "unreadable-json", id="eligible-not-bool"),
+    pytest.param(0, b'{"ok":true}', "unreadable-json", id="eligible-missing"),
+    pytest.param(None, b"", "missing-binary", id="missing-binary"),
+])
+def test_evaluate_fault(code, stdout, outcome):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    if code is not None:
+        proc.programs["ccwko"] = lambda invocation: (0, Result(code, stdout))
+    with pytest.raises(PolicyFault) as error:
+        Ccwko(proc, files, "ccwko").evaluate("integration", "develop-1.0", "r2", "lib", {}, [])
+    assert error.value.outcome == outcome
