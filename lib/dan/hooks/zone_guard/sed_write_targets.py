@@ -1,10 +1,8 @@
 import fnmatch
-import os
 import re
 from collections import Counter
 from pathlib import Path
 
-from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.lane_session import lane_session
@@ -13,41 +11,39 @@ from dan.hooks.zone_guard.sed_read_script import sed_read_script
 from dan.hooks.zone_guard.sed_script_targets import sed_script_targets
 from dan.hooks.zone_guard.sed_scripts import sed_scripts
 from dan.hooks.zone_guard.segments import segments
-from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.stream_script_word import stream_script_word
 from dan.hooks.zone_guard.writer_options import writer_options
 
 
-def _write_words(plain, options):
+def _write_words(plain, options, args):
     words = tokens(plain)
     operands = Counter(word for key, word in options if key == "operand")
     if any(key in ("i", "I", "in-place") for key, _ in options):
         yield from words
         yield from operands
         return
-    own = next((rest for rest in (strip_prefix(split_redirects(seg)[0])[1] for seg in segments(words))
-                if rest and os.path.basename(rest[0]) in ("sed", "gsed")), [])
-    yield from Counter(words) - (Counter(own) & operands)
+    yield from Counter(words) - (Counter(args) & operands)
 
 
-def _repeated_script(command, word, options):
+def _repeated_script(command, word, options, args):
     name = Path(word).name
     if not name or stream_script_word(word):
         return False
-    plain = command.translate(str.maketrans("", "", "'\"\\"))
-    if len(re.findall(rf"{re.escape(name)}(?![\w.-])", plain)) > 1:
+    plain = command.translate(str.maketrans("", "", "'\"\\")).replace("`", " ")
+    if len(re.findall(rf"{re.escape(name)}(?![\w.-])", plain, re.IGNORECASE)) > 1:
         return True
-    for token in _write_words(plain, options):
-        pattern = re.sub(r"\{[^{}]*\}", "*", token)
-        if re.search(r"[*?\[]", pattern) and fnmatch.fnmatchcase(name, Path(pattern).name):
+    for pattern in _write_words(plain, options, args):
+        while (reduced := re.sub(r"\{[^{}]*\}", "*", pattern)) != pattern:
+            pattern = reduced
+        if re.search(r"[*?\[]", pattern) and fnmatch.fnmatchcase(name.lower(), Path(pattern).name.lower()):
             return True
     return False
 
 
-def _parse(ctx, options, index, cwd, fallback_texts):
+def _parse(ctx, options, args, index, cwd, fallback_texts):
     kind, value = options[index]
     if kind == "f":
-        if _repeated_script(ctx.state.TOP_LEVEL_COMMAND, value, options):
+        if _repeated_script(ctx.state.TOP_LEVEL_COMMAND, value, options, args):
             fallback_texts.append(ctx.state.TOP_LEVEL_COMMAND)
             return None, f"sed: the command writes the sed script it reads: `{value}`"
         text = sed_read_script(ctx, value, cwd)
@@ -63,14 +59,14 @@ def _parse(ctx, options, index, cwd, fallback_texts):
     return parsed, None
 
 
-def _collect(ctx, options, cwd, fallback_texts):
+def _collect(ctx, options, args, cwd, fallback_texts):
     scripts, ambiguous = sed_scripts(options)
     targets = []
     failure = None
     file_failure = None
     parsed_any = False
     for index in scripts:
-        parsed, reason = _parse(ctx, options, index, cwd, fallback_texts)
+        parsed, reason = _parse(ctx, options, args, index, cwd, fallback_texts)
         if parsed is None:
             failure = failure or reason
             if options[index][0] == "f":
@@ -109,7 +105,7 @@ def sed_write_targets(ctx, options: list[tuple[str, str]], args: list[str],
     if reason := _script_refusal(ctx, options, process):
         return [], reason
     fallback_texts = []
-    targets, failure, file_failure = _collect(ctx, options, cwd, fallback_texts)
+    targets, failure, file_failure = _collect(ctx, options, args, cwd, fallback_texts)
     if lane_session(ctx):
         return targets, failure
     if file_failure and not designer_seat(ctx):
