@@ -31,6 +31,9 @@ def test_job_line(zone_ports, extra, expected):
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, None),
     ("running", "run", {"started": 1600000000}, "T: stopping (SIGTERM sent; the runner settles it)\n",
      {"state": "running", "stopped": 42.0, "reason": "cancelled"}, 15),
+    pytest.param("running", "run", {"started": 1600000000, "ps_fails": True},
+                 "T: stopping (SIGTERM sent; the runner settles it)\n",
+                 {"state": "running", "stopped": 42.0, "reason": "cancelled"}, 15, id="ps-fails"),
     pytest.param("running", "run", {"started": 1600000000, "claim": True},
                  "T: stopping (SIGTERM sent; the runner settles it)\n",
                  {"state": "running", "stopped": 42.0, "reason": "cancelled"}, 15, id="runner-marker"),
@@ -55,7 +58,7 @@ def test_job_line(zone_ports, extra, expected):
     ("running", "slot", {}, "T: a running slot job cannot be stopped by job cancel; left as it is\n",
      {"state": "running", "stopped": None, "reason": None}, None),
 ])
-def test_job_cancel(zone_ports, tmp_path, capsys, state, kind, extra, line, written, signalled):
+def test_job_cancel(zone_ports, tmp_path, capsys, monkeypatch, state, kind, extra, line, written, signalled):
     zone_ports.proc.programs["build"] = lambda call: (3600, Result(0))
     pid = zone_ports.proc.spawn_detached(["build"])
     zone_ports.clock.sleep(42)
@@ -63,10 +66,14 @@ def test_job_cancel(zone_ports, tmp_path, capsys, state, kind, extra, line, writ
     if extra.get("claim"):
         zone_ports.files.ensure_folder(tmp_path)
         zone_ports.files.write(job_claim_marker(tmp_path, "T"), "claim")
+    if extra.get("ps_fails"):
+        def kill_tree(root, sig):
+            zone_ports.proc.signal(root, sig)
+        monkeypatch.setattr(zone_ports.proc, "kill_tree", kill_tree)
     zone_ports.rules.store_job(zone_ports, tmp_path, "T", {
         "ticket": "T", "kind": kind, "class": "dev", "state": state, "submitted": 1, "key": "k", "command": [],
         "worktree": "/scratch", "test_flags": [], "record": None, "env": {}, "pid": pid,
-        **{k: v for k, v in extra.items() if k != "claim"}})
+        **{k: v for k, v in extra.items() if k not in ("claim", "ps_fails")}})
     assert cmd_job_cancel(["T"], ports=zone_ports) == 0
     assert capsys.readouterr().out == line
     saved = json.loads(zone_ports.files.read_text(tmp_path / "T.json"))
