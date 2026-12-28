@@ -14,6 +14,7 @@ from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.landing.reach.dependencies import reach
 from dan.landing.reach.paths import changed_files
 from dan.landing.records.notices import ready_to_builder
+from dan.landing.records.record_result import record_result
 from dan.landing.shared.commands import out
 from dan.paths.testfile_rules import is_test_file
 from dan.ports.landing import LandingPorts
@@ -39,6 +40,7 @@ def approve_docs_seat(ports: LandingPorts, team: Team, zone: str, made) -> None:
         approval_storage.save_approval(
             ports, team, zone, commit, "docs-seat", approval_storage.approved_commit(ports, team, zone)
         )
+        record_result(ports, team, "approval", "pass", commit, zone, "codeteam-land", [f"land/approvals/{commit}.json"])
     ports.emit(f"approved {made.change_id} {commit} by the landing tool (docs, no review)")
     ready_to_builder(team, zone, made.change_id, commit, "it crosses no zone: land it now")
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 
+from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, git, out
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
@@ -47,7 +48,9 @@ def record_publish_evidence(ports: LandingPorts, team: Team, rec: dict, g7_passe
         name = "g7-no-new-failure"
     else:
         name = "g7-passed"
-    add_evidence(ports, team, name, out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}"))
+    tip = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
+    add_evidence(ports, team, name, tip)
+    record_integration_result(ports, team, name, "pass", tip)
 
 
 def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str | None:

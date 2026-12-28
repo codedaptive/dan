@@ -16,7 +16,8 @@ from dan.landing.landing.step_fault import step_fault
 from dan.landing.landing.steps import step_results
 from dan.landing.landing.workspace import Lock, team_env
 from dan.landing.publication.gate import prove_landing
-from dan.landing.shared.commands import die, now
+from dan.landing.records.record_integration_result import record_integration_result
+from dan.landing.shared.commands import die, now, out
 from dan.landing.shared.records import save_record
 from dan.landing.shared.tool_fault_notice import tool_fault_notice
 from dan.landing.shared.without_dead_g7 import without_dead_g7
@@ -49,9 +50,11 @@ def cmd_g7_run(ports: LandingPorts, team: Team, a: object) -> None:
         ports.emit("combined-tests-run: no combined integration test steps wait")
         raise SystemExit(PASSED)
     folder = team.root / INTEGRATION_FOLDER
+    tip = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
     results = step_results(ports, folder, steps, team_env(ports, team, "integration"),
                            on_result=partial(_judge_and_print, ports, team, folder), keep_text=True)
     failures = _record_step_failures(ports, team, rec, folder, results)
+    record_integration_result(ports, team, "g7-passed", "fail" if failures else "pass", tip)
     passed = sum(r["outcome"] == "PASS" for r in results)
     ports.emit(f"combined-tests-run: {passed} of {len(results)} steps passed", flush=True)
     raise SystemExit(FAILED if failures else PASSED)

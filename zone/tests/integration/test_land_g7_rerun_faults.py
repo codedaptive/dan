@@ -179,6 +179,8 @@ def test_g7_run_records_fault(land_case, output, is_fault):
     ports.files.write_text(team.root / "record.json", json.dumps({"result": "FAIL", "log": "test.log"}))
     ports.files.write_text(team.root / "test.log", "FAILED tests/unit/test_example.py::test_one\n")
     ports.proc.programs["/bin/sh"] = lambda invocation: (120, Result(1, output.encode()))
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0, b"0123456789abcdef\n") if invocation.argv[1:] == (
+        "rev-parse", f"refs/heads/{team.integration}") else Result(1))
     with pytest.raises(SystemExit) as stopped:
         g7.cmd_g7_run(ports, team, None)
     assert stopped.value.code == 3

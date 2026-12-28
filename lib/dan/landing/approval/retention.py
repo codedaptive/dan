@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from dan.landing.approval.records import approval_record
+from dan.landing.records.record_result import record_result
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -70,12 +71,18 @@ def save_kept_approval(
     approved: str,
     *,
     moved: bool = False,
+    result: bool = True,
 ) -> None:
     """Re-record the approval of the zone's squash out at current that kept_approval kept as (how, since): save it with
     how and the approved commit, then print the re-record line, which names the squash by change_id, marked moved for
     a zone move's squash."""
     how, since = kept
     ports.save_approval(team, zone, current, how, approved)
+    if result:
+        record_result(
+            ports, team, "approval", "pass", current, zone, "codeteam-land",
+            [f"land/approvals/{current}.json"], replaces=(approved,),
+        )
     ports.output(
         f"re-recorded {change_id} {current} ({'moved, ' if moved else ''}"
         f"{'no change' if how == 're-record' else 'only the recorded fix'} since {since})"

@@ -10,6 +10,7 @@ from dan.landing.approval.records import approval_record, fix_record, zone_appro
 from dan.landing.land_files import (
     LANDING_FILE,
 )
+from dan.landing.records.record_result import record_result
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -81,10 +82,22 @@ def save_approval(
     ports.files.ensure_folder(folder)
     path = folder / f"{commit_id}.json"
     save_record(ports, path, record)
-    # Removed after the write, so a reader never finds the zone with no approval in between.
-    for other, approval in others:
-        if other != path and approval.get("commit_id") not in kept:
-            ports.files.remove(other, missing_ok=True)
+    _remove_replaced(ports, team, zone, path, others, kept)
+
+
+def _remove_replaced(
+    ports: LandingPorts, team: Team, zone: str, path: Path, others: list[tuple[Path, dict]], kept: set[str]
+) -> None:
+    removed = [(other, row) for other, row in others if other != path and row.get("commit_id") not in kept]
+    for other, _ in removed:
+        ports.files.remove(other, missing_ok=True)
+    if not removed or kept:
+        return
+    for commit in _kept(ports, team, removed):
+        record_result(
+            ports, team, "approval", "fail", commit, zone, "codeteam-land",
+            [f"land/approvals/{path.name}"], replaces=(commit,),
+        )
 
 
 def _kept(ports: LandingPorts, team: Team, others: list[tuple[Path, dict]]) -> set[str]:

@@ -9,6 +9,7 @@ from dan.landing.records.evidence import (
     add_evidence,
     record_publish_evidence,
 )
+from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, out
 from dan.landing.shared.records import save_record
 from dan.manifest.landing import jin2
@@ -68,6 +69,7 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             return left, None, None
         if current:
             add_evidence(ports, team, "ccjin-proven", tip)
+            record_integration_result(ports, team, "ccjin-proven", "pass", tip)
         if current and integration_tip(ports, team, folder) != tip:
             die(ports, "publication: integration moved after proof; nothing published", GATE)
         _detach_base(ports, team, base)

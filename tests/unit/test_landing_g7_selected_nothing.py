@@ -47,6 +47,7 @@ def test_cmd_g7_run(case, capsys, output, content, kind, expected, selected_noth
                   "missing-failed": (1, f"zone-test: NO TESTS (exit 1); record {record}\n"),
                   "pass": (0, f"zone-test: PASS (exit 0); record {record}\n")}[output]
     ports.proc.programs["/bin/sh"] = lambda invocation: (0, Result(code, text.encode()))
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0, b"tip\n"))
     step = f"{kind} app (app)"
     landing = team.dir / LANDING_FILE
     team.save_record(landing, {"time": "t", "base": "origin",
