@@ -18,6 +18,7 @@ def test_run_tool(ports, held, expected):
         forward.receive(signal.SIGTERM, None)
     code = run_tool(ports, forward, "tool", ["argument"])
     pid = next(pid for pid, child in ports.proc.processes.items() if child.invocation.argv[0] == "tool")
+    assert ports.proc.processes[pid].invocation.stdin_null is True
     assert code == expected
     if held:
         assert ports.proc.processes[pid].exit_signal == signal.SIGTERM

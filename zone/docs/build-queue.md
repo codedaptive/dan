@@ -200,7 +200,10 @@ nothing for <M.m> min (...); last output: <line>` line on stderr, ends the tree 
 HUP, USR1 and USR2 on at once and INT and QUIT after 2 s. Both supervisors register each of these signals only where
 the platform has it: on Windows only TERM and INT, and INT alone is delayed. Both start the tool in its own process
 group (ADR 2072), so a terminal's INT or QUIT reaches only the supervisor, which passes it on 2 s later; on Windows the
-interrupt reaches the tool as `CTRL_BREAK_EVENT`. A gated call inside a runner job, or one with no job file,
+interrupt reaches the tool as `CTRL_BREAK_EVENT`. Both also give the tool its input from `/dev/null`, so a tool that
+reads the terminal from its own group gets end-of-input instead of stopping on SIGTTIN. A hung build's survivors are
+ended with the platform's kill signal (SIGKILL where the platform has it, SIGTERM otherwise). A gated call inside a
+runner job, or one with no job file,
 execs the tool at once. A SIGKILL sent to the slot's own pid alone cannot be passed
 on: the tool runs on, and the runner settles the job `done` with exit `"unknown"` (SPEC-build-job-exit §2.5).
 Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the runner's backstop on
