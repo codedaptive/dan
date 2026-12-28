@@ -266,8 +266,9 @@ parents (`docs/_public`, `docs/internal`) alike. For the hook's team location, `
 `$HOME/devlop/team-dan/design/dan`. The guard treats that resolved production checkout and its descendants as inside
 this repository, using case-folded path comparison.
 
-The status-line metrics capture hook uses a non-empty `CLAUDE_METRICS_DIR`, expanding a leading home or named-user
-home, or defaults to `$HOME/.local/state/ccdan/statusline` when the variable is unset or empty.
+The status-line metrics capture hook uses a non-empty `CLAUDE_METRICS_DIR`, expanding a leading home or resolvable
+named-user home, or defaults to `$HOME/.local/state/ccdan/statusline` when the variable is unset or empty. An unknown
+`~user` remains literal, so the hook writes under that relative path in its working directory.
 
 The lane's own copies, as the guard knows them, are its standing worktree folder (`workcrews/<lane>/`),
 `wo/<lane>/<name>` request trees, `zwt/<lane>` (the v5.5 zone folder) and `.claude/worktrees/` trees under the team
