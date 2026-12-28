@@ -48,8 +48,9 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
 - `queue_conf`: the first queue folder's config. Default: `$CODETEAM_QUEUE_CONF`, else `queue.toml` in that folder's
   parent. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
-- `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
-  `~/devlop/ddfactory/control/gauntlet/statusline`.
+- `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: a non-empty `$CLAUDE_METRICS_DIR`, else
+  `$HOME/.local/state/ccdan/statusline`. An empty environment value uses the default; `~user` in an override is
+  resolved through the caller's home lookup.
 - `projects_dir`: Claude Code's transcripts folder. Default: `~/.claude/projects`.
 - `cache`: a `collect.Cache`, kept by the caller between refreshes so each refresh reads little. Default: a fresh
   `Cache`, which reads every source once.
