@@ -8,7 +8,7 @@ words runs one of the Cargo targets whole_rerun_clears printed for DIR; or when 
 failing_files and last lines) is deleted. zone-tool's guard_run (lib/dan/zone/guard_run.py) refuses the rerun
 otherwise; its record_hit (record_hit.py) never answers an unlocked rerun from the FAIL.
 The narrower DIRs it accepts are read from the record's "tail" only, not its failing_files; whole_rerun_clears passes
-failing_files inside "tail".
+failing_files inside "tail". A named tests/<stem>.rs also accepts tests/<stem> as a narrower DIR.
 """
 import datetime as dt
 import json
@@ -39,8 +39,8 @@ def _target_pass(d2: str, filters: list[str], targets: dict[str, set[str]]) -> b
 def _covers(d: str, d2: str, filters: list[str], named: set[str]) -> bool:
     if d2 == d:
         return bool(filters)
-    if d2 in named and (d == "." or d2.startswith(d + "/")):
-        return True
+    if d == "." or d2.startswith(d + "/"):
+        return d2 in named or (Path(d2).parent.name == "tests" and f"{d2}.rs" in named)
     return not filters and (d2 == "." or d.startswith(d2 + "/"))
 
 

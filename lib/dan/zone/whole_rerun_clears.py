@@ -8,6 +8,7 @@ from dan.zone._key_env import _key_env
 from dan.zone._key_groups import _key_groups
 from dan.zone._key_parts import _key_parts
 from dan.zone.cargo_runnable_paths import cargo_runnable_paths
+from dan.zone.is_own_test_one import is_own_test_one
 from dan.zone.lane_whole_unlocked import lane_whole_unlocked
 from dan.zone.storage import is_dir
 from dan.zone.whole_run_group import whole_run_group
@@ -27,6 +28,13 @@ def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
     return kind != group
 
 
+def _plain_dirs(root: Path, paths: set[str], *, ports) -> set[str]:
+    roots = {p for p in paths if p.endswith(".rs") and Path(p).parent.name == "tests"}
+    if not roots or is_own_test_one(ports, root):
+        return paths
+    return (paths - roots) | {p.removesuffix(".rs") for p in roots}
+
+
 def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, tuple[str, str]],
               *, group: str, ports) -> list[str]:
     kinds = f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key.split()
@@ -34,7 +42,7 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
     env = _key_env(key)
     command = "make zone-test-one DIR="
     prefix = env + command
-    lines = {prefix + p for p in (paths - other if kinds else paths)}
+    lines = {prefix + p for p in _plain_dirs(root, paths - other if kinds else paths, ports=ports)}
     for path, (target, filt) in nested.items():
         if group == "validation":
             lines.add(f"only a validation run clears {path}: validation runs after landing, not in the zone")
@@ -51,6 +59,7 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> list[str]:
     """Return sorted clearing instructions, or [] when no runnable failure holds the guard.
+    Without a root Makefile, tests/<stem>.rs runs as tests/<stem>.
     Nested Rust failures require the root Makefile. Unit runs pin both group settings and select a Cargo target
     and optional module. Integration runs by file. Validation names the file and waits for a run after landing.
     Other-kind pytest paths add a final -x run instead of their own command in kinds mode.
