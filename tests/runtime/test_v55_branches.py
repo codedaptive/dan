@@ -11,7 +11,6 @@ from dan.runtime.doors import integration
 from dan.runtime.doors.checks import changed_paths, require_record
 from dan.runtime.doors.squash import originals, squash_message
 from dan.runtime.git import repo_name_of
-from dan.runtime.planning import cut_base
 
 
 def test_repo_name_comes_from_origin(runtime_session):
@@ -82,13 +81,6 @@ def test_promote_preserves_short_ids_oldest_first(runtime_session, tmp_path, mon
         integration.cmd_promote(runtime_session, team, SimpleNamespace(message="publish"))
     assert squash.call_args.args[-1] == "publish\n\nFeatures: fix\nPromotes:\naa11 first\nbb22 second"
     runtime_session.release_team_lock()
-
-
-@pytest.mark.parametrize("heads,expected", [("cut", "cut"), ("zone", "zone"), ("cut zone", None), (None, None)])
-def test_plan_diff_needs_one_newest_base(runtime_session, heads, expected):
-    git = Mock(side_effect=["zone", "cut", heads])
-    assert cut_base(runtime_session.ports, "/tree", "cli", "base", git) == expected
-    assert git.call_args.args == ("/tree", "merge-base", "--independent", "zone", "cut")
 
 
 @pytest.mark.parametrize("busy,held,dry", [(False, False, False), (True, False, False),

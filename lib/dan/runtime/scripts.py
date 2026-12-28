@@ -113,7 +113,7 @@ class Scripts(Resources):
             + "".join(self._line(k, v) for k, v in exports[manifest_env:])
         )
         script = t.home / "launch" / f"{name}.sh"
-        self.ports.files.write_text(
+        self.ports.files.write_atomic(
             script,
             "#!/bin/bash -l\n"
             f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"

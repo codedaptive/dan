@@ -16,7 +16,7 @@ from dan.runtime.planning import Planning
 RECORD = "/team/land/wo/job.json"
 PLAN = "/plans/tree.jsonl"
 BASE = "a" * 40
-PICK = "b" * 40
+OWN = "b" * 40
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
 X = {"kind": "unplanned-file", "where": "x", "what": "x is unplanned"}
 Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
@@ -30,8 +30,8 @@ def env(tmp_path, monkeypatch):
     files.write_text(RECORD, json.dumps({"tree": tree, "zone": "cli", "base": BASE}))
 
     out, err = io.StringIO(), io.StringIO()
-    stdout = {"diff": "x\0"}
-    git = Mock(side_effect=lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout[verb], stderr=""))
+    stdout = {"log": f"{OWN}\0rwt-job\n", "show": "x\0"}
+    git = Mock(side_effect=lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout.get(verb, ""), stderr=""))
     rows = Mock(return_value=[])
     existing = []
     team = Mock(side_effect=lambda manifest, create: SimpleNamespace(manifest=manifest, create=create))
@@ -39,15 +39,13 @@ def env(tmp_path, monkeypatch):
     land = SimpleNamespace(Team=team, append_findings=append)
     module = Planning(SimpleNamespace(files=files, clock=clock, stdout=lambda: out, stderr=lambda: err))
     module.ports.history = Mock()
-    base = Mock(return_value=PICK)
     monkeypatch.setattr("dan.runtime.planning.git", git)
-    monkeypatch.setattr("dan.runtime.planning.cut_base", base)
     module.plan_record_path = Mock(return_value=PLAN)
     module.plan_findings, module.plan_walls = rows, Mock(return_value=[])
     module.ports.land_module = Mock(return_value=land)
     module.local_now = Mock()
     module.local_now.return_value.astimezone.return_value = datetime.fromisoformat("2026-01-02T03:04:05+00:00")
-    return SimpleNamespace(module=module, git=git, cut_base=base, files=files, stdout=stdout, land=land, existing=existing, out=out,
+    return SimpleNamespace(module=module, git=git, files=files, stdout=stdout, land=land, existing=existing, out=out,
                            err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
                                              m={"land": {"enabled": True, "root_files": ["jin.toml"]}}))
@@ -114,10 +112,11 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
     env.git.side_effect = lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=7, stdout="",
                                                                                stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: git diff exited 7: oops\n"
-    env.cut_base.assert_called_once_with(env.module.ports, env.tree, "cli", BASE, env.module._git)
-    env.git.assert_called_once_with(env.module.ports, env.tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative",
-                                                  "--no-ext-diff", PICK, "HEAD", check=False)
+    assert env.err.getvalue() == "plan-check: git log exited 7: oops\n"
+    env.git.assert_called_once()
+    args = env.git.call_args.args
+    assert args[:3] == (env.module.ports, env.tree, "log")
+    assert args[args.index("HEAD"):args.index("HEAD") + 4] == ("HEAD", "--not", "refs/heads/zone/cli", BASE)
     env.module.plan_findings.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
@@ -125,7 +124,7 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
 def test_git_that_cannot_start_exits_2_without_filing(env):
     env.git.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == f"plan-check: git diff could not run in {env.tree}: x\n"
+    assert env.err.getvalue() == f"plan-check: git log could not run in {env.tree}: x\n"
     env.module.ports.land_module.assert_not_called()
 
 
@@ -165,9 +164,9 @@ def test_rerun_dedupes_but_still_reports(env):
 
 def test_all_planned_reports_count_without_filing(env):
     env.files.write_text(PLAN, '{"files": ["x", "y"]}\n')
-    env.stdout.update({"diff": "x\0y\0"})
+    env.stdout.update({"show": "x\0y\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    assert all(call.args[2] == "diff" for call in env.git.call_args_list)
+    assert [call.args[2] for call in env.git.call_args_list] == ["log", "show"]
     env.module.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.module.ports.land_module.assert_not_called()

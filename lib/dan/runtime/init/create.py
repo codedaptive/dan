@@ -38,6 +38,7 @@ from dan.runtime.init.provision import (
     run_land_entries,
     trust_step,
 )
+from dan.runtime.init.regenerate_launch import regenerate_launch
 from dan.runtime.init.write_login_agents import write_login_agents
 
 
@@ -164,6 +165,7 @@ def cmd_init(session: Session, t, args):
         sessions.setdefault(n, {"id": str(ports.clock.new_sid())})
     Records.save_json(session, t.sessions_file, sessions)
     Records.save_json(session, t.team_file, team)
+    regenerate_launch(session, t, team, sessions)
     Roles.render_roles(session, t, team)
     Scripts.write_restart_file(session, t)
     trust_step(session, t, team)
