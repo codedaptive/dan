@@ -1466,9 +1466,10 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 Bob's priority is replacing 1.x operationally (creator #15041). Land's loop half of the parity inventory found these
 gaps. Each one either closes here or stands for the reason given.
 
-**Decided, to build.** Each item below is a settled decision, and none is built yet. Orc orders each one: halt
-identity, the restart deadline and patrol parity from loop; the handoff carry and launch-line regeneration from
-runtime. An item counts as closed when its order lands on `develop-2.x`.
+**Build status.** Squash `qonxvoxmtoozrtokuvzywlytwtwuzzwk` builds the terminal identity guard, the restart
+ deadline and the refusal, rebase, age and parked patrol lines. Its treatment of gone terminals differs from item 1
+ below (finding `qonxvoxmtoozrtokuvzywlytwtwuzzwk#6`). The waiting-review requests in item 4 are not part of that
+ squash. The remaining items have their own orders; an item counts as closed when its order lands on `develop-2.x`.
 1. **Stop, halt and down check identity before acting.** Before any key, `/exit`, interrupt or kill, the loop reads
    the terminal at the recorded address (`Terminals.get`). It acts only when the terminal's labels name this team and
    this seat.

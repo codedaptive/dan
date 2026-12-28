@@ -28,6 +28,12 @@ as a library) and replaces the runtime with herdr:
 
 `codeteam-type-all` and `codeteam-continue` read and send to a live recorded seat through the terminals port at its recorded address. Seats in `idle`, `done` or `error` can receive input. A seat without a run record keeps the herdr path and its identity and draft checks; hc sends do not use the draft hold. For an exit dialog, `codeteam-type-all` interrupts a recorded terminal at its address. A seat that refuses a type-all send is listed once and not retried in that run; a real run with an unreached seat exits 1.
 
+Stop, down, sleep and halt act on a recorded terminal only when its labels identify the team and seat. Halt reports an unknown owner remaining at the end and exits 1; it leaves that terminal alone.
+
+`restart-when-safe` stamps the first mark time. If a marked seat has not restarted safely, the loop requests its stop at the first turn end at least an hour after the mark, even with queued mail or background work. A seat on hold or already stopping is not restarted; deliveries removed for the restart are redelivered if the stop is refused.
+
+Patrol also reports a landing queue refusal, requests rebased at least three times, running leads over four hours old, and work orders held on purpose. The held-work line is reported at most once a day. Waiting-review reminders are not part of this change.
+
 For Claude's background-work exit dialog, a forced stop chooses “Exit and stop tasks”; other stops choose “Stay”. After the digit, Enter or Esc is sent only if the dialog is still shown: Enter when the chosen row is selected, otherwise Esc. In the observed Claude Code 2.1.328 halt, the digit alone confirmed the choice.
 
 When `codeteam-continue` discovers teams and checks a managed session's owner, it uses the manifest's product as the team name; a missing, empty or non-string product falls back to the resolved manifest's filename stem. For discovery, `worktree_root` is used when present, including an empty value; when absent it defaults to `~/devlop/team-<stem>`, using that resolved manifest stem, with the team folder under it.
