@@ -59,13 +59,13 @@ def _check_stdin(ctx, cmd, words, stdin, arguments):
     if ssh_file_fed(ctx, cmd, stdin):
         return
     for word, after, program, lone in runner_positions(cmd, arguments, ctx.state.QUOTED_WORDS):
-        if stdin_shell_argument(word, after, fed=program, lone=lone):
+        if stdin_shell_argument(word, after, session=ctx.env, fed=program, lone=lone):
             deny(STDIN_SHELL_REFUSAL)
 
 
 def _stdin_git(ctx, arguments, cwd, envs, stdin):
     for word, after in arguments:
-        commands, inside = argument_commands(word)
+        commands, inside = argument_commands(word, session=ctx.env)
         for _, own, command in commands + inside:
             if not command:
                 continue

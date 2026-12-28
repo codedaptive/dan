@@ -1,5 +1,3 @@
-"""The words one shell word's braces expand to; folder_step.py, harness_guard/ (unknown.py, loop_readings.py,
-prefix_readings.py) and zone_guard/ (write_target.py, check_copy.py, literal_paths.py, scratch_folders.py) use it."""
 import re
 
 

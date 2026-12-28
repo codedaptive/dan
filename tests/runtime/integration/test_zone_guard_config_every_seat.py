@@ -13,6 +13,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("designer", "echo 'unclosed", "could not read this command line", id="staff-unreadable-designer"),
     pytest.param("kong", 'x=\'$(touch f)\'; echo "${x@P}"', "expands a prompt string", id="staff-prompt-expansion-kong"),
     pytest.param("kong", "PS4='$(touch f)'; set -x; true", False, id="staff-ps4-unchanged-kong"),
+    pytest.param("orc", "X=PS4; printf -v $X %s x; set -x; true", "bash expands PS4 before each traced command", id="staff-ps4-printf-dynamic-orc"),
+    pytest.param("orc", "read P?? < /dev/null; set -x; true", "bash expands PS4 before each traced command", id="staff-ps4-read-glob-orc"),
+    pytest.param("kong", "X=PS4; printf -v $X %s x; set -x; true", False, id="staff-ps4-printf-dynamic-kong"),
+    pytest.param("docs", "X=PS4; printf -v $X %s x; set -x; true", False, id="staff-ps4-printf-dynamic-docs"),
+    pytest.param("kong", "n=x; export $n=y", False, id="staff-runtime-name-unchanged-kong"),
+    pytest.param("packages-lane", 'n=x; printf -v "$n" %s y', False, id="unwalled-runtime-name-unchanged-packages-lane"),
     pytest.param("designer", "git apply missing.diff", False, id="designer-unread-patch-exempt"),
     *(pytest.param(seat, "git -c core.pager=X status", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-core-{seat}")

@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 import pytest
 
 from dan.hooks.harness_guard.edit_script import edit_script
@@ -21,6 +21,10 @@ from dan.hooks.harness_guard.edit_script import edit_script
     pytest.param(["sed", "-x", "s", "f"], (True, {2}), id="sed-unknown-letter-in-place"),
     pytest.param(["gsed", "-I", "s", "f"], (True, {2}), id="gsed-capital-i"),
     pytest.param(["sed", "-l", "5", "-i", "s", "f"], (True, {4}), id="sed-line-length-short"),
+    pytest.param(["gsed", "-l", "x", "-I", "f"], (True, {4}), id="gsed-l-value-then-capital-i"),
+    pytest.param(["gsed", "-lI", "f"], (False, {2}), id="gsed-l-glued-capital-i-value"),
+    pytest.param(["gsed", "-l", "-I", "f"], (False, {3}), id="gsed-l-takes-capital-i"),
+    pytest.param(["sed", "-l", "x", "f"], (False, {2}), id="sed-bsd-l-flag-unchanged"),
     pytest.param(["sed", "--line-length", "5", "-i", "s", "f"], (True, {4}), id="sed-line-length-long"),
     pytest.param(["sed", "--in-place=.b", "s", "f"], (True, {2}), id="sed-long-suffix"),
     pytest.param(["sed", "-e", "s", "-e", "t", "f"], (False, {2, 4}), id="sed-expressions"),

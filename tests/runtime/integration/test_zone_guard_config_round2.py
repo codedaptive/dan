@@ -34,6 +34,20 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
                  ("`make`", "GIT_CONFIG_KEY_0=core.fsmonitor"), id="kong-ff27-threaded-export"),
     pytest.param("kong", "frob 'export X=$(make build)'", False, id="kong-ff27-no-export-control"),
     *[
+        pytest.param(seat, command, refused, id=f"{seat}-process-substitution-{case}")
+        for seat in ("orc", "kong")
+        for case, command, refused in (
+            ("export-input", "export X=<(git -c include.path=f status)", "include.path"),
+            ("nested-input", "frob 'export X=<(git -c include.path=f status)'", "include.path"),
+            ("export-output", "export X=>(git -c include.path=f status)", "include.path"),
+            ("nested-config-write", "frob 'export X=<(git config --global x.y z)'", True),
+            ("status-control", "export X=<(git status)", False),
+            ("runner-command", "frob 'cat <(git -c include.path=f status)'", "include.path"),
+            ("shell-command", "sh -c 'cat <(git -c include.path=f status)'", "include.path"),
+            ("runner-command-control", "frob 'cat <(git status)'", False),
+        )
+    ],
+    *[
         pytest.param("kong", f"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
                      f"GIT_CONFIG_VALUE_0=x {runner}", f"`{name}`", id=f"kong-ff17-{name}")
         for name, runner in (("ionice", "ionice -p 1"), ("taskset", "taskset -p 1"))
@@ -135,7 +149,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
                             ("zoned", ("command word `$RUNNER_INPUT`",)))
     ],
     *[
-        pytest.param(seat, "export $X=1; parallel echo ::: a", ("inherits `PARALLEL`",),
+        pytest.param(seat, "export $X=1; parallel echo ::: a",
+                     ("so the guard cannot tell which variable it sets",) if seat == "orc-only" else ("inherits `PARALLEL`",),
                      id=f"{seat}-round2-parallel-unread-export")
         for seat in ("designer", "nagatha", "orc-only")
     ],
@@ -374,6 +389,26 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         for case, command, refused in (
             ("backticks", "perl -e 'print `git config --global x y`'", True),
             ("plain", "perl -e 'print 1'", False),
+        )
+    ],
+    *[
+        pytest.param(seat, command, refused, id=f"{seat}-ruby-{case}")
+        for seat in ("orc", "kong", "zoned", "walled", "packages-lane", "docs")
+        for case, command, refused in (
+            ("backticks", "ruby -e 'print `git config --global x y`'", True),
+            ("plain", "ruby -e 'print 1'", False),
+        )
+    ],
+    *[
+        pytest.param(seat, "ruby -e 'print %x(git config --global x y)'", True, id=f"{seat}-ruby-percent-x")
+        for seat in ("orc", "kong", "zoned")
+    ],
+    *[
+        pytest.param(seat, command, refused, id=f"{seat}-ruby-unread-{case}")
+        for seat in ("orc", "kong")
+        for case, command, refused in (
+            ("here-string", "ruby - <<< 'print 1'", "stdin"),
+            ("unknown-switch", "ruby -C x -e 'print %x(git config --global x y)'", True),
         )
     ],
     *[

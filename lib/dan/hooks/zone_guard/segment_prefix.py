@@ -4,25 +4,25 @@ from os.path import basename
 from dan.hooks.words.allexport import allexport
 from dan.hooks.words.brace_words import brace_words
 from dan.hooks.words.declared_pairs import declared_pairs
+from dan.hooks.words.expanded_words import expanded_words
 from dan.hooks.words.expands import expands
 from dan.hooks.words.exports import exports
 from dan.hooks.words.strip_prefix import strip_prefix
 from dan.hooks.zone_guard.eval_commands import eval_commands
 from dan.hooks.zone_guard.handed_prefix import handed_prefix
-from dan.hooks.zone_guard.session_guarded import SESSION_GUARDED
+from dan.hooks.zone_guard.session_guarded import session_guarded
 from dan.hooks.zone_guard.setter_names import setter_names
+from dan.hooks.zone_guard.special_prefix import special_prefix
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 ALLEXPORT = " allexport"
 UNREAD_EXPORT = " unread export"
 _NAMEREF = " nameref "
-_SPECIAL_BUILTINS = frozenset({
-    ":", ".", "break", "continue", "exec", "exit", "export", "readonly", "return", "set", "shift", "times", "trap", "unset",
-})
+_EVAL_LIMIT = 65536
 
 
 def _eval_commands(words: list[str], literal: frozenset[str]) -> tuple[list[list[str]], frozenset[str]] | None:
-    result = eval_commands(words, literal)
+    result = eval_commands(words, literal) if sum(map(len, words)) <= _EVAL_LIMIT else None
     if result is None:
         return None
     parts, inner = result
@@ -55,7 +55,7 @@ def _allexport(words, enabled):
 
 
 def _unknown_exports(exported, session):
-    for name in exported.keys() | {key for key in SESSION_GUARDED if key in session}:
+    for name in exported.keys() | session_guarded(session):
         if not name.startswith(" "):
             exported[name] = "$" + name
 
@@ -69,16 +69,26 @@ def _record_setters(targets, exported, session):
             exported[name] = "$" + name
 
 
-def _record_command(words, exported, session):
-    expanded = []
+def _expanded(words, exported, session):
+    return expanded_words(words, lambda _: _unknown_exports(exported, session))
+
+
+def _declared(words, readings, assigned):
+    declared = {}
+    for reading in readings:
+        for name, value in exports(reading, variables=assigned).items():
+            declared[name] = value if declared.get(name, value) == value else "$" + name
+    return declared | {name: "$" + name for name, _ in exports(words, variables=assigned).items() - declared.items()}
+
+
+def _literal_choices(words, literal):
+    kept, live = set(), set()
     for word in words:
-        choices = brace_words(word)
-        if choices is None:
-            _unknown_exports(exported, session)
-            choices = [word]
-        expanded.extend(choice for choice in choices if choice or not word)
-    if not expanded:
-        return
+        (kept if word in literal else live).update(brace_words(word) or ())
+    return literal | (kept - live)
+
+
+def _record_command(expanded, exported, session):
     command, args = basename(expanded[0]), expanded[1:]
     names = setter_names(command, args)
     if command in ("declare", "typeset", "local") and any("n" in arg for arg in args if arg.startswith("-")):
@@ -87,37 +97,25 @@ def _record_command(words, exported, session):
     _record_setters((name for name in names if not name.startswith("-")), exported, session)
 
 
-def _special_prefix(raw, own):
-    names = []
-    for word in raw:
-        if "=" not in word:
-            return names if word in _SPECIAL_BUILTINS else []
-        name = word.partition("=")[0].partition("[")[0].removesuffix("+")
-        if name not in own:
-            return []
-        names.append(name)
-    return []
-
-
 def _record_assignments(own, exported, assigned, session):
     if assigned is not None:
         assigned.update(own)
     for name, value in own.items():
-        if ALLEXPORT in exported or name in exported or (name in SESSION_GUARDED and name in session):
+        if ALLEXPORT in exported or name in exported or name in session_guarded(session):
             exported[name] = value
 
 
-def _record(raw, words, own, exported, assigned, session):
+def _record(raw, words, readings, own, exported, assigned, session):
     if not words and all("=" in word for word in raw):
         _record_assignments(own, exported, assigned, session)
         return
-    declared = exports(words, variables=assigned)
-    special = _special_prefix(raw, own)
+    declared = _declared(words, readings, assigned)
+    special = special_prefix(raw, own)
     if assigned is not None:
-        assigned.update(declared)
-        assigned.update((name, "$" + name) for name in special)
-    if words:
-        _record_command(words, exported, session)
+        assigned.update(declared | {name: "$" + name for name in special})
+    for reading in readings:
+        if reading:
+            _record_command(reading, exported, session)
     exported.update(declared)
     _record_setters(special, exported, session)
 
@@ -133,19 +131,20 @@ def _prefix(raw, exported, assigned, session):
 
 
 def segment_prefix(raw: list[str], exported: dict[str, str], literal: frozenset[str],
-                   assigned: dict[str, str] | None = None, *, session: Container[str] = (),
+                   assigned: dict[str, str] | None = None, *, session: Container[str],
                    passed: dict[str, str] | None = None, targets: Iterable[str] = ()) -> tuple[dict, list[str]]:
     own, words = _prefix(raw, exported, assigned, session)
     if passed is not None:
         passed.update(handed_prefix(own))
     _record_setters(targets, exported, session)
-    current = exported | own
-    current.pop(ALLEXPORT, None)
-    if _unread(words, literal):
+    current = {name: value for name, value in (exported | own).items() if name != ALLEXPORT}
+    readings = _expanded(words, exported, session)
+    choices = _literal_choices(words, literal)
+    if _unread(words, literal) or any(_unread(reading, choices) for reading in readings):
         exported[UNREAD_EXPORT] = "1"
-    if _allexport(words, ALLEXPORT in exported):
+    if any(_allexport(reading, ALLEXPORT in exported) for reading in (words, *readings)):
         exported[ALLEXPORT] = "1"
     else:
         exported.pop(ALLEXPORT, None)
-    _record(raw, words, own, exported, assigned, session)
+    _record(raw, words, readings, own, exported, assigned, session)
     return current, words
