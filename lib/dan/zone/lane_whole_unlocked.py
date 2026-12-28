@@ -68,7 +68,7 @@ def lane_whole_unlocked(root: Path, key: str, d: str, rec: dict, key_parts: Call
         return True
     since = dt.datetime.fromisoformat(rec["time"])
     d, named, groups = ports.rules.lane_rel_path(d, root), ports.rules.lane_tail_paths(tail, root), key_groups(key)
-    _, nested = cargo_runnable_paths(root, d, named, ports=ports)
+    _, nested = cargo_runnable_paths(root, d, named, group=whole_run_group(groups), ports=ports)
     targets = _targets(nested)
     for p in matches(root, ".test-record-*.json", ports=ports):
         try:
