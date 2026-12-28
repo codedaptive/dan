@@ -63,6 +63,7 @@ class PsGuard:
                 self._take(_outcome(job), now, errors)
             else:
                 errors.append(f"ps: no answer in {wait_s} s")
+                errors.append("ps: previous run is still running")
                 self._report_standing(errors)
         if self._job is not None or self._backoff is not None:
             return self._last_good
