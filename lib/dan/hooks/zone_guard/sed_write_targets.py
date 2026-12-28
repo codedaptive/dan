@@ -26,7 +26,10 @@ def _line_words(command):
     for inner in inners:
         yield from _line_words(inner)
     for segment in segments(words):
-        for line in command_words(segment)[3]:
+        _, rest, _, lines = command_words(segment)
+        if rest and Path(rest[0]).name == "eval":
+            lines = [*lines, " ".join(rest[1:]).removeprefix("-- ")]
+        for line in lines:
             yield from _line_words(line)
 
 
