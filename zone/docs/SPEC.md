@@ -398,7 +398,8 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
   answer together: `dan.wujiflow.save_push_answer(git, repo, manifest)` returns `(url, on, reason)`, and
   `dan.wujiflow.save_push_switched(git, repo, manifest)` is built on it. The loop, runtime's
   settings and every other caller take both from it and build no URL of their own; runtime settings also expose the
-  reason it gives.
+  reason it gives. The loop's `open_team` reads this answer once and passes it to `Team`, whose constructor requires
+  it and takes its save-push boolean and reason from it rather than resolving the remote again.
   - With the switch on, the remote is resolved first, as SPEC v5.5 §5 step 6 orders it: a remote the repository has
     is judged by its configured URL, whatever its name, a slash included. The name's own form is judged only when no
     such remote exists.
