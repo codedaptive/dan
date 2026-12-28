@@ -23,6 +23,8 @@ foreground runs to the end, and its caller waits. This file says which time limi
    - **Git's remote calls** (fetch, push, ls-remote) keep a deadline: the manifest's `[land] git_remote_timeout_seconds`,
      120 when unset. At the deadline the whole process tree ends, git's helpers such as ssh included, and the call raises
      `GitError` with `timeout` set (ADR 2071).
+   - **The Herdr app's command** (`herdr-app do`, through the app port) keeps 15 s: it talks to the running app, which
+     can hang. A timeout is a `HerdrAppError`, logged, and never stops a team.
 2. Before it restarts a team's loop after a publish, the landing tool waits up to 30 s for that loop's run lock
    (`wait_loop_exit`). When the wait runs out, it skips that loop's restart, so one stuck loop cannot hold up the
    other teams' restarts. The lock is `team/v2/run.lock` under the manifest's `worktree_root` when that key is

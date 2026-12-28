@@ -60,3 +60,16 @@ The rows now go to `<team root>/results/policy-shadow.jsonl`, beside the §3 res
 
 The spec names how land reaches the interface: `LandingPorts.promotion`, bound late by the program, as shared's
 squash uklykpwn added it.
+
+## Amendment 6 (2026-12-28, Orc-Dan2x #16906, option (a))
+
+Shadow writes one run row for each evaluated site, not only for each disagreement. Without them, an empty
+`policy-shadow.jsonl` could not tell "every answer agreed" from "shadow never ran", and §4 step 2 needs proof of a real
+shadowed landing. Recording that proof in the landing record (b) or in land's run log (c) would split one record
+across two places.
+
+## Amendment 7 (2026-12-28, creator #16936)
+
+Until the team's live landing tool is 2.x, §4 step 2's real landing is an isolated landing exercise (§5 item 6). The 2.x
+command runs from source on a real change, with Make deciding and ccwko observing, and the run records the comparison,
+the remote readback and the cleanup. It is kept apart from live deployment, which follows ADR 2067.

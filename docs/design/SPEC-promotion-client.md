@@ -131,6 +131,10 @@ For each group, in this order:
    decides.
    - Each disagreement is appended as one `policy-shadow` row to `<team root>/results/policy-shadow.jsonl`, beside the §3 results (the landing record holds one waiting landing and takes no rows): transition, revision, both answers
      and the reasons.
+   - **Every evaluated site also writes one run row** to the same file: `kind: run`, the site, transition, revision,
+     scope, `at`, and whether the two answers agreed. So an empty file means shadow never ran, never that everything
+     agreed. §4 step 2's proof of a real shadowed landing is the run rows of that landing and publish (Orc #16906,
+     option (a)).
    - A `PolicyFault` in shadow is a row, never a stop. G6, G8 and moved-squash approval now evaluate in shadow;
      G8 compares a successful publish with true and an evidence-missing refusal with false. Other publish outcomes
      have no comparison, so only a fault is recorded, with `today` null. An unreadable results file is a
@@ -138,7 +142,8 @@ For each group, in this order:
      a NOTE and does not stop the step. Rows also include `scope` and `at`.
 2. **Switch.** `evaluate` decides, and today's check is removed in the same order (rule 1: no shim, no flag).
    - The switch is made only after the shadow rows for the group show no differences on the trial (§5) and on at
-     least one real landing and publish.
+     least one real landing and publish. That landing is §5 item 6's isolated landing exercise until the team's live
+     landing tool is 2.x (ADR 2067); live deployment is a separate step.
 3. **Retire Wuji's part.** This happens once all three groups are switched, and only after Wuji ships its build
    without evidence.
    - Remove `evidence add` (L8), the `--require-*` init flags (S7, O1) and `EVIDENCE_MISSING` (O6).
@@ -154,7 +159,9 @@ Only one Dan version switches at a time. Creator says which goes first. Dan 2.x 
 The trial extends the isolated 29-step trial that land ran on 2026-12-26: fixture `ccwkolib-interop-trial-1`,
 compared with zero differences.
 
-1. **Inputs:** the 29 steps, plus the 13 cases of 9b's fixture set and their nine named tests. The inputs are
+1. **Inputs:** the 29 steps, plus every case file of ccwkolib's fixture set at revision `4bd18ad`
+   (`tests/fixtures/promotion`). The set is named by its revision, not by a count; ccwkolib's library tests, which
+   have no fixtures, are not part of it. The inputs are
    identical to Dan 1.x's: the same files, read in place. Each run uses a fresh empty store.
 2. **Dan 2.x cases added to the shared set,** from land's inventory §8d. They go to ccwkolib's designer as fixture
    files, so both Dans run them:
@@ -166,7 +173,7 @@ compared with zero differences.
    - equal-time `fail` and `pass` is ineligible.
 3. **The comparison** is `compare.py` over `reference.json`, `dan1x.json` and `dan2x.json`, covering decisions and
    reasons. It must show zero differences.
-4. **Each case run proves:**
+4. **Each case run proves** (9b's transition `integration` is the `land` named here):
    - a work order that passes its zone tests advances to its zone, while the same results are ineligible for
      `land`;
    - a changed revision is `stale`;
@@ -179,6 +186,14 @@ compared with zero differences.
    - It writes no live record, makes no live switch and publishes nothing outside.
    - After the switch, one real landing on dan-2x is checked end to end: the landing, readback of the remote base,
      and removal of the folders.
+6. **The landing exercise** (creator #16936). In the isolated team and repository, the 2.x landing command runs from
+   source on one real change. Make decides and ccwko evaluates beside it in shadow (§4 step 1). It records:
+   - the comparison, from the run and disagreement rows;
+   - a readback of the isolated remote's base;
+   - the removal of the folders.
+
+   It installs nothing and switches nothing live. Dan 1.x's land runs the same fixtures, from the same location and
+   revision. The exercise is not live deployment, which follows ADR 2067's switch criteria.
 
 ## 6. Not in this spec
 

@@ -526,7 +526,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`).
   - On `zone/<z>`: `ccwuji folder refresh <folder>` (sets the zone paths of ccwuji's config and brings the folder to the zone's
     tip). Returns the sparse paths gained; `paths` is not used.
-  - On `req/<z>/<name>`: one `ccwuji need` per missing path. A present but unreadable `.git` file or unreadable or invalid Wuji folder record raises `WujiRecordFault`, a `JjError` naming the path and reason, before any need call (SPEC v5.5 §8, Every reader). A missing record or missing gitdir line counts as no record.
+  - On `req/<z>/<name>`: one `ccwuji need` per missing path. A present but unreadable `.git` file or unreadable or invalid Wuji folder record raises `WujiRecordFault`, a `JjError` naming the path and reason, before any need call (SPEC v5.5 §8, Every reader). A missing record or missing gitdir line counts as no record. A record that vanishes between the check that it exists and the read counts as missing (`None`), not as a fault (Orc #16823).
   - Any other branch, or none: `JjError`.
 - `sparse_list`: `git sparse-checkout list`.
 - `remove_folder`: an unknown name is a no-op.

@@ -1577,6 +1577,11 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   the real adapter (`HerdrAppCommand`), and the loop's tests pass the fake (`FakeHerdrApp`). The loop reaches the app
   only through this port (house rule 2). Each tab is named with its bare `tab_of` key (a lane's tab with the lane's
   key), while its `herdr.tab` label keeps the team prefix.
+- **The loop's own terminal** carries `herdr.space` (the team) and `herdr.tab` from `tab_label(team, Team)`, so it sits
+  in the team's `Team` tab like any seat (§15.2).
+- **A tab the app does not know yet** is named again on the loop's tick, until a per-tab deadline that is a loop
+  constant. It is retried only when the app answers that it has no such space or tab. A tab still unnamed at the
+  deadline is one log line, and the team runs on. This replaces naming again only when a seat starts.
 - **Once per run.** The loop names a space and its tabs once per `up` or restart, and again only when a seat starts in
   a tab not yet named. Naming is idempotent, so naming again is harmless.
 - **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts

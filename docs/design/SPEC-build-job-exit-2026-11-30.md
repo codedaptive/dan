@@ -31,7 +31,9 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
    terminal's INT or QUIT reaches only the slot because the tool leads its own process group; the slot passes those on
    if the tool is still running 2 s later, as the xcodebuild watch does. On Windows a console interrupt reaches only
    a process group the child leads, so the slot and the xcodebuild watch start the tool in its own group
-   (`start_job(new_group=True)`) and pass an INT on as `CTRL_BREAK_EVENT` to that group (ADR 2072).
+   (`start_job(new_group=True)`) and pass an INT on as `CTRL_BREAK_EVENT` to that group (ADR 2072). The slot's tool
+   reads its stdin from `/dev/null`: a tool in its own group that read the terminal would stop on SIGTTIN, and the slot
+   has no silence watch to end it (buildq #16928).
 3. **The record.** When the tool ends, the slot writes its exit, or the signal that killed it, into the job file
    under the queue lock.
 4. **The caller sees the same.** The slot then ends the way the tool did: with the tool's exit code or, when a signal
