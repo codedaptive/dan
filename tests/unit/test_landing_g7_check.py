@@ -38,7 +38,7 @@ def test_g7_check_runs_the_team_command_or_refuses_without_one(env, ran, code, l
     with pytest.raises(BaseException) as stop:
         cmd_g7_check(ports, team, SimpleNamespace(folders=["app=app"]))
     err = capsys.readouterr().err
-    assert stop.type is SystemExit
+    assert issubclass(stop.type, SystemExit)
     assert stop.value.code == code
     assert calls == ran
     if line is None:
