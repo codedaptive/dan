@@ -16,6 +16,17 @@ from dan.adapters.hc.core_env import core_env
         id="caller-allowlist",
     ),
     pytest.param(
+        "dan-team", {"HOME": "/home/test", "PATH": "/bin",
+                     "CODETEAM_CLAUDE_BIN": "/opt/claude-home/bin/claude", "OTHER": "junk"},
+        {}, {"HOME": "/home/test", "PATH": "/bin", "CODETEAM_CLAUDE_BIN": "/opt/claude-home/bin/claude",
+             "HC_SESSION": "dan-team"},
+        id="launcher-kept",
+    ),
+    pytest.param(
+        "dan-team", {"HOME": "/home/test", "CODETEAM_CLAUDE_BIN": ""},
+        {}, {"HOME": "/home/test", "HC_SESSION": "dan-team"}, id="launcher-empty-absent",
+    ),
+    pytest.param(
         "dan-team", {"HOME": "/caller", "PATH": "/bin"},
         {"HOME": "/seat", "SHELL": "/bin/sh", "CUSTOM": "", "HC_SESSION": "seat-session"},
         {"HOME": "/seat", "PATH": "/bin", "SHELL": "/bin/sh", "CUSTOM": "",
