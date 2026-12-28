@@ -34,7 +34,7 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_gr
                 home=Path(seat["home"]) if seat["home"] is not None else None)
         for seat in seats
     )
-    ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,
-                            team_memory=FakeTeamMemory(), team=team, memory_check=memory_check)
+    ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env, files=files), git=git,
+                            guarded=git, team_memory=FakeTeamMemory(), team=team, memory_check=memory_check)
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
                 stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO(), platform=platform)

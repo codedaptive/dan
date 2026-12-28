@@ -37,7 +37,6 @@ def test_warm_lock_record(seat, refuse, platform, monkeypatch):
     env = {} if seat is None else {"CODETEAM_SESSION": seat}
     ctx = lane(platform=platform, CODETEAM_WARM="1", **env)
     files, proc = ctx.ports.files, ctx.ports.proc
-    proc.files = files
     attempts = []
     locks, taken, held = [], [], []
     original_lock, spawn_detached = files.lock, proc.spawn_detached

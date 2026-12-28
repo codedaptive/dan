@@ -31,6 +31,26 @@ def run_entry(script, folder, env, event):
     return result.stdout
 
 
+def test_session_passes_platform(tmp_path, monkeypatch):
+    import sys
+    import dan.program.hooks as hooks
+
+    class SysProxy:
+        platform = "win32"
+
+        def __getattr__(self, name):
+            return getattr(sys, name)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("CODETEAM_SWT", "CODETEAM_HOME", "CODETEAM_MANIFEST", "CODETEAM_SESSION",
+                 "CODETEAM_ZONE", "CODETEAM_BIN", "CODETEAM_CCWUJI", "CODETEAM_OWNS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(hooks, "sys", SysProxy())
+
+    assert hooks.session().platform == "win32"
+
+
 def test_worktree_entries(checkout):
     repo, env = checkout
     dest = repo / ".claude/worktrees/child"
