@@ -49,8 +49,10 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   parent. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
 - `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: a non-empty `$CLAUDE_METRICS_DIR`, else
-  `$HOME/.local/state/ccdan/statusline`. An empty environment value uses the default; `~user` in an override is
-  resolved through the caller's home lookup.
+  `$HOME/.local/state/ccdan/statusline`. An explicit `metrics_dir` takes precedence and expands strictly. An empty
+  environment value uses the default; `~user` in an environment override is resolved through the caller's home lookup.
+  If the user cannot be resolved, the deck reads no metrics and reports no error. A relative environment override that
+  does not start with `~` is relative to the current working directory.
 - `projects_dir`: Claude Code's transcripts folder. Default: `~/.claude/projects`.
 - `cache`: a `collect.Cache`, kept by the caller between refreshes so each refresh reads little. Default: a fresh
   `Cache`, which reads every source once.
