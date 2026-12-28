@@ -157,6 +157,7 @@ comparison and hashing behavior is unchanged.
 
 - `SchedulerPorts` requires a `herdr_app` implementing `HerdrApp`. `open_runtime` accepts an optional `herdr_app` and passes it to the scheduler; when none is supplied it constructs `HerdrAppCommand(proc)`. `FakeHerdrApp.calls` records `available`, `name_space` and `name_tab` calls in order as tuples of the method name and supplied arguments; naming attempts are recorded even when they raise `HerdrAppError`.
 - `HistoryGit.commit_requests(repo, revisions)` replaces `request_trailers`. It accepts separate Git revision arguments and returns commits oldest first as `(sha, values)` pairs, where `values` is the list of unfolded `Wuji-Request` trailers; a commit without one has an empty list.
+- `RuntimePorts` has no herdr workspace field. `read_folder_record(files, folder)` uses `record_path` and `folder_record` to return the record path and parsed `WujiFolderRecord`, or None if missing, including when it vanishes before reading; other read or parse faults raise `WujiRecordFault` naming the record path.
 - `RuntimePorts.git` is a late-bound `HistoryGit` field, omitted from representation and equality; it is unavailable until wired. `LandingPorts.promotion` is a late-bound `PromotionPolicy` field, not an initializer argument. `LocalLanding` binds promotion to `Ccwko`, using `~/.local/bin/ccwko` when it exists and otherwise `ccwko` on PATH.
 - `LandingPorts.uid` accepts an integer or `None`. `dan.paths.landing.QUEUE_RUN_LOG` is `queue-run.log`; build queue settlement uses it for the landing runner log and as its default runner log name.
 - `LocalFiles` selects its lock primitive at construction: `fcntl.flock` when `fcntl` imports, otherwise `msvcrt.locking`. POSIX release closes the descriptor without an explicit unlock; Windows locks one byte at offset `0x7FFFFFFE` and unlocks it before closing. `write_locked` truncates, seeks to the start and writes the holder record without requiring `os.pwrite`.
@@ -426,11 +427,16 @@ fallback is per platform: on POSIX the kill-zero probe (`os.kill(pid, 0)`) suppl
 no signal 0, the adapter's platform process query answers. On Windows, `signal(pid, 0)` is a liveness check only and
 goes through `pid_alive`; it sends nothing.
 
-The port also answers four process queries. Each one reads and never signals:
+The port also answers process queries. Each one reads and never signals:
 - `command(pid)`: the command line of a running process the caller may read, else None.
 - `cwd(pid)`: the working directory of a running process the caller may read, else None.
 - `children(pid)`: its direct children only, not their descendants (`descendants` gives those).
 - `find(text)`: the readable processes whose command line contains `text`, never the caller itself.
+- `pgid(pid)`: the process group, or None for an invalid pid or a POSIX pid rejected by liveness. Windows raises `ProcessError` for every positive pid.
+- `parent(pid)`: the parent pid, or None when liveness rejects the pid; Windows also returns None when the recorded parent's later birth shows pid reuse. An unreadable process list raises `ProcessError`.
+- `cwds()`: process ids mapped to working directories, with None for an unreadable directory while the pid remains alive. An unreadable or empty process list raises `ProcessError`. On Linux the adapter lists `/proc`; on other POSIX systems it uses `ps` and `lsof`. New `ps` and `lsof` queries have a 30-second deadline; `lsof` output is used even on a nonzero exit. Windows parent and directory enumeration use a strict snapshot that raises on failure or an empty list; the ordinary snapshot retains its empty-list failure result.
+
+On Linux, process birth is read from procfs start ticks and boot time; a zombie is identified by its state, and an unreadable or absent record yields None.
 
 The adapter chooses its POSIX or Windows implementation when it is built. That choice is how the program wires it,
 not part of the port.
@@ -444,7 +450,7 @@ two. On Windows a child cannot keep a lock once the parent closes its handle, so
 `ProcessError` and no child is started; the caller starts it without a hand-over (Bob, 2026-12-28, `windows-lock-handover` option A: for isolated qualification only, with no competing build run in that worktree while it warms). The fake records the token and keeps the lock taken while its child lives, as the POSIX adapter does. How
 the adapter reaches a token's descriptor (`ProcAdapter(files=...)`) is wiring, not part of the port.
 
-`start_job(..., new_group=False)`: with `new_group=True` the child leads a process group of its own, so an interrupt
+`start_job(..., stdin_null=False)` inherits stdin by default; `stdin_null=True` or a log sends stdin from the null device. The fake records `stdin_null` on its invocation. `start_job(..., new_group=False)`: with `new_group=True` the child leads a process group of its own, so an interrupt
 sent to that group reaches it and its children and nothing else. On POSIX the child gets its own group; on Windows it
 is started with `CREATE_NEW_PROCESS_GROUP`, and an interrupt to it goes as `CTRL_BREAK_EVENT`, because Windows
 delivers a console control event only to a group the child leads. On Windows the adapter sends that event only to a pid it started as a new-group job; another pid keeps the terminate behavior. The default leaves the child in the caller's group,
