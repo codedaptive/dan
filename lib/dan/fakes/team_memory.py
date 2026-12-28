@@ -8,11 +8,14 @@ from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
 from dan.model.require_repo_handoff import require_repo_handoff
+from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 
 
 class FakeTeamMemory:
-    def __init__(self, *, stray_lines: Iterable[str] = (), central: bool = False) -> None:
+    def __init__(self, *, stray_lines: Iterable[str] = (), central: bool = False,
+                 retire_failures: Iterable[RetireOutcome] = ()) -> None:
+        self._retire_failures = list(retire_failures)
         self._central = central
         self._stray_lines = [] if central else list(stray_lines)
         self._open: dict[str, QuestionRecord] = {}
@@ -53,15 +56,17 @@ class FakeTeamMemory:
         require_repo_handoff(self._central)
         return self._handoffs.get(seat)
 
-    def decide(self, decision: Decision) -> None:
+    def decide(self, decision: Decision) -> list[RetireOutcome]:
         decision.check()
         self._decisions.append(decision)
+        return self._retire_failures.copy()
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:
         return decision_rules(self._decisions, words, replaced)
 
-    def set_milestone_status(self, status: MilestoneStatus) -> None:
+    def set_milestone_status(self, status: MilestoneStatus) -> list[RetireOutcome]:
         self._status = status
+        return self._retire_failures.copy()
 
     def milestone_status(self) -> MilestoneStatus | None:
         return self._status

@@ -14,6 +14,7 @@ from dan.model.handoff_path import handoff_path
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
+from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.files import Files
 from dan.timefmt.stamp import Stamp, stamp
@@ -102,13 +103,14 @@ class TeamMemoryFiles:
         return [line for line in self._lines(self._open)
                 if line.startswith("- ") and not QuestionLine.FORM.match(line)]
 
-    def decide(self, decision: Decision) -> None:
+    def decide(self, decision: Decision) -> list[RetireOutcome]:
         decision.check()
         with self._locked(self._current):
             current, archived = self._decision_lines.update(self._lines(self._current), decision)
             for line in archived:
                 self._files.append(self._replaced, line + "\n")
             self._files.write_atomic(self._current, current)
+        return []
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:
         records = self._decision_lines.records(self._lines(self._replaced), replaced=True)
@@ -131,9 +133,10 @@ class TeamMemoryFiles:
             raise TeamMemoryError(f"{path}: first line is not the UTC time YYYY-MM-DDTHH:MM:SSZ")
         return Handoff(seat, first, text)
 
-    def set_milestone_status(self, status: MilestoneStatus) -> None:
+    def set_milestone_status(self, status: MilestoneStatus) -> list[RetireOutcome]:
         with self._locked(self._status):
             self._files.write_atomic(self._status, f"{status.date} | {status.who}\n{status.text}")
+        return []
 
     def milestone_status(self) -> MilestoneStatus | None:
         data = self._read(self._status)

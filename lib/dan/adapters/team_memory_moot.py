@@ -8,11 +8,13 @@ from dan.adapters.moot.moot_url import MOOT_URL
 from dan.adapters.moot.next_fact_time import next_fact_time
 from dan.adapters.moot.read_answer import read_answer
 from dan.adapters.moot.reply_items import reply_items
+from dan.adapters.moot.retire_read_back import retire_read_back
 from dan.model.decision import Decision
 from dan.model.errors import NetworkError
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.require_repo_handoff import require_repo_handoff
+from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
 from dan.ports.team_questions import TeamQuestions
@@ -45,35 +47,33 @@ class MootTeamMemory:
         self.used = questions.used
         self.stray_lines = questions.stray_lines
 
-    def _post(self, tool: str, arguments: dict) -> dict:
+    def _post(self, tool: str, arguments: dict, *, structured: bool = False) -> dict:
         try:
             raw = self._net.post(self._url, call_body(tool, arguments), timeout=_TIMEOUT, headers=MOOT_HEADERS)
-            data = read_answer(raw).get("data")
+            reply = read_answer(raw)
         except NetworkError as exc:
             raise TeamMemoryError(str(exc)) from exc
         except MootError as exc:
             raise TeamMemoryError(f"{tool}: {exc}") from exc
-        if not isinstance(data, dict):
+        if not isinstance(reply.get("data"), dict):
             raise TeamMemoryError(f"{tool}: missing or invalid data object")
-        return data
+        return reply if structured else reply["data"]
 
-    def _call(self, tool: str, **arguments: object) -> dict:
+    def _call(self, tool: str, *, structured: bool = False, **arguments: object) -> dict:
         if self._estate_id is None:
             estate_id = self._post("moot_estate_status", {}).get("estate_id")
             if not isinstance(estate_id, str) or not estate_id:
                 raise TeamMemoryError("moot_estate_status: missing or invalid estate_id")
             self._estate_id = estate_id
-        return self._post(tool, dict(arguments, estate_id=self._estate_id))
+        return self._post(tool, dict(arguments, estate_id=self._estate_id), structured=structured)
 
     def _items(self, tool: str, key: str | None, fields: tuple[str, ...], *,
                readable: dict | None = None, **arguments: object) -> list[dict]:
         return reply_items(tool, self._call(tool, **arguments), key, fields, readable=readable)
 
     def _timeline(self, subject: str) -> list[dict]:
-        return sorted(
-            self._items("moot_fact_timeline", "facts", ("event_time", "state", "predicate", "object"), subject=subject),
-            key=itemgetter("event_time"),
-        )
+        return sorted(self._items("moot_fact_timeline", "facts", ("event_time", "state", "predicate", "object"),
+                                  subject=subject), key=itemgetter("event_time"))
 
     def _decision_facts(self) -> list[dict]:
         return self._items("moot_fact_search", "facts", _FACT_FIELDS, query=self._decision, limit=500)
@@ -83,7 +83,7 @@ class MootTeamMemory:
                 if f["subject"] == subject and f["state"] == "active"
                 and (predicate is None or f["predicate"] == predicate)]
 
-    def _replace(self, subject: str, record: Decision | MilestoneStatus) -> None:
+    def _replace(self, subject: str, record: Decision | MilestoneStatus) -> list[RetireOutcome]:
         if isinstance(record, Decision):
             predicate = f"by {record.who}"
             old = self._active(subject)
@@ -93,12 +93,11 @@ class MootTeamMemory:
             old = facts = self._active(subject, predicate)
         new, = self._items("moot_file_fact", None, ("fact_id",), subject=subject, predicate=predicate,
                            object=record.text, event_time=next_fact_time(record.date, facts))
-        for fact in old:
-            self._call("moot_retire_fact", fact_id=fact["fact_id"], reason=f"Replaced by fact {new['fact_id']}.")
+        return retire_read_back(self._call, subject, old, new["fact_id"])
 
-    def decide(self, decision: Decision) -> None:
+    def decide(self, decision: Decision) -> list[RetireOutcome]:
         decision.check()
-        self._replace(f"{self._decision} {decision.subject}", decision)
+        return self._replace(f"{self._decision} {decision.subject}", decision)
 
     def decisions(self, words: str = "", replaced: bool = False) -> list[Decision]:
         prefix = self._decision + " "
@@ -117,8 +116,8 @@ class MootTeamMemory:
         matches.sort(key=itemgetter(0), reverse=True)
         return [decision for _, decision in matches]
 
-    def set_milestone_status(self, status: MilestoneStatus) -> None:
-        self._replace(self._team, status)
+    def set_milestone_status(self, status: MilestoneStatus) -> list[RetireOutcome]:
+        return self._replace(self._team, status)
 
     def milestone_status(self) -> MilestoneStatus | None:
         latest = max(self._active(self._team, self._status), key=itemgetter("event_time"), default=None)
