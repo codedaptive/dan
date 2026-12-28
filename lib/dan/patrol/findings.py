@@ -13,7 +13,10 @@ from dan.policy.unanswered_requests import DAY_S, unanswered_requests
 from dan.team.entries import directory
 
 from .lane_lines import lane_lines
+from .parked_lines import parked_lines
 from .patrol_squash_held import patrol_squash_held
+from .queue_refusals import queue_refusals
+from .request_age_lines import request_age_lines
 from .retired_work_orders import retired_work_orders
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
@@ -37,14 +40,15 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     and integration branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives
     none.
 
+    It also reports requests rebased 3 or more times, alive leads started over 4 h ago, a landing refusal in the queue
+    runner's fresh log, and once a day the work orders held on purpose (stamped in team.dir/parked.json).
+
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
     they ride along once when first seen and never wake (patrol_wakes)."""
     ports.ledger.begin_round()
     now = now or ports.clock.now()
     t, tj = ports.ledger.patrol_team(team), team.team_json()
     pending = {}
-    # per key, pending counts and wake_mail lists the store ts of waiting mail neither ride-along nor FLAG_NO_WAKE:
-    # queued it starts an absent session (runtime_tick, plan); held or behind a no-turn episode it does not, yet counts
     wake_mail = {}
     for m in store.pending(held=True):
         if not m["ride"] and not m["flags"] & FLAG_NO_WAKE:
@@ -73,7 +77,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
             continue
         try:
             flags += _unanswered(ports, team, store, n, r, status, st, records, now, idle_min, orc, commits)
-        except Exception:  # a patrol never fails on one check
+        except Exception:
             pass
     try:
         if directory(ports.files, t.root / "land" / "wo"):
@@ -83,6 +87,11 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     except Exception:
         pass
     flags += patrol_stalled_waits(ports, t, tj["lanes"], records, held, now, st, log=log)
+    flags += request_age_lines(ports.files, t.root / "land", records, st, now, held)
+    try:
+        flags += queue_refusals(ports.files, t.root / "land", now)
+    except Exception:
+        pass
     try:
         if directory(ports.files, t.root / "land" / "wo") and not getattr(team, "halted", lambda: False)() \
                 and not ports.files.exists(team.dir / "down"):
@@ -95,7 +104,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
     flags += patrol_squash_held(ports.files, t, now)
     try:
         flags += exception_lines(team, now)
-    except Exception:      # a patrol never fails on one check
+    except Exception:
         pass
     try:
         branches = ports.ledger.branch_leftovers(t, tj)
@@ -106,6 +115,10 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
                          + ", ".join(names[:6]))
     except Exception as e:
         flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
+    try:
+        flags += parked_lines(ports.files, ports.clock, team.dir, records, now)
+    except Exception:
+        pass
     return flags
 
 

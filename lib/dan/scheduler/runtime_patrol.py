@@ -62,7 +62,8 @@ def _layout_drift(self, meta, now):
 def patrol(self, status, st, now):
     """v1's patrol checks (idle or asleep lanes with queued requests, dead leads (by their own records), blocked, retry-wait, quiet, handed-back and not-found leads, serial leads, branches outside
     the rule) and v5's (stalled work orders, a team idle with open work), plus v2's own (absent lanes with mail
-    waiting, requests not taken up), every patrol_min.
+    waiting, requests not taken up), requests rebased 3 or more times, alive leads started over 4 h ago, a landing
+    refusal in the queue runner's log and the daily held-on-purpose list, every patrol_min.
     New findings of stopped work wake the orchestrator (patrol_wakes splits them); the rest ride along with its
     next prompt (decision 44). A dead lead and a team idle with open work tell Bob as well. A team with
     `[v2] status_lists` on also sends its task lists' "LISTS: " exception lines, which only ride along (once when first seen, again only after one clears and returns), never wake,
