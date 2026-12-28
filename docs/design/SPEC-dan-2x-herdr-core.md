@@ -138,8 +138,20 @@ Not yet seen: Codex in a real turn; behaviour with a team's number of agents; An
 
 ## 6. Order of work
 
-Each step is ordered on its own, after the one before it lands. Only step 1 is ordered now. The two items of §12 are
-not tied to hc: each is ordered on its own once step 1 has landed, beside step 2.
+Each step is ordered on its own, after the one before it lands. The two items of §12 are not tied to hc: each is
+ordered on its own once step 1 has landed, beside step 2.
+
+**The switch from 1.x** (Bob, 2026-12-28, question `replacement-order`, option A; ADR 2067). Teams switch from Dan
+1.x to 2.x when all four of these hold, and not before:
+1. **Team lifecycle and recovery:** step 5 is done (§15.9), and the decided items of §15.10 have landed.
+2. **Bob's Herdr workspace and tabs:** step 6 is done (§16.6).
+3. **A 30-minute operational trial passes** (§16.7). It also proves that each seat's handoff carries over and that
+   nothing reads a 1.x file afterwards.
+4. **Candidate qualification and publication:** step 10 is done, so the switch is to a published `candidate`.
+
+Steps 7, 8 and 9 (machines, helpers in other harnesses, and deleting the rest of herdr and tmux) come after the
+switch and are not part of it. The Herdr view, step 6, is next, and the readiness fixes for criteria 1 and 4 go on
+beside it. Orc reports readiness against these four criteria. Nothing switches until all four hold.
 
 Runtime's session ports open the loop's panes client through `codeteam2.program.open_panes`.
 That client answers the whole Panes port, including `agent_identity`, while the panes port remains.
@@ -182,17 +194,17 @@ That client answers the whole Panes port, including `agent_identity`, while the 
 5. **Start, stop, halt and restart** of a whole team on hc, with Dan's own restart after a reboot.
    The plan is §15. **Done:** §15.9.
 6. **Bob's view: the Herdr app** (Bob, 2026-12-17). Dan lays out a space per team, and the tabs of §12.1, through
-   the labels in §5.
-7. **Machines.** omega as an hc machine; a team moved with no scripts.
-8. **Helpers in other harnesses** (Bob, 2026-12-17: inside 2.0). A lead starts a helper in its own terminal with hc,
+   the labels in §5. The plan is §16. **Done:** §16.6. Next after step 5 (Bob, 2026-12-28).
+7. **Machines** (after the switch). omega as an hc machine; a team moved with no scripts.
+8. **Helpers in other harnesses** (Bob, 2026-12-17: inside 2.0; after the switch, Bob 2026-12-28). A lead starts a helper in its own terminal with hc,
    in Claude Code, Codex or another harness, gives it a task and gets its report back as a message. Dan supplies:
    - the roles as hc templates, generated from the agent catalog;
    - the walls: a helper outside Claude Code has its diff checked against the zone's walls at the gate;
    - the limits: how many helpers a lead and a machine may run, counted by Dan;
    - the cost: each helper's tokens read from its own harness and added to the request's total;
    - the hand-back: a helper's report is checked for its required parts before the lead acts on it.
-9. **Delete what is left of herdr and tmux.** One path only.
-10. **Docs, then publish to `candidate`.**
+9. **Delete what is left of herdr and tmux.** One path only. After the switch (Bob, 2026-12-28).
+10. **Docs, then publish to `candidate`.** Before the switch: the switch is to a qualified, published candidate.
 
 ## 7. What is retired
 
@@ -1480,10 +1492,11 @@ gaps. Each one either closes here or stands for the reason given.
    - `halt` exits 1 when such a live foreign terminal remains, and never for a gone one.
    - The kill after a wait (15.5) stands. 1.x killed nothing, and 2.x kills only a terminal it has confirmed is
      its own.
-2. **1.x handoffs carry over at cutover** (waits on Bob, question `cutover-handoff-carry`: it is a one-time
-   import that ADR 2029 rules out). When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's
-   `ledger/reports/handoff.md`. It writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`,
-   unless that seat already has a 2.x handoff. Then it names each file it carried. Nothing else reads the old path.
+2. **1.x handoffs carry over at cutover** (Bob, 2026-12-28, question `cutover-handoff-carry`, option A; ADR 2029
+   amendment 1). When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's `ledger/reports/handoff.md`. It
+   writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`, unless that seat already has
+   a 2.x handoff. Then it names each file it carried. After the import, 2.x uses only its own records: nothing reads
+   the old path again, and there is no 1.x reader or fallback. The trial (§16.7) checks both.
 3. **`restart-when-safe` keeps 1.x's one-hour deadline.** A marked seat that is never idle restarts at its first turn
    end one hour after the mark, even with mail queued or background work running. This is 1.x's
    `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
@@ -1508,7 +1521,8 @@ gaps. Each one either closes here or stands for the reason given.
    - Open questions need no carrying: both 2.x memory backends keep them in `team/questions.md`, the file 1.x writes.
 
 **Decided, standing: no build.**
-6. **The Herdr-app view** is step 6, and its place in the order waits on Bob (question `replacement-order`).
+6. **The Herdr-app view** is step 6, a switch criterion (Bob, 2026-12-28, question `replacement-order`, option A;
+   §6 and §16).
 7. **No backup push to `refs/backup/*`.** Bob retired it (SPEC v5.5 §25 step 3, ADR 2045). This is not a gap.
 8. **The disk alarm is log-only.** Disk is not a seat's job (rules, "Disk space is not your job"), so the creator
    NOTE stays retired.
@@ -1516,6 +1530,101 @@ gaps. Each one either closes here or stands for the reason given.
    v1 cron.
 10. **Mail goes to the hc terminal (§13).** MootPush is not part of 2.0.
 11. **No `ccdan` binary yet.** Teams run on `codeteam` and `codeteam2` in both trees, so replacing 1.x needs no
-    new name. The `ccdan` launcher the charter names comes with the candidate release (step 10). It is not a gate on
-    the switch.
+    new name. The `ccdan` launcher the charter names comes with the candidate release (step 10). The candidate's
+    qualification and publication are a switch criterion (§6); the `ccdan` name on its own is not.
 12. **The docs seat's waiting status line and status's TYPING note** are display only and do not come back.
+
+
+## 16. Bob's view: the Herdr app (step 6)
+
+Bob ruled on 2026-12-28 that the Herdr view is next and is a switch criterion (§6). Since step 2, every seat
+terminal has been started with `herdr.space` (the team) and `herdr.tab` (its tab by `tab_of`, §12.1)
+(`lib/dan/seat/start_seat.py`), and the loop's own terminal has carried `herdr.tab = Team`. The app shows a labelled
+terminal in that space and tab, and makes a space or tab for an id it does not know, with no name of its own
+(§5). Step 6 makes that view one Bob can use: each team in one named space, its seats in the named tabs of §12.1, the
+same after a restart or a reboot, and `down --close` emptying the space. No new runner is added: hc and the labels
+carry the view, and the herdr server plays no part.
+
+Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run side by side; 16.4 is the proof.
+
+### 16.1 The app port (shared)
+
+- **What.** A port `lib/dan/ports/herdr_app.py`, `HerdrApp`, with three calls:
+  - `available() -> bool`: whether the app's command is installed;
+  - `name_space(space_id, name)`;
+  - `name_tab(space_id, tab_id, name)`.
+- **The adapter** `lib/dan/adapters/herdr_app.py` runs `herdr-app do space.rename` and the matching tab command
+  (`~/devlop/3rdParty/herdr-app/defaults/AGENTS.md`). Each call is bounded by a deadline. A failure is raised as
+  `HerdrAppError` with the command's message. The adapter starts no app and opens no window.
+- **The fake** `lib/dan/fakes/herdr_app.py` records the names it was given.
+- **The contract suite** `lib/dan/contracts/test_herdr_app.py` runs against the fake. Against the real app it runs
+  only in 16.4's observation, never in a test run, because a test must not change the screen of the app Bob is using
+  (the rule "Never the running core", §5, applied to the app).
+- **Done:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
+
+### 16.2 Naming the space and tabs (loop)
+
+- **When.** `up`, `restart` and a seat's start (§15.3) name the team's space after its terminals are running: the
+  space is named for the team (its product name), and each tab in use is named from the `Tab` enum (`Orc`, `Leads`,
+  `Staff`, `Team`). The ids stay what the labels already carry, so a name never moves a terminal.
+- **Once per run.** The loop names a space and its tabs once per `up` or restart, and again only when a seat starts in
+  a tab not yet named. Naming is idempotent, so naming again is harmless.
+- **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts
+  anyway. The view is for Bob; it never gates a seat.
+- **After a reboot** (§15.7), hc keeps each terminal's address and labels, so the seats come back in the same space
+  and tabs. The loop names them again at the restart.
+- **Retired here.** The loop's herdr-server placement for the team (`scheduler/runtime_workspace.py`'s tab rename,
+  program `session.py`'s `_workspace`, and the `workspace` and `tab_id` records) has no caller once the space is named
+  through the app port. Each is deleted when its lane confirms it has no caller (§7). Anything still called stays
+  until step 9.
+- **Done:** on `develop-2.x` with unit tests against the terminals and app fakes.
+
+### 16.3 `down --close` (loop)
+
+- `down --close` stops the team as `down` does (§15.4). It then removes every terminal of the team that has finished
+  (`Terminals.rm`), so the app has nothing left to show in the team's space. It retires the herdr workspace close
+  that §15.4 left for this step.
+- A terminal still running after `down`'s wait is not removed. It is named, as `down` names it.
+- **Done:** on `develop-2.x` with unit tests against the terminals fake.
+
+### 16.4 What step 6 leaves out
+
+- **Mail and holds in the app** (§13.6, loop's question 6) are not shown in step 6. The status line and the deck show
+  them. Showing them in the app is a later item, and not a switch criterion.
+- **The plugin's focus lookups** (`focused_agent`, `focused_workspace_label`) are not needed for the view. They stay
+  until step 9, after the switch, and nothing new calls them.
+- **Other machines' spaces** are step 7's, after the switch.
+
+### 16.5 Tests
+
+- Unit tests for 16.2 and 16.3, with the terminals and app fakes.
+- The app contract suite against the fake (16.1).
+- No test starts the Herdr app or names a space in it.
+
+### 16.6 Done
+
+1. 16.1 to 16.3 are on `develop-2.x`, and the team's check proves them.
+2. **Seen once, in the app** (the step 6 lead, as §11.5 and §13.6 did). Use a scratch team on its own `HC_SESSION`,
+   never a live team, with the Herdr app open. The lead runs `up` and records four things:
+   - one space named for the scratch team;
+   - its seats in tabs named `Orc`, `Leads`, `Staff` and `Team`, as `tab_of` gives them;
+   - after a `restart`, the same space and tabs;
+   - after `down --close`, an empty space.
+
+   The lead also runs the app contract suite against the real app once, and records the result in §2. Then it
+   removes the scratch team.
+3. What 16.2 and 16.3 retire is deleted, each confirmed by its lane first (§7).
+
+### 16.7 The 30-minute operational trial (a switch criterion)
+
+- **What.** One team runs on Dan 2.x for 30 minutes of real work, with its 1.x handoffs imported once by
+  `ccdan init` (§15.10 item 2). Its seats take mail, take turns, restart and land through the usual flow.
+- **What it proves:**
+  - **lifecycle:** `up`, a seat restart, `down` and `halt` work;
+  - **view:** the team shows in Bob's Herdr space and tabs (§16.6);
+  - **handoff continuity:** each seat's first turn reads its imported handoff from `ledger/handoffs/<seat>.md`;
+  - **independence from 1.x files:** nothing in the team opens a 1.x file after the import. This is checked by
+    moving each `ledger/reports/handoff.md` aside before the trial and seeing nothing fail or look for it.
+- **Who.** Orc runs it on a team Bob names, once criteria 1 and 2 of §6 hold; candidate qualification (criterion 4) follows it. It records the result in §2 and
+  reports readiness against the four criteria. A failed trial is a finding for the lane that owns the failing piece,
+  and the trial runs again once the fix lands.

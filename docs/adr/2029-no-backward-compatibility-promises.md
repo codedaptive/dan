@@ -46,3 +46,9 @@
 
 - **Keep the import until every seat has written a handoff through the port.** It would keep code, a contract row,
   and an access rule alive only for an earlier version. A concrete need for it goes to Bob through the orchestrator.
+
+## Amendment 1 (2026-12-28, Bob: question `cutover-handoff-carry`, option A; creator #15724)
+
+One exception to "nothing is imported": at cutover, `ccdan init` imports each 1.x seat's handoff into 2.x's handoff
+store, once (herdr-core §15.10 item 2). After the import, 2.x uses only its own records. There is no ongoing 1.x
+reader and no fallback, and the trial (herdr-core §16.7) checks both.
