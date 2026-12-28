@@ -372,11 +372,15 @@ def test_decide_retire_outcome(failure, timeline, expected, retire_count, timeli
 @pytest.mark.parametrize("failure", ["timeout", "error"])
 def test_decide_before_filing_failure(tool, failure):
     net = MootStandIn()
-    net.tool_failures[tool] = (failure, 1)
     memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    assert memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old")) == []
+    start = len(net.calls)
+    net.tool_failures[tool] = (failure, 1)
     with pytest.raises(TeamMemoryError):
-        memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old"))
-    assert not any(name == "moot_retire_fact" for name, _ in net.calls)
+        memory.decide(Decision("Release Plan", "2026-01-02", "B", "New"))
+    assert not any(name == "moot_retire_fact" for name, _ in net.calls[start:])
+    assert net.facts[0]["fact_id"] == "f1"
+    assert net.facts[0]["state"] == "active"
 
 
 def test_set_milestone_status_retire_outcome():
