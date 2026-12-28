@@ -1591,8 +1591,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   retried on ticks the same way, within the same 60 seconds per space or tab (`HERDR_NAME_DEADLINE_S`): a failed
   space stops that pass before its tabs, and each space or tab is logged once, when its deadline passes, not on each
   failed pass. A window opened after `up` still gets its names. An explicit naming pass can try again.
-- **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line when its deadline passes, and the team starts
-  anyway. The view is for Bob; it never gates a seat.
+- **Never a stop.** A missing app (`available()` false) is logged once when detected; a naming `HerdrAppError` is logged once when its deadline passes. The team starts anyway. The view is for Bob; it never gates a seat.
 - **After a reboot** (§15.7), hc keeps each terminal's address and labels, so the seats come back in the same space
   and tabs. The loop names them again at the restart.
 - **Retired here.** The loop's herdr-server placement for the team (`scheduler/runtime_workspace.py`'s tab rename,
