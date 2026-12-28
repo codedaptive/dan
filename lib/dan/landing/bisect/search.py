@@ -11,16 +11,17 @@ from dan.ports.team import LandingTeam as Team
 
 
 def bisect_published(
-    ports: LandingPorts, team: Team, a: dict, P: str, commits: list[str], target: set[str]
+    ports: LandingPorts, team: Team, a: dict, P: str, commits: list[str], target: set[str], mode: str
 ) -> tuple[str | None, str | None]:
-    """Search commits (the published squashes after P, the failed one C last) by halves, then run
-    the one it names again unless that is C. Returns the breaking commit, or None and why the search is undecided;
-    (None, None) at once when a step's probe did not finish (bisect_step), so nothing is blamed."""
+    """Search commits (the published squashes after P, the failed one C last) by halves for the first that fails as C
+    did (mode), then run the one it names again unless that is C or the team runs Jin 2. Returns the breaking commit, or
+    None and why the search is undecided; (None, None) at once when a step's probe did not finish (bisect_step), so
+    nothing is blamed."""
     C = commits[-1]
     cand = list(range(len(commits)))
     while len(cand) > 1:
         mid = cand[len(cand) // 2 - 1]
-        bad, reason = bisect_step(ports, team, a, P, C, commits[mid], target)
+        bad, reason = bisect_step(ports, team, a, P, C, commits[mid], target, mode)
         if bad is None:
             return None, None
         if reason:
@@ -29,7 +30,7 @@ def bisect_published(
     B = commits[cand[0]]
     if B == C or jin2(team.m):
         return B, None
-    bad, reason = bisect_step(ports, team, a, P, C, B, target, confirm=True)
+    bad, reason = bisect_step(ports, team, a, P, C, B, target, mode)
     if bad is None:
         return None, None
     if reason:
@@ -43,15 +44,15 @@ def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | 
     (bisect_base) are blamed on no squash: the answer carries them under "at_base", with a note and a bisect record
     naming P, and open_validation_finding sends them to the zone that owns the failing code. The rest are bisected.
     The candidates are the published rows' own land commits (`landed`; a row without one counts as landed at its
-    commit), once each in publish order, through C's last row, so a batch published at one commit is searched member
-    by member. Bisect those of the rows after P's last row (a row holds P as its commit or its land; with no such row,
-    all of them) with validation runs for the rest of the target; base and origin never move. The bisect's answer
-    (bisect_answer) is the rows whose land is the breaking commit B, or C's rows with why the bisect is undecided;
-    several rows (members the bisect can't split) are all named and the order goes to the zone that owns the failing
-    code. When fewer than two candidates follow P and C publishes several rows, the answer is undecided: they share C.
+    commit), once each in publish order, after P's last row (a row holds P as its commit or its land) through C's last
+    row, so a batch published at one commit is searched member by member. With no row holding P, no candidate is
+    probed and the bisect is undecided. Base and origin never move. The bisect's answer (bisect_answer) is the rows
+    whose land is the breaking commit B, or C's rows with why the bisect is undecided; several rows (members the bisect
+    can't split) are all named and the order goes to the zone that owns the failing code. When fewer than two
+    candidates follow P and C publishes several rows, the answer is undecided: they share C.
     No bisect answer is given when nothing is left to bisect, or a probe did not finish (bisect_probe). None leaves the
     findings to open_validation_finding's own routing: the row did not fail or hang, no new failing test, C
-    is not a publish, the run at P did not finish, or neither an answer nor a test failing at P (nothing was skipped:
+    is not a publish, the run at P gave no answer, or neither an answer nor a test failing at P (nothing was skipped:
     C's one row is the only candidate since P)."""
     C = row["commit"]
     target = failing_names(row["tests"]) - set(open_validation_tests(ports, team))
@@ -67,7 +68,7 @@ def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | 
     at_base = bisect_base(ports, team, a, P, C, target)
     if at_base is None:
         return None
-    answer = _bisect(ports, team, a, log, at_c, P, C, target - at_base) if target - at_base else None
+    answer = _bisect(ports, team, a, log, at_c, P, C, target - at_base, row["result"]) if target - at_base else None
     if not at_base:
         return answer
     return (answer or {}) | {
@@ -81,14 +82,16 @@ def bisect_blame(ports: LandingPorts, team: Team, a: dict, row: dict) -> dict | 
 
 
 def _bisect(
-    ports: LandingPorts, team: Team, a: dict, log: list[dict], at_c: list[dict], P: str, C: str, target: set[str]
+    ports: LandingPorts, team: Team, a: dict, log: list[dict], at_c: list[dict], P: str, C: str, target: set[str], mode: str
 ) -> dict | None:
-    """The bisect answer for target over the candidates after P; None when nothing was skipped (_shared_c) or a probe
-    did not finish."""
+    """The bisect answer for target over the candidates after P, undecided with no probe when no row holds P; None when
+    nothing was skipped (_shared_c) or a probe did not finish."""
     after = _candidates_after(log, P)
+    if after is None:
+        return bisect_answer(at_c, P, C, None, f"no published row holds the last pass {P[:10]}")
     if len(after) < 2:
         return _shared_c(at_c, P, C)
-    B, reason = bisect_published(ports, team, a, P, after, target)
+    B, reason = bisect_published(ports, team, a, P, after, target, mode)
     if (B, reason) == (None, None):
         return None
     return bisect_answer(_blamed_rows(log, B, at_c), P, C, B, reason)
@@ -107,11 +110,11 @@ def _last_pass(ports: LandingPorts, team: Team, C: str) -> str | None:
     )
 
 
-def _candidates_after(log: list[dict], P: str) -> list[str]:
-    """The lands of the rows after P's last row, once each in publish order. A row holds P when P is its `commit`
-    (where the base moved, as a pass usually is) or its `landed`. A pass no row holds leaves every land through C."""
-    last = max((i for i, entry in enumerate(log) if P in (entry["commit"], _landed(entry))), default=-1)
-    return list(dict.fromkeys(map(_landed, log[last + 1 :])))
+def _candidates_after(log: list[dict], P: str) -> list[str] | None:
+    """The lands of the rows after P's last row, once each in publish order; None when no row holds P. A row holds P
+    when P is its `commit` (where the base moved, as a pass usually is) or its `landed`."""
+    last = max((i for i, entry in enumerate(log) if P in (entry["commit"], _landed(entry))), default=None)
+    return None if last is None else list(dict.fromkeys(map(_landed, log[last + 1 :])))
 
 
 def _shared_c(at_c: list[dict], P: str, C: str) -> dict | None:

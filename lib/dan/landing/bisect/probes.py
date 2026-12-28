@@ -63,12 +63,13 @@ def bisect_probe(ports: LandingPorts, team: Team, a: dict, c: str) -> tuple[dict
 def bisect_base(ports: LandingPorts, team: Team, a: dict, P: str, C: str, target: set[str]) -> set[str] | None:
     """The target names that fail at the bisect's base P too. P's newest validation row answers with none when it is a
     run that passed with every test "pass"; a skip row or a "load" test proves nothing about the target, so P is then
-    run once (bisect_probe), printed and logged to BISECT_FILE as a base run. A run that fails or hangs answers the
-    target names it fails with; one that passes, or could not run (error, toolchain), answers none. None: the run did
-    not finish (broken or unproven, after its rerun)."""
+    run once (bisect_probe), printed and logged to BISECT_FILE as a base run. Under Jin 2 P is always run. A run that
+    fails or hangs answers the target names it fails with; one that passes answers none. None, so it is no answer: a
+    fail or hang naming none of the target, or only a bare "suite", or a run that gave no pass, fail or hang (broken or
+    unproven after its rerun, error, toolchain, queue fault)."""
     if jin2(team.m):
         result, names = bisect_probe(ports, team, a, P)
-        return None if result["result"] == "unproven" else target & names
+        return _base_answer(result["result"], names, target)
     row = next((row for row in reversed(validation_rows(ports, team)) if row["commit"] == P), None)
     if (
         row
@@ -92,20 +93,23 @@ def bisect_base(ports: LandingPorts, team: Team, a: dict, P: str, C: str, target
             "base": True,
         },
     )
-    if res["result"] in UNFINISHED:
-        return None
-    return target & names if res["result"] in ("fail", "hung") else set()
+    return _base_answer(res["result"], names, target)
+
+
+def _base_answer(result: str, names: set[str], target: set[str]) -> set[str] | None:
+    if result == "pass":
+        return set()
+    hit = target & names
+    return hit if result in ("fail", "hung") and hit and not names <= {"suite"} else None
 
 
 def bisect_step(
-    ports: LandingPorts, team: Team, a: dict, P: str, C: str, c: str, target: set[str], confirm: bool = False
+    ports: LandingPorts, team: Team, a: dict, P: str, C: str, c: str, target: set[str], mode: str
 ) -> tuple[bool | None, str | None]:
-    """One probe at c for the bisect of P..C (bisect_probe: a run, and its rerun when it did not finish), printed and
-    logged to BISECT_FILE with the last run's result, never to the validation results; its test names come from
-    validation_test_rows and its failures are sorted for load, as C's are. c is bad when it fails or hangs with every
-    target name, good when it passes or, in the search, fails or hangs with none of them and names its failures (a
-    bare "suite" failure, or one naming nothing, hides what broke, so it is not evidence the squash is clean). A
-    confirm run is good only when it passes.
+    """One probe at c for the bisect of P..C (bisect_probe), printed and, outside Jin 2, logged to BISECT_FILE, never
+    to the validation results. c is bad only when it fails the same way as C: its result is mode (C's "fail" or "hung")
+    and it fails every target name; a bare "suite" on both sides names no test, so it does not count. c is good only
+    when it passes. Any other result is unusable.
     Returns whether c is bad, and why it stops the search (None: decided); (None, None) when the probe's last run did
     not finish (broken or unproven), so the bisect stops with no answer."""
     res, names = bisect_probe(ports, team, a, c)
@@ -118,11 +122,10 @@ def bisect_step(
         )
     if res["result"] in UNFINISHED:
         return None, None
-    failed = res["result"] in ("fail", "hung")
-    if failed and target <= names:
-        return True, None
-    if res["result"] == "pass" or (failed and not confirm and names and not target & names and (jin2(team.m) or "suite" not in names)):
+    if res["result"] == "pass":
         return False, None
-    if failed:
-        return False, f"{c[:10]} fails differently: {', '.join(sorted(names)) or 'nothing named'}"
-    return False, f"{c[:10]} could not be validated: {res['result']}"
+    if res["result"] not in ("fail", "hung"):
+        return False, f"{c[:10]} could not be validated: {res['result']}"
+    if res["result"] == mode and target <= names and not target == names == {"suite"}:
+        return True, None
+    return False, f"{c[:10]} fails differently: {res['result']}, {', '.join(sorted(names)) or 'nothing named'}"

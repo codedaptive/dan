@@ -89,16 +89,30 @@ def test_validate_one_records_slot_result(team, ports, stdout, stderr, rc, expec
     assert not ports.files.exists(team.dir / 'findings')
 
 
-@pytest.mark.parametrize("result,names,confirm,bad,reason", [
-    ("pass", set(), False, False, None), ("fail", {"a", "b"}, False, True, None),
-    ("hung", {"a"}, True, True, None), ("fail", {"b"}, False, False, None),
-    ("fail", {"b"}, True, False, "differently"), ("fail", {"suite"}, False, False, "differently"),
-    ("fail", set(), False, False, "nothing named"), ("error", set(), False, False, "could not"),
-    ("broken", set(), False, None, None), ("unproven", set(), False, None, None),
+@pytest.mark.parametrize("result,names,target,mode,jin,bad,reason", [
+    ("pass", set(), {"a"}, "fail", 0, False, None),
+    ("fail", {"a", "b"}, {"a"}, "fail", 0, True, None),
+    ("hung", {"a"}, {"a"}, "hung", 0, True, None),
+    ("fail", {"a"}, {"a"}, "hung", 0, False, "fails differently"),
+    ("hung", {"a"}, {"a"}, "fail", 0, False, "fails differently"),
+    ("fail", {"b"}, {"a"}, "fail", 0, False, "fails differently"),
+    ("fail", {"a"}, {"a", "b"}, "fail", 0, False, "fails differently"),
+    ("fail", {"suite"}, {"a"}, "fail", 0, False, "fails differently"),
+    ("fail", {"suite"}, {"suite"}, "fail", 0, False, "fails differently"),
+    ("hung", {"suite"}, {"suite"}, "hung", 0, False, "fails differently"),
+    ("fail", set(), {"a"}, "fail", 0, False, "fails differently"),
+    ("fail", {"b"}, {"a"}, "fail", 2, False, "fails differently"),
+    ("error", set(), {"a"}, "fail", 0, False, "could not be validated"),
+    ("toolchain", set(), {"a"}, "fail", 0, False, "could not be validated"),
+    ("queue fault", set(), {"a"}, "fail", 0, False, "could not be validated"),
+    ("no checks", set(), {"a"}, "fail", 0, False, "could not be validated"),
+    ("broken", set(), {"a"}, "fail", 0, None, None),
+    ("unproven", set(), {"a"}, "fail", 0, None, None),
 ])
-def test_bisect_requires_matching_named_failure(team, ports, monkeypatch, result, names, confirm, bad, reason):
+def test_bisect_requires_matching_named_failure(team, ports, monkeypatch, result, names, target, mode, jin, bad, reason):
+    team.m = {"land": {"jin": jin}}
     monkeypatch.setattr(probes, "bisect_probe", Mock(return_value=({"result": result}, names)))
-    actual, why = probes.bisect_step(ports, team, {}, "P", "C", "B", {"a"}, confirm)
+    actual, why = probes.bisect_step(ports, team, {}, "P", "C", "B", target, mode)
     assert actual is bad
     assert why is None if reason is None else reason in why
     assert not ports.files.exists(team.dir / "validation-results.jsonl")
@@ -122,26 +136,45 @@ def test_probe_uses_rerun_log_and_excludes_load_failures(team, ports, monkeypatc
     assert team.notify.called == (last in ("unproven", "broken"))
 
 
-@pytest.mark.parametrize("outcome,expected", [("pass", set()), ("fail", {"x"}), ("unproven", None)])
-def test_skipped_base_requires_probe(team, ports, monkeypatch, outcome, expected):
+@pytest.mark.parametrize("outcome,names,target,jin,expected", [
+    ("pass", {"x", "b"}, {"x"}, 0, set()),
+    ("fail", {"x", "b"}, {"x"}, 0, {"x"}),
+    ("unproven", {"x", "b"}, {"x"}, 0, None),
+    ("error", {"x", "b"}, {"x"}, 0, None),
+    ("toolchain", {"x", "b"}, {"x"}, 0, None),
+    ("queue fault", {"x", "b"}, {"x"}, 0, None),
+    ("fail", {"y"}, {"x"}, 0, None),
+    ("hung", {"y"}, {"x"}, 0, None),
+    ("fail", {"suite"}, {"suite"}, 0, None),
+    ("fail", {"x", "y"}, {"x", "z"}, 0, {"x"}),
+    ("fail", {"y"}, {"x"}, 2, None),
+])
+def test_skipped_base_requires_probe(team, ports, monkeypatch, outcome, names, target, jin, expected):
+    team.m = {"land": {"jin": jin}}
     row = dict(commit="P", skipped=True, result="pass", tests=[])
     monkeypatch.setattr(probes, "validation_rows", Mock(return_value=[row]))
-    monkeypatch.setattr(probes, "bisect_probe", Mock(return_value=({"result": outcome}, {"x", "b"})))
-    assert probes.bisect_base(ports, team, {}, "P", "C", {"x"}) == expected
+    monkeypatch.setattr(probes, "bisect_probe", Mock(return_value=({"result": outcome}, names)))
+    assert probes.bisect_base(ports, team, {}, "P", "C", target) == expected
 
 
-@pytest.mark.parametrize("confirm,verdict", [(True, "early"), (False, None), (None, None)])
-def test_search_confirms_an_earlier_break_before_blame(team, ports, monkeypatch, confirm, verdict):
-    step = Mock(side_effect=[(True, None), (confirm, None)])
+@pytest.mark.parametrize("mode", ["fail", "hung"])
+@pytest.mark.parametrize("commits,results,answer,probed", [
+    (["early", "late"], [(True, None), (True, None)], ("early", None), ["early", "early"]),
+    (["early", "late"], [(True, None), (False, None)], (None, "early passed when run again: flaky"), ["early", "early"]),
+    (["early", "late"], [(True, None), (None, None)], (None, None), ["early", "early"]),
+    (["early", "late"], [(False, None)], ("late", None), ["early"]),
+    (["early", "mid", "late"], [(False, None), (False, None)], ("late", None), ["early", "mid"]),
+])
+def test_search_confirms_an_earlier_break_before_blame(team, ports, monkeypatch, mode, commits, results, answer, probed):
+    step = Mock(side_effect=results)
     monkeypatch.setattr(search, "bisect_step", step)
-    commit, reason = search.bisect_published(ports, team, {}, "P", ["early", "late"], {"x"})
-    assert commit == verdict and step.call_args.kwargs["confirm"]
-    assert ("flaky" in (reason or "")) == (confirm is False)
+    assert search.bisect_published(ports, team, {}, "P", commits, {"x"}, mode) == answer
+    assert [call.args[5:] for call in step.call_args_list] == [(commit, {"x"}, mode) for commit in probed]
+    assert all(not call.kwargs for call in step.call_args_list)
 
 
 def test_shared_publish_preserves_each_land_and_routes_ambiguous_blame_to_owner():
     rows = [dict(commit="batch", landed=c, change_id=c, zone=c.upper()) for c in ("a", "b", "b")]
-    assert search._candidates_after(rows, "outside") == ["a", "b"]
     assert search._candidates_after(rows, "a") == ["b"]
     assert search._candidates_after(rows, "batch") == []
     assert search.bisect_answer(rows[:1], "P", "C", "a", None)["zone"] == "A"
@@ -153,7 +186,9 @@ def test_shared_publish_preserves_each_land_and_routes_ambiguous_blame_to_owner(
 ])
 def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatch, opened, passed, base):
     monkeypatch.setattr(search, "open_validation_tests", Mock(return_value=["x"] if opened else []))
-    monkeypatch.setattr(search, "published_rows", Mock(return_value=[dict(commit="C", change_id="one", zone="A")]))
+    monkeypatch.setattr(search, "published_rows", Mock(return_value=[
+        dict(commit="P", change_id="base", zone="A"), dict(commit="C", change_id="one", zone="A"),
+    ]))
     monkeypatch.setattr(search, "_last_pass", Mock(return_value="P" if passed else None))
     monkeypatch.setattr(search, "bisect_base", Mock(return_value=base))
     answer = search.bisect_blame(ports, team, {}, dict(commit="C", result="fail", tests=[dict(name="x", result="fail")]))
@@ -163,6 +198,24 @@ def test_blame_skips_existing_failures_and_excludes_base(team, ports, monkeypatc
         assert answer["at_base"]["tests"] == ["x"] and "zone" not in answer
     else:
         assert answer is None
+
+
+def test_bisect_blame_with_base_absent_from_publications(team, ports, monkeypatch):
+    base = "missing-base-12345"
+    rows = [dict(commit=c, landed=c, change_id=c, zone=c) for c in ("A", "B", "C")]
+    ports.files.write_text(team.dir / "v55-published.jsonl", "".join(json.dumps(row) + "\n" for row in rows))
+    ports.files.write_text(team.dir / "validation-results.jsonl", json.dumps(
+        dict(commit=base, result="pass", tests=[dict(name="x", result="pass")])
+    ) + "\n")
+    step = Mock(return_value=(True, None))
+    monkeypatch.setattr(search, "bisect_step", step)
+    answer = search.bisect_blame(ports, team, {}, dict(
+        commit="C", result="fail", tests=[dict(name="x", result="fail")]
+    ))
+    assert answer["bisect"]["breaking"] is None
+    assert base[:10] in answer["bisect"]["reason"]
+    assert answer["zone"] == "C"
+    step.assert_not_called()
 
 
 @pytest.mark.parametrize("bad", ["{", "null", "[]", '{"refs": []}', '{"refs": {"main": 1}}'])

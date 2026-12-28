@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.landing.approval.records import approval_record
-from dan.landing.bisect import probes, search
+from dan.landing.bisect import probes
 from dan.landing.documents import docs_land, queue, squash
 from dan.landing.folders.index import index_root, seed_folder
 from dan.landing.positions import guard
@@ -47,7 +47,7 @@ def test_approval_supersedes_newer_timestamp(ports, tmp_path):
 def test_bisect_log_is_separate(ports, tmp_path, monkeypatch, result, expected):
     ports.now = lambda: "now"
     monkeypatch.setattr(probes, "bisect_probe", lambda *args: ({"result": result}, {"x"}))
-    assert probes.bisect_step(ports, SimpleNamespace(m={}, dir=tmp_path), {}, "A", "C", "B", {"x"}) == expected
+    assert probes.bisect_step(ports, SimpleNamespace(m={}, dir=tmp_path), {}, "A", "C", "B", {"x"}, "fail") == expected
     assert json.loads(ports.files.read_text(tmp_path / "v55-bisect.jsonl")) == {
         "time": "now",
         "failed": "C",
@@ -57,13 +57,6 @@ def test_bisect_log_is_separate(ports, tmp_path, monkeypatch, result, expected):
         "failing": ["x"],
     }
     assert not ports.files.exists(tmp_path / "validation-results.jsonl")
-
-
-def test_bisect_confirms_suspect(ports, monkeypatch):
-    step = Mock(side_effect=[(True, None), (False, None)])
-    monkeypatch.setattr(search, "bisect_step", step)
-    assert search.bisect_published(ports, SimpleNamespace(m={}), {}, "A", ["B", "C"], {"x"}) == (None, "B passed when run again: flaky")
-    assert step.call_args.kwargs == {"confirm": True}
 
 
 def test_docs_verdict_and_source(ports, tmp_path, capsys):
@@ -138,7 +131,6 @@ def test_command_text_preserves_newlines_exit_and_decoding_errors(ports, tmp_pat
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, probes, 'check_at', 'now', 'validation_rows')
-    isolate(monkeypatch, search, 'validation_rows')
     isolate(monkeypatch, queue, 'git')
     isolate(monkeypatch, docs_land, 'jj_failures')
     isolate(monkeypatch, guard, 'git', 'now', 'save_record')
