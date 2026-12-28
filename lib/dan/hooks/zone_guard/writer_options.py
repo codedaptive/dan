@@ -2,10 +2,10 @@ from collections import deque
 from collections.abc import Iterator
 
 from dan.hooks.words.long_option import long_option
+from dan.hooks.words.sed_long_options import SED_LONG_OPTIONS
 
-_SED_FLAGS = set("quiet silent debug binary follow-symlinks in-place null-data zero-terminated posix "
-                 "regexp-extended separate sandbox unbuffered help version".split())
 _SED_VALUES = {"expression": "e", "file": "f", "line-length": "l"}
+_SED_FLAGS = SED_LONG_OPTIONS.difference(_SED_VALUES)
 _FLAGS = {
     "sed": _SED_FLAGS,
     "gsed": _SED_FLAGS,
@@ -74,7 +74,6 @@ def _options(cmd, words):
 
 
 def writer_options(cmd: str, args: list[str], *, positions: list[int] | None = None) -> Iterator[tuple[str, str]]:
-    """Yield options and operands in order, optionally recording each value's index in args."""
     words = deque(args)
     for option in _options(cmd, words):
         if positions is not None:
