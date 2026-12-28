@@ -36,6 +36,7 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export PARALLEL=; n=PARALLEL; printf -v $n %s --jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-printf-expanded"),
     pytest.param("export PARALLEL=; n=PARALLEL; mapfile $n < /dev/null; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-mapfile-expanded"),
     pytest.param("export PARALLEL=; declare -n r=PARALLEL; r=--jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-declare-nameref"),
+    pytest.param("export PARALLEL=; declare {-n,} r=PARALLEL; r=--jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-declare-brace-nameref"),
     pytest.param("export PARALLEL=; typeset -n r=PARALLEL; r=--jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-typeset-nameref"),
     pytest.param("export PARALLEL=; local -n r=PARALLEL 2>/dev/null; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-local-nameref"),
     pytest.param("declare -n r=PARALLEL; export PARALLEL=; r=--jobs; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms-nameref-then-export"),
