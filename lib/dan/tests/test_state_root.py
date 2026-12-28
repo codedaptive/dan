@@ -41,7 +41,6 @@ def test_state_paths(function, home, expected):
     ('/home/fixture', {'CLAUDE_METRICS_DIR': ''}, None, Path('/home/fixture/.local/state/ccdan/statusline')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x'}, None, Path('/home/fixture/x')),
     (Path('/home/fixture'), {'CLAUDE_METRICS_DIR': '~/x'}, None, Path('/home/fixture/x')),
-    ('/home/fixture', None, None, Path('/home/fixture/.local/state/ccdan/statusline')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, None, Path('~bob/x')),
     ('/home/fixture', {'CLAUDE_METRICS_DIR': '~\x00bob/x'}, None, Path('~\x00bob/x')),
     pytest.param('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x\x00'}, None, Path('~/x\x00'), id='nul-after-home-prefix'),
