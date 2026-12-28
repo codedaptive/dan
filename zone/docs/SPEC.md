@@ -145,6 +145,8 @@ comparison and hashing behavior is unchanged.
 
 - `HistoryGit.commit_requests(repo, revisions)` replaces `request_trailers`. It accepts separate Git revision arguments and returns commits oldest first as `(sha, values)` pairs, where `values` is the list of unfolded `Wuji-Request` trailers; a commit without one has an empty list.
 - `RuntimePorts.git` is a late-bound `HistoryGit` field, omitted from representation and equality; it is unavailable until wired. `LandingPorts.promotion` is a late-bound `PromotionPolicy` field, not an initializer argument. This squash adds the fields but does not wire the local runtime or landing implementations.
+- `LandingPorts.uid` accepts an integer or `None`. `dan.paths.landing.QUEUE_RUN_LOG` is `queue-run.log`; build queue settlement uses it for the landing runner log and as its default runner log name.
+- `LocalFiles` selects its lock primitive at construction: `fcntl.flock` when `fcntl` imports, otherwise `msvcrt.locking`. POSIX release closes the descriptor without an explicit unlock; Windows locks one byte at offset `0x7FFFFFFE` and unlocks it before closing. `write_locked` truncates, seeks to the start and writes the holder record without requiring `os.pwrite`.
 - `Launchctl.domain` is a read-only property, computed on access from the supplied UID or the current UID. Constructing `Launchctl` does not itself require `os.getuid`. `rusage_cpu` returns `None` off Darwin without loading the native process library.
 - Patrol's guidance marks `HELD ON PURPOSE` as informational; for `REBASED` and `OLD LEAD` it directs the orchestrator to ask the lane, and for `LANDING REFUSED` it directs restoration of recorded ref positions or `accept-positions`.
 
@@ -577,19 +579,19 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   nothing is removed. With more than one, `JjError("request folder <name> is held by more than one zone: <paths>")`
   and nothing is removed. A Wuji request folder is a git worktree in cone sparse mode, where `git status` does not list files outside the cone.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
-  exclusive `fcntl.flock` on `<repo>/.git/codeteam-zit-<zone>.lock` (for a git worktree, in the main repository's common git folder), the zone name percent-encoded
+  exclusive lock on `<repo>/.git/codeteam-zit-<zone>.lock` (for a git worktree, in the main repository's common git folder), the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
   holds it while the zone's integration tests run (G4). Squash, rework, withdraw, fold and docs-land take it, then the zone's change lock inside it. Join does not take it and never waits for a running ZIT. `move_zones` tries the ZIT lock and then the change lock without waiting, reporting a zone whose lock is held as `"later"`. Empty `zone` raises `ValueError("a zone name is required")`; a `repo` with no `.git` folder (or a worktree whose common git folder git cannot name) raises
-  `JjError("no git repository at <repo>")`. `lock` replaces the flock: a callable taking that path and
+  `JjError("no git repository at <repo>")`. `lock` replaces the lock: a callable taking that path and
   returning a context manager. Runs no ccwuji or git command, except `git rev-parse --git-common-dir` for a worktree.
-- `change_lock(ports, team, zone, *, wait=True)` (`dan.landing.moves.change_lock`): an exclusive flock on `<team dir>/v55-change-<zone>.lock`. Join holds the locks for its zone and each partner zone; squash, fold, squash-withdraw, zone moves and docs-land hold the zone's lock. ZIT holds it for its start and end folder steps, inside the ZIT lock. With `wait=False`, a held lock raises `BlockingIOError`.
+- `change_lock(ports, team, zone, *, wait=True)` (`dan.landing.moves.change_lock`): an exclusive lock on `<team dir>/v55-change-<zone>.lock`. Join holds the locks for its zone and each partner zone; squash, fold, squash-withdraw, zone moves and docs-land hold the zone's lock. ZIT holds it for its start and end folder steps, inside the ZIT lock. With `wait=False`, a held lock raises `BlockingIOError`.
 - `zit_try_lock(repo, zone, *, lock=None)`: a context manager holding the zone's ZIT lock (the same
   `<repo>/.git/codeteam-zit-<zone>.lock` file as `zit_lock`, the zone percent-encoded as there) only if it is free.
-  With the default lock it never waits (a non-blocking `LOCK_EX | LOCK_NB` flock); when another holder has the lock it
+  With the default lock it never waits (a non-blocking exclusive lock); when another holder has the lock it
   raises `JjError` naming the zone ("the ZIT lock of zone <zone> is held by another holder"). As `zit_lock`, empty
   `zone` raises `ValueError("a zone name is required")` and a `repo` with no `.git` folder raises
   `JjError("no git repository at <repo>")`, both before any lock is taken. `lock`, when given, replaces the
-  non-blocking flock: a callable taking the lock file's path and returning a context manager that yields True when the
+  non-blocking lock: a callable taking the lock file's path and returning a context manager that yields True when the
   lock is taken and False when another holder has it, as the default does. Defined in
   share/codeteam_jj_zit_try_lock.py, loaded by codeteam_jj like `fix_diff`.
 - `JoinResult(status, conflicts, warning=None)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
@@ -624,7 +626,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `refs/wuji/squash/<zone without "zone/">` in `repo`, returning that commit's `Wuji-Change-Id` trailer, or None
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty). It never raises `Divergent`. Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
   across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash`, `rework` or `withdraw`, since the
-  flock is not re-entrant.
+  lock is not re-entrant.
 - `squash_recorded(repo, zone) -> str | None` (share/codeteam_jj_squash_recorded.py): the change ID in the zone's S-2 squash
   record, the one `squash` writes. Unlike `squash_out`, it answers while the squash is out and after it has published; None for no
   record, a blank one, or after a withdraw has cleared it. `zone` is the zone bookmark name, as for `squash_out`. Reads only the
@@ -1313,8 +1315,8 @@ finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `h
 `"suite " + " ".join(command)` when the key is empty), `buildq-holds.log` (the hold log). The runner appends one JSON line to it each time a queued job's `hold` or `behind` changes (and when a job is first seen held): `{event: "hold", time, ticket, hkey, worktree, hold, behind, value}`. `hold` is `swap`, `unpriced`, `warm`, `tree`, `ceiling` or `budget`, the first that applies; `behind` is the ticket of the running job holding the worktree and port (`tree`) or of the class head when that is another job, else `null`; `value` is what the hold was judged on (for `tree`, the port) and does not count as a change. It keeps a line while its ticket still has a job file or while within `retention_hours`, whichever is longer; `buildq.log` is launchd output for the runner and holds no hold lines. Which job starts and when is unchanged.
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
-read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait, a build or a scan of Q.
-Readers take no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it.
+read-modify-write of a job file holds an exclusive lock on `Q/.lock`, briefly: never across a wait, a build or a scan of Q.
+Readers take no lock. The runner holds `lock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it.
 At an idle exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` runs
@@ -1345,7 +1347,7 @@ once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which 
 | `cost` float or null | CPU units against the budget; see build-queue.md |
 | `estimated_start` float or null | refreshed at each decision, for queued jobs |
 | `position` int or null | 1-based place among the queued jobs of the same class, in the class's start order; null once not queued. The team guarantee and the quick lane may start a job ahead of its place |
-| `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held) or `"swap"` (the guard holds its class); null otherwise and once not queued |
+| `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is lock-held) or `"swap"` (the guard holds its class); null otherwise and once not queued |
 | `warm_lock` str or null | `<git dir>/codeteam-warm.lock`; null when `CODETEAM_WARMING` is set. A held lock keeps the job queued |
 | `test_flags` [str] | run: the `zone-tool test` options (`--key`, `--salt`, `--scope`, `--timeout`, `--cached`, `--single`); slot: `[]` |
 | `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
@@ -1683,7 +1685,7 @@ folder in the worktree's path, `session` is `CODETEAM_SESSION` (an empty value c
 Best effort: any error building or writing the record is swallowed, and the warm goes on as it would without it. Nothing
 clears the record, so it outlives its holder; a reader counts it only while its `pid` is alive. The write is not atomic,
 so a reader can see an empty file or the previous holder's record for a moment; an empty, old-format or unreadable file
-means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
+means unknown. The lock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
 `CODETEAM_EXCHANGE` is the exchange worktree `zone-tool warm` also clones from; a leading `~` is read as HOME.
@@ -2338,7 +2340,7 @@ use the published fallback.
     commit=None)` removes the zone's unpublished records and the old-form record at `commit`; `send-back`,
     `squash-withdraw` (through `drop_squash_review`) and `land-verdict fail` (`fail_landing`; `fail_batch`, for each
     failing member with failures of its own) call it.
-  - **`bin/land_v55/approvals_lock.py` `approvals_lock(team)`** is a context manager holding an exclusive flock on
+  - **`bin/land_v55/approvals_lock.py` `approvals_lock(team)`** is a context manager holding an exclusive lock on
     `<team dir>/approvals.lock` for the block only. It serialises an approval's removal (`drop_approval`) with a moved
     zone's re-record (`rerecord_if_approved`), which runs after the landing lock is released, so a re-record cannot bring
     back an approval dropped while the zone moved. G8 (`publish_landing`, `publish_batch`) holds it from its second review
@@ -2346,7 +2348,7 @@ use the published fallback.
     `send-back` holds it across its git read of base and its record write, `squash-withdraw` across its git read of base
     and its withdrawal record's write (and again to remove that record when the withdraw fails after that write with the
     squash still out), `sent-back-drop` across its record's read and write, and G6's `check_landing_approval` across the
-    re-read and save of a kept approval, before the squash's landing-hold lock is taken. The flock is not re-entrant:
+    re-read and save of a kept approval, before the squash's landing-hold lock is taken. The lock is not re-entrant:
     nothing run inside it takes it again, and the landing lock is never taken inside it (the order is landing, then
     approvals, then the landing-hold lock; that one is never held around either).
   - **`bin/land_v55/commit_on_base.py` `commit_on_base(team, commit, what) -> bool`** is whether `commit` is on the
@@ -2452,7 +2454,7 @@ use the published fallback.
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
   - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, conflicted=None, zones=None)` lands each member in order
-    (through `land_under_zit_lock`) holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). Then, under the zone's landing-hold lock (`landing_hold_lock`: an flock on `team.dir/v55-hold-<zone>.lock`), it writes the member into `LANDING_FILE`, reads the squash commit again and merges; a commit that moved, a merge that raises and a conflict take the member back out of the record. A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
+    (through `land_under_zit_lock`) holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). Then, under the zone's landing-hold lock (`landing_hold_lock`: an lock on `team.dir/v55-hold-<zone>.lock`), it writes the member into `LANDING_FILE`, reads the squash commit again and merges; a commit that moved, a merge that raises and a conflict take the member back out of the record. A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
     takes its set's landed members off: see Landing sets). Each squash's added paths and move destinations are also checked against integration's layout, or the squash's own layout when it changes that file. A layout refusal prints the reasons and `refused <change>: back to zone/<zone>`, sends the zone coordinator a REQUEST, and lets the other members proceed; ignored paths are not checked. Each landed member prints `landed <id> on

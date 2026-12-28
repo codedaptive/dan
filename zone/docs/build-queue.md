@@ -69,7 +69,7 @@ prints the bytes freed per folder and in total.
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
   whose last start in that class is least recent (round-robin by team).
 - **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
-  warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
+  warmed (its `codeteam-warm.lock` is held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
   (and the job's start stamp) and the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
   than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest selecting ccjin: an integer `[land] jin` is `2`, or, when `jin` is not an integer, a list or tuple `[land] root_files` contains `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
