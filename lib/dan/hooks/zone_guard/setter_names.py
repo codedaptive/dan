@@ -5,8 +5,27 @@ from dan.hooks.zone_guard.arithmetic_targets import arithmetic_targets
 
 
 _SETTERS = ("read", "mapfile", "readarray", "getopts", "let")
-_READ_VALUES = ("-p", "-d", "-t", "-n", "-N", "-u", "-i")
 _NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
+
+
+def _read_names(args: list[str]) -> list[str]:
+    names = []
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            break
+        if word == "-" or not word.startswith("-"):
+            names.append(word)
+            break
+        for i, letter in enumerate(word[1:], 1):
+            if letter not in "adinNptu":
+                continue
+            value = word[i + 1:] or next(words, None)
+            if letter == "a" and value is not None:
+                names.append(value)
+            break
+    names.extend(words)
+    return names
 
 
 def _set_array(args: list[str]) -> list[str]:
@@ -52,7 +71,7 @@ def setter_names(command: str, args: list[str]) -> list[str]:
     if command == "getopts":
         return args[1:2]
     if command == "read":
-        return [arg for flag, arg in zip(["", *args], args) if flag not in _READ_VALUES]
+        return _read_names(args)
     if command in _NAME_OPTIONS:
         return [flag[found.end():] or arg for flag, arg in zip(args, [*args[1:], ""])
                 if (found := _NAME_OPTIONS[command].match(flag))]
