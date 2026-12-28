@@ -3,6 +3,9 @@ import os
 from dan.hooks.harness_guard.command_start import command_start
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.sed_long_options import SED_LONG_OPTIONS
+from dan.hooks.words.sed_short_option import sed_short_option
+
+_SED_NAMES = {"i": "in-place", "I": "in-place", "e": "expression", "f": "file", "l": "line-length"}
 
 
 def edit_script(plain: list[str]) -> tuple[bool, set[int]]:
@@ -14,28 +17,21 @@ def edit_script(plain: list[str]) -> tuple[bool, set[int]]:
     return in_place, {start + i for i in scripts}
 
 
-def _sed_option(plain, i):
+def _sed_option(cmd, plain, i):
     word = plain[i]
     if word.startswith("--"):
         name, eq, _ = word[2:].partition("=")
         option = long_option(name, SED_LONG_OPTIONS)
         return option, not eq and option in ("expression", "file", "line-length")
-    return _sed_short(word, plain[i + 1] if i + 1 < len(plain) else None)
-
-
-def _sed_short(word, following):
-    for k in range(1, len(word)):
-        last = k == len(word) - 1
-        if word[k] in "iI":
-            return "in-place", last and following == ""
-        if word[k] in "ef":
-            return {"e": "expression", "f": "file"}[word[k]], last
-        if word[k] == "l" and (word[k + 1:] or following or "").isdigit():
-            return "line-length", last
-    return None, False
+    short = sed_short_option(cmd, word, plain[i + 1] if i + 1 < len(plain) else None)
+    if short is None:
+        return None, False
+    key, _, takes_next = short
+    return _SED_NAMES.get(key, "unknown"), takes_next
 
 
 def _sed(plain):
+    cmd = os.path.basename(plain[0])
     in_place, skipped, named, loose, i = False, set(), False, [], 1
     while i < len(plain):
         word = plain[i]
@@ -46,9 +42,9 @@ def _sed(plain):
             loose.append(i)
             i += 1
             continue
-        option, takes_next = _sed_option(plain, i)
+        option, takes_next = _sed_option(cmd, plain, i)
         i += takes_next
-        if option == "in-place":
+        if option in ("in-place", "unknown"):
             in_place = True
             if takes_next:
                 skipped.add(i)

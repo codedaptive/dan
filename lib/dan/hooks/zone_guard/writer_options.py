@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 from dan.hooks.words.long_option import long_option
 from dan.hooks.words.sed_long_options import SED_LONG_OPTIONS
+from dan.hooks.words.sed_short_option import sed_short_option
 
 _SED_VALUES = {"expression": "e", "file": "f", "line-length": "l"}
 _SED_FLAGS = SED_LONG_OPTIONS.difference(_SED_VALUES)
@@ -22,25 +23,24 @@ _VALUES = {
              "sort": "sort", "temporary-directory": "T", "batch-size": "batch-size"},
     "uniq": {"skip-fields": "f", "skip-chars": "s", "check-chars": "w"},
 }
-_SUFFIX = {"sed": "iI", "gsed": "i"}
-_SHORT_FLAGS = {"sed": "bnErsuzal", "gsed": "bnErsuz", "sort": "bCcdfghiMmnRrsuVz", "uniq": "cdiuDz"}
+_SHORT_FLAGS = {"sort": "bCcdfghiMmnRrsuVz", "uniq": "cdiuDz"}
 
 
 def _take(words):
     return words.popleft() if words else ""
 
 
-def _takes_value(cmd, key, tail, words):
-    if cmd == "sed" and key == "l":
-        return tail.isdigit() if tail else bool(words) and words[0].isdigit()
-    return key in _VALUES[cmd].values()
-
-
 def _short(cmd, word, words):
+    if cmd in ("sed", "gsed"):
+        option = sed_short_option(cmd, word, words[0] if words else None)
+        if option is None:
+            return None
+        key, value, takes_next = option
+        if takes_next and key in ("e", "f", "l") and words:
+            words.popleft()
+        return key, value
     for index, key in enumerate(word[1:], 2):
-        if key in _SUFFIX.get(cmd, ""):
-            return key, word[index:]
-        if _takes_value(cmd, key, word[index:], words):
+        if key in _VALUES[cmd].values():
             return key, word[index:] or _take(words)
         if key not in _SHORT_FLAGS[cmd]:
             return "unknown", word
