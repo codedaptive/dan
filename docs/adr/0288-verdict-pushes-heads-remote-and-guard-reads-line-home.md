@@ -18,6 +18,12 @@
 - **Amendment 1 (2026-12-28, Orc-Dan #63292, hooks #63289 from Kong's check of ff-uzw-sed):** on a `sed -f` line a
   bare zsh glob group is refused like a glued one. zsh globs `(sed|txt)` and it can name a script file; the guard
   fails closed on what zsh expands that it does not follow (decision guard-unmodelled-shell-forms).
+- **Amendment 2 (2026-12-28, Orc-Dan #63662, hooks 3832a2218; decision guard-statement-home):** `~` expands from the
+  HOME the shell has there: a separate `HOME=` statement sets it, a `HOME=` prefix on the command does not. Aliases
+  are read at the line's HOME and the session's, and two answers are refused; two HOME values, or one holding `$`, a
+  backtick or `~`, are refused. On a zoned or walled lane a `HOME` statement or export stays a refused config
+  pointer. The first text said `~` always expands from the session's HOME and that lanes were not refused; the code,
+  which models the real shell and fails closed on lanes, stands.
 
 ## Why
 
