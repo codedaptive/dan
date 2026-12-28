@@ -52,9 +52,10 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
     sent = []
     terminals = FakeTerminals(on_input=lambda address, text: sent.append((address, text)))
     rt = SimpleNamespace(terminals=terminals, log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
-                         transcript=lambda rec: transcript)
+                         transcript=lambda rec: transcript, team=SimpleNamespace(product="demo"))
     session = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
-    term = terminals.run(session.agent, str(tmp_path), ["bash"])
+    term = terminals.run(session.agent, str(tmp_path), ["bash"],
+                         labels={"dan.team": "demo", "dan.seat": session.agent})
     rec = {"status": "idle", "starting_at": NOW - 100}
     record_start(rec, term.address, NOW - 100, "mail", None)
     if hold:
@@ -75,7 +76,8 @@ def test_blocked_stop_restores_pending_fields(tmp_path):
     team = DiskTeam(tmp_path, ["a"])
     rt = make_runtime(team, herdr=FakeHerdr({}), log=logs.append)
     seat = team.session("a")
-    term = rt.terminals.run(seat.agent, str(tmp_path), ["bash"], labels={"dan.team": team.product})
+    term = rt.terminals.run(seat.agent, str(tmp_path), ["bash"],
+                            labels={"dan.team": team.product, "dan.seat": seat.agent})
     rt.terminals.report(term.address, "blocked")
     rec = {"stopping_at": NOW - 50, "stop_reason": "sleep"}
     record_start(rec, term.address, NOW - 100, "mail", None)

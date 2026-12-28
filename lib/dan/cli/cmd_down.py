@@ -3,6 +3,7 @@ import copy
 from dan.scheduler.constants import STOP_WAIT_S
 from dan.scheduler.listed_seats import listed_seats
 from dan.scheduler.recorded_address import recorded_address
+from dan.scheduler.unknown_owner_line import unknown_owner_line
 from dan.scheduler.wait_ended import wait_ended
 from dan.timefmt.stamp import Stamp, stamp
 
@@ -17,6 +18,8 @@ def cmd_down(ports, team, rt, a):
     stopped = {}
     for s in team.sessions():
         if obs[s.key][0] == "absent":
+            if line := unknown_owner_line(rt.terminals, team.product, s, st.get(s.key, {})):
+                ports.out(line)
             continue
         if not rt.stop(s, st):
             ports.out(f"{s.display}: left running (unsent text in its input box, a permission prompt, "

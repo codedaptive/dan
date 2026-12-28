@@ -1,4 +1,4 @@
-"""Runtime.stop: send /exit to the seat's recorded terminal without waiting for it to exit."""
+"""Runtime.stop: send /exit to the seat's own terminal at its recorded address without waiting for it to exit."""
 from dan.model.errors import TerminalError
 from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
@@ -7,14 +7,16 @@ from dan.seat.stop_seat import stop_seat
 from .background_tasks import background_tasks
 from .recorded_address import recorded_address
 from .runtime_confirm_exit import BG_HOLD_S
+from .unknown_owner_line import unknown_owner_line
 
 _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
 
 
 def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
-    """The recorded address identifies the run. Without one no key is sent. A forced stop may answer
-    an existing exit dialog; other stops spare background work. Restore a forced stop's previous fields
-    if the screen holds it or the terminal refuses /exit. The loop observes the actual exit separately."""
+    """The recorded address identifies the run. No key is sent without one, or when the terminal there is gone or
+    is not labelled for this team and seat. A forced stop may answer an existing exit dialog; other stops spare
+    background work. Restore a forced stop's previous fields if the screen holds it or the terminal refuses /exit.
+    The loop observes the actual exit separately."""
     rec = st.setdefault(s.key, {})
     address = recorded_address(rec)
     if address is None:
@@ -22,6 +24,14 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
         return False
     if self.terminals is None:
         self.log(f"stop {s.display}: no terminals (the team's hc session has no socket)")
+        return False
+    try:
+        line = unknown_owner_line(self.terminals, self.team.product, s, rec)
+    except TerminalError as e:
+        self.log(f"stop {s.display}: {e}")
+        return False
+    if line:
+        self.log(f"stop {line}")
         return False
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False

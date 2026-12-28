@@ -35,7 +35,7 @@ class FakeTeam(SessionList):
         self.herdr_session = "demo"
         self.home, self.manifest = self.dir, "demo.toml"
         self.disk = state
-        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="staff") for k in keys]
+        self._sessions = [SimpleNamespace(key=k, agent=k, display=f"Coord-{k}", kind="staff") for k in keys]
 
     def render_roles(self):
         pass
@@ -63,7 +63,7 @@ class _Views(FakeTerminals):
         self.views = views
         self.polls = 0
         for seat in team.sessions():
-            self.run(seat.key, str(team.dir), ["bash"], labels={"dan.team": team.product})
+            self.run(seat.key, str(team.dir), ["bash"], labels={"dan.team": team.product, "dan.seat": seat.agent})
 
     def list(self, labels=None, machine=None):
         if labels is None:

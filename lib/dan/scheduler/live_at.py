@@ -1,13 +1,9 @@
-from dan.model.errors import TerminalError
 from dan.model.terminal import Terminal
 from dan.ports.terminals import Terminals
 
+from .terminal_at import terminal_at
+
 
 def live_at(terminals: Terminals, address: str) -> Terminal | None:
-    try:
-        terminal = terminals.get(address)
-    except TerminalError as error:
-        if error.kind == "not_found":
-            return None
-        raise
-    return terminal if terminal.state == "live" else None
+    terminal = terminal_at(terminals, address)
+    return terminal if terminal is not None and terminal.state == "live" else None

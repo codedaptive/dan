@@ -15,7 +15,7 @@ from contextlib import redirect_stdout
 from types import SimpleNamespace
 
 
-COORD = SimpleNamespace(key="coord-extract", display="Coord-extract")
+COORD = SimpleNamespace(key="coord-extract", agent="coord-extract", display="Coord-extract")
 
 
 class FakeTeam:
@@ -45,7 +45,8 @@ class FakeRuntime:
         self.stopped, self.reasons = [], []
         self.background = background
         self.terminals = FakeTerminals()
-        term = self.terminals.run(COORD.key, "/work", ["bash"], labels={"dan.team": team.product})
+        term = self.terminals.run(COORD.key, "/work", ["bash"],
+                                  labels={"dan.team": team.product, "dan.seat": COORD.agent})
         self.terminals.report(term.address, status)
         record_start(team.rec, term.address, 1000, "mail", None)
 
