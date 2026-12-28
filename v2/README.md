@@ -36,6 +36,10 @@ On initialization, Dan regenerates the orchestrator's, managed assistants' and l
 
 `codeteam plan-check` checks the paths changed by the request's own saved commits, identified by the `Wuji-Request: rwt-<request>` trailer, against its plan and zone walls. It considers commits reachable from HEAD but not from the zone branch or the recorded cut base, and includes both paths of a rename. Other commits and working-copy changes are not checked. If there are candidate commits but none belongs to the request, it lists their abbreviated IDs and exits 2 without checking; if there are no candidate commits, there are no changed paths to check.
 
+The shared promotion-policy client is available to Dan through `PromotionPolicy.evaluate`: the `Ccwko` adapter calls `ccwko evaluate --json` with the policy, results and any per-requirement revisions. A refused or unreadable response raises `PolicyFault` rather than returning an evaluation. The shared policy builder requires approval for land and one of the publish-evidence alternatives for publish, including for an unexpected parent through its defaults; approval reporters are `kong` and `codeteam-land`. This describes the shared client and policy, not an assertion that every landing path uses them. Binary lookup prefers an existing absolute `~/.local/bin/ccwko` or `ccwuji` and otherwise uses the bare name on PATH where the caller supplies an existence check.
+
+The shared team-memory `decide` and `set_milestone_status` interfaces return a list of outcomes for old facts whose retirement failed after the replacement was filed. The moot adapter reads each failed retirement back as `settled`, `still active` or `unknown`; when a retirement got no network answer and the old fact remains active, it retries once. The files adapter returns an empty list. Separately, seat-name lookup rejects a non-table `seats` value with a `ValueError` naming `[seats]`.
+
 ## Running a team on v2 (runbook)
 
 ```bash
