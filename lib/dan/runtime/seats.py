@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
 
 from dan.manifest import reader
 from dan.model.team_name import team_name
@@ -61,9 +60,9 @@ class Seats(Resources):
         """The loop's seat whose current or earlier session is session_id, read (never written) from each team's
         team/v2/state.json, or None. It finds the seat the way v2/codeteam2/helpers/seat_of_sid.py does, by the record's
         sid or an entry of its earlier_sids; unlike it, a current match within a team wins over an earlier one. Runtime
-        keeps its own reader because the loop's returns only (state path, key), without the label, others, product or
+        keeps its own reader because the loop's returns only (state path, key), without the label, others or
         herdr session this needs. A dict: key, label (its herdr agent name), others (the labels of the team's other seats
-        with a session), product, herdr_session, team (the team folder), newer (the seat's current session when
+        with a session), herdr_session, team (the team folder), newer (the seat's current session when
         session_id is an earlier one, else None) and ended_at (that earlier entry's ended_at, else None)."""
         for product, root, herdr_session in self._teams():
             try:
@@ -87,7 +86,6 @@ class Seats(Resources):
                 "key": key,
                 "label": name(product, key),
                 "others": [name(product, k) for k in seats if k != key],
-                "product": product,
                 "herdr_session": herdr_session,
                 "team": root / "team",
                 "newer": seats[key]["sid"] if entry else None,
@@ -96,17 +94,14 @@ class Seats(Resources):
         return None
 
     def _absence(self, h, seat):
-        """What one herdr read says of the seat: "pane closed", "absent from herdr", "" when it is live, or None when herdr
-        did not answer (server down or failing, no workspace, or no pane of the team's other seats listed)."""
+        """What one herdr read of the session says of the seat: "pane closed", "absent from herdr", "" when it is live,
+        or None when herdr did not answer (server down or failing, or no pane of the team's other seats listed)."""
         from dan.model import errors as herdr
 
         try:
             if not h.server_running():
                 return None
-            team = SimpleNamespace(herdr=h, team=SimpleNamespace(product=seat["product"]))
-
-            ws = self.ports.workspace(team, create=False)
-            panes = h.panes(ws) if ws else []
+            panes = h.panes()
             if not {pane.get("label") for pane in panes} & set(seat["others"]):
                 return None
             pane = next((pane for pane in panes if pane.get("label") == seat["label"]), None)
