@@ -9,6 +9,7 @@ from dan.hooks.words.split_assignment import split_assignment
 from dan.hooks.zone_guard.setter_names import setter_names
 
 _PS4 = re.compile(r"PS4(\[.*|\+)?", re.S)
+_SETTERS = {"read", "mapfile", "readarray", "getopts", "let", "printf", "wait", "set", "zparseopts", "for", "select"}
 
 
 def _expanded_words(words: list[str]) -> list[str]:
@@ -16,8 +17,11 @@ def _expanded_words(words: list[str]) -> list[str]:
     for word in words:
         choices = brace_words(word)
         if choices is None:
-            deny("the guard could not expand the braces; PS4 may be set inside them")
-        expanded.extend(choices)
+            command = basename(expanded[0]) if expanded else None
+            if command is None or command in _SETTERS or declared_pairs([command]) is not None:
+                deny("the guard could not expand the braces; PS4 may be set inside them")
+            choices = [word]
+        expanded.extend(choice for choice in choices if choice or not word)
     return expanded
 
 
