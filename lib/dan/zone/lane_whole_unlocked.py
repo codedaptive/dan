@@ -17,6 +17,7 @@ from pathlib import Path
 
 from dan.zone.cargo_runnable_paths import cargo_runnable_paths
 from dan.zone.lane_failures_gone import lane_failures_gone
+from dan.zone.record_skipped import record_skipped
 from dan.zone.storage import matches
 from dan.zone.whole_run_group import whole_run_group
 
@@ -50,6 +51,8 @@ def _unlocks(r2: dict, d: str, named: set[str], targets: dict[str, set[str]], si
     and env: words; other passes must match all group words."""
     _, d2, f2 = key_parts(r2.get("key") or "")
     if not d2 or r2.get("result") != "PASS" or dt.datetime.fromisoformat(r2["time"]) <= since:
+        return False
+    if record_skipped(r2) > 0:
         return False
     d2 = ports.rules.lane_rel_path(d2, root)
     groups2 = key_groups(r2.get("key") or "")

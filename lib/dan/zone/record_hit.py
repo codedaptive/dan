@@ -6,6 +6,7 @@ from dan.zone.code_hash import code_hash
 from dan.zone.is_listing_run import is_listing_run
 from dan.zone.read_record import read_record
 from dan.zone.record_path import record_path
+from dan.zone.record_skipped import record_skipped
 from dan.zone.scope_dirs import scope_dirs
 from dan.zone.snapshot import snapshot
 from dan.zone.storage import is_dir, write_in_place
@@ -24,6 +25,8 @@ def record_hit(root, key, salt, scope_arg, command=None, *, ports):
     if rec and command is not None and rec.get("command", command) != command:
         rec = None
     if rec and rec.get("kinds") != ports.rules.kinds_mode(ports.env):
+        rec = None
+    if rec and record_skipped(rec) > 0:
         rec = None
     hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
         rec.get("hash") == before or (not landing and scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
