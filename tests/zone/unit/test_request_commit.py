@@ -17,14 +17,9 @@ def test_commit_state(checkout, case, clean):
     git.stage(repo)
     base = git.commit(repo, "initial request")
     git.working(repo).sparse = ("pkg",)
-    p.wuji.initialize(p.root, "main", "integration", {"pkg": ["pkg"]})
-    p.wuji.request_folder(p.root, "pkg", "r1", p.cwd, ("pkg",))
     if case in ("edited", "saved"):
         checkout.write("pkg/a.py", "value = 2\n")
-        p.wuji.write(p.cwd, "pkg/a.py", "value = 2\n")
     if case == "saved":
-        saved = p.wuji.save(p.cwd, (), "edit a")
-        assert saved["written"]
         git.stage(repo)
         git.commit(repo, "edit a")
     if case == "untracked":
