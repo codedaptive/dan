@@ -9,6 +9,8 @@ import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.folders.guards import jj_failures, require_landing
+from dan.landing.records.record_result import record_result
+from dan.landing.records.result_at import result_at
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -107,6 +109,7 @@ def cmd_send_back(ports: LandingPorts, team, a):
                 "apply to a published change",
             )
         earlier = _earlier(ports, a, path)
+        previous = approval_storage.approved_commit(ports, team, zone, current)
         ports.files.ensure_folder(path.parent)
         save_record(
             ports,
@@ -117,9 +120,14 @@ def cmd_send_back(ports: LandingPorts, team, a):
                 "zone": zone,
                 "findings": findings,
                 "time": now(ports),
-                "previous_approval": approval_storage.approved_commit(ports, team, zone, current),
+                "previous_approval": previous,
                 **earlier,
             },
+        )
+        prior = result_at(ports, team, zone, "approval", previous)
+        record_result(
+            ports, team, "approval", "fail", current, zone, "kong",
+            [f"land/sent-back/{change_id}.json"], prior and prior["id"],
         )
     approval_storage.drop_approval(ports, team, zone, current)
     listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
