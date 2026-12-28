@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import sys
-
-from dan.landing.shared.commands import GATE, die, git, out
+from dan.landing.publication.push_heads import push_heads
 from dan.landing.records.by_hand_g7 import by_hand_complete
 from dan.landing.records.g7_failed import g7_failed
+from dan.landing.shared.commands import GATE, die, out
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.runtime.mirror_target import mirror_target
 
 
 # The step each evidence belongs to, named in the refusal.
@@ -58,8 +56,8 @@ def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str
     """Return the published tip for unfinished bookkeeping, or None if base differs from integration.
     G7's tested tip must match integration, or, on a Jin team whose G7 did not fail, a by-hand-g7 record on integration
     must name the tool fault and the output file.
-    A missing or mismatched commit or a different base at the heads remote (mirror_target) refuses the finish (exit 3).
-    With no heads remote, use the local base; if it cannot be read, warn and use the local base."""
+    When resuming with origin as the heads remote, read back the base and exit 1 if it is not at the published commit.
+    For a separate heads remote, push the base to that commit and exit 1 naming the remote and hashes on failure."""
     base = team.m.get("base", "main")
     main = out(ports, team.repo, "rev-parse", f"refs/heads/{base}")
     integration = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
@@ -75,17 +73,5 @@ def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str
         die(ports, f"{what} pass: {base} and integration are at {integration[:10]}, but G7's tested commit is "
                  f"{g7[:10] if g7 else 'not recorded'}: the published commit is not the one G7 passed; nothing "
                  "published", GATE)
-    target = mirror_target(ports, team)
-    if not target:
-        return integration
-    r = git(ports, team.repo, "ls-remote", target, f"refs/heads/{base}", check=False,
-                 env={**ports.env, "GIT_TERMINAL_PROMPT": "0"})
-    if r.returncode or not r.stdout.strip():
-        print(f"{what}: {target}'s {base} was not read; the finish goes by the local {base} at {integration[:10]}",
-              file=sys.stderr)
-        return integration
-    tip = r.stdout.split()[0]
-    if tip != integration:
-        die(ports, f"{what} pass: {target}'s {base} is at {tip[:10]}, but {base} and integration are at "
-                 f"{integration[:10]}: {target} never got the publish or moved after it; nothing published", GATE)
+    push_heads(ports, team, base, integration, verify_origin=True)
     return integration

@@ -116,6 +116,41 @@ def scope_team(selector=None):
     )
 
 
+def publish_heads_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespace:
+    from dan.paths.env_prefix import env_prefix
+    from dan.program.landing import open_landing
+
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
+            monkeypatch.delenv(key)
+    for key, value in {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                       "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+                       "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}.items():
+        monkeypatch.setenv(key, value)
+
+    def git(cwd, *args):
+        return subprocess.run(["git", *map(str, args)], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-b", "main")
+    git(repo, "commit", "--allow-empty", "-m", "base")
+    old = git(repo, "rev-parse", "HEAD")
+    for name in ("origin", "github"):
+        remote = tmp_path / f"{name}.git"
+        git(tmp_path, "init", "--bare", remote)
+        git(repo, "remote", "add", name, remote)
+        git(repo, "push", name, "HEAD:refs/heads/main")
+    git(repo, "commit", "--allow-empty", "-m", "landed")
+    commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "branch", "integration", commit)
+    team = SimpleNamespace(repo=repo, heads_remote="github", local_only=False,
+                           m={"base": "main", "land": {"jin": 0}}, integration="integration")
+    return SimpleNamespace(ports=open_landing(bin_dir), team=team, git=git, repo=repo,
+                           remote=tmp_path / "github.git", old=old, commit=commit)
+
+
 def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespace:
     from dan.landing.checks.command import tool_check
     from dan.paths.env_prefix import env_prefix
