@@ -18,6 +18,15 @@ from zone_guard_config_seats import check_config_write, config_seat
         for name, word in (("directory", "~/r(/)"), ("null", "~/r(N)"))
     ],
     *[
+        pytest.param(seat, f"{command} {word}(N){suffix}",
+                     f"the guard could not read the zsh glob qualifier `{word}(N)`; name the files without the qualifier",
+                     id=f"quoted-qualifier-{name}-{seat}")
+        for seat, command, suffix in (("orc", "git -C", " zap"), ("designer", "git -C", " zap"),
+                                      ("packages-lane", "ls", ""), ("zoned", "ls", ""))
+        for name, word in (("double", '"~/r"'), ("partial", '"~"/r'),
+                           ("escaped", r'\~/r'), ("single", "'~/r'"))
+    ],
+    *[
         pytest.param(seat, f"git -C {word} zap", refused.format(word=word), id=f"glob-{name}-{seat}")
         for seat, refused in (
             ("orc", "GIT:git `zap` runs an alias from git config the guard cannot read: "
@@ -47,6 +56,25 @@ from zone_guard_config_seats import check_config_write, config_seat
         )
         for name, prefix in (("assignment", "HOME=/x;"), ("export", "export HOME=/x;"))
     ],
+    *[
+        pytest.param("designer", f"{prefix} git -C ~/r zap",
+                     "GIT:git `zap` with `~/r` set from `$`, a backtick or `~`: "
+                     "the guard cannot read the alias; run the git commands the alias stands for by name",
+                     id=f"home-{name}-designer")
+        for name, prefix in (("prefix", "HOME=/x"), ("env", "env HOME=/x"))
+    ],
+    *[
+        pytest.param("designer", f"{prefix} git -C ~/r zap",
+                     "GIT:git `zap` with `HOME`, `~/r` set from `$`, a backtick or `~`: "
+                     "the guard cannot read the alias; run the git commands the alias stands for by name",
+                     id=f"home-{name}-designer")
+        for name, prefix in (("declare", "declare HOME=/x;"), ("read", "read HOME;"),
+                             ("printf", "printf -v HOME /x;"))
+    ],
+    pytest.param("designer", "ls ~/r(N)",
+                 "the guard could not read the zsh glob qualifier `~/r(N)`; name the files without the qualifier",
+                 id="ls-tilde-qualifier-designer"),
+    pytest.param("designer", "ls ~/r", False, id="ls-tilde-control-designer"),
     *(pytest.param(seat, "git -C ~/r zap", False, id=f"home-control-{seat}")
       for seat in ("orc", "designer", "packages-lane", "zoned")),
 ])

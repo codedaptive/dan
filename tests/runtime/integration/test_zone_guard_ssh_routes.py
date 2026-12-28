@@ -87,7 +87,8 @@ def test_ssh_routes(tmp_path, seat, command, refused):
                    "GIT:git `x` with `~/r` set from `$`, a backtick or `~`: "
                    "the guard cannot read the alias; run the git commands the alias stands for by name",
                    id=f"ssh-folder-home-{name}-designer")
-      for name, prefix in (("assignment", "HOME=/x;"), ("export", "export HOME=/x;"))],
+      for name, prefix in (("assignment", "HOME=/x;"), ("export", "export HOME=/x;"),
+                           ("prefix", "HOME=/x"), ("env", "env HOME=/x"))],
     *(pytest.param(seat, "home", "git -C ~/r submodule status", False,
                    id=f"ssh-folder-unquoted-tilde-submodule-{seat}")
       for seat in ("orc", "designer", "packages-lane")),
