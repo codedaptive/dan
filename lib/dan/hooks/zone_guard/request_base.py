@@ -3,10 +3,10 @@
 
 The request started at its merge-base with the zone branch `zone/<lane>`. Wuji's join rebases the request onto the
 zone, so while the zone branch only moves forward its commits stay below the base. When the folder's Wuji record
-(in its git dir) carries a `base`, the base is the newer of that merge-base and the request's
+(found through the folder's `.git` file) carries a `base`, the base is the newer of that merge-base and the request's
 merge-base with `base`, and two that are not in line refuse (None); so a zone branch moved back below `base` does not
-make zone commits count. A record that cannot be read, or that shared's folder record reader (dan.paths.folder_record)
-refuses for any reason, not only its `base`, refuses (None), and so does a `base` that names no commit. A record that
+make zone commits count. A missing record, or one that shared's dan.paths.read_folder_record cannot read or refuses
+for any reason, not only its `base`, refuses (None), and so does a `base` that names no commit. A record that
 cannot be read or is refused is also a WujiFault (wuji_kind), which staff_refusal and shell_writes_record refuse before
 the write or the Bash call runs (SPEC v5.5 §8). Named limit: for a record without
 `base` the base is the merge-base with the live zone ref alone, so a zone branch moved back, or a zone rewritten onto a
@@ -14,18 +14,21 @@ new origin under an open folder, makes zone commits count.
 """
 from pathlib import Path
 
-from dan.paths.folder_record import folder_record
-from dan.paths.record_name import RECORD_NAME
+from dan.model.errors import WujiRecordFault
+from dan.paths.read_folder_record import read_folder_record
 
 
-def _recorded_base(ctx, git_dir: Path) -> tuple[bool, str | None]:
-    """(usable, base) from the Wuji record in git_dir: (True, None) when the record has no `base` key, (True, the
-    commit) for a 40-hex `base`, and (False, None) when the record cannot be read or shared's folder record reader
-    refuses it for any reason."""
+def _recorded_base(ctx, root: Path) -> tuple[bool, str | None]:
+    """(usable, base) from the Wuji record read_folder_record finds through root's `.git` file: (True, None) when the
+    record has no `base` key, (True, the commit) for a 40-hex `base`, and (False, None) when there is no record, or it
+    cannot be read or is refused for any reason."""
     try:
-        return True, folder_record(ctx.ports.files.read_text(git_dir / RECORD_NAME)).base
-    except (OSError, ValueError):
+        found = read_folder_record(ctx.ports.files, root)
+    except WujiRecordFault:
         return False, None
+    if found is None:
+        return False, None
+    return True, found[1].base
 
 
 def request_base(ctx, root: Path) -> str | None:
@@ -35,7 +38,7 @@ def request_base(ctx, root: Path) -> str | None:
     git, repo = ctx.ports.guarded, str(root)
     try:
         zone_base, = git.merge_bases(repo, f"refs/heads/zone/{ctx.LANE}", "HEAD")
-        usable, recorded = _recorded_base(ctx, Path(git.git_dir(repo)))
+        usable, recorded = _recorded_base(ctx, root)
         if not usable or recorded is None:
             return zone_base if usable else None
         recorded_base, = git.merge_bases(repo, recorded, "HEAD")

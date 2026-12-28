@@ -67,7 +67,7 @@ def test_pretool_allows_layout_exceptions(request_tree, case, rel):
 
 
 @pytest.mark.parametrize("record", [
-    pytest.param('{"zone":"zone","base":"BASE"}', id="plain-repo-refused-record"),
+    pytest.param('{"kind":"request","zone":"zone","base":"BASE"}', id="plain-repo-record-ignored"),
 ])
 def test_layout_write_refusal(request_tree, record):
     tree = request_tree
