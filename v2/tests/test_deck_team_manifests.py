@@ -8,7 +8,7 @@ from dan.testing.deck import fake_deck
 
 @pytest.mark.parametrize("case,teams_dir,files,want", [
     pytest.param("standard", None, [],
-                 ["codeteam/teams/codeteam.toml", "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml",
+                 ["codeteam/teams/codeteam.toml", "devlop/team-dan/design/dan/teams/dan.toml",
                   "codeteam/teams/moot.toml"], id="standard"),
     pytest.param("fixture", "fixture", [], ["codeteam/teams/codeteam.toml", "codeteam/teams/moot.toml"],
                  id="fixture"),
@@ -23,8 +23,8 @@ from dan.testing.deck import fake_deck
 ])
 def test_team_manifests(case, teams_dir, files, want):
     for rel in ("codeteam/teams/moot.toml", "codeteam/teams/codeteam.toml",
-                "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml",
-                "devlop/team-codeteam-jj/design/codeteam-jj/teams/moot.toml",
+                "devlop/team-dan/design/dan/teams/dan.toml",
+                "devlop/team-dan/design/dan/teams/moot.toml",
                 "devlop/team-codeteam/design/codeteam-maint/teams/codeteam.toml",
                 "devlop/team-moot/design/mootx01/README.md", "devlop/team-bench/team/notes.txt"):
         loop.files.ensure_folder((loop.root / rel).parent)
