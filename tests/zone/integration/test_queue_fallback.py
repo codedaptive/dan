@@ -9,6 +9,7 @@ from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_job_status import cmd_job_status
 from dan.zone.cmd_job_submit import cmd_job_submit
 from dan.zone.cmd_test_run import cmd_test
+from dan.zone.record_path import record_path
 
 
 @pytest.mark.parametrize("mode,code", [("missing", 5), ("stale", 7), ("no-beat", 9), ("hang", 8)])
@@ -57,6 +58,21 @@ def test_fallback_ownership(runner, mode, code, monkeypatch):
     assert running["env"][env_name("CODETEAM_SESSION")] == "S1" and running["env"]["PATH"] == p.env["PATH"]
     job, = runner.jobs().values()
     assert job["state"] == "done" and job["fallback"] is True and job["exit"] == code and job["env"] == {}
+
+
+def test_failed_listing_job_keeps_pass(runner):
+    p = runner.p
+    key = "one pkg/x.py test-group=validation"
+    assert runner.repo.run(cmd_test, "--key", key, "--", "true").returncode == 0
+    record = record_path(p.cwd, key)
+    before = p.files.read_bytes(record)
+    assert json.loads(before)["result"] == "PASS"
+    p.env.update({"LIST": "1", env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent"})
+    result = runner.repo.run(cmd_job_submit, "--key", key, "--", "false")
+    assert result.returncode == 1
+    job, = runner.jobs().values()
+    assert job["state"] == "done" and job.get("result") == "LISTED"
+    assert p.files.read_bytes(record) == before
 
 
 @pytest.mark.parametrize("scenario", ["foreign", "claim"])

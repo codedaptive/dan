@@ -12,6 +12,7 @@ from dan.testing.zone import fake_tree
 from dan.zone._key_groups import _key_groups
 from dan.zone._key_parts import _key_parts
 from dan.zone.cmd_check import cmd_check
+from dan.zone.cmd_covered import cmd_covered
 from dan.zone.cmd_grant import cmd_grant
 from dan.zone.cmd_test_run import cmd_test
 from dan.zone.guard_file import GUARD_FILE
@@ -195,21 +196,26 @@ def test_listing_does_not_answer_or_create_pass(request_ports, capsys):
 
     p.proc.programs["sh"] = echo
     key = "one pkg/x.py test-group=validation"
-    args = ["--cached", "--key", key, "--", "sh", "-c", "command-ran", "0"]
+    args = ["--cached", "--key", key, "--", "sh", "-c", "command-ran"]
+    record = record_path(p.cwd, key)
     log = Path(p.git.git_dir(str(p.cwd))) / "zone-test-commits.jsonl"
-    for listing, result in [(True, "LISTED"), (False, "PASS"), (True, "LISTED")]:
-        before = p.files.read_text(log) if p.files.exists(log) else ""
-        if listing:
-            p.env["LIST"] = "1"
-        else:
-            p.env.pop("LIST", None)
-        assert cmd_test(args, ports=p) == 0
-        output = capsys.readouterr().out
-        assert "command-ran" in output.splitlines()
-        assert "already recorded" not in output
-        assert json.loads(p.files.read_text(record_path(p.cwd, key)))["result"] == result
-        if listing:
-            assert (p.files.read_text(log) if p.files.exists(log) else "") == before
+    p.env["LIST"] = "1"
+    assert cmd_test([*args, "0"], ports=p) == 0
+    assert not p.files.exists(record)
+    capsys.readouterr()
+    p.env.pop("LIST")
+    assert cmd_test([*args, "0"], ports=p) == 0
+    output = capsys.readouterr().out
+    assert "command-ran" in output.splitlines() and "already recorded" not in output
+    before = p.files.read_bytes(record)
+    assert json.loads(before)["result"] == "PASS"
+    commits = p.files.read_text(log) if p.files.exists(log) else ""
+    p.env["LIST"] = "1"
+    for code in (0, 1):
+        assert cmd_test([*args, str(code)], ports=p) == code
+        assert p.files.read_bytes(record) == before
+        assert (p.files.read_text(log) if p.files.exists(log) else "") == commits
+        assert cmd_covered([], ports=p) == 0
 
 
 def test_check_scopes(request_ports, capsys):
