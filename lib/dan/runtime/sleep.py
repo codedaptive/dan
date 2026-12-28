@@ -69,20 +69,23 @@ class Sleep(Resources):
                 f"{n}: `{t.sleep_clean}` "
                 + ("done" if r.returncode == 0 else f"failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}")
             )
+        self._sleep_session(t, team, n, sid)
+
+    def _sleep_session(self, t: Team, team, n, sid):
+        """Stop n's session and say what happened; exits 1 when it is left running."""
         e = self.load_json(self.registry_file(t), {}).get(n)
         if e and e.get("pid") and self._rt().alive(e["pid"]):
-            with self.registry_txn(t) as reg:
-                gone = self._rt().precise_kill(n, reg[n])
-                if gone:
-                    reg[n].update(
-                        state="asleep", pid=None, birth=None, asleep_since=self.ports.clock.now(), slept_by="sleep"
-                    )
-            self.say_line(f"{n}: dark" if gone else f"{n}: STILL RUNNING (see registry)")
+            gone, reason = self.stop_recorded(t, n, "sleep")
+            if gone:
+                self.say_line(f"{n}: dark")
+                return
+            left = f"kill refused ({reason}); left running" if reason else "STILL RUNNING (see registry)"
+            self.say_line(f"{n}: {left}")
+            sys.exit(1)
         elif sid and self.session_live(sid):
-            self.say_line(f"{n}: running but not in the registry; stop it by hand (no pattern kill)")
+            self.say_line(self.unrecorded_line(n, e, sid))
+            sys.exit(1)
         elif self.ports.env.get("CODETEAM_SESSION") == n:
-            # A lane in auto mode cannot see its own process, so it cannot stop
-            # itself. Its build output is cleaned; the orchestrator stops it.
             ch = (
                 t.lane_channel(n)
                 if n in team["lanes"]

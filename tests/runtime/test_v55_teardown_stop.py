@@ -19,6 +19,8 @@ from dan.runtime.supervisor import Supervisor
         pytest.param("cwd", False, id="cwd-differs"),
         pytest.param("cwd-unreadable", False, id="cwd-unreadable"),
         pytest.param("unrecorded", False, id="no-registry-record"),
+        pytest.param("dead-pid", False, id="dead-pid"),
+        pytest.param("asleep", False, id="asleep"),
     ],
 )
 def test_cmd_teardown_stops_live_sessions(case, stopped, runtime_session, shared_files, capsys):
@@ -56,7 +58,8 @@ def test_cmd_teardown_stops_live_sessions(case, stopped, runtime_session, shared
         cwd = proc.cwd
         proc.cwd = lambda pid: None if pid == target else cwd(pid)
     registry = {} if case == "unrecorded" else {"lane": {
-        "state": "awake", "pid": target,
+        "state": "asleep" if case == "asleep" else "awake",
+        "pid": 999999 if case == "dead-pid" else None if case == "asleep" else target,
         "birth": "1.000000" if case in ("birth", "cwd-unreadable") else proc.birth(target),
         "cwd": "/elsewhere" if case in ("cwd", "cwd-unreadable") else str(worktree), "sid": "session-one",
     }}
@@ -79,6 +82,10 @@ def test_cmd_teardown_stops_live_sessions(case, stopped, runtime_session, shared
         assert proc.pid_alive(target)
         if case == "unrecorded":
             assert "lane: running but not in the registry; stop it by hand (no pattern kill)" in output
+        elif case in ("dead-pid", "asleep"):
+            status = "pid 999999 is dead" if case == "dead-pid" else "shows it asleep"
+            assert f"lane: registry {status}, but session session-one is running; stop it by hand (no pattern kill)" in output
+            assert "running but not in the registry" not in output
         else:
             assert "lane: kill refused (" in output
             assert "left, worktree kept" in output

@@ -69,7 +69,7 @@ class Teardown(Resources):
             if self._kill_recorded(t, n):
                 return None
         elif self.session_live(sid):
-            self.say_line(f"{n}: running but not in the registry; stop it by hand (no pattern kill)")
+            self.say_line(self.unrecorded_line(n, record, sid))
         else:
             return None
         pids = [pid for pid in [record.get("pid"), *self.ports.proc.find(sid)] if self._rt().alive(pid)]
@@ -79,18 +79,11 @@ class Teardown(Resources):
         return [self.ports.files.realpath(cwd) for cwd in [*read, record.get("cwd")] if cwd]
 
     def _kill_recorded(self, t: Team, n) -> bool:
-        with self.registry_txn(t) as reg:
-            reg[n].pop("kill_refused", None)
-            gone = self._rt().precise_kill(n, reg[n])
-            if gone:
-                reg[n].update(
-                    state="asleep", pid=None, birth=None, asleep_since=self.ports.clock.now(), slept_by="teardown"
-                )
-            refused = reg[n].get("kill_refused")
+        gone, reason = self.stop_recorded(t, n, "teardown")
         if gone:
             self.say_line(f"{n}: stopped")
-        elif refused:
-            self.say_line(f"{n}: kill refused ({refused.partition(' ')[2]}); left, worktree kept")
+        elif reason:
+            self.say_line(f"{n}: kill refused ({reason}); left, worktree kept")
         else:
             self.say_line(f"{n}: STILL RUNNING; left, worktree kept")
         return gone

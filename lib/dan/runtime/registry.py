@@ -70,6 +70,28 @@ class Registry(Resources):
             yield reg
             self.save_json(self.registry_file(t), reg)
 
+    def stop_recorded(self, t, n, slept_by) -> tuple[bool, str]:
+        """Kill n's recorded process and mark it asleep once gone. Returns whether it is gone and,
+        when the kill was refused, why."""
+        with self.registry_txn(t) as reg:
+            reg[n].pop("kill_refused", None)
+            gone = self._rt().precise_kill(n, reg[n])
+            if gone:
+                reg[n].update(
+                    state="asleep", pid=None, birth=None, asleep_since=self.ports.clock.now(), slept_by=slept_by
+                )
+            return gone, reg[n].get("kill_refused", "").partition(" ")[2]
+
+    @staticmethod
+    def unrecorded_line(n, record, sid) -> str:
+        """The line for session sid found running while n's registry record has no live pid."""
+        if not record:
+            return f"{n}: running but not in the registry; stop it by hand (no pattern kill)"
+        pid = record.get("pid")
+        status = record.get("state")
+        state = f"pid {pid} is dead" if pid else "shows it asleep" if status == "asleep" else f"has no pid ({status})"
+        return f"{n}: registry {state}, but session {sid} is running; stop it by hand (no pattern kill)"
+
     def settle_launching(self, t, team):
         for n, e in sorted(self.load_json(self.registry_file(t), {}).items()):
             if e.get("state") != "launching":
