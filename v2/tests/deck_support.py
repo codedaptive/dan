@@ -13,8 +13,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from dan.testing import scheduler as loop
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
@@ -23,6 +25,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from dan.deck.collect.snapshot import Cache, collect
+from dan.model.process import Result
 from dan.paths.env_name import env_name
 
 
@@ -288,6 +292,47 @@ def silent_lane_snapshot(collect, root, wt, ps_text="", **kwargs):
                           panes=[{"pane_id": "p-a", "label": "tessa-a"}])
     return collect.collect(deck_inputs(), now=NOW, herdr=herdr, ps_text=ps_text,
                            **silent_lane_fixture(root, wt), **kwargs)
+
+
+@pytest.fixture
+def rig(tmp_path, request):
+    release, started = threading.Event(), threading.Event()
+    request.addfinalizer(release.set)
+    calls, futures = [], []
+    inputs = deck_inputs()
+    base, proc, cache = inputs.clock.now(), inputs.proc, Cache()
+    wt = str(tmp_path / "wt-a")
+    folders = silent_lane_fixture(tmp_path, tmp_path / "wt-a")
+    os.utime(folders["projects_dir"] / "-tessa" / "sid-a" / "subagents" / "agent-s1.jsonl", (base - 780, base - 780))
+    herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
+                          panes=[{"pane_id": "p-a", "label": "tessa-a"}])
+    result = Result(0, f"  PID ELAPSED ARGS\n  12345 00:01 pytest {wt}/test_a.py\n".encode())
+
+    class RecordingPool(ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            future = super().submit(*args, **kwargs)
+            futures.append(future)
+            return future
+
+    def tick(offset, wait_s=15):
+        with patch("dan.deck.collect.snapshot.PS_WAIT_S", wait_s):
+            return collect(inputs, now=base + offset, herdr=herdr, cache=cache, **folders)
+
+    with patch.dict(proc.programs, {"lsof": lambda _: (0, Result(0)), "survivor": lambda _: (1000, result)}), \
+            patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):
+        yield SimpleNamespace(calls=calls, futures=futures, release=release, started=started, tick=tick,
+                              wt=wt, proc=proc, base=base, result=result)
+
+
+class PreviewDB:
+    def __init__(self, row):
+        self.row = row
+
+    def previews(self, limit, characters):
+        return [self.row]
+
+    def latest_id(self):
+        return 1
 
 
 def lane_agent(snap):

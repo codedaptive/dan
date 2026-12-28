@@ -1,52 +1,15 @@
 # codechi:test zit
 """The deck does not pile up stalled process listings."""
 
-import os
 import signal
-import threading
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import wait
 from dataclasses import replace
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 
-from dan.deck.collect.snapshot import Cache, collect
 from dan.model.errors import ProcessError
 from dan.model.process import Result
-from dan.testing.deck import ReadOnlyHerdr
-from deck_support import silent_lane_fixture
-from loop_support import deck_inputs
-
-
-@pytest.fixture
-def rig(tmp_path, request):
-    release, started = threading.Event(), threading.Event()
-    request.addfinalizer(release.set)
-    calls, futures = [], []
-    inputs = deck_inputs()
-    base, proc, cache = inputs.clock.now(), inputs.proc, Cache()
-    wt = str(tmp_path / "wt-a")
-    folders = silent_lane_fixture(tmp_path, tmp_path / "wt-a")
-    os.utime(folders["projects_dir"] / "-tessa" / "sid-a" / "subagents" / "agent-s1.jsonl", (base - 780, base - 780))
-    herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-                          panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-    result = Result(0, f"  PID ELAPSED ARGS\n  12345 00:01 pytest {wt}/test_a.py\n".encode())
-
-    class RecordingPool(ThreadPoolExecutor):
-        def submit(self, *args, **kwargs):
-            future = super().submit(*args, **kwargs)
-            futures.append(future)
-            return future
-
-    def tick(offset, wait_s=15):
-        with patch("dan.deck.collect.snapshot.PS_WAIT_S", wait_s):
-            return collect(inputs, now=base + offset, herdr=herdr, cache=cache, **folders)
-
-    with patch.dict(proc.programs, {"lsof": lambda _: (0, Result(0)), "survivor": lambda _: (1000, result)}), \
-            patch("dan.deck.collect.snapshot.ThreadPoolExecutor", RecordingPool):
-        yield SimpleNamespace(calls=calls, futures=futures, release=release, started=started, tick=tick,
-                              wt=wt, proc=proc, base=base, result=result)
+from deck_support import rig  # noqa: F401
 
 
 def test_collect_ps_hanging(rig):

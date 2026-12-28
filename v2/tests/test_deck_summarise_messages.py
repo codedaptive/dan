@@ -2,17 +2,7 @@
 import pytest
 
 from dan.deck.collect._summarise_messages import _summarise_messages
-
-
-class PreviewDB:
-    def __init__(self, row):
-        self.row = row
-
-    def previews(self, limit, characters):
-        return [self.row]
-
-    def latest_id(self):
-        return 1
+from deck_support import PreviewDB
 
 
 @pytest.mark.parametrize(
