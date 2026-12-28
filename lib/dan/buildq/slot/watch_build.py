@@ -8,6 +8,7 @@ from dan.buildq.process_table import process_table
 from dan.buildq.slot.output_copy import OutputCopy
 from dan.buildq.slot.silence_limit import silence_limit
 from dan.model.errors import ProcessError
+from dan.model.kill_signal import kill_signal
 
 KILL_AFTER = 10.0  # seconds from the hang's TERM to the KILL of what is still alive
 
@@ -25,19 +26,19 @@ def _end_hung(ports, child: int, args: list[str], copy: OutputCopy, silent: floa
     while (ports.proc.pid_alive(child) or any(map(ports.proc.pid_alive, tree))) and ports.clock.monotonic() < deadline:
         copy.pump(0.1)
     if ports.proc.pid_alive(child):
-        ports.proc.signal(child, signal.SIGKILL)
+        ports.proc.signal(child, kill_signal())
     for pid in filter(ports.proc.pid_alive, tree):
         with contextlib.suppress(ProcessError):
-            ports.proc.signal(pid, signal.SIGKILL)
+            ports.proc.signal(pid, kill_signal())
     ports.proc.wait(child, timeout=0)
     return 124
 
 
 def watch_build(ports, signals, tool: str, args: list[str]) -> int:
-    """Runs tool with args as a child leading its own process group (stdin inherited), passing on the signals this
+    """Runs tool with args as a child leading its own process group (stdin /dev/null), passing on the signals this
     process gets (ForwardSignals; a terminal's Ctrl-C reaches it only that way, after PASS_ON_AFTER), and returns its
     raw return code (minus the signal number when a signal killed it), or 124 after ending it for a hang."""
-    child = ports.proc.start_job([tool, *args], watch=True, new_group=True)
+    child = ports.proc.start_job([tool, *args], watch=True, new_group=True, stdin_null=True)
     try:
         signals.started(child)
         limit = silence_limit(ports.env)
