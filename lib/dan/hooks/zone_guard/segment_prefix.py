@@ -89,19 +89,27 @@ def _special_prefix(raw, own):
     return []
 
 
+def _record_assignments(own, exported, assigned, session):
+    if assigned is not None:
+        assigned.update(own)
+    for name, value in own.items():
+        if ALLEXPORT in exported or name in exported or (name in SESSION_GUARDED and name in session):
+            exported[name] = value
+
+
 def _record(raw, words, own, exported, assigned, session):
     if not words and all("=" in word for word in raw):
-        if assigned is not None:
-            assigned.update(own)
-        exported.update((name, value) for name, value in own.items() if ALLEXPORT in exported or name in exported)
+        _record_assignments(own, exported, assigned, session)
         return
     declared = exports(words, variables=assigned)
+    special = _special_prefix(raw, own)
     if assigned is not None:
         assigned.update(declared)
+        assigned.update((name, "$" + name) for name in special)
     if words:
         _record_command(words, exported, session)
     exported.update(declared)
-    _record_setters(_special_prefix(raw, own), exported, session)
+    _record_setters(special, exported, session)
 
 
 def _prefix(raw, exported, assigned, session):

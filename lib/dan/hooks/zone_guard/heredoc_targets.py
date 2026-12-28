@@ -1,19 +1,16 @@
-from dan.hooks.words.shell_reader import ShellReader
+from dan.hooks.words.heredoc_texts import heredoc_texts
+from dan.hooks.zone_guard.arithmetic_targets import arithmetic_targets
 from dan.hooks.zone_guard.segment_targets import PARAMETER
 
 
 def _body_targets(text):
-    start = 0
-    while match := ShellReader.HEREDOC.search(text, start):
-        newline = text.index("\n", match.start())
-        if match["quote"] or text[match.start("word") - 1] == "\\":
-            yield []
-        else:
-            yield PARAMETER.findall(text, newline + 1, text.rindex("\n", newline, match.end()))
-        start = match.end()
-        if "<<" in text[match.end("word"):newline]:
-            text = text[match.end("word"):newline] + text[start:]
-            start = 0
+    try:
+        bodies = heredoc_texts(text)
+    except (ValueError, RecursionError):
+        yield ["?"]
+        return
+    for body in bodies:
+        yield [] if body is None else PARAMETER.findall(body) + arithmetic_targets([body])
 
 
 def heredoc_targets(

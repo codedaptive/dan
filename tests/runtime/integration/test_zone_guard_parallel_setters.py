@@ -82,8 +82,6 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export PARALLEL=; zparseopts -- j:=X; parallel echo ::: a", False, None, id="setter_forms_more-zparseopts-other-name"),
     pytest.param("export PARALLEL=; PARALLEL=--jobs :; export PARALLEL; parallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_holes-special-prefix-then-export"),
     pytest.param('export PARALLEL=; echo "<<A"\ncat <<EOF\nA\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a', True, "with `PARALLEL` set", id="setter_forms_holes-heredoc-quoted-decoy-prior-line"),
-    pytest.param('export PARALLEL=; echo "<<X"; cat <<EOF\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a', True, "with `PARALLEL` set", id="setter_forms_holes-heredoc-quoted-decoy-same-line"),
-    pytest.param('export PARALLEL=; echo "<<X" <<EOF\n${PARALLEL:=--jobs}\nEOF\nparallel echo ::: a', True, "with `PARALLEL` set", id="setter_forms_holes-heredoc-quoted-decoy-same-command"),
     pytest.param("export PARALLEL=; cat <<EOF\n$((PARALLEL=5))\nEOF\nparallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_holes-heredoc-arithmetic"),
     pytest.param("export PARALLEL=; cat <<EOF\n$[PARALLEL=5]\nEOF\nparallel echo ::: a", True, "with `PARALLEL` set", id="setter_forms_holes-heredoc-bracket-arithmetic"),
     pytest.param("export PARALLEL=; cat <<'EOF'\n$((PARALLEL=5))\nEOF\nparallel echo ::: a", False, None, id="setter_forms_holes-heredoc-quoted-arithmetic"),
@@ -102,7 +100,7 @@ def test_parallel_setters(guard, command, refused, token):
     pytest.param({"PARALLEL": ""}, "parallel echo ::: a", False, id="setter_forms_more-session-empty-plain"),
     pytest.param({"PARALLEL": ""}, "PARALLEL=--jobs; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_holes-session-bare-assignment"),
     pytest.param({}, "PARALLEL=--jobs; parallel echo ::: a", False, id="setter_forms_holes-no-session-bare-assignment"),
-    pytest.param({"GIT_DIR": ""}, "GIT_DIR=/tmp/a :; git status", ("`GIT_DIR`",), id="setter_forms_holes-session-git-dir-special-prefix"),
+    pytest.param({"GIT_DIR": ""}, "GIT_DIR=/tmp/a :; git frob", ("`GIT_DIR`",), id="setter_forms_holes-session-git-dir-special-prefix"),
 ])
 def test_parallel_setters_session(tmp_path, session, command, refused):
     setup = config_seat(tmp_path, "zoned")

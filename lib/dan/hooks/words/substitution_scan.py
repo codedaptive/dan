@@ -20,7 +20,7 @@ class SubstitutionScan:
     def __init__(self, cmd):
         self.cmd, self.i = cmd, 0
         self.heredocs = []
-        self.bodies: list[tuple[int, int, int]] = []
+        self.bodies: list[tuple[int, int, int, bool]] = []
         self.joins = True
         self.steps: list[tuple[int, int]] = []
         self.reads, self.newlines = SpanMemo(len(cmd)), 0

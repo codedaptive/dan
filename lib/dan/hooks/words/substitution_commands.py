@@ -13,7 +13,7 @@ def substitution_commands(cmd: str, inner: str, read: bool = True) -> list[str]:
     scan = SubstitutionScan(inner)
     scan.code(nested=False)
     start = cmd.find(inner) if cmd.count(inner) == 1 and scan.cmd == inner else -1
-    for opener, left, right in scan.bodies:
+    for opener, left, right, _ in scan.bodies:
         if start >= 0 and (m := ShellReader.HEREDOC.match(cmd, start + opener)) and house_heredoc(cmd, m, start):
             continue
         body = scan.cmd[left:right]

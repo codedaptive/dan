@@ -18,8 +18,7 @@ def pending_bodies(scan, nested: bool) -> list[str] | None:
         raise ValueError("a here-doc's line ends inside a quote")
     bodies, after = heredoc_bodies(scan.cmd, scan.i, [h[1:] for h in scan.heredocs])
     if not nested:
-        scan.bodies.extend((opener[0], start, end)
-                           for opener, (start, end, _) in zip(scan.heredocs, bodies))
+        scan.bodies.extend((opener[0], *body) for opener, body in zip(scan.heredocs, bodies))
     scan.heredocs, found, scan.joins = [], [], False
     for start, end, literal in bodies:
         if not literal and _BODY_JOIN.search(scan.cmd, start, end):

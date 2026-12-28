@@ -10,11 +10,14 @@ _NAME_OPTIONS = {"printf": re.compile(r"-v"), "wait": re.compile(r"-[fn]*p")}
 
 
 def _set_array(args: list[str]) -> list[str]:
-    for i, word in enumerate(args):
+    i = 0
+    while i < len(args):
+        word = args[i]
         if word in ("-", "--", "+") or not word.startswith(("-", "+")):
             break
+        i += 2 if "o" in word else 1
         if "A" in word:
-            return args[i + 1:i + 2]
+            return args[i:i + 1]
     return []
 
 
