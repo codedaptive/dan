@@ -37,7 +37,6 @@ def test_cmd_launch_continues_after_refusal(runtime_session, render_team, shared
     shared_files.ensure_folder(projects)
     for sid in ("first-old", "second-old"):
         shared_files.write_text(projects / f"{sid}.jsonl", "")
-    session.ports.proc.programs["pgrep"] = lambda call: (0, Result(1, b""))
     session.ports.proc.programs["open"] = lambda call: (0, Result(0, b""))
     session.ports.touch = lambda path: shared_files.write_text(path, "")
     args = SimpleNamespace(targets=["first", "second"], here=False, dry_run=False, resume=False)

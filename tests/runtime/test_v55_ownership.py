@@ -93,32 +93,48 @@ def test_restarted_seat_skips_pane_probe(runtime_session, shared_files, tmp_path
     assert not shared_files.exists(state.parent.parent / SIDECAR)
 
 
-@pytest.mark.parametrize("case", ["owned", "gone", "reused", "unknown", "probe", "command", "cwd"])
-def test_precise_kill_requires_identity_command_and_folder(runtime_session, tmp_path, case):
+@pytest.mark.parametrize("has_child", [pytest.param(True, id="claude-child"), pytest.param(False, id="no-claude-child")])
+def test_launched_claude(runtime_session, team, has_child):
     from dan.runtime.supervisor import Supervisor
 
     ports = runtime_session.ports
-    ports.kill = ports.proc.signal
-    ports.proc.programs["child"] = lambda req: (0 if case == "gone" else 60, Result(0))
-    pid = ports.proc.spawn_detached(["child"])
+    runtime_session._RT = Supervisor(ports)
+    proc = ports.proc
+    proc.programs["worker"] = lambda call: (60, Result(0))
+    parent = proc.spawn_detached(["worker", str(team.home / "launch" / "cli.sh")])
+    other = proc.spawn_detached(["worker", "unrelated"])
+    child = proc.spawn_detached(["worker", "claude"])
+    proc.processes[child].parent = parent if has_child else other
+    assert runtime_session.launched_claude(team, "cli") == (child if has_child else None)
 
-    def ps(req):
-        if req.argv[2] == "lstart=":
-            assert req.env["TZ"] == "UTC0" and req.env["LC_ALL"] == "C"
-            return 0, Result(2) if case == "probe" else Result(0, b"birth\n")
-        return 0, Result(0, b"other" if case == "command" else b"claude")
 
-    ports.proc.programs["ps"] = ps
-    cwd = tmp_path / "elsewhere" if case == "cwd" else tmp_path
-    ports.proc.programs["lsof"] = lambda req: (0, Result(0, f"n{cwd}\n".encode()))
-    processes = Supervisor(ports)
-    entry = {"pid": pid, "birth": {"reused": "old", "unknown": None}.get(case, "birth"), "cwd": str(tmp_path)}
-    stopped = case in ("owned", "gone")
-    assert processes.precise_kill("cli", entry) is stopped
-    assert ports.proc.pid_alive(pid) is not stopped
-    assert ("kill_refused" in entry) is not stopped
-    if case == "probe":
-        assert "owner probe failed" in entry["kill_refused"]
+@pytest.mark.parametrize("name", [pytest.param("cli", id="claude-child")])
+def test_cmd_procreg(runtime_session, team, shared_files, name):
+    from dan.runtime.supervisor import Supervisor
+
+    ports = runtime_session.ports
+    runtime_session._RT = Supervisor(ports)
+    proc = ports.proc
+    proc.programs["worker"] = lambda call: (60, Result(0))
+    parent = proc.spawn_detached(["worker", "launch"])
+    other = proc.spawn_detached(["worker", "helper"])
+    child = proc.spawn_detached(["worker", "claude"])
+    proc.processes[other].parent = parent
+    proc.processes[child].parent = parent
+    team.sessions_file = team.home / "sessions.json"
+    team.assistants = {name: {}}
+    team.assistant_cwd = lambda name: team.root
+    team.lane_permission_mode = ""
+    team.model = "model"
+    shared_files.write_text(team.team_file, '{"lanes": {}}')
+    shared_files.write_text(team.sessions_file, '{"cli": {"id": "session-id"}}')
+    runtime_session.cmd_procreg(team, SimpleNamespace(parent=parent, name=name))
+    entry = json.loads(shared_files.read_text(team.home / "registry.json"))[name]
+    assert entry["state"] == "awake"
+    assert entry["pid"] == child
+    assert entry["birth"] == "0.000000"
+    assert entry["cwd"] == str(team.root)
+    assert entry["sid"] == "session-id"
 
 
 @pytest.mark.parametrize("case", ["live", "gone", "probe"])

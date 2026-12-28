@@ -179,7 +179,7 @@ def runtime_ports(*, checkout=ROOT, run=None):
         read_input=lambda: sys.stdin.read(),
         pid=os.getpid,
         parent_pid=os.getppid,
-        kill=lambda pid, sig: os.kill(pid, sig),
+        kill=lambda pid, sig: ports.proc.signal(pid, sig),
         waitpid=lambda pid, flags: os.waitpid(pid, flags),
         spawn_owned=start_ssh,
         replace_process=os.execv,

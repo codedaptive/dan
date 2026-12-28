@@ -21,8 +21,7 @@ def _lane_process(ports: RuntimePorts, t, n) -> bool:
     as asleep here and its scratchpad was emptied each hour)."""
     script = t.home / "launch" / f"{n}.sh"
     role = t.home / "roles" / f"{n}.md"
-    return any(ports.proc.run(['pgrep', '-f', '--', str(x)], stdin=None).returncode == 0
-               for x in (script, f"--append-system-prompt-file {role}"))
+    return any(ports.proc.find(str(x)) for x in (script, f"--append-system-prompt-file {role}"))
 
 
 def _last_activity(ports: RuntimePorts, path: Path) -> float:

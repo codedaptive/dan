@@ -162,7 +162,7 @@ class Launch(Resources):
             )
 
     def session_live(self, sid) -> bool:
-        return self.ports.run(["pgrep", "-f", sid], capture_output=True).returncode == 0
+        return bool(self.ports.proc.find(sid))
 
     def transcript_exists(self, sid) -> bool:
         return any(self.ports.files.glob(self.home() / ".claude" / "projects", f"*/{sid}.jsonl"))

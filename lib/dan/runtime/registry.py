@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 import sys
 
+from dan.model.errors import ProcessError
+
 from .resources import Resources
 from .team import Team
 
@@ -14,15 +16,12 @@ class Registry(Resources):
         return self._RT
 
     def cmd_procreg(self, t: Team, args):
-        """Run by the launch script: record the PID of its claude child and that process's start time. A failed
-        start-time probe exits non-zero with "owner probe failed" and records nothing."""
         rt = self._rt()
         child = None
         for _ in range(20):
-            r = self.ports.run(["pgrep", "-P", str(args.parent)], capture_output=True, text=True)
-            for pid in r.stdout.split():
-                if "claude" in rt.proc_command(int(pid)):
-                    child = int(pid)
+            for pid in self.ports.proc.children(int(args.parent)):
+                if "claude" in rt.proc_command(pid):
+                    child = pid
             if child:
                 break
             self.ports.clock.sleep(1)
@@ -48,13 +47,12 @@ class Registry(Resources):
         self.say_line(f"{args.name}: pid {child}")
 
     def launched_claude(self, t, n):
-        """PID of the claude child of session n's launch script, or None."""
         rt = self._rt()
         script = str(t.home / "launch" / f"{n}.sh")
-        for parent in self.ports.run(["pgrep", "-f", script], capture_output=True, text=True).stdout.split():
-            for pid in self.ports.run(["pgrep", "-P", parent], capture_output=True, text=True).stdout.split():
-                if "claude" in rt.proc_command(int(pid)):
-                    return int(pid)
+        for parent in self.ports.proc.find(script):
+            for pid in self.ports.proc.children(parent):
+                if "claude" in rt.proc_command(pid):
+                    return pid
         return None
 
     @staticmethod
@@ -73,17 +71,13 @@ class Registry(Resources):
             self.save_json(self.registry_file(t), reg)
 
     def settle_launching(self, t, team):
-        """A "launching" entry: awake with its pid once its claude runs; asleep again if
-        nothing came up within LAUNCH_GRACE_MIN, so wake can try once more. A failed start-time probe is said and
-        leaves that entry untouched this round: a pid is never recorded without its token."""
         for n, e in sorted(self.load_json(self.registry_file(t), {}).items()):
             if e.get("state") != "launching":
                 continue
-            pid = self.launched_claude(t, n)
-            # No start token means the child is already gone: treated as not yet launched.
             try:
+                pid = self.launched_claude(t, n)
                 birth = self._rt().proc_start(pid) if pid else None
-            except RuntimeError as ex:
+            except (RuntimeError, ProcessError) as ex:
                 self.say_line(f"{n}: owner probe failed: {ex}")
                 continue
             with self.registry_txn(t) as reg:
