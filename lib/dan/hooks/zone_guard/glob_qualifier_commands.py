@@ -38,7 +38,7 @@ def glob_qualifier_commands(cmd: str) -> list[str]:
             word = ""
         else:
             shown, bodies = _read_group(pieces, i, closes.get(i), word)
-            if word.startswith("~"):
+            if "".join(map(_unquoted, _pieces(word))).startswith("~"):
                 raise GlobUnread(shown, bodies)
             word = shown
             found += bodies
