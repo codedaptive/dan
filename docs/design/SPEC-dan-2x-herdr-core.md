@@ -1572,6 +1572,10 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **Tab ids carry the team** (Orc #15978). Two teams on one machine must never share a tab. The `herdr.tab` label is
   `<team>.<tab>` (for example `dan-2x.Leads`), not the bare tab name, and `name_tab` gives it the bare name. Seat
   start (`lib/dan/seat/start_seat.py`) and the loop's own terminal set it that way. The display name stays `Leads`.
+- **Through the scheduler's ports.** `SchedulerPorts` has a required `herdr_app: HerdrApp` (16.1). The program wires
+  the real adapter (`HerdrAppCommand`), and the loop's tests pass the fake (`FakeHerdrApp`). The loop reaches the app
+  only through this port (house rule 2). Each tab is named with its bare `tab_of` key (a lane's tab with the lane's
+  key), while its `herdr.tab` label keeps the team prefix.
 - **Once per run.** The loop names a space and its tabs once per `up` or restart, and again only when a seat starts in
   a tab not yet named. Naming is idempotent, so naming again is harmless.
 - **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts

@@ -293,7 +293,6 @@ owns = [
         "lib/dan/zone/exclude_ledger.py",
         "lib/dan/zone/exit_on_crash.py",
         "lib/dan/zone/flag_value.py",
-        "lib/dan/zone/folder_zone_checks.py",
         "lib/dan/zone/grant_key.py",
         "lib/dan/zone/group_ran_none.py",
         "lib/dan/zone/guard_*",
