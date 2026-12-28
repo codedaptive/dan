@@ -11,9 +11,9 @@ def is_imported_helper(path, *, ports):
     gap = r"(?:\s|#.*\n)*"
     imports = re.compile(
         rf"^[ \t]*(?:import[ \t]+{listed}"
-        rf"|from[ \t]+\.?{module}(?:\.\w+)*[ \t]+import\b"
-        rf"|from[ \t]+\.[ \t]+import[ \t]+{listed}"
-        rf"|from[ \t]+\.[ \t]+import[ \t]*\({gap}(?:\w+(?:\s+as\s+\w+)?{gap},{gap})*{module}(?!\w))",
+        rf"|from(?:[ \t]*\.[ \t]*|[ \t]+){module}(?:\.\w+)*[ \t]+import\b"
+        rf"|from[ \t]*\.[ \t]*import[ \t]+{listed}"
+        rf"|from[ \t]*\.[ \t]*import[ \t]*\({gap}(?:\w+(?:\s+as\s+\w+)?{gap},{gap})*{module}(?!\w))",
         re.MULTILINE,
     )
     return any(
