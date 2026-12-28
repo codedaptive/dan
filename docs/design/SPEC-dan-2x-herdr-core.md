@@ -1579,11 +1579,13 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   key), while its `herdr.tab` label keeps the team prefix.
 - **The loop's own terminal** carries `herdr.space` (the team) and `herdr.tab` from `tab_label(team, Team)`, so it sits
   in the team's `Team` tab like any seat (§15.2).
-- **A tab the app does not know yet** is named again on the loop's tick, until a per-tab deadline that is a loop
-  constant. It is retried only when the app answers that it has no such space or tab. A tab still unnamed at the
-  deadline is one log line, and the team runs on. This replaces naming again only when a seat starts.
-- **Once per run.** The loop names a space and its tabs once per `up` or restart, and again only when a seat starts in
-  a tab not yet named. Naming is idempotent, so naming again is harmless.
+- **On each tick**, the loop names the space and every tab in use that this runtime has not yet named, including Team.
+  It forgets tabs that go out of use and names them again if they return. `up` and seat start also name immediately.
+- **An id the app does not know yet** is retried on ticks for 60 seconds from its first unknown answer, then logged
+  once and given up. An unknown space stops the pass and, after its deadline, stops tick naming until an explicit
+  naming pass. An unknown tab does not stop other tabs. Other errors are logged once per pass and the failed call is
+  not retried by the tick: a refused space is skipped while tabs continue, and a refused tab is given up. An explicit
+  naming pass can try again.
 - **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts
   anyway. The view is for Bob; it never gates a seat.
 - **After a reboot** (§15.7), hc keeps each terminal's address and labels, so the seats come back in the same space
