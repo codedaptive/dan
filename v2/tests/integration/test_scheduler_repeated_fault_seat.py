@@ -25,7 +25,7 @@ from dan.testing.scheduler_codex import seat_harness_stand_in
     pytest.param("codex-trust-prompt", "repeat-runtimeerror", id="trust-repeat-runtimeerror"),
 ])
 def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in, fail_fault_append, hold_fault_lock,
-                                  fault_notes, monkeypatch, reason, failure):
+                                  fault_notes, fail_fault_note, reason, failure):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     team.t.m["lanes"] = [{"name": "a", "harness": "codex"}]
@@ -54,15 +54,8 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
         elif episode and failure == "lock":
             attempts = hold_fault_lock(rt, path)
         elif episode and failure.startswith("repeat-"):
-            add = store.add
             error = OSError("mail store locked") if failure == "repeat-oserror" else RuntimeError("mail store broken")
-
-            def add_or_fail(channel, sender, kind, recipient, target, body, *args, **kwargs):
-                if body.startswith("fault "):
-                    raise error
-                return add(channel, sender, kind, recipient, target, body, *args, **kwargs)
-
-            monkeypatch.setattr(store, "add", add_or_fail)
+            fail_fault_note(store, error)
         if reason == "codex-trust-prompt":
             if episode:
                 herdr.screen = (panes / "idle-after-turn.txt").read_text()

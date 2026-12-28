@@ -9,12 +9,12 @@ from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.text_without_credentials import text_without_credentials
 from dan.model.worktree_team import worktree_team
 from dan.paths.fault_log import fault_log_path
+from dan.patrol.save_push_on import save_push_on
 from dan.team.constants import CT_HOME
 from dan.team.fault_log_tool import FAULT_LOG_TOOL
 from dan.timefmt.stamp import Stamp, stamp
 
 from .orc_send import orc_send
-from .save_push_on import save_push_on
 
 
 def _target(self, meta) -> str:
@@ -113,13 +113,15 @@ def _mirror_overrun(self, meta: dict, now: float) -> None:
 
 
 def backup(self, st: dict, now: float) -> None:
-    every = getattr(self.team, "mirror_min", 0)
     t = getattr(self.team, "mirror", None)
     try:
-        manifest = getattr(self.team, "manifest", None)
-        if not t or not (manifest or every):
+        if not t:
             return
-        if save_push_on(self):
+        every = max(0, self.team.mirror_min)
+        manifest = getattr(self.team, "manifest", None)
+        if not (manifest or every):
+            return
+        if save_push_on(self.team):
             _mirror_off(self, st)
             return
         meta = st.setdefault("_backup", {})

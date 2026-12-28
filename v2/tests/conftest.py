@@ -214,6 +214,21 @@ def hold_fault_lock(monkeypatch):
 
 
 @pytest.fixture
+def fail_fault_note(monkeypatch):
+    def install(store, error):
+        add = store.add
+
+        def add_or_fail(channel, sender, kind, recipient, target, body, *args, **kwargs):
+            if body.startswith("fault "):
+                raise error
+            return add(channel, sender, kind, recipient, target, body, *args, **kwargs)
+
+        monkeypatch.setattr(store, "add", add_or_fail)
+
+    return install
+
+
+@pytest.fixture
 def fault_notes():
     def notes(store):
         return [row for row in store.recent(limit=-1) if row["kind"] == "NOTE" and row["body"].startswith("fault ")]

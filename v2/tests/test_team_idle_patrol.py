@@ -19,7 +19,7 @@ def run_patrol(lines, fake_record):
     replaced by one that calls every line new. Returns (the store's (text, ride) adds, herdr's notifications)."""
     from unittest.mock import patch
 
-    team = SimpleNamespace(patrol_min=30, dir=Path("/team"), product="mortar", manifest="/team/m.toml",
+    team = SimpleNamespace(patrol_min=30, mirror_min=60, dir=Path("/team"), product="mortar", manifest="/team/m.toml",
                            data=SimpleNamespace(root=Path("/team"), manifest={"seats": {"orchestrator": "Orc-Mortar"}}))
     rt = make_runtime(team, log=lambda *_: None)
     with patch.object(runtime_patrol, "findings", lambda *a: lines):

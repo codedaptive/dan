@@ -9,6 +9,7 @@ from dan.lists.reports import exception_lines
 from dan.manifest.checkpoint_remote_reason import checkpoint_remote_reason
 from dan.manifest.integration_branch import integration_branch
 from dan.manifest.landing import landing_branch
+from dan.manifest.mirror_on import mirror_on
 from dan.model.mail import FLAG_NO_WAKE
 from dan.model.patrol import PATROL_IDLE_MIN, branch_lines
 from dan.model.text_without_credentials import text_without_credentials
@@ -29,6 +30,7 @@ from .patrol_squash_held import patrol_squash_held
 from .queue_refusals import queue_refusals
 from .request_age_lines import request_age_lines
 from .retired_work_orders import retired_work_orders
+from .save_push_on import save_push_on
 from .staged_trees import staged_trees
 from .stalled_work_orders import stalled_work_orders
 from .team_idle import team_idle
@@ -144,6 +146,7 @@ def findings(ports: PatrolPorts, team, status, st, store: MailStore, now=None, l
         heads_remote, reason = checkpoint_remote_reason(t.m)
         flags += branch_lines(left, heads_remote="none" if reason else heads_remote,
                               mirror_remote=t.m.get("mirror_remote"),
+                              mirror_on=mirror_on(t.m, save_push=save_push_on(team)),
                               lane_prefix=t.m.get("lane_branch_prefix", "lane/"),
                               integration=integration_branch(t.m))
     except Exception as e:

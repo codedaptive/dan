@@ -15,8 +15,8 @@ from dan.testing.scheduler_codex import seat_harness_stand_in
     pytest.param("repeat-oserror", 2, 0, id="restart-repeat-oserror"),
     pytest.param("repeat-runtimeerror", 2, 0, id="restart-repeat-runtimeerror"),
 ])
-def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_fault_lock, fault_notes, monkeypatch,
-                                     failure, expected_reasons, expected_lock_wait):
+def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_fault_lock, fault_notes,
+                                     fail_fault_note, failure, expected_reasons, expected_lock_wait):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
@@ -47,15 +47,8 @@ def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_
     elif failure == "lock":
         attempts = hold_fault_lock(rt, path)
     elif failure.startswith("repeat-"):
-        add = store.add
         error = OSError("mail store locked") if failure == "repeat-oserror" else RuntimeError("mail store broken")
-
-        def add_or_fail(channel, sender, kind, recipient, target, body, *args, **kwargs):
-            if body.startswith("fault "):
-                raise error
-            return add(channel, sender, kind, recipient, target, body, *args, **kwargs)
-
-        monkeypatch.setattr(store, "add", add_or_fail)
+        fail_fault_note(store, error)
     herdr.screen = None
     herdr.completions["a"] = 4
     rt.tick()
