@@ -218,7 +218,7 @@ def _rereview(self, repo, approved, commit):
 
 
 def _request_counts(self, repo, revisions):
-    return Counter(value or None for value in self.git.request_trailers(repo, revisions))
+    return Counter("\n".join(values) or None for _, values in self.git.commit_requests(repo, (revisions,)))
 
 
 def _held_back(self, repo, origin, key, squash, *, message) -> tuple[str, ...]:

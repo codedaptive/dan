@@ -5,6 +5,7 @@ import pytest
 
 from dan.ports.cli import CommandPorts
 from dan.ports.deck import DeckPorts
+from dan.ports.git import HistoryGit
 from dan.ports.plugin import PluginPorts
 from dan.ports.session import CheckPorts, RuntimePorts
 
@@ -29,9 +30,17 @@ def test_ports_repr_and_str_hide_environment(cls, env_field):
     kwargs[env_field] = {"SECRET_TOKEN": "synthetic-value-1"}
     obj = cls(**kwargs)
     if cls is RuntimePorts:
-        obj.proc = None
-        obj.history = None
-        obj.zit_try_lock = None
+        for f in fields(cls):
+            if not f.init:
+                setattr(obj, f.name, None)
     assert "synthetic-value-1" not in repr(obj)
     assert "synthetic-value-1" not in str(obj)
     assert "SECRET_TOKEN" not in repr(obj)
+
+
+def test_runtime_ports_late_bound_fields():
+    late_bound = {f.name: f for f in fields(RuntimePorts) if not f.init}
+    assert set(late_bound) == {"proc", "history", "zit_try_lock", "git"}
+    assert late_bound["git"].type is HistoryGit
+    assert late_bound["git"].repr is False
+    assert late_bound["git"].compare is False

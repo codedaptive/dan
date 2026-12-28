@@ -486,9 +486,11 @@ class GitAdapter:
         separator = ",separator=" if key == "Wuji-Change-Id" else ""
         return self._line(repo, "log", "-1", f"--format=%(trailers:key={key},valueonly{separator})", revision).strip()
 
-    def request_trailers(self, repo, revisions):
-        rows = self._line(repo, "log", "--format=%(trailers:key=Wuji-Request,valueonly)%x00", revisions)
-        return [value.strip() for value in rows.split("\0")[:-1]]
+    def commit_requests(self, repo, revisions):
+        rows = self._line(repo, "log", "--reverse",
+                          "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,unfold,separator=%x1f)", *revisions, "--")
+        return [(sha, list(filter(None, map(str.strip, values.split("\x1f")))))
+                for sha, _, values in (row.partition("\0") for row in rows.split("\n") if row)]
 
     def ahead(self, repo, base, tip):
         return bool(self._line(repo, "rev-list", "-n", "1", f"{base}..{tip}").strip())

@@ -11,6 +11,7 @@ from dan.model.git import Change, Commit, Worktree
 from .git_detach import detach
 from .git_objects import Checkout, Repository, oid, selected
 from .git_patch import file_patch
+from .git_requests import commit_requests
 
 
 def _delta(before, after):
@@ -774,9 +775,8 @@ class FakeGit:
         return "".join(line.partition(":")[2].strip() for line in commit.trailers
                        if line.partition(":")[0].lower() == key.lower())
 
-    def request_trailers(self, repo, revisions):
-        base, tip = revisions.split("..", 1)
-        return [self.trailer(repo, row.oid, "Wuji-Request") for row in self.log(repo, (tip,), exclude=(base,))]
+    def commit_requests(self, repo, revisions):
+        return commit_requests(self, repo, revisions)
 
     def ahead(self, repo, base, tip):
         return not self.is_ancestor(repo, tip, base)

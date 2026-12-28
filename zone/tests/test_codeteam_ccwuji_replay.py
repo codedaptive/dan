@@ -95,7 +95,8 @@ def test_move_zones_carried_only(history, tmp_path, scenario):
     else:
         assert result.squash == "unchanged"
         source = git.trailer(tmp_path, after, "Wuji-Squash-Of")
-        assert set(git.request_trailers(tmp_path, f"{after}^1..{source}")) == {"r1"}
+        rows = git.commit_requests(tmp_path, (f"{after}^1..{source}",))
+        assert {tuple(values) for _, values in rows} == {("r1",)}
         assert git.resolve(tmp_path, after + "^") == origin
         files = git.tree_names(tmp_path, after)
         assert "a/r1-file" in files

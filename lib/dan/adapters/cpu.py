@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from functools import lru_cache
 
 
@@ -39,14 +40,14 @@ def _rusage_api():
 
 def rusage_cpu(pid: int) -> float | None:
     """Own and reaped-children CPU seconds, or unknown if the native reader fails."""
+    if sys.platform != "darwin":
+        return None
     try:
         libproc, seconds_per_tick = _rusage_api()
         info = _RusageInfoV2()
-        # RUSAGE_INFO_V2 includes reaped children, so workers between ps samples still count.
         if libproc.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:
             return None
         return (info.ri_user_time + info.ri_system_time + info.ri_child_user_time
                 + info.ri_child_system_time) * seconds_per_tick
     except Exception:
-        # Sampling failure must never turn unknown progress into permission to kill.
         return None
