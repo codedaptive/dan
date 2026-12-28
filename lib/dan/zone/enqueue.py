@@ -1,5 +1,6 @@
 from dan.jin.argv import proof_level
 from dan.zone.flag_value import flag_value
+from dan.zone.is_listing_run import is_listing_run
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 
@@ -10,6 +11,7 @@ def _live(j, job):
 
 def _identical(j, job):
     return (_live(j, job) and j["key"] == job["key"] and j["command"] == job["command"]
+            and is_listing_run(j.get("env") or {}) == is_listing_run(job.get("env") or {})
             and flag_value(j["test_flags"], "--salt") == flag_value(job["test_flags"], "--salt"))
 
 

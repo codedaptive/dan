@@ -21,6 +21,7 @@ from dan.zone.load_span import LoadSpan
 from dan.zone.placeholder_only import placeholder_only
 from dan.zone.proof import prove
 from dan.zone.record_hit import record_hit
+from dan.zone.record_listing_path import record_listing_path
 from dan.zone.record_path import record_path
 from dan.zone.run_dir_group import run_dir_group
 from dan.zone.run_group import test_group
@@ -97,7 +98,9 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
     start = local_time(ports.clock)
     ru0 = ports.usage(); load = LoadSpan(ports.load)
     import collections
-    log_path = record_path(root, key).with_suffix(".log")
+    listing = is_listing_run(ports.env)
+    log_path = (record_listing_path(root, key).with_suffix(".listing.log") if listing
+                else record_path(root, key).with_suffix(".log"))
     tail = collections.deque(maxlen=80)
     window, cpu_pct = ports.rules.hang_settings(ports.env)
     watch = ports.rules.hang_watch(window, cpu_pct, ports.clock.monotonic())
@@ -107,7 +110,7 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
     ident = {"hash": before, "commit": commit, "clean": clean, "group": group, "scope": scope, "scope_hash": sbefore,
              "key": key, "salt": salt, "command": " ".join(cmd)}
     started = (start, t0, ru0, load)
-    overrides = dict.fromkeys(("PASS", "FAIL", "NO TESTS"), LISTED) if is_listing_run(ports.env) else {}
+    overrides = dict.fromkeys(("PASS", "FAIL", "NO TESTS"), LISTED) if listing else {}
     if refusal or (scope_arg and placeholder_only(root, scope_arg, ports=ports)):
         line = refusal or f"test-one: {scope_arg}: no tests"
         rc, result = (REFUSED, "REFUSED") if refusal else (0, "NO TESTS")
