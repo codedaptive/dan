@@ -847,6 +847,16 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   zone move (Wuji SPEC-land 12). So a folder open during the fold joins as it would after the fix's own join, and
   runs G1 again when its join answers that it moved (§5 step 2). §7 step 3's wait "until no request folder is
   open on the squash" is jj's, whose fold rewrote the commits those folders sat on.
+- **Review waits.** Land's read-only `review_waits(ports, team)` lists each zone squash at
+  `refs/wuji/squash/<zone>` with no recorded approval at its current commit, including one approved only at an older
+  commit. It returns records in zone order with `zone`, `change_id`, the guard seat as `reviewer`, and the squash
+  commit's committer time in epoch seconds as `made_at`. Whether an approval was published does not affect the match.
+- **Promotion results.** Alongside the existing Wuji evidence path, land records the events and result fields in
+  `SPEC-promotion-client.md` §3 in `<team root>/results/<scope>.jsonl`. Result IDs have the result name followed by
+  12 hexadecimal characters; `at` is UTC to the second. Each integration result also writes a `landed.log` row, named
+  by its evidence. A combined integration test step fault counts as a `g7-passed` failure. On a non-Jin rerun with
+  steps to run, the integration tip is read before the steps; a failed read stops the rerun. Recording these facts
+  does not itself switch a promotion decision to the new client.
 - **The evidence rule** (Bob, 2026-12-07, creator #26146, answering Q-ccwuji-evidence: "(b), plus a mechanical proof
   for comment-only batches"). Wuji's land and publish refuse, exit 3, when the repository's Wuji config has no
   evidence rule (Wuji SPEC-land 10; ADR 0031 there). So when the landing script has `ccwuji init` set a team's
