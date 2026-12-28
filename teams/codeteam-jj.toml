@@ -199,6 +199,7 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "tests/runtime/integration/test_codex_hooks_record.py",
         "tests/runtime/integration/test_codex_profile_write.py",
         "tests/runtime/integration/test_codex_trust_copy.py",
+        "tests/runtime/test_codex_mcp.py",
         "tests/runtime/integration/test_run_*",
         "tests/runtime/integration/test_unowned_packages.py",
         "tests/runtime/integration/test_v55_*",
