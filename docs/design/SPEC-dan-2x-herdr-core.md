@@ -626,9 +626,14 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   touches a store. `handoff`, `decide`, `decisions` and `milestone-status` use `CommandPorts.memory_check` with the
   scope, kind and action; the program binds it to `verb_access` with `~/.codeteam/machine.toml` and the manifest path.
   Reads need `read` and writes need `read-write`; a read of another seat's handoff passes that seat as `target`.
-  A refusal exits non-zero, names the rule, and reads and writes nothing. One exception (ADR 2029 amendment 2): a
-  seat's `handoff` read or write of its own handoff does not depend on `[memory.policy]`; with the policy missing or
-  broken it is allowed for the caller's own seat only, after the caller and team checks below. For `handoff --read`, the target is
+  A refusal exits non-zero, names the rule, and reads and writes nothing. One exception (ADR 2029 amendment 2): when
+  `[memory.policy]` is missing or broken, a seat's own `handoff` read or write (scope `repo`, no subagent, target
+  none or the caller's seat) is allowed after the seat check (the seat has an agent in the manifest) and the team
+  check below; every other call keeps the policy fault. When a policy is present, its grant applies to the own
+  handoff too, so a policy granting `handoff` none still refuses it. `handoff_readable(manifest, seat, *, environ,
+  machine_toml, manifest_path, files=None) -> str | None`, in `dan.program.verb_access`, answers from the same check
+  whether `seat` can read its own handoff: `None` when it can, else the refusal reason. `seat` overrides
+  `CODETEAM_SESSION`, and `environ` carries `CODETEAM_TEAM`. Init's carry and `check-team` (§15.10 item 2) use it. For `handoff --read`, the target is
   resolved first, and the checks then run in this order (loop #8200):
   1. A display name two seats share is refused, naming their seat keys, before any access check (the "named target
      is one seat" bullet below).
@@ -1140,6 +1145,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   observation decides them, `agent_view`, `view_key`, `task_list_focused` and `retry_line`; it kept all four (§2,
   2026-12-26). `exit_dialog` stays until
   step 5, which owns the exit dialog and `confirm_exit` (Coord-shared #7542). The rest leave it.
+- **First-prompt mail is taken once it is answered** (loop trial F3, ADR 2077). The mail a start carries in its first
+  prompt is taken once the seat's transcript shows a model answer stamped at or after the start, even when an API
+  error follows that answer. It is put back to the queue, and delivered as queued mail is, when the seat is absent
+  `START_GRACE_S` after its start, or when a turn counted at an earlier loop tick ended with no such answer. A seat
+  blocked at a login screen keeps the mail until one of those holds. The first-turn flag (`first_turn_seen`) is not
+  changed by this.
 
 ### 13.5 The watchers
 

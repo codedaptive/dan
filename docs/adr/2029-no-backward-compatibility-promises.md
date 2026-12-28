@@ -62,3 +62,7 @@ cannot be carried no longer lets init continue: init reports every seat that fai
 
 Follow-up (2026-12-28, Kong on ylntlnox via Orc-Dan2x #18330): herdr-core §10.8.3 and §10.8.6 now state the same
 exception, so no section still says a missing `[memory.policy]` refuses a seat's own handoff.
+
+Follow-up 2 (2026-12-28, shared squash lypozxvo via Orc-Dan2x #18404): §10.8.3 narrows the exception to what was
+built (scope `repo`, no subagent, only when the policy is missing or broken; a present policy still governs the own
+handoff) and promises the `handoff_readable` port that init's carry and `check-team` call.
