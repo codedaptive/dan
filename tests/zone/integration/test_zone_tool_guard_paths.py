@@ -62,16 +62,16 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
                  id="other-kind-group-script"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  (None, True), False,
-                 "make zone-test-one DIR=crates/folders CARGO_TEST_ARGS='--test folders repeat::'",
+                 "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
                  id="rust-nested-own-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  ("one crates/folders --test folders repeat::", True), True, None, id="rust-nested-cleared"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  ("one crates/folders/tests/folders repeat:: test-group=integration", True), False,
-                 "make zone-test-one DIR=crates/folders CARGO_TEST_ARGS='--test folders repeat::'",
+                 "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
                  id="rust-nested-old-line-other-group"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
-                 (None, True), False, "make zone-test-one DIR=crates/folders CARGO_TEST_ARGS='--test smoke'",
+                 (None, True), False, "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test smoke'",
                  id="rust-test-root-own-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
                  ("one crates/folders --test smoke", True), True, None, id="rust-test-root-cleared"),
@@ -80,6 +80,21 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param("one crates/folders", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
                  (None, True), False, "make zone-test-one DIR=crates/folders/tests/repeat.rs",
                  id="rust-top-level-own-makefile"),
+    pytest.param("one . group=integration", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, True), False, "GROUP=integration make zone-test-one DIR=crates/folders/tests/folders/repeat.rs",
+                 id="rust-nested-wider-integration-line"),
+    pytest.param("one . group=integration", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
+                 (None, True), False, "GROUP=integration make zone-test-one DIR=crates/folders/tests/folders/smoke.rs",
+                 id="rust-test-root-wider-integration-line"),
+    pytest.param("one . test-group=integration", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, True), False, f"{env_name('CODETEAM_TEST_GROUP')}=integration make zone-test-one DIR=crates/folders/tests/folders/repeat.rs",
+                 id="rust-nested-wider-test-group-line"),
+    pytest.param("one . group=integration", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 ("one crates/folders/tests/folders/repeat.rs test-group=integration", True), True, None,
+                 id="rust-nested-wider-integration-cleared"),
+    pytest.param("one . group=integration", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
+                 ("one crates/folders/tests/folders/smoke.rs test-group=integration", True), True, None,
+                 id="rust-test-root-wider-integration-cleared"),
 ])
 def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed, clearing):
     repo, env = checkout.root, checkout.ports.env
@@ -121,7 +136,7 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
-    if isinstance(tail, str) and any(path in tail for path in (
+    if "group=integration" not in key and isinstance(tail, str) and any(path in tail for path in (
         "crates/folders/tests/folders/repeat.rs", "crates/folders/tests/folders/smoke.rs"
     )):
         assert f"DIR={tail.split()[1]}" not in result.stdout
@@ -135,6 +150,38 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
         assert "DIR=pk/A/tests/guard.sh" not in result.stdout
     elif "pk/A/tests/guard.sh" in tail:
         assert "PYTEST_ARGS=-x" not in result.stdout
+
+
+@pytest.mark.parametrize("group_env, directory, key", [
+    pytest.param({"GROUP": "integration"}, "crates/folders/tests/folders/repeat.rs",
+                 "one crates/folders/tests/folders/repeat.rs group=integration", id="integration-module"),
+    pytest.param({"GROUP": "integration"}, "crates/folders/tests/folders/smoke.rs",
+                 "one crates/folders/tests/folders/smoke.rs group=integration", id="integration-test-root"),
+    pytest.param({env_name("CODETEAM_TEST_GROUP"): "integration"}, "crates/folders/tests/folders/repeat.rs",
+                 "one crates/folders/tests/folders/repeat.rs test-group=integration", id="test-group-module"),
+    pytest.param({"GROUP": "unit"}, "crates/folders",
+                 "one crates/folders --test folders repeat::", id="unit-crate"),
+])
+def test_submit_rust_clearing_line(checkout, tmp_path, group_env, directory, key):
+    folder = tmp_path / "wo/zonetool/request"
+    checkout.git.add_worktree(checkout.repo, str(folder), "HEAD", detached=True)
+    git_dir = Path(checkout.git.git_dir(str(folder)))
+    checkout.files.ensure_folder(git_dir)
+    checkout.files.ensure_folder(folder)
+    checkout.files.write_atomic(git_dir / "wuji-folder.json", '{"kind": "request", "zone": "zonetool"}')
+    checkout.files.write_atomic(folder / ".git", f"gitdir: {git_dir}\n")
+    checkout.root = checkout.ports.cwd = folder
+    checkout.repo = str(folder)
+    checkout.ports.env.update({"ZONE_CHECK": "0", env_name("CODETEAM_BUILDQ_LAUNCH"): "/nonexistent", **group_env})
+    checkout.write("Makefile", "test-one:\n\t@true\n")
+    checkout.write("crates/folders/Cargo.toml", '[package]\nname = "folders"\n[[test]]\nname = "smoke"\npath = "tests/folders/smoke.rs"\n')
+    checkout.write("crates/folders/tests/folders/main.rs", "mod repeat;\n")
+    checkout.write("crates/folders/tests/folders/repeat.rs", "test\n")
+    checkout.write("crates/folders/tests/folders/smoke.rs", "test\n")
+    result = checkout.run(cmd_job_submit, "--scope", directory, "--key", key, "--", "sh", "-c", "echo command-ran")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "REFUSED" not in result.stdout + result.stderr
+    assert "command-ran" in result.stdout.splitlines()
 
 
 def test_submit_check_exit_five_could_not_run(checkout, tmp_path):
