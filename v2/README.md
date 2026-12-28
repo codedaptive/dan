@@ -149,7 +149,10 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 
 ## The herdr plugin (optional)
 
-The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr.
+The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr. When the plugin
+reads a missing `teams.toml`, it attempts to create a commented example with the default Dan install path
+`~/devlop/team-dan/design/dan/teams/forge.toml`. The example uses that default even if `CODETEAM_INSTALL_ROOT` is set;
+edit it to name the manifest you want to manage.
 
 ```bash
 herdr plugin link ~/devlop/team-dan/design/dan/v2/plugin               # once; global to your user, inert until teams are listed
