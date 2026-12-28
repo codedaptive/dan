@@ -37,9 +37,13 @@ class LocalSlot(LocalGit):
         try:
             self.cwd = Path.cwd()
         except OSError:
-            self.cwd = Path(".")  # Git discovery is best effort even when the caller's directory has gone.
-        self.pid, self.uid, self.python = os.getpid(), os.getuid(), sys.executable
+            self.cwd = Path(".")
+        self.pid, self.python = os.getpid(), sys.executable
         self.ticket_suffix, self.expand, self.report = ticket_suffix, expand, report
+
+    @cached_property
+    def uid(self):
+        return os.getuid()
 
     @cached_property
     def ting_index(self) -> "TingStatus":
