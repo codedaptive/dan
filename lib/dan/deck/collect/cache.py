@@ -3,6 +3,8 @@
 from collections.abc import Callable, Hashable
 from concurrent.futures import Future
 
+from .ps_guard import PsGuard
+
 RECENT_END_S = 3600
 
 
@@ -42,14 +44,9 @@ class _Kept(dict):
 
 
 class Cache:
-    """What the deck keeps between refreshes so each refresh reads little: byte offsets and running totals of the
-    logs it follows, incremental transcript and subagent tail windows, what a changed file last said, Team objects
-    per manifest mtime, and each source's last run (Cache.every), which sets its cadence. A fresh Cache reads every
-    source once. Tail windows hold complete-line records and state verdicts by byte offset, plus the read offset
-    and tail bytes for unfinished lines and the append-only rewrite check."""
-
     def __init__(self):
         self.clock = 0.0
+        self.ps = PsGuard()
         self.follow = {}
         self.jobs = {}
         self.transcripts = _Kept(self)

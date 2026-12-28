@@ -18,6 +18,7 @@ from ._start_herdr import _start_herdr
 from ._team_row import _team_row
 from .add_landing import add_landing
 from .cache import Cache
+from .ps_guard import PsGuard
 from .queue_dirs import queue_dirs
 from .read_lsof import read_lsof
 from .read_ps import read_ps
@@ -33,30 +34,32 @@ PS_WAIT_S = 15
 VOLUME_WAIT_S = 15
 
 
-def _read_ps(ports, text, lsof_text=None):
-    """(read_ps of text, or of a `ps` run when text is None; the error when ps fails, else None)."""
-    live = text is None
-    if live:
-        try:
-            argv = ["ps", "-axo", "pid,etime,args"]
-            result = ports.proc.run(argv, stdin=None, timeout=PS_TIMEOUT_S)
-            if result.returncode:
-                return None, f"ps: Command '{argv}' returned non-zero exit status {result.returncode}."
-            text = result.text()
-        except (OSError, ProcessError) as e:
-            return None, f"ps: {e}"
-    ps = read_ps(text)
-    if live:
-        pids = [str(pid) for pid, p in ps.items() if TOOL.search(p["args"])]
-        if pids:
-            try:
-                lsof_text = ports.proc.run(["lsof", "-Fpfn", "-p", ",".join(pids)], stdin=None, timeout=5).text()
-            except (OSError, ProcessError):
-                return ps, None
+def _read_ps(ports, text, lsof_text):
+    if text is not None:
+        return _with_lsof(read_ps(text), lsof_text), None
+    argv = ["ps", "-axo", "pid,etime,args"]
+    try:
+        result = ports.proc.run(argv, stdin=None, timeout=PS_TIMEOUT_S)
+        if result.returncode:
+            return None, ProcessError(f"Command '{argv}' returned non-zero exit status {result.returncode}.")
+        ps = read_ps(result.text())
+    except (OSError, ProcessError) as error:
+        return None, error
+    pids = [str(pid) for pid, p in ps.items() if TOOL.search(p["args"])]
+    if not pids:
+        return ps, None
+    try:
+        lsof_text = ports.proc.run(["lsof", "-Fpfn", "-p", ",".join(pids)], stdin=None, timeout=5).text()
+    except (OSError, ProcessError) as error:
+        return ps, error
+    return _with_lsof(ps, lsof_text), None
+
+
+def _with_lsof(ps, lsof_text):
     for pid, details in read_lsof(lsof_text or "").items():
         if pid in ps:
             ps[pid].update(details)
-    return ps, None
+    return ps
 
 
 def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None,
@@ -77,17 +80,15 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, herdr=None,
             metrics=expand_user(ports, metrics_dir or statusline_metrics_dir(ports.home, ports.environ)),
             queue_dirs=partial(queue_dirs, ports, queue_dir, manifests, home=CT_HOME),
             queue_conf=queue_conf)
-        ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
-            ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, ports, None))
+        guard = cache.ps if ps_text is None else PsGuard()
+        ps_job = guard.start(now, ports.proc, lambda: pool.submit(_read_ps, ports, ps_text, lsof_text), errors)
         volume_job = cache.job("volume", lambda: pool.submit(_free_gb, ports, ports.home))
         _start_herdr(ports, ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ports, ctx, p) for p in manifests if not names or p.stem in names]
         state = expand_user(ports, state_dir) if state_dir else None
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(ports, state), savings_teams(
             manifests, teams, lambda p: _load_team(ports, ctx.cache, p)[0]), now))
-        ps, ps_error = _bounded(ps_job, PS_WAIT_S, "ps", errors) or (None, None)
-        if ps_error:
-            errors.append(ps_error)
+        ps = guard.finish(ps_job, now, PS_WAIT_S, errors)
         ctx.alive = None if ps is None else set(ps)
         add_landing(ports, ctx, teams, ps, now)
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
