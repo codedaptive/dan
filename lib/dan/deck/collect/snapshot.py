@@ -50,8 +50,8 @@ def _read_ps(ports, text, lsof_text):
         return ps, None
     try:
         lsof_text = ports.proc.run(["lsof", "-Fpfn", "-p", ",".join(pids)], stdin=None, timeout=5).text()
-    except (OSError, ProcessError) as error:
-        return ps, error
+    except (OSError, ProcessError):
+        return ps, None
     return _with_lsof(ps, lsof_text), None
 
 
