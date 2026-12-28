@@ -1,6 +1,3 @@
-# codeteam v2 as a herdr plugin: a thin layer over codeteam2 (the core runs without it).
-# Link for development:  herdr plugin link ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/plugin
-# Teams it manages:      $(herdr plugin config-dir codeteam.v2)/teams.toml
 id = "codeteam.v2"
 name = "codeteam"
 version = "0.1.0"

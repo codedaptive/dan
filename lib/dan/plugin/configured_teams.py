@@ -1,12 +1,14 @@
 import tomllib
 
+from dan.paths.install_root import install_root
+
 from .config_path import config_path
 
-EXAMPLE_CONFIG = '''# Teams the codeteam herdr plugin manages (codeteam v2).
+EXAMPLE_CONFIG = f'''# Teams the codeteam herdr plugin manages (codeteam v2).
 # autostart: on server start, try codeteam2 up --resume --if-was-up for this team.
 #
 # [[team]]
-# manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
+# manifest = "{install_root({}, str)}/teams/forge.toml"
 # autostart = true
 '''
 

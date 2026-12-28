@@ -2,7 +2,9 @@
 """Plugin paths expand relative to the current home."""
 import json
 
+from dan.paths.install_root import install_root
 from dan.plugin.config_path import config_path
+from dan.plugin.configured_teams import configured_teams
 from dan.plugin.cmd_startup import cmd_startup
 from dan.testing.commands import plugin_inputs
 from dan.testing.team import SAVE_PUSH_OFF
@@ -31,3 +33,11 @@ def test_approve_dirs_claude_json_expands_home(tmp_path, team_inputs):
     config = json.loads(files.read_text(tmp_path / "c.json"))
     assert config["marker"] == "home"
     assert config["projects"][str(tmp_path / "session")]["hasTrustDialogAccepted"] is True
+
+
+def test_configured_teams_example_uses_default_install_root():
+    ports = plugin_inputs(environ={"HERDR_PLUGIN_CONFIG_DIR": "~/fresh"})
+    assert configured_teams(ports) == []
+    root = install_root({}, str)
+    assert f'# manifest = "{root}/teams/forge.toml"' in ports.files.read_text(
+        ports.files.home / "fresh/teams.toml").splitlines()
