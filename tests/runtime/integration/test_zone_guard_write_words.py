@@ -63,7 +63,7 @@ def test_recursive_glob_cap(tmp_path, shared_files, monkeypatch):
     pytest.param("brace-touch-other", "w", False, id="brace-touch-other"),
     pytest.param("backtick-redirect", "team-root", False, id="backtick-redirect-list"),
     pytest.param("backtick-copy", "team-root", False, id="backtick-copy-list"),
-    pytest.param("brace-production-unset", "no-grant", False, id="brace-production-unset"),
+    pytest.param("brace-own-unset", "no-grant", False, id="brace-own-unset"),
     pytest.param("var-assigned-list", "no-grant", False, id="var-assigned-list"),
     pytest.param("var-unset-redirect", "no-grant", False, id="var-unset-redirect"),
     pytest.param("backtick-redirect-own", "no-grant", False, id="backtick-redirect-own"),
@@ -132,7 +132,6 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         nested.mkdir(parents=True)
         (nested / "g").touch()
         (nested / "back").symlink_to(nested.parent, target_is_directory=True)
-    production = guard.make_production()
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
@@ -165,7 +164,7 @@ def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, gran
         "brace-touch-other": (f"touch {{{cwd}/x,{cwd.parents[1]}/BKit/app/y}}", cwd),
         "backtick-redirect": (f"echo x > `echo {team_root}/team`/guard-allow.toml", cwd),
         "backtick-copy": ("cp source.txt `pwd`/guard-allow.toml", allow_file.parent),
-        "brace-production-unset": (f"touch {{{production}/x,$NOPE}}", cwd),
+        "brace-own-unset": (f"touch {{{cwd}/x,$NOPE}}", cwd),
         "var-assigned-list": (f"F={shlex.quote(str(allow_file))}; echo x > $F", cwd),
         "var-unset-redirect": ("echo x > $NOPE_UNSET/f", cwd),
         "backtick-redirect-own": ("echo x > `pwd`/f", cwd),

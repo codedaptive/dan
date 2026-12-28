@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,10 +12,15 @@ import pytest
 HOOKS = Path(__file__).resolve().parents[3] / "share/claude-hooks"
 
 
-def _run_hook(case, home):
+def _isolated_env(home):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_", "CLAUDE_"))}
     env["HOME"] = str(home)
+    return env
+
+
+def _run_hook(case, home):
+    env = _isolated_env(home)
     hook, args, data = "", [], {}
     if case == "zone-context":
         repo = home / "devlop/team-x/workcrews/Widget/repo-Widget"
@@ -34,11 +40,6 @@ def _run_hook(case, home):
         env["CODETEAM_MANIFEST"] = "~/team.toml"
         hook = "harness-guard.py"
         data = {"tool_name": "Write", "tool_input": {"file_path": str(home / "devlop/team-x/team/roles/x.md")}}
-    elif case.startswith("metrics-"):
-        hook = "capture-metrics.sh"
-        if case == "metrics-configured":
-            env["CLAUDE_METRICS_DIR"] = "~/metrics"
-        data = {"session_id": "test", "workspace": {"current_dir": str(home / "proj")}}
     elif case == "agent-log":
         env["CODETEAM_HOME"] = "~/ct"
         hook = "agent-effort-guard.py"
@@ -59,7 +60,6 @@ def _run_hook(case, home):
     from dan.hooks.harness_guard.main import main as harness
     from dan.hooks.agent_effort_guard.main import main as agent
     from dan.hooks.effort_mode.main import main as effort
-    from dan.hooks.metrics import capture
 
     from dan.fakes.clock import FakeClock
     from dan.fakes.files import FakeFiles
@@ -67,11 +67,7 @@ def _run_hook(case, home):
     ctx = Session(**tree_inputs(home, env, json.dumps(data), cwd=str(home),
                                 files=FakeFiles(clock=FakeClock(), home=home)))
     try:
-        if hook == "capture-metrics.sh":
-            folder = ctx.expand(env.get("CLAUDE_METRICS_DIR", "~/devlop/ddfactory/control/gauntlet/statusline"))
-            ctx.output(capture(ctx.stdin, ctx.ports.files, ctx.ports.clock, folder, ctx.cwd))
-            code = 0
-        elif hook in ("agent-effort-guard.py", "effort-mode.py"):
+        if hook in ("agent-effort-guard.py", "effort-mode.py"):
             code = (agent if hook.startswith("agent") else effort)(ctx.stdin, lambda: ctx)
         else:
             code = {"zone-guard.py": zone, "harness-guard.py": harness}[hook](ctx, *args)
@@ -84,8 +80,6 @@ def _run_hook(case, home):
 @pytest.mark.parametrize("case", [
     pytest.param("zone-context", id="zone-context"),
     pytest.param("harness-write", id="harness-write"),
-    pytest.param("metrics-default", id="metrics-default"),
-    pytest.param("metrics-configured", id="metrics-configured"),
     pytest.param("agent-log", id="agent-log"),
     pytest.param("effort-state", id="effort-state"),
 ])
@@ -109,12 +103,6 @@ def test_hooks_resolve_paths_under_home(case, tmp_path):
         assert files.info(home / "devlop/team-x/workcrews/Widget/ledger/ctx-state.json").is_file
     elif case == "harness-write":
         assert '"permissionDecision": "deny"' in result.stdout
-    elif case.startswith("metrics-"):
-        directory = (home / "metrics" if case == "metrics-configured" else
-                     home / "devlop/ddfactory/control/gauntlet/statusline")
-        record = directory / "proj.jsonl"
-        assert files.info(record).is_file
-        assert json.loads(files.read_text(record))["session_id"] == "test"
     elif case == "agent-log":
         log = home / "ct/scratchpad/usage/agent-effort-guard.log"
         assert files.info(log).is_file
@@ -123,3 +111,30 @@ def test_hooks_resolve_paths_under_home(case, tmp_path):
         state = home / "state/test.json"
         assert files.info(state).is_file
         assert json.loads(files.read_text(state))["level"] == "high"
+
+
+@pytest.mark.parametrize("configured, base, path", [
+    pytest.param(None, "home", ".local/state/ccdan/statusline/proj.jsonl", id="metrics-default"),
+    pytest.param("~/metrics", "home", "metrics/proj.jsonl", id="metrics-configured"),
+    pytest.param("~nosuchuser42/m", "work", "~nosuchuser42/m/proj.jsonl", id="metrics-unknown-user"),
+])
+def test_capture_metrics_resolves_paths_under_home(configured, base, path, tmp_path):
+    home, work = tmp_path / "home", tmp_path / "work"
+    home.mkdir()
+    work.mkdir()
+    env = _isolated_env(home)
+    if configured is not None:
+        env["CLAUDE_METRICS_DIR"] = configured
+    subprocess.run([str(HOOKS / "capture-metrics.sh")], env=env, cwd=work,
+                   input=json.dumps({"session_id": "test", "workspace": {"current_dir": str(work / "proj")}}),
+                   text=True, capture_output=True)
+    record = {"home": home, "work": work}[base] / path
+    assert record.is_file()
+    assert json.loads(record.read_text())["session_id"] == "test"
+    if configured == "~/metrics":
+        assert not (home / ".local/state/ccdan").exists()
+    if configured == "~nosuchuser42/m":
+        assert not any(p.name == "~nosuchuser42" for p in home.rglob("*"))
+        assert not (home / "m").exists()
+    assert not (home / "devlop").exists()
+    assert not (home / "~").exists()
