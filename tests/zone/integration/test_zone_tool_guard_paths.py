@@ -62,16 +62,16 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
                  id="other-kind-group-script"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  (None, True), False,
-                 "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
+                 f"{env_name('CODETEAM_TEST_GROUP')}=unit make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
                  id="rust-nested-own-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  ("one crates/folders --test folders repeat::", True), True, None, id="rust-nested-cleared"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  ("one crates/folders/tests/folders repeat:: test-group=integration", True), False,
-                 "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
+                 f"{env_name('CODETEAM_TEST_GROUP')}=unit make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test folders repeat::'",
                  id="rust-nested-old-line-other-group"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
-                 (None, True), False, "make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test smoke'",
+                 (None, True), False, f"{env_name('CODETEAM_TEST_GROUP')}=unit make zone-test-one DIR=crates/folders GROUP=unit CARGO_TEST_ARGS='--test smoke'",
                  id="rust-test-root-own-makefile"),
     pytest.param("one crates/folders", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
                  ("one crates/folders --test smoke", True), True, None, id="rust-test-root-cleared"),
@@ -80,6 +80,15 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     pytest.param("one crates/folders", "FAIL crates/folders/tests/repeat.rs (exit 1)", [],
                  (None, True), False, "make zone-test-one DIR=crates/folders/tests/repeat.rs",
                  id="rust-top-level-own-makefile"),
+    pytest.param("one . group=validation", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, True), False, "only a validation run clears crates/folders/tests/folders/repeat.rs: validation runs after landing, not in the zone",
+                 id="rust-nested-validation-no-line"),
+    pytest.param("one . group=validation", "FAIL crates/folders/tests/folders/smoke.rs (exit 1)", [],
+                 (None, True), False, "only a validation run clears crates/folders/tests/folders/smoke.rs: validation runs after landing, not in the zone",
+                 id="rust-test-root-validation-no-line"),
+    pytest.param("one . test-group=validation", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
+                 (None, True), False, "only a validation run clears crates/folders/tests/folders/repeat.rs: validation runs after landing, not in the zone",
+                 id="rust-nested-test-group-validation-no-line"),
     pytest.param("one . group=integration", "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [],
                  (None, True), False, "GROUP=integration make zone-test-one DIR=crates/folders/tests/folders/repeat.rs",
                  id="rust-nested-wider-integration-line"),
@@ -136,6 +145,9 @@ def test_submit_whole_after_failure(checkout, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
+    if "group=validation" in key:
+        assert result.stdout.splitlines().count(f"  {clearing}") == 1, result.stdout
+        assert not any("make zone-test-one DIR=crates/folders" in line for line in result.stdout.splitlines()), result.stdout
     if "group=integration" not in key and isinstance(tail, str) and any(path in tail for path in (
         "crates/folders/tests/folders/repeat.rs", "crates/folders/tests/folders/smoke.rs"
     )):
