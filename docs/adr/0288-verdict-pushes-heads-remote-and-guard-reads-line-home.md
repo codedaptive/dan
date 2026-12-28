@@ -1,0 +1,30 @@
+# 0288: land-verdict pushes the published base to the heads remote; the guard reads a HOME set on the line
+
+- **Status:** built by land (verdict-publish-heads-remote) and hooks (#64); this records both.
+- **Date:** 2026-12-28
+- **Who decided:** the heads-remote push is creator's terms (#62697, amended #62702), closing Kong's severity 1
+  finding on it; the HOME reading is the designer's decision designer-guard-line-home (Orc-Dan #63089, hooks
+  security finding #64).
+
+## What changed in the spec
+
+- **zone/docs/SPEC.md, land-verdict.** A pass pushes the exact published base commit to the heads remote as
+  `refs/heads/<base>`, never forced, and reads it back. A mismatch exits 1 naming the remote, the commit and the
+  read-back, and keeps the record; the retry pushes again with no test run again. No remote (`local_only`,
+  `heads_remote = "none"`) or a remote named `origin` (the default) skips the push, since `origin` is ccwuji's.
+  Before, the publish left the heads remote alone and a retry refused with exit 3 when the remote's base differed.
+- **zone/docs/SPEC.md, command reader; lib/dan/hooks/zone_guard/SPEC.md, config pointers.** A `HOME` set on the
+  line or exported is no longer refused. The guard judges with it: `~` in words expands from the session's HOME, as
+  the shell does, and git's global config and aliases are read at the line's HOME.
+
+## Why
+
+- A published base the heads remote never received left every reader of that remote on the old commit, and a retry
+  could only refuse. Pushing and reading back makes the remote match, and the retry repairs it with no new tests.
+- Refusing `HOME=` blocked ordinary commands to close a gap that modelling the environment closes. The guard models
+  the environment the command really runs with, the same rule as shadow_exports (decided 2026-12-27).
+
+## Options not taken
+
+- **Keep the exit-3 refusal and fix the remote by hand:** a person repairs every miss.
+- **Refuse `HOME=` on the designer seat:** fails closed where the guard can read the answer exactly.

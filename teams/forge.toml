@@ -23,7 +23,7 @@ gpt_context_tokens = 1000000
 lane_branch_prefix = "lane/"
 # No pushes to Forge's origin until Bob says (restructure §3).
 backup = false
-mirror_remote = ""   # no mirroring for forge (Orc-Dan #31402; creator 12-11)
+mirror_remote = "none"
 heads_remote = "none"
 builder = "Nagatha"
 guard = "Kong"

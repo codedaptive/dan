@@ -663,7 +663,6 @@ owns = [
         "tests/unit/test_segments.py",
         "tests/unit/test_shell_*",
         "tests/runtime/integration/test_orc_*",
-        "zone/tests/zone_guard_config_seats.py",
         "tests/runtime/integration/zone_guard_config_seats.py",
         "tests/runtime/integration/zone_guard_*_fixtures.py",
         "tests/unit/test_zone_guard_*.py",
