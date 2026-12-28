@@ -14,3 +14,10 @@ SPEC v5.5 records three behaviours the runtime already has:
 ## Why
 
 The docs seat found the spec silent on what landed. The spec follows the code here; nothing new is decided.
+
+## Amendment 1 (2026-12-28, uklykpwn#12 via Orc-Dan2x #15618)
+
+Plan-check reads the trailers through the history port, `HistoryGit.commit_requests`, which shared's squash uklykpwn
+added; the fake answers from its own log. Port members that only wire the program (RuntimePorts' late-bound `proc`,
+`history`, `zit_try_lock` and `git`) get no spec line of their own (uklykpwn#11): the spec names the port a behaviour
+goes through, not how the program assembles it.

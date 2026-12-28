@@ -54,4 +54,9 @@ snowwrnv#1 (accept.py:53) asks for the same ordering.
 ## Amendment 4 (2026-12-28, land's choice via Orc-Dan2x #15454)
 
 §4 step 1 sent each shadow disagreement to "the landing record", which holds one waiting landing and has no rows.
-The rows now go to `<team root>/results/policy-shadow.jsonl`, beside the §3 results, as land built it.
+The rows now go to `<team root>/results/policy-shadow.jsonl`, beside the §3 results, as land chose; the writer is not built yet.
+
+## Amendment 5 (2026-12-28, uklykpwn#12 via Orc-Dan2x #15618)
+
+The spec names how land reaches the interface: `LandingPorts.promotion`, bound late by the program, as shared's
+squash uklykpwn added it.
