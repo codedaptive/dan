@@ -153,24 +153,6 @@ class TerminalPanes:
     def workspaces(self):
         return self._call("workspace", "list").get("workspaces", [])
 
-    def workspace_create(self, cwd, label, env=None):
-        args = ["--cwd", cwd, "--label", label, "--no-focus"]
-        for key, value in (env or {}).items():
-            args.extend(("--env", f"{key}={value}"))
-        return self._call("workspace", "create", *args)
-
-    def workspace_close(self, workspace):
-        self._call("workspace", "close", workspace)
-
-    def tabs(self, workspace):
-        return self._call("tab", "list", "--workspace", workspace).get("tabs", [])
-
-    def tab_create(self, workspace, cwd, label):
-        return self._call("tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label, "--no-focus")
-
-    def tab_rename(self, tab, label):
-        self._call("tab", "rename", tab, label)
-
     def panes(self, workspace=None):
         args = ["--workspace", workspace] if workspace else []
         return self._call("pane", "list", *args).get("panes", [])

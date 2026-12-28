@@ -117,13 +117,29 @@ def herdr(offline, tmp_path):
 
 
 @pytest.fixture
-def agent(herdr, tmp_path):
-    ws = herdr.workspace_create(str(tmp_path), "test")["workspace"]["workspace_id"]
-    pane = herdr.panes(ws)[0]["pane_id"]
+def pane(herdr, tmp_path):
+    cwd = str(tmp_path)
+    if isinstance(herdr, FakePanes):
+        root = herdr.seed_workspace(cwd, "test")
+        ws = next(p["workspace_id"] for p in herdr.panes() if p["pane_id"] == root)
+    else:
+        result = subprocess.run(
+            [os.environ["CODETEAM_HERDR_BIN"], "workspace", "create", "--cwd", cwd,
+             "--label", "test", "--no-focus"],
+            env=dict(os.environ, HERDR_SESSION=herdr.session), check=True, capture_output=True,
+        )
+        created = json.loads(result.stdout)["result"]
+        root = created["root_pane"]["pane_id"]
+        ws = created["workspace"]["workspace_id"]
+    return herdr, root, ws, cwd
+
+
+@pytest.fixture
+def agent(pane, tmp_path):
+    herdr, pane, _, _ = pane
     if isinstance(herdr, FakePanes):
         herdr.attach_agent(pane, "test", pid=101, birth="1.000123", argv=["claude"])
     else:
-        # Let herdr detect a foreground terminal without starting an AI client or sending any mail.
         echo = tmp_path / "claude"
         shutil.copyfile("/bin/cat", echo)
         echo.chmod(0o700)
@@ -246,8 +262,7 @@ def foreground(request, tmp_path):
             processes.append({"pid": leader, "argv": command})
         if request.param == "memory":
             panes = FakePanes(clock)
-            ws = panes.workspace_create(str(tmp_path), "test")["workspace"]["workspace_id"]
-            pane = panes.panes(ws)[0]["pane_id"]
+            pane = panes.seed_workspace(str(tmp_path), "test")
             pid = leader if state in ("agent", "unlisted") else None
             panes.attach_agent(pane, "test", pid=pid, birth=proc.birth(pid) if pid else None,
                                argv=command if state == "agent" else ())

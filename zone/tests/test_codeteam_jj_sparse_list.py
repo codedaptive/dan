@@ -19,6 +19,6 @@ def test_sparse_list_ccwuji(wire, ccwuji_case, config_answer, expected):
             wire(run).git.sparse_paths(folder)
     else:
         assert wire(run).git.sparse_paths(folder) == expected
-    assert calls == [(["/opt/homebrew/bin/git", "config", "--get", "core.sparseCheckout"], folder),
-                     *([(["/opt/homebrew/bin/git", "sparse-checkout", "list"], folder)]
+    assert calls == [(["git", "config", "--get", "core.sparseCheckout"], folder),
+                     *([(["git", "sparse-checkout", "list"], folder)]
                        if config_answer == (0, "true\n") else [])]

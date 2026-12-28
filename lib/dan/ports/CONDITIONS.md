@@ -102,7 +102,7 @@
 
 ## Herdr app
 
-- `HerdrApp` offers `available`, `name_space` and `name_tab`; a failed naming raises `HerdrAppError` — lib/dan/contracts/integration/test_herdr_app.py
+- `HerdrApp` offers `available`, `name_space` and `name_tab`; a failed naming raises `HerdrAppError`; an id the app does not have raises HerdrAppUnknown — lib/dan/contracts/integration/test_herdr_app.py
 - `SchedulerPorts` carries `herdr_app: HerdrApp`, required with no default; the program supplies it — tests/unit/test_dan_scheduler_herdr_app.py::test_scheduler_ports_requires_herdr_app
 
 ## git
@@ -163,7 +163,7 @@
 - Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/test_panes.py::test_live_tabs
 - A cold session starts once under its own launchd label — lib/dan/contracts/test_panes.py::test_start_server
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
-- Panes isolates workspaces, tabs and panes by session — lib/dan/contracts/test_panes.py::test_layout
+- Panes isolates workspaces and panes by session — lib/dan/contracts/test_panes.py::test_layout
 - Agent identity, prompts, keys and reads address the same terminal — lib/dan/contracts/test_panes.py::test_agent_input
 - Window targets resolve to a stable pane id and pid — lib/dan/contracts/test_panes.py::test_tmux_windows
 

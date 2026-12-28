@@ -69,8 +69,6 @@ def test_detached(processes):
 
 @pytest.mark.parametrize("handed", [True, False], ids=["handed", "not-handed"])
 def test_detached_lock_handover(processes, handed):
-    import sys
-
     if processes.real and handed and sys.platform == "win32":
         pytest.skip("Windows lock hand-over to a child is undecided (spawn-lock-handover): the adapter refuses lock= there")
     files = processes.files
@@ -251,7 +249,6 @@ def test_birth_matches_procfs(linux_births):
     proc, expected = linux_births
     assert len(expected) == 2
     for pid, token in expected.items():
-        assert proc.birth(pid) == token
         assert proc.birth(pid) == token
 
 

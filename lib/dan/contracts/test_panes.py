@@ -17,16 +17,11 @@ def test_offline(offline: Panes):
     assert terminal.last_action > 0
 
 
-def test_layout(herdr: Panes, tmp_path):
+def test_layout(pane):
+    herdr, root, ws, cwd = pane
     assert herdr.server_running() and not herdr.ensure_server()
-    cwd = str(tmp_path)
-    created = herdr.workspace_create(cwd, "team", {"TEST_VAR": "one"})
-    ws = created["workspace"]["workspace_id"]
-    assert any(w["workspace_id"] == ws and w["label"] == "team" for w in herdr.workspaces())
-    herdr.tab_rename(created["tab"]["tab_id"], "lead")
-    other = herdr.tab_create(ws, cwd, "lane")
-    assert {"lead", "lane"} <= {t["label"] for t in herdr.tabs(ws)}
-    pane = herdr.pane_split(other["root_pane"]["pane_id"], "right", cwd)["pane"]["pane_id"]
+    assert any(w["workspace_id"] == ws and w["label"] == "test" for w in herdr.workspaces())
+    pane = herdr.pane_split(root, "right", cwd)["pane"]["pane_id"]
     herdr.pane_rename(pane, "writer")
     herdr.pane_run(pane, "echo hello")
     before = herdr.last_action
@@ -36,9 +31,6 @@ def test_layout(herdr: Panes, tmp_path):
     assert any(p["pane_id"] == pane and p["label"] == "writer" for p in herdr.panes(ws))
     herdr.pane_close(pane)
     assert pane not in [p["pane_id"] for p in herdr.panes()]
-    herdr.workspace_close(ws)
-    assert ws not in [w["workspace_id"] for w in herdr.workspaces()]
-    assert all(p["workspace_id"] != ws for p in herdr.panes())
 
 
 def test_missing_agent(herdr):

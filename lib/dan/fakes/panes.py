@@ -15,7 +15,6 @@ class FakePanes:
         self.last_action = 0.0
         self._ids = count(1)
         self._workspaces = {}
-        self._tabs = {}
         self._panes = {}
         self._agents = {}
         self.processes = {}
@@ -55,37 +54,11 @@ class FakePanes:
         self._check()
         return deepcopy(list(self._workspaces.values()))
 
-    def workspace_create(self, cwd, label, env=None):
-        self._check(True)
-        wid = f"w{next(self._ids)}"
-        self._workspaces[wid] = {"workspace_id": wid, "cwd": cwd, "label": label, "env": dict(env or {})}
-        return dict(workspace=deepcopy(self._workspaces[wid]), **self.tab_create(wid, cwd, ""))
-
-    def workspace_close(self, workspace):
-        self._item(self._workspaces, workspace, "workspace", True)
-        for pane in self.panes(workspace):
-            self.pane_close(pane["pane_id"])
-        self._tabs = {k: t for k, t in self._tabs.items() if t["workspace_id"] != workspace}
-        del self._workspaces[workspace]
-
-    def tabs(self, workspace):
-        self._item(self._workspaces, workspace, "workspace")
-        return [t.copy() for t in self._tabs.values() if t["workspace_id"] == workspace]
-
-    def _new_pane(self, tab, cwd):
-        pane = f"{tab['workspace_id']}:p{next(self._ids)}"
-        self._panes[pane] = {"pane_id": pane, "workspace_id": tab["workspace_id"], "tab_id": tab["tab_id"],
-                                 "cwd": cwd, "label": "", "terminal_id": f"term-{pane}"}
+    def _new_pane(self, workspace_id, cwd):
+        pane = f"{workspace_id}:p{next(self._ids)}"
+        self._panes[pane] = {"pane_id": pane, "workspace_id": workspace_id, "cwd": cwd, "label": "",
+                             "terminal_id": f"term-{pane}"}
         return self._panes[pane].copy()
-
-    def tab_create(self, workspace, cwd, label):
-        self._item(self._workspaces, workspace, "workspace", True)
-        tid = f"t{next(self._ids)}"
-        tab = self._tabs[tid] = {"tab_id": tid, "workspace_id": workspace, "label": label}
-        return {"tab": tab.copy(), "root_pane": self._new_pane(tab, cwd)}
-
-    def tab_rename(self, tab, label):
-        self._item(self._tabs, tab, "tab", True)["label"] = label
 
     def panes(self, workspace=None):
         self._check()
@@ -93,7 +66,7 @@ class FakePanes:
 
     def pane_split(self, pane, direction, cwd):
         anchor = self._item(self._panes, pane, "pane", True)
-        return {"pane": self._new_pane(anchor, cwd)}
+        return {"pane": self._new_pane(anchor["workspace_id"], cwd)}
 
     def pane_rename(self, pane, label):
         self._item(self._panes, pane, "pane", True)["label"] = label
@@ -104,11 +77,14 @@ class FakePanes:
         self.screens[pane] = self.screens.get(pane, "") + command + "\n"
 
     def pane_close(self, pane):
-        row = self._item(self._panes, pane, "pane", True)
+        self._item(self._panes, pane, "pane", True)
         for table in (self._panes, self._agents, self.processes, self.screens):
             table.pop(pane, None)
-        if not any(p["tab_id"] == row["tab_id"] for p in self._panes.values()):
-            del self._tabs[row["tab_id"]]
+
+    def seed_workspace(self, cwd, label) -> str:
+        wid = f"w{next(self._ids)}"
+        self._workspaces[wid] = {"workspace_id": wid, "cwd": cwd, "label": label}
+        return self._new_pane(wid, cwd)["pane_id"]
 
     def attach_agent(self, pane, name, *, status="idle", screen="", pid=None, birth=None, argv=()):
         row = self._item(self._panes, pane, "pane")

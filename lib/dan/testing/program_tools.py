@@ -17,8 +17,6 @@ def tool_environment(home, *, history=False, plugin=False):
     for name in ("ps", "osascript", "git", "make", "xcodebuild", "swift", "launchctl", "herdr", "codegraph", "ccwuji",
                  "cat", "date", "dirname", "grep", "jq", "mkdir"):
         (tools / name).symlink_to(executable)
-    # Cron and worktree entries prepend system directories. Keep their subprocess
-    # searches inside the same PATH even when the entry builds a fresh environment.
     search = [str(tools)]
     setup = (
         "import os\n"
@@ -26,9 +24,7 @@ def tool_environment(home, *, history=False, plugin=False):
         "os.get_exec_path = lambda env=None: [tools]\n")
     root = Path(__file__).resolve().parents[3]
     if history:
-        # Wuji pins an absolute Git. Pin the disposable one before importing the entry.
         search.append(str(root / "lib"))
-        setup += "from dan.paths import wuji\nwuji.GIT = os.path.join(tools, 'git')\n"
     if plugin:
         # The no-workspace message remains on the terminal for three seconds.
         search.append(str(root / "v2"))

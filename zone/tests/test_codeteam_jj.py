@@ -65,14 +65,14 @@ def test_program_resolves_runner_at_call_time(wire, tmp_path):
 
 def test_build_does_not_start_processes(wire):
     assert wire.proc.processes == {}
-    assert wire.flow.git.executable == "/opt/homebrew/bin/git"
+    assert wire.flow.git.executable == "git"
 
 
 @pytest.fixture
 def git_common(tmp_path, wire):
     def respond(returncode):
         def run(argv, **kwargs):
-            assert argv[0] == "/opt/homebrew/bin/git" and "rev-parse" in argv
+            assert argv[0] == "git" and "rev-parse" in argv
             # The common folder for every returncode: only the code's returncode check can keep it out.
             return SimpleNamespace(returncode=returncode, stdout=f"{tmp_path / 'common'}\n", stderr="")
         wire(run)

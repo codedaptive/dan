@@ -87,9 +87,9 @@ def test_move_zones(wire, ccwuji_case, scenario):
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
     if resquashed or scenario in ("conflict-paused", "already-paused"):
         answers[("log", "-1", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", "c0ffee")] = (0, "source\n")
-        counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
-        answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
-        answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
+        fmt = "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,unfold,separator=%x1f)"
+        answers[("log", "--reverse", fmt, "c0ffee^1..source", "--")] = (0, "c0ffee\0r2\n")
+        answers[("log", "--reverse", fmt, "main..refs/heads/zone/b", "--")] = (0, "c0ffee\0r2\n")
         answers[("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}")] = (0, "c0ffee\n")
         answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
         answers[("rev-parse", "c0ffee^", "main^{commit}")] = (0, "oldbase\nnewbase\n")
@@ -195,18 +195,18 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
                       "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
                       "rereview-next-pass": [current]}.get(scenario, [moved])}
     if squash_count or rereview_count or scenario == "receipt-after":
-        counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
+        fmt = "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,unfold,separator=%x1f)"
         answers[("log", "-1", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", "c0ffee")] = (0, "source\n")
-        answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
-        answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
+        answers[("log", "--reverse", fmt, "c0ffee^1..source", "--")] = (0, "c0ffee\0r2\n")
+        answers[("log", "--reverse", fmt, "main..refs/heads/zone/b", "--")] = (0, "c0ffee\0r2\n")
         if scenario == "held-back":
-            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r3\n\0\nr2\n\0\n")
+            answers[("log", "--reverse", fmt, "main..refs/heads/zone/b", "--")] = (0, "c0ffee\0r2\nc0ffee\0r3\n")
             squash = ("squash", "b", "--message=review b", "--without", "r3", "--json", "--actor", "codeteam-land")
         if scenario == "receipt-carried":
-            answers[("log", counts, "c0ffee^1..source")] = (0, "\n\0\nr2\n\0\n")
-            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "\n\0\nr2\n\0\n")
+            answers[("log", "--reverse", fmt, "c0ffee^1..source", "--")] = (0, "c0ffee\0\nc0ffee\0r2\n")
+            answers[("log", "--reverse", fmt, "main..refs/heads/zone/b", "--")] = (0, "c0ffee\0\nc0ffee\0r2\n")
         if scenario == "receipt-after":
-            answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n\n\0\n")
+            answers[("log", "--reverse", fmt, "main..refs/heads/zone/b", "--")] = (0, "c0ffee\0r2\nc0ffee\0\n")
         commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
         answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),

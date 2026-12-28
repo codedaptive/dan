@@ -64,14 +64,14 @@ class HistoryCommands:
         def respond(call):
             if call.argv[0] == self.binary:
                 self.waits.append(call.env.get("WUJI_FOLDERS_WAIT_SECS") != "0")
-            handler = self.checkout if call.argv[0] == "git" else run
+            handler = self.checkout if call.argv[0] == "git" and call.argv[1] == "-C" else run
             try:
                 result = handler(list(call.argv), cwd=call.cwd, env=call.env, stdin=call.stdin)
             except FileNotFoundError as error:
                 raise ProcessError(str(error)) from error
             return 0, Result(result.returncode, _bytes(result.stdout), _bytes(getattr(result, "stderr", "")))
 
-        self.proc.programs.update(dict.fromkeys((GIT, "git", self.binary, "make"), respond))
+        self.proc.programs.update(dict.fromkeys((GIT, self.binary, "make"), respond))
         return self.flow
 
 

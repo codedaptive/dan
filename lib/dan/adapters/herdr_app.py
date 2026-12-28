@@ -3,6 +3,7 @@ import json
 
 from dan.model.errors import ProcessError
 from dan.model.herdr_app_error import HerdrAppError
+from dan.model.herdr_app_unknown import HerdrAppUnknown
 from dan.model.process import Result
 from dan.ports.proc import Proc
 
@@ -35,7 +36,9 @@ class HerdrAppCommand:
         except ProcessError as error:
             raise HerdrAppError(str(error)) from error
         if result.returncode:
-            raise HerdrAppError(self._failure(result))
+            failure = self._failure(result)
+            unknown = f"no {operation.partition('.')[0]} {json.dumps(item_id)}"
+            raise (HerdrAppUnknown if failure == unknown else HerdrAppError)(failure)
 
     def _failure(self, result: Result) -> str:
         try:
