@@ -170,7 +170,7 @@ That client answers the whole Panes port, including `agent_identity`, while the 
    the port in step 1. The panes port stays until step 9.
 
    **Landed port:** `version`, `run`, `list`, `get`, `label`, `send`, `wait`, `interrupt`, `keys`, `read`, `kill`,
-   `rm` and `events`. `list(labels, machine, finished=False)` lists live terminals only; with `finished=True` it also lists finished ones. The real core and the fake both behave this way (shared fake-terminals-finished). Every call except `version` accepts an optional machine; adding machines is not part of this
+   `rm` and `events`. `list(labels, machine, finished=False)` lists live terminals only; with `finished=True` it also lists finished ones. The real core and the fake both behave this way. Every call except `version` accepts an optional machine; adding machines is not part of this
    port. `run` appends an optional task as the last argv word, and labels are plain maps. Terminal status is the
    effective status: the root record, or a blocked child record when there is no root record. hc errors are exposed
    as `TerminalError` with kind, message and hint. Two kinds are the adapter's own, for a failure that never reached
