@@ -39,8 +39,17 @@ def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, 
         assert words[words.index("--session-id") + 1] == sid
         assert str(uuid.UUID(sid)) == sid
         assert sid != "sid-old"
-        assert f"{CODETEAM2} handoff {team.manifest} --read" in words[-1]
-        assert "reports/handoff.md" not in words[-1]
+
+
+@pytest.mark.parametrize("mail", [None, "[codeteam] #1 NOTE from orc to alpha: hi"], ids=["no-mail", "mail"])
+def test_write_launch_script_fresh_prompt_reads_handoff(tmp_path, team_inputs, mail):
+    team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}, lanes=["alpha"]))
+    path, _ = team.write_launch_script(team.session("alpha"), mail=mail)
+    script = team.ports.files.read_text(path)
+    words = shlex.split(script[script.index("\nexec ") + 1:])
+    assert f"Read your handoff first: {CODETEAM2} handoff {team.manifest} --read." in words[-1]
+    assert "If you wrote a handoff" not in words[-1]
+    assert "reports/handoff.md" not in words[-1]
 
 
 @pytest.mark.parametrize("check", ["env-expanded", "no-real-home"])

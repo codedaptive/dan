@@ -1005,3 +1005,36 @@ the fake only.
 
 Verdict: of 21 rows, 18 ran and all 18 hold against the contract as decided, and 3 are fake only. An empty tab name is
 accepted by the real app, which shows the tab's index.
+
+## Hung-window naming recovery and the real-id contract run (2026-12-28)
+
+Scratch team `hcr` (own core dan-hcr, own Herdr window and app home), code at develop ccb463328.
+- Recovery: with the loop running, the window was SIGSTOPped and Kong started, opening tab `hcr.Staff`.
+  The loop's `tab.rename` timed out 3 times (about 10 s each, starting 13:51:54). SIGCONT came 26 s after the
+  first failure, inside HERDR_NAME_DEADLINE_S (60 s). The window refused the 4 queued renames
+  (`no tab "hcr.Staff"`, the tab was not there yet). The next loop tick named it "Staff" (13:52:33).
+  Nothing was restarted, and the loop wrote no give-up line. Verdict: recovers. Tab only; the space was already named.
+- Contract suite with real ids (HERDR_APP_REAL_IDS=hcr,hcr.Orc, scratch HERDR_APP_HOME, ZONE_TEST_KEY_VARS naming
+  both, through `make zone-test-one` run by the zone-tool at wo/loop/herdr-real-window-suite/bin/zone-tool, commit
+  ab592874e, with CODETEAM_HOME and MAKEFILES pointing at the same folder): job 20261228-144923-e3d81a, 48 passed,
+  6 skipped. The real leg had 18 rows: 12 ran and passed (available installed and missing; name_space and name_tab, 4
+  rows each, the unknown-id rows included; failure on a missing app for both methods). 6 were skipped on purpose:
+  app-error, window-error and hung for both methods, which the real app cannot produce on demand. The finalizer put
+  the space and tab names back. Verdict: the HerdrApp contract holds on the real app.
+
+## §16.7 operational trial (2026-12-28 15:34-16:05)
+
+Run once in the loop lane, on an isolated copy, dan2x-operational-trial-team (12 of the live team's 15 seats), on Dan 2.x at 5c6148f04 (the revision read from the running processes).
+- `ccdan init` (bin/codeteam init) carried 11 1.x handoffs into ledger/handoffs, and the 1.x files were moved aside.
+- up, a Kong restart, down, up --resume, two halts and unhalt all worked.
+- The team showed in its own named Herdr space and tabs.
+- One doc-only loop change went from request through join, squash, Kong's approval and Nagatha's land to develop at 8d44f538d.
+
+The trial was not clean:
+- Every first-turn handoff read failed until a memory policy was installed mid-run (F1).
+- The launcher failure (F2) and the lost first-prompt mail (F3) each needed a manual recycle.
+- Every restart stopped at the --add-dir trust prompt (F4).
+- Two seats looked at 1.x files, both only after their handoff reads failed.
+- halt's zone-clean failed (F7), and so did zit loop (F8).
+
+It should run again once F1-F4 land. The full report is in the loop lane's ledger, not in the repository.

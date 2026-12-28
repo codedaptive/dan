@@ -59,7 +59,7 @@ def _first_prompt(product, display, handoff, mail):
              "is appended to your system prompt. Messages from the team arrive only as prompts that begin "
              "with [codeteam], delivered when your turn ends; you need no watcher, and `watch` only says "
              "whether mail is waiting. You reply and report with the say command your role file names. "
-             f"If you wrote a handoff before, read it first: {handoff}. ")
+             f"Read your handoff first: {handoff}. ")
     return first + ("Mail is waiting below. Before you act on it, find in your role file how this kind of work is "
                     "done (for a zone: through a request lead in its own worktree, never edits in your own "
                     "checkout) and do it exactly that way. When it is done, or waiting on someone else, end your "

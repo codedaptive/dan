@@ -28,9 +28,10 @@ from loop_support import Clock
         pytest.param("halted-build-output", True, id="enabled-build-output"),
         pytest.param("someone-inside", False, id="someone-inside"),
         pytest.param("not-own-work-tree", False, id="not-own-work-tree"),
+        pytest.param("zone-clean-env", False, id="zone-clean-env"),
     ],
 )
-def test_cmd_halt(halt_teams, capsys, case, enabled):
+def test_cmd_halt(halt_teams, capsys, tmp_path, case, enabled):
     setup = halt_teams(case, enabled)
     roots, zones = setup.roots, setup.zones
     files = setup.commands.files
@@ -52,6 +53,9 @@ def test_cmd_halt(halt_teams, capsys, case, enabled):
         if case == "someone-inside":
             assert [line for line in capsys.readouterr().out.splitlines()
                     if "left build output" in line and str(zones[0][0]) in line] != []
+    elif case == "zone-clean-env":
+        assert [("MAKEFILES" in env, "CODETEAM_HOME" in env) for env in setup.make_envs] == [(False, False)] * 2
+        assert [env["HOME"] for env in setup.make_envs] == [str(tmp_path)] * 2
     else:
         assert [setup.teams[1].ports.files.read_bytes(zone / output / "artifact") for zone in zones[1]
                 for output in ("cargo-target", "target", ".build")] == [b"build output\n"] * 6
