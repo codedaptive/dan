@@ -1,7 +1,7 @@
 # codechi:test zut
 import pytest
 
-from dan.buildq.throttle import throttle
+from dan.buildq.watchdog.throttle import throttle
 from dan.model.process import Result
 
 

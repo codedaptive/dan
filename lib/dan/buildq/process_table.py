@@ -4,8 +4,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 
-from dan.buildq.ps_guard import PsGuard
-from dan.buildq.ps_timeout import PS_TIMEOUT_S
+from dan.buildq.slot.ps_guard import PsGuard
+from dan.buildq.slot.ps_timeout import PS_TIMEOUT_S
 from dan.model.errors import ProcessError
 from dan.ports.proc import Proc
 from dan.timefmt.cputime import parse_cputime

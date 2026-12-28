@@ -11,7 +11,7 @@ from dan.model.job_alive import job_alive
 from dan.model.pid_started import pid_started
 from dan.buildq.process_table import process_table
 from dan.buildq.ps_command import ps_command
-from dan.buildq.ps_guard import PsGuard
+from dan.buildq.slot.ps_guard import PsGuard
 from dan.buildq.read_json import read_json
 from dan.buildq.runner.missing_env_clause import missing_env_clause
 from dan.buildq.runner.proof import proof_fields

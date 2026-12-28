@@ -1,5 +1,5 @@
 from dan.buildq.ps_command import ps_command
-from dan.buildq.ps_guard import PsGuard
+from dan.buildq.slot.ps_guard import PsGuard
 from dan.model.job_alive import job_alive
 
 

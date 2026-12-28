@@ -7,24 +7,29 @@ from pathlib import Path
 from typing import Optional
 
 from dan.buildq.process_table import process_table
-from dan.buildq.ps_guard import PsGuard
+from dan.buildq.slot.ps_guard import PsGuard
 from dan.buildq.slot.output_copy import OutputCopy
 from dan.buildq.slot.silence_limit import silence_limit
 from dan.model.errors import ProcessError
 from dan.paths.queue import queue_path
 
-KILL_AFTER = 10.0  # seconds from the hang's TERM to the KILL of what is still alive
+KILL_AFTER = 10.0
 
 
 def _end_hung(ports, child: int, args: list[str], copy: OutputCopy, silent: float, reason: str) -> int:
-    """Says why on stderr, TERMs the child's tree and KILLs the child and every process that was below it when the
-    TERM went out, if any outlives KILL_AFTER; 124, like timeout(1)."""
     scheme = args[args.index("-scheme") + 1] if "-scheme" in args[:-1] else "(no scheme)"
     line = (f"FAILED: {scheme}: xcodebuild printed nothing for {silent / 60:.1f} min ({reason}); "
             f"last output: {copy.last or 'none'}")
     ports.report(("" if copy.err_at_line_start else "\n") + line)
-    tree = ports.proc.descendants(child)
-    ports.proc.kill_tree(child, signal.SIGTERM)
+    try:
+        tree = ports.proc.descendants(child)
+    except ProcessError:
+        tree = []
+    try:
+        ports.proc.kill_tree(child, signal.SIGTERM)
+    except ProcessError:
+        with contextlib.suppress(ProcessError):
+            ports.proc.signal(child, signal.SIGTERM)
     deadline = ports.clock.monotonic() + KILL_AFTER
     while (ports.proc.pid_alive(child) or any(map(ports.proc.pid_alive, tree))) and ports.clock.monotonic() < deadline:
         copy.pump(0.1)

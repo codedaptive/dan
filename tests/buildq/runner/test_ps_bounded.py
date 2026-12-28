@@ -30,7 +30,7 @@ def test_process_table_timeout(ports):
 
 
 def test_ps_guard_survivor(ports, tmp_path, monkeypatch):
-    from dan.buildq.ps_guard import PsGuard
+    from dan.buildq.slot.ps_guard import PsGuard
 
     calls = []
     alive = [True]
@@ -80,16 +80,26 @@ def test_reconcile_slot_ps_unknown(world, runner, ports, duration, state, reason
                                         "(killed by SIGKILL, or its pid was reused)")
 
 
-@pytest.mark.parametrize("method", [pytest.param("descendants", id="descendants-timeout")])
-def test_enforce_slot_deadline_timeout(world, runner, ports, monkeypatch, method):
+@pytest.mark.parametrize("method, state, fault, expected_calls", [
+    pytest.param("descendants", "running", None, [(123,)], id="descendants-timeout"),
+    pytest.param("kill_tree", "broken", "wall-time", [(201, 9), (202, 9)], id="slot-kid-kill-timeout"),
+])
+def test_enforce_slot_deadline_timeout(world, runner, ports, monkeypatch, method, state, fault, expected_calls):
+    calls = []
+
     def timed_out(*args):
+        calls.append(args)
         raise ProcessError("ps timed out", timeout=10)
 
     world.put("T", kind="slot", state="running", tool="cargo", pid=123, started=0)
     runner.jobs = {"T": world.read("T")}
+    monkeypatch.setattr(ports.proc, "descendants", lambda pid: [201, 202])
     monkeypatch.setattr(ports.proc, method, timed_out)
     runner.enforce_slot_deadline(runner.jobs["T"], 10000)
-    assert world.read("T")["state"] == "running"
+    saved = world.read("T")
+    assert saved["state"] == state
+    assert saved.get("fault") == fault
+    assert calls == expected_calls
 
 
 @pytest.mark.parametrize("method", [pytest.param("kill_tree", id="term-timeout")])

@@ -2,7 +2,7 @@ import json
 from functools import partial
 
 from dan.buildq.ps_command import ps_command
-from dan.buildq.ps_guard import PsGuard
+from dan.buildq.slot.ps_guard import PsGuard
 from dan.buildq.watchdog.constants import LAND_STAGES
 
 

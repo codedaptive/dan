@@ -1,7 +1,7 @@
 from types import EllipsisType
 
-from dan.buildq.ps_guard import PsGuard
-from dan.buildq.ps_timeout import PS_TIMEOUT_S
+from dan.buildq.slot.ps_guard import PsGuard
+from dan.buildq.slot.ps_timeout import PS_TIMEOUT_S
 from dan.model.errors import ProcessError
 from dan.ports.proc import Proc
 
