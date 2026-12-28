@@ -7,13 +7,13 @@ from codeteam2.program import loop_session, open_runtime, open_team
 from dan.adapters.terminals import SocketTerminals
 from dan.contracts.program import status_agent
 from dan.contracts.program.hc_terminals import hc_live
-from dan.fakes.herdr_app import FakeHerdrApp
 from dan.manifest.tab_of import tab_of
 from dan.scheduler.record_start import record_start
 from dan.seat.seat_labels import seat_labels
 from dan.seat.start_seat import start_seat
 from dan.seat.stop_seat import stop_seat
 from dan.seat.turn_end import TurnEnd
+from dan.testing.scheduler_fake_herdr_app import fake_herdr_app
 from dan.testing.scheduler_panes import FakeHerdr
 
 
@@ -69,7 +69,7 @@ def test_scheduler_seat_end_to_end(tmp_path, monkeypatch, hc_live, bounded, stan
         state = team.load_state()
         state[session.key]["first_turn_seen"] = True
         runtime = open_runtime(team, herdr=FakeHerdr({session.agent: "idle"}), terminals=terminals,
-                               herdr_app=FakeHerdrApp())
+                               herdr_app=fake_herdr_app(team))
         try:
             mid = runtime.store.add("general", "sender", "MESSAGE", "orc", "orc", "Hello\nsecond line")
             message = runtime.store.get(mid)

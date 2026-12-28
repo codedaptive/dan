@@ -1,4 +1,3 @@
-"""Runtime.ensure_loop: start the team's loop in its own terminal when it is not alive."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,7 +13,6 @@ if TYPE_CHECKING:
 
 
 def ensure_loop(self) -> Terminal | None:
-    """The new loop's terminal, or None when the loop is alive."""
     if self.terminals is None:
         raise SystemExit(f"the loop is not started: hc session {team_session(self.team.product)} has no terminals")
     if self.loop_alive():
@@ -25,4 +23,5 @@ def ensure_loop(self) -> Terminal | None:
             self.terminals.kill(terminal.address)
         self.terminals.rm(terminal.address)
     return self.terminals.run("loop", str(self.team.data.root), [str(CODETEAM2), "run", str(self.team.manifest)],
-                              labels=labels | {"herdr.tab": tab_label(self.team.product, Tab.TEAM)})
+                              labels=labels | {"herdr.space": self.team.product,
+                                               "herdr.tab": tab_label(self.team.product, Tab.TEAM)})

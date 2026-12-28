@@ -21,6 +21,7 @@ WALK_KEY_CAP = 8             # keys leave_view sends per view episode. With one 
                              # 8 allows that and stops a walk that is going nowhere
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 HEARTBEAT_FLOOR_S = 60
+HERDR_NAME_DEADLINE_S = 60
 
 COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verbatim as the working state. "
                    "Summarize everything before them in a few lines.")

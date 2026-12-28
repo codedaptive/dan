@@ -7,6 +7,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.testing.stagger import Clock as Clock
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
+from dan.testing.scheduler_fake_herdr_app import fake_herdr_app as fake_herdr_app
 from dan.testing.scheduler_panes import FakeHerdr, owned as owned, seed_owned as seed_owned
 from dan.testing.scheduler_team import FakeTeam
 
@@ -315,7 +316,6 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
                  herdr_app=None):
     from dataclasses import replace
     from dan.fakes.hc_core import FakeHcCore
-    from dan.fakes.herdr_app import FakeHerdrApp
     from dan.fakes.panes import FakePanes
     from dan.fakes.terminals import FakeTerminals
     from dan.scheduler.runtime import Runtime
@@ -328,7 +328,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     terminals = terminals or FakeTerminals()
     ports = loop.scheduler_ports(
         open_terminals=lambda _env: terminals,
-        herdr_app=herdr_app if herdr_app is not None else FakeHerdrApp(),
+        herdr_app=herdr_app if herdr_app is not None else fake_herdr_app(team),
         panes=panes, store=store or FakeStore(),
         transport=transport or TerminalsTransport(terminals, TeamSeatRecord(team)),
         readings=loop_screen(), docs_queue=lambda: SimpleNamespace(docs_next=lambda _: None, docs_review_on=lambda _: False),
