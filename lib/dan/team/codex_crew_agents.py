@@ -3,6 +3,7 @@ from __future__ import annotations
 import tomllib
 from typing import TYPE_CHECKING
 
+from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.model.errors import TextError
 from dan.paths.codex_home import codex_home
 from dan.team.team_session_env import apply_overrides, session_overrides
@@ -21,9 +22,13 @@ def _agent_name(files: Files, path) -> str | None:
     return table["name"] if all(isinstance(table.get(k), str) for k in _KEYS) else None
 
 
-def codex_crew_agents(files: Files, team, s) -> set[str]:
-    """The names of the complete agent TOMLs in the seat's $CODEX_HOME/agents."""
+def codex_crew_agents(files: Files, team, s) -> set[str] | None:
+    """Return names from complete agent TOMLs, or None if CODEX_HOME is refused."""
     environ = {k: team.expand(v) for k, v in (team.data.manifest.get("env") or {}).items()}
     apply_overrides(environ, session_overrides(team.cfg, s.key, s), team.expand)
-    names = (_agent_name(files, p) for p in files.glob(codex_home(environ, team.expand) / "agents", "*.toml"))
+    try:
+        home = codex_home(environ, team.expand)
+    except CodexLaunchRefused:
+        return None
+    names = (_agent_name(files, p) for p in files.glob(home / "agents", "*.toml"))
     return {n for n in names if n is not None}

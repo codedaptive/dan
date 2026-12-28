@@ -30,18 +30,19 @@ def test_live_settings(tmp_path, team_inputs):
     assert team.halted() and team.held("a") and not team.held("b")
 
 
+def test_team_requires_save_push_answer(tmp_path, team_inputs):
+    inputs = team_inputs(tmp_path, cfg={"save_push": True})
+    with pytest.raises(TypeError, match="save_push_answer"):
+        Team(*inputs)
+
+
 @pytest.mark.parametrize("cfg,answer,expected,reason", [
-    pytest.param({"save_push": True}, None, None, None, id="no-answer"),
     pytest.param({"save_push": True}, (None, False, "local remote origin: /srv/r.git"),
                  False, "local remote origin: /srv/r.git", id="answer-off-wins-over-cfg-on"),
     pytest.param({}, ("git@host:r.git", True, "network remote origin: git@host:r.git"),
                  True, "network remote origin: git@host:r.git", id="answer-on-wins-over-cfg-off"),
 ])
 def test_team_save_push_answer(tmp_path, team_inputs, cfg, answer, expected, reason):
-    if answer is None:
-        with pytest.raises(TypeError):
-            Team(*team_inputs(tmp_path, cfg=cfg))
-        return
     team = Team(*team_inputs(tmp_path, cfg=cfg), save_push_answer=answer)
     assert team.save_push is expected
     assert team.save_push_reason == reason

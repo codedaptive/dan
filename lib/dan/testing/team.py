@@ -5,12 +5,14 @@ from types import SimpleNamespace
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
+from dan.fakes.git import FakeGit
 from dan.fakes.team import FakeSeats
 from dan.model.team import TeamSettings
 from dan.ports.team import TeamPorts
+from dan.wujiflow.save_push_answer import save_push_answer
 
 
-SAVE_PUSH_OFF = (None, False, "save_push off")
+SAVE_PUSH_OFF = save_push_answer(FakeGit(FakeClock(0)), "", {"v2": {"save_push": False}})
 
 
 def team_inputs(root, *, product="fixture", lanes=(), assistants=None, cfg=None, manifest=None,

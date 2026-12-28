@@ -31,7 +31,7 @@ def seat_transport(rt: Runtime, s: Session, rec: dict, text: str) -> tuple[Trans
     if not codex_seat(rt, s.key):
         return rt.transport, text
     ctx = launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")
-    text = codex_seat_text(rt, s, text, ctx)
+    text = codex_seat_text(rt, s, rec, text, ctx)
     home = rt.ports.child_env().get("HOME")
     thread = codex_thread_id(rt.files, ctx, s.key)
     if thread:

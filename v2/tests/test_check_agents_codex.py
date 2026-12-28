@@ -18,6 +18,7 @@ class CheckAgentsCodexTests(unittest.TestCase):
             ("reviewer_missing_instructions", "incomplete", False, True, 1, True),
             ("markdown_does_not_count", "absent", True, True, 1, True),
             ("no_claude_source", "valid", False, False, 0, False),
+            ("home_unset", "valid", False, False, 0, True),
         ]
         for name, reviewer, all_markdown, override, note_count, has_source in rows:
             with self.subTest(row=name):
@@ -26,6 +27,8 @@ class CheckAgentsCodexTests(unittest.TestCase):
                     "lanes": [{"name": "a", "harness": "codex"}],
                     "env": {"CODEX_HOME": "/wrong" if override else "{home}/codex"},
                 })
+                if name == "home_unset":
+                    rt.team.data.manifest.pop("env")
                 if has_source:
                     rt.team.data.manifest["claude_source"] = "{home}/claude"
                 rt.team.cfg = {"session_env": {"a": {"CODEX_HOME": "{home}/codex"}}} if override else {}
@@ -53,6 +56,13 @@ class CheckAgentsCodexTests(unittest.TestCase):
                 st = {"a": {"sid": "sid-a", "starting_at": 1000, "first_turn_seen": True}}
                 mod.check_agents(files, Path("/turn"), rt, {"a": session("a")},
                                  {"a": "idle"}, st, 1060, set())
+                if name == "home_unset":
+                    self.assertFalse(any("CodexLaunchRefused" in line or "agent check Coord-a: has " in line
+                                         for line in rt.logs))
+                    self.assertEqual(rt.notes, [])
+                    self.assertEqual(rt.stops, [])
+                    self.assertNotIn("agents_checked", st["a"])
+                    continue
                 if has_source:
                     self.assertIn(
                         "agent check Coord-a: has change-reviewer, request-lead, test-runner" if not note_count

@@ -17,16 +17,8 @@ def queue_compaction(store, s, now):
 
 
 def queue_refresh(rt, s, st, cmds, now, ctx, why, *, track=False) -> bool:
-    """Queue cmds for session s as runtime commands (the loop types them one per turn), record refreshed_at and
-    refresh_ctx, and log one line:
-    `<display>: <why> (<command names>)`. Only when every command has a file the session can see:
-    <root>/commands/<name>.md or <root>/skills/<name>/SKILL.md under one of its command_roots (/compact and
-    /clear are built in). Otherwise nothing is queued, the missing names are logged when the missing list
-    changes, not every call, and it is False; queuing clears that record. With track (compact mode's refreshes
-    only), it also records refresh_mids, the queued messages' ids, which refresh_in_progress reads to hold mail and
-    compact-now behind the refresh; clear mode's refreshes record none."""
-    missing = missing_commands(rt.files, cmds, command_roots(rt, s))
     rec = st.setdefault(s.key, {})
+    missing = missing_commands(rt.files, cmds, command_roots(rt, s, rec))
     if missing:
         if rec.get("refresh_missing") != missing:
             rec["refresh_missing"] = missing

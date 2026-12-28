@@ -37,7 +37,6 @@ def idle_clear(self, status, pending, st, now, held, sessions):
 
 
 def _begin(self, s, st, p, now, idle_s, pending):
-    """Step 1: the handoff asked for, or the refresh when moot does not answer. True when it queued either."""
     rec = st.get(s.key, {})
     if not _quiet(self, s, rec, now, pending):
         return False
@@ -54,7 +53,7 @@ def _begin(self, s, st, p, now, idle_s, pending):
     if background_tasks(self.files, p, rec.get("starting_at")):
         return False
     idle = f"idle {(now - last) / 60:.0f} min at {ctx // 1000}k tokens"
-    missing = missing_commands(self.files, _CLEAR_COMMANDS, command_roots(self, s))
+    missing = missing_commands(self.files, _CLEAR_COMMANDS, command_roots(self, s, st.setdefault(s.key, {})))
     if missing:
         return _no_clear(self, s, st, now, ctx, f"{idle}; no clear, missing command(s): "
                          + ", ".join(f"/{n}" for n in missing))

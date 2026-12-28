@@ -12,10 +12,8 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 
-def command_roots(rt: Runtime, s: Session) -> tuple[Path, ...]:
-    """The folders s loads commands and skills from: a Codex seat's installed plugin, else .claude under its cwd
-    and the home folder."""
+def command_roots(rt: Runtime, s: Session, rec: dict) -> tuple[Path, ...]:
     if codex_seat(rt, s.key):
-        root = codex_plugin_root(rt, s)
+        root = codex_plugin_root(rt, s, rec)
         return (root,) if root else ()
     return s.cwd / ".claude", Path(rt.files.expanduser("~", strict=True)) / ".claude"
