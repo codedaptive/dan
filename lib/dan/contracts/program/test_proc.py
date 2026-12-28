@@ -1,5 +1,7 @@
 """Run the same process examples on tiny local executables and their in-memory equivalents."""
+import os
 import signal
+import sys
 from subprocess import CalledProcessError
 from pathlib import Path
 
@@ -26,6 +28,10 @@ def nap(call):
 
 @pytest.fixture(params=["adapter", "fake"])
 def processes(request, tmp_path):
+    import sys
+
+    from dan.adapters.files import LocalFiles
+
     case = Processes()
     case.checked_error = CalledProcessError
     case.clock = SystemClock() if request.param == "adapter" else FakeClock(1.125)
@@ -35,7 +41,9 @@ def processes(request, tmp_path):
     case.sleep = "/bin/sleep"
     case.real = request.param == "adapter"
     if case.real:
-        case.proc = ProcAdapter(cpu_reader=rusage_cpu)
+        case.files = LocalFiles()
+        case.proc = ProcAdapter(cpu_reader=rusage_cpu, files=case.files)
+        case.hold = [sys.executable, "-c", "import time; time.sleep(60)"]
         case.terminate = lambda: signal.raise_signal(signal.SIGTERM)
         case.handler = lambda: signal.getsignal(signal.SIGTERM)
         path = Path(case.echo)
@@ -46,17 +54,19 @@ def processes(request, tmp_path):
         case.log_mode = lambda: Path(case.log).stat().st_mode & 0o777
     else:
         files = FakeFiles(tmp_path, clock=case.clock)
+        case.files = files
         case.proc = FakeProc(case.clock, cwd=case.folder, files=files)
+        case.hold = ["hold-child", "60"]
         case.terminate = case.proc.terminate_self
         case.handler = lambda: case.proc.interrupting
-        case.proc.programs.update({case.echo: echo, case.sleep: nap})
+        case.proc.programs.update({case.echo: echo, case.sleep: nap, case.hold[0]: nap})
         case.read_log = lambda: files.read_bytes(case.log)
         case.log_mode = lambda: files.info(case.log).mode
     case.children = []
     yield case
     for pid in case.children:
         if case.proc.pid_alive(pid):
-            case.proc.signal(pid, signal.SIGKILL)
+            case.proc.signal(pid, signal.SIGTERM)
         case.await_exit(pid)
 
 
@@ -68,29 +78,55 @@ class Processes:
             self.clock.sleep(.01)
         pytest.fail(f"child {pid} still alive")
 
-    def family(self):
+    def marked(self):
+        argv = [sys.executable, "-c", "import time; time.sleep(60)", self.folder]
+        if not self.real:
+            self.proc.programs[sys.executable] = lambda call: (60, Result(0))
+        pid = self.proc.spawn_detached(argv, cwd=self.folder)
+        self.children.append(pid)
+        return pid
+
+    def family(self, grandchild=False):
         if not self.real:
             parent, child = [self.proc.spawn_detached([self.sleep, "60"]) for _ in range(2)]
             self.proc.processes[child].parent = parent
+            if grandchild:
+                grand = self.proc.spawn_detached([self.sleep, "60"])
+                self.proc.processes[grand].parent = child
+                self.children.append(grand)
         else:
-            try:
-                table = self.proc.run(["ps", "-A", "-o", "pid=,ppid="])
-            except ProcessError as e:
-                pytest.skip(f"ps unavailable: {e}")
-            if table.returncode:
-                pytest.skip(f"ps unavailable: {table.stderr}")
-            parent = self.proc.spawn_detached(["/bin/sh", "-c", "sleep 60 & echo $! > child; wait"], cwd=self.folder)
+            if os.name != "nt":
+                try:
+                    table = self.proc.run(["ps", "-A", "-o", "pid=,ppid="])
+                except ProcessError as e:
+                    pytest.skip(f"ps unavailable: {e}")
+                if table.returncode:
+                    pytest.skip(f"ps unavailable: {table.stderr}")
+            child_script = "import time; time.sleep(60)"
+            if grandchild:
+                child_script = ("import subprocess, sys, time; from pathlib import Path; "
+                                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+                                "Path('grandchild').write_text(str(p.pid)); time.sleep(60)")
+            script = ("import subprocess, sys, time; from pathlib import Path; "
+                      f"p = subprocess.Popen([sys.executable, '-c', {child_script!r}]); "
+                      "Path('child').write_text(str(p.pid)); time.sleep(60)")
+            parent = self.proc.spawn_detached([sys.executable, "-c", script], cwd=self.folder)
             self.children.append(parent)
-            for _ in range(200):
-                path = Path(self.folder, "child")
-                if path.exists() and path.read_text().strip():
-                    break
-                self.clock.sleep(.01)
-            child = int(path.read_text())
-        self.children.append(child)
+            for name in (["child", "grandchild"] if grandchild else ["child"]):
+                path = Path(self.folder, name)
+                for _ in range(200):
+                    if path.exists() and path.read_text().strip():
+                        break
+                    self.clock.sleep(.01)
+                if name == "child":
+                    child = int(path.read_text())
+                    self.children.append(child)
+                else:
+                    grand = int(path.read_text())
+                    self.children.append(grand)
         if not self.real:
-            self.children.append(parent)
-        return parent, child
+            self.children.extend([child, parent])
+        return (parent, child, grand) if grandchild else (parent, child)
 
 
 @pytest.fixture

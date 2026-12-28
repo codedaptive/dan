@@ -29,7 +29,8 @@ class Proc(Protocol):
         ...
 
     def spawn_detached(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
-                       log: str | None = None, pass_fds: tuple[int, ...] = (), nice: int | None = None) -> int:
+                       log: str | None = None, pass_fds: tuple[int, ...] = (), nice: int | None = None,
+                       lock: int | None = None) -> int:
         """Start a new session with closed input. Append output to log or discard it."""
         ...
 
@@ -85,4 +86,20 @@ class Proc(Protocol):
 
     def birth(self, pid: int) -> str | None:
         """Return seconds.microseconds for a readable process, otherwise None."""
+        ...
+
+    def command(self, pid: int) -> str | None:
+        """Return the command line of a running, readable process, otherwise None."""
+        ...
+
+    def cwd(self, pid: int) -> str | None:
+        """Return the working directory of a running, readable process, otherwise None."""
+        ...
+
+    def children(self, pid: int) -> list[int]:
+        """List direct children only."""
+        ...
+
+    def find(self, text: str) -> list[int]:
+        """List readable processes whose command line contains text, excluding the caller."""
         ...

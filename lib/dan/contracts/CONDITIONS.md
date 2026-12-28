@@ -73,13 +73,25 @@
 
 ## proc
 
-- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/test_proc.py::test_run
+- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/integration/test_proc.py::test_run
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
-- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
+- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- A live process's command line names its launch argument; an ended process gives None — lib/dan/contracts/test_proc.py::test_command
+- A live process's working directory is the one it was launched in; an ended process gives None — lib/dan/contracts/integration/test_proc.py::test_cwd
+- Children are the direct children only, not grandchildren — lib/dan/contracts/integration/test_proc.py::test_children
+- Finding by command text returns a matching live process, never an ended one or the caller — lib/dan/contracts/integration/test_proc.py::test_find
+- The fake kernel32 seam matches the real `Kernel32` on Windows — lib/dan/contracts/test_kernel32.py
+
+## Herdr app
+
+- Whether herdr-app is installed, true even when its window refuses a command — lib/dan/contracts/test_herdr_app.py::test_available
+- Naming a space keeps the last name under the given id, as strings — lib/dan/contracts/test_herdr_app.py::test_name_space
+- Naming a tab keeps the last name under the tab id, as strings — lib/dan/contracts/test_herdr_app.py::test_name_tab
+- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing — lib/dan/contracts/test_herdr_app.py::test_failure
 
 ## git
 

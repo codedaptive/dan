@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 import errno
-import functools
 import io
 import os
 import selectors
 import signal
-import struct
 import subprocess
 import threading
 from contextlib import contextmanager, nullcontext
 
+from dan.adapters.proc_os.proc_posix import _SZOMB, PosixQueries, _read_proc
+from dan.adapters.spawn_lock.lock_handover import LockHandover
+from dan.adapters.spawn_lock.platform_spawn_lock import platform_spawn_lock
 from dan.model.errors import ProcessError
 from dan.model.process import Result
 
@@ -26,13 +27,22 @@ _STREAMS = {
 
 
 class ProcAdapter:
-    def __init__(self, *, cpu_reader=None, runner=None):
+    def __init__(self, *, cpu_reader=None, runner=None, windows=None, files=None):
+        if windows is None and os.name == "nt":
+            from dan.adapters.proc_os.kernel32 import Kernel32
+            windows = Kernel32()
+        if windows is None:
+            self._windows, self._queries = None, PosixQueries(self.run)
+        else:
+            from dan.adapters.proc_os.proc_windows import WindowsProcesses
+            self._windows = self._queries = WindowsProcesses(windows)
         self._runner = runner
         self._cpu_reader = cpu_reader
         self._children = {}
         self._jobs = {}
         self._streams = {}
         self._watched = {}
+        self._handover = LockHandover(None if files is None else files.lock_descriptor, platform_spawn_lock())
 
     def checked(self, argv, *, env=None):
         (self._runner or subprocess.run)(argv, env=env, check=True)
@@ -57,12 +67,13 @@ class ProcAdapter:
         except (OSError, ValueError, IndexError, KeyError) as e:
             raise ProcessError(str(e)) from e
 
-    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None):
+    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None, lock=None):
         for pid in list(self._children):
             self._reap(pid)
         try:
-            with open(log, "ab") if log is not None else nullcontext(subprocess.DEVNULL) as out:
-                child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, pass_fds=pass_fds,
+            with (self._handover.popen_options(lock, pass_fds) as handed,
+                  open(log, "ab") if log is not None else nullcontext(subprocess.DEVNULL) as out):
+                child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, **handed,
                                          stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                          preexec_fn=None if nice is None else lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
         except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
@@ -197,6 +208,8 @@ class ProcAdapter:
         job = self._jobs.get(pid)
         if job is not None and job.poll() is not None:
             return False
+        if self._windows:
+            return self._windows.pid_alive(pid, started)
         try:
             os.kill(pid, 0)
         except (ProcessLookupError, OverflowError):
@@ -211,8 +224,11 @@ class ProcAdapter:
 
     def signal(self, pid, sig, *, group=False):
         _positive(pid)
+        if group and self._windows:
+            for target in reversed(self.descendants(pid)):
+                self._signal_if_present(target, sig)
         try:
-            (os.killpg if group else os.kill)(pid, sig)
+            (self._windows.terminate if self._windows else os.killpg if group else os.kill)(pid, sig)
         except (OSError, ValueError, OverflowError) as e:
             raise ProcessError(str(e)) from e
 
@@ -221,18 +237,11 @@ class ProcAdapter:
         me = os.getpid()
         if pid == me:
             return []
-        table = self.run(["ps", "-A", "-o", "pid=,ppid="])
-        if table.returncode:
-            raise ProcessError(table.stderr.decode(errors="replace"))
         parents = {}
         children = {}
-        try:
-            for line in table.text().splitlines():
-                child, parent = map(int, line.split())
-                parents[child] = parent
-                children.setdefault(parent, []).append(child)
-        except ValueError as e:
-            raise ProcessError("invalid process table") from e
+        for child, parent in self._queries.table():
+            parents[child] = parent
+            children.setdefault(parent, []).append(child)
         ancestors, p = set(), me
         while parents.get(p, 0) > 0 and parents[p] not in ancestors:
             p = parents[p]
@@ -252,58 +261,45 @@ class ProcAdapter:
         if pid == os.getpid():
             return
         for target in [*reversed(self.descendants(pid)), pid]:
-            try:
-                os.kill(target, sig)
-            except (ProcessLookupError, PermissionError):
-                pass
-            except (ValueError, OverflowError, OSError) as e:
-                raise ProcessError(str(e)) from e
+            self._signal_if_present(target, sig)
+
+    def _signal_if_present(self, pid, sig):
+        try:
+            (self._windows.terminate if self._windows else os.kill)(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+        except (ValueError, OverflowError, OSError) as e:
+            raise ProcessError(str(e)) from e
 
     def cpu_seconds(self, pid):
         return self._cpu_reader(pid) if self._cpu_reader and self.pid_alive(pid) else None
 
     def birth(self, pid):
-        proc = _read_proc(pid) if type(pid) is int and pid > 0 else None
+        if type(pid) is not int or pid <= 0:
+            return None
+        if self._windows:
+            return self._windows.birth(pid)
+        proc = _read_proc(pid)
         return f"{proc[1]}.{proc[2]:06d}" if proc else None
+
+    def command(self, pid):
+        return self._queries.command(pid) if self.pid_alive(pid) else None
+
+    def cwd(self, pid):
+        return self._queries.cwd(pid) if self.pid_alive(pid) else None
+
+    def children(self, pid):
+        if type(pid) is not int or pid <= 0:
+            return []
+        return [child for child, parent in self._queries.table() if parent == pid]
+
+    def find(self, text):
+        return self._queries.find(text)
 
 
 def _positive(pid):
     if type(pid) is not int or pid <= 0:
         raise ProcessError("expected a positive pid")
-
-# sysctl name for one process's struct kinfo_proc: CTL_KERN, KERN_PROC, KERN_PROC_PID.
-_MIB = (1, 14, 1)
-# Layout of struct kinfo_proc on macOS arm64: its size, kp_proc.p_un.p_starttime (a timeval at offset 0, read as
-# tv_sec int64 and tv_usec int32), and kp_proc.p_stat (one byte at offset 36).
-_KINFO_PROC_SIZE = 648
-_STARTTIME = "qi"
-_P_STAT_OFFSET = 36
-_SZOMB = 5
-
-
-@functools.cache
-def _sysctl():
-    """libc's sysctl with its argument types set, loaded once (pid_alive runs every 0.1 s)."""
-    import ctypes.util
-    sysctl = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True).sysctl
-    sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p,
-                       ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t]
-    return sysctl
-
-
-def _read_proc(pid: int) -> tuple[int, int, int] | None:
-    """(p_stat, start in epoch seconds, microseconds) for `pid`, or None when the read fails in any way."""
-    try:
-        import ctypes
-        mib = (ctypes.c_int * 4)(*_MIB, pid)
-        buf = ctypes.create_string_buffer(_KINFO_PROC_SIZE)
-        size = ctypes.c_size_t(_KINFO_PROC_SIZE)
-        if _sysctl()(mib, 4, buf, ctypes.byref(size), None, 0) != 0 or size.value != _KINFO_PROC_SIZE:
-            return None
-        return buf.raw[_P_STAT_OFFSET], *struct.unpack_from(_STARTTIME, buf.raw, 0)
-    # The contract's fallback covers every failure of the read: no libc, a missing symbol, a ctypes error.
-    except Exception:
-        return None
 
 
 def _private_log(path, flags):

@@ -49,7 +49,7 @@
 
 ## proc
 
-- Both process tables run literal argument and binary I/O examples — lib/dan/contracts/test_proc.py::test_run
+- Both process tables run literal argument and binary I/O examples — lib/dan/contracts/integration/test_proc.py::test_run
 
 ## git
 

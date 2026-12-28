@@ -9,7 +9,7 @@ import pytest
 from dan.model.errors import Denied, HerdrError, JjError, LockStall, PublishRefused, Refused
 from dan.model.history import (SQUASH_COMMIT_PREFIX, SQUASH_PREFIX, ZIT_LOCK_PREFIX, JoinResult, Landing,
                                MergeCheck, Refusal, Squash, ZoneMove)
-from dan.model.patrol import TEXT
+from dan.model.patrol import LEAD_IN, ROUTING, TEXT
 from dan.model.queue import Config
 from dan.model.records import Finding, QueueEntry, Receipt, Request, Scan, TranscriptRecord
 from dan.model.scheduler import READY, START_GRACE_S
@@ -26,6 +26,13 @@ from dan.model.team import Session, Team, Zone
 def test_patrol_text_flags(token, after, before):
     assert all(value in TEXT for value in (token, after, before))
     assert TEXT.index(after) < TEXT.index(token) < TEXT.index(before)
+
+
+def test_patrol_text_parts():
+    assert LEAD_IN == "PATROL (codeteam, riding along): "
+    assert TEXT == LEAD_IN + ROUTING
+    assert not ROUTING.startswith(LEAD_IN)
+    assert ROUTING.startswith("act on each line.")
 
 
 def test_record_shapes():

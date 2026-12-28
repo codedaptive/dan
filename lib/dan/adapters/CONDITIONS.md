@@ -44,6 +44,7 @@
 - The msvcrt unlock releases the region that was locked — tests/unit/test_dan_files_lock.py::test_windows_unlock
 - A locked append waits for the holder and releases its lock — tests/unit/test_dan_files_lock.py::test_windows_append
 - A locked record can be rewritten where `os.pwrite` does not exist — tests/unit/test_dan_files_lock.py::test_write_locked_without_pwrite
+- LocalFiles.lock(follow=False) refuses a final symlink before and after it creates the lock file, on every OS (ELOOP); a link swapped in during the create is refused and what it made is left in place — tests/unit/test_dan_files_lock.py::test_lock_refuses_symlink_on_create
 
 ## team
 
@@ -70,15 +71,16 @@
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/test_proc.py::test_watch_separates_streams
 - Supervised jobs can append both streams to the job log — lib/dan/contracts/test_proc.py::test_supervised_log
 - Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/test_proc.py::test_supervised_priority
-- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/test_proc.py::test_descendants
+- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/integration/test_proc.py::test_descendants
 - CPU samples are nonnegative when available and absent for a dead process — lib/dan/contracts/test_proc.py::test_signals
-- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/test_proc.py::test_run[adapter]
+- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/integration/test_proc.py::test_run[adapter]
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures[adapter]
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached[adapter]
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised[adapter]
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals[adapter]
-- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants[adapter]
+- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants[adapter]
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- On Windows, pid_alive asks the process's exit code (STILL_ACTIVE); birth comes from the process creation time; group signal and kill_tree end the tree children first — tests/unit/test_dan_adapters_proc_windows.py
 
 ## git
 

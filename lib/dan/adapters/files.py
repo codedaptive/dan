@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.adapters.file_lock.flock_lock import FlockLock
+from dan.adapters.file_lock.lock_entry import lock_entry
 from dan.adapters.file_lock.msvcrt_lock import MsvcrtLock
 from dan.model.clock import duration
 from dan.model.encoding import record_bytes
@@ -45,17 +46,20 @@ def _open_lock(path, create, mode, follow):
     flags = (os.O_RDWR | os.O_CREAT if create else os.O_RDONLY) | _BINARY
     if follow:
         return os.open(path, flags, mode)
+    entry = fd = None
     if create:
         try:
-            return os.open(path, flags | os.O_EXCL, mode)
-        except FileExistsError:
-            pass
-    entry = os.lstat(path)
-    if stat.S_ISLNK(entry.st_mode):
-        raise OSError(errno.ELOOP, os.strerror(errno.ELOOP))
-    fd = os.open(path, flags & ~os.O_CREAT)
+            os.lstat(path)
+        except FileNotFoundError:
+            try:
+                fd = os.open(path, flags | os.O_EXCL, mode)
+            except FileExistsError:
+                pass
+    if fd is None:
+        entry = lock_entry(os.lstat, path)
+        fd = os.open(path, flags & ~os.O_CREAT)
     try:
-        if not os.path.samestat(entry, os.fstat(fd)):
+        if not os.path.samestat(entry or lock_entry(os.lstat, path), os.fstat(fd)):
             raise OSError(errno.EAGAIN, "Lock file changed while opening")
         return fd
     except BaseException:

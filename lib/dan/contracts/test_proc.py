@@ -1,25 +1,12 @@
 # codechi:test zit
 """Process promises shared by the local and simulated program runners."""
 import signal
+from pathlib import Path
 
 import pytest
 
 from dan.model.errors import ProcessError
 from dan.model.process import Result
-
-
-def test_run(processes):
-    words = [processes.echo, "not $expanded *", "17"]
-    env = {"KEY": "set"}
-    expected = (processes.folder + "\nset\nnot $expanded *\n").encode()
-    result = processes.proc.run(words, cwd=processes.folder, env=env, stdin=b"\0\xff")
-    assert result == Result(17, expected + b"\0\xff", b"diagnostic\n")
-    assert env == {"KEY": "set"}
-    assert processes.proc.run(words, cwd=processes.folder, env=env, capture="merged", new_session=True) == Result(
-        17, expected + b"diagnostic\n")
-    assert processes.proc.run(words, cwd=processes.folder, env=env, capture="stdout") == Result(17, expected)
-    for capture in ("discard", "inherit", "stderr"):
-        assert processes.proc.run(words, cwd=processes.folder, env=env, capture=capture) == Result(17)
 
 
 def test_failures(processes):
@@ -39,6 +26,30 @@ def test_detached(processes):
     processes.children.append(pid)
     processes.await_exit(pid)
     assert processes.read_log() == (processes.folder + "\ntwo\none\ndiagnostic\n").encode() * 2
+
+
+@pytest.mark.parametrize("handed", [True, False], ids=["handed", "not-handed"])
+def test_detached_lock_handover(processes, handed):
+    import sys
+
+    if processes.real and handed and sys.platform == "win32":
+        pytest.skip("Windows lock hand-over to a child is undecided (spawn-lock-handover): the adapter refuses lock= there")
+    files = processes.files
+    proc = processes.proc
+    path = Path(processes.folder) / "handover.lock"
+    token = files.lock(path)
+    assert token is not None
+    pid = proc.spawn_detached(processes.hold, lock=token if handed else None)
+    processes.children.append(pid)
+    files.unlock(token)
+    probe = files.lock(path, timeout=0)
+    if handed:
+        assert probe is None
+        proc.signal(pid, signal.SIGTERM)
+        processes.await_exit(pid)
+        probe = files.lock(path, timeout=5)
+    assert probe is not None
+    files.unlock(probe)
 
 
 def test_whole_job_output(processes):
@@ -96,13 +107,18 @@ def test_signals(processes):
             processes.proc.descendants(bad)
 
 
-def test_descendants(processes):
-    parent, child = processes.family()
-    assert processes.proc.pid_alive(child)
-    assert child in processes.proc.descendants(parent)
-    processes.proc.kill_tree(parent, signal.SIGTERM)
-    processes.await_exit(child)
-    processes.await_exit(parent)
+@pytest.mark.parametrize("alive", [True, False])
+def test_command(processes, alive):
+    pid = processes.marked()
+    if not alive:
+        processes.proc.signal(pid, signal.SIGTERM)
+        processes.await_exit(pid)
+    command = processes.proc.command(pid)
+    if alive:
+        assert command is not None
+        assert processes.folder in command
+    else:
+        assert command is None
 
 
 @pytest.mark.parametrize("logged", [True, False])

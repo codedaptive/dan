@@ -44,10 +44,9 @@ class FakeTerminals(FakeTerminalsState, FakeTerminalsInput, FakeTerminalsDown, T
                idle: float | None = None) -> EventStream:
         return FakeEventStream(self._streams, self._scope(machine), frozenset((labels or {}).items()))
 
-    def list(self, labels: dict[str, str] | None = None, machine: str | None = None) -> list[Terminal]:
-        prefix = self._scope(machine)
-        return [t for t in self._terms.values() if t.state == "live" and t.address.startswith(prefix)
-                and (labels or {}).items() <= t.labels.items()]
+    def list(self, labels: dict[str, str] | None = None, machine: str | None = None,
+             finished: bool = False) -> list[Terminal]:
+        return [t for t in self.list_all(labels, machine) if finished or t.state == "live"]
 
     def run(self, name: str, cwd: str, argv: list[str], labels: dict[str, str] | None = None,
             env: dict[str, str] | None = None, task: str | None = None, machine: str | None = None) -> Terminal:
