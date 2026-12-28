@@ -73,7 +73,7 @@ def setup(tmp_path, monkeypatch):
     for key in paths:
         session = team.session(key)
         addresses[key] = terminals.run(key, str(tmp_path), ["claude"],
-                                       labels=seat_labels(team.product, session.display)).address
+                                       labels=seat_labels(team.product, session.agent)).address
         terminals.report(addresses[key], herdr.status[key])
         terminals.write(addresses[key], SCREEN)
         herdr.births[key] = START - 100
@@ -301,7 +301,7 @@ def test_ended_turn_stall(setup, case):
         s.terminals.exit(old, 0)
         session = s.team.session("a")
         address = s.terminals.run("a", str(s.team.dir), ["claude"],
-                                  labels=seat_labels(s.team.product, session.display)).address
+                                  labels=seat_labels(s.team.product, session.agent)).address
         state = s.team.load_state()
         state["a"].update(seat_run(address), started_at=START, previous_address=old)
         s.team.save_state(state)

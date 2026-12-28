@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from dan.model.patrol import TEXT
 from dan.patrol.stalled_work_orders import stalled_work_orders
 from dan.scheduler import runtime_patrol
 from dan.testing.patrol import patrol_inputs
@@ -94,6 +95,7 @@ class StalledTest(unittest.TestCase):
         woke = [t for t, ride in sent if not ride]
         self.assertEqual(len(woke), 1)
         self.assertIn("STALLED WORK ORDER", woke[0])
+        self.assertIn(TEXT, woke[0])
         self.assertTrue(any(ride and "BRANCHES" in t for t, ride in sent))
 
 

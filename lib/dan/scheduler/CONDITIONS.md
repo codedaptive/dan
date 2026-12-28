@@ -4,9 +4,9 @@
 - Mail waits through the gather interval, preserves ride order and prevents idle exit — v2/tests/test_scheduler_deadlines.py::test_gather_then_clear_and_idle_boundary
 - Ordinary and compact prompts receive their full 50 and 600 seconds before redelivery — v2/tests/test_scheduler_deadlines.py::test_turn_retry_boundary
 - A stop with no recorded terminal address logs the absence, sends nothing and sets no retry backoff — v2/tests/test_stop_background_work.py::test_stop_recorded_terminal
-- No stop (idle, swap, sleep, down, halt, restart-when-safe) sends a key, /exit, interrupt or kill unless the terminal at the seat's recorded address carries this team's and this seat's labels; a gone terminal, or one labelled for another seat or team, is named an unknown owner and left alone — v2/tests/test_cmd_terminal_identity.py
+- No stop (idle, swap, sleep, down, halt, restart-when-safe) sends a key, /exit, interrupt or kill unless the terminal at the seat's recorded address is live and carries this team's and this seat's labels; a gone or finished terminal is not running, so nothing is touched and nothing is named; a live terminal labelled for another seat or team is named an unknown owner and left alone — v2/tests/test_cmd_terminal_identity.py
 - The own-terminal check matches a terminal only on this team's and this seat's labels — v2/tests/test_scheduler_own_terminal.py::test_own_terminal
-- halt judges unknown owners from the state at the end of the halt, exits 1 while one remains, and prints each unknown-owner line once — v2/tests/test_cmd_terminal_identity.py::test_cmd_halt_terminal_identity
+- halt judges unknown owners from the state at the end of the halt, exits 1 while a live foreign terminal remains and never for a gone one, and prints each unknown-owner line once — v2/tests/test_cmd_terminal_identity.py::test_cmd_halt_terminal_identity
 - Clear and resume are distinct prompts and delivery stamps follow the pane action — v2/tests/test_scheduler_deadlines.py::test_clear_then_resume_stamps_follow_prompt
 - The run lock excludes other loops and only successful ticks replace the heartbeat — v2/tests/test_scheduler_deadlines.py::test_lock_excludes_second_loop_and_heartbeat_follows_tick
 - Valid legacy inbox files move to read once in filename order with broadcast flags intact — v2/tests/test_scheduler_deadlines.py::test_inbox_moves_only_valid_records_once_in_order
@@ -24,6 +24,7 @@
 - Holds are read and answered only at the seat's live recorded address — v2/tests/test_scheduler_hold_terminals.py::test_screen_hold_reads_recorded_terminal
 - A safe restart waits for work, queued mail and background activity to finish, except at the seat's first turn end an hour or more after the mark, when it restarts even if busy — v2/tests/test_scheduler_restart_when_safe.py::test_restart_tick
 - The restart mark stamps its time once and keeps the first stamp — v2/tests/test_scheduler_restart_deadline.py::test_restart_marked
+- A start and a restart clear the restart mark's stamp — v2/tests/test_cmd_terminal_identity.py::test_restart_mark_cleared
 - API retry interrupts wait for same-family recovery and confirmation — v2/tests/test_api_retry_wait.py::test_retry_confirmation
 - Quiet helper recovery observes the helper transcript and reports each episode once — v2/tests/test_api_retry_wait_helpers.py::test_quiet_helpers_tick
 - A warning or compact-now sends /compact at turn end despite leads and holds mail through resume — v2/tests/test_refresh_at_point.py::test_tick_refresh_before_mail

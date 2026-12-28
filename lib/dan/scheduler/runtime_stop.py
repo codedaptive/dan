@@ -5,6 +5,7 @@ from dan.policy.at_input import AT_INPUT
 from dan.seat.stop_seat import stop_seat
 
 from .background_tasks import background_tasks
+from .live_at import live_at
 from .recorded_address import recorded_address
 from .runtime_confirm_exit import BG_HOLD_S
 from .unknown_owner_line import unknown_owner_line
@@ -13,8 +14,8 @@ _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
 
 
 def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
-    """The recorded address identifies the run. No key is sent without one, or when the terminal there is gone or
-    is not labelled for this team and seat. A forced stop may answer an existing exit dialog; other stops spare
+    """The recorded address identifies the run. No key is sent without one, or unless the terminal there is live and
+    labelled for this team and seat. A forced stop may answer an existing exit dialog; other stops spare
     background work. Restore a forced stop's previous fields if the screen holds it or the terminal refuses /exit.
     The loop observes the actual exit separately."""
     rec = st.setdefault(s.key, {})
@@ -25,13 +26,7 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
     if self.terminals is None:
         self.log(f"stop {s.display}: no terminals (the team's hc session has no socket)")
         return False
-    try:
-        line = unknown_owner_line(self.terminals, self.team.product, s, rec)
-    except TerminalError as e:
-        self.log(f"stop {s.display}: {e}")
-        return False
-    if line:
-        self.log(f"stop {line}")
+    if not _own_running(self, s, rec, address):
         return False
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False
@@ -44,6 +39,19 @@ def stop(self, s: Session, st: dict, reason: str = "asked") -> bool:
     if not hold:
         return _send_exit(self, s, st, address, reason, saved)
     return _held_stop(self, s, st, hold, saved)
+
+
+def _own_running(self, s, rec, address) -> bool:
+    """Whether the terminal at the address is live and labelled for this team and seat; logs why when it is not."""
+    try:
+        line = unknown_owner_line(self.terminals, self.team.product, s, rec)
+        if line is None and live_at(self.terminals, address) is not None:
+            return True
+    except TerminalError as e:
+        self.log(f"stop {s.display}: {e}")
+        return False
+    self.log(f"stop {line}" if line else f"stop {s.display}: not running at {address}")
+    return False
 
 
 def _held_stop(self, s, st, hold, saved):

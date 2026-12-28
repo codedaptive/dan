@@ -9,6 +9,7 @@ from dan.timefmt.stamp import Stamp, stamp
 
 from .memory_access_check import memory_access_check
 from .memory_caller import memory_caller
+from .report_retire_outcomes import report_retire_outcomes
 from .scoped_memory import scoped_memory
 
 
@@ -19,7 +20,8 @@ def cmd_decide(ports: CommandPorts, team: Team, rt: object, a: Namespace) -> Non
     who = a.by or caller
     decision = Decision(a.subject, stamp(ports.clock.now(), Stamp.DATE), who, " ".join(a.text))
     try:
-        memory.decide(decision)
+        outcomes = memory.decide(decision)
     except TeamMemoryError as error:
         raise SystemExit(f"codeteam2 decide: {error}") from error
     ports.out(DecisionLine.format(decision))
+    report_retire_outcomes(ports, outcomes)

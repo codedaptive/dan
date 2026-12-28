@@ -33,7 +33,7 @@ def setup(tmp_path, monkeypatch):
         loop.write(path, '{}\n')
         herdr.births[key] = START - 10000
         address = addresses[key] = terminals.run(
-            key, str(tmp_path), ["claude"], labels=seat_labels(team.product, team.session(key).display)).address
+            key, str(tmp_path), ["claude"], labels=seat_labels(team.product, team.session(key).agent)).address
         terminals.report(address, herdr.status[key])
         terminals.write(address, "Claude Code\nworking")
         state[key] = {"sid": f"sid-{key}", "transcript": str(path), "starting_at": START - 10000,

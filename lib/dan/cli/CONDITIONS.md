@@ -5,3 +5,4 @@
 - Safe restart records the requested seats before the scheduler acts — v2/tests/test_cmd_restart_when_safe.py::test_restart_when_safe
 - Compact-now queues one tracked pair and leaves an active refresh alone — v2/tests/test_cmd_compact_now.py::test_compact_now_tracks_one_pair
 - Halt ends a seat with a live run record through the terminals port: Terminals.interrupt at its recorded address, then stop_seat (through dan.scheduler.end_turn); it waits on get until the address is no longer live; a seat in a herdr pane is left on today's path — v2/tests/test_cmd_halt.py::test_cmd_halt_seat_transport
+- decide and milestone-status <text> print one retire outcome line per replaced fact whose retire failed and exit 1 when any is still active or unknown, 0 when all are settled or none; the new fact stays filed — v2/tests/test_cmd_retire_outcome.py

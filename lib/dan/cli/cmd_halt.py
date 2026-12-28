@@ -10,7 +10,6 @@ from dan.scheduler.own_terminal import own_terminal
 from dan.scheduler.record_kill import record_kill
 from dan.scheduler.recorded_address import recorded_address
 from dan.scheduler.seat_status import seat_status
-from dan.scheduler.terminal_at import terminal_at
 from dan.scheduler.unknown_owner_lines import unknown_owner_lines
 from dan.team.constants import CT_HOME
 from dan.team.own_work_tree import own_work_tree
@@ -22,8 +21,8 @@ _KILL_WAIT_S = 15
 
 def cmd_halt(ports, team, rt, a) -> None:
     """Keep the team down, interrupt working seats after --grace and kill remaining seats after --wait. Only a seat's
-    own terminal is typed into, interrupted or killed. An unknown owner at a recorded address is left alone, and halt
-    exits 1 while one remains."""
+    own terminal is typed into, interrupted or killed. A live terminal at a recorded address that is another seat's or
+    team's is left alone and named an unknown owner, and halt exits 1 while one remains."""
     from types import SimpleNamespace
     halted = team.home / "HALTED"
     ports.files.write_text(halted, a.reason or f"Halted by Bob {dt.datetime.fromtimestamp(ports.clock.now()):%Y-%m-%d %H:%M} (codeteam2 halt). "
@@ -31,7 +30,7 @@ def cmd_halt(ports, team, rt, a) -> None:
     ports.out(f"{team.product}: HALTED ({halted})")
     reported = cmd_down(ports, team, rt, SimpleNamespace(close=False))
     survivors = _wait_then_kill(ports, team, rt, a)
-    unknown = _unknown_at_end(team, rt.terminals, reported)
+    unknown = unknown_owner_lines(rt.terminals, team, team.load_state()).values()
     if survivors:
         ports.out(f"{team.product}: not ended after the kill: " + ", ".join(s.display for s, _, _ in survivors))
     for line in unknown:
@@ -106,13 +105,6 @@ def _running(team, terminals):
         if own_terminal(terminal, team.product, s.agent):
             running.append((s, address, seat_status(terminal.status)))
     return running
-
-
-def _unknown_at_end(team, terminals, reported):
-    """A terminal gone now is an unknown owner only if down already named it; otherwise halt stopped it."""
-    st = team.load_state()
-    return [line for key, line in unknown_owner_lines(terminals, team, st).items()
-            if line in reported or terminal_at(terminals, recorded_address(st[key])) is not None]
 
 
 def _clean_build_output(ports, team):

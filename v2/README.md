@@ -102,11 +102,13 @@ $V2/bin/codeteam2 say <manifest> [--no-wake] general Bob NOTE <name> "..."
 $V2/bin/codeteam2 handoff <manifest> [--read [SEAT]]   # write your seat's handoff from standard input;
                                          # --read prints a seat's handoff (yours by default)
 $V2/bin/codeteam2 decide <manifest> <subject> <text...> [--by WHO] [--scope repo|central]   # record the decision on a subject;
-                                         # the one it replaces is kept as replaced
+                                         # the one it replaces is kept as replaced; a retire that failed prints
+                                         # 'retire <fact_id>: <state>' and exits 1 when still active or unknown
 $V2/bin/codeteam2 decisions <manifest> [words...] [--replaced] [--scope repo|central]   # the matching decisions, newest first
 $V2/bin/codeteam2 milestone-status <manifest> [text...] [--scope repo|central]   # set the milestone status, or print it with no text
                                          # first line: date, then ' | WHO' if stored (date alone on moot);
                                          # next line: status text; if unset: No milestone status.
+                                         # setting it reports a failed retire as decide does
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
 $V2/bin/codeteam2 deck [teams...] [--json|--pane|--web [--port N]] [--no-motion]   # read-only live dashboard of every team
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running)
