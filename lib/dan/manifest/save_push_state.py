@@ -1,7 +1,7 @@
 """Whether a team pushes its saves, and why."""
 from dan.manifest.local_remote import local_remote
-from dan.manifest.network_url import network_url
 from dan.manifest.unresolved import UNRESOLVED, Unresolved
+from dan.manifest.url_state import url_state
 
 
 def save_push_state(flag: bool, remote: str | None,
@@ -24,8 +24,4 @@ def save_push_state(flag: bool, remote: str | None,
         return False, f"local remote {remote}: {remote}"
     if not isinstance(url, str):
         return True, f"network remote {remote}"
-    if url == "":
-        return False, f"empty remote {remote}: url is empty"
-    if network_url(url):
-        return True, f"network remote {remote}: {url}"
-    return False, f"local remote {remote}: {url}"
+    return url_state(remote, url)

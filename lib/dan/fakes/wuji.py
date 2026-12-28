@@ -9,6 +9,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.wuji_can_promote import wuji_can_promote
 from dan.fakes.wuji_check_movers import wuji_check_movers
 from dan.fakes.wuji_config import wuji_config
+from dan.fakes.wuji_holds import wuji_holds
 from dan.fakes.wuji_push_protected import wuji_push_protected
 from dan.fakes.wuji_save_push import Checkpoint
 from dan.model.errors import JjError, WujiRefused
@@ -291,8 +292,8 @@ class FakeWuji:
         if f.conflicts and not f.request:
             paused["paused"] = {"files": f.conflicts.copy(), "commit": f.tip, "onto": self.origin}
         return _ok("status", outcome, **paused, zone=f.zone, request=f.request, partners=deepcopy(f.partners),
-                   zone_moved=f.base != self.zones[f.zone], joined=f.request in self.joined[f.zone],
-                   saved=not f.edits, changed=sorted(f.edits), base=f.base,
+                   zone_moved=not wuji_holds(self.parents, f.tip, self.zones[f.zone]),
+                   joined=f.request in self.joined[f.zone], saved=not f.edits, changed=sorted(f.edits), base=f.base,
                    paused_files=f.conflicts.copy(), paused_commit=f.tip if f.conflicts else None)
 
     def write(self, folder, path, text):
@@ -382,7 +383,8 @@ class FakeWuji:
         self.zones[f.zone] = f.tip
         self._ref(f"refs/heads/zone/{f.zone}", f.tip)
         self.joined[f.zone].append(f.request)
-        f.base = f.tip
+        f.partners = []
+        self._checkout(folder)
         return _ok("join", "joined", to=f.tip, saved_commit=f.tip)
 
     def resolve(self, folder, *, zone=False):
@@ -529,13 +531,15 @@ class FakeWuji:
         self._ref("refs/heads/" + self.config[2], self.integration)
         return _ok("back-out", "backed-out", integration=self.integration)
 
-    def publish(self, repo, *, push=True):
-        root, base, _, _, remote, *_ = self.config
-        ref = "refs/heads/" + base
+    def _checked_out(self, repo, ref):
         if self.git:
-            paths = [c.path for c in self.git.repositories[str(root)].checkouts.values() if c.branch == ref]
-        else:
-            paths = [str(repo)] if self.checked_out else []
+            return [w.path for w in self.git.worktrees(repo) if w.branch == ref]
+        return [str(repo)] if self.checked_out else []
+
+    def publish(self, repo, *, push=True):
+        _, base, _, _, remote, *_ = self.config
+        ref = "refs/heads/" + base
+        paths = self._checked_out(repo, ref)
         if paths:
             _refuse("publish", Refusal.CHECKED_OUT, pushed=False, branch=base, checked_out=paths,
                     lines=[f"{base} is checked out at {' and '.join(paths)}, so moving it would leave "

@@ -54,9 +54,9 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, QueueEntry]], run
     land.files.remove(team.dir / CHECKOUT_MARKER, missing_ok=True)
     compile_steps, test_steps = land.recheck_steps(team, tree, _union(items, "zones"), _union(items, "files"))
     env = land.team_env(team, "integration")
-    results = land.step_results(tree, compile_steps, env, concurrent=False, keep_text=True, group="compile")
+    results = land.step_results(tree, compile_steps, env, team=team, concurrent=False, keep_text=True, group="compile")
     if not any(step_failed(result["outcome"]) for result in results):
-        results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
+        results.extend(land.step_results(tree, test_steps, env, team=team, keep_text=True, group="integration"))
     for result in results:
         if step_failed(result["outcome"]) and not step_refused(result["outcome"]) and "text" in result:
             result["frames"], incomplete = _frames(team, land, tree, result["text"])

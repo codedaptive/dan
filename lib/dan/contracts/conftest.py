@@ -59,5 +59,6 @@ from dan.contracts.program.test_wuji import (
     promotable,
     stale_request,
 )
+from dan.contracts.program.test_wuji_join_partnered import checkout_text, joined_partnered
 from dan.contracts.program.test_wuji_replace import config_history
 from dan.contracts.program.test_zone import rules

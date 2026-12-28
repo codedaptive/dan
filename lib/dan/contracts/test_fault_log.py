@@ -12,6 +12,7 @@ from dan.failures.append_unless_logged import append_unless_logged
 from dan.failures.format_fault_line import format_fault_line
 from dan.failures.parse_fault_line import parse_fault_line
 from dan.failures.read_faults import read_faults
+from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.model.fault_record import FaultRecord
 
 
@@ -60,6 +61,59 @@ def test_append_unless_logged(fault_log, seed, tool, version, reason, folder, de
     assert read_faults(files, path, 1764999999, 1765003601) == records
     if expected is None:
         assert files.read_text(path) == before
+
+
+@pytest.mark.parametrize("case", [
+    "written", "duplicate", "repeat", "runtime-error", "os-error",
+])
+def test_append_unless_logged_then(fault_log, case):
+    files, clock, path = fault_log.files, fault_log.clock, fault_log.path
+    received, notices, notice_counts = [], [], []
+    error = OSError("callback failed") if case == "os-error" else RuntimeError("callback failed")
+
+    def then(record):
+        token = files.lock(f"{path}.lock", timeout=0)
+        if token is not None:
+            files.unlock(token)
+        assert token is None
+        received.append(record)
+        if case == "repeat":
+            raise_repeated_fault(files, clock, path, record.reason, "orc",
+                                 lambda to, message: notices.append((to, message)), tool=record.tool, team=None)
+            notice_counts.append(len(notices))
+        if case in ("runtime-error", "os-error"):
+            raise error
+
+    def write(folder, callback):
+        return append_unless_logged(files, clock, path, tool="ccjin", version="2.3.1", reason="timeout",
+                                    folder=folder, minutes_lost=2.5, **callback)
+
+    if case == "duplicate":
+        write("/w/a", {})
+    if case in ("runtime-error", "os-error"):
+        with pytest.raises(type(error)) as raised:
+            write("/w/a", {"then": then})
+        assert raised.value is error
+        token = files.lock(f"{path}.lock", timeout=0)
+        assert token is not None
+        files.unlock(token)
+        assert received == [FaultRecord(1765000000.0, "ccjin", "2.3.1", "timeout", "/w/a", 2.5)]
+        return
+
+    first = write("/w/a", {"then": then})
+    if case == "duplicate":
+        assert first is None
+        assert received == []
+    else:
+        assert first == FaultRecord(1765000000.0, "ccjin", "2.3.1", "timeout", "/w/a", 2.5)
+        assert received == [first]
+    if case == "repeat":
+        second = write("/w/b", {"then": then})
+        assert second == FaultRecord(1765000000.0, "ccjin", "2.3.1", "timeout", "/w/b", 2.5)
+        assert received == [first, second]
+        assert notice_counts == [0, 1]
+        assert len(notices) == 1
+        assert notices[0][0] == "orc"
 
 
 @pytest.mark.parametrize("sink", [

@@ -11,8 +11,6 @@ def backup_target(mirror_value: str | None, repo_name: str, origin_url: str,
         mirror_value = str(path) if host.split('.')[0].lower() == 'omega' else f'omega:{path}'
     if mirror_value == 'origin':
         return '', 'Backup refused: mirror_remote names origin.'
-    if mirror_value == 'none':
-        return '', ''
     if mirror_value.startswith('/') or ':' in mirror_value:
         url = mirror_value
     elif mirror_value in remotes:

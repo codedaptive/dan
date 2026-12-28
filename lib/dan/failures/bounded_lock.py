@@ -1,5 +1,4 @@
 import errno
-import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -8,17 +7,8 @@ from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.model.dan_version import dan_version
 from dan.model.errors import FileError
 from dan.model.files import FilePath
+from dan.model.lock_holder_pid import lock_holder_pid
 from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
-
-
-def _holder_pid(text: str) -> int | None:
-    try:
-        holder = json.loads(text)
-    except (ValueError, RecursionError):
-        return None
-    if isinstance(holder, dict) and type(holder.get("pid")) is int:
-        return holder["pid"]
-    return None
 
 
 @contextmanager
@@ -36,7 +26,7 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
             text = files.read_text(path, errors="replace")
         except FileError:
             text = ""
-        pid = _holder_pid(text)
+        pid = lock_holder_pid(text)
         tool = "ccdan"
         reason = "lock-wait"
         try:

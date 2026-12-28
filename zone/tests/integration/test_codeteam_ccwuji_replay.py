@@ -65,6 +65,7 @@ def test_move_zones(history, tmp_path, scenario):
 @pytest.mark.parametrize("read, read_error, raised_text", [
     ("parent", "reading the parent of squash", "parent read failed"),
     ("ahead", "reading whether origin holds squash", "ahead read failed"),
+    ("ref", "reading squash refs/wuji/squash/b", "ref read failed"),
 ])
 def test_move_zones_unreadable_squash(history, tmp_path, monkeypatch, read, read_error, raised_text):
     git, wuji = history.git, history.wuji
@@ -93,7 +94,7 @@ def test_move_zones_unreadable_squash(history, tmp_path, monkeypatch, read, read
             return parent_and_base(repo, commit, origin)
 
         monkeypatch.setattr(git, "parent_and_base", unreadable_parent)
-    else:
+    elif read == "ahead":
         ahead = git.ahead
 
         def unreadable_ahead(repo, base, tip):
@@ -102,14 +103,25 @@ def test_move_zones_unreadable_squash(history, tmp_path, monkeypatch, read, read
             return ahead(repo, base, tip)
 
         monkeypatch.setattr(git, "ahead", unreadable_ahead)
+    else:
+        refs = git.refs
+
+        def unreadable_refs(repo, prefixes=(), **kwargs):
+            if "refs/wuji/squash/b" in prefixes:
+                raise JjError("ref read failed")
+            return refs(repo, prefixes, **kwargs)
+
+        monkeypatch.setattr(git, "refs", unreadable_refs)
 
     result = history.move_zones(tmp_path, "main", folders, published="zone/a")
     assert result["zone/a"].status == "moved"
     assert result["zone/a"].squash is None
     move = result["zone/b"]
     assert move.status == "failed"
+    assert move.squash is None
     assert move.error.startswith("zone b: ")
-    assert b_squash in move.error
+    if read != "ref":
+        assert b_squash in move.error
     assert read_error in move.error
     assert raised_text in move.error
     assert git.resolve(tmp_path, "refs/wuji/squash/b") == b_squash
@@ -132,6 +144,7 @@ def test_move_zones_carried_only(history, tmp_path, scenario):
     else:
         wuji.write(first, "a/later-file", "later work\n")
         wuji.save(first, (), "later work")
+        assert wuji.join(first)["outcome"] == "rebased"
         assert wuji.join(first)["outcome"] == "joined"
     joined_request(wuji, tmp_path, "b1", "b/file", "b work\n", zone="b")
     approved_landing(wuji, tmp_path, wuji.squash(tmp_path, "b")["commit"])

@@ -96,6 +96,7 @@
 - A publish from a repository whose base branch is checked out is refused as checked-out (exit 3, pushed false, the base branch and the checkout paths named, nothing moved), on the fake and on ccwuji, as the same WujiRefused the adapter raises — lib/dan/contracts/test_wuji.py::test_publish_checked_out
 - A lock held past any bound is waited out, and save_push answers in ccwuji 1.3.1's shape (saved a path/change list, kept and reason null, no-remote exits 2 before saving) — lib/dan/contracts/program/test_wuji.py::test_lock_wait_fault (rows unbounded, bound-under, bound-over), lib/dan/contracts/program/test_wuji.py::test_workflow_lock_wait_bound, lib/dan/integration/tests/test_wuji_save_push.py::test_save_push
 - Except test_publish_checked_out, the real-ccwuji scenarios publish from a repository whose HEAD is detached, as in a team whose base branch is not checked out in the publishing repo — lib/dan/contracts/test_wuji.py::test_publication, lib/dan/contracts/test_wuji.py::test_origin_moved, lib/dan/contracts/test_wuji.py::test_paused_zone
+- After a partnered join, on ccwuji, memory and linked, status reports the base as the pre-join zone tip, no partners and zone_moved False; the linked checkout holds the folder's sparse paths with the joined text and none of the partner's files — lib/dan/contracts/test_wuji_join_partnered.py::test_join_partnered, lib/dan/contracts/test_wuji_join_partnered.py::test_join_partnered_checkout
 
 ## ccjin
 

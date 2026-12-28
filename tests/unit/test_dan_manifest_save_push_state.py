@@ -52,6 +52,8 @@ def test_save_push_state(flag, remote, url, on, tokens, prefix):
 @pytest.mark.parametrize("cause,expected", [
     pytest.param("local remote .", (False, "local remote ."), id="dot"),
     pytest.param("local remote /srv/repos/x.git", (False, "local remote /srv/repos/x.git"), id="path"),
+    pytest.param("local_only", (False, "no remote"), id="local-only"),
+    pytest.param("heads_remote none", (False, "no remote"), id="heads-remote-none"),
 ])
 def test_save_push_state_checkpoint_cause(cause, expected):
     assert save_push_state(True, None, checkpoint_cause=cause) == expected

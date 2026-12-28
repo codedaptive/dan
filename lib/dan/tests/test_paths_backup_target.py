@@ -7,7 +7,6 @@ from dan.paths.backup_target import backup_target
 @pytest.mark.parametrize("host, mirror, origin, remotes, expected, blocked, token", [
     pytest.param("omega.local", None, "git@github.com:o/ting.git", {}, "/Volumes/ColdStorage/backups/ting-backup.git", False, "", id="local"),
     pytest.param("alpha", None, "git@github.com:o/ting.git", {}, "omega:/Volumes/ColdStorage/backups/ting-backup.git", False, "", id="ssh"),
-    pytest.param("alpha", "none", "git@github.com:o/ting.git", {}, "", False, "", id="off"),
     pytest.param("alpha", "", "git@github.com:o/ting.git", {}, "omega:/Volumes/ColdStorage/backups/ting-backup.git", False, "", id="blank"),
     pytest.param("alpha", "origin", "git@github.com:o/ting.git", {}, "", True, "origin", id="origin"),
     pytest.param("alpha", "backup", "git@github.com:o/ting.git", {"backup": "git@github.com:o/ting.git"}, "", True, "backup mirror has the same URL", id="remote-same"),

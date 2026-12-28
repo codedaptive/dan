@@ -1,5 +1,6 @@
 import errno
 import sys
+from collections.abc import Callable
 from contextlib import ExitStack
 from math import floor
 from pathlib import Path
@@ -39,29 +40,37 @@ def _logged(files, clock, path: str | Path, wanted: FaultRecord, window: float |
 def append_unless_logged(files, clock, path: str | Path, *, tool: str, version: str, reason: str,
                          folder: str, minutes_lost: float,
                          window: float | None = SAME_FAULT_SECONDS, match_version: bool = True,
-                         stderr: TextIO | None = None) -> FaultRecord | None:
+                         stderr: TextIO | None = None,
+                         then: Callable[[FaultRecord], object] | None = None) -> FaultRecord | None:
     try:
-        return _append(files, clock, path, tool, version, reason, folder, minutes_lost, window, match_version)
+        with ExitStack() as held:
+            record = _append(files, clock, path, tool, version, reason, folder, minutes_lost, window,
+                             match_version, held)
+            if record is None or then is None:
+                return record
+            callback_lock = held.pop_all()
     except OSError as error:
         print(f"Could not write the fault log {path}: {error.strerror or error}.",
               file=stderr if stderr is not None else sys.stderr)
         return None
+    with callback_lock:
+        then(record)
+    return record
 
 
-def _append(files, clock, path, tool, version, reason, folder, minutes_lost, window, match_version):
+def _append(files, clock, path, tool, version, reason, folder, minutes_lost, window, match_version, held: ExitStack):
     files.ensure_folder(Path(path).parent)
-    with ExitStack() as held:
-        locked = True
-        try:
-            held.enter_context(bounded_lock(files, clock, f"{path}.lock", log=path))
-        except FileError as error:
-            if error.errno != errno.ETIMEDOUT:
-                raise
-            locked = False
-        wanted = FaultRecord(float(floor(clock.now())), tool, version, reason, folder, minutes_lost)
-        if _logged(files, clock, path, wanted, window, match_version):
-            return None
-        if locked:
-            return append_fault(files, clock, path, tool=tool, version=version, reason=reason,
-                                folder=folder, minutes_lost=minutes_lost)
-        return append_unlocked(files, path, wanted)
+    locked = True
+    try:
+        held.enter_context(bounded_lock(files, clock, f"{path}.lock", log=path))
+    except FileError as error:
+        if error.errno != errno.ETIMEDOUT:
+            raise
+        locked = False
+    wanted = FaultRecord(float(floor(clock.now())), tool, version, reason, folder, minutes_lost)
+    if _logged(files, clock, path, wanted, window, match_version):
+        return None
+    if locked:
+        return append_fault(files, clock, path, tool=tool, version=version, reason=reason,
+                            folder=folder, minutes_lost=minutes_lost)
+    return append_unlocked(files, path, wanted)

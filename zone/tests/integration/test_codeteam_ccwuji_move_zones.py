@@ -90,7 +90,8 @@ def test_move_zones(wire, ccwuji_case, scenario):
         counts = "--format=%(trailers:key=Wuji-Request,valueonly)%x00"
         answers[("log", counts, "c0ffee^1..source")] = (0, "r2\n\0\n")
         answers[("log", counts, "main..refs/heads/zone/b")] = (0, "r2\n\0\n")
-        answers[("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}")] = (0, "c0ffee\n")
+        answers[("for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/squash/b")] = (
+            0, "refs/wuji/squash/b c0ffee\n")
         answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
         answers[("rev-parse", "c0ffee^", "main^{commit}")] = (0, "oldbase\nnewbase\n")
         answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b")] = (
@@ -102,7 +103,8 @@ def test_move_zones(wire, ccwuji_case, scenario):
     def run_with_absent_refs(argv, **kwargs):
         if argv[0] == GIT and tuple(argv[1:]) not in answers:
             calls.append((list(argv), Path(kwargs["cwd"])))
-            return SimpleNamespace(returncode=1, stdout="", stderr="")
+            absent = tuple(argv[1:3]) == ("for-each-ref", "--format=%(refname) %(objectname)")
+            return SimpleNamespace(returncode=0 if absent else 1, stdout="", stderr="")
         return run(argv, **kwargs)
 
     result = wire(run_with_absent_refs).move_zones(repo, "main", folders,
@@ -218,7 +220,8 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
                        "Wuji-Change-Id: kchange\nWuji-Zone: b\nWuji-Squash-Of: source\n"
                        if scenario == "glued-trailers" else
                        "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")
-        answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
+        answers.update({("for-each-ref", "--format=%(refname) %(objectname)", "refs/wuji/squash/b"):
+                            (0, f"refs/wuji/squash/b {commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
                         ("rev-parse", f"{commit}^", "main^{commit}"):
                             (0, "newbase\nnewbase\n" if scenario == "rereview-next-pass" else "oldbase\nnewbase\n"),
@@ -239,7 +242,8 @@ def test_move_zones_retry(wire, ccwuji_case, monkeypatch, scenario, statuses, af
             return SimpleNamespace(returncode=code, stdout=output, stderr="")
         if argv[0] == GIT and key not in answers:
             calls.append((list(argv), Path(kwargs["cwd"])))
-            return SimpleNamespace(returncode=1, stdout="", stderr="")
+            absent = key[:2] == ("for-each-ref", "--format=%(refname) %(objectname)")
+            return SimpleNamespace(returncode=0 if absent else 1, stdout="", stderr="")
         return run(argv, **kwargs)
     def no_sleep(_seconds):
         raise AssertionError("move_zones must not wait")

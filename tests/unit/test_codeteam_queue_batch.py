@@ -95,6 +95,8 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     f.records["a"]["stage2_tests_s"] = 1200.0
     f.records["a2"]["stage2_tests_s"] = 400.0
     assert queue_batch(f.team, f.paths, f.land) is True
+    assert len(f.land.step_results.call_args_list) == 2
+    assert all(call.kwargs.get("team") is f.team for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a", "b"]
     assert f.runs == [("integ+ta+ta2+tb", {"A", "B"}, {"src/a", "src/b", "shared"})]
     saved_before_first_land = {row["wo"]: row for row in f.landed[0][1]}

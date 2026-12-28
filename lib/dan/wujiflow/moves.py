@@ -31,7 +31,7 @@ def move_zones(self, repo, origin, folders, *, approved=None, try_lock=None, pub
     does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
     already paused in its folder is "conflicted" with no files; a zone whose folder ccwuji refused or failed is
-    "failed". If reading a squash out fails (its parent or whether origin holds it), the zone is "failed" with
+    "failed". If reading the squash ref, its parent or whether origin holds it fails, the zone is "failed" with
     the read error and is not moved. A zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone
     held by another op's join lock) and did not move is "refused", with ccwuji's text in its error; a zone ccwuji left
     out because another op holds its join lock is "later"; a zone answered moved with a squash out (the commit at
@@ -104,9 +104,12 @@ def _bare(key):
 
 
 def _squash_out(self, repo, origin, key):
+    ref = f"refs/wuji/squash/{_bare(key)}"
     try:
-        commit = self.git.revision(repo, f"refs/wuji/squash/{_bare(key)}^{{commit}}", verify=True, quiet=True)
-    except JjError:
+        commit = self.git.refs(repo, (ref,)).get(ref)
+    except JjError as error:
+        return ZoneMove("failed", {}, None, None, f"zone {_bare(key)}: reading squash {ref}: {error}")
+    if commit is None:
         return None
     try:
         if not self.git.ahead(repo, origin, commit):
