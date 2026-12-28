@@ -285,6 +285,15 @@ team's folder, and the manifest picks one.
   either order, because the files adapter's lines carry a date and no sequence.
 - When the adapter's store does not answer, the verb fails with the reason and a non-zero exit. It never writes to the
   other store.
+- **The one exception: a failed retire after the new fact is filed** (ported from 1.x 1c82774aa1; ADR 2062). `decide`
+  and `milestone-status` file the new fact first and then retire the one it replaces. When that retire fails, the
+  verb does not raise. It reads the fact's timeline back and prints one outcome line:
+  - `settled`: a complete read shows the old fact withdrawn or retired. Exit 0.
+  - `still active`: the old fact is still live. Exit 1.
+  - `unknown`: the read is incomplete, timed out or finds no record. Exit 1.
+
+  The new fact stays filed in each case. A non-zero exit says that the old fact may still be live, and the caller
+  retires it again or reports it.
 
 ### 10.3 The port
 
@@ -1472,7 +1481,9 @@ runtime. An item counts as closed when its order lands on `develop-2.x`.
    end one hour after the mark, even with mail queued or background work running. This is 1.x's
    `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
 4. **Patrol keeps 1.x's lines:**
-   - each reviewer gets a REQUEST for its waiting reviews at 4, 8, 16 and 32 hours, as 1.x sends them (`lib/dan/policy/review_requests.py` `STEPS_H`).
+   - each reviewer gets a REQUEST for its waiting reviews at 2, 4, 8, 16 and 32 hours, as 1.x sends them. In 1.x a review joins the list after `REVIEW_WAIT_H` = 2 h
+       (`lib/dan/patrol/review_waits.py:10`) and is asked then, and again at `STEPS_H` (4, 8, 16, 32;
+       `lib/dan/policy/review_requests.py:5`).
      - In 2.x the review wait is a squash waiting for Kong's approval.
      - Land exposes, through its approvals interface, each squash out and not yet approved at its commit. It gives
        the zone, the change ID, the reviewer (the guard seat) and the time the squash was made.
