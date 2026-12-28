@@ -6,8 +6,8 @@ from dan.testing.wujiflow import approved_landing, joined_request
 
 
 @pytest.mark.parametrize("scenario", ["published", "resquash-unchanged", "conflicted",
-                                      "current-stale", "current-at-origin"])
-def test_move_zones(history, tmp_path, scenario):
+                                      "current-stale", "current-at-origin", "unreadable-parent"])
+def test_move_zones(history, tmp_path, scenario, monkeypatch):
     git, wuji = history.git, history.wuji
     folders = {"zone/a": tmp_path / "zone-a"}
     wuji.zone_folder(tmp_path, "a", folders["zone/a"])
@@ -37,12 +37,30 @@ def test_move_zones(history, tmp_path, scenario):
         assert "b" in answer["current"]
         assert git.resolve(tmp_path, ref + "^") == git.resolve(
             tmp_path, "main" if scenario == "current-at-origin" else "main^")
+    if scenario == "unreadable-parent":
+        b_tip = git.resolve(tmp_path, "refs/heads/zone/b")
+        parent_and_base = git.parent_and_base
+
+        def unreadable_parent(repo, commit, origin):
+            if commit == b_squash["commit"]:
+                raise JjError("parent read failed")
+            return parent_and_base(repo, commit, origin)
+
+        monkeypatch.setattr(git, "parent_and_base", unreadable_parent)
     result = history.move_zones(tmp_path, "main", folders, approved=approved, published="zone/a")
     assert result["zone/a"].status == "moved"
     assert result["zone/a"].squash is None
     if scenario == "published":
         return
     move = result["zone/b"]
+    if scenario == "unreadable-parent":
+        assert move.status == "failed"
+        assert "b" in move.error
+        assert b_squash["commit"] in move.error
+        assert "parent read failed" in move.error
+        assert git.resolve(tmp_path, ref) == b_squash["commit"]
+        assert git.resolve(tmp_path, "refs/heads/zone/b") == b_tip
+        return
     if scenario == "conflicted":
         assert move.status == "conflicted"
         assert move.conflicts == {b_commit: ("a/file",)}
