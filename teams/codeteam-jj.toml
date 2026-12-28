@@ -1,3 +1,4 @@
+mirror_remote = "none"
 # codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone; its only remote
 # is its own private fork, github.com/codedaptive/codeteam-jj. Production ~/devlop/codeteam is locked and is never touched.
 # Not started until Bob says so.
@@ -428,7 +429,6 @@ owns = [
         "bin/run_tool.py",
         "bin/xcodebuild_watch.py",
         "bin/clear_incremental.py",
-        "lib/dan/buildq/pid_started.py",
         "lib/dan/buildq/process_table.py",
         "lib/dan/buildq/ps_command.py",
         "lib/dan/buildq/queue.py",
