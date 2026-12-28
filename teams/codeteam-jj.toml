@@ -458,6 +458,7 @@ role = "zone"
 owns = [
         "v2/tests/loop_support.py",
         "v2/tests/test_forward_fault_line.py",
+        "v2/tests/test_agents_unchecked_fault.py",
         "v2/tests/fixtures/codex",
         "tests/program/golden/codeteam2.json",
         "lib/dan/cli",

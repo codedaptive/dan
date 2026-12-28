@@ -240,7 +240,9 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - **No remote.** A team with `local_only = true` or `heads_remote = "none"` pushes nothing, and its requests close on the passing run. A remote that is a local path or a `file://` URL is not a checkpoint remote (§32 step 2). It writes `zone-push-no-remote`, owned by creator, and closes nothing. Every reader of the value takes this one sorting (ADR 0280): the zone push writes `zone-push-no-remote` and never exit 7 for a local path (exit 7 is only the missing remote of item 4), a request checkpoint is not switched on (as `none`), and the evidence reader reports "no checkpoint remote" rather than comparing against it.
      - **How the reader sorts the value** (b81b4abc4; ADR 0275). With `local_only` unset and `heads_remote` not `none`, the value (`origin` when blank) is read in this order:
        1. A remote the repository has: its configured URL is used. A URL in scheme or scp form (a `:` before the first `/`, not `file://`) is a checkpoint remote and is pushed by name. A URL that is a path or `file://` is `zone-push-no-remote`.
-       2. No such remote, and the value is a URL in scheme or scp form: it is pushed as given.
+       2. No such remote, and the value is a URL in scheme or scp form: it is pushed as given. The save-push reader
+          reads such a value off when its repository folder is missing, or when its part before the colon holds `/`
+          (a folder path) (decision save-push-colon-remote-missing-folder; ADR 0291).
        3. No such remote, and the value holds `/` and names an existing path (a relative one starts at the repository): a local path, so `zone-push-no-remote`.
        4. Anything else: a bare name the repository lacks, or a value holding `/` that is no existing path, absolute or relative. That is a missing remote: one fault line, `zone-push-unreachable heads_remote <name> <branch> <tip>: no such remote` (`origin` in place of `heads_remote <name>` when the key is blank), owned by creator. It closes nothing, and the command exits 7. `ensure_ccwuji_repo` passes the same name to Wuji as its `checkpoint_remote`. A test proves the push against an isolated bare remote it injects through the reader's interface, so this refusal never stands in a proof's way.
 
@@ -2105,8 +2107,11 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
        Where integration stands against the base is the landing's to report, not the audit's: every failed step
        already sends integration back to origin (§8);
      - `main` and `candidate` are never listed as not mirrored, since the mirror never copies them;
-     - a finished request's backup is not listed as a leftover on the remote; `sweep due` still shows the last
-       hour's;
+     - a finished order's `refs/backup/wo/<order>` is kept on the backup mirror as a recovery copy and reported once
+       as `HELD ON PURPOSE` (shared `BranchLeftovers.held`), never as a leftover; `sweep due` still shows the last
+       hour's. A live order's backup is not listed (creator #62972; ADR 0290). With the mirror off (`mirror_on`
+       false) the audit reads no `refs/backup` on the mirror: copies left from before the switch stay there,
+       unlisted (ADR 0291);
      - a git read that fails ends `branch-audit` with exit 2, naming the git command, and is never read as an empty
        answer.
    - **Old keys.** `backup` and `backup_min` were replaced by `mirror_remote` and `mirror_min` and are read no more.

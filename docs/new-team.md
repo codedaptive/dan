@@ -40,7 +40,7 @@ Decide separately where published work and backups go.
 | Operation | Setting |
 |---|---|
 | Publish the integration commit | Wuji advances `base` and normally pushes it to `origin`. To move only the local base, run `git config --local codeteam.publishPush false` in the product checkout. |
-| Back up working branches | The scheduler mirrors them under `refs/backup/` on `origin` by default. Set the top-level `mirror_remote` to another remote or to `""` to turn off the mirror. |
+| Back up working branches | The scheduler mirrors them under `refs/backup/` on the private backup mirror, never `origin`. Unset or blank, `mirror_remote` is that mirror; set it to another remote, or to `"none"` to turn the mirror off. |
 | Keep a practice team isolated | Use a disposable remote, set `local_only = true` to disable branch backups and set the Git publication option above. |
 
 ## 3. Assign zones
