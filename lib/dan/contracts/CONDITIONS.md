@@ -85,6 +85,10 @@
 - Children are the direct children only, not grandchildren — lib/dan/contracts/integration/test_proc.py::test_children
 - Finding by command text returns a matching live process, never an ended one or the caller — lib/dan/contracts/integration/test_proc.py::test_find
 - The fake kernel32 seam matches the real `Kernel32` on Windows — lib/dan/contracts/test_kernel32.py
+- A job started with new_group=True leads its own process group, in FakeProc and the real adapter — lib/dan/contracts/test_proc.py::test_start_job_group
+- Where the platform has no SIGKILL or SIGHUP, signals and run deadlines still end the job, in FakeProc and the real adapter — lib/dan/contracts/test_proc.py::test_missing_platform_signals
+- On Windows, SIGINT and SIGBREAK reach a started group as a console break and the job exits with its own code — lib/dan/contracts/test_proc.py::test_windows_signal_started_group
+- generate_console_ctrl_event delivers a break to a console process group, and the fake refuses an unknown group as the real one does — lib/dan/contracts/test_kernel32.py::test_generate_console_ctrl_event
 
 ## Herdr app
 
@@ -111,7 +115,7 @@
 - Local settings, ignore rules, attributes and sparse paths follow repository state — lib/dan/contracts/test_git.py::test_settings
 - Linked worktrees share refs, isolate files and protect dirty checkouts — lib/dan/contracts/test_git.py::test_worktrees
 - Detaching HEAD keeps staged and unstaged changes and leaves the branch where it was; when a change would be overwritten it raises GitError and HEAD stays on the branch, in FakeGit and the real git — lib/dan/contracts/test_git_detach.py::test_detach_keeps_changes
-- Remote ref reads and pushes take a deadline; past it they raise GitError with its timeout set, in FakeGit and the real git — lib/dan/contracts/test_git_remote_deadline.py::test_remote_deadline
+- Remote ref reads, pushes and branch fetches take a deadline; past it they raise GitError with its timeout set, in FakeGit and the real git — lib/dan/contracts/test_git_remote_deadline.py::test_remote_deadline
 - Previewing a merge preserves HEAD and records both parents on a successful merge — lib/dan/contracts/test_git.py::test_merge
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay

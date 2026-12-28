@@ -88,6 +88,21 @@ class _Msvcrt(ModuleType):
         self.held[region] = fd
 
 
+class ReparseStat:
+    st_file_attributes = 0x400
+
+    def __init__(self, result):
+        self.result = result
+
+    def __getattr__(self, name):
+        return getattr(self.result, name)
+
+
+@pytest.fixture
+def reparse_stat():
+    return ReparseStat
+
+
 @pytest.fixture
 def windows_files(monkeypatch):
     import dan.adapters

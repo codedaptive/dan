@@ -1,4 +1,3 @@
-"""In-memory herdr app. Keeps the last name given to each space and tab."""
 from dan.model.herdr_app_error import HerdrAppError
 
 
@@ -8,15 +7,19 @@ class FakeHerdrApp:
         self.error = error
         self.spaces: dict[str, str] = {}
         self.tabs: dict[str, str] = {}
+        self.calls: list[tuple] = []
 
     def available(self) -> bool:
+        self.calls.append(("available",))
         return self.installed
 
     def name_space(self, space_id: str, name: str) -> None:
+        self.calls.append(("name_space", space_id, name))
         self._check()
         self.spaces[space_id] = name
 
     def name_tab(self, space_id: str, tab_id: str, name: str) -> None:
+        self.calls.append(("name_tab", space_id, tab_id, name))
         self._check()
         self.tabs[tab_id] = name
 

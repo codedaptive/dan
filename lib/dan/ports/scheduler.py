@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .git import GitHistory, GitRefs, GitRemotes, GitWorktrees
+from .herdr_app import HerdrApp
 from .mailstore import MailStore
 from .net import Net
 from .panes import Panes
@@ -45,6 +46,7 @@ class SchedulerPorts(PatrolPorts):
     session_git: SessionGit
     proc: Proc
     panes: Panes
+    herdr_app: HerdrApp
     open_terminals: Callable[[Mapping[str, str]], Terminals | None]
     store: MailStore
     transport: Transport
