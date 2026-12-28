@@ -74,11 +74,9 @@ def main():
             os.makedirs(os.path.join(BOX, "refused"), exist_ok=True)
             os.replace(path, os.path.join(BOX, "refused", name))
             log(f"REFUSED on {machine} {name} (moved to refused/): {out}")
-            # The sender was told 'queued'; a refusal there (a name that reaches no one) comes back as a NOTE to
-            # creator on this machine (Kong, carry-mail-route-shared item 2).
             words = [a if isinstance(a, str) else "~/" + a["home"] for a in entry["args"]]
             subprocess.run([os.path.join(HOME, entry["program"]), "say",
-                            os.path.join(HOME, "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml"),
+                            os.path.join(HOME, "devlop/team-dan/design/dan/teams/codeteam-jj.toml"),
                             "general", "codeteam", "NOTE", "creator",
                             f"Mail refused on {machine}, not delivered: {' '.join(words[1:6])}: {out[:300]}"],
                            capture_output=True, text=True, timeout=60, env=dict(os.environ, CODETEAM_MAIL_FORWARDED="1"))

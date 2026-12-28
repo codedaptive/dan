@@ -2,9 +2,8 @@
 q="${1:-}"
 input="$(cat)"
 line=""
+export CLAUDE_METRICS_DIR="${CLAUDE_METRICS_DIR:-$HOME/.local/state/ccdan/statusline}"
 hook="${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/capture-metrics.sh"
-# The project's copy wins; teams run this script by its absolute path in
-# codeteam's bin/, so share/ sits beside it.
 [ -x "$hook" ] || hook="$(dirname "$0")/../share/claude-hooks/capture-metrics.sh"
 if [ -x "$hook" ]; then
     line="$(printf '%s' "$input" | "$hook" 2>/dev/null)"

@@ -7,7 +7,7 @@ team=${1:?usage: codeteam-start <team>}
 M=~/devlop/team-$team/team/manifest/$team.toml
 [ -f "$M" ] || { echo "codeteam-start: no manifest $M" >&2; exit 2; }
 export PATH=~/.local/bin:/opt/homebrew/bin:$PATH
-LAND=~/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land
+LAND=~/devlop/team-dan/design/dan/bin/codeteam-land
 U=$(id -u)
 for kind in land validate; do
   for pre in bob codeteam; do launchctl enable "gui/$U/com.$pre.codeteam-$kind.$team" 2>/dev/null || true; done
