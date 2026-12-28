@@ -6,7 +6,6 @@ from dan.manifest.tab_label import tab_label
 from dan.model.herdr_app_error import HerdrAppError
 
 from .constants import HERDR_NAME_DEADLINE_S
-from .herdr_app_unknown import herdr_app_unknown
 
 
 def name_tabs(self, tabs: Iterable[str], *, tick: bool = False) -> None:
@@ -17,49 +16,40 @@ def name_tabs(self, tabs: Iterable[str], *, tick: bool = False) -> None:
             return
         tabs = _due(self, tabs)
     else:
-        self.space_never_adopted = self.space_refused = False
+        self.space_never_adopted = False
         self.given_up_tabs.difference_update(tabs)
-    space_due = not (self.space_named or self.space_refused)
-    if not (tabs or tick and space_due) or not _app_found(self):
+    if not (tabs or tick and not self.space_named) or not _app_found(self):
         return
     team = self.team.product
-    errors: list[HerdrAppError] = []
-    if space_due and not _name_space(self, team, errors):
+    if not (self.space_named or _name_space(self, team)):
         return
     for tab in tabs:
         if tab not in self.named_tabs:
-            _name_tab(self, team, tab, errors)
-    if errors:
-        self.log(f"{team}: herdr app naming failed: {errors[0]}")
+            _name_tab(self, team, tab)
 
 
-def _name_space(self, team: str, errors: list[HerdrAppError]) -> bool:
+def _name_space(self, team: str) -> bool:
     try:
         self.herdr_app.name_space(team, team)
     except HerdrAppError as e:
-        if herdr_app_unknown(e):
-            if self.space_unknown_since is None:
-                self.space_unknown_since = self.clock.monotonic()
-            return False
-        self.space_unknown_since, self.space_refused = None, True
-        errors.append(e)
-    else:
-        self.space_named = True
+        self.space_failure = _failure(self, self.space_failure, e)
+        return False
+    self.space_named = True
     return True
 
 
-def _name_tab(self, team: str, tab: str, errors: list[HerdrAppError]) -> None:
+def _name_tab(self, team: str, tab: str) -> None:
     try:
         self.herdr_app.name_tab(team, tab_label(team, tab), tab)
     except HerdrAppError as e:
-        if herdr_app_unknown(e):
-            self.unknown_tab_since.setdefault(tab, self.clock.monotonic())
-        else:
-            _give_up(self, tab)
-            errors.append(e)
+        self.tab_failures[tab] = _failure(self, self.tab_failures.get(tab), e)
     else:
         self.named_tabs.add(tab)
-        self.unknown_tab_since.pop(tab, None)
+        self.tab_failures.pop(tab, None)
+
+
+def _failure(self, earlier: tuple[float, str] | None, error: HerdrAppError) -> tuple[float, str]:
+    return self.clock.monotonic() if earlier is None else earlier[0], str(error)
 
 
 def _app_found(self) -> bool:
@@ -73,17 +63,17 @@ def _app_found(self) -> bool:
 def _forget_unused(self, in_use: list[str]) -> None:
     self.named_tabs.intersection_update(in_use)
     self.given_up_tabs.intersection_update(in_use)
-    self.unknown_tab_since = {tab: since for tab, since in self.unknown_tab_since.items() if tab in in_use}
+    self.tab_failures = {tab: failure for tab, failure in self.tab_failures.items() if tab in in_use}
 
 
 def _space_deadline_passed(self) -> bool:
     if self.space_never_adopted:
         return True
-    if not _past_deadline(self, self.space_unknown_since):
+    if not _past_deadline(self, self.space_failure):
         return False
     team = self.team.product
-    self.log(f"{team}: herdr app never adopted space {team}; not named")
-    self.space_unknown_since, self.space_never_adopted = None, True
+    self.log(f"{team}: herdr app did not name space {team}: {self.space_failure[1]}; given up")
+    self.space_failure, self.space_never_adopted = None, True
     return True
 
 
@@ -92,19 +82,20 @@ def _due(self, in_use: list[str]) -> list[str]:
     for tab in in_use:
         if tab in self.named_tabs or tab in self.given_up_tabs:
             continue
-        if not _past_deadline(self, self.unknown_tab_since.get(tab)):
+        failure = self.tab_failures.get(tab)
+        if not _past_deadline(self, failure):
             due.append(tab)
             continue
         team = self.team.product
-        self.log(f"{team}: herdr app never adopted {tab_label(team, tab)}; not named")
+        self.log(f"{team}: herdr app did not name {tab_label(team, tab)}: {failure[1]}; given up")
         _give_up(self, tab)
     return due
 
 
-def _past_deadline(self, since: float | None) -> bool:
-    return since is not None and self.clock.monotonic() - since >= HERDR_NAME_DEADLINE_S
+def _past_deadline(self, failure: tuple[float, str] | None) -> bool:
+    return failure is not None and self.clock.monotonic() - failure[0] >= HERDR_NAME_DEADLINE_S
 
 
 def _give_up(self, tab: str) -> None:
-    self.unknown_tab_since.pop(tab, None)
+    self.tab_failures.pop(tab, None)
     self.given_up_tabs.add(tab)

@@ -979,3 +979,29 @@ ran `handoff` before and after simulating a moot plugin install or removal in a 
 choice of store in both cases. A stand-in refused network calls; the test did not contact a live moot server.
 
 Verdict: 3 passed for the commands and 2 passed for the first choice of store (memory-verbs-access, 9a8979d60).
+
+## The HerdrApp contract against the real app (2026-12-28)
+
+SPEC herdr-core §16.6 item 2, work order herdr-app-contract-real (loop), on develop f619040e2. herdr-app 0.1.21,
+hc 0.1.23. The contract suite (`lib/dan/contracts/integration/test_herdr_app.py`) does not yet take real ids, so each
+row's calls ran by hand against `HerdrAppCommand(ProcAdapter())`. The scratch team was `hcr`, with its own
+HC_SESSION, its own Herdr window and its own app home; no live team was touched. The rows used the ids the app held
+after `up`: space `hcr` and tab `hcr.Orc`. The unknown-id rows used `hcr-unknown` and `hcr.Orc-unknown`.
+
+The row results below read against the designer's decision herdr-app-contract-real: a failure row checks the error's
+type, not its text. A rename that raises is not confirmed, and naming it again is safe. The app-error rows run against
+the fake only.
+
+| Rows | What the real app did | Result |
+|---|---|---|
+| available: installed, missing, window-error (3) | True, False, True | PASS |
+| available: hung (1) | True while the window was stopped: `herdr-app commands` does not reach the window, and available() promises only that the app is installed (designer decision herdr-app-available) | PASS |
+| name_space, name_tab on known ids (6) | the named item and only it renamed; the last name wins; `true` kept as text | PASS |
+| name_space, name_tab on unknown ids (2) | HerdrAppUnknown `no space "<id>"` / `no tab "<id>"`; nothing renamed | PASS |
+| failure: missing binary (2) | HerdrAppError; nothing renamed | PASS |
+| failure: no window (2) | HerdrAppError, not HerdrAppUnknown (text `herdr-app: no Herdr window at ...`); nothing renamed | PASS by type |
+| failure: hung window (2) | HerdrAppError `the window hung up` after 10 s; the rename landed when the window resumed | PASS as not confirmed |
+| available, failure: app error (3) | the real app cannot be made to answer `{"error": "window unavailable"}` | fake only |
+
+Verdict: of 21 rows, 18 ran and all 18 hold against the contract as decided, and 3 are fake only. An empty tab name is
+accepted by the real app, which shows the tab's index.
