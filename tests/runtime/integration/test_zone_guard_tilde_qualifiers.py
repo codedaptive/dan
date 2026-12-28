@@ -71,6 +71,20 @@ from zone_guard_config_seats import check_config_write, config_seat
         for name, prefix in (("declare", "declare HOME=/x;"), ("read", "read HOME;"),
                              ("printf", "printf -v HOME /x;"))
     ],
+    *[
+        pytest.param(seat, command,
+                     "GIT:git -C `~/r` after a source on the line: the sourced file can set HOME, "
+                     "so the guard cannot tell which folder `~/r` is; write the folder out in place of `~`"
+                     if refused else False,
+                     id=f"sourced-tilde-{name}-{seat}")
+        for seat in ("orc", "designer")
+        for name, command, refused in (
+            ("source", "source f; git -C ~/r status", True),
+            ("dot", ". f; git -C ~/r status", True),
+            ("quoted", 'source f; git -C "~/r" status', True),
+            ("control", "git -C ~/r status", False),
+        )
+    ],
     pytest.param("designer", "ls ~/r(N)",
                  "the guard could not read the zsh glob qualifier `~/r(N)`; name the files without the qualifier",
                  id="ls-tilde-qualifier-designer"),
