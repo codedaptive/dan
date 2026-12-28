@@ -1473,9 +1473,11 @@ gaps. Each one either closes here or stands for the reason given.
 1. **Stop, halt and down check identity before acting.** Before any key, `/exit`, interrupt or kill, the loop reads
    the terminal at the recorded address (`Terminals.get`). It acts only when the terminal's labels name this team and
    this seat.
-   - A terminal that is gone, or labelled for another seat or team, is not touched. The command names it as an
-     unknown owner, as 1.x did, and goes on with the other seats.
-   - `halt` exits 1 when such a seat remains.
+   - A terminal that is gone is not running: nothing is touched and nothing is named. A seat's recorded address is
+     not cleared on a clean exit, so a gone terminal is the normal state of a stopped seat (Orc #15480).
+   - A live terminal labelled for another seat or team is not touched. The command names it as an unknown owner, as
+     1.x named only a live foreign process, and goes on with the other seats.
+   - `halt` exits 1 when such a live foreign terminal remains, and never for a gone one.
    - The kill after a wait (15.5) stands. 1.x killed nothing, and 2.x kills only a terminal it has confirmed is
      its own.
 2. **1.x handoffs carry over at cutover** (waits on Bob, question `cutover-handoff-carry`: it is a one-time

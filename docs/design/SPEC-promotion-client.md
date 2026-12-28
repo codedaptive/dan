@@ -69,7 +69,7 @@ record of the event (the approval record, the landed.log row, the G7 record).
 
 | Event (today's code) | Result |
 |---|---|
-| Kong approves a squash at commit C | `approval pass C`, actor `kong`, superseding the zone's previous approval result, if any |
+| Kong approves a squash at commit C | `approval pass C`, actor `kong`, superseding the zone's previous `pass` or `held` approval result, if any; it never supersedes a `fail` (a send-back or a J10 rework fail stays the answer to its own commit) |
 | Kong approves with a fix not yet folded (approve `--with-fix`) | `approval held C`, actor `kong` |
 | The fix is folded and its diff equals the recorded fix, or kept_approval or a zone move keeps the approval at C2 (`rereview` `same_patch`; J4, J9) | `approval pass C2`, actor `codeteam-land`, superseding the held or carried result |
 | The landing tool approves a docs squash (J8) | `approval pass C`, actor `codeteam-land` |
@@ -124,7 +124,7 @@ For each group, in this order:
 
 1. **Shadow.** Dan records the results (§3) and calls `evaluate` beside today's decision. Today's decision still
    decides.
-   - Each disagreement goes to the landing record as one `policy-shadow` row: transition, revision, both answers
+   - Each disagreement is appended as one `policy-shadow` row to `<team root>/results/policy-shadow.jsonl`, beside the §3 results (the landing record holds one waiting landing and takes no rows): transition, revision, both answers
      and the reasons.
    - A `PolicyFault` in shadow is a row, never a stop.
 2. **Switch.** `evaluate` decides, and today's check is removed in the same order (rule 1: no shim, no flag).

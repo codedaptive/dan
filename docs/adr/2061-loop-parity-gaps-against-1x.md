@@ -32,3 +32,11 @@ Everything else that differs is a deliberate change already recorded, or display
   keeps them in the same `team/questions.md` (corrected from the code, Orc #15187);
 - the missing `ccdan` binary stands until the candidate release (step 10), since teams run on `codeteam` and
   `codeteam2`.
+
+## Amendment 2 (2026-12-28, loop via Orc-Dan2x #15480)
+
+§15.10 item 1 counted a gone terminal as an unknown owner. Nothing clears a seat's recorded address on a clean exit,
+so once herdr removed the pane every down, sleep and halt named that seat, and halt exited 1 with nothing running.
+A gone terminal is now "not running"; only a live terminal labelled for another seat or team is an unknown owner.
+This is 1.x's behaviour, which named only a live foreign process. Decided by the designer on loop's pick and Orc's
+recommendation.

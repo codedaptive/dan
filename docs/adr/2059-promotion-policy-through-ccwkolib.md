@@ -43,3 +43,15 @@ The spec follows creator's reconciled 9b (ccwkolib-e2615d7):
 Dan's carried passes, rework revokes and fix holds are now superseding results, no longer interim or shadow-only. A
 group may switch once its shadow run shows no differences. Dan 2.x's `>=` in `_approved_after` stays as the rule
 that decides an answer; that answer is recorded as a supersession. Wuji gives no new patch identity.
+
+## Amendment 3 (2026-12-28, land #15426 via Orc-Dan2x #15436)
+
+SPEC-promotion-client's row for Kong's approval said only that it supersedes "the zone's previous approval result",
+which, after a rework fail, could be read as superseding that fail. It now says a pass supersedes the zone's previous
+`pass` or `held` result and never a `fail`, which matches the J10 row and amendment 2. Kong's fix-forward
+snowwrnv#1 (accept.py:53) asks for the same ordering.
+
+## Amendment 4 (2026-12-28, land's choice via Orc-Dan2x #15454)
+
+§4 step 1 sent each shadow disagreement to "the landing record", which holds one waiting landing and has no rows.
+The rows now go to `<team root>/results/policy-shadow.jsonl`, beside the §3 results, as land built it.
