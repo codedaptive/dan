@@ -453,7 +453,8 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   (`lib/dan/scheduler/runtime_idle_clear.py`).
 - The session-start brief and the after-compaction text (`mode_start.py`) also read the seat's open questions and the
   team's decisions through it, and name no handoff file on any backend: they point the seat at
-  `codeteam2 handoff <manifest> --read`.
+  `codeteam2 handoff <manifest> --read`. The launch script's first prompt tells every seat to read its handoff first,
+  whether or not it wrote one before.
   - The hook finds the seat through `HookPorts.team`, a `HookTeam` (`lib/dan/ports/hook_team.py`):
     `session(key, /)` returns the `dan.model.team.Session` the key names, or `None`. The loop's `Team` satisfies it.
     A `Session` also carries `home: Path | None`, the seat's home folder; it defaults to `None` and does not change `cwd`.
@@ -1095,6 +1096,11 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
     it: the mail stays queued and is held, never typed into a herdr pane. No team runs its seats in herdr panes under
     the 2.x loop, because teams move to hc whole at the switch (§8), so this costs no delivery. A sending herdr path
     would need the identity checks that §13.3 retires.
+- **Mail in a startup prompt.** The loop retains the startup message IDs until the transcript tail shows an assistant
+  record with a nonempty, non-synthetic model and a timestamp at or after that start. It checks for that answer even
+  if the seat has exited. Without one, it puts delivered startup mail back in the queue if the seat is absent after
+  the start grace, or once a prior tick has recorded a turn. Until then the IDs stay associated with the start.
+  Putback checks the saved start time under the team state lock so it cannot requeue mail for a different start.
 - **The Enter.** hc presses Enter itself. A `send` that answers `started: true` delivered the message; the turn's end
   comes later from the events. A `send` that answers `started: false` started no turn: the message is not marked
   delivered, and it goes through the no-turn path that `redeliver` already has. `own_paste`, `own_paste_enter` and
