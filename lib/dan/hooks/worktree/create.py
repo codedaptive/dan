@@ -8,6 +8,7 @@ lane ~/devlop/team-<x>/workcrews/<lane>/requests/<name>. Claude Code's default
 Same branch name (worktree-<name>), from the session's HEAD. Prints only the path."""
 from dan.paths.worktree import worktree_team
 import json
+import sys
 from pathlib import Path
 from dan.model.errors import GitError, ProcessError
 
@@ -69,16 +70,21 @@ def _warm(ctx, dest):
         gd = ctx.ports.git.git_dir(str(dest))
         token = ctx.ports.files.lock(Path(gd) / "codeteam-warm.lock", mode=0o644)
         try:
-            pid = ctx.ports.proc.spawn_detached([ctx.python, str(ctx.root / "bin/worktree-warm"),
-                                           str(dest), str(log)], pass_fds=(ctx.ports.files.lock_descriptor(token),),
-                                          env=dict(ctx.env, CODETEAM_WARMING="1"))
+            argv = [ctx.python, str(ctx.root / "bin/worktree-warm"), str(dest), str(log)]
+            env = dict(ctx.env, CODETEAM_WARMING="1")
+            try:
+                pid = ctx.ports.proc.spawn_detached(argv, lock=token, env=env)
+            except ProcessError:
+                if sys.platform != "win32":
+                    raise
+                pid = ctx.ports.proc.spawn_detached(argv, env=env)
             try:
                 rec_team = worktree_team(dest)
                 row = {"pid": pid, "team": rec_team, "session": ctx.env.get("CODETEAM_SESSION") or None,
                        "worktree": str(dest), "tool": "warm", "since": int(ctx.ports.clock.now())}
                 ctx.ports.files.write_locked(token, json.dumps(row) + "\n")
             except Exception:
-                pass  # The holder record is best effort.
+                pass
         finally:
             ctx.ports.files.unlock(token)
     except (OSError, GitError, ProcessError) as error:

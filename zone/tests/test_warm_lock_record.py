@@ -1,6 +1,7 @@
 # codechi:test zit
 """The warm record and cleanup policy with a private Git namespace and fake process table."""
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from dan.hooks.session import Session
 from dan.hooks.worktree.create import create
 from dan.hooks.worktree.remove import remove
 from dan.hooks.worktree.warm import warm
+from dan.model.errors import ProcessError
 from dan.model.process import Result
 from dan.testing.hooks import hook_inputs
 
@@ -27,12 +29,32 @@ def lane(**env):
     return ctx
 
 
-@pytest.mark.parametrize("seat,refuse", [("s1", False), (None, False), ("", False), ("s1", True)])
-def test_warm_lock_record(seat, refuse, monkeypatch):
+@pytest.mark.parametrize("seat,refuse,platform", [
+    ("s1", False, None), (None, False, None), ("", False, None), ("s1", True, None),
+    ("s1", False, "win32"), ("s1", False, "linux"),
+])
+def test_warm_lock_record(seat, refuse, platform, monkeypatch):
     env = {} if seat is None else {"CODETEAM_SESSION": seat}
     ctx = lane(CODETEAM_WARM="1", **env)
     files, proc = ctx.ports.files, ctx.ports.proc
     attempts = []
+    locks, taken, held = [], [], []
+    original_lock, spawn_detached = files.lock, proc.spawn_detached
+
+    def lock(path, **kwargs):
+        token = original_lock(path, **kwargs)
+        taken.append((path, token))
+        return token
+
+    def spawn(argv, **kwargs):
+        locks.append(kwargs.pop("lock", None))
+        held.append(original_lock(LOCK, timeout=0))
+        if platform is not None and locks[-1] is not None:
+            raise ProcessError("lock hand-over refused")
+        return spawn_detached(argv, **kwargs)
+
+    monkeypatch.setattr(files, "lock", lock)
+    monkeypatch.setattr(proc, "spawn_detached", spawn)
 
     def read_only(token, line):
         attempts.append(line)
@@ -44,21 +66,39 @@ def test_warm_lock_record(seat, refuse, monkeypatch):
     def child(call):
         assert call.argv == (ctx.python, "/dan/bin/worktree-warm", DEST, LOG)
         assert call.new_session and call.env["CODETEAM_WARMING"] == "1"
-        assert call.pass_fds == (files.info(LOCK).inode,)
+        assert call.pass_fds == ()
         return 10, Result(0)
 
     proc.programs[ctx.python] = child
+    if platform is not None:
+        monkeypatch.setattr(sys, "platform", platform)
     assert str(create(ctx, {"name": "agent"})) == DEST
-    assert ctx.stderr.getvalue() == ""
-    assert set(ctx.ports.git.repositories) == {ROOT, DEST}
-    pid, = proc.processes
-    assert proc.pid_alive(pid)
-    if refuse:
-        assert len(attempts) == 1 and not files.read_bytes(LOCK)
+    tokens = [token for path, token in taken if Path(path) == Path(LOCK)]
+    assert len(tokens) == 1
+    if platform == "win32":
+        assert locks == [tokens[0], None]
+        assert held == [None, None]
     else:
-        row, = files.read_text(LOCK).splitlines()
-        assert json.loads(row) == dict(pid=pid, session=seat or None, team="team-x", since=123,
-                                       worktree=DEST, tool="warm")
+        assert locks == [tokens[0]]
+        assert held == [None]
+    released = original_lock(LOCK, timeout=0)
+    assert released is not None
+    files.unlock(released)
+    assert set(ctx.ports.git.repositories) == {ROOT, DEST}
+    if platform == "linux":
+        assert not proc.processes
+        assert "warm not started" in ctx.stderr.getvalue()
+        assert not files.read_bytes(LOCK)
+    else:
+        assert ctx.stderr.getvalue() == ""
+        pid, = proc.processes
+        assert proc.pid_alive(pid)
+        if refuse:
+            assert len(attempts) == 1 and not files.read_bytes(LOCK)
+        else:
+            row, = files.read_text(LOCK).splitlines()
+            assert json.loads(row) == dict(pid=pid, session=seat or None, team="team-x", since=123,
+                                           worktree=DEST, tool="warm")
     proc.programs["make"] = lambda call: (0, Result(0))
     files.write(LOG, "stale")
     warm(files, proc, DEST, LOG)

@@ -1,2 +1,2 @@
-- Team requests inherit the base revision and pass the lock to a detached warmer even when the holder write fails — zone/tests/test_warm_lock_record.py::test_warm_lock_record
+- Team requests inherit the base revision and hand the held warm lock to the detached warmer through `spawn_detached(lock=token)`, even when the holder write fails; on Windows, where that hand-over is refused with `ProcessError`, the warmer starts without one and the lock does not bound its life; elsewhere that `ProcessError` is a failed start — zone/tests/test_warm_lock_record.py::test_warm_lock_record
 - Cold creation leaves no warm log or lock, and removal requires a clean marked checkout still at its starting commit — zone/tests/test_warm_lock_record.py::test_cold_worktree_cleanup
