@@ -14,3 +14,10 @@ new fact is filed reads the timeline back and reports `settled` (exit 0), `still
 Before this change, the verb raised after filing the new fact, so nobody could tell whether the old one was still
 live. The read-back says which. Both doubtful outcomes exit non-zero, so a caller never takes "the old fact may
 still be live" for success.
+
+## Amendment 1 (2026-12-28)
+
+Recorded by the designer from shared squash suummszm (fix-forward suummszm#5, Orc-Dan2x #15409). When the retire
+failed because the store never answered and the read-back says `still active`, the verb retries the retire once, then
+reads back again if that fails. A store that drops one reply should not leave the old fact live; one retry is enough
+to cover that. SPEC v5.5 §24.3 also now states that a `seats` value that is not a table is refused.
