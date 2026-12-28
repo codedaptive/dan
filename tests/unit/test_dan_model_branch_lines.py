@@ -14,6 +14,23 @@ from dan.model.patrol import BranchLeftovers, branch_lines
             id="empty",
         ),
         pytest.param(
+            BranchLeftovers([], [], [], ["refs/backup/wo/a", "refs/backup/wo/b"]),
+            dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
+            ["HELD ON PURPOSE (branches): 2 finished work-order backups on mirror kept as recovery copies: "
+             "refs/backup/wo/a, refs/backup/wo/b"],
+            id="held-only",
+        ),
+        pytest.param(
+            BranchLeftovers(["local-a"], ["refs/backup/other"], [], ["refs/backup/wo/a"]),
+            dict(heads_remote="origin", mirror_remote=None, lane_prefix="lane/", integration="integration"),
+            ["BRANCHES: 1 here and 0 on origin outside the rule, 0 not mirrored "
+             "(codeteam branch-audit lists them): local-a",
+             "BRANCHES: 1 on the backup mirror outside the rule (codeteam branch-audit lists them): refs/backup/other",
+             "HELD ON PURPOSE (branches): 1 finished work-order backups on the backup mirror kept as recovery copies: "
+             "refs/backup/wo/a"],
+            id="held-after-leftovers",
+        ),
+        pytest.param(
             BranchLeftovers(["local-a"], ["remote-a"], ["unmirrored-a"]),
             dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
             ["BRANCHES: 1 here and 1 on origin outside the rule, 1 not mirrored "
@@ -39,6 +56,12 @@ from dan.model.patrol import BranchLeftovers, branch_lines
             dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration"),
             ["BRANCHES: 1 on mirror outside the rule (codeteam branch-audit lists them): refs/backup/other"],
             id="backup",
+        ),
+        pytest.param(
+            BranchLeftovers([], ["refs/backup/other"], []),
+            dict(heads_remote="origin", mirror_remote="none", lane_prefix="lane/", integration="integration"),
+            [],
+            id="backup-mirror-none",
         ),
         pytest.param(
             BranchLeftovers([], ["refs/backup/lane/shared"], []),

@@ -19,6 +19,7 @@ from dan.model.process import Result
 from dan.ports.parent_walk import parent_walk
 
 _REAP_GRACE_S = 2.0
+_PS_TIMEOUT_S = 10.0
 _STREAMS = {
     "stderr": (2, 2),
     "both": (subprocess.PIPE, subprocess.PIPE),
@@ -291,12 +292,15 @@ class ProcAdapter:
         except (OSError, ValueError, OverflowError) as e:
             raise ProcessError(str(e)) from e
 
+    def _ps_table(self) -> dict[int, int]:
+        return _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="], timeout=_PS_TIMEOUT_S))
+
     def descendants(self, pid):
         _positive(pid)
         me = os.getpid()
         if pid == me:
             return []
-        parents = _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="]))
+        parents = self._ps_table()
         children = {}
         for child, parent in parents.items():
             children.setdefault(parent, []).append(child)
@@ -313,14 +317,14 @@ class ProcAdapter:
 
     def ancestors(self, pid: int) -> list[int]:
         _positive(pid)
-        return parent_walk(_ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="])), pid)
+        return parent_walk(self._ps_table(), pid)
 
     def ppid(self, pid: int) -> int | None:
         _positive(pid)
         if not self.pid_alive(pid):
             return None
         try:
-            return _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="])).get(pid)
+            return self._ps_table().get(pid)
         except ProcessError:
             return None
 

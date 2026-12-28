@@ -50,4 +50,5 @@ class SessionLedger:
         return self.runtime._last_activity(path)
 
     def branch_leftovers(self, team, snapshot) -> BranchLeftovers:
-        return BranchLeftovers(*self.runtime.branch_leftovers(team, snapshot)[:3])
+        result = self.runtime.branch_leftovers(team, snapshot)
+        return BranchLeftovers(*result[:3], held=result[8] if len(result) > 8 else [])

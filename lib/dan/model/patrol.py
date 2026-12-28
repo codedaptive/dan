@@ -1,6 +1,6 @@
 """Patrol evidence, instructions, thresholds and the finding kinds that wake a lane."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
 from dan.model.heads_name import heads_name
@@ -24,6 +24,7 @@ class BranchLeftovers:
     local: list[str]
     remote: list[str]
     unmirrored: list[str]
+    held: list[str] = field(default_factory=list)
 
 
 def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror_remote: str | None,
@@ -41,14 +42,22 @@ def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror
     if rest:
         lines.append(f"BRANCHES: {where} outside the rule, {len(unmirrored)} not mirrored "
                      "(codeteam branch-audit lists them): " + ", ".join(rest[:6]))
-    if backup:
+    if backup and mirror_remote != "none":
         lines.append(f"BRANCHES: {len(backup)} on {without_credentials(mirror_remote or 'the backup mirror')} "
                      "outside the rule (codeteam branch-audit lists them): " + ", ".join(backup[:6]))
     if legacy:
         lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {BACKUP_PREFIX + lane_prefix}* copies "
                      "from before v5.5, kept apart from outside the rule: " + ", ".join(legacy[:6]))
+    if held := leftovers.held:
+        lines.append(f"HELD ON PURPOSE (branches): {len(held)} finished work-order backups on "
+                     f"{without_credentials(mirror_remote or 'the backup mirror')} kept as recovery copies: "
+                     + ", ".join(held[:6]))
     return lines
 
+
+BACKUP_TEMPLATE = ("; live work's are copied{interval} to refs/backup/* on the backup mirror{note}, "
+                   "never pushed to its branches")
+BACKUP_CLAUSE = BACKUP_TEMPLATE.format(interval=" hourly", note="")
 
 TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD ON PURPOSE is information only and "
         "needs no action. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
@@ -61,8 +70,8 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. A line marked HELD O
         "that row's lead still runs. SERIAL: tell the lane to start a lead now for every queued request. REBASED: "
         "a request the join moved 3 or more times; ask its lane why it keeps moving and whether to land it now. "
         "OLD LEAD: a lead started over 4 h ago; ask its lane whether it is stuck and whether to split its request. "
-        "BRANCHES: find whose they are; finished work's branches go (here and on the heads remote); live work's "
-        "are copied hourly to refs/backup/* on the backup mirror, never pushed to its branches. Lines: ")
+        "BRANCHES: find whose they are; finished work's branches go (here and on the heads remote)"
+        f"{BACKUP_CLAUSE}. Lines: ")
 
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
          "TEAM IDLE WITH WORK", "SQUASH HELD",

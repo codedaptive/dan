@@ -3,7 +3,25 @@
 
 from types import SimpleNamespace
 
+import pytest
+
+from dan.adapters.patrol import SessionLedger
 from dan.model.patrol import BranchLeftovers, LaneStates
+
+
+@pytest.mark.parametrize(
+    "result, held",
+    [
+        pytest.param((["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], []), [], id="eight-elements"),
+        pytest.param((["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], [], ["refs/backup/wo/a"]),
+                     ["refs/backup/wo/a"], id="nine-elements"),
+    ],
+)
+def test_branch_leftovers_held(result, held):
+    runtime = SimpleNamespace(branch_leftovers=lambda team, snapshot: result)
+    assert SessionLedger(runtime).branch_leftovers("team", "snapshot") == BranchLeftovers(
+        ["local"], ["remote"], ["unmirrored"], held
+    )
 
 
 def test_lane_evidence(evidence):
