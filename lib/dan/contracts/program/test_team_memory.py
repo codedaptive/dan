@@ -6,6 +6,7 @@ import pytest
 from dan.adapters.files import LocalFiles
 from dan.adapters.team_memory_files import TeamMemoryFiles
 from dan.fakes.team_memory import FakeTeamMemory
+from dan.model.retire_outcome import RetireOutcome
 from dan.ports.team_memory import TeamMemory
 
 
@@ -14,6 +15,14 @@ def team_memory(request: pytest.FixtureRequest, tmp_path) -> TeamMemory:
     if request.param == "memory":
         return FakeTeamMemory()
     return TeamMemoryFiles(LocalFiles(), tmp_path)
+
+
+@pytest.fixture
+def failing_retire_memory() -> Callable[[list[RetireOutcome]], TeamMemory]:
+    def make(outcomes: list[RetireOutcome]) -> TeamMemory:
+        return FakeTeamMemory(retire_failures=outcomes)
+
+    return make
 
 
 @pytest.fixture

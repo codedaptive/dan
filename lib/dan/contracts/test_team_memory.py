@@ -8,6 +8,7 @@ from dan.model.decision import Decision
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
+from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.team_memory import TeamMemory
 from dan.timefmt.stamp import Stamp, stamp
@@ -125,11 +126,11 @@ def test_handoff_invalid_first_line(raw_handoff_memory, first_line: str) -> None
 )
 def test_decisions(team_memory: TeamMemory, words: str, replaced: bool, expected: list[Decision],
                    assert_decisions: Callable[[list[Decision], list[Decision]], None]):
-    team_memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old"))
-    team_memory.decide(Decision("Other", "2026-01-02", "B", "Untouched"))
-    team_memory.decide(Decision("Release Plan", "2026-01-03", "C", "New"))
-    team_memory.decide(Decision("Build Queue", "2026-01-03", "D", "Tie"))
-    team_memory.decide(Decision("Release Plan", "2026-01-03", "E", "Latest"))
+    assert team_memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old")) == []
+    assert team_memory.decide(Decision("Other", "2026-01-02", "B", "Untouched")) == []
+    assert team_memory.decide(Decision("Release Plan", "2026-01-03", "C", "New")) == []
+    assert team_memory.decide(Decision("Build Queue", "2026-01-03", "D", "Tie")) == []
+    assert team_memory.decide(Decision("Release Plan", "2026-01-03", "E", "Latest")) == []
     assert_decisions(team_memory.decisions(words, replaced), expected)
     assert_decisions(team_memory.decisions(), [
         Decision("Build Queue", "2026-01-03", "D", "Tie"),
@@ -168,9 +169,22 @@ def test_decide_refused(team_memory: TeamMemory, store_state: Callable[[], objec
     assert store_state() == before
 
 
+@pytest.mark.parametrize("state", [
+    pytest.param("settled", id="settled"),
+    pytest.param("still active", id="still-active"),
+    pytest.param("unknown", id="unknown"),
+])
+def test_fake_retire_outcomes(failing_retire_memory, state: str) -> None:
+    memory = failing_retire_memory([RetireOutcome(state, "f1", "retire failed")])
+    assert memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old")) == [
+        RetireOutcome(state, "f1", "retire failed")]
+    assert memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started")) == [
+        RetireOutcome(state, "f1", "retire failed")]
+
+
 def test_milestone_status(team_memory: TeamMemory, blank_who: bool) -> None:
     assert team_memory.milestone_status() is None
-    team_memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started"))
+    assert team_memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started")) == []
     assert team_memory.milestone_status() == MilestoneStatus("2026-01-01", "" if blank_who else "A", "Started")
-    team_memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
+    assert team_memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished")) == []
     assert team_memory.milestone_status() == MilestoneStatus("2026-01-02", "" if blank_who else "B", "Finished")

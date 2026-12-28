@@ -23,6 +23,8 @@ class MootStandIn(Net):
         self.facts = []
         self.memories = []
         self.requests = []
+        self.tool_failures = {}
+        self.timeline_answer = None
 
     def _request(self, method, url, body, timeout, headers):
         self.requests.append((method, url, headers))
@@ -34,6 +36,16 @@ class MootStandIn(Net):
         params = json.loads(body)["params"]
         tool, args = params["name"], params["arguments"]
         self.calls.append((tool, args.copy()))
+        if tool in self.tool_failures:
+            failure, remaining = self.tool_failures[tool]
+            if remaining:
+                self.tool_failures[tool] = (failure, remaining - 1)
+                if failure == "timeout":
+                    raise NetworkError("timed out")
+                return json.dumps({"result": {"isError": True, "content": [
+                    {"type": "text", "text": "moot refused"}]}}).encode()
+        if tool == "moot_fact_timeline" and self.timeline_answer is not None:
+            return json.dumps({"result": {"structuredContent": self.timeline_answer}}).encode()
         if tool == "moot_estate_status":
             data = {"estate_id": "estate-123", "state": "mounted"}
         elif tool == "moot_fact_timeline":
@@ -280,6 +292,107 @@ def test_malformed_moot_reply(method, tool, key, field, value):
     what = key if field is None or field == "item" else field
     with pytest.raises(TeamMemoryError, match=f"{tool}: .*{what}"):
         calls[method]()
+
+
+@pytest.mark.parametrize(("failure", "timeline", "expected", "retire_count", "timeline_count"), [
+    pytest.param(None, None, None, 1, 0, id="retire-succeeds"),
+    pytest.param("error", "withdrawn", "settled", 1, 1, id="refused-withdrawn"),
+    pytest.param("error", "retired", "settled", 1, 1, id="refused-retired"),
+    pytest.param("error", "active", "still active", 1, 1, id="refused-active"),
+    pytest.param("timeout", "active", "settled", 2, 1, id="timeout-active-retry"),
+    pytest.param("timeout", "withdrawn", "settled", 1, 1, id="timeout-withdrawn"),
+    pytest.param("error", "missing", "unknown", 1, 1, id="fact-missing"),
+    pytest.param("error", "superseded", "unknown", 1, 1, id="other-state"),
+    pytest.param("error", "no-facts", "unknown", 1, 1, id="facts-missing"),
+    pytest.param("error", "null-facts", "unknown", 1, 1, id="facts-null"),
+    pytest.param("error", "null-meta", "unknown", 1, 1, id="meta-null"),
+    pytest.param("error", "incomplete", "settled", 1, 1, id="meta-incomplete"),
+    pytest.param("error", "timeline-timeout", "unknown", 1, 1, id="timeline-timeout"),
+    pytest.param("error", "timeline-error", "unknown", 1, 1, id="timeline-error"),
+    pytest.param("error", "multiple-mixed", "still active", 2, 1, id="multiple-old-one-fails"),
+    pytest.param("error", "multiple-fail", "still active", 2, 2, id="multiple-old-both-fail"),
+])
+def test_decide_retire_outcome(failure, timeline, expected, retire_count, timeline_count):
+    net = MootStandIn()
+    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    assert memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old")) == []
+    old = net.facts[0].copy()
+    if timeline in {"multiple-mixed", "multiple-fail"}:
+        net.facts.append(dict(old, fact_id="f2"))
+    if failure:
+        net.tool_failures["moot_retire_fact"] = (failure, 2 if timeline == "multiple-fail" else 1)
+    if timeline in {"timeline-timeout", "timeline-error"}:
+        net.tool_failures["moot_fact_timeline"] = (timeline.removeprefix("timeline-"), 1)
+    elif timeline:
+        state = "withdrawn" if timeline in {"null-meta", "incomplete"} else timeline
+        if timeline in {"multiple-mixed", "multiple-fail"}:
+            state = "active"
+        old["state"] = state
+        data = {"facts": [old]}
+        if timeline in {"multiple-mixed", "multiple-fail"}:
+            data["facts"].append(dict(old, fact_id="f2"))
+        if timeline == "missing":
+            data = {"facts": [dict(old, fact_id="other", state="withdrawn")]}
+        elif timeline == "no-facts":
+            data = {}
+        elif timeline == "null-facts":
+            data = {"facts": None}
+        net.timeline_answer = {"data": data}
+        if timeline == "null-meta":
+            net.timeline_answer["meta"] = None
+        elif timeline == "incomplete":
+            net.timeline_answer["meta"] = {"completeness": "incomplete"}
+    result = memory.decide(Decision("Release Plan", "2026-01-02", "B", "New"))
+    if expected is None:
+        assert result == []
+    else:
+        expected_ids = ["f1", "f2"] if timeline == "multiple-fail" else ["f1"]
+        assert sorted((outcome.fact_id, outcome.state) for outcome in result) == [
+            (fact_id, expected) for fact_id in expected_ids]
+        assert all(isinstance(outcome.reason, str) and outcome.reason for outcome in result)
+    calls = net.calls
+    assert sum(tool == "moot_retire_fact" for tool, _ in calls) == retire_count
+    assert sum(tool == "moot_fact_timeline" for tool, _ in calls) == timeline_count
+    retired_ids = [args["fact_id"] for tool, args in calls if tool == "moot_retire_fact"]
+    if timeline in {"multiple-mixed", "multiple-fail"}:
+        assert sorted(retired_ids) == ["f1", "f2"]
+    else:
+        assert retired_ids == ["f1"] * retire_count
+    assert all(args["subject"] == "decision dan-2x Release Plan"
+               for tool, args in calls if tool == "moot_fact_timeline")
+    assert [tool for tool, _ in calls].count("moot_file_fact") == 2
+    assert [tool for tool, _ in calls].index("moot_retire_fact") > max(
+        i for i, (tool, _) in enumerate(calls) if tool == "moot_file_fact")
+
+
+@pytest.mark.parametrize("tool", [
+    pytest.param("moot_fact_search", id="search"),
+    pytest.param("moot_file_fact", id="file"),
+])
+@pytest.mark.parametrize("failure", ["timeout", "error"])
+def test_decide_before_filing_failure(tool, failure):
+    net = MootStandIn()
+    net.tool_failures[tool] = (failure, 1)
+    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    with pytest.raises(TeamMemoryError):
+        memory.decide(Decision("Release Plan", "2026-01-01", "A", "Old"))
+    assert not any(name == "moot_retire_fact" for name, _ in net.calls)
+
+
+def test_set_milestone_status_retire_outcome():
+    net = MootStandIn()
+    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    assert memory.set_milestone_status(MilestoneStatus("2026-01-01", "A", "Started")) == []
+    net.tool_failures["moot_retire_fact"] = ("error", 1)
+    net.timeline_answer = {"data": {"facts": [dict(net.facts[0], state="active")]}}
+    result = memory.set_milestone_status(MilestoneStatus("2026-01-02", "B", "Finished"))
+    assert len(result) == 1
+    assert (result[0].state, result[0].fact_id) == ("still active", "f1")
+    assert isinstance(result[0].reason, str) and result[0].reason
+    assert [name for name, _ in net.calls].count("moot_retire_fact") == 1
+    assert [name for name, _ in net.calls].count("moot_fact_timeline") == 1
+    assert next(args["subject"] for name, args in net.calls if name == "moot_fact_timeline") == "dan-2x"
+    assert next(args["fact_id"] for name, args in net.calls if name == "moot_retire_fact") == "f1"
 
 
 def test_estate_id():

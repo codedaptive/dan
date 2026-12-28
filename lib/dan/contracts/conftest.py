@@ -57,7 +57,7 @@ from dan.contracts.program.test_seat_record import seat_record
 from dan.contracts.program.test_session import command, owned
 from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_team_memory import (
-    blank_who, other_memory, raw_handoff_memory, store_state, stray_memory, team_memory,
+    blank_who, failing_retire_memory, other_memory, raw_handoff_memory, store_state, stray_memory, team_memory,
 )
 from dan.contracts.program.test_team_memory_scopes import (
     central_memory, other_team_access, other_team_central, other_team_repo, repo_memory, scope_stores,

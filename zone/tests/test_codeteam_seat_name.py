@@ -56,3 +56,17 @@ def test_seat_is_set(manifest, seat, expected):
 def test_seat_is_set_unknown():
     with pytest.raises(ValueError):
         seat_is_set({"seats": {"unknown": "X"}}, "unknown")
+
+
+@pytest.mark.parametrize("lookup,seats", [
+    pytest.param(seat_name, "Orc", id="seat-name-string"),
+    pytest.param(seat_name, ["Orc"], id="seat-name-list"),
+    pytest.param(seat_name, 3, id="seat-name-int"),
+    pytest.param(seat_is_set, "Orc", id="seat-is-set-string"),
+    pytest.param(seat_is_set, ["Orc"], id="seat-is-set-list"),
+    pytest.param(seat_is_set, 3, id="seat-is-set-int"),
+])
+def test_non_table_seats(lookup, seats):
+    with pytest.raises(ValueError) as error:
+        lookup({"seats": seats}, "orchestrator")
+    assert "[seats]" in str(error.value)
