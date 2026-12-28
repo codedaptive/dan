@@ -299,7 +299,7 @@ team's folder, and the manifest picks one.
   other store.
 - **The one exception: a failed retire after the new fact is filed** (ported from 1.x 1c82774aa1; ADR 2062). `decide`
   and `milestone-status` file the new fact first and then retire the one it replaces. When that retire fails, the
-  verb does not raise. It reads the fact's timeline back and prints one outcome line:
+  verb does not raise. It reads the fact's timeline back and prints one line per failed retirement, `retire <fact_id>: <state>`, followed by ` (<reason>)` when a reason is present:
   - `settled`: a complete read shows the old fact withdrawn or retired. Exit 0.
   - `still active`: the old fact is still live. Exit 1.
   - `unknown`: the read is incomplete, timed out or finds no record. Exit 1.
@@ -1479,9 +1479,7 @@ Bob's priority is replacing 1.x operationally (creator #15041). Land's loop half
 gaps. Each one either closes here or stands for the reason given.
 
 **Build status.** Squash `qonxvoxmtoozrtokuvzywlytwtwuzzwk` builds the terminal identity guard, the restart
- deadline and the refusal, rebase, age and parked patrol lines. Its treatment of gone terminals differs from item 1
- below (finding `qonxvoxmtoozrtokuvzywlytwtwuzzwk#6`). The waiting-review requests in item 4 are not part of that
- squash. The remaining items have their own orders; an item counts as closed when its order lands on `develop-2.x`.
+ deadline and the refusal, rebase, age and parked patrol lines. Squash `ozsmrmvovlnwqqznzytwprvkouvlppop` brings gone and finished terminals into line with item 1: neither is running or named as an unknown owner. The waiting-review requests in item 4 are not part of those squashes. The remaining items have their own orders; an item counts as closed when its order lands on `develop-2.x`.
 1. **Stop, halt and down check identity before acting.** Before any key, `/exit`, interrupt or kill, the loop reads
    the terminal at the recorded address (`Terminals.get`). It acts only when the terminal's labels name this team and
    this seat.
