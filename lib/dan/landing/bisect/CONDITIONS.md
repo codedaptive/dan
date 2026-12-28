@@ -1,7 +1,10 @@
 - Log each probe separately from validation history — tests/unit/test_land_review_records.py::test_bisect_log_is_separate
-- Rerun the suspect before blaming it and report a passing rerun as flaky — tests/unit/test_land_review_records.py::test_bisect_confirms_suspect
-- A probe must reproduce the named failure — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
+- Confirm an earlier suspect before blaming it and report a passing rerun as flaky — tests/unit/test_landing_validation_decisions.py::test_search_confirms_an_earlier_break_before_blame
+- A probe is bad only when it has the failed run's result (fail or hung) and every target name. A different result or test, or a bare suite against a bare-suite target, is unusable and stops the search without blame — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
 - A skipped base must be probed — tests/unit/test_landing_validation_decisions.py::test_skipped_base_requires_probe
 - Shared publications preserve individual candidates — tests/unit/test_landing_validation_decisions.py::test_shared_publish_preserves_each_land_and_routes_ambiguous_blame_to_owner
 - Stop at an unproven candidate — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
-- An unrelated Jin 2 failure named suite does not identify a culprit — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
+- A Jin 2 failure not naming the target is unusable, not good — tests/unit/test_landing_validation_decisions.py::test_bisect_requires_matching_named_failure
+- A base run that cannot validate, or fails or hangs naming none of the target or only a bare suite, gives no base answer
+- A last pass that no published row holds probes no candidate and leaves the bisect undecided
+- When every probe before the failed commit passes, the failed squash is named without a confirm probe
