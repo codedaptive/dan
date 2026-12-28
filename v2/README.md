@@ -28,7 +28,7 @@ as a library) and replaces the runtime with herdr:
 
 `codeteam-type-all` and `codeteam-continue` read and send to a live recorded seat through the terminals port at its recorded address. Seats in `idle`, `done` or `error` can receive input. A seat without a run record keeps the herdr path and its identity and draft checks; hc sends do not use the draft hold. For an exit dialog, `codeteam-type-all` interrupts a recorded terminal at its address. A seat that refuses a type-all send is listed once and not retried in that run; a real run with an unreached seat exits 1.
 
-Stop, down, sleep and halt act on a recorded terminal only when its labels identify the team and seat. Halt reports an unknown owner remaining at the end and exits 1; it leaves that terminal alone.
+Stop, down, sleep and halt act on a recorded terminal only when it is live and its labels identify the team and seat. A gone or finished terminal is not running and is not named as an unknown owner. Halt leaves a live foreign-labelled terminal alone, reports it as an unknown owner if it remains, and exits 1.
 
 `restart-when-safe` stamps the first mark time. If a marked seat has not restarted safely, the loop requests its stop at the first turn end at least an hour after the mark, even with queued mail or background work. A seat on hold or already stopping is not restarted; deliveries removed for the restart are redelivered if the stop is refused.
 
