@@ -15,7 +15,7 @@ they run in a harness folder (Orc's ruling #10465).
 Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
-a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln and the like, or sed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the
+a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln and the like, or sed, gsed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the
 script from the files), among a part's words, except a part whose program only reads (read_only_program.py: grep, rg, cat...) and that no here-document feeds, naming a harness path (a relative one resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
 --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or core.worktree (from `-c`, or `--config-env` naming a variable the
 command assigns; one naming any other variable is refused, its value unknown; a relative core.worktree taken from the

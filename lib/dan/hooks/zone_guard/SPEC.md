@@ -75,7 +75,10 @@ event (argv[1]):
             An edit, a shell write, or git add, rm, mv, restore or checkout on a path under the manifest's
             top-level workshop_files, or a removal, move source, git rm, mv, restore or checkout of a folder above
             one, is refused to every session but the designer's and the docs seat's, the orchestrator's zone
-            included, whatever orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23); so is one on a
+            included, whatever orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23). Outside the
+            live checkout, a matching path whose enclosing worktrees all belong to other repositories is not treated as
+            a workshop file; an unknown repository or a destructive target containing a nested worktree keeps the match.
+            So is an edit or write on a
             file whose name starts with SPEC or INTERFACE, in any case unless an underscore follows the prefix, in a
             request folder (its Wuji record's kind "request", any zone), with the error "the docs seat writes SPEC files
             from what landed; put nothing about it in your hand-back; there are no hand-written INTERFACE files"
@@ -182,7 +185,8 @@ the guard keeps the rest (shell, make, git, worktree housekeeping).
 
 Fails open on its own errors (logged): a bug here must not stop the team. Three kinds of unreadable input refuse the
 call instead: a ValueError or RecursionError a check raises on its input (decide.py, mode_packages.py,
-unreadable_input.py), a command line tokens() cannot read, outside packages-only sessions (check_command; but a
+unreadable_input.py), a command line tokens() cannot read, on lanes and staff seats (check_command; an unwalled
+packages-only lane lets an unreadable line through after judging substitutions and checking protected files; but a
 runner's argument that inner_git re-feeds, with no dollar-quote, is cut at a comment-starting `#`: with
 a ` ; ` or newline after it, the argument is judged with its comments taken out, and when that rest is unreadable and the argument holds no backslash, no ` ; ` and no `<<`, only the text before its quote that never closes is judged (the rest refused as unreadable otherwise), else, with a backslash, the
 whole argument, else, when it is unreadable, the part before the `#`; with no such `#` and no backslash it is data when it is unreadable and
