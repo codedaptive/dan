@@ -297,13 +297,10 @@ def docs_review_steps(tmp_path, monkeypatch, case, land):
     return steps, ctx
 
 
-class AllTerminals(FakeTerminals):
+class RecordingTerminals(FakeTerminals):
     def __init__(self):
         super().__init__()
         self.operations = []
-
-    def list(self, labels=None, machine=None):
-        return self.list_all(labels, machine)
 
     def kill(self, terminal, machine=None):
         self.operations.append(("kill", terminal))

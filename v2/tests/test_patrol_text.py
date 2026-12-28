@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
-from dan.model.patrol import WAKES
+from dan.model.patrol import ROUTING, WAKES
 from dan.scheduler import runtime_patrol
 
 from loop_support import make_runtime
@@ -58,4 +58,4 @@ def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatc
     assert args[:5] == ('general', 'codeteam', 'REQUEST', 'Orc-Test', 'orc')
     assert kwargs == {'ride': True}
     assert "get pushed" not in args[5]
-    assert 'BRANCHES: 1 here' in args[5]
+    assert args[5] == ROUTING + 'BRANCHES: 1 here'

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dan.lists.reports import milestone_lines
 from dan.manifest.seats import seat_name
-from dan.model.patrol import TEXT
+from dan.model.patrol import ROUTING, TEXT
 from dan.patrol.findings import findings
 from dan.patrol.layout_drift_report import layout_drift_report
 from dan.patrol.record import record
@@ -94,6 +94,6 @@ def patrol(self, status, st, now):
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:
         self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
-                       TEXT + " | ".join(rest), ride=True)
+                       ROUTING + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)

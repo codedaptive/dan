@@ -65,9 +65,9 @@ class _Views(FakeTerminals):
         for seat in team.sessions():
             self.run(seat.key, str(team.dir), ["bash"], labels={"dan.team": team.product, "dan.seat": seat.agent})
 
-    def list(self, labels=None, machine=None):
-        if labels is None:
-            return super().list(labels, machine)
+    def list(self, labels=None, machine=None, finished=False):
+        if finished or labels is None:
+            return super().list(labels, machine, finished)
         self.polls += 1
         view = self.views[min(self.polls, len(self.views)) - 1]
         shown = set()

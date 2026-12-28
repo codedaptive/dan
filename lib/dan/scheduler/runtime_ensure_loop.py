@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dan.manifest.tab import Tab
+from dan.manifest.tab_label import tab_label
 from dan.model.team_session import team_session
 from dan.seat.seat_labels import seat_labels
 from dan.team.constants import CODETEAM2
@@ -19,9 +20,9 @@ def ensure_loop(self) -> Terminal | None:
     if self.loop_alive():
         return None
     labels = seat_labels(self.team.product, "loop")
-    for terminal in self.terminals.list(labels=labels):
+    for terminal in self.terminals.list(labels=labels, finished=True):
         if terminal.state == "live":
             self.terminals.kill(terminal.address)
         self.terminals.rm(terminal.address)
     return self.terminals.run("loop", str(self.team.data.root), [str(CODETEAM2), "run", str(self.team.manifest)],
-                              labels=labels | {"herdr.tab": Tab.TEAM})
+                              labels=labels | {"herdr.tab": tab_label(self.team.product, Tab.TEAM)})
