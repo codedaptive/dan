@@ -118,12 +118,20 @@ def test_hung_job_fails_even_with_a_success_exit():
     assert lines == ["HUNG tests A (0 s)", "  | progress", "  | zone-test: HUNG"]
 
 
-def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group():
+@pytest.mark.parametrize("zombie", [False, True], ids=["existing", "zombie"])
+def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group(monkeypatch, zombie):
     ports = memory()
     ports.proc.programs["job"] = lambda inv: (int(inv.argv[-1]), Result(0))
     running, ended = [ports.proc.start_job(["job", duration], new_session=True) for duration in ("10", "0")]
+    jobs = [("a", 0.0, running), ("b", 0.0, ended)]
+    if zombie:
+        pid = ports.proc.start_job(["job", "10"], new_session=True)
+        alive = ports.proc.pid_alive
+        assert alive(pid)
+        monkeypatch.setattr(ports.proc, "pid_alive", lambda other, **kwargs: other != pid and alive(other, **kwargs))
+        jobs.append(("zombie", 0.0, pid))
     with patch.object(ports.proc, "signal", wraps=ports.proc.signal) as send:
-        stop_steps(ports, [("a", 0.0, running), ("b", 0.0, ended)])
+        stop_steps(ports, jobs)
     send.assert_called_once_with(running, signal.SIGTERM, group=True)
     assert ports.proc.wait(running) == -signal.SIGTERM
     assert ports.proc.wait(ended) == 0
