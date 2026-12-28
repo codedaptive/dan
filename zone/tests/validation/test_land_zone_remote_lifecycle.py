@@ -14,7 +14,7 @@ from dan.program.landing import open_landing
 
 @pytest.mark.parametrize("case", ["failed-push-recovery", "replay", "checkpoint", "failed-join-recovery"])
 def test_zone_remote_lifecycle(tmp_path, monkeypatch, case):
-    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    binary = shutil.which(ccwuji_binary(os.path.expanduser, os.path.exists))
     if binary is None:
         pytest.fail("ccwuji is unavailable at the path used by the Wuji port")
     home = tmp_path / "home"

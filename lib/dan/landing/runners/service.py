@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 from dan.landing.review.reports import halted
@@ -8,7 +9,7 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def cmd_service(ports: LandingPorts, team: Team, a) -> None:
+def cmd_service(ports: LandingPorts, team: Team, a, *, system: str = sys.platform) -> None:
     """Install, remove or report the queue-run and validate-run launchd jobs.
 
     Install skips a job whose plist already holds the bytes it would write and which launchctl shows loaded: no
@@ -21,6 +22,8 @@ def cmd_service(ports: LandingPorts, team: Team, a) -> None:
     Label as install does. All restart on exit and idle while the team is halted; restart requests exit
     between whole jobs.
     """
+    if system != "darwin" or ports.uid is None:
+        die(ports, "service: launchd jobs run on macOS only", 1)
     uid = ports.uid
     failed = []
     jobs = service_jobs(ports, team)

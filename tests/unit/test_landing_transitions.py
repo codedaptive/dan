@@ -149,7 +149,7 @@ def test_published_batch_moves_once(landing_case, monkeypatch, failed):
     assert [call.args[2] for call in publish.call_args_list] == ["APP", "WEB"]
     for call, member in zip(publish.call_args_list, members, strict=True):
         assert call.args[3]["commit"] == member["commit"]
-        assert call.kwargs == dict(recheck=False, published="tip", moves=False)
+        assert call.kwargs == dict(recheck=False, published="tip", moves=False, heads=False)
         assert call.args[3]["result_ids"] == ["proof"]
     moves.assert_called_once_with(ports, team, "app", "APP", "land-verdict")
 

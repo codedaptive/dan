@@ -17,7 +17,7 @@ from dan.program.landing import open_landing
 
 @pytest.mark.parametrize("case", ["exact", "sibling", "parent", "linked"])
 def test_folder_remove_preserves_ting_registrations(tmp_path, monkeypatch, capsys, case):
-    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    binary = shutil.which(ccwuji_binary(os.path.expanduser, os.path.exists))
     if binary is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     home = tmp_path / "home"

@@ -14,7 +14,7 @@ from dan.program.landing import open_landing
 
 
 def test_join_during_zit_runs_again_on_new_tip(tmp_path, monkeypatch, capsys):
-    binary = shutil.which(ccwuji_binary(os.path.expanduser))
+    binary = shutil.which(ccwuji_binary(os.path.expanduser, os.path.exists))
     if binary is None:
         pytest.fail("ccwuji is unavailable at the path used by the Wuji port")
     home = tmp_path / "home"

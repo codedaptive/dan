@@ -205,6 +205,7 @@ def parser():
     sp.add_parser("accept-positions")
     p = sp.add_parser("keep-sync")
     p.add_argument("branch")
+    sp.add_parser("heads-push")
     sp.add_parser("docs-next")
     sp.add_parser("docs-done").add_argument("id", type=int)
     sp.add_parser("docs-review-count")

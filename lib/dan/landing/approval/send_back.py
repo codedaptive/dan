@@ -9,7 +9,6 @@ import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.folders.guards import jj_failures, require_landing
-from dan.landing.records.record_result import record_result
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -87,7 +86,7 @@ def cmd_send_back(ports: LandingPorts, team, a):
     (exit 5) without dropping approval. For each kept finding, record the first `Kind: <tag>` in WHAT as "kind": <tag>.
     The new round is the record's top level; an existing record's rounds are kept under "earlier" (_earlier).
     Under the approvals lock it refuses (exit 5) a change whose commit is already on base: nothing is recorded, the
-    approval stays and nobody is told. The approval is dropped after the lock is released."""
+    approval stays and nobody is told."""
     require_landing(ports, "send-back", team)
     _check_findings(ports, a)
     kept = _sendable(ports, a)
@@ -123,11 +122,7 @@ def cmd_send_back(ports: LandingPorts, team, a):
                 **earlier,
             },
         )
-        record_result(
-            ports, team, "approval", "fail", current, zone, "kong",
-            [f"land/sent-back/{change_id}.json"], replaces=(previous,),
-        )
-    approval_storage.drop_approval(ports, team, zone, current)
+    approval_storage.drop_approval(ports, team, zone, current, "kong", [f"land/sent-back/{change_id}.json"])
     listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
     recipient = folders_coordinators.zone_coordinator(team, zone)
     team.notify(

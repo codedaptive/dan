@@ -48,9 +48,8 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
     squash out again (outside the approvals lock): still out, the record is removed under the approvals lock and the
     failure stands; retired, the record stays, its review is closed, its fixes entry carried and Kong (and Nagatha
     when approved) told (exit 1); unreadable, the record, its review and its fixes entry stay and nobody is told
-    (exit 1). After codeteam_jj.withdraw returns: close its review (drop_squash_review, which takes the approvals lock
-    itself; the flock is not re-entrant) and carry its fixes entry to the zone's next squash (drop_fixes) instead of
-    dropping it, since its work stays on the zone.
+    (exit 1). After codeteam_jj.withdraw returns: close its review (drop_squash_review) and
+    carry its fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its work stays on the zone.
     Returns its change ID, codeteam_jj.withdraw's Squash and the commit the zone's approval named before (or None)."""
     key = f"zone/{a.zone}"
     with jj_failures(ports, f"squash-withdraw {a.zone}"), ExitStack() as held:
@@ -106,9 +105,6 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                     },
                 )
                 saved = commit
-            # The ref keeps the archived commit (the squash's pre-withdraw commit) reachable once its change ID is
-            # retired. Written before any library write: a failure here finds the squash still out, so the record is
-            # removed and its review stands for a rerun.
             r = git(ports, team.repo, "update-ref", ref, commit, check=False)
             if r.returncode != 0:
                 die(
@@ -118,7 +114,6 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                     1,
                 )
 
-        # The ZIT lock is held here and its flock is not re-entrant, so the withdraw is told not to take it again.
         try:
             made = ports.history.withdraw(team.repo, folder, origin, key, lock=lambda path: nullcontext(), keep=keep)
         except BaseException as e:
@@ -136,7 +131,6 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                 )
             raise
         approval_storage.drop_squash_review(ports, team, a.zone, made.commit_id, change_id)
-        # Caught here: jj_failures would turn a ValueError into exit 1, saying the withdraw that happened failed.
         try:
             drop_fixes(ports, team, change_id, a.zone)
         except (OSError, ValueError) as e:
@@ -169,7 +163,7 @@ def _settle_failed_withdraw(
 ):
     """After a failure escaping codeteam_jj.withdraw once the withdrawal is recorded, with the ZIT lock still held. The
     squash still out: remove the record under the approvals lock and return, so the caller re-raises the failure. Its change
-    ID retired: keep the record, close its review (drop_squash_review takes the approvals lock itself), carry its
+    ID retired: keep the record, close its review (drop_squash_review), carry its
     fixes entry to the zone's next squash (drop_fixes), tell Kong and Nagatha as a withdraw that succeeds does
     (_tell_withdrawn) and exit 1. Whether it is out cannot be read: keep the record, so G8 never publishes the change,
     leave its review and fixes entry, tell nobody, and exit 1; a rerun overwrites the record only while the squash is

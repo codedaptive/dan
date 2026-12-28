@@ -16,7 +16,7 @@ from dan.testing.wujiflow import history_store, joined_request, saved_request
 from dan.wujiflow.api import Workflow
 
 
-@pytest.mark.parametrize("prior", ["previous", "sent-back", "none", "with-fix"])
+@pytest.mark.parametrize("prior", ["previous", "sent-back", "none", "with-fix", "rework"])
 def test_cmd_approve_result(landing_case, prior):
     ports, team = landing_case
     team.m = {"land": {"enabled": True}}
@@ -46,29 +46,36 @@ def test_cmd_approve_result(landing_case, prior):
     path = team.root / "results/a.jsonl"
     ports.files.ensure_folder(path.parent)
     seeds = []
-    if prior in ("previous", "sent-back"):
-        revision = "P" if prior == "previous" else commit
-        seed = {"id": "approval-old" if prior == "previous" else "approval-sent", "name": "approval",
-                "outcome": "pass" if prior == "previous" else "fail", "revision": revision, "scope": "a",
+    if prior in ("previous", "sent-back", "rework"):
+        revision = commit if prior == "sent-back" else "P"
+        seed = {"id": "approval-sent" if prior == "sent-back" else "approval-old", "name": "approval",
+                "outcome": "fail" if prior == "sent-back" else "pass", "revision": revision, "scope": "a",
                 "at": "1970-01-01T00:01:39Z", "actor": "kong",
-                "evidence": ["land/approvals/P.json" if prior == "previous" else "land/sent-back/change.json"]}
+                "evidence": ["land/sent-back/change.json" if prior == "sent-back" else "land/approvals/P.json"]}
         seeds.append(seed)
         ports.files.write_text(path, json.dumps(seed) + "\n")
-    if prior == "previous":
+    if prior in ("previous", "rework"):
         ports.files.ensure_folder(team.dir / "approvals")
         team.save_record(team.dir / "approvals/P.json", {"commit_id": "P", "zone": "a", "how": "review"})
+    if prior == "rework":
+        team.save_record(team.dir / LANDING_FILE, {"change_id": "change", "zone": "a", "commit": "P"})
     cmd_approve(ports, team, SimpleNamespace(change=commit, commit=commit, with_fix="fix" if prior == "with-fix" else None))
     rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
-    assert len(rows) == len(seeds) + 1 and rows[:-1] == seeds
+    assert len(rows) == len(seeds) + 1 + (prior == "rework") and rows[:len(seeds)] == seeds
     ids = [row["id"] for row in rows]
     assert len(ids) == len(set(ids))
     assert all(isinstance(row["id"], str) and re.fullmatch(r"[a-z0-9-]{1,40}", row["id"])
                and row["id"].startswith(row["name"] + "-") for row in rows)
+    if prior == "rework":
+        rows[1].pop("id")
+        assert rows[1] == {"name": "approval", "outcome": "fail", "revision": "P", "scope": "a",
+                           "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                           "evidence": [f"land/approvals/{commit}.json"], "supersedes": "approval-old"}
     rows[-1].pop("id")
     assert rows[-1] == {"name": "approval", "outcome": "held" if prior == "with-fix" else "pass", "revision": commit, "scope": "a",
                         "at": "1970-01-01T00:01:40Z", "actor": "kong",
                         "evidence": [f"land/approvals/{commit}.json"],
-                        **({"supersedes": seeds[0]["id"]} if seeds else {})}
+                        **({"supersedes": "approval-old" if prior == "rework" else seeds[0]["id"]} if seeds else {})}
 
 
 def test_approve_docs_seat_result(landing_case):
@@ -104,15 +111,21 @@ def test_cmd_send_back_result(landing_case):
     ports.files.write_text(path, json.dumps(seed) + "\n")
     cmd_send_back(ports, team, SimpleNamespace(change=commit, commit=commit, finding=[("a/file:1", "1", "wrong")]))
     rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
-    assert len(rows) == 2 and rows[0] == seed
+    assert len(rows) == 3 and rows[0] == seed
     ids = [row["id"] for row in rows]
     assert len(ids) == len(set(ids))
     assert all(isinstance(row["id"], str) and re.fullmatch(r"[a-z0-9-]{1,40}", row["id"])
                and row["id"].startswith(row["name"] + "-") for row in rows)
-    rows[-1].pop("id")
-    assert rows[-1] == {"name": "approval", "outcome": "fail", "revision": commit, "scope": "a",
-                        "at": "1970-01-01T00:01:40Z", "actor": "kong",
-                        "evidence": [f"land/sent-back/{change}.json"], "supersedes": "approval-old"}
+    for row in rows[1:]:
+        row.pop("id")
+    assert rows[1:] == [
+        {"name": "approval", "outcome": "fail", "revision": commit, "scope": "a",
+         "at": "1970-01-01T00:01:40Z", "actor": "kong",
+         "evidence": [f"land/sent-back/{change}.json"], "supersedes": "approval-old"},
+        {"name": "approval", "outcome": "fail", "revision": "P", "scope": "a",
+         "at": "1970-01-01T00:01:40Z", "actor": "kong",
+         "evidence": [f"land/sent-back/{change}.json"], "supersedes": "approval-old"},
+    ]
 
 
 @pytest.mark.parametrize("how,prior_id,outcome,write", [

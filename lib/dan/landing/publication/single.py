@@ -20,6 +20,7 @@ from dan.landing.land_files import (
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.publication import gate
 from dan.landing.publication.die_if_checked_out import die_if_checked_out
+from dan.landing.publication.heads_publish import publish_heads
 from dan.landing.reach.dependencies import reach
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
@@ -43,6 +44,7 @@ def publish_landing(
     no_new_failure: bool = False,
     published: str | None = None,
     moves: bool = True,
+    heads: bool = True,
 ) -> None:
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
@@ -102,6 +104,7 @@ def publish_landing(
     checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)
     ports.files.remove(team.dir / LANDING_FILE)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")
+    heads = publish_heads(ports, team, target) if heads else 0
     _end_published_set(ports, team, rec["zone"])
     publication_followups.close_published_fixes(ports, team, rec["change_id"], target, rec["commit"])
     file_held_findings(ports, team, rec["zone"], row)
@@ -111,6 +114,8 @@ def publish_landing(
     checks_owed.file_placeless(ports, team, rec)
     if moves:
         publication_followups.queue_zone_moves(ports, team, rec["zone"], change, step)
+    if heads:
+        raise SystemExit(heads)
 
 
 def _end_published_set(ports: LandingPorts, team: Team, zone: str) -> None:

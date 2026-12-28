@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import json
 import sys
-from errno import ENOENT
 from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.records.object_rows import read_object_rows
 from dan.landing.shared.commands import GATE, git, now
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -15,32 +14,13 @@ from dan.ports.team import LandingTeam as Team
 def require_tool_check(ports: LandingPorts, team: Team, rec: dict) -> dict:
     tree = Path(rec["tree"])
     head = git(ports, tree, "rev-parse", "HEAD^{tree}").stdout.strip()
-    row = next((row for row in reversed(_rows(ports, team.dir / "checks" / f"{rec['wo']}.jsonl"))
+    row = next((row for row in reversed(read_object_rows(ports, team.dir / "checks" / f"{rec['wo']}.jsonl"))
                 if row.get("tree") == head), None)
     if row is None or row.get("exit") != 0:
         print(f"join {rec['wo']}: no passing tool-check on its last commit's tree; run codeteam-land {team.manifest} "
               f"tool-check --wo {rec['wo']} in {tree}, then join again")
         sys.exit(GATE)
     return row
-
-
-def _rows(ports: LandingPorts, path: Path) -> list[dict]:
-    """The JSON object lines of path, in file order; none when it is missing."""
-    try:
-        lines = ports.files.read_text(path).splitlines()
-    except OSError as exc:
-        if exc.errno != ENOENT:
-            raise
-        return []
-    rows = []
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
 
 
 def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict) -> bool:

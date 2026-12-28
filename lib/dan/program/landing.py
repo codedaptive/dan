@@ -62,6 +62,7 @@ from dan.landing.shared.commands import (
     tool_path,
 )
 from dan.landing.shared.records import team_type
+from dan.landing.validation.local_load import local_load
 from dan.paths.queue import queue_path
 from dan.ports.landing import LandingPorts
 from dan.ports.session import Backup, BackupPorts
@@ -117,14 +118,14 @@ class LocalLanding(LocalServices, LandingPorts):
     exclude = cached_property(lambda self: partial(exclude, self._exclusions))
 
 
-def landing_ports(here, *, runtime=None):
+def landing_ports(here, *, runtime=None, getuid=getattr(os, "getuid", None)):
     """Compose the landing services shared by the entry, manifest checker and session planner."""
     files = runtime.files if runtime is not None else LocalFiles()
     clock = runtime.clock if runtime is not None else SystemClock()
     ports = LocalLanding(
         files=files, clock=clock, here=here, zone_tool_path=here / "zone-tool",
         environment=os.environ.copy, emit=print, stderr=lambda: sys.stderr, python=sys.executable,
-        uid=os.getuid(), manifest_scope=manifest_scope,
+        uid=getuid() if getuid is not None else None, manifest_scope=manifest_scope,
         zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=partial(load_walls, files=files),
         exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
         graph=os.environ.get("CODETEAM_CODEGRAPH") or "codegraph", ting=os.environ.get("CODETEAM_CCTING") or "ccting",
@@ -148,7 +149,7 @@ def open_landing(here):
     ports.run_tool = run_tool
     ports.output = ports.stdout = print
     ports.error = ports.diagnostic = lambda *args, **kwargs: print(*args, file=sys.stderr, **kwargs)
-    ports.local_load = lambda: os.getloadavg()[0]
+    ports.local_load = partial(local_load, getattr(os, "getloadavg", None))
     ports.docs_queue = partial(DocumentationJobs, ports.files, ports.clock)
     ports.root = ports.here.parent
     ports.entry = ports.here / "codeteam-land"
@@ -211,12 +212,18 @@ def open_landing(here):
     return ports
 
 
-def _configure_ssh(ports):
+def _configure_ssh(ports, *, environ=os.environ, os_name=os.name):
     own = str(ports.here / "codeteam-own")
-    ssh = os.environ.get("GIT_SSH_COMMAND", "")
+    ssh = environ.get("GIT_SSH_COMMAND", "")
     ports.own = own
-    if "BatchMode=yes" not in ssh or "timeout" not in ssh or "codeteam-own" not in ssh:
-        os.environ["GIT_SSH_COMMAND"] = (
-            f"{shlex.quote(own)} /usr/bin/timeout 900 ssh -o ConnectTimeout=20 "
-            "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes"
-        )
+    command = (
+        "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+        "-o ServerAliveCountMax=4 -o BatchMode=yes"
+    )
+    if os_name == "nt":
+        keep = "BatchMode=yes" in ssh and "timeout" not in ssh and "codeteam-own" not in ssh
+    else:
+        keep = "BatchMode=yes" in ssh and "timeout" in ssh and "codeteam-own" in ssh
+        command = f"{shlex.quote(own)} /usr/bin/timeout 900 {command}"
+    if not keep:
+        environ["GIT_SSH_COMMAND"] = command

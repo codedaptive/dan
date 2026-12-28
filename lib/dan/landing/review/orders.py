@@ -1,6 +1,5 @@
 """Orders for landing reviews."""
-import json
-
+from dan.landing.review.held_requests import held_requests
 from dan.landing.shared.commands import die, now
 from dan.ports.landing import LandingPorts
 
@@ -12,15 +11,8 @@ def cmd_wo_hold(team, a, *, ports: LandingPorts):
     list the held ones. The mark also takes the work order out of patrol's running-lead count (which SERIAL and IDLE
     WITH WORK judge) and out of DEAD LEAD judgement; it can still be pulled or joined."""
     if not a.wo:
-        for f in sorted(ports.files.glob(team.dir / "wo", "*.json")):
-            if f.name.endswith((".landed.json", ".retired.json")):
-                continue
-            try:
-                rec = json.loads(ports.files.read_text(f))
-            except (OSError, ValueError):
-                continue
-            if rec.get("held"):
-                print(f"{rec['wo']}  {rec['zone']}  held {rec['held']['at']}: {rec['held']['because']}")
+        for row in held_requests(ports, team):
+            print(f"{row['wo']}  {row['zone']}  held {row['held']['at']}: {row['held']['because']}")
         return
     if a.release:
         _wo_hold_release(team, a, ports=ports)

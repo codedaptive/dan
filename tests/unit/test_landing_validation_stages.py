@@ -43,8 +43,13 @@ def test_admission_prunes_dead_runs_and_cleans_up_on_error(ports):
     assert list(ports.files.glob(stages, "*.json")) == [stages / "live.json"]
 
 
-@pytest.mark.parametrize("exit_code", [0, 2])
-def test_buildq_consumes_request_once_and_only_for_matching_queue(ports, exit_code):
+@pytest.mark.parametrize("exit_code, uid", [
+    pytest.param(0, 501, id="success"),
+    pytest.param(2, 501, id="failure"),
+    pytest.param(0, None, id="no-uid"),
+])
+def test_buildq_consumes_request_once_and_only_for_matching_queue(ports, exit_code, uid):
+    ports.uid = uid
     agents = ports.home / "Library/LaunchAgents"
     ports.files.ensure_folder(agents)
     qdir = ports.buildq_dir()
@@ -63,10 +68,14 @@ def test_buildq_consumes_request_once_and_only_for_matching_queue(ports, exit_co
     assert buildq_restart_step(ports, team)
     assert not ports.files.exists(marker)
     assert not buildq_restart_step(ports, team)
-    argv = ["launchctl", "kickstart", "-k", "gui/501/ours"]
-    assert [child.invocation.argv for child in ports.proc.processes.values()] == [tuple(argv)]
-    message = (f"Could not restart ours at 1234567890: Command {argv!r} returned non-zero exit status 2.; "
-               "restart it by hand") if exit_code else "Restarted ours for main 1234567890"
+    if uid is None:
+        assert not ports.proc.processes
+        message = "launchd is unavailable here, so ours was not restarted for main 1234567890; restart it by hand"
+    else:
+        argv = ["launchctl", "kickstart", "-k", "gui/501/ours"]
+        assert [child.invocation.argv for child in ports.proc.processes.values()] == [tuple(argv)]
+        message = (f"Could not restart ours at 1234567890: Command {argv!r} returned non-zero exit status 2.; "
+                   "restart it by hand") if exit_code else "Restarted ours for main 1234567890"
     team.notify.assert_called_once_with("Orc-Dan2x", "NOTE", message)
 
 

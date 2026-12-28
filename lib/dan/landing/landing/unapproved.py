@@ -6,7 +6,8 @@ import dan.landing.approval.returns as approval_returns
 import dan.landing.landing.assemble as landing_assemble
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.waiting as landing_waiting
-from dan.landing.approval.records import approval_files, approval_record
+from dan.landing.approval.approvals_at import approvals_at
+from dan.landing.approval.records import approval_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -33,25 +34,20 @@ def unapproved_members(ports: LandingPorts, team: Team, rec: dict) -> list[dict]
 
 
 def _reworked(ports: LandingPorts, team: Team, member: dict) -> bool:
-    """Whether the zone's standing approval (approval_record) names a commit other than the member's and no approval
-    of the zone at the member's commit exists, published or not (approval_files; a record with no "zone" counts as the
-    member's zone): the squash was approved again at another commit after G6 landed it, and save_approval removed the
-    landed commit's record (a plain re-record while the landing waits keeps it, so that is not reworked). No
-    standing approval lists nothing here."""
+    """Whether the zone's standing approval (approval_record) names a commit other than the member's and approvals_at
+    finds none at the member's commit: the squash was approved again at another commit after G6 landed it, and
+    save_approval removed the landed commit's record (a plain re-record while the landing waits keeps it, so that is
+    not reworked). No standing approval lists nothing here."""
     standing = approval_record(ports, team, member["zone"])
     if standing is None or standing.get("commit_id") == member["commit"]:
         return False
-    return not any(
-        approval.get("commit_id") == member["commit"] and approval.get("zone", member["zone"]) == member["zone"]
-        for _, approval in approval_files(ports, team)
-    )
+    return not approvals_at(ports, team, member["zone"], member["commit"])
 
 
 def _approved_after(ports: LandingPorts, team: Team, member: dict, round_: dict) -> bool:
-    """Whether an approval at the member's commit (approval_files: commit_id is the commit and zone is the member's,
-    or an old-form record with no "zone") has "approved" at or after the round's time, published or not (the
-    published-inclusive read sent_back_open._approved_since makes, keyed here by commit): a land-verdict pass retried after this squash's approval was marked
-    published (publish_landing, base already moved) still finds it.
+    """Whether an approval at the member's commit (approvals_at) has "approved" at or after the round's time (the
+    published-inclusive read sent_back_open._approved_since makes, keyed here by commit): a land-verdict pass retried
+    after this squash's approval was marked published (publish_landing, base already moved) still finds it.
 
     send-back drops the approval, so only Kong approving that commit again answers the round; an approval of the zone
     at another commit does not. Bad or unreadable times leave the round open, so nothing publishes on bad data."""
@@ -61,8 +57,7 @@ def _approved_after(ports: LandingPorts, team: Team, member: dict, round_: dict)
             return False
         return any(
             dt.datetime.fromisoformat(approval["approved"]) >= sent
-            for _, approval in approval_files(ports, team)
-            if approval.get("commit_id") == member["commit"] and approval.get("zone", member["zone"]) == member["zone"]
+            for approval in approvals_at(ports, team, member["zone"], member["commit"])
         )
     except (OSError, ValueError, KeyError, TypeError):
         return False

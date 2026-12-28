@@ -289,3 +289,68 @@ def test_land_verdict_fault_preserves_landing(land_case, kind):
         positions = json.loads(ports.files.read_text(team.dir / POSITIONS_FILE))
         assert positions["refs"][f"refs/heads/{team.integration}"] == position
         assert positions["by"] == "land-verdict"
+
+
+@pytest.mark.parametrize("scenario,has_g7", [
+    ("single", True), ("single", False), ("batch", True), ("batch", False),
+    ("off-path", True), ("off-path", False),
+])
+def test_land_verdict_removes_approval_result(land_case, scenario, has_g7):
+    ports, team, folder = land_case
+    team.zones = {"land": ["land"], "other": ["other"]}
+    git, repo = ports.git_history, str(team.repo)
+    git.init(repo)
+    git.working(repo).files["land/file"] = b"base"
+    git.stage(repo)
+    base = git.commit(repo, "base")
+    git.working(repo).files["land/file"] = b"changed"
+    git.stage(repo)
+    position = git.commit(repo, "landed")
+    git.add_worktree(repo, str(folder), position, branch=team.integration)
+    git.reset(repo, base)
+    ports.proc.programs["git"] = lambda invocation: (0, Result(0, git.resolve(repo, invocation.argv[-1]).encode()))
+    ports.landing_members = landing_members
+    ports.files.ensure_folder(team.repo / ".git")
+    ports.files.write_text(team.dir / "ccwuji-setup.json", "{}")
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/integration": position}})
+    ports.history.reset_integration = Mock(side_effect=lambda where, branch, origin: (git.reset(str(where), origin), origin)[1])
+    member = {"change_id": "A", "zone": "land", "commit": position, "v55_set": "pair"}
+    partner = {"change_id": "B", "zone": "other", "commit": base, "v55_set": "pair"}
+    team.save_record(team.dir / "approvals" / f"{position}.json", {"commit_id": position, "zone": "land"})
+    team.save_record(team.dir / "approvals" / f"{base}.json", {"commit_id": base, "zone": "other"})
+    results = team.root / "results/land.jsonl"
+    ports.files.ensure_folder(results.parent)
+    seed = {"id": "approval-old", "name": "approval", "outcome": "pass", "revision": position, "scope": "land",
+            "at": "1970-01-01T00:01:39Z", "actor": "kong", "evidence": ["land/approvals/old.json"]}
+    ports.files.write_text(results, json.dumps(seed) + "\n")
+    partner_results = team.root / "results/other.jsonl"
+    partner_seed = {"id": "approval-partner", "name": "approval", "outcome": "pass", "revision": base,
+                    "scope": "other", "at": "1970-01-01T00:01:39Z", "actor": "kong",
+                    "evidence": ["land/approvals/partner.json"]}
+    ports.files.write_text(partner_results, json.dumps(partner_seed) + "\n")
+    if has_g7:
+        ports.files.write_text(team.root / "results/integration.jsonl", json.dumps({
+            "id": "g7-proof", "name": "g7-passed", "outcome": "fail", "revision": position,
+            "scope": "integration", "at": "1970-01-01T00:01:39Z", "actor": "codeteam-land",
+            "evidence": ["land/landed.log"]}) + "\n")
+    entry = {"step": STEP, "check": None, "tests": []}
+    rec = {"time": "2026-01-01T00:00:00", "base": base, "position": position,
+           "g7": [{"step": STEP, "command": "run-one"}], "g7_failures": [entry]}
+    rec.update({"batch": [member, partner]} if scenario == "batch" else member)
+    team.save_record(team.dir / LANDING_FILE, rec)
+    record = folder / "record.json"
+    ports.files.write_text(record, json.dumps({"result": "PASS"}))
+    ports.proc.programs["/bin/sh"] = lambda invocation: (
+        0, Result(0) if invocation.argv[1] == "-n" else
+        Result(0, f"zone-test: PASS (exit 0); record {record}\n".encode()))
+    failure = "elsewhere/file:1 wrong" if scenario == "off-path" else "land/file:1 wrong"
+    verdict.cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict="fail", failure=[failure]))
+    rows = [json.loads(line) for line in ports.files.read_text(results).splitlines()]
+    assert len(rows) == 2 and rows[0] == seed
+    rows[-1].pop("id")
+    assert rows[-1] == {"name": "approval", "outcome": "fail", "revision": position, "scope": "land",
+                        "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                        "evidence": ["g7-proof" if has_g7 else "land/landed.log"], "supersedes": "approval-old"}
+    if scenario == "batch":
+        assert ports.files.exists(team.dir / "approvals" / f"{base}.json")
+        assert [json.loads(line) for line in ports.files.read_text(partner_results).splitlines()] == [partner_seed]
