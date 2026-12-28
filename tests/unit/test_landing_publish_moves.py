@@ -246,6 +246,12 @@ def test_squash_wos(landing_case, header, messages, range_name, expected):
             id="sent-back",
         ),
         pytest.param(
+            [{"commit_id": "A", "zone": "app", "approved": "2026-12-02T00:00:00+00:00"}],
+            True,
+            [{"change_id": "X", "zone": "app", "commit": "A"}],
+            id="sent-back-equal-time-fail-wins",
+        ),
+        pytest.param(
             [{"commit_id": "A", "zone": "app", "approved": "2026-12-03T00:00:00+00:00"}],
             True,
             [],
