@@ -131,7 +131,11 @@ For each group, in this order:
    decides.
    - Each disagreement is appended as one `policy-shadow` row to `<team root>/results/policy-shadow.jsonl`, beside the §3 results (the landing record holds one waiting landing and takes no rows): transition, revision, both answers
      and the reasons.
-   - A `PolicyFault` in shadow is a row, never a stop.
+   - A `PolicyFault` in shadow is a row, never a stop. G6, G8 and moved-squash approval now evaluate in shadow;
+     G8 compares a successful publish with true and an evidence-missing refusal with false. Other publish outcomes
+     have no comparison, so only a fault is recorded, with `today` null. An unreadable results file is a
+     `bad-results` fault; an I/O error from evaluation is an `io-error` fault. A row that cannot be written emits
+     a NOTE and does not stop the step. Rows also include `scope` and `at`.
 2. **Switch.** `evaluate` decides, and today's check is removed in the same order (rule 1: no shim, no flag).
    - The switch is made only after the shadow rows for the group show no differences on the trial (§5) and on at
      least one real landing and publish.

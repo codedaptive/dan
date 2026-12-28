@@ -10,6 +10,7 @@
 - Configured Jin checks take precedence over lane commands
 - The checked-out lab base advances by fast-forward only — tests/unit/test_landing_review_boundaries.py::test_checked_out_lab_base_moves_by_fast_forward_only
 - A skipped step leaves the other step’s verdict in force — tests/unit/test_landing_jobs.py::test_skipped_step_leaves_other_verdict_in_force
+- An approved landing-set member's READY names members still waiting, or says its approved set lands together. Docs-seat and carried approvals use the same wording; a squash outside a set keeps the crosses-zones wording
 - Read both single and batch landing members — tests/unit/test_landing_membership.py::test_landing_members
 - Select the innermost indexed function or method at the reported line — tests/unit/test_landing_membership.py::test_innermost_symbol
 - Count a deleted hunk at its new-side line — tests/unit/test_landing_membership.py::test_new_side_hunks_include_deletions

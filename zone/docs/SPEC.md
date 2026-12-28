@@ -2325,7 +2325,7 @@ use the published fallback.
     the printed lines) and its current commit; the approval is saved under the zone whose squash out is at that commit
     (`zone_at_commit`, exit 5 when none). Without COMMIT it re-records the approval at the current commit when it is kept
     (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
-    --since-approval, then approve <change> <current>`. Each approval `approve` saves, here and with `--with-fix`, sends one READY to the integration builder (the `[[assistants]]` entry whose agent is `integration-builder`; a team with none is told nothing).
+    --since-approval, then approve <change> <current>`. Each approval `approve` saves, here and with `--with-fix`, sends one READY to the integration builder (the `[[assistants]]` entry whose agent is `integration-builder`; a team with none is told nothing). For a landing-set member the READY says `it waits for <zones> in set <name>: it lands together with them` while members remain unapproved, held, or without a squash, and `its set <name> is approved: it lands together with its set` when all are approved. Outside a set it says `it crosses no zone: land it now` or `it crosses zones: it may wait for a squash about to be approved`. Docs-seat and carried approvals use the same wording.
   - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
     fold, while his fix is its own change FIX on top of the squash. REVIEWED is the squash's current commit, the
     one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the

@@ -1,5 +1,6 @@
 # Landing records
 
+- G6, G8 and moved-squash approval call `ports.promotion.evaluate` in shadow beside today's decision, which remains authoritative. Disagreements and `PolicyFault`s append a row to `<team root>/results/policy-shadow.jsonl` with transition, revision, scope, today, evaluate, reasons and UTC time; a failed write emits a NOTE and does not stop the step
 - G8 reads the current integration tip and retains an existing answer
 - Missing tools and malformed answers produce evidence rows
 - Publish evidence names the strongest applicable exemption or the gate actually passed — tests/unit/test_land_folders_records.py::test_publish_evidence
