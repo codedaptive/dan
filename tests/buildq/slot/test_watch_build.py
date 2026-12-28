@@ -27,14 +27,16 @@ def test_watch_build(ports, held, expected):
         assert ports.proc.processes[pid].invocation.new_group is True
 
 
-@pytest.mark.parametrize("has_sigkill, expected", [
-    pytest.param(True, signal.SIGKILL, id="sigkill-present"),
-    pytest.param(False, signal.SIGTERM, id="no-sigkill"),
+@pytest.mark.parametrize("name", [
+    pytest.param("SIGKILL", id="sigkill-present", marks=pytest.mark.skipif(
+        not hasattr(signal, "SIGKILL"), reason="this platform's signal module has no SIGKILL")),
+    pytest.param("SIGTERM", id="no-sigkill"),
 ])
-def test_watch_build_hang_kill(ports, monkeypatch, has_sigkill, expected):
-    if not has_sigkill:
+def test_watch_build_hang_kill(ports, monkeypatch, name):
+    if name != "SIGKILL":
         monkeypatch.setattr("dan.model.kill_signal.platform_signals",
                             lambda *names: [getattr(signal, name) for name in names if name != "SIGKILL"])
+    expected = getattr(signal, name)
     ports.env["CODETEAM_XCODEBUILD_SILENCE"] = "2"
     ports.proc.programs["tool"] = lambda call: (300, Result(0))
     ports.proc.programs["ps"] = lambda call: (0, Result(0, b"100 1 00:00.00\n" if "time=" in call.argv[-1] else b"100 1\n"))

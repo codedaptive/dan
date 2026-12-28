@@ -73,27 +73,21 @@ def main(ports, argv):
     for k, v in ports.env.items():
         if not k.startswith("TEST_RUNNER_") and k not in SKIP_ENV:
             env["TEST_RUNNER_" + k] = v
-    # xcodebuild sets OS_ACTIVITY_DT_MODE=YES in test processes, which sends system log
-    # lines to stderr (child processes inherit it), and a test that checks a child's stderr
-    # exactly then fails. swift test leaves it unset; this turns it off the same way.
-    # (OS_ACTIVITY_DT_MODE: SCHEME_XML in constants.py sets it to NO; a TEST_RUNNER_ value, even NO or
-    # empty, leaves it set, and turning logging off instead broke a test that counts children.)
     say(f"xcodebuild test, scheme {scheme}, compile cache {CAS}" + (f", traits {' '.join(conds)}" if conds else ""))
     if not build_only and not filters and not skips:
-        return ports.proc.run(base + ["test"] + settings, cwd=str(pkg), env=env, capture="inherit", stdin=None).returncode
+        return ports.proc.run(base + ["test"] + settings, cwd=str(pkg), env=env, capture="inherit").returncode
 
-    # Listing reserves stdout for identifiers. A filtered run uses the same build and enumeration.
     action = "build" if no_tests else "build-for-testing"
     listing = build_only == "list"
     rc = ports.proc.run(base + [action] + settings, cwd=str(pkg), env=env,
-                        capture="stderr" if listing else "inherit", stdin=None).returncode
+                        capture="stderr" if listing else "inherit").returncode
     if rc or build_only is True:
         return rc
     with scratch(ports.files) as td:
         out = Path(td) / "tests.json"
         rc = ports.proc.run(base + ["test-without-building", "-enumerate-tests", "-test-enumeration-style", "flat",
                                     "-test-enumeration-format", "json", "-test-enumeration-output-path", str(out)]
-                            + settings, cwd=str(pkg), env=env, stdin=None).returncode
+                            + settings, cwd=str(pkg), env=env).returncode
         try:
             data = json.loads(ports.files.read_text(out))
         except (OSError, ValueError):
@@ -122,7 +116,7 @@ def main(ports, argv):
         ports.files.write_atomic(only, "\n".join(chosen) + "\n")
         say(f"running {len(chosen)} of {len(ids)} tests")
         return ports.proc.run(base + ["test-without-building", "-only-testing", f"@{only}"] + settings,
-                              cwd=str(pkg), env=env, capture="inherit", stdin=None).returncode
+                              cwd=str(pkg), env=env, capture="inherit").returncode
 
 
 @contextmanager

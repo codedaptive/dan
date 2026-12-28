@@ -7,7 +7,16 @@ from dan.buildq.xcode.main import main
 from dan.model.process import Result
 
 
-def test_list_then_run_filtered(ports, tmp_path, capsys):
+def test_list_then_run_filtered(ports, tmp_path, capsys, monkeypatch):
+    stdin_values = []
+    original_run = ports.proc.run
+
+    def record_run(argv, **kwargs):
+        if argv[0] == "xcodebuild":
+            stdin_values.append(kwargs.get("stdin", b""))
+        return original_run(argv, **kwargs)
+
+    monkeypatch.setattr(ports.proc, "run", record_run)
     pkg = tmp_path / "package"
     ports.files.ensure_folder(pkg)
     ports.files.write_atomic(pkg / "Package.swift", "// example")
@@ -43,5 +52,6 @@ def test_list_then_run_filtered(ports, tmp_path, capsys):
     assert capsys.readouterr().out == "\n".join(tests) + "\n"
     assert main(ports, [*argv, "--filter", "Suite.Tests", "--skip=two"]) == 17
     assert len(commands) == 5
+    assert stdin_values == [b""] * 5
     assert all(("-enableAddressSanitizer" in cmd) == (i < 2) for i, cmd in enumerate(commands))
     assert len(folders) == 2 and all(not ports.files.exists(folder) for folder in folders)
