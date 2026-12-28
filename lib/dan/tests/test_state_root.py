@@ -23,9 +23,21 @@ from dan.paths.statusline_metrics_dir import statusline_metrics_dir
     (metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/ddfactory')),
     (metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/codeteam/ddfactory')),
     (metrics_dir, '', Path('.local/state/codeteam/ddfactory')),
-    (statusline_metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
-    (statusline_metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
-    (statusline_metrics_dir, '', Path('.local/state/codeteam/ddfactory/control/gauntlet/statusline')),
+    (statusline_metrics_dir, Path('/home/fixture'), Path('/home/fixture/.local/state/ccdan/statusline')),
+    (statusline_metrics_dir, '/home/fixture', Path('/home/fixture/.local/state/ccdan/statusline')),
+    (statusline_metrics_dir, '', Path('.local/state/ccdan/statusline')),
 ])
 def test_state_paths(function, home, expected):
     assert function(home) == expected
+
+
+@pytest.mark.parametrize('home, environ, expected', [
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '/data/metrics'}, Path('/data/metrics')),
+    ('/home/fixture', {}, Path('/home/fixture/.local/state/ccdan/statusline')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': ''}, Path('/home/fixture/.local/state/ccdan/statusline')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x'}, Path('/home/fixture/x')),
+    (Path('/home/fixture'), {'CLAUDE_METRICS_DIR': '~/x'}, Path('/home/fixture/x')),
+    ('/home/fixture', None, Path('/home/fixture/.local/state/ccdan/statusline')),
+])
+def test_statusline_metrics_dir_environ(home, environ, expected):
+    assert statusline_metrics_dir(home, environ) == expected
