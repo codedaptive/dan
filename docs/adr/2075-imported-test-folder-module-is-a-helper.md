@@ -7,7 +7,7 @@
 
 zone/docs/SPEC.md, the rule for a `.py` directly in a repo test folder: one with no test functions that a sibling
 `.py` in the same folder (`conftest.py` included) imports is a helper and is not planned. One no sibling imports
-still runs as `python3 FILE`.
+still runs as `python3 FILE`. This holds for a file with `__main__` too: once a sibling imports it, it is a helper (Orc #18368).
 
 ## Why
 
