@@ -13,7 +13,7 @@ teams using the current herdr session.
 The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml:
 
     [[team]]
-    manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
+    manifest = "~/devlop/team-dan/design/dan/teams/forge.toml"
 """
 
 KIND = "logic"

@@ -57,3 +57,6 @@
 - A missing installer record supplies defaults and invalid records are refused — zone/tests/test_codeteam_install_record.py::test_install_record
 - Mail forwarding translates only the manifest argument — tests/unit/test_codeteam_mail_route.py::test_message_text_naming_a_path_is_not_rewritten
 - A scratch manifest named after a real team stays local — tests/unit/test_codeteam_mail_route.py::test_a_scratch_manifest_only_named_like_a_team_stays_here
+- A manifest under its own resolved team folder inside the home routes as the team's own — tests/unit/test_codeteam_mail_route.py::test_destination_for_team_folder_manifests[dan-2x]
+- A manifest in the install's teams/ folder routes as that team's own — tests/unit/test_codeteam_mail_route.py::test_destination_for_team_folder_manifests[install]
+- A team folder outside the home, or an unparseable manifest, keeps mail here — tests/unit/test_codeteam_mail_route.py::test_destination_for_team_folder_manifests[outside-home], [unparseable]

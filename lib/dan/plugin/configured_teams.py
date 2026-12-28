@@ -5,7 +5,7 @@ from .config_path import config_path
 EXAMPLE_CONFIG = '''# Teams the codeteam herdr plugin manages (codeteam v2).
 #
 # [[team]]
-# manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
+# manifest = "~/devlop/team-dan/design/dan/teams/forge.toml"
 '''
 
 
