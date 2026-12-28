@@ -50,6 +50,10 @@ def _child_rusage():
     return resource.getrusage(resource.RUSAGE_CHILDREN)
 
 
+def _load_average() -> float | None:
+    return os.getloadavg()[0] if hasattr(os, "getloadavg") else None
+
+
 def zone_ports():
     from dan.program.zone_rules import ZoneRules
     from dan.adapters.clock import SystemClock
@@ -60,8 +64,8 @@ def zone_ports():
     return LocalZone(
         files, SystemClock(), ZoneRules(files),
         env, Path.cwd(), ROOT, Path.home(),
-        os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
-        lambda: os.getloadavg()[0], _child_rusage,
+        getattr(os, "getuid", lambda: None)(), os.getpid(), os.cpu_count(), platform.system(),
+        _load_average, _child_rusage,
         os.path.expanduser, shutil.which, lambda root, pattern: glob.glob(pattern, root_dir=root),
         secrets.token_hex, str(ROOT / "bin/zone-fallback"),
     )

@@ -28,7 +28,7 @@ class ZoneContext:
     cwd: Path
     root: Path
     home: Path
-    uid: int
+    uid: int | None
     pid: int
     cpu_count: int | None
     system: str
