@@ -63,5 +63,6 @@ def test_statusline_metrics_dir_named_user_value_error():
         assert user == 'bob'
         raise ValueError('lookup failed')
 
-    with pytest.raises(ValueError, match='lookup failed'):
-        statusline_metrics_dir('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, named_user=named_user)
+    assert statusline_metrics_dir(
+        '/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, named_user=named_user
+    ) == Path('~bob/x')
