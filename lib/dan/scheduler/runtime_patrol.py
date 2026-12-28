@@ -9,13 +9,13 @@ from dan.paths.new_stored_names import NEW_STORED
 from dan.patrol.findings import findings
 from dan.patrol.record import record
 from dan.patrol.review_waits import review_waits
+from dan.patrol.save_push_on import save_push_on
 from dan.policy.review_requests import review_requests
 from dan.team.seat_list_ids import seat_list_ids
 from dan.team.task_list_env import milestones_list_id
 
 from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
-from .save_push_on import save_push_on
 
 
 def _review_requests(self, meta, now):
@@ -113,7 +113,8 @@ def patrol(self, status, st, now) -> None:
         heads_remote, reason = checkpoint_remote_reason(self.team.data.manifest)
         self.store.add("general", NEW_STORED.sender, "REQUEST", seat_name(self.team.data.manifest, "orchestrator"), "orc",
                        patrol_text("none" if reason else heads_remote,
-                                   mirror_on=mirror_on(self.team.data.manifest, save_push=save_push_on(self)))
+                                   mirror_on=mirror_on(self.team.data.manifest, save_push=save_push_on(self.team)),
+                                   mirror_min=self.team.mirror_min)
                        + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)

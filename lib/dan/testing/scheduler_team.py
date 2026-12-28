@@ -21,7 +21,8 @@ class FakeTeam(SessionList):
         self.herdr_session = "test"
         self.cfg = {}
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
-        self.disk_check_s = 0       # 0 turns the loop's disk check off; test_disk_watch covers it
+        self.disk_check_s = 0
+        self.mirror_min = 60
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  m={"seats": {"orchestrator": "Orc-Fake"}},
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
