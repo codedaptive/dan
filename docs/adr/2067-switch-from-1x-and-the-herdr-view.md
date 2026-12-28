@@ -30,3 +30,8 @@ other option, and was left out because it is a separate scheduler change for no 
 
 The `herdr.tab` label is `<team>.<tab>` rather than the bare tab name, so two teams on one machine never share a tab
 when `name_tab` names it. The step 6 observation also brings up a second scratch team to check this.
+
+## Amendment 3 (2026-12-28, set herdr-view, Orc #16568)
+
+The loop reaches the Herdr app through a required `SchedulerPorts.herdr_app`. The program wires `HerdrAppCommand` and
+tests use `FakeHerdrApp`. The loop names the view once per `up`, and each tab gets its bare `tab_of` key as its name.

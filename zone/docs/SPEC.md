@@ -435,6 +435,12 @@ two. On Windows a child cannot keep a lock once the parent closes its handle, so
 `ProcessError` and no child is started; the caller starts it without a hand-over (Bob, 2026-12-28, `windows-lock-handover` option A: for isolated qualification only, with no competing build run in that worktree while it warms). The fake records the token and keeps the lock taken while its child lives, as the POSIX adapter does. How
 the adapter reaches a token's descriptor (`ProcAdapter(files=...)`) is wiring, not part of the port.
 
+`start_job(..., new_group=False)`: with `new_group=True` the child leads a process group of its own, so an interrupt
+sent to that group reaches it and its children and nothing else. On POSIX the child gets its own group; on Windows it
+is started with `CREATE_NEW_PROCESS_GROUP`, and an interrupt to it goes as `CTRL_BREAK_EVENT`, because Windows
+delivers a console control event only to a group the child leads. The default leaves the child in the caller's group,
+so a caller's own Ctrl+C behaves as before. The build queue's slot and xcodebuild watch pass `new_group=True` (ADR 2072).
+
 ### share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
 
 Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pure stdlib.
