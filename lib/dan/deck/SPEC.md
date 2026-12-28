@@ -45,8 +45,9 @@ and `worktree_root`. An unknown `~user` in the path arguments, these variables o
   ports' working folder. A leading `~` expands as the build queue expands it: an unknown `~user` stays literal and
   does not raise. Every other folder reads `queue.toml` in its own parent. Each runner's state is read from
   `queue-runner.json` in its folder's parent.
-- `metrics_dir`: the status-line logs (`<name>.jsonl`). Default: `$CLAUDE_METRICS_DIR`, else
-  `~/devlop/ddfactory/control/gauntlet/statusline`.
+- `metrics_dir`: the status-line logs (`<name>.jsonl`). A supplied value takes precedence; otherwise the default is
+  `$CLAUDE_METRICS_DIR`, else `~/.local/state/ccdan/statusline`. The old `~/devlop/ddfactory/control/gauntlet/statusline`
+  location is not a fallback.
 - `projects_dir`: Claude Code's transcripts folder. Default: `~/.claude/projects`.
 - `cache`: a `collect.Cache`, kept by the caller between refreshes so each refresh reads little. Default: a fresh
   `Cache`, which reads every source once.
