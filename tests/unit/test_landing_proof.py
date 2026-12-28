@@ -48,14 +48,20 @@ def test_gate_stops_when_jin_cannot_answer(case, monkeypatch, capsys, refusal):
     assert prove.call_count == 1
 
 
-def test_request_uses_locked_zone_tip_without_groups(case):
+@pytest.mark.parametrize("level", ["zut", "zit", "rit"])
+def test_request_uses_locked_zone_tip_without_groups(case, level):
     ports, team = case
     rec = {"tree": "/request", "wo": "R"}
-    proof.request_gate(ports, team, rec, "zone-sha")
-    ((verb, folder, level, base, within, env),) = ports.jin.calls
-    assert (verb, folder, level, base) == ("prove", Path("/request"), "zut", "zone-sha")
+    if level == "zut":
+        proof.request_gate(ports, team, rec, "zone-sha")
+        assert rec == {"tree": "/request", "wo": "R", "result_ids": ["0000000000000001"]}
+    else:
+        proof.gate(ports, team, Path("/request"), level=level, base="zone-sha")
+    ((verb, folder, proved_level, base, within, env),) = ports.jin.calls
+    assert (verb, folder, proved_level, base) == ("prove", Path("/request"), level, "zone-sha")
     assert "GROUP" not in env and "CODETEAM_TEST_GROUP" not in env
-    assert rec == {"tree": "/request", "wo": "R", "result_ids": ["0000000000000001"]}
+    if level != "zut":
+        assert env.get("TIER") == level
 
 
 @pytest.mark.parametrize("recorded,exit_code", [(True, 1), (False, 3)])

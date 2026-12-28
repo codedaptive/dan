@@ -201,18 +201,22 @@ def test_deleted_unscoped_lock_reach(tmp_path, base_lock, crates, base_kind, cau
     assert not path.exists() or not path.read_text().splitlines()
 
 
-@pytest.mark.parametrize("cause,expected", [
-    pytest.param("unreadable-at-head", [("x/Cargo.toml", "unreadable-at-head")], id="unreadable-at-head"),
-    pytest.param("unreadable-at-base", [("x/Cargo.toml", "unreadable-at-base")], id="unreadable-at-base"),
-    pytest.param("no-base", [("x/Cargo.toml", "no-base")], id="no-base"),
-    pytest.param("missing-at-head", [], id="missing-at-head"),
+@pytest.mark.parametrize("path,cause,expected", [
+    pytest.param("x/Cargo.toml", "unreadable-at-head", [("x/Cargo.toml", "unreadable-at-head")], id="unreadable-at-head"),
+    pytest.param("x/Cargo.toml", "unreadable-at-base", [("x/Cargo.toml", "unreadable-at-base")], id="unreadable-at-base"),
+    pytest.param("x/Cargo.toml", "no-base", [("x/Cargo.toml", "no-base")], id="no-base"),
+    pytest.param("x/Cargo.toml", "missing-at-head", [], id="missing-at-head"),
+    pytest.param("Cargo.lock", "unreadable-at-head", [("Cargo.lock", "unreadable-at-head")], id="lock-unreadable-at-head"),
 ])
-def test_deleted_unscoped_non_lock_reach(tmp_path, cause, expected):
+def test_deleted_unscoped_non_lock_reach(tmp_path, path, cause, expected):
     tree = tmp_path / "tree"
     tree.mkdir()
     for name in "abc":
         (tree / name).mkdir()
         (tree / name / "x").write_text("x")
+    if path == "Cargo.lock":
+        (tree / "Cargo.toml").write_text('[workspace]\nmembers = ["a"]\n')
+        (tree / "a/Cargo.toml").write_text('[package]\nname = "a"\nversion = "0.1.0"\n')
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), clock=FakeClock(), home=tmp_path / "home",
                             environment=lambda: os.environ.copy(), env={}, emit=print, stderr=memory().stderr)
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=ports))
@@ -221,7 +225,7 @@ def test_deleted_unscoped_non_lock_reach(tmp_path, cause, expected):
     team = SimpleNamespace(zones=zones, m={"lanes": [{"name": name, "deps": []} for name in zones]},
                            cfg={}, c={}.get)
     from dan.landing.reach.dependencies import reach_with_unplaced
-    assert reach_with_unplaced(ports, team, tree, ["x/Cargo.toml"], base="0" * 40) == ([], expected)
+    assert reach_with_unplaced(ports, team, tree, [path], base="0" * 40) == ([], expected)
 
 
 def test_touches_test_unscoped_lock(tmp_path):

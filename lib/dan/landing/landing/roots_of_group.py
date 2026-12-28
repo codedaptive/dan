@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 
+from dan.landing.landing.compiled_package_markers import COMPILED_PACKAGE_MARKERS
 from dan.paths.moves import folder_kind
 from dan.paths.testfile_rules import is_test_file
 from dan.ports.landing import LandingPorts
@@ -32,7 +33,7 @@ def _plan_selects(ports: LandingPorts, tree: str | Path, root: str, group: str, 
 def roots_of_group(ports: LandingPorts, tree: str | Path, roots: list[str], group: str, kinds: bool) -> list[str]:
     def selects(root: str) -> bool:
         root = root.strip("/")
-        if any(is_file(Path(tree) / root / manifest, ports=ports) for manifest in ("Cargo.toml", "Package.swift")):
+        if any(is_file(Path(tree) / root / manifest, ports=ports) for manifest in COMPILED_PACKAGE_MARKERS):
             return folder_kind(f"{root}/x") in (None, group)
         return _plan_selects(ports, tree, root, group, kinds)
 

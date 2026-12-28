@@ -20,7 +20,7 @@ from dan.landing.checks.head_before_check import head_before_check
 from dan.landing.checks.off_merge import off_merge
 from dan.landing.checks.own_check_paths import own_check_paths
 from dan.landing.checks.rebased_paths import rebased_paths
-from dan.landing.checks.record import record_tool_check
+from dan.landing.checks.record import own_diff_paths, record_tool_check
 from dan.landing.checks.recorded_exit import recorded_exit
 from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.tools import (
@@ -99,14 +99,14 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
     then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"; and
     under cctao, a tracked file with filter=lfs and git-lfs off PATH means it could not run: "git-lfs not on PATH".
-    A named member off its landing set's merge (off_merge) could not run on the right tree: the last line is
+    When off_merge refuses a named member, the check cannot run or reuse a pass: the last line is
     "tool-check: REFUSED: the check could not run: <why>", the exit is 2 and nothing is recorded; a lookup that raises
     is a check that could not run. When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
     once with --added-lines. In a sparse request folder the check runs in a full detached worktree of the repo holding
     only the request HEAD's commit, removed afterwards (check_folder), and the record names the root files that
     commit holds (committed_root_files); unsaved work in that folder, or a failure deciding that or listing them, is
     a check that could not run.
-    Otherwise record_tool_check records every exit and the mode that judged the request
+    A refusal from tool_check_base records nothing. Otherwise record_tool_check records the exit and mode
     (compare, own-tree: base did not build, own diff: no file to check, or check_command) for the request folder's join (G1).
     A pass line prints only after that: once the row is written, or when the folder has no work order record and so no
     row is due. When a due row was not written (uncommitted changes, HEAD unreadable or moved during the check, git
@@ -116,9 +116,10 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     (recorded_exit).
 
     Under cctao the run first reads check_key once (the rule file's hash and `cctao --version`) and records it, with
-    added_lines, on each compare or own-tree row. In the request's own folder with no explicit paths, a recorded pass
-    for HEAD^{tree} whose key still matches with added_lines False is reused: it prints "tool-check: clean: reused the
-    recorded pass ..." and returns 0 without running cctao or recording."""
+    added_lines, on each compare or own-tree row. In the request's own folder a recorded pass for HEAD^{tree} whose
+    key still matches with added_lines False is reused with no explicit paths or when every path names a non-deleted
+    file in the request's own diff. Reuse prints "tool-check: clean: reused the recorded pass ..." and returns 0
+    without running cctao or recording."""
     rec = read_json(ports.files, team.wo_file(wo)) if wo else None
     if isinstance(rec, dict) and "workspace" in rec and rec.get("tree") == str(top):
         if save_push_checkpoint(ports, team, rec, "tool-check") == NOT_PUSHED:
@@ -142,7 +143,10 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
         mode, last = _check(ports, team, top, wo, paths, commit)
         code = PASS
     except CouldNotRun as e:
-        code, mode, crates, last = e.refuse(ports, "tool-check"), e.mode, e.crates, None
+        code = e.refuse(ports, "tool-check")
+        if e.base_unreadable:
+            return code
+        mode, crates, last = e.mode, e.crates, None
     row_key = key | {"added_lines": mode == OWN_TREE} if key is not None and mode in ("compare", OWN_TREE) else None
     result = record_tool_check(ports, team, top, wo, paths, code, mode, did_not_build=crates, checked_head=head,
                                key=row_key, root_files=roots)
@@ -150,13 +154,21 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
 
 
 def _reused(ports: LandingPorts, team: Team, top: Path, rec: object, paths: list[str], key: dict) -> bool:
-    """Print the reuse line and return True when the request's own folder, checked whole, has a recorded pass for
-    its tree under key with added_lines False."""
-    if paths or not isinstance(rec, dict) or rec.get("tree") != str(top):
+    """Print the reuse line and return True for a matching pass on the request folder's tree with added_lines False.
+    Explicit paths must all resolve to non-deleted files in the request's own diff relative to top."""
+    if not isinstance(rec, dict) or rec.get("tree") != str(top):
         return False
     row = passing_tool_check(ports, team, rec, key=key | {"added_lines": False})
     if row is None:
         return False
+    if paths:
+        try:
+            own = own_diff_paths(ports, team, top, tool_check_base(ports, team, top), rec.get("paths"),
+                                 include_deleted=False)
+        except RuntimeError:
+            return False
+        if not set(rebased_paths(ports, [str(top / p) for p in paths], top, Path("."))).issubset(own):
+            return False
     ports.output(f"tool-check: clean: reused the recorded pass for tree {row['tree']} "
                  "(rules file, cctao version and added_lines unchanged)")
     return True
@@ -189,7 +201,9 @@ def _check(
         mode = "compare"
         try:
             if unread is not None:
-                raise unread
+                failure = CouldNotRun(str(unread))
+                failure.base_unreadable = True
+                raise failure from unread
             if command is not None:
                 mode = "check_command"
                 r = check_command_run(ports, at, command, base)

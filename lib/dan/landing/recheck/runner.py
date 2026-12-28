@@ -48,12 +48,18 @@ def recheck_one(team, rows: list[dict], *, ports: LandingPorts) -> dict:
                         lambda tree: recheck_result(team, tree, row, ports=ports), CheckoutFailed,
                         lambda ex: integration_result(row, [], now(ports)) | {"checkout": "failed", "error": ex.error,
                                                                          "set": row.get("set") or [row["wo"]]})
-    failed = result.get("checkout") == "failed"
-    if not failed or recheck_checkout_notice(team, rows[-1], result, ports=ports):
-        stored = {k: result[k] for k in ("time", "M", "wo", "result_ids") if k in result} if jin2(team.m) else result
-        ports.files.append(team.dir / "integration-results.jsonl", json.dumps(stored) + "\n")
-    if failed:
+    stored = {k: result[k] for k in ("time", "M", "wo", "result_ids") if k in result} if jin2(team.m) else result
+    if result.get("checkout") == "failed":
+        if not recheck_checkout_notice(team, rows[-1], result, ports=ports):
+            return result
+    elif _settle_findings(team, rows, row, result, ports=ports):
+        complete_recheck(team, rows, stored, result["time"], ports=ports, result_ids=result.get("result_ids"))
         return result
+    ports.files.append(team.dir / "integration-results.jsonl", json.dumps(stored) + "\n")
+    return result
+
+
+def _settle_findings(team, rows: list[dict], row: dict, result: dict, *, ports: LandingPorts) -> bool:
     if not jin2(team.m):
         ports.recheck_slow_report(team, result.get("slow_tests"), row)
     owner = recheck_owner(rows, row, lambda name: step_zone(name, is_test_step, lambda n: step_owner(team, n, ports=ports)),
@@ -65,11 +71,8 @@ def recheck_one(team, rows: list[dict], *, ports: LandingPorts) -> dict:
     except Exception as ex:
         team.log({"time": now(ports), "wos": row.get("batch") or [row["wo"]],
                   "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
-        if row.get("move"):
-            return result
-    for each in rows:
-        complete_recheck(team, each, result["time"], ports=ports, result_ids=result.get("result_ids"))
-    return result
+        return not row.get("move")
+    return True
 
 
 def run_recheck_tick(team, rows: list[dict], *, ports: LandingPorts) -> tuple | None:

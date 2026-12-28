@@ -56,13 +56,14 @@ def wuji_base_reason(ports: LandingPorts, tree: Path | str) -> tuple[str | None,
     return None, "ccwuji status returned no base"
 
 
-def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str) -> list[str]:
-    """Partner-side request saves of zone outside its current history and its published squash sources."""
+def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str, branch: str | None = None) -> list[str]:
+    """Partner-side request saves of zone outside branch's history (zone/<zone> unless given) and its published squash
+    sources."""
     fields = (
         "%H%x00%(trailers:key=Wuji-Zone,valueonly,separator=%x1f)"
         "%x00%(trailers:key=Wuji-Request,valueonly,separator=%x1f)"
     )
-    branch = f"refs/heads/zone/{zone}"
+    branch = branch or f"refs/heads/zone/{zone}"
     log = git(
         ports,
         team.repo,

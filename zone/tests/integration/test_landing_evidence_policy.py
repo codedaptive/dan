@@ -115,7 +115,7 @@ def test_findings_error_keeps_migration_pending_and_completes_ordinary_rows(shar
     completed = Mock()
     monkeypatch.setattr(runner, "complete_recheck", completed)
     runner.recheck_one(team, rows, ports=ports)
-    assert [c.args[1] for c in completed.call_args_list] == ([] if move else rows)
+    assert [c.args[1] for c in completed.call_args_list] == ([] if move else [rows])
     assert "bad finding" in team.log.call_args.args[0]["recheck_findings_error"]
     combined = ports.recheck_slow_report.call_args.args[-1]
     assert combined["M"] == rows[-1]["M"]

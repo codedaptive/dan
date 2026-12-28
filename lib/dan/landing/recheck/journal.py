@@ -1,10 +1,11 @@
 import json
 from contextlib import ExitStack
 
+from dan.landing.landing.lock_refused import LockRefused
 from dan.landing.landing.workspace import Lock
 from dan.landing.review.features import after_landing
 from dan.landing.review.records import landed_rec
-from dan.landing.shared.commands import REFUSED, now
+from dan.landing.shared.commands import now
 from dan.ports.landing import LandingPorts
 
 
@@ -23,12 +24,16 @@ def read_recheck(team, *, ports: LandingPorts) -> list[dict]:
     return rows
 
 
-def _mark_recheck_done_unlocked(team, index: int, when: str, *, ports: LandingPorts, result_ids=None) -> None:
+def _mark_done(row: dict, when: str, result_ids=None) -> None:
+    row["done"] = when
+    if result_ids is not None:
+        row["result_ids"] = result_ids
+
+
+def _mark_recheck_done_unlocked(team, index: int, when: str, *, ports: LandingPorts) -> None:
     """Write completion while the caller holds Lock(team), preserving rows appended by landing."""
     rows = read_recheck(team, ports=ports)
-    rows[index]["done"] = when
-    if result_ids is not None:
-        rows[index]["result_ids"] = result_ids
+    _mark_done(rows[index], when)
     _write_rows(team, rows, ports=ports)
 
 
@@ -49,9 +54,7 @@ def recheck_checkout_notice(team, row: dict, result: dict, *, ports: LandingPort
     with ExitStack() as held:
         try:
             held.enter_context(Lock(ports, team))
-        except SystemExit as refusal:
-            if refusal.code != REFUSED:
-                raise
+        except LockRefused:
             return False
         rows = read_recheck(team, ports=ports)
         if row not in rows:
@@ -69,13 +72,20 @@ def recheck_checkout_notice(team, row: dict, result: dict, *, ports: LandingPort
     return True
 
 
-def complete_recheck(team, row: dict, when: str, *, ports: LandingPorts, result_ids=None) -> None:
+def complete_recheck(team, rows: list[dict], stored: dict, when: str, *, ports: LandingPorts, result_ids=None) -> None:
     try:
         with Lock(ports, team):
-            _mark_recheck_done_unlocked(team, read_recheck(team, ports=ports).index(row), when, ports=ports, result_ids=result_ids)
-            if not row.get("move"):
-                # Landing already closed --fixes; register the set for Nagatha only once its recheck is settled.
-                after_landing(team, [{key: value for key, value in landed_rec(team, wo, ports=ports).items() if key != "fixes"}
-                                     for wo in row.get("set") or [row["wo"]]], ports=ports)
-    except Exception as ex:
-        team.log({"time": now(ports), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
+            journal = read_recheck(team, ports=ports)
+            reviews = []
+            for row in rows:
+                _mark_done(journal[journal.index(row)], when, result_ids)
+                if not row.get("move"):
+                    reviews.append([{key: value for key, value in landed_rec(team, wo, ports=ports).items() if key != "fixes"}
+                                    for wo in row.get("set") or [row["wo"]]])
+            ports.files.append(team.dir / "integration-results.jsonl", json.dumps(stored) + "\n")
+            _write_rows(team, journal, ports=ports)
+            for records in reviews:
+                after_landing(team, records, ports=ports)
+    except (LockRefused, Exception) as ex:
+        team.log({"time": now(ports), "wos": [row["wo"] for row in rows],
+                  "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})

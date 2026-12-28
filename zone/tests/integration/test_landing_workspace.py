@@ -2,6 +2,8 @@
 """The prepare digest, temporary environment and landing lock use the same file and process contracts."""
 
 import errno
+import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -12,6 +14,7 @@ from dan.failures.parse_fault_line import parse_fault_line
 from dan.paths.fault_log import fault_log_path
 from dan.testing.landing_folders import folder_case
 from dan.landing.landing import workspace
+from dan.landing.landing.lock_refused import LockRefused
 from dan.landing.shared.cache import clean_dirs
 from dan.landing.shared.commands import WARM_DIRS
 from dan.landing.wo_trees.links import warm_clone
@@ -116,6 +119,8 @@ def test_exclusive_lock_covers_mark_check_run_and_write(setup, monkeypatch):
         pytest.param("normal", 5, id="normal"),
         pytest.param("exception", 5, id="exception"),
         pytest.param("held-past-deadline", 5, id="held-past-deadline"),
+        pytest.param("held-invalid-json", 5, id="held-invalid-json"),
+        pytest.param("held-read-fails", 5, id="held-read-fails"),
         pytest.param("other-errno", 5, id="other-errno"),
         pytest.param("non-number-refused", "30m", id="non-number-refused"),
     ],
@@ -135,43 +140,64 @@ def test_lock_closes(case, deadline, capsys, monkeypatch):
         assert token is not None
         ports.files.unlock(token)
         return
-    if case == "held-past-deadline":
+    if case.startswith("held-"):
         holder_ports = SimpleNamespace(**(vars(ports) | {"pid": 4242}))
-        holder = workspace.Lock(holder_ports, team)
-        holder.__enter__()
+        with workspace.Lock(holder_ports, team):
+            if case == "held-invalid-json":
+                ports.files.write_text(TREE / "lock", "not json")
+            if case == "held-read-fails":
+                error = FileError(errno.EACCES, "permission denied")
+                read = ports.files.read_text
+                def read_holder(path, **kwargs):
+                    if path == TREE / "lock":
+                        raise error
+                    return read(path, **kwargs)
+
+                monkeypatch.setattr(ports.files, "read_text", read_holder)
+                with pytest.raises(FileError) as exc:
+                    try:
+                        with workspace.Lock(ports, team):
+                            pytest.fail("lock acquired")
+                    except SystemExit:
+                        pytest.fail("holder read failure was swallowed")
+                assert exc.value is error
+            else:
+                with pytest.raises(LockRefused) as exc:
+                    with workspace.Lock(ports, team):
+                        pytest.fail("lock acquired")
+                assert exc.value.code == 5
+                line = capsys.readouterr().err
+                assert str(TREE / "lock") in line and "5 s" in line
+                assert ("pid 4242" if case == "held-past-deadline" else "an unknown holder") in line
+            lines = ports.files.read_text(log).splitlines()
+            assert len(lines) == 1
+            record = parse_fault_line(lines[0])
+            assert record is not None
+            folder = f"{TREE / 'lock'} pid 4242" if case == "held-past-deadline" else str(TREE / "lock")
+            assert (record.tool, record.reason, record.folder) == ("ccdan", "lock-wait", folder)
+            assert record.minutes_lost == pytest.approx(5 / 60)
+        token = ports.files.lock(TREE / "lock", timeout=0)
+        assert token is not None
+        ports.files.unlock(token)
+        return
     if case == "other-errno":
         error = FileError(errno.EACCES, "permission denied")
         monkeypatch.setattr(ports.files, "lock", Mock(side_effect=error))
     try:
         with workspace.Lock(ports, team):
-            assert case not in ("held-past-deadline", "other-errno")
+            assert case != "other-errno"
             assert ports.files.lock(TREE / "lock", timeout=0) is None
             if case == "exception":
                 raise RuntimeError("boom")
     except RuntimeError as exc:
         assert case == "exception" and str(exc) == "boom"
-    except SystemExit as exc:
-        assert case == "held-past-deadline" and exc.code == 5
     except FileError as exc:
         if case != "other-errno":
             raise
         assert exc is error and exc.errno == errno.EACCES
     else:
         assert case == "normal"
-    if case == "held-past-deadline":
-        lines = capsys.readouterr().err.splitlines()
-        assert len(lines) == 1 and "pid 4242" in lines[0]
-        lines = ports.files.read_text(log).splitlines()
-        assert len(lines) == 1
-        record = parse_fault_line(lines[0])
-        assert record is not None
-        assert (record.tool, record.reason, record.folder) == (
-            "ccdan", "lock-wait", f"{TREE / 'lock'} pid 4242"
-        )
-        assert record.minutes_lost == pytest.approx(5 / 60)
-        holder.__exit__(None, None, None)
-    else:
-        assert not ports.files.exists(log)
+    assert not ports.files.exists(log)
     if case == "other-errno":
         assert capsys.readouterr().err == ""
         monkeypatch.undo()
@@ -186,18 +212,36 @@ def test_clean_dirs_reads_zone_makefile():
     assert clean_dirs(ports) == ("dist", "cargo-target")
 
 
-def test_team_environment():
+@pytest.mark.parametrize("tier,expected", [(None, "rit"), ("zit", "zit")])
+def test_team_environment(tier, expected):
     ports = memory()
     team = SimpleNamespace(
         root=TREE,
         manifest=TREE / "team.toml",
         cfg={},
-        m={"env": {"CARGO_INCREMENTAL": "1", "A": "{root}/moot/current", "B": "{home}/x", "C": "~/y", "TMPDIR": "/tmp/"}},
+        m={"env": {"CARGO_INCREMENTAL": "1", "A": "{root}/moot/current", "B": "{home}/x", "C": "~/y", "TMPDIR": "/tmp/", "TIER": "manifest"}},
     )
-    env = workspace.team_env(ports, team)
+    env = workspace.team_env(ports, team, **({"tier": tier} if tier else {}))
+    assert env["TIER"] == expected
     assert env["CARGO_INCREMENTAL"] == "0"
     assert [env[k] for k in "ABC"] == ["/tree/moot/current", "/tree/team/x", "/home/user/y"]
     assert not ports.files.exists("/tree/tmp") and not ports.proc.processes
+
+
+def test_make_cache_key_distinguishes_tiers(tmp_path):
+    ports = memory()
+    ports.here = Path(__file__).resolve().parents[3] / "bin"
+    ports.environment = lambda: dict(os.environ)
+    team = SimpleNamespace(root=TREE, manifest=TREE / "team.toml", m={"env": {"TMPDIR": str(tmp_path)}})
+    makefile = tmp_path / "Makefile"
+    makefile.write_text("show-tier:\n\t@printf '%s\\n%s\\n' '$(TIER)' '$(ZONE_TEST_ONE_KEY)'\n")
+    outputs = [subprocess.check_output(["make", "-s", "-f", str(makefile), "-f", str(ports.here.parent / "zone/zone.mk"),
+                                        "show-tier", "DIR=tests/unit"], cwd=tmp_path, text=True,
+                                       env=workspace.team_env(ports, team, tier=tier) | {"ZONE_TEST_KEY_VARS": "TIER"}).splitlines()
+               for tier in ("zit", "rit")]
+    assert [output[0] for output in outputs] == ["zit", "rit"]
+    assert "env:TIER=zit" in outputs[0][1] and "env:TIER=rit" in outputs[1][1]
+    assert outputs[0][1] != outputs[1][1]
 
 
 def test_target_is_not_cloned_and_cargo_target_is():

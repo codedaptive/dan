@@ -14,7 +14,9 @@ from dan.ports.team import LandingTeam as Team
 
 from .changes import unchanged_since_pass
 from .history import validate_due, validation_rows
+from .platform_tiers import platform_tiers
 from .reservations import reservation_held
+from .row_platform import row_platform
 from .target import stage6_target
 from .tier import alpha_cfg
 
@@ -61,7 +63,8 @@ class RunnerState:
             return False
         tier = alpha_cfg(self.ports, self.team)
         if not tier or not validate_due(
-            rows, tip, self.ports.clock.now(), float(self.team.c("validate_retry_min", 60)) * 60
+            rows, tip, self.ports.clock.now(), float(self.team.c("validate_retry_min", 60)) * 60,
+            platforms=[row_platform(t) for t in platform_tiers(self.ports, tier)],
         ):
             return False
         return not (

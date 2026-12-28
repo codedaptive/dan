@@ -16,31 +16,30 @@ from dan.testing.validation import validation_inputs
 C = "0123456789abcdef"
 
 
-def row(commit=C, result="pass", tests=None):
-    return {"time": "now", "commit": commit, "result": result, "seconds": 1,
+def row(commit=C, result="pass", tests=None, platform=None):
+    data = {"time": "now", "commit": commit, "result": result, "seconds": 1,
             "tests": tests if tests is not None else [{"name": "suite", "result": "pass", "seconds": 1}]}
+    if platform is not None:
+        data["platform"] = platform
+    return data
 
 
-def test_stage6_passed():
-    cases = [
-        ("latest_pass", [row(result="fail"), row(commit="other"), row()], True),
-        ("latest_fail", [row(), row(commit="other"), row(result="fail")], False),
-        ("missing_commit", [row(commit="other")], False),
-    ]
-    for result in ("fail", "hung", "error"):
-        cases.append((f"test_{result}", [row(tests=[{"name": "one", "result": "pass"},
-                                                     {"name": "two", "result": result}])], False))
-        cases.append((f"run_{result}", [row(result=result)], False))
-    failed = []
-    for row_id, rows, expected in cases:
-        try:
-            assert stage6_passed(rows, C) is expected
-        except (Exception, SystemExit) as exc:
-            failed.append(row_id)
-            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
-        else:
-            print(f"  PASS {row_id}")
-    assert not failed, f"failed rows: {', '.join(failed)}"
+@pytest.mark.parametrize("rows,expected", [
+    pytest.param([row(result="fail"), row(commit="other"), row()], True, id="latest_pass"),
+    pytest.param([row(), row(commit="other"), row(result="fail")], False, id="latest_fail"),
+    pytest.param([row(commit="other")], False, id="missing_commit"),
+    pytest.param([row(platform="macos"), row(result="fail", platform="windows")], False, id="mac_pass_windows_fail"),
+    pytest.param([row(result="fail", platform="windows"), row(platform="macos")], False, id="windows_fail_then_mac_pass"),
+    pytest.param([row(platform="macos"), row(platform="windows")], True, id="both_pass"),
+    pytest.param([row(result="fail", platform="windows"), row(platform="macos"), row(platform="windows")], True,
+                 id="windows_fail_then_windows_pass_with_mac_pass"),
+    pytest.param([row(result="fail"), row(platform="macos")], True, id="unkeyed_fail_then_macos_pass"),
+    *[pytest.param([row(tests=[{"name": "one", "result": "pass"}, {"name": "two", "result": result}])], False,
+                   id=f"test_{result}") for result in ("fail", "hung", "error")],
+    *[pytest.param([row(result=result)], False, id=f"run_{result}") for result in ("fail", "hung", "error")],
+])
+def test_stage6_passed(rows, expected):
+    assert stage6_passed(rows, C) is expected
 
 
 C0 = "1111111111111111111111111111111111111111"

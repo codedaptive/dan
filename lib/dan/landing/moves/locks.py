@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -9,8 +9,14 @@ from dan.ports.team import LandingTeam as Team
 
 
 @contextmanager
-def file_lock(ports: LandingPorts, path: Path, *, wait: bool = True) -> Iterator[None]:
-    token = ports.files.lock(path, mode=0o666, timeout=None if wait else 0)
+def file_lock(ports: LandingPorts, path: Path, *, wait: bool = True,
+              deadline: float | None = None, overdue: Callable[[float], None] | None = None) -> Iterator[None]:
+    started = ports.clock.monotonic() if wait and deadline is not None else None
+    token = ports.files.lock(path, mode=0o666, timeout=deadline if wait else 0)
+    if token is None and started is not None:
+        if overdue is not None:
+            overdue(ports.clock.monotonic() - started)
+        token = ports.files.lock(path, mode=0o666, timeout=None)
     if token is None:
         raise BlockingIOError(str(path))
     try:

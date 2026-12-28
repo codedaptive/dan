@@ -37,8 +37,8 @@ class _NotReadBack(Exception):
 
 
 def close_docs_folders(ports: LandingPorts, team: Team) -> int:
-    """Close each live docs cut named docs-* whose approved docs commit is on base as the checkpoint remote reads back,
-    and remove its folder. Exit 0: every one is closed, or there is none; 6: one is kept, named, and stays live for the
+    """Close live docs-* cuts whose latest squash was withdrawn or whose approved commit is on base at read-back,
+    and remove their folders. Exit 0: every one is closed, or there is none; 6: one is kept, named, and stays live for the
     next run; 7: base was not read back (one fault line) and nothing is closed."""
     records = [rec for _, rec in open_records(ports, team)
                if docs_cut(rec) and rec.get("wo", "").startswith("docs-")]
@@ -83,9 +83,15 @@ def _read_back(ports: LandingPorts, team: Team, remote: str, base: str) -> str:
 
 def _close(ports: LandingPorts, team: Team, rec: dict, evidence: dict) -> bool:
     wo, base, tip = rec["wo"], evidence["branch"], evidence["read_back"]
-    approvals = [record for _, record in approval_files(ports, team) if record.get("zone") == f"docs:{wo}"]
-    if approvals:
-        approved = max(approvals, key=approval_order)["commit_id"]
+    approval = max((record for _, record in approval_files(ports, team) if record.get("zone") == f"docs:{wo}"),
+                   key=approval_order, default=None)
+    withdrawn = docs_withdrawal(ports, team, wo)
+    if withdrawn and (approval is None or withdrawn[0] > approval_order(approval)):
+        _, change_id, approved = withdrawn
+        closed = {"withdrawn": change_id, **evidence}
+        message = f"removed {wo}: its docs squash {change_id} was withdrawn; tip kept under refs/wuji/dropped/"
+    elif approval is not None:
+        approved = approval["commit_id"]
         if not contained_in_tip(ports, team, rec, approved, tip):
             ports.emit(f"kept {wo}: {approved} is not on {base} at {tip}")
             return False
@@ -93,10 +99,6 @@ def _close(ports: LandingPorts, team: Team, rec: dict, evidence: dict) -> bool:
         if not folder_present(ports, Path(rec["tree"])):
             closed["folder"] = "already removed"
         message = f"closed {wo}: {base} {tip} holds {approved}"
-    elif withdrawn := docs_withdrawal(ports, team, wo):
-        change_id, approved = withdrawn
-        closed = {"withdrawn": change_id, **evidence}
-        message = f"removed {wo}: its docs squash {change_id} was withdrawn; tip kept under refs/wuji/dropped/"
     else:
         ports.emit(f"kept {wo}: no docs approval")
         return False

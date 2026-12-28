@@ -1,5 +1,6 @@
 # codechi:test zit
 """Exercise G6 and G8 with an in-memory command table and team."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -7,7 +8,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.records import evidence, notices
 from dan.model.errors import JjError
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import exit_code, folder_case, publish_heads_case, remote_refs
 from dan.testing.landing_jobs import isolate
 
 
@@ -59,34 +60,11 @@ def test_evidence_refusal(landing, code, capsys):
         assert exc.value is error
 
 
-@pytest.mark.parametrize("target,answer,moved,unread", [
-    pytest.param("origin", "other", True, False, id="origin-moved"),
-    pytest.param("origin", "", False, True, id="origin-unread"),
-    pytest.param("origin", "tip", False, False, id="origin-same"),
-    pytest.param("mirror", "tip", False, False, id="mirror"),
-    pytest.param("mirror", "other", True, False, id="mirror-moved"),
-    pytest.param("", "tip", False, False, id="no-mirror"),
-])
-def test_finish_checks_heads(landing, monkeypatch, target, answer, moved, unread, capsys):
-    ports, team = landing
-    heads = Mock(return_value=target)
-    monkeypatch.setattr(evidence, "mirror_target", heads)
-    ports.git = Mock(return_value=SimpleNamespace(stdout=answer, returncode=0))
-    row = {"g7_tested": "tip", "result_ids": []}
-    if moved:
-        with pytest.raises(SystemExit) as exc:
-            evidence.wuji_published(ports, team, row, "verdict")
-        assert exc.value.code == 3
-        assert target in capsys.readouterr().err
-    else:
-        assert evidence.wuji_published(ports, team, row, "verdict") == "tip"
-        assert ("not read" in capsys.readouterr().err) == unread
-    heads.assert_called_once_with(ports, team)
-    if not target:
-        ports.git.assert_not_called()
-    else:
-        assert ports.git.call_args.args == (team.repo, "ls-remote", target, "refs/heads/main")
-        assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
+def test_finish_checks_heads(tmp_path, monkeypatch):
+    c = publish_heads_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    row = {"g7_tested": c.commit, "result_ids": []}
+    assert exit_code(evidence.wuji_published, c.ports, c.team, row, "verdict") == c.commit
+    assert remote_refs(c) == {"refs/heads/main": c.commit}
 
 
 def test_ready_to_builder(landing):
@@ -101,7 +79,7 @@ def test_ready_to_builder(landing):
 
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
-    isolate(monkeypatch, evidence, 'git', 'out')
+    isolate(monkeypatch, evidence, 'out')
 
 
 @pytest.mark.parametrize("receipt", ["2884a7a6bc875e1b", "none", None])

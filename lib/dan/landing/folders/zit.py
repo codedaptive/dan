@@ -11,31 +11,33 @@ from dan.landing.checks.proof import failures, gate, result_ids
 from dan.landing.checks.proof_cause import proof_cause
 from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
 from dan.landing.checks.zit_reds_at import zit_reds_at
+from dan.landing.folders.checked_zit_partners import checked_zit_partners
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.partners_at_base import partners_at_base
 from dan.landing.folders.paths import zone_folder_paths
-from dan.landing.folders.refused_cause import refused_cause
-from dan.landing.folders.retired_zone_set import retired_zone_set
-from dan.landing.folders.set_member import set_member
-from dan.landing.folders.unbound_set_refusal import unbound_set_refusal
-from dan.landing.folders.unjoined_partner_refusal import unjoined_partner_refusal
 from dan.landing.folders.pinned_zit_row import pinned_zit_row
-from dan.landing.folders.validation import plain_zit_run, zone_run_tip
-from dan.landing.folders.zit_partners import zit_partners
+from dan.landing.folders.refused_cause import refused_cause
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
+from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zone_push import zone_push
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
 from dan.landing.shared.commands import GATE, REFUSED, git, now
 from dan.manifest.landing import jin2
-from dan.model.errors import JjError, ProcessError
+from dan.manifest.lock_wait_deadline import lock_wait_deadline
+from dan.model.errors import JjError, ManifestError, ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
 def cmd_zit(ports: LandingPorts, team, a):
     require_v55(ports, "zit", team)
+    try:
+        deadline = lock_wait_deadline(team.m)
+    except ManifestError as e:
+        print(f"zit {a.zone}: REFUSED: {e}")
+        sys.exit(REFUSED)
     folder = existing_zone_folder(ports, team, "zit", a.zone)
-    partners = _partners(ports, team, a.zone)
+    partners = checked_zit_partners(ports, team, a.zone)
     owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {_refresh_back: None} if partners else {}
     try:
         with jj_failures(ports, f"zit {a.zone}"):
@@ -46,7 +48,7 @@ def cmd_zit(ports: LandingPorts, team, a):
                 cause = _gate(ports, team, folder, a.zone, merged, owed,
                               at_base_partners=partners if at_base else None)
     finally:
-        fault = restore_zone_folder(ports, team, folder, a.zone, owed)
+        fault = restore_zone_folder(ports, team, folder, a.zone, owed, deadline=deadline)
     if cause is not None:
         print(f"zit {a.zone}: FAIL: {cause}")
         sys.exit(GATE)
@@ -55,19 +57,6 @@ def cmd_zit(ports: LandingPorts, team, a):
         sys.exit(REFUSED)
     print(f"zit {a.zone}: PASS")
     _push_passed(ports, team, folder, a.zone)
-
-
-def _partners(ports: LandingPorts, team: Team, zone: str) -> list[str]:
-    member = set_member(ports, team, zone)
-    refusal = unjoined_partner_refusal if member else unbound_set_refusal
-    if reason := refusal(ports, team, zone):
-        print(f"zit {zone}: REFUSED: {reason}")
-        sys.exit(REFUSED)
-    partners = zit_partners(ports, team, zone) if member else []
-    if member and not partners and ports.zone_set(team, zone) is None:
-        if retired := retired_zone_set(ports, team, zone):
-            print(f"zit {zone}: retired set {retired['name']}: its requests have closed; zit runs {zone} alone")
-    return partners
 
 
 def _push_passed(ports: LandingPorts, team: Team, folder: Path, zone: str) -> None:

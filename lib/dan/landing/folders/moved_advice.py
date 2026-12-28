@@ -2,17 +2,21 @@ from __future__ import annotations
 
 from dan.landing.checks.set_pins import set_pins
 from dan.landing.folders.set_source import set_source
+from dan.landing.folders.set_tool_check import set_tool_check_reason
 from dan.landing.folders.tool_check_rows import tool_check_rows
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def moved_advice(ports: LandingPorts, team: Team, rec: dict, advice: str) -> str:
-    if record_set := set_source(ports, team, rec):
-        detail = _moved_pins(ports, team, rec["wo"], record_set)
-        return (f"tool-check not carried: its pin moved{detail}; run tool-check --set {record_set['name']} "
-                "and the request's tests again, then join again")
-    return advice
+def moved_advice(ports: LandingPorts, team: Team, rec: dict, advice: str, row: dict | None) -> str:
+    if not (record_set := set_source(ports, team, rec)):
+        return advice
+    if row is None:
+        reason = set_tool_check_reason(ports, team, rec, record_set)
+    else:
+        reason = f"its pin moved{_moved_pins(ports, team, rec['wo'], record_set)}"
+    return (f"tool-check not carried: {reason}; run tool-check --set {record_set['name']} "
+            "and the request's tests again, then join again")
 
 
 def _moved_pins(ports: LandingPorts, team: Team, wo: str, record_set: dict) -> str:

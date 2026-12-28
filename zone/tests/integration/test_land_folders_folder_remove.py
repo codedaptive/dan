@@ -38,7 +38,8 @@ class FolderRemoveTests(unittest.TestCase):
     def test_force_failure_reports_work_order_and_keeps_record(self):
         self.team.save_wo(dict(self.team.wo("wo-b"), joined="2026-01-01T00:00:00Z"))
         error = JjError("jj workspace remove exited 1: Error: Permission denied")
-        with patch.object(self.ports.history.wuji, "remove", side_effect=error):
+        with patch.object(self.ports.history.wuji, "remove", side_effect=error), \
+                patch("dan.landing.folders.refuse_uncontained.unpublished_commit", return_value=None):
             with self.assertRaises(SystemExit) as caught:
                 cmd_folder_remove(self.ports, self.team, SimpleNamespace(wo="wo-b", force=True, drop=False, reason=None))
         self.assertEqual(caught.exception.code, 1)

@@ -101,25 +101,36 @@ def _exit(ports, team):
     "sibling-index-kept", "active-holder", "read-back-plain",
     "read-back-credentials-emit", "read-back-credentials-fault",
     "kept-credentials-emit", "kept-credentials-fault", "accept-positions-closed",
-    "withdrawn-removed",
+    "withdrawn-removed", "two-withdrawals", "approval-then-withdrawal", "withdrawal-then-approval",
 ])
 def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     c = docs_close_case
     wo = "docs-follow-abcd" if case == "follow-closed" else "docs-orc-job-7"
-    folder = c.make_folder(wo, approve=case not in ("no-approval", "withdrawn-removed"))
-    if case not in ("unpublished", "withdrawn-removed"):
+    folder = c.make_folder(wo, approve=case not in ("no-approval", "withdrawn-removed", "two-withdrawals"))
+    unmoved = ("unpublished", "withdrawn-removed", "two-withdrawals", "approval-then-withdrawal")
+    if case not in unmoved:
         c.git(c.repo, "push", "backup", f"{folder.commit}:refs/heads/develop-1.x")
-    read_back = c.base if case in ("unpublished", "withdrawn-removed") else folder.commit
-    if case == "withdrawn-removed":
-        change_id = "withdrawn-docs-change"
-        ref = f"refs/archive/squash/{change_id}"
-        c.git(c.repo, "update-ref", ref, folder.commit)
+    read_back = c.base if case in unmoved else folder.commit
+    if case == "approval-then-withdrawal":
+        approval = c.team.dir / "approvals" / f"{folder.commit}.json"
+        record = json.loads(approval.read_text())
+        record.update(approved="2026-12-24T00:00:00Z", published=True)
+        approval.write_text(json.dumps(record))
+    if case in ("withdrawn-removed", "two-withdrawals", "approval-then-withdrawal", "withdrawal-then-approval"):
+        change_id = "b-newer" if case == "two-withdrawals" else "withdrawn-docs-change"
+        entries = [(change_id, "2026-12-24T00:00:00Z" if case == "withdrawal-then-approval"
+                    else "2026-12-25T00:00:00Z")]
+        if case == "two-withdrawals":
+            entries.insert(0, ("a-older", "2026-12-24T00:00:00Z"))
         withdrawn = c.team.dir / "withdrawn"
         withdrawn.mkdir(parents=True, exist_ok=True)
-        (withdrawn / f"{change_id}.json").write_text(json.dumps({
-            "change_id": change_id, "commit_id": folder.commit, "zone": f"docs:{wo}",
-            "reason": "withdrawn", "time": "2026-12-25T00:00:00Z", "ref": ref, "approved": None,
-        }))
+        for name, time in entries:
+            ref = f"refs/archive/squash/{name}"
+            c.git(c.repo, "update-ref", ref, folder.commit)
+            (withdrawn / f"{name}.json").write_text(json.dumps({
+                "change_id": name, "commit_id": folder.commit, "zone": f"docs:{wo}",
+                "reason": "withdrawn", "time": time, "ref": ref, "approved": None,
+            }))
     if case == "accept-positions-closed":
         c.git(c.repo, "merge", "--ff-only", folder.commit)
     if case == "dirty":
@@ -182,7 +193,7 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
     retired = live.with_suffix(".retired.json")
     if case == "accept-positions-closed":
         assert any(row["commit"] == folder.commit for row in published_rows(c.ports, c.team))
-    if case == "withdrawn-removed":
+    if case in ("withdrawn-removed", "two-withdrawals", "approval-then-withdrawal"):
         assert result is None
         assert not folder.tree.exists() and not live.exists() and retired.exists()
         assert json.loads(retired.read_text())["removed_by"] == "docs-close"
@@ -190,6 +201,8 @@ def test_cmd_docs_close(docs_close_case, capsys, monkeypatch, case):
         assert folder.commit in refs
         removed = [line for line in output if line.startswith(f"removed {wo}: ")]
         assert len(removed) == 1 and change_id in removed[0]
+        if case == "two-withdrawals":
+            assert "a-older" not in removed[0]
         return
     if case == "read-back-plain" or "credentials" in case:
         lines = fault_log.read_text().splitlines()

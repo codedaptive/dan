@@ -10,14 +10,15 @@ import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
+from dan.landing.folders.end_landed_sets import end_landed_sets
 from dan.landing.folders.guards import jj_failures
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
 from dan.landing.landing.batch_exclusions import batch_exclusions
-from dan.landing.landing.end_landed_sets import end_landed_sets
 from dan.landing.landing.member_changes import member_changes
+from dan.landing.landing.restore_dropped_sets import restore_dropped_sets
 from dan.landing.landing.still_landed import still_landed
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import CONFLICT, GATE, die, now, out
@@ -107,10 +108,7 @@ def land_batch(
         landing_membership.landing_list(ports, team, folder, base, members[-1]["position"]),
         level,
     )
-    ended = level.get("ended_sets", []) + end_landed_sets(ports, team, members)
-    if ended:
-        record["ended_sets"] = list(dict.fromkeys(ended))
-        save_record(ports, team.dir / LANDING_FILE, record)
+    end_landed_sets(ports, team, members, record)
     return folder, record
 
 
@@ -238,7 +236,7 @@ def add_to_landed(ports: LandingPorts, team: Team, what: str, change: str | None
     nothing waits, and land-change goes on as with no landing waiting."""
     cleared = without_dead_g7(ports, rec)
     if "g7_started" not in cleared:
-        trimmed = still_landed(ports, team, cleared)
+        trimmed = restore_dropped_sets(ports, team, cleared, still_landed(ports, team, cleared))
         if trimmed is None:
             ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)
             return False

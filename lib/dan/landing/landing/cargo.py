@@ -3,13 +3,17 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.integration.git_blob_at import git_blob_at
-from dan.landing.shared.commands import git, out
+from dan.landing.shared.commands import REFUSED, git, out
 from dan.model.errors import JjError, ProcessError
 from dan.model.history import Landing
 from dan.landing.shared.tool_identity import TOOL_IDENTITY
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
+
+
+class _UnreadableBaseLock(SystemExit):
+    pass
 
 
 def cargo_lock_resolution(
@@ -35,7 +39,8 @@ def cargo_lock_resolution(
             ports.files.remove(lock, missing_ok=True)
             base, fault = git_blob_at(team.repo, onto, path, ports)
             if fault == "unreadable":
-                return None
+                ports.emit(f"REFUSED: cannot read {path} at {onto}", file=ports.stderr())
+                raise _UnreadableBaseLock(REFUSED)
             if base is not None:
                 ports.files.write_text(lock, base)
         for path in paths:
@@ -86,6 +91,8 @@ def land_on_lock_regen(
         return landing
     try:
         resolution = cargo_lock_resolution(ports, team, onto, squash, paths)
+    except _UnreadableBaseLock:
+        raise
     except SystemExit:
         return landing
     if resolution is None:

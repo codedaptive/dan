@@ -89,6 +89,7 @@ def test_validate_one_steps_evidence(team, ports, monkeypatch, where, outcome, l
     rows = history.validation_rows(ports, team)
     assert len(rows) == 1
     assert rows[0]["commit"] == "C"
+    assert rows[0]["platform"] == "macos"
     assert rows[0]["result"] == result
     assert rows[0].get("detail") == detail
     assert rows[0]["tests"] == tests

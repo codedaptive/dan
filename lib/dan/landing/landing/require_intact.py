@@ -1,5 +1,6 @@
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.membership import landing_members
+from dan.landing.landing.restore_dropped_sets import restore_dropped_sets
 from dan.landing.landing.still_landed import still_landed
 from dan.landing.shared.commands import die
 from dan.landing.shared.records import save_record
@@ -17,6 +18,7 @@ def require_intact(ports: LandingPorts, team: LandingTeam, what: str, rec: dict)
     if "g7_started" in without_dead_g7(ports, rec):
         die(ports, f"{what}: {' '.join(dropped)} are no longer on {team.integration}; "
             f"G7 started at {rec['g7_started']} (g7-run pid {rec['g7_pid']})")
+    trimmed = restore_dropped_sets(ports, team, rec, trimmed)
     if trimmed is None:
         ports.files.remove(team.dir / LANDING_FILE, missing_ok=True)
     else:

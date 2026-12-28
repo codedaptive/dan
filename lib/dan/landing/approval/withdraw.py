@@ -6,30 +6,33 @@ from functools import partial
 import dan.landing.approval.storage as approval_storage
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.keep_squash import keep_squash
+from dan.landing.approval.settle_failed_withdraw import settle_failed_withdraw
+from dan.landing.approval.tell_withdrawn import tell_withdrawn
+from dan.landing.approval.withdraw_docs_request import withdraw_docs_request
+from dan.landing.approval.withdraw_waiting import refuse_waiting
+from dan.landing.documents.docs_request import docs_request
+from dan.landing.documents.squash import request_squash_ref
 from dan.landing.folders.guards import jj_failures, require_v55
 from dan.landing.folders.zones import existing_zone_folder
 from dan.landing.review.fixes import drop_fixes
 from dan.landing.shared.commands import CONFLICT, GATE, die
 from dan.ports.landing import LandingPorts
+from dan.ports.team import LandingTeam as Team
 
 
-def cmd_squash_withdraw(ports: LandingPorts, team, a):
+def cmd_squash_withdraw(ports: LandingPorts, team: Team, a: object) -> None:
     require_v55(ports, "squash-withdraw", team)
     step = f"squash-withdraw {a.zone}"
     if not a.reason.strip():
         die(ports, f"{step}: --reason must give the reason", CONFLICT)
     if a.zone.startswith("docs:"):
-        from dan.landing.documents.squash import request_squash_ref
-        from dan.landing.documents.withdraw_docs_request import withdraw_docs_request
-
         with jj_failures(ports, step):
             squash = request_squash_ref(ports, team, a.zone)
             if squash is None:
                 die(ports, f"{step}: {a.zone} has no squash out")
+            if not docs_request(ports, team, a.zone):
+                die(ports, f"{step}: {a.zone} is not a docs cut")
             _, commit, change_id = squash
-            if change_id in approval_storage.waiting_landing(ports, team):
-                die(ports, f"{step}: {change_id} is on integration waiting for its verdict: land-verdict "
-                    f"{change_id} pass|fail first")
             approved = withdraw_docs_request(
                 ports, team, a.zone.removeprefix("docs:"), change_id, commit, a.reason, step=step
             )
@@ -37,7 +40,7 @@ def cmd_squash_withdraw(ports: LandingPorts, team, a):
         folder = existing_zone_folder(ports, team, "squash-withdraw", a.zone)
         change_id, made, approved = _withdraw_under_zit_lock(ports, team, a, folder, team.m.get("base", "main"))
         commit = made.commit_id
-    _tell_withdrawn(team, a.zone, change_id, commit, a.reason, approved)
+    tell_withdrawn(team, a.zone, change_id, commit, a.reason, approved)
     ports.emit(f"withdrew {change_id} {commit}; kept as refs/archive/squash/{change_id}")
 
 
@@ -50,7 +53,7 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
     refuses (exit 5) a commit already on base (commit_on_base) or records the withdrawal, then releases the lock and
     archives the commit. No library call runs under that lock, and G8 holds it from its second read until base has
     moved, so a withdraw recorded before that read takes the member out of its batch and one after it finds the squash
-    on base. When anything escapes codeteam_jj.withdraw once the record is saved, _settle_failed_withdraw reads the
+    on base. When anything escapes codeteam_jj.withdraw once the record is saved, settle_failed_withdraw reads the
     squash out again (outside the approvals lock): still out, the record is removed under the approvals lock and the
     failure stands; retired, the record stays, its review is closed, its fixes entry carried and Kong (and Nagatha
     when approved) told (exit 1); unreadable, the record, its review and its fixes entry stay and nobody is told
@@ -58,8 +61,9 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
     itself; the flock is not re-entrant) and carry its fixes entry to the zone's next squash (drop_fixes) instead of
     dropping it, since its work stays on the zone.
     Returns its change ID, codeteam_jj.withdraw's Squash and the commit the zone's approval named before (or None)."""
+    step = f"squash-withdraw {a.zone}"
     key = f"zone/{a.zone}"
-    with jj_failures(ports, f"squash-withdraw {a.zone}"), ExitStack() as held:
+    with jj_failures(ports, step), ExitStack() as held:
         try:
             held.enter_context(
                 ports.history.zit_lock(team.repo, key, lock=partial(moves_locks.file_lock, ports, wait=False))
@@ -67,7 +71,7 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
         except BlockingIOError:
             die(
                 ports,
-                f"squash-withdraw {a.zone}: {key} holds its ZIT lock (zone tests, a join or a squash running); "
+                f"{step}: {key} holds its ZIT lock (zone tests, a join or a squash running); "
                 "withdraw again later",
                 GATE,
             )
@@ -75,15 +79,10 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
         if change_id is None:
             die(
                 ports,
-                f"squash-withdraw {a.zone}: {key} has no squash out: none is recorded, or it is gone or published "
+                f"{step}: {key} has no squash out: none is recorded, or it is gone or published "
                 "(a published squash is never withdrawn)",
             )
-        if change_id in approval_storage.waiting_landing(ports, team):
-            die(
-                ports,
-                f"squash-withdraw {a.zone}: {change_id} is on integration waiting for its verdict: land-verdict "
-                f"{change_id} pass|fail first",
-            )
+        refuse_waiting(ports, team, change_id, step)
         approved, saved = None, None
 
         def keep(commit):
@@ -92,14 +91,14 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                 approved, saved = previous, commit
 
             keep_squash(
-                ports, team, a.zone, change_id, commit, a.reason, step=f"squash-withdraw {a.zone}", on_saved=on_saved
+                ports, team, a.zone, change_id, commit, a.reason, step=step, on_saved=on_saved
             )
 
         try:
             made = ports.history.withdraw(team.repo, folder, origin, key, lock=lambda path: nullcontext(), keep=keep)
         except BaseException as e:
             if saved is not None:
-                _settle_failed_withdraw(
+                settle_failed_withdraw(
                     ports,
                     team,
                     a.zone,
@@ -109,6 +108,7 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
                     approved,
                     e,
                     lambda: ports.history.squash_out(team.repo, folder, origin, key),
+                    step=step,
                 )
             raise
         approval_storage.drop_squash_review(ports, team, a.zone, made.commit_id, change_id)
@@ -116,67 +116,7 @@ def _withdraw_under_zit_lock(ports: LandingPorts, team, a, folder, origin):
             drop_fixes(ports, team, change_id, a.zone)
         except (OSError, ValueError) as e:
             ports.emit(
-                f"squash-withdraw {a.zone}: {change_id} withdrawn, but its fixes entry was not carried to the zone's next squash: {e}",
+                f"{step}: {change_id} withdrawn, but its fixes entry was not carried to the zone's next squash: {e}",
                 file=ports.stderr(),
             )
         return change_id, made, approved
-
-
-def _tell_withdrawn(team, zone, change_id, commit, reason, approved):
-    """The NOTEs a withdraw sends (SPEC v5.5 §7 step 6): Kong with the change ID, zone, commit and reason, and Nagatha
-    too when the squash was approved (approved names the approved commit)."""
-    team.notify(
-        team.c("kong", team.m.get("guard", "Kong")),
-        "NOTE",
-        f"{change_id} (zone {zone}) withdrawn at {commit}: {reason}. Its review is closed; the "
-        "zone's next squash is a new change",
-    )
-    if approved is not None:
-        team.notify(
-            team.c("nagatha", "Nagatha"),
-            "NOTE",
-            f"{change_id} (zone {zone}) withdrawn: {reason}. It was approved at {approved}; it is not landed",
-        )
-
-
-def _settle_failed_withdraw(
-    ports: LandingPorts, team, zone, change_id, commit, reason, approved, error, read_squash_out
-):
-    """After a failure escaping codeteam_jj.withdraw once the withdrawal is recorded, with the ZIT lock still held. The
-    squash still out: remove the record under the approvals lock and return, so the caller re-raises the failure. Its change
-    ID retired: keep the record, close its review (drop_squash_review takes the approvals lock itself), carry its
-    fixes entry to the zone's next squash (drop_fixes), tell Kong and Nagatha as a withdraw that succeeds does
-    (_tell_withdrawn) and exit 1. Whether it is out cannot be read: keep the record, so G8 never publishes the change,
-    leave its review and fixes entry, tell nobody, and exit 1; a rerun overwrites the record only while the squash is
-    still out (a retired one answers exit 5)."""
-    step = error.code if isinstance(error, SystemExit) else error
-    try:
-        out = read_squash_out()
-    except Exception as read_error:
-        die(
-            ports,
-            f"squash-withdraw {zone}: {change_id} is recorded as withdrawn, but a later step failed: {step}; and "
-            f"whether its change ID is retired cannot be read: {read_error}; its review stands; read the zone's "
-            "squash out before withdrawing again",
-            1,
-        )
-    if out == change_id:
-        with moves_locks.approvals_lock(ports, team):
-            ports.files.remove(team.dir / "withdrawn" / f"{change_id}.json", missing_ok=True)
-        return
-    approval_storage.drop_squash_review(ports, team, zone, commit, change_id)
-    try:
-        drop_fixes(ports, team, change_id, zone)
-    except (OSError, ValueError) as e:
-        ports.emit(
-            f"squash-withdraw {zone}: {change_id} withdrawn, but its fixes entry was not carried to the zone's next "
-            f"squash: {e}",
-            file=ports.stderr(),
-        )
-    _tell_withdrawn(team, zone, change_id, commit, reason, approved)
-    die(
-        ports,
-        f"squash-withdraw {zone}: {change_id} is withdrawn (its change ID is retired) and recorded, but a later "
-        f"step failed: {step}; its review is closed",
-        1,
-    )

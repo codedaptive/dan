@@ -13,6 +13,7 @@ from dan.landing.queue.commands import cmd_land_next
 from dan.landing.queue.entries import entries, prune_entry
 from dan.landing.recheck.journal import (
     _mark_recheck_done_unlocked,
+    complete_recheck,
     read_recheck,
 )
 from dan.landing.recheck.results import CheckoutFailed
@@ -78,6 +79,37 @@ def test_completion_preserves_bad_and_appended_rows(team, ports):
     assert not ports.files.exists(ROOT / ".recheck.jsonl.tmp")
 
 
+@pytest.mark.parametrize("held", [pytest.param(True, id="refused"), pytest.param(False, id="granted")])
+def test_complete_recheck(team, ports, held):
+    team.m = {"land": {"lock_wait_deadline_s": 1}}
+    team.cfg = {"review_after": {"enabled": True}}
+    team.manifest, team.repo = ROOT / "team.toml", ROOT
+    rows = [ROW] if held else [ROW, ROW | {"wo": "four"}]
+    ports.files.write_text(ROOT / "recheck.jsonl", "".join(json.dumps(row) + "\n" for row in rows))
+    for row in rows:
+        ports.files.write_text(ROOT / "wo" / f"{row['wo']}.landed.json", json.dumps({"wo": row["wo"], "zone": "A"}))
+    stored = {"time": "finished", "M": ROW["M"], "wo": ROW["wo"]}
+    token = ports.files.lock(ROOT / "lock", timeout=0) if held else None
+    try:
+        complete_recheck(team, rows, stored, "finished", ports=ports, result_ids=["result-1"])
+    finally:
+        if token is not None:
+            ports.files.unlock(token)
+    result_path = ROOT / "integration-results.jsonl"
+    if held:
+        assert not ports.files.exists(result_path)
+        assert read_recheck(team, ports=ports) == [ROW]
+        team.log.assert_called_once()
+        assert "LockRefused" in team.log.call_args.args[0]["recheck_bookkeeping_error"]
+    else:
+        assert ports.files.read_text(result_path) == json.dumps(stored) + "\n"
+        assert read_recheck(team, ports=ports) == [row | {"done": "finished", "result_ids": ["result-1"]} for row in rows]
+        for row in rows:
+            feature = json.loads(ports.files.read_text(ROOT / "features" / f"{row['wo']}.json"))
+            assert [record["wo"] for record in feature["landed"]] == [row["wo"]]
+        team.log.assert_not_called()
+
+
 def run_one(team, ports, checkout, result, complete):
     read = partial(read_recheck, ports=ports)
     ports.itest_lock = partial(itest_lock, files=ports.files)
@@ -110,7 +142,7 @@ def test_checkout_and_result_hold_the_itest_lock(team, ports):
     complete = Mock()
     run_one(team, ports, checkout, result, complete)
     assert checks == [True, True]
-    complete.assert_called_once_with(team, ROW, "finished", result_ids=None)
+    complete.assert_called_once_with(team, [ROW], ROW | {"time": "finished", "tests": []}, "finished", result_ids=None)
     token = ports.files.lock(ROOT / "itest.lock", timeout=0)
     assert token is not None
     ports.files.unlock(token)
@@ -171,8 +203,13 @@ def test_finding_error_keeps_only_move_pending(team, ports, monkeypatch, move):
     monkeypatch.setattr(recheck_runner, "apply_recheck_findings", Mock(side_effect=OSError("full")))
     result = run_one(team, ports, Mock(return_value=ROOT / "itest"),
                      Mock(return_value=row | {"time": "finished", "tests": []}), complete)
-    assert json.loads(ports.files.read_text(ROOT / "integration-results.jsonl")) == result
-    assert complete.called != move
+    path = ROOT / "integration-results.jsonl"
+    if move:
+        assert ports.files.read_text(path) == json.dumps(result) + "\n"
+        complete.assert_not_called()
+    else:
+        assert not ports.files.exists(path)
+        complete.assert_called_once_with(team, [row], result, "finished", result_ids=None)
     assert team.log.call_args.args[0]["recheck_findings_error"] == "OSError: full"
 
 
