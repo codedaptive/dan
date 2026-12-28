@@ -626,7 +626,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   touches a store. `handoff`, `decide`, `decisions` and `milestone-status` use `CommandPorts.memory_check` with the
   scope, kind and action; the program binds it to `verb_access` with `~/.codeteam/machine.toml` and the manifest path.
   Reads need `read` and writes need `read-write`; a read of another seat's handoff passes that seat as `target`.
-  A refusal exits non-zero, names the rule, and reads and writes nothing. For `handoff --read`, the target is
+  A refusal exits non-zero, names the rule, and reads and writes nothing. One exception (ADR 2029 amendment 2): a
+  seat's `handoff` read or write of its own handoff does not depend on `[memory.policy]`; with the policy missing or
+  broken it is allowed for the caller's own seat only, after the caller and team checks below. For `handoff --read`, the target is
   resolved first, and the checks then run in this order (loop #8200):
   1. A display name two seats share is refused, naming their seat keys, before any access check (the "named target
      is one seat" bullet below).
@@ -791,7 +793,7 @@ address, a folder or a path for itself.
   - **The pilot** runs on injected fixtures only, until rollout.
 - **Missing means refused.** A missing or unreadable `machine.toml`, or one with no `[memory.central]`, refuses the
   central scope. One with no `[memory.policy]`, or a policy file that is missing or broken, refuses every verb that
-  checks access, so no role reaches a store (§10.8.2). Each refusal names the file and the key.
+  checks access, so no role reaches a store (§10.8.2), except a seat's own handoff (§10.8.3, ADR 2029 amendment 2). Each refusal names the file and the key.
 - **Tests inject them.** A test passes the program a `machine.toml`, a catalog copy and store folders under the
   team's scratchpad, and never reads `~/.codeteam`, the pilot catalog or a live address.
 

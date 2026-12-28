@@ -59,3 +59,6 @@ herdr-core §15.10 item 2: a seat reading or writing its own handoff never depen
 cannot be carried no longer lets init continue: init reports every seat that failed, then refuses the team, and
 `check-team` refuses a team whose seats cannot read their handoffs. Why: the §16.7 trial showed a missing
 `[memory.policy]` refused every handoff verb, so a team started with handoffs no seat could read.
+
+Follow-up (2026-12-28, Kong on ylntlnox via Orc-Dan2x #18330): herdr-core §10.8.3 and §10.8.6 now state the same
+exception, so no section still says a missing `[memory.policy]` refuses a seat's own handoff.
