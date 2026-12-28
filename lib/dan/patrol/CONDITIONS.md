@@ -20,3 +20,7 @@
 - Saving a round returns new lines and keeps the whole snapshot — v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 - Branch findings count all names and display the first six in local, remote and unmirrored order — v2/tests/test_patrol_branch_audit.py::test_branch_groups_keep_order_and_limit
 - TEAM IDLE WITH WORK leaves out every seat with a valid timed_wake_min: neither its state nor its last work counts — v2/tests/test_team_idle.py::test_team_idle_without_idle_work
+- REBASED 3+ names a request the join moved 3 or more times, from its rebases count or carried check rows — v2/tests/test_patrol_request_rebases.py::test_request_rebases
+- OLD LEAD names a live lead started more than 4 h ago — v2/tests/test_patrol_lead_start.py::test_lead_start
+- LANDING REFUSED reports the guard's stop line when the queue log is under 60 minutes old, or for as long as the stop file stands — v2/tests/test_patrol_queue_refusals.py::test_queue_refusals
+- HELD ON PURPOSE lists held work orders at most once a day — v2/tests/test_patrol_parked_lines.py::test_parked_lines
