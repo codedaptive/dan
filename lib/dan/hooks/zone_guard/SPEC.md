@@ -245,8 +245,9 @@ event (argv[1]):
             parent session's). Prints nothing.
 
 The memory guard checks handoff files, other teams' ledgers, MOOT tool calls and editor
-Reads against seat memory access. An old `<home>/ledger/reports/handoff.md` is the
-caller's own when its home is the resolved parent of `CLAUDE_CODE_TMPDIR`. Another
+Reads against seat memory access. An old `<home>/ledger/reports/handoff.md`, or any file in
+`<home>/ledger/reports` whose name starts with `handoff.md` (such as `handoff.md.aside` or
+`handoff.md.bak`), is the caller's own when its home is the resolved parent of `CLAUDE_CODE_TMPDIR`. Another
 home belongs to a seat only when the team session named by the home folder has a
 matching resolved home; otherwise access is refused. The same own/team handoff table
 applies, with that seat as target: a team-role seat may read another seat's handoff,
