@@ -141,6 +141,13 @@ The shared `CommandPorts`, `CheckPorts` and `RuntimePorts` omit `env`, and
 `DeckPorts` and `PluginPorts` omit `environ`, from their representations as well;
 comparison and hashing behavior is unchanged.
 
+### Shared ports and adapters
+
+- `HistoryGit.commit_requests(repo, revisions)` replaces `request_trailers`. It accepts separate Git revision arguments and returns commits oldest first as `(sha, values)` pairs, where `values` is the list of unfolded `Wuji-Request` trailers; a commit without one has an empty list.
+- `RuntimePorts.git` is a late-bound `HistoryGit` field, omitted from representation and equality; it is unavailable until wired. `LandingPorts.promotion` is a late-bound `PromotionPolicy` field, not an initializer argument. This squash adds the fields but does not wire the local runtime or landing implementations.
+- `Launchctl.domain` is a read-only property, computed on access from the supplied UID or the current UID. Constructing `Launchctl` does not itself require `os.getuid`. `rusage_cpu` returns `None` off Darwin without loading the native process library.
+- Patrol's guidance marks `HELD ON PURPOSE` as informational; for `REBASED` and `OLD LEAD` it directs the orchestrator to ask the lane, and for `LANDING REFUSED` it directs restoration of recorded ref positions or `accept-positions`.
+
 ### Shared path and model helpers
 
 - `dan.paths.nested_test_file.is_nested_test(path, skip_dirs=frozenset())`
