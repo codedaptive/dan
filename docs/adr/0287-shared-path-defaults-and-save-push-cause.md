@@ -17,6 +17,10 @@
 - The moves record's `error` names the prefix it carries when reading a squash out fails.
 - **Amendment 1 (2026-12-28, Orc-Dan #63123; closes lxpwvsvx #2):** the save-push reader names its answer with no
   checkpoint remote (`local_only`, `heads_remote = "none"`, none configured): off, reason `no remote`.
+- **Amendment 2 (2026-12-28, Orc-Dan #63258, Coord-shared #63239):** `checkpoint_url_key` and
+  `dan.wujiflow.checkpoint_url` are no longer promised. `save_push_answer` judges a configured remote by its URL for
+  every `heads_remote` form (shared 84183931f, lxpwvsvx #1 #3 #16), so they had no production caller left, and a key
+  that was `None` for a colon name contradicted that. Shared deletes them and their test.
 
 ## Why
 
