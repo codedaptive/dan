@@ -18,6 +18,8 @@ from zone_guard_harness_fixtures import built, guard_decision, harness  # noqa: 
     pytest.param("cat > {S}/x.md <<'EOF'\nit's $NOPE_UNSET_VAR/f and rm {R}/x\nEOF",
                  "allow", id="quoted-heredoc-outside"),
     pytest.param("sed -i 's/x$//' {R}/f", "deny", id="sed-target-harness"),
+    pytest.param("sed -I '' 's/x$//' {R}/f", "deny", id="sed-bsd-capital-i-target-harness"),
+    pytest.param("gsed -i 's/x$//' {R}/f", "deny", id="gsed-target-harness"),
     pytest.param("perl -pi -e 's/a$//' {R}/f", "deny", id="perl-target-harness"),
     pytest.param("sed -Ei 's/a/b/' {R}/f", "deny", id="sed-cluster-target-harness"),
     pytest.param("perl -pi.bak -e 's/a/b/' {R}/f", "deny", id="perl-suffix-target-harness"),

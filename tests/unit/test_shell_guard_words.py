@@ -8,7 +8,6 @@ from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.tokens import tokens
 
 from dan.hooks.harness_guard.echo_only import echo_only
-from dan.hooks.harness_guard.edit_script import edit_script
 from dan.hooks.harness_guard.literal_text import literal_text
 from dan.hooks.harness_guard.loop_readings import loop_readings
 from dan.hooks.harness_guard.quoted_literal import quoted_literal
@@ -69,30 +68,6 @@ def test_quoted_literal(command, mode, expected, protected, real):
     assert [literal_text(word) for word in words] == expected
     assert all(char not in words[1] for char in protected)
     assert all(char in words[1] for char in real)
-
-
-@pytest.mark.parametrize("plain,expected", [
-    pytest.param(["sed", "--in", "s", "f"], (True, {2}), id="sed-long-in-place-prefix"),
-    pytest.param(["sed", "--in-pl=.b", "s", "f"], (True, {2}), id="sed-long-in-place-prefix-suffix"),
-    pytest.param(["sed", "-i", "--fi=g.sed", "f"], (True, {2}), id="sed-long-file-prefix-glued"),
-    pytest.param(["sed", "-i", "--fi", "g.sed", "f"], (True, {3}), id="sed-long-file-prefix"),
-    pytest.param(["sed", "-i", "--expr=s", "f"], (True, {2}), id="sed-long-expression-prefix-glued"),
-    pytest.param(["sed", "-i", "--expr", "s", "f"], (True, {3}), id="sed-long-expression-prefix"),
-    pytest.param(["sed", "-i", "s/x//", "f"], (True, {2}), id="sed-i"),
-    pytest.param(["sed", "-Ei", "s", "f"], (True, {2}), id="sed-cluster"),
-    pytest.param(["sed", "-i.bak", "s", "f"], (True, {2}), id="sed-suffix"),
-    pytest.param(["sed", "-i", "", "s", "f"], (True, {2, 3}), id="sed-bsd-empty-suffix"),
-    pytest.param(["sed", "--in-place=.b", "s", "f"], (True, {2}), id="sed-long-suffix"),
-    pytest.param(["sed", "-e", "s", "-e", "t", "f"], (False, {2, 4}), id="sed-expressions"),
-    pytest.param(["sed", "-i", "--", "s", "f"], (True, {3}), id="sed-end-options"),
-    pytest.param(["perl", "-pi", "-e", "s", "f"], (True, {3}), id="perl-pi"),
-    pytest.param(["perl", "-i", "-Mstrict", "-e", "s", "f"], (True, {4}), id="perl-module"),
-    pytest.param(["perl", "-pi", "prog.pl", "f"], (True, {2}), id="perl-program-file"),
-    pytest.param(["do", "sed", "-Ei", "s", "f"], (True, {3}), id="do-sed"),
-    pytest.param(["then", "perl", "-pi", "-e", "s", "f"], (True, {4}), id="then-perl"),
-])
-def test_edit_script(plain, expected):
-    assert edit_script(plain) == expected
 
 
 @pytest.mark.parametrize("headers,readings,variables,expected", [
