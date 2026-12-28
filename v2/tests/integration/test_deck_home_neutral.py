@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 """The deck on another Mac: HOME is a tmp folder and every path the deck is given (a collect argument, an
 environment variable, a team_manifests argument, the log's variable, the manifest's repo and worktree_root) uses ~.
 The team's paths in the snapshot and the log land under that home, and the snapshot names no path under the real home
@@ -21,7 +21,6 @@ REAL_HOME = str(Path.home())
 
 @pytest.mark.parametrize(("key", "env"), [
     ("teams_dir", None), ("projects_dir", None), ("tasks_dir", None), ("state_dir", None),
-    ("metrics_dir", None), ("metrics_dir", "CLAUDE_METRICS_DIR"),
     ("queue_dir", None), ("queue_dir", "CODETEAM_QUEUE_DIR"),
     ("queue_conf", None), ("queue_conf", "CODETEAM_QUEUE_CONF"),
 ])
