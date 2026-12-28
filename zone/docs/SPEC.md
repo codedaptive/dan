@@ -258,7 +258,12 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
 The guard (`share/claude-hooks/zone_guard/lane_rule.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
 `CODETEAM_MANIFEST` when set (zone-tool reads a leading `~` as HOME; both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
 (staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
-parents (`docs/_public`, `docs/internal`) alike.
+parents (`docs/_public`, `docs/internal`) alike. For the hook's team location, `CODETEAM_HOME` defaults to
+`$HOME/devlop/team-dan/design/dan`. The guard treats that resolved production checkout and its descendants as inside
+this repository, using case-folded path comparison.
+
+The status-line metrics capture hook uses a non-empty `CLAUDE_METRICS_DIR`, expanding a leading home or named-user
+home, or defaults to `$HOME/.local/state/ccdan/statusline` when the variable is unset or empty.
 
 The lane's own copies, as the guard knows them, are its standing worktree folder (`workcrews/<lane>/`),
 `wo/<lane>/<name>` request trees, `zwt/<lane>` (the v5.5 zone folder) and `.claude/worktrees/` trees under the team
