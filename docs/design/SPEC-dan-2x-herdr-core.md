@@ -445,9 +445,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     files under both adapters (§10.4), so it counts the same store, and its count never waits on moot.
   - The status bar takes the team home folder as its one argument, and the launch script passes it. The launch script
     and the status bar ship together, so a seat started by this Dan always passes the folder.
-- **No import of old handoffs** (Bob, 2026-12-24, via creator #5737: no backward compatibility; ADR 2029).
-  `codeteam2 handoff --read` reads only through the port. A seat's old `ledger/reports/handoff.md` is not read,
-  imported or deleted: it stays where it is, and the zone guard still protects it (§10.8.3).
+- **Old handoffs at cutover** (ADR 2029 amendment 1). `ccdan init` carries old handoffs once as described in §15.10;
+  `codeteam2 handoff --read` reads only through the port and has no old-file fallback. The old files stay where they
+  are, and the zone guard still protects them (§10.8.3).
 - The handoff readers read and write through it: `lib/dan/hooks/zone_guard/mode_start.py`,
   `lib/dan/team/team_write_launch_script.py`, `lib/dan/runtime/scripts.py` and idle clear
   (`lib/dan/scheduler/runtime_idle_clear.py`).
@@ -682,7 +682,7 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   on Bob's later decision.
 - **Direct file access.** The zone guard refuses a read or write of another seat's handoff file and of another team's
   ledger, unless the table allows it to the agent. A seat's handoff files are both `<team home>/ledger/handoffs/<seat>.md`
-  and its old `<seat home>/ledger/reports/handoff.md`, which nothing imports (§10.5) but which still holds an earlier
+  and its old `<seat home>/ledger/reports/handoff.md`, which can be imported at cutover (§15.10) and still holds an earlier
   handoff, so a read of it would get around `handoff`'s `own` and `team` settings. A seat's own files stay its own.
   - **Which tools read.** `Read`, and a `Grep` whose path is a handoff file or a seat's `ledger/handoffs` folder,
     read that file and are judged by this rule. A `Grep` over a wider folder is not refused for the handoff files
@@ -1493,8 +1493,12 @@ gaps. Each one either closes here or stands for the reason given.
 2. **1.x handoffs carry over at cutover** (Bob, 2026-12-28, question `cutover-handoff-carry`, option A; ADR 2029
    amendment 1). When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's `ledger/reports/handoff.md`. It
    writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`, unless that seat already has
-   a 2.x handoff. Then it names each file it carried. After the import, 2.x uses only its own records: nothing reads
-   the old path again, and there is no 1.x reader or fallback. The trial (§16.7) checks both.
+   a 2.x handoff. Init considers the team's seats and lanes, silently skips missing files, and checks for an existing
+   handoff before reading an old file. It opens team memory only when a source exists, stamps a carried handoff with
+   the current UTC time, and prints `handoff carried: <seat>: <source>`. A team-memory error during a seat's lookup or
+   write prints `handoff not carried: <seat>: <error>` and continues with the other seats. The old files are unchanged.
+   After the import, 2.x uses only its own records: nothing reads the old path again for a seat with a handoff, and
+   there is no 1.x reader or fallback. The trial (§16.7) checks both.
 3. **`restart-when-safe` keeps 1.x's one-hour deadline.** A marked seat that is never idle restarts at its first turn
    end one hour after the mark, even with mail queued or background work running. This is 1.x's
    `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
