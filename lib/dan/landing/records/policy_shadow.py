@@ -10,11 +10,8 @@ from dan.promotion.policy import policy
 
 
 def policy_shadow(
-    ports: LandingPorts, team: Team, transition: str, parent: str, revision: str, scope: str
+    ports: LandingPorts, team: Team, transition: str, parent: str, revision: str, scope: str, site: str
 ) -> Callable[[bool | None], None]:
-    """Evaluate now, beside today's decision, which still decides. The returned record(today) appends a
-    policy-shadow row when the two differ or on a PolicyFault. today None means there is nothing to compare: only a
-    fault is written, with today null. A row that cannot be written is a NOTE, never a stop."""
     folder = team.root / "results"
     try:
         try:
@@ -34,14 +31,19 @@ def policy_shadow(
         eligible, reasons = None, {"fault": fault.outcome, "detail": fault.detail}
 
     def record(today: bool | None) -> None:
-        if eligible is not None and (today is None or eligible == bool(today)):
-            return
-        row = {"transition": transition, "revision": revision, "scope": scope, "today": None if today is None else bool(today),
-               "evaluate": eligible, "reasons": reasons,
-               "at": datetime.fromtimestamp(ports.clock.now(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        agreed = None if eligible is None or today is None else eligible == bool(today)
+        at = datetime.fromtimestamp(ports.clock.now(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows = []
+        if eligible is None or agreed is False:
+            rows.append({"transition": transition, "revision": revision, "scope": scope,
+                         "today": None if today is None else bool(today), "evaluate": eligible, "reasons": reasons,
+                         "at": at})
+        rows.append({"kind": "run", "site": site, "transition": transition, "revision": revision, "scope": scope,
+                     "at": at, "agreed": agreed})
         try:
             ports.files.ensure_folder(folder)
-            ports.files.append(folder / "policy-shadow.jsonl", json.dumps(row) + "\n", locked=True)
+            lines = "".join(json.dumps(row) + "\n" for row in rows)
+            ports.files.append(folder / "policy-shadow.jsonl", lines, locked=True)
         except OSError as error:
             ports.emit(f"NOTE: policy-shadow row not written: {error}", file=ports.stderr())
 

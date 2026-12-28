@@ -12,6 +12,6 @@ def shadow_gate(
     try:
         decide()
     except SystemExit:
-        policy_shadow(ports, team, "land", team.integration, current, zone)(False)
+        policy_shadow(ports, team, "land", team.integration, current, zone, "land")(False)
         raise
-    policy_shadow(ports, team, "land", team.integration, current, zone)(True)
+    policy_shadow(ports, team, "land", team.integration, current, zone, "land")(True)

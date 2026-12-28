@@ -32,7 +32,7 @@ def keep_moved_approval(
         kept = None
     if kept is None:
         ask_moved_review(ports, team, key, change_id, base, approved, move.squash_commit)
-        policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone)(False)
+        policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone, "moved-approval")(False)
         return
     rerecorded = moves_save.rerecord_if_approved(
         ports,
@@ -41,7 +41,7 @@ def keep_moved_approval(
         approved,
         lambda: save_kept_approval(ports, team, zone, change_id, move.squash_commit, kept, approved, moved=True),
     )
-    policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone)(rerecorded)
+    policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone, "moved-approval")(rerecorded)
 
 
 def recheck_moved_approval(ports: LandingPorts, team: Team, key: str, base: str, change_id: str) -> None:

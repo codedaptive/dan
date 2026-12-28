@@ -13,6 +13,7 @@ from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import NOT_LANDED, now
 from dan.landing.shared.records import open_records
 from dan.landing.shared.seat_recipient import seat_recipient
+from dan.landing.shared.timed_out import timed_out
 from dan.model.errors import GitError, JjError, ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -32,7 +33,7 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     try:
         ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
     except GitError as error:
-        _report_failure(team, zone, str(error))
+        _report_failure(team, zone, error)
         return NOT_LANDED
     for rec in _held_requests(ports, team, zone, commit):
         with kept_on_failure(ports, partial(kept_line, rec["wo"])):
@@ -53,12 +54,14 @@ def _report_unset(ports: LandingPorts, team: Team, zone: str) -> None:
     team.log({"time": now(ports), "zone_remote_unset": zone})
 
 
-def _report_failure(team: Team, zone: str, error: str) -> None:
-    git_line = " ".join(error.split())
-    line = f"land {zone}: not landed: {git_line}; nothing removed; retries on the next pass"
+def _report_failure(team: Team, zone: str, error: GitError) -> None:
+    git_line = " ".join(str(error).split())
+    deadline = timed_out(error)
+    cause = f"git remote call {deadline} ({git_line})" if deadline else git_line
+    line = f"land {zone}: not landed: {cause}; nothing removed; retries on the next pass"
     print(line)
     team.notify(seat_recipient(team.m, "orc"), "NOTE", line)
-    if any(cause in git_line.casefold() for cause in _SETUP_CAUSES):
+    if not deadline and any(setup in git_line.casefold() for setup in _SETUP_CAUSES):
         team.notify("creator", "NOTE", line)
 
 

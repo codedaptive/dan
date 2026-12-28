@@ -4,6 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
 from dan.landing.positions import sync as cl
+from dan.fakes.team import RequestTeam
+from dan.model.process import Result
+from dan.testing.landing_folders import folder_case
 from land_review_cases import review_ports  # noqa: F401
 
 OLD = "1111111111111111111111111111111111111111"
@@ -95,6 +98,41 @@ def test_keep_sync_refusals(unit, capsys, branch, state, message, fetch, locked)
     assert unit.ports.files.read_text(positions) == '{"refs": {}}'
     if locked:
         assert ("lock",) in unit.state.events
+
+
+@pytest.mark.parametrize("configured,deadline", [(None, False), (7, False), (None, True), (7, True)])
+def test_keep_sync_remote_timeout(configured, deadline, capsys):
+    ports = folder_case(output=print)
+    team = RequestTeam(ports)
+    team.landing = "landing"
+    team.m = {"base": "develop", "branch_keep": ["release"], "land": {"enabled": True}}
+    if configured is not None:
+        team.m["land"]["git_remote_timeout_seconds"] = configured
+
+    def git(inv):
+        args = inv.argv[1:]
+        if args[0] == "symbolic-ref" or args[0] == "show":
+            return 0, Result(1)
+        if args[:2] == ("rev-parse", "--path-format=absolute"):
+            return 0, Result(0, b"/team/repo/.git\n")
+        if args[0] == "rev-parse":
+            return 0, Result(0, (NEW if "refs/remotes/origin/release" in args else OLD).encode())
+        return (121 if deadline and args[0] == "fetch" else 0), Result(0)
+
+    ports.proc.programs["git"] = git
+    ports.proc.run = Mock(wraps=ports.proc.run)
+    if deadline:
+        with pytest.raises(SystemExit) as exc:
+            cl.cmd_keep_sync(ports, team, SimpleNamespace(branch="release"))
+        assert exc.value.code == 1
+        assert f"timed out after {configured or 120}s" in capsys.readouterr().err
+        assert not ports.files.exists(team.repo / ".git/info/attributes")
+    else:
+        cl.cmd_keep_sync(ports, team, SimpleNamespace(branch="release"))
+    calls = ports.proc.run.call_args_list
+    assert any(c.args[0][1] == "fetch" for c in calls)
+    assert all(c.kwargs.get("timeout") == ((configured or 120) if c.args[0][1] == "fetch" else None) for c in calls)
+    assert any(c.args[0][1] == "update-ref" for c in calls) is not deadline
 
 
 def test_fetch_failure_exits_one_without_hook_or_move(unit, capsys):
