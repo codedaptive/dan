@@ -15,7 +15,12 @@ from dan.paths.local_binary import local_binary
 
 _folder = os.environ.get("CCWKO_FIXTURES")
 _fixtures = [json.loads(path.read_text()) for path in sorted(Path(_folder).glob("*.json"))] if _folder else []
-_cases = [case for fixture in _fixtures for case in promotion_cases(fixture)]
+_cases = []
+for fixture in _fixtures:
+    _cases.extend(promotion_cases(fixture) or [pytest.param(
+        None, id=fixture["name"],
+        marks=pytest.mark.skip(reason=f"{fixture['name']}: no evaluate step; lifecycle steps need an order store"),
+    )])
 
 
 @pytest.fixture(params=["ccwko", "fake"])
