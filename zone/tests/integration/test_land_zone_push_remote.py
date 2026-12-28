@@ -145,10 +145,10 @@ def test_zone_push_kept_reason_and_read_back(zone_push_case, capsys, monkeypatch
     faults = fault_lines(c)
     if case == "removal-exits":
         line = next(line for line in output if line.startswith("kept APP: "))
-        assert f"{c.tree} is still there; nothing recorded." in line and "(exit 5)" in line
-        assert len(faults) == 1 and faults[0].reason.startswith("zone-push-kept APP: ")
-        assert f"{c.tree} is still there; nothing recorded." in faults[0].reason
-        assert "(exit 5)" in faults[0].reason
+        assert f"kept APP: exit 5: APP: {c.tree} is still there; nothing recorded." in line
+        assert len(faults) == 1
+        kept = f"zone-push-kept APP: exit 5: APP: {c.tree} is still there; nothing recorded."
+        assert faults[0].reason.startswith(kept)
         assert c.tree.exists()
     elif case == "no-guard-file":
         assert not c.tree.exists() and json.loads(retired.read_text())["closed"]["joined"] == tip

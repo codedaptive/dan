@@ -73,7 +73,7 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
     except (JjError, OSError) as error:
         return str(error)
     except RefusedExit as error:
-        return f"{error.message} (exit {error.code})"
+        return f"exit {error.code}: {error.message}"
     except SystemExit:
         return f"{tree} is still there"
     return None
