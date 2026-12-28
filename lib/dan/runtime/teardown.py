@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import signal
 from pathlib import Path
 
+from dan.model.errors import ProcessError
 from dan.runtime.git import git
 from dan.runtime.init.login_agents import login_agents
 
@@ -11,6 +13,13 @@ from .team import Team
 
 
 class Teardown(Resources):
+    def _terminate(self, sid) -> None:
+        for pid in self.ports.proc.find(sid):
+            try:
+                self.ports.proc.signal(pid, signal.SIGTERM)
+            except ProcessError:
+                continue
+
     def cmd_teardown(self, t: Team, args):
         team = self.load_team(t)
         sessions = self.load_json(t.sessions_file, {})
@@ -41,7 +50,7 @@ class Teardown(Resources):
         for n, s in sessions.items():
             sid = s.get("id", "")
             if sid and self.session_live(sid):
-                self.ports.run(["pkill", "-TERM", "-f", sid])
+                self._terminate(sid)
                 self.say_line(f"{n}: stopped" if self.wait_for_exit(sid) else f"{n}: STILL RUNNING")
         self.unregister_codegraph(codegraph_scopes)
         for w in worktrees:
