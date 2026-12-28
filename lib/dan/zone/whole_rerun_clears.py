@@ -31,12 +31,18 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
               *, group: str, ports) -> list[str]:
     kinds = f"env:{env_name('CODETEAM_KINDS_BY_NAME')}=1" in key.split()
     other = {p for p in paths if _other_kind(root, p, group, kinds, ports=ports)}
-    prefix = f"{_key_env(key)}make zone-test-one DIR="
+    env = _key_env(key)
+    command = "make zone-test-one DIR="
+    prefix = env + command
     lines = {prefix + p for p in (paths - other if kinds else paths)}
-    for target, filt in nested.values():
-        line = prefix + target
+    for path, (target, filt) in nested.items():
+        if group == "validation":
+            lines.add(f"only a validation run clears {path}: validation runs after landing, not in the zone")
+            continue
         if group == "unit":
-            line += " GROUP=unit"
+            line = f"{env}{env_name('CODETEAM_TEST_GROUP')}=unit {command}{target} GROUP=unit"
+        else:
+            line = prefix + target
         if filt:
             line += f" CARGO_TEST_ARGS={shlex.quote(filt)}"
         lines.add(line)
@@ -44,8 +50,9 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
 
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> list[str]:
-    """Return sorted clearing commands, or [] when no runnable failure holds the guard.
-    Nested Rust failures require the root Makefile and run by file in integration, otherwise by Cargo target and optional module.
+    """Return sorted clearing instructions, or [] when no runnable failure holds the guard.
+    Nested Rust failures require the root Makefile. Unit runs pin both group settings and select a Cargo target
+    and optional module. Integration runs by file. Validation names the file and waits for a run after landing.
     Other-kind pytest paths add a final -x run instead of their own command in kinds mode.
     """
     d = ports.rules.lane_rel_path(d, root)
