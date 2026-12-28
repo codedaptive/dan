@@ -31,13 +31,22 @@ def test_state_paths(function, home, expected):
     assert function(home) == expected
 
 
-@pytest.mark.parametrize('home, environ, expected', [
-    ('/home/fixture', {'CLAUDE_METRICS_DIR': '/data/metrics'}, Path('/data/metrics')),
-    ('/home/fixture', {}, Path('/home/fixture/.local/state/ccdan/statusline')),
-    ('/home/fixture', {'CLAUDE_METRICS_DIR': ''}, Path('/home/fixture/.local/state/ccdan/statusline')),
-    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x'}, Path('/home/fixture/x')),
-    (Path('/home/fixture'), {'CLAUDE_METRICS_DIR': '~/x'}, Path('/home/fixture/x')),
-    ('/home/fixture', None, Path('/home/fixture/.local/state/ccdan/statusline')),
+@pytest.mark.parametrize('home, environ, named_user, expected', [
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '/data/metrics'}, None, Path('/data/metrics')),
+    ('/home/fixture', {}, None, Path('/home/fixture/.local/state/ccdan/statusline')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': ''}, None, Path('/home/fixture/.local/state/ccdan/statusline')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~/x'}, None, Path('/home/fixture/x')),
+    (Path('/home/fixture'), {'CLAUDE_METRICS_DIR': '~/x'}, None, Path('/home/fixture/x')),
+    ('/home/fixture', None, None, Path('/home/fixture/.local/state/ccdan/statusline')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'}, None, Path('~bob/x')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~bob/x'},
+     lambda u: '/users/bob' if u == 'bob' else None, Path('/users/bob/x')),
+    ('/home/fixture', {'CLAUDE_METRICS_DIR': '~'}, None, Path('/home/fixture')),
+    ('', {'CLAUDE_METRICS_DIR': '~'}, None, Path('.')),
+    ('', {'CLAUDE_METRICS_DIR': '~/x'}, None, Path('x')),
 ])
-def test_statusline_metrics_dir_environ(home, environ, expected):
-    assert statusline_metrics_dir(home, environ) == expected
+def test_statusline_metrics_dir_environ(home, environ, named_user, expected):
+    if named_user is None:
+        assert statusline_metrics_dir(home, environ) == expected
+    else:
+        assert statusline_metrics_dir(home, environ, named_user=named_user) == expected
