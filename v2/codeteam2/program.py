@@ -74,7 +74,7 @@ resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.js
 
 
 def open_runtime(team, log=print, herdr=None, store=None, transport=None, terminals=None,
-                 hc_core=None):
+                 hc_core=None, herdr_app=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
     from dan.adapters.hc_core import HcServer
@@ -101,6 +101,8 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
     if hc_core is None:
         seat_env = {name: team.expand(value) for name, value in team.data.manifest.get("env", {}).items()}
         hc_core = HcServer(shutil.which("hc") or str(Path.home() / ".local/bin/hc"), os.environ, seat_env)
+    if herdr_app is None:
+        herdr_app = HerdrAppCommand(proc)
     ports = SchedulerPorts(
         files=files, clock=clock, git=machine.git, session_git=session_git, proc=proc, ledger=SessionLedger(loop_session()),
         panes=panes, open_terminals=lambda _env: terminals, store=mail,
@@ -108,5 +110,5 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
         screen=screen, question=QUESTION, docs_queue=lambda: DocumentationJobs(files, clock),
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
-        context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES, herdr_app=HerdrAppCommand(proc))
+        context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES, herdr_app=herdr_app)
     return Runtime(team, ports, log, hc_core=hc_core)

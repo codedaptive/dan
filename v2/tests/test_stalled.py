@@ -1,4 +1,4 @@
-# codechi:test rit
+# codechi:test zit
 """Patrol sees a v5 work order that has stopped, and wakes the orchestrator for it (Bob, 2026-11-09)."""
 import json
 import unittest
