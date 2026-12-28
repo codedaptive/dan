@@ -12,12 +12,79 @@ from dan.hooks.session import Session
 from dan.hooks.review_record.main import main as review_event
 from dan.hooks.harness_guard.main import main as harness
 from dan.hooks.zone_guard.main import main as zone
+from dan.model.errors import GitError
 from dan.paths.env_name import env_name
 from dan.testing.hooks import INHERITED_PREFIXES, tree_inputs
+from seat_role_team import seat_role_team
 from zone_guard_ref_fixtures import one_ref_rule
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+
+
+class FailingGuardedGit:
+    def __init__(self, git):
+        self.git = git
+
+    def __getattr__(self, name):
+        return getattr(self.git, name)
+
+    def status(self, *args, **kwargs):
+        raise GitError("git unavailable")
+
+    files = status
+
+
+@pytest.fixture
+def failing_guarded_git():
+    return FailingGuardedGit
+
+
+@pytest.fixture(scope="module")
+def whole_lane_team(tmp_path_factory):
+    home = tmp_path_factory.mktemp("whole-lane") / "home"
+    whole = home / "devlop/team-whole"
+    root = whole / "workcrews/whole/swt"
+    (root / ".git").mkdir(parents=True)
+    (whole / "team").mkdir()
+    (whole / "team/team.json").write_text(json.dumps({"lanes": {"whole": {"path": "."}}}))
+    (whole / "team.toml").write_text('orchestrator_owns = ["private", "secret"]\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON"))}
+    env.update({"HOME": str(home), env_name('CODETEAM_HOME'): str(home / "devlop/codeteam"),
+                env_name('CODETEAM_SESSION'): "whole", env_name('CODETEAM_ZONE'): ".",
+                env_name('CODETEAM_SWT'): str(root), env_name('CODETEAM_MANIFEST'): str(whole / "team.toml")})
+    return root, env
+
+
+@pytest.fixture(params=[0, 2], ids=["jin-0", "jin-2"])
+def jin(request):
+    return request.param
+
+
+@pytest.fixture(params=["send-back", "fix-forward", "scripted"])
+def review_mode(request):
+    return request.param
+
+
+@pytest.fixture
+def rendered_role(runtime_session, seat_role_team, template, jin, review_mode):
+    seat_role_team.mirror_remote = "none"
+    seat_role_team.m["land"]["jin"] = jin
+    if review_mode == "fix-forward":
+        seat_role_team.m["review"] = review_mode
+    elif review_mode == "scripted":
+        seat_role_team.m["land"]["approval"] = review_mode
+    source = (Path(__file__).resolve().parents[3] / "roles" / template).read_text()
+    values = runtime_session.common_values(seat_role_team)
+    values.update(runtime_session.ccjin_values(seat_role_team, {"path": "lib/app"}, values["ccjin"]))
+    seat_keys = (
+        "name", "job", "cwd", "channel", "assistant_link_rows", "branch", "lane_rows", "assistant_rows",
+        "link_rows", "promotion", "start_lanes", "lane", "lane_path", "coord", "walls", "guide", "ledger",
+        "lane_channel", "worktree", "workdir_note", "coder", "lane_branch", "unit_wt", "branch_rows", "sleep_cmd",
+    )
+    values.update({name: "fixture" for name in seat_keys if name not in values})
+    return runtime_session.render(source, values)
 
 
 def _run_hook(script, args=(), *, input, env, extra=None, cwd=None, configure=None):

@@ -13,6 +13,7 @@ class _Script:
     pos: int = 0
     targets: list[str] = field(default_factory=list)
     executes: bool = False
+    commands: list[str] = field(default_factory=list)
 
     def take(self):
         if self.pos >= len(self.text):
@@ -77,6 +78,7 @@ class _Script:
             self.targets.append(self.line())
         elif op == "e":
             if shell := self.line():
+                self.commands.append(shell)
                 self.targets.extend(mentioned_docs(shell))
             else:
                 self.executes = True
@@ -99,8 +101,8 @@ class _Script:
             raise ValueError
 
 
-def sed_script_targets(text: str) -> tuple[list[str], bool] | None:
-    """Collect named outputs and pattern-space execution, or None for an unreadable grammar."""
+def sed_script_targets(text: str) -> tuple[list[str], bool, list[str]] | None:
+    """Collect named outputs, pattern-space execution and shell commands, or None for unreadable grammar."""
     script = _Script(text)
     try:
         while script.pos < len(text):
@@ -118,4 +120,4 @@ def sed_script_targets(text: str) -> tuple[list[str], bool] | None:
             script.command(script.take())
     except ValueError:
         return None
-    return script.targets, script.executes
+    return script.targets, script.executes, script.commands

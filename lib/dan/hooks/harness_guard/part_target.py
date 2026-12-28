@@ -6,6 +6,7 @@ from collections import ChainMap
 from dan.hooks.words.archive_outputs import archive_outputs
 from dan.hooks.words.command_words import command_words
 from dan.hooks.words.git_folder import git_folder
+from dan.hooks.harness_guard.command_start import command_start
 from dan.hooks.harness_guard.echo_only import echo_only
 from dan.hooks.harness_guard.edit_script import edit_script
 from dan.hooks.harness_guard.git_writes import git_writes
@@ -22,18 +23,8 @@ from dan.hooks.words.redirects import redirects
 from dan.hooks.words.shell_value import shell_value
 from dan.hooks.words.tar_targets import tar_targets
 
-# A write verb at the start of a word, unless the part runs a program that reads in normal use (read_only_program:
-# grep, cat, rg without --pre, file...; `file -C` writes and is not judged), whose words are patterns and files it
-# reads (`grep rm <file>`), never a command. A part fed a
-# here-document (_HEREDOC) is never exempt: the body stays among its words and may reach a shell
-# (`{ cat <<'EOF' ... EOF } | sh`). Redirects are not among them: redirects() reads a word that starts with a
-# redirect operator (after an optional fd number or `&`); a `>` later in a word is not read as a redirect. The sed and
-# perl alternatives match only a bare `-i` word (sed, after letter-only option words) or a cluster of lower-case letters
-# ending in `i` (perl); any other in-place edit (`sed -Ei`, `sed -i.bak`, `perl -pi.bak`) is found by edit_script.
 _WRITES = re.compile(r"(?<![^\s;&|(])(?:(?P<ln>ln)|tee|cp|mv|rm|rmdir|install|touch|mkdir|chmod|truncate|"
                      r"sudoedit|sed\s+(?:-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i)(?=\s|$)")
-# A here-document operator as redirects() reads it (`<<` or `<<-`, after optional fd digits, its delimiter glued on or
-# the next word), never a here-string (`<<<`).
 _HEREDOC = re.compile(r"\d*<<(?!<)-?\S*")
 _PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline",
@@ -71,12 +62,22 @@ def _reading_target(ctx, expanded, words, folder, roots, exported):
     plain, targets = redirects(expanded)
     real_lines = command_words([literal_text(w) for w in plain])[3]
     envs, plain, cwd, lines = command_words(plain)
-    lines += [line for line in real_lines if line not in lines]
+    lines = _inner_lines(plain, lines, real_lines)
     here = _run_folder(ctx, cwd, folder, ChainMap(exported, ctx.env))
     envs = {**exported, **{name: unquoted_value(value) for name, value in envs.items()}}
     return (next(filter(None, ((t, False) if unknown(t) else placed(ctx, t, roots, folder) for t in targets)), None)
             or line_target(ctx, lines, here, roots, envs, partial(part_target, ctx))
             or _plain_target(ctx, plain, words, here, roots, envs))
+
+
+def _inner_lines(plain, lines, real_lines):
+    combined = lines + [line for line in real_lines if line not in lines]
+    start = command_start(plain)
+    if start < len(plain) and os.path.basename(plain[start]) == "eval":
+        text = " ".join(plain[start + 1:]).removeprefix("-- ")
+        if text not in combined:
+            combined.append(text)
+    return combined
 
 
 def _run_folder(ctx, cwd, folder, variables):

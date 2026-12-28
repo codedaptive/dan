@@ -84,8 +84,9 @@ def runner_line(words, envs):
     starting with `-` is the rest of a find that tokens() split at its `\\;` (no command is named `-exec`), read the
     same way, or else the options of a `time` (_time_rest). None when words[0] is no
     runner, or a find (or its rest) runs no command.
-    Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
-    node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f,
+    Limits: python -c, perl -e and node -e code is not read as shell. On a lane, check_interpreter_writes
+    judges quoted path literals as writes when the program shows a write. It does not judge paths built from
+    pieces, here-doc programs, osascript, vi -c, gdb -ex or the contents of script files (sh do.sh, source x, . x, make -f,
     awk -f, --file, -E, --exec, -W file=, -W exec=); awk's words are read by awk_program,
     which refuses its code loads (-i, -l, @load). What such a call writes in the lane's Wuji request folder is checked
     after it runs (zone_guard.shell_writes_check, run by zone-guard.py context for a walled lane and its subagents): a

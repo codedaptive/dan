@@ -1,9 +1,10 @@
 import re
 
-from dan.hooks.words.drop_comments import drop_comments
 from dan.hooks.words.shell_keywords import KEYWORDS
+from dan.hooks.words.shell_reader import ShellReader
 from dan.hooks.words.span_end import span_end
-from dan.hooks.words.tokens import _PIECE, _read_lines, _strip_heredocs
+from dan.hooks.zone_guard.glob_closable import glob_closable
+from dan.hooks.zone_guard.glob_unread import GlobUnread
 
 _RANGE = re.compile(r"<\d*-\d*>")
 _BREAKS = frozenset(" \t\r\n;&|<>")
@@ -12,23 +13,20 @@ _KEYWORDS = KEYWORDS | {"!", "{"}
 _KEEPS_START = _KEYWORDS | {"", ")"}
 _CLOSERS = {"(": ")", "[": "]", "{": "}", "<": ">"}
 _PLAIN = re.compile(
-    r"%[bc]|[-/F.@=p*%rwxAIERWXsStUG^MTNDn,]|[oO][nLlamcdN]|f[=+-]?[0-7?]+|[ugdY]\d+|[amc][Mwhmsd]?[-+]?\d+"
-    r"|L[kKmMpPgGtT]?[-+]?\d+|l[-+]?\d+|\[[^]]*\]"
+    r"%[bc]|[-/F.@=p*%rwxAIERWXsStUG^MTNDn,]|[oO][nLlamcdN]|f[=+-]?[0-7?]+|[ugd]\d+|Y\d*|[amc][Mwhmsd]?[-+]?\d+"
+    r"|f[=+-][rwxstX]*|L[kKmMpPgGtT]?[-+]?\d+|l[-+]?\d+|\[[^]]*\]"
 )
 _DELIMITED = re.compile(r"([oO]?e|[fugP])(.)", re.S)
 _MAY_RUN = re.compile(r"[e+$`]")
+_EXPANSION = re.compile(r"[$`]")
 _BRACES = re.compile(r"\{.*(?:,|\.\.).*\}", re.S)
 
 
 def glob_qualifier_commands(cmd: str) -> list[str]:
-    """The command text of each `e` form (`e:...:`, `oe:...:`, `Oe:...:`) in the zsh glob qualifier lists of the raw
-    line `cmd`, in order, quotes removed. A list is an unquoted `( )` glued to the word before it; an array's
-    `NAME=(`, a substitution, a subshell, `name()` and a group holding an unquoted `|` or `(` (a pattern) are not
-    lists. A group glued to a keyword that starts a command (`if(true)`) is a list to zsh and a subshell to bash: it is
-    read as both, and as a subshell alone when it is no list that can be read. As zsh reads it, a body ends at the first
-    closing delimiter, a quoted one included. Raises ValueError holding the word for any other list that runs a command
-    by name (`+name`) or that cannot be read."""
-    pieces = _pieces(_read_lines(drop_comments(_strip_heredocs(cmd))))
+    try:
+        pieces = _pieces(ShellReader.lines(cmd))
+    except ValueError as e:
+        raise GlobUnread(str(e), []) from e
     closes = _closes(pieces)
     closing = set(closes.values())
     found, word, start, i = [], "", True, 0
@@ -39,7 +37,10 @@ def glob_qualifier_commands(cmd: str) -> list[str]:
             found += _keyword_bodies(pieces, i, closes.get(i), word)
             word = ""
         else:
-            word, bodies = _read_group(pieces, i, closes.get(i), word)
+            shown, bodies = _read_group(pieces, i, closes.get(i), word)
+            if "".join(map(_unquoted, _pieces(word))).startswith("~"):
+                raise GlobUnread(shown, bodies)
+            word = shown
             found += bodies
             i = closes[i]
         i += 1
@@ -62,7 +63,7 @@ def _step(pieces, i, closing, word, start):
 def _pieces(text):
     out, i = [], 0
     while i < len(text):
-        m = _PIECE.match(text, i) or _RANGE.match(text, i)
+        m = ShellReader.PIECE.match(text, i) or _RANGE.match(text, i)
         end = m.end() if m else span_end(text, i) or i + 1
         out.append(text[i:end])
         i = end
@@ -87,29 +88,33 @@ def _glued(pieces, i, word):
 def _keyword_bodies(pieces, start, end, word):
     try:
         return _read_group(pieces, start, end, word)[1]
-    except ValueError:
-        return []
+    except GlobUnread as e:
+        if e.by_name or e.closable:
+            raise
+        return e.bodies
 
 
 def _read_group(pieces, start, end, word):
     group = pieces[start + 1:end]
     raw = "".join(group)
     if end is None:
-        raise ValueError(f"{word}({raw}")
+        raise GlobUnread(f"{word}({raw}", [])
     shown = f"{word}({raw})"
-    return shown if raw.strip() else "", _bodies(_list_text(group, shown), shown)
+    return shown if raw.strip() else "", _bodies(shown, *_list_text(group))
 
 
-def _list_text(group, shown):
-    extended = group[:2] == ["#", "q"]
-    if not extended and (group[:1] == ["#"] or "(" in group or "|" in group):
-        return ""
-    if _BRACES.search("".join(p if len(p) == 1 else "x" for p in group)):
-        raise ValueError(shown)
-    return "".join(_unquoted(p, shown) for p in group[2 * extended:])
+def _list_text(group):
+    if group[:2] == ["#", "q"]:
+        group = group[2:]
+    elif group[:1] == ["#"] or "(" in group or "|" in group:
+        return "", ""
+    braces = _BRACES.search("".join(p if len(p) == 1 else "x" for p in group))
+    limit = braces.start() if braces else len(group)
+    cut = next((i for i, p in enumerate(group[:limit]) if p.startswith("$'") and "\\" in p), limit)
+    return "".join(map(_unquoted, group[:cut])), "".join(group[cut:])
 
 
-def _bodies(text, shown):
+def _bodies(shown, text, rest):
     bodies, i = [], 0
     while i < len(text) and text[i] != ":":
         if plain := _PLAIN.match(text, i):
@@ -118,21 +123,26 @@ def _bodies(text, shown):
         m = _DELIMITED.match(text, i)
         end = text.find(_CLOSERS.get(m[2], m[2]), m.end()) if m else -1
         if end < 0:
-            if _MAY_RUN.search(text, i):
-                raise ValueError(shown)
-            break
+            return _stopped(shown, bodies, text, i, m, rest)
         if m[1].endswith("e"):
             bodies.append(text[m.end():end])
         i = end + 1
+    if rest:
+        raise GlobUnread(shown, bodies, closable=rest.startswith("$'") or bool(_MAY_RUN.search(rest)))
     return bodies
 
 
-def _unquoted(piece, shown):
+def _stopped(shown, bodies, text, i, m, rest):
+    if not (rest or (_EXPANSION if m else _MAY_RUN).search(text, i)):
+        return bodies
+    by_name = not m and text.startswith(("+", "o+", "O+"), i)
+    raise GlobUnread(shown, bodies, by_name, closable=glob_closable(text, i, rest))
+
+
+def _unquoted(piece):
     if len(piece) == 1 or piece[0] == "`" or piece.startswith("$("):
         return piece
     if piece.startswith("$'"):
-        if "\\" in piece:
-            raise ValueError(shown)
         return piece[2:-1]
     if piece[0] == "\\":
         return piece[1]

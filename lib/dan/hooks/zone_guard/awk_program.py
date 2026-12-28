@@ -3,6 +3,7 @@ import re
 from dan.hooks.zone_guard.awk_loads import awk_loads
 from dan.hooks.zone_guard.awk_scan import awk_scan
 from dan.hooks.zone_guard.check_write import check_write
+from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.words.deny import deny
 
 _ENDS = frozenset((";", "\n", "}"))
@@ -74,9 +75,13 @@ def _redirects(ctx, text, toks, cwd, check_command, strict):
 def _target(ctx, text, toks, i, cwd, check_command, strict):
     """Judges the target of the print redirect toks[i]: after `>` or `>>` a write by check_write, after `|` or `|&`
     the line `true | <command>` (its stdin fed, as awk feeds it); a `| getline` there is no target."""
-    if toks[i][1] in (">", ">>"):
+    def write(path):
+        refuse_global_gitconfig(ctx, path, cwd, "awk")
         if strict:
-            _judge(text, toks, i + 1, _end(toks, i + 1), lambda p: check_write(ctx, p, cwd, "awk", literal=True))
+            check_write(ctx, path, cwd, "awk", literal=True)
+
+    if toks[i][1] in (">", ">>"):
+        _judge(text, toks, i + 1, _end(toks, i + 1), write, strict=strict)
     elif toks[i + 1:i + 2] and toks[i + 1][1] != "getline":
         _judge(text, toks, i + 1, _end(toks, i + 1), lambda c: check_command(ctx, f"true | {c}", cwd), strict=strict)
 
@@ -108,7 +113,7 @@ def _at(name, after):
 def awk_program(ctx, words: list[str], cwd: str | None, *, config_judge=None) -> None:
     """Scan every argument as awk text, without reading program files. Commands in system(), getline pipes
     and print or printf pipes must be single readable literals. Pass them to `config_judge` when supplied,
-    otherwise to `ctx.check_command`. Only the latter mode checks file redirects, code loads and indirect calls."""
+    otherwise to `ctx.check_command`. Both check config redirects; only the latter checks other writes, loads and indirect calls."""
     strict = config_judge is None
     check_command = config_judge or ctx.check_command
     if strict:

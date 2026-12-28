@@ -3,16 +3,12 @@ import os
 
 
 def transcript_model(ctx, d):
-    """The model that actually answered, from the agent's own transcript: subagents write to
-    <session>/subagents/agent-<agent_id>.jsonl beside the session transcript."""
     t = d.get("transcript_path") or ""
     if d.get("agent_id") and t:
         t = os.path.join(t[:-6] if t.endswith(".jsonl") else t, "subagents", f"agent-{d['agent_id']}.jsonl")
-    try:
-        lines = ctx.tail(t, 262144).decode("utf-8", "replace").splitlines()
-    except OSError:
+    lines = ctx.read_tail(t, 262144)
+    if lines is None:
         return ""
-    # The latest API call's model (an `api-request` record, written before the tools run), else the latest reply's.
     for l in reversed(lines):
         if '"api-request"' not in l and '"assistant"' not in l: continue
         try: r = json.loads(l)

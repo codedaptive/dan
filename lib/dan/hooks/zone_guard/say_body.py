@@ -1,13 +1,13 @@
 import re
 
 from dan.hooks.words.drop_comments import drop_comments
-from dan.hooks.words.tokens import _ESCAPED, _PIECE, tokens
+from dan.hooks.words.shell_reader import ShellReader
+from dan.hooks.words.text_slots import text_slots
+from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.first_operand import first_operand
 from dan.hooks.zone_guard.segments import segments
 from dan.hooks.zone_guard.split_redirects import split_redirects
 
-_SAY_FLAGS = {"codeteam": (), "codeteam2": ("--no-wake",), "ccdan": ()}
-_POSITIONALS = 5
 _EXPANSION = re.compile(r"[$`]")
 
 
@@ -16,11 +16,7 @@ def _mask(m):
 
 
 def _mask_piece(m):
-    return _ESCAPED.sub(_mask, m[0]) if m[0][0] == '"' else _mask(m)
-
-
-def _flag(cmd, word):
-    return word == "--" or (len(word) > 2 and any(flag.startswith(word) for flag in _SAY_FLAGS[cmd]))
+    return ShellReader.ESCAPED.sub(_mask, m[0]) if m[0][0] == '"' else _mask(m)
 
 
 def _expands(words):
@@ -36,7 +32,7 @@ def _literal(ctx, words, count):
         return False
     line = drop_comments(line)
     try:
-        raw, masked = tokens(line), tokens(_PIECE.sub(_mask_piece, line))
+        raw, masked = tokens(line), tokens(ShellReader.PIECE.sub(_mask_piece, line))
     except ValueError:
         return False
     if list(map(len, raw)) != list(map(len, masked)):
@@ -51,10 +47,11 @@ def say_body(ctx, cmd: str, words: list[str]) -> list[str]:
     """The message at the end of `words`, a `say` command of the program `cmd`: the words after its manifest, channel,
     sender, type and to. Empty for another command, for a say with no message, and for a message in which the shell
     expands something, or may (_literal)."""
-    if cmd not in _SAY_FLAGS or first_operand(words[1:]) != "say":
+    if first_operand(words[1:]) != "say":
         return []
-    operands = [k for k in range(words.index("say", 1) + 1, len(words)) if not _flag(cmd, words[k])]
-    if len(operands) <= _POSITIONALS:
+    args = words[words.index("say", 1) + 1:]
+    slots = text_slots(cmd, "say", args)
+    if not slots:
         return []
-    body = words[operands[_POSITIONALS]:]
+    body = args[slots[0]:]
     return body if not _expands(body) or _literal(ctx, words, len(body)) else []

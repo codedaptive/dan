@@ -1,4 +1,5 @@
 """Fresh in-memory hook dependencies. Each case owns its namespace and process table."""
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,8 @@ from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
 from dan.model.session_prefix import SESSION_PREFIX
 from dan.paths.env_prefix import env_prefix
+from dan.paths.walls import generated_crossing
+from dan.zone.workspace import generated_key
 
 INHERITED_PREFIXES = (env_prefix(), SESSION_PREFIX)
 
@@ -19,7 +22,8 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None):
     git = FakeGit(clock)
     env = {"HOME": "/home", **(env or {})}
     ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,
-                            is_user=lambda to: False, env=env)
+                            is_user=lambda to: False, env=env, generated_crossing=generated_crossing,
+                            generated_key=partial(generated_key, files=files))
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
                 stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO())
 

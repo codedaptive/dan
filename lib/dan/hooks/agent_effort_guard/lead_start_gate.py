@@ -4,12 +4,12 @@ from pathlib import Path
 from dan.failures.append_unless_logged import append_unless_logged
 from dan.failures.log_unreadable_records import log_unreadable_records
 from dan.hooks.agent_effort_guard.one_line import one_line
+from dan.hooks.agent_effort_guard.send_note import send_note
 from dan.hooks.pretool_deny import pretool_deny
 from dan.hooks.session import Session
 from dan.model.dan_version import dan_version
 from dan.model.dirty_folder import DirtyFolder
 from dan.model.fault_record import FaultRecord
-from dan.model.new_stored_names import NEW_STORED
 from dan.paths.fault_log import fault_log_path
 
 _RECORD_SUFFIXES = (".retired.json", ".landed.json", ".json")
@@ -27,9 +27,7 @@ def _send_note(ctx: Session, rows: tuple[DirtyFolder, ...], fault: FaultRecord) 
         folder = _record_folder(ctx.TEAM_ROOT / "wo", rows, fault.folder)
         text = f"The work order record {fault.folder} is unreadable and a fault line was logged"
         text += f"; its folder {folder} is still on disk, so clean it with make zone-clean." if folder else "."
-        ctx.ports.proc.spawn_detached([
-            str(ctx.CT_HOME / "v2" / "bin" / "codeteam2"), "say", str(ctx.manifest), "general", NEW_STORED.sender,
-            "NOTE", folder.parent.name if folder else "orc", text])
+        send_note(ctx, folder.parent.name if folder else "orc", text)
     except Exception as error:
         print(f"Could not send the NOTE about {fault.folder}: {one_line(error)}.", file=ctx.stderr)
 

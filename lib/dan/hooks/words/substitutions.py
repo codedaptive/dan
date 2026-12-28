@@ -12,5 +12,5 @@ def substitutions(cmd: str) -> list[str]:
     span's text has the backslash removed before $ ` \\ (and before " inside double quotes), so an escaped nested
     backtick is a span of the inner text. Raises ValueError for a span that never closes, a `${ }` in double
     quotes with a `}` between two `'`, a $( ) span running `case` where a command starts (its `)` patterns are not
-    modelled), and a `<<` outside arithmetic that tokens._HEREDOC cannot place or whose line ends inside a quote."""
+    modelled), and a `<<` outside arithmetic that ShellReader.HEREDOC cannot place or whose line ends inside a quote."""
     return SubstitutionScan(cmd).code(nested=False)

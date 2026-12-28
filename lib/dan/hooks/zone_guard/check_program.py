@@ -12,6 +12,7 @@ from dan.hooks.zone_guard.jin_team import jin_team
 from dan.hooks.zone_guard.check_tool import check_tool
 from dan.hooks.zone_guard.check_workshop_command import check_workshop_command
 from dan.hooks.words.config import PACKAGE_MANAGERS
+from dan.hooks.zone_guard.refuse_config_file_writes import refuse_config_file_writes
 from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
 from dan.hooks.zone_guard.segment_prefix import UNREAD_EXPORT
 from dan.hooks.zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
@@ -45,8 +46,10 @@ def check_program(ctx, words: list[str], cwd: str | None, packages_only: bool, p
         check_command = ctx.check_command
 
         check_command(ctx, " ".join(args), cwd, packages_only, shell_vars, stdin, process, passed)
-    elif packages_only:
-        check_workshop_command(ctx, cmd, args, cwd, stdin, process, tool_env)
     else:
-        check_tool(ctx, cmd, words, cwd, tool_env, stdin, process)
+        if packages_only:
+            check_workshop_command(ctx, cmd, args, cwd, stdin, process, tool_env)
+        else:
+            check_tool(ctx, cmd, words, cwd, tool_env, stdin, process)
+        refuse_config_file_writes(ctx, cmd, args, cwd)
     return cwd

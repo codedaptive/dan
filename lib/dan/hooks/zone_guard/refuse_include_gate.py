@@ -10,8 +10,8 @@ from dan.hooks.zone_guard.unreadable_config import unreadable_config
 from dan.hooks.zone_guard.zone_ref_subcommand import GIT_BUILTINS
 
 
-def _refuse_unreadable_key(name, given, envs):
-    unknown = [setting for setting in unreadable_config([], envs, [])
+def _refuse_unreadable_key(ctx, name, given, envs):
+    unknown = [setting for setting in unreadable_config(ctx, [], envs, [])
                if re.fullmatch(r"GIT_CONFIG_(COUNT|PARAMETERS|KEY_[0-9]+)", setting)]
     for word, spec, option in command_config(given):
         key = spec.partition("=")[0] if word == "-c" else spec.rpartition("=")[0]
@@ -26,12 +26,12 @@ def refuse_include_gate(ctx, args: list[str], cwd: str | None, envs: dict[str, s
                         options: tuple[list[str | None], int, list[str], list[str]]) -> None:
     folders, i, _, _ = options
     if i < len(args) and args[i] in GIT_BUILTINS:
-        _refuse_unreadable_key(args[i], args[:i], envs)
+        _refuse_unreadable_key(ctx, args[i], args[:i], envs)
     for folder in folders:
         def lookup(name: str, extra: list[str], base=folder or cwd or ctx.SWT) -> str | None:
             if name in GIT_BUILTINS:
                 if extra:
-                    _refuse_unreadable_key(name, args[:i] + extra, envs)
+                    _refuse_unreadable_key(ctx, name, args[:i] + extra, envs)
                 return None
             return config_alias(ctx, name, base, args, envs, extra)
 

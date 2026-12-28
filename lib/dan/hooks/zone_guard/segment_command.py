@@ -29,6 +29,7 @@ class SegmentCommand:
         envs, words = strip_prefix(raw)
         prefix = set(map(os.path.basename, raw[:len(raw) - len(words)]))
         command = os.path.basename(words[0]) if words else None
+        self.has_program = bool(words)
         self.redirects_exec = command == "exec" or (not words and "exec" in prefix)
         self.opaque = command in ("eval", "exec") or "exec" in prefix or bool({" split", " shell"} & envs.keys())
         self.files = _cat_files(envs, words) if trusted else []

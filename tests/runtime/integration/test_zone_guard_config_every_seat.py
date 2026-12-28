@@ -8,6 +8,12 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
+    pytest.param("kong", "echo 'unclosed", "could not read this command line", id="staff-unreadable-kong"),
+    pytest.param("docs", "rm docs/de''sign/x.md 'x", "could not read this command line", id="staff-unreadable-quote-split-docs"),
+    pytest.param("designer", "echo 'unclosed", "could not read this command line", id="staff-unreadable-designer"),
+    pytest.param("kong", 'x=\'$(touch f)\'; echo "${x@P}"', "expands a prompt string", id="staff-prompt-expansion-kong"),
+    pytest.param("kong", "PS4='$(touch f)'; set -x; true", False, id="staff-ps4-unchanged-kong"),
+    pytest.param("designer", "git apply missing.diff", False, id="designer-unread-patch-exempt"),
     *(pytest.param(seat, "git -c core.pager=X status", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-core-{seat}")
       for seat in ("kong", "docs", "docs-review", "zoned", "walled")),
@@ -158,7 +164,8 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
     pytest.param("kong", "parallel git config --global x.y z ::: a", True, id="kong-parallel-config"),
     pytest.param("orc", "parallel 'git config --global x.y z\necho \"' ::: a", "could not read this command line",
                  id="orc-parallel-unclosed"),
-    pytest.param("kong", "parallel 'git config --global x.y z\necho \"' ::: a", True, id="kong-parallel-unclosed"),
+    pytest.param("kong", "parallel 'git config --global x.y z\necho \"' ::: a", "could not read this command line",
+                 id="kong-parallel-unclosed"),
     pytest.param("orc", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="orc-awk-variable"),
     pytest.param("kong", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="kong-awk-variable"),
     pytest.param("packages-lane", "awk 'BEGIN{c=\"git config --global x.y z\"; system(c)}'", True, id="packages-awk-variable"),
@@ -358,7 +365,7 @@ def test_config_write_every_seat(tmp_path, seat, command, refused):
                             ("body", "!ssh -F cfg host"))
     ],
     *(pytest.param(seat, None, "git x", ("git `x`", "cannot read"),
-                   id=f"ff-ssh-config-alias-unread-{seat}") for seat in ("designer", "zoned")),
+                   id=f"ff-ssh-config-alias-unread-{seat}") for seat in ("designer", "zoned", "packages-lane")),
     *(pytest.param(seat, "-c core.pager=X log", "git x", ("`-c core.pager=X`", "makes git run a program"),
                    id=f"program-key-clone-alias-{seat}") for seat in ("zoned", "kong")),
     pytest.param("zoned", "log", "git x", False, id="program-key-clone-alias-plain-zoned"),

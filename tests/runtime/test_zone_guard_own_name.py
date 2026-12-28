@@ -11,6 +11,8 @@ from dan.hooks.zone_guard.zone_guard_own_name import own_name
     "cargo-target",
     "cargo-targetx",
     ".test-record-0a1b.json",
+    ".test-record-0a1b.listing",
+    ".test-record-0a1b.listing.log",
     ".test-record-preflight-plan.jsonl",
 ])
 def test_own_names_return_true(rel):
@@ -30,6 +32,8 @@ def test_own_names_return_true(rel):
     ".test-record-0a1b.json.bak",
     ".test-record-0a1g.json",
     "sub/.test-record-0a1b.json",
+    "sub/.test-record-0a1b.listing",
+    ".test-record-0a1b.listing.bak",
     ".test-record-preflight-plan.json",
     ".test-record-preflight-plan.jsonl.bak",
     "sub/.test-record-preflight-plan.jsonl",
