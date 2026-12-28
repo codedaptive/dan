@@ -93,10 +93,13 @@
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- `Proc.start_job(..., new_group=False)`: with new_group=True the job leads its own process group, so a group signal reaches it; without it a group signal is refused — lib/dan/contracts/test_proc.py::test_start_job_group
+- Where the platform has no SIGKILL or SIGHUP, signals and run deadlines still end the job — lib/dan/contracts/test_proc.py::test_missing_platform_signals
 
 ## Herdr app
 
 - `HerdrApp` offers `available`, `name_space` and `name_tab`; a failed naming raises `HerdrAppError` — lib/dan/contracts/test_herdr_app.py
+- `SchedulerPorts` carries `herdr_app: HerdrApp`, required with no default; the program supplies it — tests/unit/test_dan_scheduler_herdr_app.py::test_scheduler_ports_requires_herdr_app
 
 ## git
 

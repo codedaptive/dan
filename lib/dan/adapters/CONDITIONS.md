@@ -44,7 +44,7 @@
 - The msvcrt unlock releases the region that was locked — tests/unit/test_dan_files_lock.py::test_windows_unlock
 - A locked append waits for the holder and releases its lock — tests/unit/test_dan_files_lock.py::test_windows_append
 - A locked record can be rewritten where `os.pwrite` does not exist — tests/unit/test_dan_files_lock.py::test_write_locked_without_pwrite
-- LocalFiles.lock(follow=False) refuses a final symlink before and after it creates the lock file, on every OS (ELOOP); a link swapped in during the create is refused and what it made is left in place — tests/unit/test_dan_files_lock.py::test_lock_refuses_symlink_on_create
+- LocalFiles.lock(follow=False) refuses a final symlink or reparse point (junction) with ELOOP on every OS. On Windows it creates the lock file with CreateFileW(CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT) and opens an existing one with CreateFileW(OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT), read-only for a create=False probe. So a link swapped in after the lstat, on a new or an existing lock file, is never followed: its target is never created or opened, and the swap is refused with ELOOP (EACCES for a swapped-in directory link). On POSIX a link swapped in during the create is refused and what it made is left in place — tests/unit/test_dan_files_lock.py::test_windows_create_never_follows, tests/unit/test_dan_files_lock.py::test_lock_refuses_symlink_on_create
 
 ## team
 
@@ -81,6 +81,8 @@
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants[adapter]
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
 - On Windows, pid_alive asks the process's exit code (STILL_ACTIVE); birth comes from the process creation time; group signal and kill_tree end the tree children first — tests/unit/test_dan_adapters_proc_windows.py
+- start_job(new_group=True) starts the job as the leader of its own process group (POSIX process_group=0, Windows CREATE_NEW_PROCESS_GROUP) — lib/dan/contracts/test_proc.py::test_start_job_group
+- On Windows, SIGINT or SIGBREAK sent to a job started with new_group=True sends CTRL_BREAK_EVENT to its group through Kernel32.generate_console_ctrl_event and terminates nothing; other signals terminate as before — lib/dan/contracts/test_proc.py::test_windows_signal_started_group
 
 ## git
 

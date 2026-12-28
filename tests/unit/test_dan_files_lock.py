@@ -112,23 +112,34 @@ def test_lock_refuses_symlink_on_create(monkeypatch, tmp_path, case):
             files.unlock(token)
 
 
-@pytest.mark.parametrize("case", ["flags", "swapped", "junction"], ids=["flags", "swapped", "junction"])
-def test_windows_create_never_follows(windows_files, monkeypatch, tmp_path, case):
+@pytest.mark.parametrize("case", ["flags", "swapped", "junction", "existing", "probe", "existing_swapped"])
+def test_windows_create_never_follows(windows_files, monkeypatch, tmp_path, reparse_stat, case):
     from dan.model.errors import FileError
 
     _, fake_msvcrt = windows_files
     files_module = sys.modules["dan.adapters.files"]
     path = tmp_path / "lock"
     victim = tmp_path / "victim"
+    stand_in = tmp_path / "stand-in"
     create_calls = []
     handle_calls = []
+    link_fds = []
+    victim_opens = []
+    real_open, real_fstat = os.open, os.fstat
 
     def fake_create(name, access, share, disposition, flags):
         create_calls.append((name, access, share, disposition, flags))
-        if case == "swapped":
+        if case == "swapped" and disposition == 1:
             path.symlink_to(victim)
             raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), name)
-        return os.open(name, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        if case == "existing_swapped" and disposition == 3:
+            path.unlink()
+            path.symlink_to(victim)
+            link_fds.append(real_open(stand_in, os.O_RDONLY))
+            return link_fds[-1]
+        if disposition == 3:
+            return real_open(name, os.O_RDONLY if case == "probe" else os.O_RDWR)
+        return real_open(name, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
 
     def fake_open_osfhandle(handle, flags):
         handle_calls.append((handle, flags))
@@ -138,38 +149,60 @@ def test_windows_create_never_follows(windows_files, monkeypatch, tmp_path, case
     monkeypatch.setattr(fake_msvcrt, "open_osfhandle", fake_open_osfhandle, raising=False)
     files = files_module.LocalFiles()
 
-    if case == "junction":
+    if case in ("junction", "existing", "probe", "existing_swapped"):
         path.write_text("existing")
+    if case == "junction":
         real_lstat = os.lstat
-
-        class ReparseStat:
-            st_file_attributes = 0x400
-
-            def __init__(self, result):
-                self.result = result
-
-            def __getattr__(self, name):
-                return getattr(self.result, name)
 
         def reparse_lstat(name, *args, **kwargs):
             result = real_lstat(name, *args, **kwargs)
-            return ReparseStat(result) if os.fspath(name) == os.fspath(path) else result
+            return reparse_stat(result) if os.fspath(name) == os.fspath(path) else result
 
         monkeypatch.setattr(files_module.os, "lstat", reparse_lstat)
+    if case == "existing_swapped":
+        victim.write_text("sentinel")
+        stand_in.write_text("link")
+
+        def watched_open(name, flags, mode=0o777, *, dir_fd=None):
+            if os.path.realpath(name) == os.path.realpath(victim):
+                victim_opens.append(name)
+            return real_open(name, flags, mode, dir_fd=dir_fd)
+
+        def reparse_fstat(fd):
+            result = real_fstat(fd)
+            return reparse_stat(result) if fd in link_fds else result
+
+        monkeypatch.setattr(files_module.os, "open", watched_open)
+        monkeypatch.setattr(files_module.os, "fstat", reparse_fstat)
 
     token = None
     try:
-        if case == "flags":
-            token = files.lock(path, follow=False)
+        if case in ("flags", "existing", "probe"):
+            token = files.lock(path, create=case != "probe", follow=False)
             assert token is not None
             assert len(create_calls) == 1
             name, access, share, disposition, flags = create_calls[0]
             assert os.fspath(name) == os.fspath(path)
-            assert access == 0xC0000000
+            assert access == (0x80000000 if case == "probe" else 0xC0000000)
             assert share == 3
-            assert disposition == 1
+            assert disposition == (1 if case == "flags" else 3)
             assert flags & 0x00200000
             assert len(handle_calls) == 1
+        elif case == "existing_swapped":
+            error = None
+            try:
+                token = files.lock(path, follow=False)
+            except FileError as caught:
+                error = caught
+            assert len(create_calls) == 1
+            assert create_calls[0][3] == 3
+            assert error is not None and error.errno == errno.ELOOP
+            assert victim.read_text() == "sentinel"
+            assert not victim_opens
+            assert len(link_fds) == 1
+            with pytest.raises(OSError) as closed:
+                real_fstat(link_fds[0])
+            assert closed.value.errno == errno.EBADF
         else:
             with pytest.raises(FileError) as error:
                 token = files.lock(path, follow=False)

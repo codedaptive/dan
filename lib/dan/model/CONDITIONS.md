@@ -29,6 +29,7 @@
 
 - Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
 - Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/integration/test_proc.py::test_run, lib/dan/contracts/test_proc.py::test_failures
+- `platform_signals(*names)` gives the numbers of the named signals this platform has, skipping the names it lacks, and `kill_signal()` is SIGKILL, or SIGTERM where there is no SIGKILL (Windows) — tests/unit/test_dan_model_platform_signals.py::test_platform_signals
 
 ## git
 

@@ -76,10 +76,13 @@
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants[fake]
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
 - FakeProc answers command, cwd, children and find from its configured processes — lib/dan/contracts/test_proc.py::test_command[fake], lib/dan/contracts/integration/test_proc.py::test_cwd[fake], lib/dan/contracts/integration/test_proc.py::test_children[fake], lib/dan/contracts/integration/test_proc.py::test_find[fake]
+- FakeProc names only the platform's signals; start_job(new_group=) is recorded in Invocation.new_group — lib/dan/contracts/test_proc.py::test_missing_platform_signals, lib/dan/contracts/test_proc.py::test_start_job_group
+- FakeKernel32 records each console control event and refuses an unknown group with error 87 — lib/dan/contracts/test_kernel32.py::test_generate_console_ctrl_event
 
 ## Herdr app
 
 - FakeHerdrApp records the names given under their ids and answers available() as configured — lib/dan/contracts/test_herdr_app.py
+- FakeHerdrApp records each available/name_space/name_tab call in order in `calls`, refused calls included — tests/unit/test_dan_scheduler_herdr_app.py::test_fake_herdr_app_calls
 
 ## git
 
