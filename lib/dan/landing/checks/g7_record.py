@@ -36,6 +36,8 @@ def _summarize(rec: dict, steps: list[dict]) -> None:
     if len(steps) != len(rec["g7"]):
         rec.pop("g7_failed", None)
         rec.pop("g7_failures", None)
+        if failures:
+            rec["g7_failures"] = failures
         return
     rec["g7_failed"] = failed
     rec["g7_failures"] = failures
