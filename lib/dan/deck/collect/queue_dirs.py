@@ -13,11 +13,11 @@ def _repo(ports, manifest):
         repo = ports.files.read_manifest(manifest).get("repo")
     except (OSError, ValueError, RuntimeError):
         return None
-    return expand_user(ports.files, repo) if isinstance(repo, str) and repo and "\0" not in repo else None
+    return expand_user(ports, repo) if isinstance(repo, str) and repo and "\0" not in repo else None
 
 
 def _expanded(ports, paths):
-    return [expand_user(ports.files, p) for p in paths if "\0" not in str(p)]
+    return [expand_user(ports, p) for p in paths if "\0" not in str(p)]
 
 
 def _discovered(ports, manifests, home):

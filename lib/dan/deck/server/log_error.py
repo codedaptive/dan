@@ -6,7 +6,7 @@ from ..expand_user import expand_user
 
 
 def log_error(ports, text):
-    path = expand_user(ports.files, ports.environ.get(env_name("CODETEAM_DECK_LOG"))
+    path = expand_user(ports, ports.environ.get(env_name("CODETEAM_DECK_LOG"))
                        or ports.home / "Library" / "Logs" / "codeteam-deck.log")
     try:
         ports.files.ensure_folder(path.parent)
