@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from dan.landing.landing.changed_crates import changed_crates
+from dan.landing.landing.compiled_package_markers import COMPILED_PACKAGE_MARKERS
 from dan.landing.landing.roots_of_group import roots_of_group
 from dan.paths.code_package_folder import PACKAGE_MARKERS
 from dan.paths.kit_crates import kit_crates
@@ -29,7 +30,7 @@ def test_folder(ports: LandingPorts, tree: str | Path, folder: str, path_lane: b
         return False
     return (
         path_lane
-        or any(ports.files.exists(p / m) for m in ("Package.swift", "Cargo.toml", "pyproject.toml", "tests", "Tests"))
+        or any(ports.files.exists(p / m) for m in (*PACKAGE_MARKERS, "tests", "Tests"))
         or any(f"/{t}/" in f"/{folder}/" for t in ("tests", "Tests", "__tests__"))
     )
 
@@ -52,7 +53,7 @@ def changed_roots(ports: LandingPorts, tree: str | Path, folder: str, files: Ite
             candidate = d + "/" + "/".join(parts[:i])
             if any(
                 is_file(Path(tree) / candidate / m, ports=ports)
-                for m in ("Package.swift", "Cargo.toml", "pyproject.toml")
+                for m in PACKAGE_MARKERS
             ):
                 roots.append(candidate)
                 break
@@ -119,7 +120,7 @@ def _reached(ports: LandingPorts, team, tree, roots, files, base):
         return scopes[d]
 
     def is_package(d):
-        return any(is_file(Path(tree) / d / m, ports=ports) for m in ("Package.swift", "Cargo.toml"))
+        return any(is_file(Path(tree) / d / m, ports=ports) for m in COMPILED_PACKAGE_MARKERS)
 
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     code = [f for f in files if not f.endswith(docs)]

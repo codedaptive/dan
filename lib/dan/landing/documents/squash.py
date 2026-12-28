@@ -47,7 +47,7 @@ def _request_subjects(ports: LandingPorts, repo: Path, bases: list[str], source:
 
 
 def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
-    from dan.landing.documents.withdraw_docs_request import withdraw_docs_request
+    from dan.landing.approval.withdraw_docs_request import withdraw_docs_request
 
     require_v55(ports, "docs-land", team)
     rec = team.wo(a.wo)

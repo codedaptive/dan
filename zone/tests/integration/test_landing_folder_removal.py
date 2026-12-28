@@ -360,10 +360,12 @@ def test_folder_remove_off_zone_request(tmp_path, monkeypatch, capsys, scenario)
     if scenario == "replayed-off-zone":
         wuji.join(request)
         rec["joined"] = "2026-01-01T00:00:00Z"
+        rec["joined_tip"] = base
         joined = git(repo, "rev-parse", "zone/app")
         assert subprocess.run(["git", "merge-base", "--is-ancestor", tip, joined], cwd=repo).returncode == 0
     if scenario == "superseded-force-joined":
         rec["joined"] = "2026-01-01T00:00:00Z"
+        rec["joined_tip"] = base
     team.save_wo(rec)
     (repo / "app/zone.txt").write_text("new base\n")
     git(repo, "add", "app/zone.txt")

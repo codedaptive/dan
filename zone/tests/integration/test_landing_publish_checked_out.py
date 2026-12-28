@@ -73,6 +73,7 @@ def real_case(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("scenario,refused", [
     pytest.param("other-worktree-on-base", True, id="other-worktree-on-base"),
+    pytest.param("clean-other-worktree-on-base", True, id="clean-other-worktree-on-base"),
     pytest.param("team-repo-staged", True, id="team-repo-staged"),
     pytest.param("team-repo-unstaged", True, id="team-repo-unstaged"),
     pytest.param("untracked-added", True, id="untracked-at-added-path"),
@@ -83,7 +84,7 @@ def real_case(tmp_path, monkeypatch):
 def test_publish_checked_out(real_case, tmp_path, capsys, scenario, refused):
     ports, team, git, old, target, other = real_case
     checkout = team.repo
-    if scenario == "other-worktree-on-base":
+    if scenario in ("other-worktree-on-base", "clean-other-worktree-on-base"):
         git("checkout", "--detach")
         git("-C", str(other), "checkout", "develop-1.x")
         checkout = other
@@ -97,6 +98,8 @@ def test_publish_checked_out(real_case, tmp_path, capsys, scenario, refused):
         name = "added" if scenario == "untracked-added" else "scratch"
         (checkout / name).write_text("keep me\n")
     before = git("-C", str(checkout), "status", "--porcelain")
+    if scenario == "clean-other-worktree-on-base":
+        assert before == ""
     git("update-ref", "refs/heads/integration", target, old)
     integration = tmp_path / "integration"
     git("worktree", "add", "--detach", str(integration), target)
@@ -125,7 +128,9 @@ def test_publish_checked_out(real_case, tmp_path, capsys, scenario, refused):
         if scenario == "untracked-added":
             assert (checkout / "added").read_text() == "keep me\n"
         else:
-            assert (checkout / "unrelated").read_text() == "edited\n"
+            assert (checkout / "unrelated").read_text() == (
+                "old\n" if scenario == "clean-other-worktree-on-base" else "edited\n"
+            )
         fault_log = fault_log_path(ports.home)
         assert fault_log.exists()
         faults = fault_log.read_text().splitlines()

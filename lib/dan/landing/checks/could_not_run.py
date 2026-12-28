@@ -11,6 +11,7 @@ class CouldNotRun(Exception):
     """The check could not run: why, the run's stderr and stdout to show the tail of, and the exit code."""
 
     mode = "compare"
+    base_unreadable = False
 
     def __init__(self, why: str, stderr: str = "", stdout: str = "", code: int = COULD_NOT_RUN):
         self.crates = did_not_build(stdout, stderr) if code == ENGINE_FAILED else []

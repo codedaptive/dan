@@ -216,10 +216,15 @@ def test_repo_makefile_missing_from_folder_blocks_run(ports, monkeypatch, tmp_pa
 
 def test_no_makefile_in_repo_or_folder_runs_steps(ports, monkeypatch, tmp_path, capsys):
     team = _team(ports, tmp_path, {"land": []})
+    team.root, team.manifest = tmp_path, tmp_path / "team.toml"
+    team.m["env"] = {"TMPDIR": "/tmp", "TIER": "rit"}
+    ports.here = Path("/repo/bin")
     _, _, _, _, run_steps = _steps(ports, monkeypatch, lambda *args, **kwargs: (True, ["PASS steps"]))
+    del ports.team_env
     assert validation.zit_passes(ports, team, tmp_path, "land") is True
     assert capsys.readouterr() == ("PASS steps\n", "")
     run_steps.assert_called_once()
+    assert run_steps.call_args.args[2]["TIER"] == "zit"
 
 
 @pytest.mark.parametrize("files,leg", [

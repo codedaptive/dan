@@ -119,3 +119,32 @@ def test_zone_push_credentials(zone_push_case, capsys, monkeypatch, case, channe
     if case == "pushed":
         assert json.loads(retired.read_text())["closed"]["remote"] == "https://host/x"
         assert "token" not in retired.read_text()
+
+
+@pytest.mark.parametrize("case,expected", [
+    ("removal-exits", 6),
+    ("no-guard-file", 0),
+])
+def test_zone_push_kept_reason(zone_push_case, capsys, monkeypatch, case, expected):
+    c = zone_push_case
+    tip, retired = joined(c, capsys)
+    c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    if case == "removal-exits":
+        monkeypatch.setattr(c.ports.history.wuji, "remove", lambda *a, **k: None)
+    else:
+        guard = Path(c.git(c.tree, "rev-parse", "--absolute-git-dir")) / "codeteam-test-guards.json"
+        guard.unlink(missing_ok=True)
+        assert not guard.exists()
+    assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app")) == expected
+    output = capsys.readouterr().out.splitlines()
+    faults = fault_lines(c)
+    if case == "removal-exits":
+        line = next(line for line in output if line.startswith("kept APP: "))
+        assert f"kept APP: exit 5: APP: {c.tree} is still there; nothing recorded." in line
+        assert len(faults) == 1
+        kept = f"zone-push-kept APP: exit 5: APP: {c.tree} is still there; nothing recorded."
+        assert faults[0].reason.startswith(kept)
+        assert c.tree.exists()
+    else:
+        assert not c.tree.exists() and json.loads(retired.read_text())["closed"]["joined"] == tip
+        assert not faults

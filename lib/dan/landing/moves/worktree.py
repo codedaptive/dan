@@ -54,18 +54,15 @@ def squash_commit(ports: LandingPorts, team: Team, change_id: str | None) -> str
         return None
 
 
-def refused_key(ports: LandingPorts, team: Team, change_id: str | None) -> str:
-    """The 12-hex key a refused zone move is recorded under ("refused@<key>: <error>"): a sha256 of the recorded
-    positions (POSITIONS_FILE's refs, None when missing or unreadable), the zone's squash change id (None when it has
-    none) and that change's commit (None when there is no change id or it does not resolve to one commit), so a
-    publish that re-records the positions, a new squash or the squash at a new commit gives a new key."""
+def refused_key(ports: LandingPorts, team: Team, change_id: str | None, named: bool = False) -> str:
+    """Hash the recorded positions, squash change and commit, adding 'named' only for the call's published zone."""
     state = [recorded_positions(ports, team.dir / POSITIONS_FILE), change_id, squash_commit(ports, team, change_id)]
+    if named:
+        state.append("named")
     return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def backed_off(ports: LandingPorts, team: Team, before: object, change_id: str | None) -> bool:
-    """Whether `before`, a zone's previous moves-record value, is a move ccwuji refused (PUBLISHED_MARK aside) recorded
-    under the refused_key the zone has now, its squash out being change_id (None when it has none); the key is
-    computed only for a refused value."""
+def backed_off(ports: LandingPorts, team: Team, before: object, change_id: str | None, named: bool = False) -> bool:
+    """Whether the previous refusal matches the current state and call form, regardless of PUBLISHED_MARK."""
     value = before.removeprefix(PUBLISHED_MARK) if isinstance(before, str) else ""
-    return value.startswith("refused@") and value.startswith(f"refused@{refused_key(ports, team, change_id)}:")
+    return value.startswith("refused@") and value.startswith(f"refused@{refused_key(ports, team, change_id, named)}:")

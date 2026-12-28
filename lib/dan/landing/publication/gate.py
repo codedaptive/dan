@@ -7,6 +7,7 @@ from dan.landing.land_files import LANDING_FILE
 from dan.landing.moves.locks import approvals_lock
 from dan.landing.publication.checkout_refusal import refuse_stale_checkout
 from dan.landing.publication.journal import record_g7_tested
+from dan.landing.publication.push_heads import push_heads
 from dan.landing.records.by_hand_g7 import BY_HAND_G7, by_hand_g7
 from dan.landing.records.evidence import (
     add_evidence,
@@ -87,9 +88,11 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
                 die(ports, "G8: integration moved after proof; nothing published", GATE)
         refuse_stale_checkout(ports, team)
         try:
-            return [], None, ports.history.publish(folder, base, team.integration, expected)
+            target = ports.history.publish(folder, base, team.integration, expected)
         except PublishRefused as refusal:
             return [], refusal, None
+    push_heads(ports, team, base, target)
+    return [], None, target
 
 
 def _by_hand_g7(ports, team, tip, *, failed):

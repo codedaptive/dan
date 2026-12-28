@@ -15,13 +15,7 @@ from dan.ports.team import LandingTeam as Team
 def set_tool_check(
     ports: LandingPorts, team: Team, rec: dict, record_set: dict, *, report_failure: bool = False
 ) -> dict | None:
-    folder = Path(rec["tree"])
-    head_tree = git(ports, folder, "rev-parse", "HEAD^{tree}").stdout.strip()
-    rows = [row for row in tool_check_rows(ports, team, rec["wo"]) if "composition" in row]
-    try:
-        own, unread = own_patch_hash(ports, team, folder, tool_check_base(ports, team, folder)), None
-    except RuntimeError as error:
-        own, unread = "", str(error)
+    head_tree, rows, own, unread = _read_inputs(ports, team, rec)
     row = next((row for row in reversed(rows) if unread is None and _current(row, head_tree, own)
                 and not _missing(ports, team, record_set, row)), None)
     if row is not None and row.get("exit") == 0:
@@ -32,6 +26,22 @@ def set_tool_check(
               f"{unread or _why(ports, team, rec, record_set, head_tree, own, row, rows)}; "
               f"run codeteam-land {team.manifest} tool-check --set {record_set['name']}, then join again")
     return None
+
+
+def set_tool_check_reason(ports: LandingPorts, team: Team, rec: dict, record_set: dict) -> str:
+    head_tree, rows, own, unread = _read_inputs(ports, team, rec)
+    return unread or _why(ports, team, rec, record_set, head_tree, own, None, rows)
+
+
+def _read_inputs(ports: LandingPorts, team: Team, rec: dict) -> tuple[str, list[dict], str, str | None]:
+    folder = Path(rec["tree"])
+    head_tree = git(ports, folder, "rev-parse", "HEAD^{tree}").stdout.strip()
+    rows = [row for row in tool_check_rows(ports, team, rec["wo"]) if "composition" in row]
+    try:
+        own = own_patch_hash(ports, team, folder, tool_check_base(ports, team, folder))
+    except RuntimeError as error:
+        return head_tree, rows, "", str(error)
+    return head_tree, rows, own, None
 
 
 def _current(row: dict, head_tree: str, own: str) -> bool:

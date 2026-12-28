@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test zit
 """Accepting an external publish and handing off its subsequent documentation work."""
 import json
 from pathlib import Path

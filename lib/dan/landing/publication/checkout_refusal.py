@@ -37,15 +37,19 @@ def _refuse(ports, team, wt, reason):
 
 
 def refuse_stale_checkout(ports: LandingPorts, team: LandingTeam) -> None:
-    base = f"refs/heads/{team.m.get('base', 'main')}"
+    base_name = team.m.get('base', 'main')
+    base = f"refs/heads/{base_name}"
     target = f"refs/heads/{team.integration}"
     wt = str(team.repo)
     try:
         for wt in checked_out_in(ports, team.repo, base):
+            if Path(ports.files.realpath(Path(wt))) != team.repo:
+                _refuse(ports, team, wt, f"G8: {wt} has {base_name} checked out; move that worktree off "
+                                         f"{base_name} (land never detaches it); nothing was moved")
             old = ports.git_history.resolve(wt, base)
             changed = _tracked(ports, wt, old, target)
             changed.update(_collisions(ports, wt, ports.git_history.changes(wt, old, target)))
             if changed:
                 _refuse(ports, team, wt, f"G8: {wt} has changes at {', '.join(sorted(changed))}; nothing was moved")
-    except (GitError, ProcessError) as error:
+    except (GitError, ProcessError, OSError) as error:
         _refuse(ports, team, wt, f"G8: cannot check {wt}: {error}; nothing was moved")

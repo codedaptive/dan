@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import NamedTuple
 
+from dan.landing.shared.refused_exit import RefusedExit
 from dan.model.errors import ProcessError, TextError
 from dan.model.files import record_text
 from dan.paths.env_name import env_name
@@ -45,7 +46,7 @@ def tool_path(ports: LandingPorts, path: str) -> str:
 
 def die(ports: LandingPorts, msg, code=REFUSED):
     ports.emit(msg, file=ports.stderr())
-    raise SystemExit(code)
+    raise RefusedExit(code, str(msg))
 
 
 def now(ports: LandingPorts):

@@ -1,9 +1,12 @@
 # codechi:test zit
 """Partner advice follows the zone's unpublished work, even after Wuji retires a request."""
+from functools import partial
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+from dan.adapters.git import GitAdapter
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.membership import request_partners, warn_missing_partners
 from dan.landing.folders.missing_partner_sides import missing_partner_sides
@@ -180,3 +183,66 @@ def test_merged_request_warns_but_torn_record_does_not_block_cut(zone, capsys):
     assert capsys.readouterr().err == (f"zone/CorpusKit's head needs Storage's commits "
                                       f"(via {side[:12]}); name a set: codeteam-land {team.manifest} set "
                                       "NAME CorpusKit:WO Storage:WO\n")
+
+
+@pytest.mark.parametrize(
+    "side,joined",
+    [
+        pytest.param("request", False, id="stale-request-side"),
+        pytest.param("zone", False, id="stale-zone-fallback"),
+        pytest.param("bare", False, id="stale-bare-zone"),
+        pytest.param("missing-zone", False, id="stale-request-no-zone-branch"),
+        pytest.param("request", True, id="partner-request-at-zone-tip"),
+    ],
+)
+def test_cut_partners_refuse_stale_partner_copies(named_set_case, side, joined, monkeypatch, capsys):
+    ports, team, git = named_set_case
+    team.v55 = True
+    ports.git_history = GitAdapter(ports.proc, ports.files, env=ports.env)
+    ports.cut_partners = partial(sets.cut_partners, ports)
+    recorder = Mock(return_value=team.root / "request")
+    monkeypatch.setattr(cut, "wo_cut_folder", recorder)
+    if side in ("request", "missing-zone"):
+        git("branch", "req/web/rwt-WEB", "zone/web")
+    if side in ("request", "zone", "missing-zone") and not joined:
+        web = team.root / "web-request"
+        web.mkdir()
+        team.save_wo({"zone": "web", "wo": "WEB", "workspace": "WEB", "tree": str(web)})
+    if side == "missing-zone":
+        git("branch", "-D", "zone/app")
+    git("checkout", "req/web/rwt-WEB" if side in ("request", "missing-zone") else "zone/web")
+    (team.repo / "a.txt").write_text("app work\n")
+    git("add", "a.txt")
+    git("commit", "-m", "old app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
+    stale = git("rev-parse", "HEAD")
+    git("checkout", "main" if side == "missing-zone" else "zone/app")
+    (team.repo / "a.txt").write_text("app work\n")
+    git("add", "a.txt")
+    git("commit", "-m", "new app work" if side == "missing-zone" else
+        "new app work\n\nWuji-Zone: app\nWuji-Request: rwt-APP0")
+    if side != "missing-zone":
+        git("checkout", "main")
+    if joined:
+        git("branch", "-f", "req/web/rwt-WEB", "zone/app")
+        assert sets.cut_partners(ports, team, "app", "APP", ["web/WEB"]) == ["web/WEB"]
+    else:
+        word = "web" if side == "bare" else "web/WEB"
+        with pytest.raises(SystemExit) as error:
+            cut.cmd_wo_cut(ports, team, SimpleNamespace(zone="app", wo="APP", goal="g", done="d", with_=[word]))
+        assert error.value.code == 1
+        assert not team.wo_file("APP").exists()
+        recorder.assert_not_called()
+        stderr = capsys.readouterr().err
+        assert stale in stderr
+        assert word in stderr
+        if side == "missing-zone":
+            assert git("branch", "--list", "zone/app") == ""
+        steps = [
+            f"codeteam-land {team.manifest} squash web" if side == "bare" else
+            f"codeteam-land {team.manifest} join WEB",
+            f"codeteam-land {team.manifest} wo-cut app APP",
+            f"codeteam-land {team.manifest} tool-check --set pair",
+            f"codeteam-land {team.manifest} join APP",
+        ]
+        assert all(step in stderr for step in steps)
+        assert [stderr.index(step) for step in steps] == sorted(stderr.index(step) for step in steps)

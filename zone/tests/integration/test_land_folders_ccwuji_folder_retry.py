@@ -114,7 +114,8 @@ def test_restore_zone_folder_real_ccwuji(tmp_path, monkeypatch, capsys, deadline
                 lock.unlink()
 
         monkeypatch.setattr(ports.clock, "sleep", release_on_second_sleep)
-        assert restore_zone_folder(ports, team, folder, "app", {zit._refresh_back: refused.value}) is None
+        assert restore_zone_folder(ports, team, folder, "app", {zit._refresh_back: refused.value},
+                                   deadline=float(deadline)) is None
         assert len(sleeps) == 2
         lines = [line for line in capsys.readouterr().err.splitlines()
                  if line.startswith("zit app: waiting for ccwuji's lock:")]

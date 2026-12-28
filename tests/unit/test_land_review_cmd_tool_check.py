@@ -105,7 +105,7 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected, last):
         ]
     argv = ["git", "rev-parse", "--show-toplevel"]
     setup.git.assert_called_once_with(argv)
-    setup.ports.proc.run.assert_called_once_with(argv, cwd=None, stdin=None)
+    setup.ports.proc.run.assert_called_once_with(argv, cwd=None, env=None, stdin=None)
     setup.base.assert_called_once_with(setup.team, setup.top)
     setup.cctao.assert_called_once_with(setup.top, ["app/a.py"], "tao.toml", "base-sha")
 

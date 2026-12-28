@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dan.failures.bounded_lock import bounded_lock
 from dan.landing.comment_only.entries import hang_settings
+from dan.landing.landing.lock_refused import LockRefused
 from dan.landing.positions.guard import record_positions
 from dan.landing.shared.commands import LAND_TOOL_ENV, command_text, die, git, out, run
 from dan.manifest.landing import jin2
@@ -33,11 +34,13 @@ def Lock(ports: LandingPorts, team: Team) -> Iterator[None]:
                 raise
             try:
                 record = json.loads(ports.files.read_text(path, errors="replace"))
-            except (FileError, ValueError, RecursionError):
+            except (ValueError, RecursionError):
                 record = None
             pid = record.get("pid") if isinstance(record, dict) else None
             holder = f"pid {pid}" if type(pid) is int else "an unknown holder"
-            die(ports, f"landing lock {path} still held by {holder} after {bound:g} s; the step did not run")
+            ports.emit(f"landing lock {path} still held by {holder} after {bound:g} s; the step did not run",
+                       file=ports.stderr())
+            raise LockRefused() from error
         ports.files.write_locked(token, json.dumps({"pid": ports.pid}))
         yield
 
@@ -91,7 +94,7 @@ def prepare(ports: LandingPorts, team, tree):
         ports.files.write_text(mark, digest + "\n")
 
 
-def team_env(ports: LandingPorts, team, group="unit"):
+def team_env(ports: LandingPorts, team, group="unit", tier="rit"):
     """The team environment, explicit test group and build-queue hang settings, with CARGO_INCREMENTAL=0 whatever the
     team's [env] says. None leaves the suite to choose its group."""
     env = dict(ports.environment(), ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
@@ -108,6 +111,7 @@ def team_env(ports: LandingPorts, team, group="unit"):
     if "PYTHONDONTWRITEBYTECODE" not in explicit:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["CARGO_INCREMENTAL"] = "0"
+    env["TIER"] = tier
     if group and not jin2(team.m):
         env["GROUP"] = env[env_name("CODETEAM_TEST_GROUP")] = group
     else:
