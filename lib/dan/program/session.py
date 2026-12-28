@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from dan.adapters.backup import mark
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
 from dan.hooks.zone_guard.code_package_folder import (
     PACKAGE_MARKERS,
@@ -114,6 +115,10 @@ class LocalRuntime(RuntimePorts):
     @cached_property
     def _flow(self):
         return workflow(files=self.files, proc=self.proc, clock=self.clock)
+
+    @cached_property
+    def git(self):
+        return GitAdapter(self.proc, self.files, env=os.environ, history=True)
 
     history = cached_property(attrgetter("_flow.history"))
     zit_try_lock = cached_property(attrgetter("_flow.zit_try_lock"))

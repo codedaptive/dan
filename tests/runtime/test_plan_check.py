@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.runtime.approvals import Approvals
 from dan.runtime.planning import Planning
 
@@ -30,7 +30,7 @@ def env(tmp_path, monkeypatch):
     files.write_text(RECORD, json.dumps({"tree": tree, "zone": "cli", "base": BASE}))
 
     out, err = io.StringIO(), io.StringIO()
-    stdout = {"log": f"{OWN}\0rwt-job\n", "show": "x\0"}
+    stdout = {"show": "x\0"}
     git = Mock(side_effect=lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout.get(verb, ""), stderr=""))
     rows = Mock(return_value=[])
     existing = []
@@ -39,6 +39,7 @@ def env(tmp_path, monkeypatch):
     land = SimpleNamespace(Team=team, append_findings=append)
     module = Planning(SimpleNamespace(files=files, clock=clock, stdout=lambda: out, stderr=lambda: err))
     module.ports.history = Mock()
+    module.ports.git = SimpleNamespace(commit_requests=Mock(return_value=[(OWN, ["rwt-job"])]))
     monkeypatch.setattr("dan.runtime.planning.git", git)
     module.plan_record_path = Mock(return_value=PLAN)
     module.plan_findings, module.plan_walls = rows, Mock(return_value=[])
@@ -91,6 +92,7 @@ def test_non_landing_refused_without_running_git(env):
     assert env.module.plan_check(env.t, "job") == 2
     assert "nothing checked" in env.err.getvalue()
     env.git.assert_not_called()
+    env.module.ports.git.commit_requests.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
 
@@ -105,6 +107,7 @@ def test_invalid_request_record_refused(env, record):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: no request folder record for job at /team/land/wo/job.json\n"
     env.git.assert_not_called()
+    env.module.ports.git.commit_requests.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
 
@@ -112,11 +115,9 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
     env.git.side_effect = lambda ports, tree, verb, *args, check: SimpleNamespace(returncode=7, stdout="",
                                                                                stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: git log exited 7: oops\n"
+    assert env.err.getvalue() == "plan-check: git show exited 7: oops\n"
     env.git.assert_called_once()
-    args = env.git.call_args.args
-    assert args[:3] == (env.module.ports, env.tree, "log")
-    assert args[args.index("HEAD"):args.index("HEAD") + 4] == ("HEAD", "--not", "refs/heads/zone/cli", BASE)
+    assert env.git.call_args.args[:3] == (env.module.ports, env.tree, "show")
     env.module.plan_findings.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
@@ -124,7 +125,19 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
 def test_git_that_cannot_start_exits_2_without_filing(env):
     env.git.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == f"plan-check: git log could not run in {env.tree}: x\n"
+    assert env.err.getvalue() == f"plan-check: git show could not run in {env.tree}: x\n"
+    env.module.plan_findings.assert_not_called()
+    env.module.ports.land_module.assert_not_called()
+
+
+def test_commit_requests_error_exits_2_without_filing(env):
+    env.module.ports.git.commit_requests.side_effect = GitError("fatal: bad revision 'zone/cli'")
+    assert env.module.plan_check(env.t, "job") == 2
+    assert env.err.getvalue() == "fatal: bad revision 'zone/cli'\n"
+    env.module.ports.git.commit_requests.assert_called_once_with(
+        env.tree, ("HEAD", "--not", "refs/heads/zone/cli", BASE))
+    env.git.assert_not_called()
+    env.module.plan_findings.assert_not_called()
     env.module.ports.land_module.assert_not_called()
 
 
@@ -166,10 +179,20 @@ def test_all_planned_reports_count_without_filing(env):
     env.files.write_text(PLAN, '{"files": ["x", "y"]}\n')
     env.stdout.update({"show": "x\0y\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    assert [call.args[2] for call in env.git.call_args_list] == ["log", "show"]
+    assert [call.args[2] for call in env.git.call_args_list] == ["show"]
+    env.module.ports.git.commit_requests.assert_called_once_with(
+        env.tree, ("HEAD", "--not", "refs/heads/zone/cli", BASE))
     env.module.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.module.ports.land_module.assert_not_called()
+
+
+def test_add_then_delete_is_still_judged(env):
+    env.files.write_text(PLAN, '{"files": ["keep"]}\n')
+    env.stdout.update({"show": "tmp\0keep\0"})
+    assert env.module.plan_check(env.t, "job") == 0
+    env.module.plan_findings.assert_called_once_with(["tmp", "keep"], {"keep"}, env.tree)
+    assert [call.args[2] for call in env.git.call_args_list] == ["show"]
 
 
 def test_plan_unions_valid_lines_skipping_bad_lines(env):
@@ -195,4 +218,5 @@ def test_plan_check_invalid_history_precedes_diff(env, history):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == f"plan-check: unsupported history {history}\n"
     env.git.assert_not_called()
+    env.module.ports.git.commit_requests.assert_not_called()
     env.module.ports.land_module.assert_not_called()

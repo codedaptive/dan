@@ -3,27 +3,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.model.patrol import TEXT
 from dan.runtime.api_resume.branches import branch_leftovers
 
 from .resources import Resources
 from .team import Team
 
-_PREAMBLE = (
-    "PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane its next queued request "
-    "(sleep it first if it predates current settings). DEAD LEAD: tell the lane its lead is gone and to start a new "
-    "one from the lead's worktree and the order. BLOCKED LEAD, RETRY WAIT LEAD or QUIET LEAD: the lead is alive; "
-    "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the "
-    "row. LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. SERIAL: tell the lane to start "
-    "a lead for each queued request. BRANCHES: find whose they are; finished work's branches go "
-    "(here and on GitHub). Lines: "
-)
-
-
-# One line per lead of a row, by the state lead_states reads from its records (SPEC-api-retry-wait §4.6).
 _LEAD_LINES = {
     "dead": "{n}: DEAD LEAD on {row}: {id}, {what} (since {since})",
     "blocked": "{n}: BLOCKED LEAD on {row}: {id} waits on {what}, since {since}",
-    "retry wait": "{n}: RETRY WAIT LEAD on {row}: {id}, since {since}",
+    "retry wait": "{n}: LEAD IN RETRY WAIT on {row}: {id}, since {since}",
     "quiet": "{n}: QUIET LEAD on {row}: {id}, {what}, since {since}",
     "handed back": "{n}: HANDED BACK LEAD on {row}: {id}, at {since}",
     "not found": "{n}: LEAD NOT FOUND on {row}: {id}",
@@ -34,7 +23,7 @@ class Patrol(Resources):
 
     def patrol_preamble(self, t) -> str:
         """The patrol post's instructions up to its lines."""
-        return _PREAMBLE
+        return TEXT
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""

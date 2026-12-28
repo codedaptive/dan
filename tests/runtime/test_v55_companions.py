@@ -9,7 +9,8 @@ from dan.manifest import reader
 from dan.model.jobs import OLD_PREFIX, PREFIX
 from dan.model.process import Result
 from dan.model.question_record import QuestionRecord
-from dan.runtime.check_team.setup import check, runner_checks
+from dan.runtime.check_team.runner_checks import runner_checks
+from dan.runtime.check_team.setup import check
 from dan.runtime.check_team.versions import tool_versions
 from dan.runtime.continue_tool import owner_refused, teams
 from dan.runtime.own import Own
