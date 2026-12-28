@@ -17,7 +17,7 @@ def _notes(rec, now, held, running):
 
 
 def cmd_status(ports, team, rt, a):
-    ws = rt.workspace(create=False)
+    ws = rt.workspace()
     counts = rt.store.counts()
     st = team.load_state()
     obs = listed_seats(rt.terminals, team, st)

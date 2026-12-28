@@ -207,7 +207,7 @@ class KilledStartSetup:
         self.store = FakeStore()
         self.logs = []
         self.rt = make_runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
-        self.rt.workspace = lambda create=True: "w1"
+        self.rt.workspace = lambda: "w1"
 
 
 # Modelled, not captured: Claude Code 2.1.328's component line order, with ANSI SGR and CRLF as herdr sends them.

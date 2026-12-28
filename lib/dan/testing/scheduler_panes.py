@@ -20,7 +20,6 @@ class FakeHerdr(FakePanes):
         self.list_calls = 0
         self.get_calls = []
         self.pane_calls = []
-        self.workspace_closes = []
         self.closed = []
 
     def agent_send_keys(self, target, *keys):
@@ -29,12 +28,9 @@ class FakeHerdr(FakePanes):
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
 
-    def workspace_close(self, ws):
-        self.workspace_closes.append(ws)
-
     def panes(self, ws=None):
         self.pane_calls.append(ws)
-        return [{"pane_id": f"p-{n}", "label": n, "tab_id": "t1"} for n in self.status]
+        return [{"pane_id": f"p-{n}", "label": n} for n in self.status]
 
     def _agent_rows(self):
         return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s,
