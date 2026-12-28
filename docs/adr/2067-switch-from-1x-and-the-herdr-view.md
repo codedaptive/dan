@@ -35,3 +35,14 @@ when `name_tab` names it. The step 6 observation also brings up a second scratch
 
 The loop reaches the Herdr app through a required `SchedulerPorts.herdr_app`. The program wires `HerdrAppCommand` and
 tests use `FakeHerdrApp`. The loop names the view once per `up`, and each tab gets its bare `tab_of` key as its name.
+
+## Amendment 4 (2026-12-28, decisions herdr-app-contract-real and herdr-app-available, Orc #17788, #17803)
+
+Loop's run of the app contract against the real app (21 rows: 13 pass, 5 fail, 3 not run; record in `v2/RESULTS.md`) showed where §16.1 was silent.
+§16.1 now says: `available()` means installed and does not ask the window; a rename that raises means "not
+confirmed", since a hung window can take the name when it resumes; the suite checks error types, not message text;
+rows the real app cannot produce run against the fake only; the suite takes ids from its caller for the one real-app
+run. §16.2 now retries any `HerdrAppError` on ticks within the same 60 seconds, not only an unknown id, so a window
+opened after `up` still gets its names. Why: making `available()` probe the window would block the loop up to the
+app's timeout and, cached, still miss a window opened later; the tick retry covers that case with no new call.
+Decided by Designer-Dan2x on Orc's recommendations.

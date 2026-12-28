@@ -947,7 +947,6 @@ Bob's layout (Bob through creator, 2026-12-27). Tabs are named by role, never by
   Director or designer, and a lane, in that order; all other sessions go to `Staff`. The Backporter predicate
   compares the entry's `role`, or its key when `role` is absent, to `backporter` without regard to case.
 - **Who uses it.** The herdr panes use the rule until step 9, and the `herdr.tab` label uses it from step 2.
-- **The first tab.** The workspace's first tab is still the orchestrator's, now named `Orc`.
 - **What does not change.** Nothing in `v2/codeteam2/herdr/` changes. Step 6 shows the tabs in the Herdr app.
 
 ### 12.2 A timed wake
@@ -1547,20 +1546,25 @@ terminal in that space and tab, and makes a space or tab for an id it does not k
 same after a restart or a reboot, and `down --close` emptying the space. No new runner is added: hc and the labels
 carry the view, and the herdr server plays no part.
 
-Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run side by side; 16.4 is the proof.
+Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run side by side; 16.6 is the proof.
 
 ### 16.1 The app port (shared)
 
 - **What.** A port `lib/dan/ports/herdr_app.py`, `HerdrApp`, with three calls:
-  - `available() -> bool`: whether the app's command is installed;
+  - `available() -> bool`: whether the app's command is installed. It does not ask the window: no window or a hung
+    one shows as a `HerdrAppError` on a rename;
   - `name_space(space_id, name)`;
   - `name_tab(space_id, tab_id, name)`.
 - **The adapter** `lib/dan/adapters/herdr_app.py` runs `herdr-app do space.rename` and the matching tab command
   (`~/devlop/3rdParty/herdr-app/defaults/AGENTS.md`). Each call is bounded by a deadline. A failure is raised as
-  `HerdrAppError` with the command's message. The adapter starts no app and opens no window.
+  `HerdrAppError` with the command's message. A rename that raises means the name is not confirmed, not that it was
+  not given: a hung window can take it when it resumes. Naming is idempotent, so naming again is safe. The adapter
+  starts no app and opens no window.
 - **The fake** `lib/dan/fakes/herdr_app.py` records calls, including refused naming attempts. Tests register valid ids with `know_space` and `know_tab`; an unknown id raises `HerdrAppUnknown`, a `HerdrAppError`. The adapter raises that subtype for the app's exact unknown-id error for the requested id.
-- **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake. Against the real app it runs
-  only in 16.4's observation, never in a test run, because a test must not change the screen of the app Bob is using
+- **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake. It checks each
+  failure's error type (`HerdrAppError`, `HerdrAppUnknown`), never its message text. Rows the real app cannot be made
+  to produce (an app error answer) run against the fake only. It takes the space and tab ids from its caller, so the
+  one real-app run can use real ids. Against the real app it runs only in 16.6's observation, never in a test run, because a test must not change the screen of the app Bob is using
   (the rule "Never the running core", §5, applied to the app).
 - **Done when:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
 
@@ -1583,9 +1587,10 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   It forgets tabs that go out of use and names them again if they return. `up` and seat start also name immediately.
 - **An id the app does not know yet** is retried on ticks for 60 seconds from its first unknown answer, then logged
   once and given up. An unknown space stops the pass and, after its deadline, stops tick naming until an explicit
-  naming pass. An unknown tab does not stop other tabs. Other errors are logged once per pass and the failed call is
-  not retried by the tick: a refused space is skipped while tabs continue, and a refused tab is given up. An explicit
-  naming pass can try again.
+  naming pass. An unknown tab does not stop other tabs. Any other `HerdrAppError` (no window, a hung window) is
+  retried on ticks the same way, within the same 60 seconds per space or tab (`HERDR_NAME_DEADLINE_S`): a failed
+  space stops that pass before its tabs, and each space or tab is logged once, when its deadline passes, not on each
+  failed pass. A window opened after `up` still gets its names. An explicit naming pass can try again.
 - **Never a stop.** A missing app (`available()` false) or a `HerdrAppError` is one log line, and the team starts
   anyway. The view is for Bob; it never gates a seat.
 - **After a reboot** (§15.7), hc keeps each terminal's address and labels, so the seats come back in the same space
