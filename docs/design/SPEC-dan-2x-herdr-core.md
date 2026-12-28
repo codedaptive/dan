@@ -1583,6 +1583,9 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   (`Terminals.rm`), so the app has nothing left to show in the team's space. It retires the herdr workspace close
   that §15.4 left for this step.
 - A terminal still running after `down`'s wait is not removed. It is named, as `down` names it.
+- **The loop's own terminal** (§15.2) is treated like any other: removed if it has finished, and named as still
+  running if it is live. `down` does not end the loop, so after `down --close` the team's space holds at most the
+  loop's terminal (Orc #15811, option (a); ending the loop on `down` would be a separate scheduler change).
 - **Done:** on `develop-2.x` with unit tests against the terminals fake.
 
 ### 16.4 What step 6 leaves out
@@ -1607,7 +1610,7 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
    - one space named for the scratch team;
    - its seats in tabs named `Orc`, `Leads`, `Staff` and `Team`, as `tab_of` gives them;
    - after a `restart`, the same space and tabs;
-   - after `down --close`, an empty space.
+   - after `down --close`, a space holding nothing but the loop's terminal, if the loop is still running (§16.3).
 
    The lead also runs the app contract suite against the real app once, and records the result in §2. Then it
    removes the scratch team.

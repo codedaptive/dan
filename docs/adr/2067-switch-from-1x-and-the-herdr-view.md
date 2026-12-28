@@ -19,3 +19,9 @@ scratch team. §16.7 defines the trial, including the handoff-continuity and no-
 Bob's priority is replacing 1.x operationally (creator #15041). What a team needs on its first day is lifecycle,
 recovery, a view Bob can use, and a release that can be named. Machines, other harnesses and the code cleanup can
 follow without holding anyone back. The trial proves the pieces together before any team depends on them.
+
+## Amendment 1 (2026-12-28, Orc #15811, decision down-close-loop)
+
+`down --close` removes every finished terminal of the team, the loop's included, and names a live loop as still
+running. `down` does not end the loop, so the space can keep the loop's terminal. Ending the loop on `down` was the
+other option, and was left out because it is a separate scheduler change for no gain to the view.
