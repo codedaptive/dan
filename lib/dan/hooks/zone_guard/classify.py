@@ -10,11 +10,13 @@ from dan.hooks.zone_guard.repo_rel import repo_rel
 from dan.hooks.zone_guard.worktree_root import worktree_root
 
 
-def _untracked_root_file(ctx, p):
+def _untracked_root_file(ctx, p, rel):
     """A file of the lane's own at a worktree's top (status.md, notes) that git does not track,
     even with case ignored: on APFS `PACKAGES/x` is the tracked `packages/x`, so a case variant
     of a tracked top entry is never the lane's own (K-31; R-3: case is never folded to let a
     path through). `:(icase,literal)` matches case-blind and takes the name as is (no glob)."""
+    if lane_rule(ctx).orchestrator_owned(rel):
+        return False
     wt = worktree_root(ctx, p)
     if wt is None or not ctx.ports.files.exists(wt / '.git'):
         return False
@@ -29,15 +31,11 @@ def _untracked_root_file(ctx, p):
 def classify(ctx, p):
     """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, test records (the zone
     tool's and preflight-lookup's plan record, at the worktree's top), `.claude/`,
-    or an untracked file at a worktree's top), 'zone', or 'outside'."""
+    or a path in an untracked top entry unless the orchestrator owns that path), 'zone', or 'outside'."""
     if not protected(ctx, p):
         return "free"
     if not lane_copy(ctx, p):
         return "outside"
-    # The lane's scratchpad and ledger are its own whatever they hold: a git clone
-    # kept there (a benchmark checkout, a replayed repo) has a .git that
-    # worktree_root would take for a lane worktree and class outside. Commits and
-    # pushes from such a clone are refused in check_git (ruling R-1).
     if in_lane_scratch(ctx, p):
         return "own"
     if "/.claude/" in p or p.endswith("/.claude"):
@@ -47,8 +45,6 @@ def classify(ctx, p):
         return "own"
     if refused_by(rel, lane_rule(ctx)) is None:
         return "zone"
-    if own_name(rel):
-        return "own"
-    if _untracked_root_file(ctx, p):
+    if own_name(rel) or _untracked_root_file(ctx, p, rel):
         return "own"
     return "outside"

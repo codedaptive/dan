@@ -1,39 +1,37 @@
 from functools import partial
 from itertools import repeat
-import os
 import re
-import shlex
 
-from dan.hooks.words.joined_line import joined_line
 from dan.hooks.words.literal_words import literal_words
 from dan.hooks.zone_guard.config_exports import config_exports
 from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, UNREAD_EXPORT, segment_prefix
-from dan.hooks.zone_guard.cd_folder import cd_folder
+from dan.hooks.zone_guard.check_split import check_split
 from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.check_write import check_write
 from dan.hooks.words.config import PKG_ROUTE
 from dan.hooks.words.deny import deny
-from dan.hooks.zone_guard.handed_prefix import handed_prefix
-from dan.hooks.zone_guard.empty_su_split import empty_su_split
+from dan.hooks.zone_guard.expansion_targets import expansion_targets
 from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_glob_qualifiers import judge_glob_qualifiers
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
 from dan.hooks.zone_guard.log import log
+from dan.hooks.zone_guard.mark_source import mark_source
+from dan.hooks.zone_guard.prefix_folder import prefix_folder
 from dan.hooks.zone_guard.quoted_words import quoted_words
-from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
-from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
-from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
+from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
+from dan.hooks.zone_guard.refuse_prompt_setting import refuse_prompt_setting
+from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
+from dan.hooks.zone_guard.staff_session import staff_session
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.trailing_comment import trailing_comment
-from dan.hooks.zone_guard.unknown_base import unknown_base
 from dan.hooks.zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
@@ -41,52 +39,37 @@ def _shell_vars(envs):
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
-def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, process=False, handed=None):
+def _check_segment(ctx, seg, cwd, packages_only, outer, config, stdin=None, process=False, handed=None,
+                   targets=(), folder_vars=None):
     stdin, process = stdin_file(ctx, seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
     for r in redirs:
-        refuse_global_gitconfig(ctx, r, cwd, "writing")
         (partial(check_staff_write, ctx) if packages_only else partial(check_write, ctx))(r, cwd, "writing")
+        refuse_global_gitconfig(ctx, r, cwd, "writing")
+    passed = dict(handed or {})
     own, words = segment_prefix(raw, ctx.state.EXPORTED if config is not None else {},
-                                ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED)
-    own = (config or {}) | own
+                                ctx.state.LITERAL_WORDS, ctx.state.ASSIGNED, session=ctx.env,
+                                passed=passed, targets=targets)
     prefix = raw[:len(raw) - len(words)]
     if packages_only:
         check_director_segment(ctx, redirs, prefix, words, cwd)
-    envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
+    else:
+        refuse_prompt_setting(own.get("PS4", ""), words, targets)
+    own = (config or {}) | own
+    envs = {**outer, **own}
     if " split" in envs:
-        _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed)
+        check_split(ctx, prefix, words, cwd, packages_only, envs, _shell_vars(envs), stdin, process, passed)
         return cwd
     if not words:
         return cwd
     if " cwd" in envs:
         marked = {UNREAD_EXPORT: "1"} if UNREAD_EXPORT in envs else {}
-        _check_segment(ctx, words, _folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
-                       _shell_vars(envs) | marked, None, stdin, process, passed)
+        _check_segment(ctx, words, prefix_folder(ctx, envs[" cwd"], cwd, prefix), packages_only,
+                       _shell_vars(envs) | marked, None, stdin, process, passed, folder_vars=_shell_vars(own))
         return cwd
+    mark_source(ctx, words)
     return check_program(ctx, words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
-                         {**(handed or {}), **own})
-
-
-def _check_split(ctx, prefix, words, cwd, packages_only, envs, stdin, process, passed):
-    if stdin is not None and empty_su_split(envs[" split"], prefix):
-        deny(STDIN_SHELL_REFUSAL)
-    if not words and not envs[" split"].strip():
-        refuse_blank_split(ctx, prefix, envs)
-    if " unfed" in envs and not rewritten_stdin(shlex.split(envs[" split"])):
-        stdin = None
-    here = _folder(ctx, envs.get(" cwd"), cwd, prefix)
-    for line in (envs[" split"], envs.get(" shell")):
-        if line is not None:
-            check_command(ctx, joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
-                          process, passed, literal=" env_split" in envs, rejoined=" reparsed" not in envs)
-
-
-def _folder(ctx, d, cwd, prefix):
-    if d is None or "$" in d or "`" in d:
-        return cwd if d is None else None
-    folder = cd_folder(ctx, d, cwd or ctx.SWT, cwd, "noglob" not in map(os.path.basename, prefix))
-    return None if unknown_base(ctx, d, cwd) else folder
+                         {**(folder_vars or {}), **(handed or {}), **own})
 
 
 def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None,
@@ -108,53 +91,52 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     it at 0 and every inner command it judges, at any depth, adds to it. rejoined says `cmd` was put together from the
     words of the line that runs it, not read by a shell as text (quoted_words).
 
-    A line tokens() cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside
-    packages_only: with a hint to drop the comment when it holds a `#` that may start one (trailing_comment), else
-    after its substitutions are judged under `cwd` and `stdin`, so a refusal of one of them names it. Under
-    packages_only, judge substitutions first, then refuse lines naming workshop entries or request docs
-    protected from this seat."""
+    A line tokens() cannot read is refused on lanes and staff seats. Under packages_only, judge substitutions first,
+    then name any protected workshop or request file; an unwalled lane's line is then let through. A trailing comment
+    gets a hint to drop it; on lanes that hint precedes substitution checks."""
     if not ctx.state._depth:
-        ctx.state.TOP_LEVEL_COMMAND = cmd
-        ctx.state.SUBSTITUTIONS_JUDGED = 0
-        ctx.state.ASSIGNED = {}
-        ctx.state.EXPORTED = {}
+        vars(ctx.state).update(TOP_LEVEL_COMMAND=cmd, SUBSTITUTIONS_JUDGED=0, ASSIGNED={}, EXPORTED={},
+                               SOURCED=False, SOURCED_TILDE=[])
     exported = ctx.state.EXPORTED
-    ctx.state.EXPORTED = {k: v for k, v in exported.items() if k not in (handed or {})}
-    ctx.state._depth += 1
     try:
-        _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined)
+        with shadow_exports(ctx.state, _shell_vars(handed or {}), ctx.env) as apply_prefix:
+            _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix)
     finally:
-        ctx.state._depth -= 1
-        exported.update(_shell_vars(ctx.state.EXPORTED))
+        for name, value in _shell_vars(ctx.state.EXPORTED).items():
+            exported[name] = value if exported.get(name, value) == value else "$" + name
         if ALLEXPORT in ctx.state.EXPORTED:
             exported[ALLEXPORT] = "1"
         ctx.state.EXPORTED = exported
 
 
-def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined):
+def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, literal, rejoined, apply_prefix):
+    refuse_prompt_expansion(cmd)
     try:
         toks = tokens(cmd)
     except ValueError:
-        if trailing_comment(cmd) and not packages_only:
-            log(ctx, "parse_refused_comment", cmd[:200].replace("\n", " "))
-            deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
-                 "or quote it")
-        judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
-        if packages_only:
-            if reason := unreadable_staff_line(ctx, cmd, cwd):
-                deny(PKG_ROUTE + reason)
+        comment = trailing_comment(cmd)
+        if packages_only or not comment:
+            judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
+        if packages_only and (reason := unreadable_staff_line(ctx, cmd, cwd)):
+            deny(PKG_ROUTE + reason)
+        if packages_only and not staff_session(ctx):
             log(ctx, "parse_fail_open", cmd[:200].replace("\n", " "))
             return
-        log(ctx, "parse_refused", cmd[:200].replace("\n", " "))
+        log(ctx, "parse_refused_comment" if comment else "parse_refused", cmd[:200].replace("\n", " "))
+        if comment:
+            deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
+                 "or quote it")
         deny("the guard could not read this command line (an unclosed quote, or a $'...' holding an escaped quote); "
              "quote it with '...' or \"...\", or put the text in a file")
     judged = []
     config = config_exports(toks) if ctx.state._depth == 1 else {}
+    apply_prefix()
     ctx.state.EXPORTED.update(config)
 
     def judge(seg, here, sin):
         judged.append((here, sin))
-        return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed)
+        return _check_segment(ctx, seg, here, packages_only, envs or {}, config, sin, process, handed,
+                              targets.get(tuple(seg), ()))
 
     previous = ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS
     ctx.state.TILDE_QUOTES = tilde_quotes(cmd, toks, literal=literal)
@@ -162,6 +144,7 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
     literals = literal_words(cmd, toks)
     ctx.state.LITERAL_WORDS = literals & ctx.state.LITERAL_WORDS if rejoined else literals
     try:
+        targets = expansion_targets(toks, ctx.state.LITERAL_WORDS, cmd)
         stdins = judge_segments(ctx, toks, cwd, stdin, judge, enclosed_segments(cmd))
     finally:
         ctx.state.TILDE_QUOTES, ctx.state.QUOTED_WORDS, ctx.state.LITERAL_WORDS = previous

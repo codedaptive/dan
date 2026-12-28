@@ -16,6 +16,8 @@ from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.say_body import say_body
+from dan.hooks.zone_guard.sed_read_script import sed_read_script
+from dan.hooks.zone_guard.sed_runner_words import sed_runner_words
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
@@ -38,8 +40,15 @@ def inner_git(ctx, cmd: str, words: list[str], cwd: str | None, envs: dict, *, w
     if cmd in _AWKS:
         awk_program(ctx, words, cwd)
         return
+    _judge_runner(ctx, cmd, words, cwd, envs, stdin)
+
+
+def _judge_runner(ctx, cmd, words, cwd, envs, stdin):
     refuse_ssh_local(ctx, cmd, words, stdin)
-    arguments = runner_arguments(cmd, words)
+    runner_words = words
+    if cmd in ("sed", "gsed"):
+        runner_words = sed_runner_words(cmd, words, lambda word: sed_read_script(ctx, word, cwd))
+    arguments = runner_arguments(cmd, runner_words)
     if stdin is not None:
         _check_stdin(ctx, cmd, words, stdin, arguments)
         _stdin_git(ctx, arguments, cwd, envs, stdin)

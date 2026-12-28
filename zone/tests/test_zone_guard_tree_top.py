@@ -15,6 +15,9 @@ from dan.hooks.zone_guard.tree_top import tree_top
     ("/t/zwt/other/a", "hooks", None),
     ("/elsewhere/x", None, None),
     ("/t/zwt", None, None),
+    pytest.param("/t/zwt/requests/agent-x/a", None, "/t/zwt/requests/agent-x", id="agent-request-tree"),
+    pytest.param("/t/zwt/requests", None, None, id="bare-agent-requests"),
+    pytest.param("/t/zwt/requests/agent-x/a", "hooks", None, id="agent-request-has-no-lane"),
 ])
 def test_tree_top(path, lane, expected):
     assert tree_top(Path(path), Path("/t"), lane) == (Path(expected) if expected is not None else None)

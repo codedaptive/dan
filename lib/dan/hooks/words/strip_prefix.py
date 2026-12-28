@@ -105,8 +105,9 @@ def strip_prefix(words):
     runner_line reads (xargs, find -exec and the rest of a find, arch, flock, watch, ionice, taskset, dash and the
     other shells, su, setsid, script, xcrun, ...) put the line they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
     command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments.
-    Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
-    node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f,
+    Limits: python -c, perl -e and node -e code is not read as shell. On a lane, check_interpreter_writes
+    judges quoted path literals as writes when the program shows a write. It does not judge paths built from
+    pieces, here-doc programs, osascript, vi -c, gdb -ex or the contents of script files (sh do.sh, source x, . x, make -f,
     awk -f, --file, -E, --exec, -W file=, -W exec=); awk's words are read by awk_program,
     which refuses its code loads (-i, -l, @load). What such a call writes in the lane's Wuji request folder is checked
     after it runs (zone_guard.shell_writes_check, run by zone-guard.py context for a walled lane and its subagents): a
@@ -117,10 +118,12 @@ def strip_prefix(words):
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)(\+?)=(.*)$", w, re.S)
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)(\[[^]]*\])?(\+?)=(.*)$", w, re.S)
         if m:
-            name, value = m.group(1), m.group(3)
-            envs[name] = envs[name] + value if m.group(2) and name in envs else value
+            name, element, append, value = m.groups()
+            if append:
+                value = envs.get(name, "") + value
+            envs[name] = "$" + name if element else value
             i += 1
             continue
         base = os.path.basename(w)

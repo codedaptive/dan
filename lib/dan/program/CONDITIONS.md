@@ -6,7 +6,6 @@
 - Submission preserves the normalized key, scope and command — tests/zone/integration/test_make_arguments.py::test_submit_keeps_key_scope_and_command
 - Nested make retains the record identity — tests/zone/validation/test_make_records.py::test_record_identity
 - A make job reports its queue outcome — tests/zone/validation/test_make_job.py::test_job_outcome
-- A Jin check widens the requested paths — tests/zone/unit/test_ccjin_widen_call.py::test_ccjin_widen_call
 - Claude settings keep their script names, arguments, output and exit codes — tests/program/test_entry_points.py::test_entry_point
 - The review entry loads the checkout’s zone recorder — tests/program/test_service_entries.py::test_review_record_loads_zone_tool
 - A warm run records its lock — zone/tests/test_warm_lock_record.py::test_warm_lock_record
@@ -16,7 +15,7 @@
 
 ## Scheduler
 
-- The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_job
+- The mirror job verifies existing heads, retries failed pushes separately and runs the sweep last — v2/tests/integration/test_mirror_program.py::test_mirror_program
 - Disk sampling can recover at the next interval — v2/tests/test_disk_watch.py::test_disk_read_recovers_on_next_interval
 
 ## Session

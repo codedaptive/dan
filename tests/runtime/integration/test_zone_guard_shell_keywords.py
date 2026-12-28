@@ -24,6 +24,16 @@ def test_substitution_budget(guard, monkeypatch, command):
     assert result and "cannot judge this many command substitutions (5," in result
 
 
+def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
+    from dan.hooks.zone_guard import judge_substitutions
+
+    monkeypatch.setattr(judge_substitutions, "_BUDGET", 5)
+    line = "echo " + " ".join("a(e:'ls':)" for _ in range(6))
+    assert guard.decide("Bash", {"command": "echo a(e:'ls':) a(e:'ls':)"}, str(guard.a)) is None
+    result = guard.decide("Bash", {"command": line}, str(guard.a))
+    assert result and "(5," in result
+
+
 @pytest.mark.parametrize("command,refused", [
     pytest.param('codeteam2 say M general X NOTE Y "unclosed text', "message:could not read this command line", id="quoted-parens-unclosed-quote"),
     pytest.param("echo `cp {af} {bf}`", "f", id="u1-backtick-word"),
@@ -38,10 +48,56 @@ def test_substitution_budget(guard, monkeypatch, command):
     pytest.param('echo "$(rm {bf}"', "message:command substitution", id="u1-unclosed-dollar-double-quoted"),
     pytest.param("echo '`rm {bf}`' '$(rm {bf})'", None, id="u1-single-quoted-literal"),
     pytest.param("echo hi # use `x", None, id="u1-comment-stray-backtick"),
-    pytest.param('echo "$(cat <<\'EOF\'\nfix the `)` thing, don\'t $(rm {bf})\nEOF\n)"', None, id="u1-quoted-heredoc-literal"),
+    pytest.param('echo "$(cat <<\'EOF\'\nfix the `)` thing, don\'t $(rm {bf})\nEOF\n)"', "message:could not read", id="u1-quoted-heredoc-literal"),
     pytest.param("cat <<EOF\n$(rm {bf})\nEOF", "f", id="u1-unquoted-heredoc-body"),
     pytest.param("cat <<'A'\nx\nA\ncat <<B\nit's $(rm {bf})\nB", "f", id="u1-second-heredoc-body"),
     pytest.param("cat <<A; cat <<B\nx\nA\nit's $(rm {bf})\nB", "f", id="u1-two-heredocs-one-line"),
+    pytest.param("cat <<E <<F\necho 'a\nE\nF\ntouch {bf}\necho 'b\n", "message:could not read this command line", id="heredoc-doubt-body-quote"),
+    pytest.param('x=\'$(touch {bf})\'; echo "${{x@P}}"', "message:expands a prompt string", id="prompt-expansion-double-quoted"),
+    pytest.param("x='$(touch {bf})'\ncat <<E\n${{x@P}}\nE", "message:expands a prompt string", id="prompt-expansion-heredoc-body"),
+    pytest.param("echo ${{x@P}} > {bf}", "message:expands a prompt string", id="prompt-expansion-unquoted"),
+    pytest.param("echo ${{x@\\\nP}}", "message:expands a prompt string", id="prompt-expansion-joined"),
+    pytest.param('echo "$(echo ${{x@P}})"', "message:expands a prompt string", id="prompt-expansion-in-substitution"),
+    pytest.param("echo '${{x@P}}'", "message:expands a prompt string", id="prompt-expansion-single-quoted"),
+    pytest.param("a[0]='$(touch {bf})'; i=0; echo \"${{a[${{i}}]@P}}\"", "message:expands a prompt string", id="prompt-expansion-nested-subscript"),
+    pytest.param("echo \"${{a[\"}}\"]@P}}\" > /dev/null", "message:expands a prompt string", id="prompt-expansion-quoted-brace-subscript"),
+    pytest.param('echo "${{x@Q}}" > /dev/null', None, id="prompt-expansion-quote-transform-allowed"),
+    pytest.param('p=P; bash -c "echo \\${{x@$p}}"', "message:expands a prompt string", id="prompt-expansion-built-bash-c"),
+    pytest.param('p=P; eval "echo \\${{x@$p}}"', "message:expands a prompt string", id="prompt-expansion-built-eval"),
+    pytest.param("eval 'echo ${{x@`echo P`}}'", "message:expands a prompt string", id="prompt-expansion-built-backtick"),
+    pytest.param("PS4='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-plain"),
+    pytest.param("export PS4='$(touch {bf})'; bash -xc true", "message:PS4", id="ps4-export-bash-x"),
+    pytest.param("PS4='$(touch {bf})' bash -xc true", "message:PS4", id="ps4-prefix"),
+    pytest.param("declare -x PS4='`touch {bf}`'; set -x; true", "message:PS4", id="ps4-declare-backtick"),
+    pytest.param("env PS4='$(touch {bf})' bash -xc true", "message:PS4", id="ps4-env"),
+    pytest.param('bash -c "PS4=\'\\$(touch {bf})\'; set -x; true"', "message:PS4", id="ps4-inside-bash-c"),
+    pytest.param("read PS4 < /dev/null; set -x; true", "message:PS4", id="ps4-read-target"),
+    pytest.param("read -aPS4 < /dev/null; set -x; true", "message:PS4", id="ps4-read-attached-array"),
+    pytest.param("read -raPS4 < /dev/null; set -x; true", "message:PS4", id="ps4-read-cluster-attached-array"),
+    pytest.param("read -rp PS4 x < /dev/null; set -x; true", None, id="ps4-read-cluster-prompt"),
+    pytest.param("read -sp PS4 x < /dev/null; set -x; true", None, id="ps4-read-silent-prompt"),
+    pytest.param("read -paPS4 x < /dev/null; set -x; true", None, id="ps4-read-attached-prompt"),
+    pytest.param("read -dPS4 x < /dev/null; set -x; true", None, id="ps4-read-attached-delimiter"),
+    pytest.param("seq {{1..300}}", None, id="ps4-brace-limit-non-setter"),
+    pytest.param("read x{{1..300}} < /dev/null", "message:could not expand the braces", id="ps4-brace-limit-read"),
+    pytest.param("PS4='$(touch {bf})' seq {{1..300}}", "message:PS4", id="ps4-brace-limit-prefix"),
+    pytest.param("printf -v PS4 %s x; set -x; true", "message:PS4", id="ps4-printf-v-target"),
+    pytest.param("for PS4 in a; do set -x; true; done", "message:PS4", id="ps4-for-target"),
+    pytest.param("PS4[0]='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-subscript"),
+    pytest.param("declare PS4[0]='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-declare-subscript"),
+    pytest.param("read 'PS4[0]' < /dev/null; set -x; true", "message:PS4", id="ps4-read-subscript-target"),
+    pytest.param("declare PS4[x=0]='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-declare-subscript-equals"),
+    pytest.param("let 'PS4[x=0]=1'; set -x; true", "message:PS4", id="ps4-let-subscript-equals-target"),
+    pytest.param("declare -n r=PS4; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-nameref"),
+    pytest.param("declare -n r; r=PS4; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-nameref-late-target"),
+    pytest.param("declare -n PS4=X; X='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-nameref-named-ps4"),
+    pytest.param("declare {{-n,}} r=PS4; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-brace-nameref-flag"),
+    pytest.param("declare -n r={{x,PS4}}; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-brace-nameref-target"),
+    pytest.param("declare {{PS4,x}}='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-brace-declare-name"),
+    pytest.param("export {{PS4,x}}='$(touch {bf})'; bash -xc true", "message:PS4", id="ps4-brace-export-name"),
+    pytest.param("read {{PS4,x}} < /dev/null; set -x; true", "message:PS4", id="ps4-brace-read-target"),
+    pytest.param("PS4=; : ${{PS4:='$(touch {bf})'}}; set -x; true", "message:PS4", id="ps4-default-assign"),
+    pytest.param("PS4='+ x '; set -x; true", None, id="ps4-literal-allowed"),
     pytest.param("cat <<EOF\nit's $(rm {bf})", "message:command substitution", id="u1-unterminated-heredoc"),
     pytest.param("echo " + "$(echo " * 600 + "true" + ")" * 600, "message:command substitution", id="u1-deep-nesting"),
     pytest.param("echo " + "$(" * 600 + "true" + ")" * 600, "message:is rewritten by the shell", id="u1-deep-nesting-command-word"),

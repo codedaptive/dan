@@ -5,10 +5,10 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
 
 
 @pytest.mark.parametrize("seat,command,refused", [
-    pytest.param("zoned", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-zoned-echo"),
-    pytest.param("zoned", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-zoned-outside"),
-    pytest.param("orc-only", "sem echo x", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-echo"),
-    pytest.param("orc-only", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs",), id="setters_sem-orc-only-outside"),
+    pytest.param("zoned", "sem echo x", ("cannot tell what `sem` runs in a lane",), id="setters_sem-zoned-echo"),
+    pytest.param("zoned", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs in a lane",), id="setters_sem-zoned-outside"),
+    pytest.param("orc-only", "sem echo x", ("cannot tell what `sem` runs in a lane",), id="setters_sem-orc-only-echo"),
+    pytest.param("orc-only", "sem rm /tmp/outside/tracked", ("cannot tell what `sem` runs in a lane",), id="setters_sem-orc-only-outside"),
     pytest.param("designer", "sem -J p echo x", ("`-J`/`--profile`",), id="setters_sem-designer-profile"),
     pytest.param("designer", "PARALLEL=x sem echo x", ("with `PARALLEL` set",), id="setters_sem-designer-parallel"),
     pytest.param("designer", "HOME=/tmp/x sem echo x", ("with `HOME` set",), id="setters_sem-designer-home"),
@@ -287,7 +287,7 @@ from zone_guard_config_seats import REMOTE, check_config_write, config_seat
             ("podman-latest-true-container", 'podman exec --latest=true ctr "$SHELL"'),
             ("parallel-pipe-sh-item", "parallel --pipe sh ::: x"),
             ("sed", "sed 's/.*//'"),
-            ("tee", 'tee "$LOG"'),
+            ("tee", 'tee "$LOG.txt"'),
             ("rg", 'rg -e "$PAT"'),
         )
         if seat != "zoned" or name != "tee"
@@ -366,6 +366,14 @@ def test_config_write_round2(tmp_path, seat, command, refused):
         for name, command in (
             ("python3", 'python3 -c "print($(git config --global x.y z))"'),
             ("node", 'node -e "console.log(`git config --global x.y z`)"'),
+        )
+    ],
+    *[
+        pytest.param(seat, command, refused, id=f"{seat}-perl-{case}")
+        for seat in ("orc", "kong", "zoned", "walled", "packages-lane", "docs")
+        for case, command, refused in (
+            ("backticks", "perl -e 'print `git config --global x y`'", True),
+            ("plain", "perl -e 'print 1'", False),
         )
     ],
     *[

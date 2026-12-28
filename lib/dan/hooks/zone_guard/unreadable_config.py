@@ -1,5 +1,7 @@
 from dan.hooks.words.git_globals import git_globals
 from dan.hooks.zone_guard.option_aliases import ALIAS_KEYS, option_aliases
+from dan.hooks.zone_guard.quoted_tilde import quoted_tilde
+from dan.hooks.zone_guard.unplaced_word import unplaced_word
 
 _CONFIG_PREFIX = "GIT_CONFIG"
 _CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_COMMON_DIR"})
@@ -26,18 +28,17 @@ def _blind_words(given):
     return blind
 
 
-def unreadable_config(args, envs, extra):
-    """The words that make the config the git command `args` (the words after `git`) reads one the guard cannot read,
-    sorted prefix variables first; empty when it can read it. `envs` is the command's VAR=value prefix and `extra`
-    the -c and --config-env options alias expansions carried, which git applies too. Unreadable: a config variable in
-    `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR) whose value holds `$`, a backtick or `~`; a
-    global option word, or an `extra` word, holding `$` or a backtick (_blind_words: a `-c` value only for an
-    alias., include., includeIf. or remote. key); a --config-env for one of those keys whose variable `envs` does not
-    set, or sets from `$` or a backtick (option_aliases); a -C, --git-dir, --work-tree or `-c core.worktree` value
-    starting with `~`."""
+def _unreadable_folder(ctx, word, envs):
+    return word.startswith("~") and (
+        quoted_tilde(ctx, word) or unplaced_word(word) or "HOME" in envs or "HOME" in ctx.state.ASSIGNED
+    )
+
+
+def unreadable_config(ctx, args: list[str], envs: dict[str, str], extra: list[str]) -> list[str]:
     folders, trees, start, _, _ = git_globals(["git", *args], envs)
     unknown = sorted(k for k, v in envs.items()
                      if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
     given = args[:start - 1] + extra
     unknown += _blind_words(given) + [unread.option for unread in option_aliases(given, envs)[1]]
-    return unknown + [v for v in folders + trees if v.startswith("~")]
+    unknown += [v for v in folders if _unreadable_folder(ctx, v, envs)]
+    return unknown + [v for v in trees if v.startswith("~")]

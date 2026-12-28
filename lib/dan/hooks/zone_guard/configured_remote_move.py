@@ -20,7 +20,7 @@ def configured_remote_move(ctx, kind, folder, args, envs, extra):
     whichever remote the command names. A config the guard cannot read is returned as a word naming why: one set
     from `$`, a backtick or `~` (unreadable_config), or one git cannot read (exit above 1: a missing -C folder),
     since its refs are unknown."""
-    unknown = unreadable_config(args, envs, extra)
+    unknown = unreadable_config(ctx, args, envs, extra)
     if unknown:
         return f"config set from `$`, a backtick or `~` ({', '.join(unknown)})"
     found = read_config(ctx, folder, args, envs, extra, ["-z", "--get-regexp", _KEYS[kind]])

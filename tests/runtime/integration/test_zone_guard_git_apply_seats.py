@@ -1,16 +1,7 @@
 # codechi:test zit
-from dan.paths.env_name import env_name
-from dan.testing.hooks import INHERITED_PREFIXES
-import json
-import os
-from pathlib import Path
-import shlex
-import subprocess
+from zone_guard_git_apply_fixtures import judge_apply
 
 import pytest
-
-
-HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.mark.parametrize("session,command,name,expected,token", [
@@ -50,7 +41,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
         pytest.param(seat, "git zap", "config-shell", 2, "`!` alias", id=f"r4-1b-{seat.lower()}-config-shell-alias")
         for seat in ("Kong", "Docs")
     ],
-    pytest.param("Kong", '''frob 'git -C "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "SPEC.md",
+    pytest.param("Kong", '''frob 'git -C "~/x" zap x.diff' ''', "literal-tilde-alias", 2,
+                 "GIT:git `zap` with `~/x` set from `$`, a backtick or `~`: the guard cannot read the alias; "
+                 "run the git commands the alias stands for by name",
                  id="kong-runner-git-c-quoted-tilde-repo-alias"),
     pytest.param("Kong", '''frob 'git --git-dir "~/x" zap x.diff' ''', "literal-tilde-alias", 2, "cannot read the alias",
                  id="kong-runner-git-dir-quoted-tilde-alias"),
@@ -140,6 +133,26 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Designer-Dan", "git -c includeIf.onbranch:x.path=f status", None, 2,
                  "`-c includeIf.onbranch:x.path=f`: included config",
                  id="designer-no-stdin-conditional-include-refused"),
+    pytest.param("Designer-Dan", "git -c alias.zap='-c include.path=f status' zap", None, 2,
+                 "`-c include.path=f`: included config", id="designer-no-stdin-expansion-include-refused"),
+    pytest.param("Designer-Dan", "V='-c include.path=f status' git --config-env=alias.zap=V zap", None, 2,
+                 "`-c include.path=f`: included config", id="designer-no-stdin-env-expansion-include-refused"),
+    pytest.param("Designer-Dan", "V='-c include.path=f status' git -c alias.zap=\"$V\" zap", None, 2,
+                 "`alias.zap=$V` set from `$`", id="designer-no-stdin-c-variable-alias-refused"),
+    pytest.param("Designer-Dan", 'git -c "$K=f" status', None, 2, "`-c $K=f`",
+                 id="designer-no-stdin-shell-key-builtin-refused"),
+    pytest.param("Designer-Dan", 'git -c "$(x)=f" status', None, 2, "$(x)=f",
+                 id="designer-no-stdin-substitution-key-builtin-refused"),
+    pytest.param("Designer-Dan", "git -c inc*.path=f status", None, 2, "`-c inc*.path=f`",
+                 id="designer-no-stdin-glob-key-builtin-refused"),
+    pytest.param("Designer-Dan", "git -c color.ui=false status", None, 0, "",
+                 id="designer-no-stdin-literal-key-builtin-allowed"),
+    pytest.param("Designer-Dan", "HOME=/x git status", None, 0, "",
+                 id="designer-no-stdin-home-pointer-allowed"),
+    pytest.param("Designer-Dan", "HOME='-c include.path=f status' git --config-env=alias.zap=HOME zap", None, 2,
+                 "`-c include.path=f`: included config", id="designer-no-stdin-pointer-named-alias-include-refused"),
+    pytest.param("Designer-Dan", "echo patch | git lg", "config-log", 2,
+                 "runs an alias from git config the guard cannot read", id="designer-pipe-readable-config-alias"),
     pytest.param("Widget", "git -c include.path=f status", None, 2, "include.path", id="widget-no-stdin-literal-include"),
     pytest.param("Widget", "git zap", "config-include", 2, "include.path", id="widget-no-stdin-config-alias-include"),
     pytest.param("Designer-Dan", "echo patch | git -c alias.zap=status --config-env=include.path=V zap", None, 2, "`--config-env=include.path=V`, an alias the guard cannot read", id="designer-pipe-include-config-env"),
@@ -228,94 +241,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ],
 ])
 def test_kong_git_apply_security(tmp_path, run_hook, session, command, name, expected, token):
-    home = tmp_path.resolve() / "home"
-    team = home / "devlop/team-example"
-    repo = home / "devlop/main-repo"
-    folder = team / "wo/Widget/request-one"
-    outside = home / "outside"
-    repo.mkdir(parents=True)
-    folder.parent.mkdir(parents=True)
-    outside.mkdir()
-    (outside / "README.md").write_text("not a diff\n")
-    (home / "x").mkdir()
-    (home / "y").mkdir()
-    (outside / "~/x").mkdir(parents=True)
-    (outside / "~/z/~/y").mkdir(parents=True)
-    (outside / "~/z/~/y/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    (home / "y/x.diff").write_text("--- a/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
-                                   "+++ b/../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md\n"
-                                   "@@ -1 +1 @@\n-old\n+new\n")
-    (home / "p.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    (home / "x/x.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    (outside / "~/p.diff").write_text(f"--- {folder}/docs/design/SPEC.md\n+++ {folder}/docs/design/SPEC.md\n@@ -1 +1 @@\n-old\n+new\n")
-    climb = "../../../devlop/team-example/wo/Widget/request-one/docs/design/SPEC.md"
-    (outside / "~/x/x.diff").write_text(f"--- a/{climb}\n+++ b/{climb}\n@@ -1 +1 @@\n-old\n+new\n")
-    env = {k: v for k, v in os.environ.items() if not k.startswith((*INHERITED_PREFIXES, "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.pop("V", None)
-    env.update(HOME=str(home), **{env_name('CODETEAM_HOME'): str(home / "devlop/codeteam")},
-               **{env_name('CODETEAM_MANIFEST'): str(team / "team.toml")}, **{env_name('CODETEAM_SESSION'): session},
-               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
-               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "-m", "base"],
-                   env=env, check=True)
-    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "--detach", str(folder)], env=env, check=True)
-    (team / "team").mkdir()
-    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
-    (team / "team.toml").write_text(f"worktree_root = {json.dumps(str(team))}\nrepo = {json.dumps(str(repo))}\n"
-                                    'workshop_files = ["docs/design/"]\n'
-                                    '[[lanes]]\nname = "Widget"\npath = "."\n'
-                                    '[[assistants]]\nname = "Kong"\nagent = "spec-guard"\n'
-                                    '[[assistants]]\nname = "Docs"\nagent = "docs"\n'
-                                    '[[assistants]]\nname = "Designer-Dan"\nrole = "designer"\nagent = "repo-designer"\n')
-    if session == "Widget":
-        env.update(**{env_name('CODETEAM_ZONE'): "."}, **{env_name('CODETEAM_SWT'): str(team / "workcrews/Widget/swt")})
-    if name == "literal-tilde-alias":
-        (outside / "~/x/.git").mkdir()
-        (outside / "~/x/.git/config").write_text("[alias]\nzap = apply\n")
-    elif name == "home-tilde-shell-alias":
-        subprocess.run(["git", "init", "-q", str(home / "x")], env=env, check=True)
-        subprocess.run(["git", "-C", str(home / "x"), "config", "alias.zap", "!echo hi"], env=env, check=True)
-    elif name and name.startswith("config-"):
-        alias, target = {"config-apply": ("zap", "apply"), "config-log": ("lg", "log"),
-                         "config-shell": ("zap", "!echo hi"),
-                         "config-include": ("zap", "-c include.path=f status")}[name]
-        config = home / ".gitconfig"
-        config.write_text(f"[alias]\n{alias} = {target}\n")
-        env["GIT_CONFIG_GLOBAL"] = str(config)
-    elif name == "runner-list":
-        env.pop("GIT_CONFIG_GLOBAL")
-        runner_folder = folder if session == "Widget" else outside
-        (runner_folder / "list").write_text("change.diff\0" if "-0a" in command else "change.diff\n")
-        (runner_folder / "change.diff").write_text("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n")
-    elif name and name.startswith(("include-", "file-")):
-        config = home / ("inc/config" if name.startswith("include-") else ".gitconfig")
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text("[alias]\nzap = apply\n")
-        command = command.format(config=shlex.quote(str(config)))
-        if name.startswith("file-"):
-            env["GIT_CONFIG_GLOBAL"] = str(config)
-        (outside / "change.diff").write_text("--- b/$HOME/x\n+++ b/$HOME/x\n@@ -1 +1 @@\n-old\n+new\n")
-    elif name:
-        diff = f"--- {name}\n+++ {name}\n@@ -1 +1 @@\n-old\n+new\n"
-        if name in ("b/docs/design/SPEC.md", "b/README.md"):
-            target = folder / name.removeprefix("b/")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("old\n")
-            if "./~/p.diff" in command:
-                (folder / "~").mkdir()
-                (folder / "~/p.diff").write_text(diff)
-            else:
-                (folder / "change.diff").write_text(diff)
-        elif token in ("a name holding", "holding a NUL byte"):
-            (outside / "change.diff").write_text(diff)
-            command += " change.diff"
-        else:
-            command += f" <<'EOF'\n{diff}EOF"
-    cwd = folder if session == "Widget" or name in ("b/docs/design/SPEC.md", "b/README.md") else outside
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
-    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env, cwd=cwd)
+    result = judge_apply(tmp_path, run_hook, session, command, name, token)
     assert result.returncode == expected, result.stderr
     if expected:
         if isinstance(token, tuple):

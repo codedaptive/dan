@@ -4,11 +4,16 @@ from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.docs_files_refusal import docs_files_refusal
 from dan.hooks.zone_guard.docs_seat import docs_seat
 from dan.hooks.zone_guard.first_operand import first_operand
+from dan.hooks.zone_guard.interpreter_family import interpreter_family
+from dan.hooks.zone_guard.interpreter_runner import interpreter_runner
 from dan.hooks.zone_guard.lane_session import lane_session
 from dan.hooks.zone_guard.mentioned_docs import PROTECTED_PREFIXES, mentioned_docs
 from dan.hooks.zone_guard.names_protected_doc import names_protected_doc
 from dan.hooks.zone_guard.not_runners import NOT_RUNNERS
+from dan.hooks.zone_guard.program_text import program_text
 from dan.hooks.zone_guard.resolve import resolve
+from dan.hooks.zone_guard.sed_perl_inplace_files import sed_perl_inplace_files
+from dan.hooks.zone_guard.shows_write import shows_write
 from dan.hooks.zone_guard.sed_write_targets import sed_write_targets
 from dan.hooks.zone_guard.stdin_file import PIPED, UNREAD
 from dan.hooks.zone_guard.unknown_folder_refusal import unknown_folder_refusal
@@ -43,9 +48,39 @@ def _target_refusal(ctx, cmd, word, cwd, explicit):
     return None
 
 
+def _reads_only(cmd, args, text, fed):
+    if cmd == "find":
+        return not any(a.startswith(("-delete", "-exec", "-ok", "-fprint", "-fls")) for a in args)
+    if cmd in ("awk", "gawk", "mawk", "nawk"):
+        return not any(a.startswith(("-f", "--file")) for a in args) and not shows_write(cmd, text)
+    return _interpreter_read(interpreter_family(cmd), args, text, fed)
+
+
+def _interpreter_read(cmd, args, text, fed):
+    if cmd not in ("python", "perl", "node"):
+        return False
+    if cmd == "perl" and sed_perl_inplace_files(cmd, args):
+        return False
+    if cmd == "python" and args[:2] in (["-m", "py_compile"], ["-m", "compileall"]):
+        return True
+    if program := program_text(cmd, [cmd, *args]):
+        text = program[1]
+    elif not fed:
+        return False
+    return not interpreter_runner(cmd, text) and not shows_write(cmd, text)
+
+
+def _written_docs(ctx, cmd, args, stdin):
+    text = " ".join(args)
+    fed = stdin is UNREAD or stdin is PIPED
+    if fed:
+        text = f"{text} {ctx.state.TOP_LEVEL_COMMAND}"
+    return [] if _reads_only(cmd, args, text, fed) else mentioned_docs(text)
+
+
 def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: object,
                       process: bool = False) -> str | None:
-    """Judge sort, uniq and sed outputs, or protected names in other potential writers' command text."""
+    """Judge sort, uniq and sed outputs and protected names in other writes. Reading a protected name is allowed."""
     if cmd in _SKIPPED or (cmd in _MAILERS and first_operand(args) == "say"):
         return None
     explicit = cmd in ("sed", "gsed", "sort", "uniq")
@@ -54,10 +89,7 @@ def named_request_doc(ctx, cmd: str, args: list[str], cwd: str | None, stdin: ob
         if reason:
             return reason
     else:
-        text = " ".join(args)
-        if stdin is UNREAD or stdin is PIPED:
-            text = f"{text} {ctx.state.TOP_LEVEL_COMMAND}"
-        targets = mentioned_docs(text)
+        targets = _written_docs(ctx, cmd, args, stdin)
     for word in targets:
         if reason := _target_refusal(ctx, cmd, word, cwd, explicit):
             return reason

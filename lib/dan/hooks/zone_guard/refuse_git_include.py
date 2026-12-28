@@ -20,11 +20,13 @@ def _redirected(args, i, envs):
 
 
 def refuse_git_include(args: list[str], i: int, envs: dict[str, str],
-                       lookup: Callable[[str, list[str]], str | None] | None = None) -> None:
+                       lookup: Callable[[str, list[str]], str | None] | None = None, *,
+                       pointers: bool = True) -> None:
     command = f"git `{args[i]}`" if i < len(args) else "git"
-    for variable in CONFIG_POINTERS:
-        if variable in envs:
-            deny(f"{PKG_ROUTE}{command} with `{variable}`: {_redirected(args, i, envs)}")
+    if pointers:
+        for variable in CONFIG_POINTERS:
+            if variable in envs:
+                deny(f"{PKG_ROUTE}{command} with `{variable}`: {_redirected(args, i, envs)}")
     includes = config_includes(args[:i], envs)
     if includes:
         refuse_include(command, includes)

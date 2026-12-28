@@ -32,7 +32,7 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param('echo "<<E"\ngit branch -D zone/x\nE', True, "zone/x", id="top-level-double-quoted-heredoc"),
     pytest.param("echo '<<E'\ngit branch -D zone/x\nE", True, "zone/x", id="top-level-single-quoted-heredoc"),
     pytest.param("echo a >#c 'x\n<<E'\ngit branch -D zone/x\nE", True, "zone/x", id="redirect-hash-quote-heredoc"),
-    pytest.param("echo \"`cat <<E\ngit branch -D zone/x\nE\n`\"", False, None, id="backtick-heredoc-kept"),
+    pytest.param("echo \"`cat <<E\ngit branch -D zone/x\nE\n`\"", True, "zone/x", id="backtick-heredoc-kept"),
     pytest.param("(( 1 << x ))\ngit branch -D zone/x\nx", True, "zone/x", id="arithmetic-shift-heredoc"),
     pytest.param("if (( (1) << x ))\ngit branch -D zone/x\nx\nthen :; fi", True, "zone/x", id="arithmetic-nested-shift-heredoc"),
     pytest.param("echo $(( 1 << x ))\ngit branch -D zone/x\nx\n))", True, "zone/x", id="dollar-arithmetic-shift-heredoc"),
@@ -305,8 +305,8 @@ from zone_guard_scratch_fixtures import guard, scratch
     pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export"),
     pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty"),
     pytest.param("read HOME; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-read"),
-    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-lane-echo"),
-    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-lane-outside"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs in a lane", id="setters_sem-lane-echo"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs in a lane", id="setters_sem-lane-outside"),
 ])
 def test_wrapped_commands(guard, command, refused, token):
     guard(command, refused, token)
@@ -323,6 +323,7 @@ def test_prior_wrapped_commands(guard, run_hook, command, token):
 
 @pytest.mark.parametrize("command,refused,token", [
     pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-packages-only"),
+    pytest.param("frob \"$(cat <<'E'\nit's\nE\n)\"", False, None, id="unreadable-heredoc-body-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"git branch -D zone/x\"' '{u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-first-word-packages-only"),
     pytest.param("parallel --rpl '{u} $_=\"../outside/x\"' 'echo x > {u}' ::: a", True, "cannot tell what `parallel` runs", id="rpl-code-packages-only"),
     pytest.param("PARALLEL_HOME=/tmp/parallel parallel echo ::: a", True, "with `PARALLEL_HOME` set", id="parallel-home-prefix-packages-only"),
@@ -338,8 +339,8 @@ def test_prior_wrapped_commands(guard, run_hook, command, token):
     pytest.param("HOME=/tmp/x parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-prefix-packages-only"),
     pytest.param("export HOME=/tmp/x; parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-export-packages-only"),
     pytest.param("HOME= parallel echo ::: a", True, "with `HOME` set", id="setters_sem-home-empty-packages-only"),
-    pytest.param("sem echo x", True, "cannot tell what `sem` runs", id="setters_sem-echo-packages-only"),
-    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs", id="setters_sem-outside-packages-only"),
+    pytest.param("sem echo x", True, "cannot tell what `sem` runs in a lane", id="setters_sem-echo-packages-only"),
+    pytest.param("sem rm {outside}/tracked", True, "cannot tell what `sem` runs in a lane", id="setters_sem-outside-packages-only"),
 ])
 def test_packages_only_lane(guard, command, refused, token):
     guard(command, refused, token, packages_only=True)

@@ -1,30 +1,47 @@
 import re
 
-
-_SCRIPT_OPTIONS = ("-e", "-f", "--expression")
-
-
-def _has_script(cmd, args):
-    if cmd == "perl":
-        return any(a in _SCRIPT_OPTIONS or (a.startswith("-") and "e" in a[1:]) for a in args)
-    return any(a in (*_SCRIPT_OPTIONS, "--file") or a.startswith(("-e", "-f", "--expression=", "--file=")) for a in args)
+from dan.hooks.zone_guard.writer_options import writer_options
 
 
-def _inplace(cmd, args):
-    if cmd != "perl" and any(a == "--in-place" or a.startswith("--in-place=") for a in args):
-        return True
-    return any(re.match(r"-[a-zA-Z]*i", a) for a in args)
+def _perl_inplace_files(args: list[str]) -> list[str]:
+    inplace = False
+    has_script = False
+    rest = []
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            rest.extend(words)
+            break
+        if not word.startswith("-"):
+            rest.append(word)
+            continue
+        switch = re.search(r"[IMmFxVCdDeEi]", word)
+        if not switch or switch.group() not in "eEi":
+            continue
+        if switch.group() == "i":
+            inplace = True
+            continue
+        has_script = True
+        if switch.end() == len(word):
+            next(words, None)
+    if not inplace:
+        return []
+    return rest if has_script else rest[1:]
 
 
 def sed_perl_inplace_files(cmd: str, args: list[str]) -> list[str]:
-    if not _inplace(cmd, args):
+    if cmd == "perl":
+        return _perl_inplace_files(args)
+    inplace = False
+    has_script = False
+    operands = []
+    for key, value in writer_options(cmd, args):
+        if key in ("i", "I", "in-place"):
+            inplace = True
+        elif key in ("e", "f"):
+            has_script = True
+        elif key == "operand" and value:
+            operands.append(value)
+    if not inplace:
         return []
-    rest = []
-    words = iter(args)
-    options = _SCRIPT_OPTIONS if cmd == "perl" else (*_SCRIPT_OPTIONS, "--file")
-    for a in words:
-        if a in options or (cmd == "perl" and a.startswith("-") and a.endswith("e")):
-            next(words, None)
-        elif a and not a.startswith("-"):
-            rest.append(a)
-    return rest if _has_script(cmd, args) else rest[1:]
+    return operands if has_script else operands[1:]

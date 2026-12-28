@@ -1,5 +1,11 @@
 # codechi:test zit
 """The provenance hook's pure command decisions (D549 and D557)."""
+import json
+
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.hooks.effort_mode.model_from_transcript import model_from_transcript
+from dan.hooks.provenance.transcript_model import transcript_model
 from dan.hooks.session import Session
 from dan.testing.hooks import hook_inputs
 from pathlib import Path
@@ -61,3 +67,33 @@ def test_add_trailers(command, expected):
 ])
 def test_commit_dir(command, expected):
     assert provenance.commit_dir(Session(**hook_inputs()), command, "/cwd") == expected
+
+
+@pytest.mark.parametrize("content, expected", [
+    pytest.param("before\u2028after", "claude-new", id="unicode-separator"),
+    pytest.param("before after", "claude-new", id="control"),
+])
+def test_transcript_model(content, expected):
+    files = FakeFiles(clock=FakeClock())
+    records = [
+        {"type": "assistant", "message": {"model": "claude-old"}},
+        {"type": "assistant", "message": {"content": content, "model": "claude-new"}},
+    ]
+    files.write("/transcript.jsonl", ("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n").encode())
+    ctx = Session(**hook_inputs(files=files))
+    assert transcript_model(ctx, {"transcript_path": "/transcript.jsonl"}) == expected
+
+
+@pytest.mark.parametrize("content, expected", [
+    pytest.param("before\u2028after", "claude-new", id="unicode-separator"),
+    pytest.param("before after", "claude-new", id="control"),
+])
+def test_model_from_transcript(content, expected):
+    files = FakeFiles(clock=FakeClock())
+    records = [
+        {"type": "assistant", "message": {"model": "claude-old"}},
+        {"type": "assistant", "message": {"content": content, "model": "claude-new"}},
+    ]
+    files.write("/transcript.jsonl", ("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n").encode())
+    ctx = Session(**hook_inputs(files=files))
+    assert model_from_transcript(ctx, "/transcript.jsonl") == expected

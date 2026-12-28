@@ -29,7 +29,7 @@ LONGS = {
 def parallel_options(args: list[str], session: dict[str, str], envs: dict[str, str],
                      program: str = "parallel") -> tuple[int, dict[str | None, str]]:
     env = {**session, **envs}
-    for name in ("PARALLEL", "PARALLEL_HOME"):
+    for name in ("PARALLEL", "PARALLEL_HOME", "PARALLEL_SHELL"):
         if env.get(name):
             deny(f"{PKG_ROUTE}`{program}` with `{name}` set: the guard cannot read the options GNU parallel takes "
                  f"from it; run `{program}` without `{name}`")
