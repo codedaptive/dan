@@ -178,15 +178,15 @@ def test_widen_for_run(wire, ccwuji_case, monkeypatch, outcome, sparse, after, e
     listings = iter(("a\n", after))
 
     def run_with_sparse(argv, **kwargs):
-        if argv[0] == "/opt/homebrew/bin/git":
+        if argv[0] == "git":
             calls.append((list(argv), Path(kwargs["cwd"])))
             if argv[1:] == ["config", "--get", "core.sparseCheckout"]:
                 return SimpleNamespace(returncode=0 if sparse else 1, stdout="true\n" if sparse else "", stderr="")
             return SimpleNamespace(returncode=0, stdout=next(listings), stderr="")
         return run(argv, **kwargs)
 
-    git_config = (["/opt/homebrew/bin/git", "config", "--get", "core.sparseCheckout"], folder)
-    listing = (["/opt/homebrew/bin/git", "sparse-checkout", "list"], folder)
+    git_config = (["git", "config", "--get", "core.sparseCheckout"], folder)
+    listing = (["git", "sparse-checkout", "list"], folder)
     if outcome == "wait-busy":
         with pytest.raises(JjError) as caught:
             wire(run_with_sparse).widen_for_run(folder, ("b", "c"), wait=False)

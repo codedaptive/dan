@@ -1,12 +1,9 @@
 """Temporary and persistent sparse coverage and request edits."""
 from pathlib import Path
 
-from dan.model.errors import JjError, WujiRecordFault
+from dan.model.errors import JjError
 from dan.paths import sparse
-from dan.paths.record_name import RECORD_NAME
-from dan.paths.wuji import folder_record_paths
-
-_GITDIR = "gitdir: "
+from dan.paths.read_folder_record import read_folder_record
 
 
 def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
@@ -27,17 +24,11 @@ def widen_folder(self, folder, paths, *, wait=True) -> tuple[str, ...]:
 
 
 def _recorded_paths(self, folder) -> list[str]:
-    source = Path(folder) / ".git"
-    if not self.files.exists(source) or self.files.is_dir(source):
+    found = read_folder_record(self.files, Path(folder))
+    if found is None:
         return []
-    try:
-        line = self.files.read_text(source).partition("\n")[0].rstrip("\r")
-        if not line.startswith(_GITDIR):
-            return []
-        source = Path(folder) / line[len(_GITDIR):] / RECORD_NAME
-        return folder_record_paths(self.files.read_text(source)) if self.files.exists(source) else []
-    except (OSError, ValueError) as error:
-        raise WujiRecordFault(source, str(error)) from error
+    record = found[1]
+    return [*record.work_order_paths, *record.needed_paths]
 
 
 def uncovered_paths(self, tree, paths, have, recorded, *, recorded_folders=True) -> list[str]:

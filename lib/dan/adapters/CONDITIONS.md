@@ -138,7 +138,7 @@
 - A cold session starts once under its own launchd label — lib/dan/contracts/test_panes.py::test_start_server
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
 - A stopped herdr tolerates best-effort notifications and reports failed mutations — lib/dan/contracts/test_panes.py::test_offline
-- Herdr layout changes stamp last_action and display updates leave it alone — lib/dan/contracts/test_panes.py::test_layout
+- Herdr pane changes stamp last_action and display updates leave it alone — lib/dan/contracts/test_panes.py::test_layout
 - A missing agent raises HerdrError and cannot be prompted — lib/dan/contracts/test_panes.py::test_missing_agent
 - Process identity and the visible and recent reads refer to the addressed agent — lib/dan/contracts/test_panes.py::test_agent_input
 - A fresh tmux session and subsequent window accept literal lines and Enter — lib/dan/contracts/test_panes.py::test_tmux_windows

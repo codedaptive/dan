@@ -45,11 +45,13 @@ def _origin_url(files, config):
 
 
 class GitAdapter:
-    def __init__(self, proc: Proc, files: Files, *, env, executable="git", landing=False, guarded=False, session=False, history=False):
+    def __init__(self, proc: Proc, files: Files, *, env, executable="git", landing=False, guarded=False, session=False,
+                 history=False, use_cwd=False):
         self.proc = proc
         self._files = files
         self.executable = executable
         self.history = history
+        self.use_cwd = use_cwd
         self.env = env if history else dict(env)
         if session:
             path = self.env.get("PATH", "")
@@ -69,8 +71,8 @@ class GitAdapter:
         if index:
             env = dict(env, GIT_INDEX_FILE=index)
         try:
-            if self.history and self.executable == "git":
-                r = self.proc.run(["git", "-C", str(repo), *args], env=env, stdin=stdin, timeout=timeout)
+            if self.history and not self.use_cwd:
+                r = self.proc.run([self.executable, "-C", str(repo), *args], env=env, stdin=stdin, timeout=timeout)
             else:
                 r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin, timeout=timeout)
         except ProcessError as e:
@@ -82,7 +84,7 @@ class GitAdapter:
         if r.returncode not in ok:
             location = "" if self.history else f" in {repo}"
             label = args[:2]
-            if self.history and self.executable == "git" and args[0] == "reset":
+            if self.history and not self.use_cwd and args[0] == "reset":
                 label = args[:1]
             if self.history and args == ("config", "--get", "core.sparseCheckout"):
                 label = args

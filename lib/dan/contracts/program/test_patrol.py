@@ -54,11 +54,6 @@ def evidence(request, tmp_path, shared_files):
     shared_files.write_text(lane / ".ledger.md", "header\nq · queued · -\n")
     shared_files.write_text(lane / "awaits.txt", "build\n")
     shared_files.write_text(tmp_path / "land/wo/q.json", '{"held":true}')
-    occupied = set()
-
-    def lsof(call):
-        assert call.argv[1:] == ("-a", "-d", "cwd", "-Fn")
-        return 0, Result(0, "".join(f"n{p}\n" for p in occupied).encode())
 
     def git(call):
         _, _, folder, verb, *_ = call.argv
@@ -68,5 +63,5 @@ def evidence(request, tmp_path, shared_files):
         assert Path(folder) == team.repo and verb in ("worktree", "for-each-ref", "ls-remote")
         return 0, Result(0, b"abc feature\n" if verb == "for-each-ref" else b"")
 
-    ports.proc.programs.update(git=git, lsof=lsof)
-    return SessionLedger(Session(ports)), team, tree, occupied.add
+    ports.proc.programs.update(git=git, worker=lambda call: (3600, Result(0)))
+    return SessionLedger(Session(ports)), team, tree, lambda path: ports.proc.spawn_detached(["worker"], cwd=str(path))

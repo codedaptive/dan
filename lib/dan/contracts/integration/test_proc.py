@@ -105,9 +105,7 @@ def test_find(processes, alive):
 
 
 @pytest.mark.parametrize("case", ["running", "exited", "zombie", "empty"])
-def test_cwds(processes, case, skip_linux_zombie):
-    if case == "zombie":
-        skip_linux_zombie()
+def test_cwds(processes, case):
     if case == "empty" and processes.real:
         pytest.skip("a real process list always holds the test runner")
     other = processes.marked()
@@ -132,9 +130,7 @@ def test_cwds(processes, case, skip_linux_zombie):
 
 
 @pytest.mark.parametrize("case", ["detached", "own-group", "exited", "zombie", 0, -1])
-def test_pgid(processes, case, skip_linux_zombie):
-    if case == "zombie":
-        skip_linux_zombie()
+def test_pgid(processes, case):
     if isinstance(case, int):
         pid, expected = case, None
     elif case == "own-group":
@@ -161,9 +157,7 @@ def test_pgid(processes, case, skip_linux_zombie):
 
 
 @pytest.mark.parametrize("case", ["running", "exited", 0, -1])
-def test_parent(processes, case, skip_linux_zombie):
-    if case == "exited":
-        skip_linux_zombie()
+def test_parent(processes, case):
     if isinstance(case, int):
         pid, expected = case, None
     else:

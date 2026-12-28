@@ -49,6 +49,7 @@ from dan.contracts.program.test_panes import (
     listed_windows,
     no_launcher,
     offline,
+    pane,
     plugin_command,
     terminal,
     windows,

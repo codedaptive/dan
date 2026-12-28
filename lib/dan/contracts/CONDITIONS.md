@@ -92,14 +92,16 @@
 - On Linux the real adapter's birth matches /proc for this process and a child — lib/dan/contracts/test_proc.py::test_birth_matches_procfs
 - A child reading input under start_job(stdin_null=True) gets end-of-file and exits 0, in FakeProc and the real adapter (the adapter row holds a live pipe on fd 0; skipped on Windows) — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null
 - pgid, parent and cwds answer a running process, None for a gone or invalid one, in FakeProc and the real adapter — lib/dan/contracts/integration/test_proc.py::test_pgid, lib/dan/contracts/integration/test_proc.py::test_parent, lib/dan/contracts/integration/test_proc.py::test_cwds
+- The zombie rows of test_cwds and test_pgid, and test_parent's exited child (a zombie on Linux), run against the adapter on macOS and Linux and against FakeProc; Linux was checked by a probe on WSL — lib/dan/contracts/integration/test_proc.py::test_cwds, lib/dan/contracts/integration/test_proc.py::test_pgid, lib/dan/contracts/integration/test_proc.py::test_parent
 - strict_snapshot answers None where the snapshot fails, in the fake and the real Kernel32 — lib/dan/contracts/test_kernel32.py::test_strict_snapshot
 
 ## Herdr app
 
 - Whether herdr-app is installed, true even when its window refuses a command — lib/dan/contracts/integration/test_herdr_app.py::test_available
-- Naming a space keeps the last name under the given id, as strings — lib/dan/contracts/integration/test_herdr_app.py::test_name_space
-- Naming a tab keeps the last name under the tab id, as strings — lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
-- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_failure
+- Naming a space the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown "no space \"<id>\"" and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_space
+- Naming a tab the app has keeps the last name under its id, as strings; an id the app does not have raises HerdrAppUnknown "no tab \"<id>\"" and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
+- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing, and is never HerdrAppUnknown — lib/dan/contracts/integration/test_herdr_app.py::test_failure
+- HerdrAppUnknown, a HerdrAppError, is raised by the fake and the command adapter when the app has no space or tab with the id (the app answers exit 1 with {"error": "no space \"<id>\""}) — lib/dan/contracts/integration/test_herdr_app.py::test_name_space, lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
 
 ## git
 
@@ -147,7 +149,7 @@
 - Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/test_panes.py::test_live_tabs
 - A cold session starts once under its own launchd label — lib/dan/contracts/test_panes.py::test_start_server
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
-- Both pane implementations expose the same layout changes — lib/dan/contracts/test_panes.py::test_layout
+- Both pane implementations split, rename, run and close panes, notify, and list workspaces the same way — lib/dan/contracts/test_panes.py::test_layout
 
 ## Session ports
 

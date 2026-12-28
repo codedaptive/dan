@@ -2,49 +2,67 @@
 import pytest
 
 from dan.model.herdr_app_error import HerdrAppError
+from dan.model.herdr_app_unknown import HerdrAppUnknown
 
 
 @pytest.mark.parametrize("state,expected", [
     ("installed", True), ("missing", False), ("hung", False), ("app-error", True), ("window-error", True),
 ])
 def test_available(herdr_app, state, expected):
-    app, _ = herdr_app(state)
+    app, _, _ = herdr_app(state)
     assert app.available() is expected
 
 
-@pytest.mark.parametrize("space_id,names,expected", [
-    ("space-1", ["Workspace"], {"space-1": "Workspace"}),
-    ("space-1", ["First", "Last"], {"space-1": "Last"}),
-    ("7", ["true"], {"7": "true"}),
+@pytest.mark.parametrize("names,unknown", [
+    (["Workspace"], False),
+    (["First", "Last"], False),
+    (["true"], False),
+    (["Workspace"], True),
 ])
-def test_name_space(herdr_app, space_id, names, expected):
-    app, read = herdr_app("installed")
-    for name in names:
-        app.name_space(space_id, name)
-    assert read() == (expected, {})
+def test_name_space(herdr_app, names, unknown):
+    app, read, ids = herdr_app("installed")
+    space_id = ids.space + "-unknown" if unknown else ids.space
+    if unknown:
+        with pytest.raises(HerdrAppUnknown) as caught:
+            app.name_space(space_id, names[0])
+        assert isinstance(caught.value, HerdrAppError)
+        assert str(caught.value) == f'no space "{space_id}"'
+        assert read() == ({}, {})
+    else:
+        for name in names:
+            app.name_space(space_id, name)
+        assert read() == ({space_id: names[-1]}, {})
 
 
-@pytest.mark.parametrize("tab_id,names,expected", [
-    ("tab-1", ["Terminal"], {"tab-1": "Terminal"}),
-    ("tab-1", ["First", "Last"], {"tab-1": "Last"}),
-    ("7", ["true"], {"7": "true"}),
+@pytest.mark.parametrize("names,unknown", [
+    (["Terminal"], False),
+    (["First", "Last"], False),
+    (["true"], False),
+    (["Terminal"], True),
 ])
-def test_name_tab(herdr_app, tab_id, names, expected):
-    app, read = herdr_app("installed")
-    for name in names:
-        app.name_tab("space-1", tab_id, name)
-    assert read() == ({}, expected)
+def test_name_tab(herdr_app, names, unknown):
+    app, read, ids = herdr_app("installed")
+    tab_id = ids.tab + "-unknown" if unknown else ids.tab
+    if unknown:
+        with pytest.raises(HerdrAppUnknown) as caught:
+            app.name_tab(ids.space, tab_id, names[0])
+        assert isinstance(caught.value, HerdrAppError)
+        assert str(caught.value) == f'no tab "{tab_id}"'
+        assert read() == ({}, {})
+    else:
+        for name in names:
+            app.name_tab(ids.space, tab_id, name)
+        assert read() == ({}, {tab_id: names[-1]})
 
 
-@pytest.mark.parametrize("method,args", [
-    ("name_space", ("space-1", "Workspace")),
-    ("name_tab", ("space-1", "tab-1", "Terminal")),
-])
+@pytest.mark.parametrize("method", ["name_space", "name_tab"])
 @pytest.mark.parametrize("state", ["app-error", "window-error", "missing", "hung"])
-def test_failure(herdr_app, method, args, state):
-    app, read = herdr_app(state)
+def test_failure(herdr_app, method, state):
+    app, read, ids = herdr_app(state)
+    args = (ids.space, "Workspace") if method == "name_space" else (ids.space, ids.tab, "Terminal")
     with pytest.raises(HerdrAppError) as caught:
         getattr(app, method)(*args)
+    assert not isinstance(caught.value, HerdrAppUnknown)
     if state == "app-error":
         assert str(caught.value) == "window unavailable"
     if state == "window-error":

@@ -80,10 +80,11 @@
 - FakeKernel32 records each console control event and refuses an unknown group with error 87 — lib/dan/contracts/test_kernel32.py::test_generate_console_ctrl_event
 - FakeProc records start_job(stdin_null=) in Invocation.stdin_null (default False, after new_group); a fake program's input is b"" either way — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null[fake]
 - FakeProcQueries answers pgid, parent and cwds from its configured processes, and cwds raises on an empty list; FakeKernel32 takes snapshot_fails, and its strict_snapshot() then answers None — lib/dan/contracts/integration/test_proc.py::test_pgid[fake], lib/dan/contracts/integration/test_proc.py::test_parent[fake], lib/dan/contracts/integration/test_proc.py::test_cwds[fake], lib/dan/contracts/test_kernel32.py::test_strict_snapshot
+- FakeProc has no separate zombie state: an exited fake process answers as a zombie does in the contract rows, pid_alive False, so cwd, pgid, parent and cwds treat it as gone — lib/dan/contracts/integration/test_proc.py::test_cwds, lib/dan/contracts/integration/test_proc.py::test_pgid, lib/dan/contracts/integration/test_proc.py::test_parent
 
 ## Herdr app
 
-- FakeHerdrApp records the names given under their ids and answers available() as configured — lib/dan/contracts/integration/test_herdr_app.py
+- FakeHerdrApp names only the spaces and tabs it was told about (know_space, know_tab), keeps the last name under the id, refuses any other id with HerdrAppUnknown, and answers available() as configured — lib/dan/contracts/integration/test_herdr_app.py
 - FakeHerdrApp records each available/name_space/name_tab call in order in `calls`, refused calls included — tests/unit/test_dan_scheduler_herdr_app.py::test_fake_herdr_app_calls
 
 ## git
@@ -142,7 +143,7 @@
 - Live window listings preserve pipes in names and exclude dead panes — lib/dan/contracts/test_panes.py::test_live_tabs
 - A cold session starts once under its own launchd label — lib/dan/contracts/test_panes.py::test_start_server
 - A stopped session without a launcher reports server_start — lib/dan/contracts/test_panes.py::test_cannot_start
-- A fake session owns its layout and closes all panes in a closed workspace — lib/dan/contracts/test_panes.py::test_layout
+- A fake session owns its layout; FakePanes.seed_workspace (fake-only, not on the port) gives a test a workspace and its root pane — lib/dan/contracts/test_panes.py::test_layout
 - An agent's keys and prompts affect its readable screen — lib/dan/contracts/test_panes.py::test_agent_input
 - Missing agents refuse reads and input — lib/dan/contracts/test_panes.py::test_missing_agent
 - Distinct windows receive lines by pane id — lib/dan/contracts/test_panes.py::test_tmux_windows
