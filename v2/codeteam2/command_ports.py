@@ -5,6 +5,7 @@ from functools import partial
 from operator import attrgetter
 from pathlib import Path
 
+from dan.paths.creator_inbox import creator_inbox
 from dan.ports.cli import CommandPorts
 
 from . import program
@@ -30,7 +31,7 @@ def _destination(manifest):
 
 def command_ports():
     v1 = program.loop_session()
-    inbox = Path.home() / ".local/state/ccdan/creator-inbox.log"
+    inbox = creator_inbox(Path.home())
     return CommandPorts(machine.files, machine.clock, machine.proc, machine.git, os.environ, inbox,
                         print, partial(print, file=sys.stderr), program.open_team, _session, v1.cmd_await,
                         v1.post, _zones, v1._someone_inside, _route, _destination)

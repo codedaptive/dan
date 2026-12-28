@@ -13,11 +13,8 @@ it. The core (`codeteam2 <verb> <manifest>`) runs without the plugin, and the pl
 herdr plugins are global to the user and run for every herdr session, so team actions select only
 teams using the current herdr session; startup also logs when there are no autostart teams here.
 
-The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml:
-
-    [[team]]
-    manifest = "~/devlop/team-dan/design/dan/teams/forge.toml"
-    autostart = true
+The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml; when there is none, the plugin writes a
+commented example there.
 """
 
 KIND = "logic"
