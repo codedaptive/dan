@@ -101,6 +101,7 @@ def test_parallel_setters(guard, command, refused, token):
     pytest.param({"PARALLEL": ""}, "PARALLEL=--jobs; parallel echo ::: a", ("with `PARALLEL` set",), id="setter_forms_holes-session-bare-assignment"),
     pytest.param({}, "PARALLEL=--jobs; parallel echo ::: a", False, id="setter_forms_holes-no-session-bare-assignment"),
     pytest.param({"GIT_DIR": ""}, "GIT_DIR=/tmp/a :; git frob", ("`GIT_DIR`",), id="setter_forms_holes-session-git-dir-special-prefix"),
+    pytest.param({}, "export GIT_DIR=; GIT_DIR=/tmp/a :; export GIT_DIR; git frob", ("`GIT_DIR`",), id="setter_forms_holes-git-dir-special-prefix-then-export"),
 ])
 def test_parallel_setters_session(tmp_path, session, command, refused):
     setup = config_seat(tmp_path, "zoned")
