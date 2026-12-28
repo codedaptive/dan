@@ -247,6 +247,14 @@ def test_birth_matches_libproc(mac_births):
         assert proc.birth(pid) == token
 
 
+def test_birth_matches_procfs(linux_births):
+    proc, expected = linux_births
+    assert len(expected) == 2
+    for pid, token in expected.items():
+        assert proc.birth(pid) == token
+        assert proc.birth(pid) == token
+
+
 def test_capture(processes):
     words = [processes.echo, "quoted *", "9"]
     result = processes.proc.capture(words, cwd=processes.folder, env={"KEY": "set"})

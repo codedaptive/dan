@@ -13,6 +13,7 @@ from contextlib import contextmanager, nullcontext, suppress
 from dan.adapters.proc_os.group_options import group_options
 from dan.adapters.proc_os.interrupts_group import interrupts_group
 from dan.adapters.proc_os.proc_posix import _SZOMB, PosixQueries, _read_proc
+from dan.adapters.proc_os.proc_queries import ProcQueries
 from dan.adapters.spawn_lock.lock_handover import LockHandover
 from dan.adapters.spawn_lock.platform_spawn_lock import platform_spawn_lock
 from dan.model.errors import ProcessError
@@ -30,7 +31,7 @@ _STREAMS = {
 }
 
 
-class ProcAdapter:
+class ProcAdapter(ProcQueries):
     def __init__(self, *, cpu_reader=None, runner=None, windows=None, files=None):
         if windows is None and os.name == "nt":
             from dan.adapters.proc_os.kernel32 import Kernel32
@@ -107,7 +108,7 @@ class ProcAdapter:
         return child.pid
 
     def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
-                  log=None, nice=None, watch=False, new_group=False):
+                  log=None, nice=None, watch=False, new_group=False, stdin_null=False):
         channels = []
         try:
             if watch:
@@ -119,7 +120,7 @@ class ProcAdapter:
                             (subprocess.PIPE, subprocess.STDOUT) if stream else (None, None))
                 child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=new_session,
                                          **group_options(self._windows is not None, new_group, new_session),
-                                         stdin=subprocess.DEVNULL if log else None, stdout=out, stderr=err,
+                                         stdin=subprocess.DEVNULL if log or stdin_null else None, stdout=out, stderr=err,
                                          preexec_fn=None if nice is None else lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
         except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
             for read, _ in channels:

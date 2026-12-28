@@ -102,3 +102,74 @@ def test_find(processes, alive):
     found = processes.proc.find(processes.folder)
     assert (pid in found) is alive
     assert os.getpid() not in found
+
+
+@pytest.mark.parametrize("case", ["running", "exited", "zombie", "empty"])
+def test_cwds(processes, case, skip_linux_zombie):
+    if case == "zombie":
+        skip_linux_zombie()
+    if case == "empty" and processes.real:
+        pytest.skip("a real process list always holds the test runner")
+    other = processes.marked()
+    pid = processes.family()[1] if case == "zombie" else processes.marked()
+    if case != "running":
+        processes.proc.signal(pid, signal.SIGTERM)
+        processes.await_exit(pid)
+    if case == "empty":
+        processes.proc.signal(other, signal.SIGTERM)
+        processes.await_exit(other)
+        with pytest.raises(ProcessError):
+            processes.proc.cwds()
+        return
+    cwds = processes.proc.cwds()
+    assert all(isinstance(key, int) and (isinstance(value, str) or value is None)
+               for key, value in cwds.items())
+    assert cwds[other] == processes.folder
+    if case == "running":
+        assert cwds[pid] == processes.folder
+    else:
+        assert pid not in cwds
+
+
+@pytest.mark.parametrize("case", ["detached", "own-group", "exited", "zombie", 0, -1])
+def test_pgid(processes, case, skip_linux_zombie):
+    if case == "zombie":
+        skip_linux_zombie()
+    if isinstance(case, int):
+        pid, expected = case, None
+    elif case == "own-group":
+        pid = processes.proc.start_job(processes.hold, new_session=False)
+        processes.children.append(pid)
+        expected = processes.own_group
+    elif case == "zombie":
+        _, pid = processes.family()
+        processes.proc.signal(pid, signal.SIGTERM)
+        processes.await_exit(pid)
+        expected = None
+    else:
+        pid = processes.marked()
+        expected = pid
+        if case == "exited":
+            processes.proc.signal(pid, signal.SIGTERM)
+            processes.await_exit(pid)
+            expected = None
+    if processes.real and os.name == "nt" and pid > 0:
+        with pytest.raises(ProcessError):
+            processes.proc.pgid(pid)
+    else:
+        assert processes.proc.pgid(pid) == expected
+
+
+@pytest.mark.parametrize("case", ["running", "exited", 0, -1])
+def test_parent(processes, case, skip_linux_zombie):
+    if case == "exited":
+        skip_linux_zombie()
+    if isinstance(case, int):
+        pid, expected = case, None
+    else:
+        expected, pid = processes.family()
+        if case == "exited":
+            processes.proc.signal(pid, signal.SIGTERM)
+            processes.await_exit(pid)
+            expected = None
+    assert processes.proc.parent(pid) == expected

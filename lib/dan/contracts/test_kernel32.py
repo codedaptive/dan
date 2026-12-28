@@ -63,6 +63,19 @@ def test_snapshot(seam):
     assert (pid, os.getpid()) in kernel.snapshot()
 
 
+@pytest.mark.parametrize("snapshot_fails", [False, True], ids=["snapshot", "snapshot-fails"])
+def test_strict_snapshot(seam, snapshot_fails):
+    kernel, pid, _, _, child = seam
+    if snapshot_fails:
+        if child is not None:
+            pytest.skip("snapshot failure is fake-only")
+        kernel.snapshot_fails = True
+        assert kernel.strict_snapshot() is None
+        assert kernel.snapshot() == []
+    else:
+        assert (pid, os.getpid()) in kernel.strict_snapshot()
+
+
 def test_terminate(seam, opened):
     kernel, _, _, _, child = seam
     assert kernel.terminate(opened, 7) is True

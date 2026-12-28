@@ -145,7 +145,6 @@ class RuntimePorts(BackupPorts, HomePaths):
     open_team: Callable
     open_panes: Callable
     plugin_writer: Callable
-    workspace: Callable
     agent_name: Callable
     package_rules: tuple[tuple[str, ...], Callable]
     process_tools: Callable

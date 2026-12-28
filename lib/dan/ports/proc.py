@@ -36,10 +36,11 @@ class Proc(Protocol):
 
     def start_job(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
                   new_session: bool = False, stream: bool = True, log: str | None = None,
-                  nice: int | None = None, watch: bool = False, new_group: bool = False) -> int:
+                  nice: int | None = None, watch: bool = False, new_group: bool = False,
+                  stdin_null: bool = False) -> int:
         """Drain merged lines through EOF even after wait, inherit output, or watch separate channels.
-        A log closes input and combines streams. new_group makes the child lead its own process group,
-        so an interrupt to that group reaches it and its children only."""
+        A log closes input and combines streams; stdin_null closes input. new_group makes the child lead
+        its own process group, so an interrupt to that group reaches it and its children only."""
         ...
 
     def pump(self, pid: int, timeout: float) -> tuple[bool, list[tuple[int, bytes]]]:
@@ -95,6 +96,19 @@ class Proc(Protocol):
 
     def cwd(self, pid: int) -> str | None:
         """Return the working directory of a running, readable process, otherwise None."""
+        ...
+
+    def pgid(self, pid: int) -> int | None:
+        """Return the process group of a running process, None when gone or the pid is invalid.
+        Raise ProcessError where the OS has no process groups (Windows)."""
+        ...
+
+    def parent(self, pid: int) -> int | None:
+        """Return the parent pid, None when the process is gone or the pid is invalid."""
+        ...
+
+    def cwds(self) -> dict[int, str | None]:
+        """Map every running process to its working directory, None where unreadable. Raise if the list is."""
         ...
 
     def children(self, pid: int) -> list[int]:

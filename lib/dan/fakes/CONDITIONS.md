@@ -78,10 +78,12 @@
 - FakeProc answers command, cwd, children and find from its configured processes — lib/dan/contracts/test_proc.py::test_command[fake], lib/dan/contracts/integration/test_proc.py::test_cwd[fake], lib/dan/contracts/integration/test_proc.py::test_children[fake], lib/dan/contracts/integration/test_proc.py::test_find[fake]
 - FakeProc names only the platform's signals; start_job(new_group=) is recorded in Invocation.new_group — lib/dan/contracts/test_proc.py::test_missing_platform_signals, lib/dan/contracts/test_proc.py::test_start_job_group
 - FakeKernel32 records each console control event and refuses an unknown group with error 87 — lib/dan/contracts/test_kernel32.py::test_generate_console_ctrl_event
+- FakeProc records start_job(stdin_null=) in Invocation.stdin_null (default False, after new_group); a fake program's input is b"" either way — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null[fake]
+- FakeProcQueries answers pgid, parent and cwds from its configured processes, and cwds raises on an empty list; FakeKernel32 takes snapshot_fails, and its strict_snapshot() then answers None — lib/dan/contracts/integration/test_proc.py::test_pgid[fake], lib/dan/contracts/integration/test_proc.py::test_parent[fake], lib/dan/contracts/integration/test_proc.py::test_cwds[fake], lib/dan/contracts/test_kernel32.py::test_strict_snapshot
 
 ## Herdr app
 
-- FakeHerdrApp records the names given under their ids and answers available() as configured — lib/dan/contracts/test_herdr_app.py
+- FakeHerdrApp records the names given under their ids and answers available() as configured — lib/dan/contracts/integration/test_herdr_app.py
 - FakeHerdrApp records each available/name_space/name_tab call in order in `calls`, refused calls included — tests/unit/test_dan_scheduler_herdr_app.py::test_fake_herdr_app_calls
 
 ## git

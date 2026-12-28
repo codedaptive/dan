@@ -38,6 +38,10 @@ def test_ports_repr_and_str_hide_environment(cls, env_field):
     assert "SECRET_TOKEN" not in repr(obj)
 
 
+def test_runtime_ports_has_no_workspace_field():
+    assert "workspace" not in {f.name for f in fields(RuntimePorts)}
+
+
 def test_runtime_ports_late_bound_fields():
     late_bound = {f.name: f for f in fields(RuntimePorts) if not f.init}
     assert set(late_bound) == {"proc", "history", "zit_try_lock", "git"}

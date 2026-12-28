@@ -58,11 +58,14 @@ class Kernel32:
             self._record_error()
 
     def snapshot(self) -> list[tuple[int, int]]:
+        return self.strict_snapshot() or []
+
+    def strict_snapshot(self) -> list[tuple[int, int]] | None:
         kernel32 = _libraries()[0]
         handle = kernel32.CreateToolhelp32Snapshot(_SNAP_PROCESS, 0)
         if handle == _INVALID_HANDLE:
             self._record_error()
-            return []
+            return None
         entry = ProcessEntry(dwSize=ctypes.sizeof(ProcessEntry))
         found = []
         try:

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from dan.adapters.proc_os.kernel32_constants import (CTRL_BREAK_EVENT, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER,
                                              PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
                                              PROCESS_TERMINATE, PROCESS_VM_READ, STILL_ACTIVE)
+from dan.model.errors import ProcessError
 
 _UNIX_EPOCH_FILETIME = 116444736000000000
 _MAX_PID = 0xFFFFFFFF
@@ -51,8 +52,16 @@ class WindowsProcesses:
     def table(self):
         rows = self._system.snapshot()
         created = {pid: self._created(pid) for pid, _ in rows}
-        return [(pid, parent) for pid, parent in rows
-                if created[pid] is None or created.get(parent) is None or created[pid] >= created[parent]]
+        return [(pid, parent) for pid, parent in rows if not _reused(created[pid], created.get(parent))]
+
+    def pgid(self, pid):
+        raise ProcessError(f"cannot read the process group of pid {pid}: Windows has no process groups")
+
+    def parent(self, pid):
+        recorded = dict(self._strict_rows()).get(pid)
+        if recorded is None or _reused(self._created(pid), self._created(recorded)):
+            return None
+        return recorded
 
     def command(self, pid):
         return self._running(pid, self._system.command_line)
@@ -60,6 +69,9 @@ class WindowsProcesses:
     def cwd(self, pid):
         return self._running(pid, self._system.current_directory,
                              PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)
+
+    def cwds(self):
+        return {pid: self.cwd(pid) for pid, _ in self._strict_rows()}
 
     def find(self, text):
         return [pid for pid, _ in self._system.snapshot()
@@ -83,6 +95,16 @@ class WindowsProcesses:
     def _created(self, pid):
         with self._opened(pid) as handle:
             return None if handle is None else self._system.creation_time(handle)
+
+    def _strict_rows(self):
+        rows = self._system.strict_snapshot()
+        if not rows:
+            raise ProcessError(f"cannot list processes: Windows error {self._system.last_error()}")
+        return rows
+
+
+def _reused(child_created, parent_created):
+    return child_created is not None and parent_created is not None and parent_created > child_created
 
 
 def _epoch_micros(filetime):

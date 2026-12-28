@@ -8,6 +8,7 @@ class FakeKernel32:
         self.handles = set()
         self.terminated = []
         self.ctrl_events = []
+        self.snapshot_fails = False
 
     def open_process(self, pid: int, access: int) -> object | None:
         row = self.table.get(pid)
@@ -56,6 +57,11 @@ class FakeKernel32:
         self.handles.remove(next(item for item in self.handles if item[0] is handle))
 
     def snapshot(self) -> list[tuple[int, int]]:
+        return self.strict_snapshot() or []
+
+    def strict_snapshot(self) -> list[tuple[int, int]] | None:
+        if self.snapshot_fails:
+            return None
         return [(pid, row["parent"]) for pid, row in self.table.items() if not row.get("gone")]
 
     def command_line(self, handle) -> str | None:

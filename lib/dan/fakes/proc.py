@@ -25,6 +25,7 @@ class Invocation:
     nice: int | None = None
     lock: int | None = None
     new_group: bool = False
+    stdin_null: bool = False
 
 
 @dataclass
@@ -57,11 +58,11 @@ class FakeProc(FakeProcQueries):
         self.logs: dict[str, bytes] = {}
 
     def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None, lock=None,
-               new_group=False):
+               new_group=False, stdin_null=False):
         if not argv or argv[0] not in self.programs:
             raise ProcessError(f"cannot start {argv!r}")
         request = Invocation(tuple(argv), self.folder if cwd is None else cwd, dict(self.env if env is None else env),
-                             stdin or b"", session, pass_fds, nice, lock, new_group)
+                             stdin or b"", session, pass_fds, nice, lock, new_group, stdin_null)
         duration, result = self.programs[argv[0]](request)
         pid = 100 + len(self.processes)
         self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session or new_group else 1,
@@ -116,8 +117,9 @@ class FakeProc(FakeProcQueries):
         return pid
 
     def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
-                  log=None, nice=None, watch=False, new_group=False):
-        pid, _, result = self._start(argv, cwd, env, None, new_session, log, nice=nice, new_group=new_group)
+                  log=None, nice=None, watch=False, new_group=False, stdin_null=False):
+        pid, _, result = self._start(argv, cwd, env, None, new_session, log, nice=nice, new_group=new_group,
+                                     stdin_null=stdin_null)
         if watch:
             self._watched[pid] = [(i, data) for i, data in enumerate((result.stdout, result.stderr), 1) if data]
         output = io.BytesIO(result.stdout + result.stderr) if stream and log is None and not watch else None

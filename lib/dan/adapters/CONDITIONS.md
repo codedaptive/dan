@@ -68,6 +68,7 @@
 ## proc
 
 - macOS birth tokens match the full libproc value for this process and a child — lib/dan/contracts/test_proc.py::test_birth_matches_libproc
+- On Linux, birth is the start ticks in /proc/<pid>/stat over SC_CLK_TCK plus /proc/stat btime, precise to one clock tick; a zombie is not alive and a gone pid gives None — lib/dan/contracts/test_proc.py::test_birth_matches_procfs
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/test_proc.py::test_watch_separates_streams
 - Supervised jobs can append both streams to the job log — lib/dan/contracts/test_proc.py::test_supervised_log
 - Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/test_proc.py::test_supervised_priority
@@ -83,6 +84,8 @@
 - On Windows, pid_alive asks the process's exit code (STILL_ACTIVE); birth comes from the process creation time; group signal and kill_tree end the tree children first — tests/unit/test_dan_adapters_proc_windows.py
 - start_job(new_group=True) starts the job as the leader of its own process group (POSIX process_group=0, Windows CREATE_NEW_PROCESS_GROUP) — lib/dan/contracts/test_proc.py::test_start_job_group
 - On Windows, SIGINT or SIGBREAK sent to a job started with new_group=True sends CTRL_BREAK_EVENT to its group through Kernel32.generate_console_ctrl_event and terminates nothing; other signals terminate as before — lib/dan/contracts/test_proc.py::test_windows_signal_started_group
+- start_job gives the child `subprocess.DEVNULL` as input when `log` or `stdin_null` is set and otherwise inherits, on POSIX and Windows alike — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null[adapter], tests/unit/test_dan_adapters_proc_start_job.py
+- POSIX pgid comes from os.getpgid; parent and cwds come from ps and lsof, each call with a 30 s deadline; Windows refuses pgid and answers parent and cwds from `Kernel32.strict_snapshot` — lib/dan/contracts/integration/test_proc.py::test_pgid[adapter], lib/dan/contracts/integration/test_proc.py::test_parent[adapter], lib/dan/contracts/integration/test_proc.py::test_cwds[adapter], tests/unit/test_dan_adapters_proc_windows.py
 
 ## git
 

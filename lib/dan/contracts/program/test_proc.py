@@ -38,8 +38,10 @@ def processes(request, tmp_path):
     case.folder = str(tmp_path)
     case.log = str(tmp_path / "job.log")
     case.echo = str(tmp_path / "echo args")
+    case.stdin_reader = [sys.executable, "-c", "import sys; print('eof' if sys.stdin.buffer.read() == b'' else 'data')"]
     case.sleep = "/bin/sleep"
     case.real = request.param == "adapter"
+    case.own_group = 1 if not case.real else None if os.name == "nt" else os.getpgrp()
     if case.real:
         case.files = LocalFiles()
         case.proc = ProcAdapter(cpu_reader=rusage_cpu, files=case.files)
@@ -59,7 +61,8 @@ def processes(request, tmp_path):
         case.hold = ["hold-child", "60"]
         case.terminate = case.proc.terminate_self
         case.handler = lambda: case.proc.interrupting
-        case.proc.programs.update({case.echo: echo, case.sleep: nap, case.hold[0]: nap})
+        case.proc.programs.update({case.echo: echo, case.sleep: nap, case.hold[0]: nap,
+                                   sys.executable: lambda call: (0, Result(0, b"eof\n" if call.stdin_null else b"data\n"))})
         case.read_log = lambda: files.read_bytes(case.log)
         case.log_mode = lambda: files.info(case.log).mode
     case.children = []

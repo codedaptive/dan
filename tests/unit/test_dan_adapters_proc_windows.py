@@ -86,10 +86,14 @@ def test_signal_started_group(windows, monkeypatch, options, sig, group, events,
     assert windows.terminated == terminated
 
 
-@pytest.mark.parametrize("root,expected", [(10, {11, 12}), (11, {12}), (20, set())])
-def test_descendants(windows, root, expected):
+@pytest.mark.parametrize("root,expected,snapshot_fails", [
+    (10, {11, 12}, False), (11, {12}, False), (20, set(), False),
+    pytest.param(10, set(), True, id="snapshot-fails"),
+])
+def test_descendants(windows, root, expected, snapshot_fails):
     windows.table[os.getpid()] = dict(parent=10, time=133_000_000_041_234_560, command="caller", cwd="C:\\")
     windows.table[30] = dict(parent=os.getpid(), time=133_000_000_051_234_560, command="caller child", cwd="C:\\")
+    windows.snapshot_fails = snapshot_fails
     assert set(ProcAdapter(windows=windows).descendants(root)) == expected
 
 
@@ -115,9 +119,50 @@ def test_cwd(windows, pid, expected):
     assert ProcAdapter(windows=windows).cwd(pid) == expected
 
 
-@pytest.mark.parametrize("pid,expected", [(10, {11}), (11, {12}), (20, set())])
-def test_children(windows, pid, expected):
+@pytest.mark.parametrize("pid,expected,snapshot_fails", [
+    (10, {11}, False), (11, {12}, False), (20, set(), False),
+    pytest.param(10, set(), True, id="snapshot-fails"),
+])
+def test_children(windows, pid, expected, snapshot_fails):
+    windows.snapshot_fails = snapshot_fails
     assert set(ProcAdapter(windows=windows).children(pid)) == expected
+
+
+@pytest.mark.parametrize("pid", [10, 99999], ids=["live", "gone"])
+def test_pgid(windows, pid):
+    with pytest.raises(ProcessError):
+        ProcAdapter(windows=windows).pgid(pid)
+
+
+@pytest.mark.parametrize("pid,expected,snapshot_fails", [
+    pytest.param(11, 10, False, id="child"),
+    pytest.param(12, 11, False, id="grandchild"),
+    pytest.param(99999, None, False, id="gone"),
+    pytest.param(13, None, False, id="reused-parent"),
+    pytest.param(11, None, True, id="snapshot-fails"),
+])
+def test_parent(windows, pid, expected, snapshot_fails):
+    windows.snapshot_fails = snapshot_fails
+    proc = ProcAdapter(windows=windows)
+    if snapshot_fails:
+        with pytest.raises(ProcessError):
+            proc.parent(pid)
+    else:
+        assert proc.parent(pid) == expected
+
+
+@pytest.mark.parametrize("snapshot_fails", [False, True], ids=["snapshot", "snapshot-fails"])
+def test_cwds(windows, snapshot_fails):
+    windows.snapshot_fails = snapshot_fails
+    proc = ProcAdapter(windows=windows)
+    if snapshot_fails:
+        with pytest.raises(ProcessError):
+            proc.cwds()
+    else:
+        assert proc.cwds() == {
+            10: "C:\\work", 11: "C:\\work\\child", 12: "C:\\work", 13: "C:\\old",
+            20: "D:\\other", 21: None, 25: None,
+        }
 
 
 @pytest.mark.parametrize("text,expected", [("worker", {10, 11, 20}), ("impostor", {13}), ("missing", set()),

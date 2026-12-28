@@ -89,13 +89,17 @@
 - Where the platform has no SIGKILL or SIGHUP, signals and run deadlines still end the job, in FakeProc and the real adapter — lib/dan/contracts/test_proc.py::test_missing_platform_signals
 - On Windows, SIGINT and SIGBREAK reach a started group as a console break and the job exits with its own code — lib/dan/contracts/test_proc.py::test_windows_signal_started_group
 - generate_console_ctrl_event delivers a break to a console process group, and the fake refuses an unknown group as the real one does — lib/dan/contracts/test_kernel32.py::test_generate_console_ctrl_event
+- On Linux the real adapter's birth matches /proc for this process and a child — lib/dan/contracts/test_proc.py::test_birth_matches_procfs
+- A child reading input under start_job(stdin_null=True) gets end-of-file and exits 0, in FakeProc and the real adapter (the adapter row holds a live pipe on fd 0; skipped on Windows) — lib/dan/contracts/test_proc_stdin_null.py::test_start_job_stdin_null
+- pgid, parent and cwds answer a running process, None for a gone or invalid one, in FakeProc and the real adapter — lib/dan/contracts/integration/test_proc.py::test_pgid, lib/dan/contracts/integration/test_proc.py::test_parent, lib/dan/contracts/integration/test_proc.py::test_cwds
+- strict_snapshot answers None where the snapshot fails, in the fake and the real Kernel32 — lib/dan/contracts/test_kernel32.py::test_strict_snapshot
 
 ## Herdr app
 
-- Whether herdr-app is installed, true even when its window refuses a command — lib/dan/contracts/test_herdr_app.py::test_available
-- Naming a space keeps the last name under the given id, as strings — lib/dan/contracts/test_herdr_app.py::test_name_space
-- Naming a tab keeps the last name under the tab id, as strings — lib/dan/contracts/test_herdr_app.py::test_name_tab
-- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing — lib/dan/contracts/test_herdr_app.py::test_failure
+- Whether herdr-app is installed, true even when its window refuses a command — lib/dan/contracts/integration/test_herdr_app.py::test_available
+- Naming a space keeps the last name under the given id, as strings — lib/dan/contracts/integration/test_herdr_app.py::test_name_space
+- Naming a tab keeps the last name under the tab id, as strings — lib/dan/contracts/integration/test_herdr_app.py::test_name_tab
+- An app refusal, a missing app or a run past the deadline raises HerdrAppError with the app's message and names nothing — lib/dan/contracts/integration/test_herdr_app.py::test_failure
 
 ## git
 
