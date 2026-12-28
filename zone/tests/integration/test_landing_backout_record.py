@@ -38,6 +38,7 @@ def _batch(tmp_path, monkeypatch, keep, jin=True):
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
+    (repo / ".git/info/exclude").write_text(".ccting/\n")
     for change in "ABCDEFGH":
         (repo / change).write_text("base")
     _git(repo, "add", ".")
@@ -62,6 +63,8 @@ def _batch(tmp_path, monkeypatch, keep, jin=True):
                         + ('jin = 2\n' if jin else '')
                         + ''.join(f'[[lanes]]\nname = "{c}"\npath = "{c}"\n' for c in changes))
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    find_tool = ports.find_tool
+    monkeypatch.setattr(ports, "find_tool", lambda name: (None, []) if name == "ccting" else find_tool(name))
     team = ports.team(manifest)
     record = {"base": base, "position": members[-1]["position"], "batch": members, "changed": list(changes), "time": "then"}
     record_file = team.dir / LANDING_FILE
