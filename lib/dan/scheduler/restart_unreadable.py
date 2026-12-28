@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dan.failures.append_fault import append_fault
+from dan.failures.bounded_lock import bounded_lock
 from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.manifest.seats import loop_seat_name
 from dan.model.worktree_team import worktree_team
@@ -32,11 +34,15 @@ def restart_unreadable(rt: Runtime, key: str, rec: dict, reason: str) -> None:
         rt.log(f"{key}: could not record restart fault: HOME is unset")
         return
     path = fault_log_path(home)
+    folder = str(rt.team.dir)
+    team = worktree_team(folder)
     try:
-        append_fault(rt.files, rt.clock, path, tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION,
-                     reason=text, folder=str(rt.team.dir), minutes_lost=0.0)
+        rt.files.ensure_folder(Path(path).parent)
+        with bounded_lock(rt.files, rt.clock, f"{path}.lock", log=path,
+                          orchestrator=orchestrator, team=team, send=send):
+            append_fault(rt.files, rt.clock, path, tool=FAULT_LOG_TOOL, version=FAULT_LOG_VERSION,
+                         reason=text, folder=folder, minutes_lost=0.0)
+            raise_repeated_fault(rt.files, rt.clock, path, text, orchestrator, send,
+                                 tool=FAULT_LOG_TOOL, team=team)
     except OSError as exc:
         rt.log(f"{key}: could not record restart fault: {exc}")
-    else:
-        raise_repeated_fault(rt.files, rt.clock, path, text, orchestrator, send,
-                             tool=FAULT_LOG_TOOL, team=worktree_team(str(rt.team.dir)))

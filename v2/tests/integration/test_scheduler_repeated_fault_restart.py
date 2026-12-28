@@ -8,11 +8,13 @@ from dan.paths.fault_log import fault_log_path
 from dan.testing.scheduler_codex import seat_harness_stand_in
 
 
-@pytest.mark.parametrize("fail_append", [
-    pytest.param(False, id="restart-repeat"),
-    pytest.param(True, id="restart-append-fails"),
+@pytest.mark.parametrize("failure,expected_reasons,expected_lock_wait", [
+    pytest.param("none", 2, 0, id="restart-repeat"),
+    pytest.param("append", 1, 0, id="restart-append-fails"),
+    pytest.param("lock", 1, 1, id="restart-lock-held"),
 ])
-def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, fault_notes, fail_append):
+def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, hold_fault_lock, fault_notes,
+                                     failure, expected_reasons, expected_lock_wait):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
@@ -36,18 +38,23 @@ def test_restart_repeated_fault_note(team_zit_scenario, fail_fault_append, fault
     herdr.screen = (panes / "hook-trust-prompt.txt").read_text()
     herdr.completions["a"] = 3
     rt.tick()
-    failed = []
+    failed, attempts = [], []
 
-    if fail_append:
+    if failure == "append":
         failed = fail_fault_append(rt, path)
+    elif failure == "lock":
+        attempts = hold_fault_lock(rt, path)
     herdr.screen = None
     herdr.completions["a"] = 4
     rt.tick()
     records = [parse_fault_line(line) for line in rt.files.read_text(path).splitlines()]
-    assert sum(record.reason == reason for record in records) == (1 if fail_append else 2)
-    assert len(failed) == int(fail_append)
+    assert sum(record.reason == reason for record in records) == expected_reasons
+    assert sum(record.reason == "lock-wait" for record in records) == expected_lock_wait
+    assert len(failed) == (1 if failure == "append" else 0)
+    if failure == "lock":
+        assert attempts
     notes = fault_notes(store)
-    if fail_append:
+    if failure != "none":
         assert notes == []
     else:
         assert len(notes) == 1

@@ -11,25 +11,26 @@ from dan.scheduler.seat_turn import seat_turn
 from dan.testing.scheduler_codex import seat_harness_stand_in
 
 
-@pytest.mark.parametrize("reason,fail_append", [
-    pytest.param("codex-trust-prompt", False, id="trust-repeat"),
-    pytest.param("codex-agents-unchecked", False, id="agents-repeat"),
-    pytest.param("codex-queue-failed", False, id="queue-repeat"),
-    pytest.param("codex-home-refused", False, id="home-repeat"),
-    pytest.param("codex-trust-prompt", True, id="trust-append-fails"),
-    pytest.param("codex-agents-unchecked", True, id="agents-append-fails"),
-    pytest.param("codex-queue-failed", True, id="queue-append-fails"),
-    pytest.param("codex-home-refused", True, id="home-append-fails"),
+@pytest.mark.parametrize("reason,failure", [
+    pytest.param("codex-trust-prompt", "none", id="trust-repeat"),
+    pytest.param("codex-agents-unchecked", "none", id="agents-repeat"),
+    pytest.param("codex-queue-failed", "none", id="queue-repeat"),
+    pytest.param("codex-home-refused", "none", id="home-repeat"),
+    pytest.param("codex-trust-prompt", "append", id="trust-append-fails"),
+    pytest.param("codex-agents-unchecked", "append", id="agents-append-fails"),
+    pytest.param("codex-queue-failed", "append", id="queue-append-fails"),
+    pytest.param("codex-home-refused", "append", id="home-append-fails"),
+    pytest.param("codex-trust-prompt", "lock", id="trust-lock-held"),
 ])
-def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in, fail_fault_append, fault_notes,
-                                  reason, fail_append):
+def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in, fail_fault_append, hold_fault_lock,
+                                  fault_notes, reason, failure):
     team, herdr, store, rt = team_zit_scenario
     team.t.m["seats"] = {"orchestrator": "Test Orchestrator"}
     team.t.m["lanes"] = [{"name": "a", "harness": "codex"}]
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     panes = Path(__file__).parent.parent / "fixtures" / "codex" / "panes"
     path = fault_log_path(rt.ports.child_env()["HOME"])
-    failed = []
+    failed, attempts = [], []
     home = tmp_path / "codex-home"
     launch = team.dir / "launch" / "a.sh"
     rt.files.ensure_folder(launch.parent)
@@ -46,8 +47,10 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
                 rt.files.write(launch, f"export CODEX_HOME={quote(str(home))}\n")
                 assert seat_turn(rt, team.session("a"), team.state["a"]) is not None
             rt.files.write(launch, "")
-        if episode and fail_append:
+        if episode and failure == "append":
             failed = fail_fault_append(rt, path)
+        elif episode and failure == "lock":
+            attempts = hold_fault_lock(rt, path)
         if reason == "codex-trust-prompt":
             if episode:
                 herdr.screen = (panes / "idle-after-turn.txt").read_text()
@@ -65,10 +68,15 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
             mid = store.add("general", "sender", "REQUEST", "Coord-a", "a", "Check this record")
             rt.deliver(team.session("a"), mid, team.state)
         records = [parse_fault_line(line) for line in rt.files.read_text(path).splitlines()]
-        assert [record.reason for record in records] == [reason] * (1 if fail_append else episode + 1)
-    assert len(failed) == int(fail_append)
+        assert [record.reason for record in records if record.reason != "lock-wait"] == (
+            [reason, reason] if episode and failure == "none" else [reason]
+        )
+        assert sum(record.reason == "lock-wait" for record in records) == (1 if episode and failure == "lock" else 0)
+    assert len(failed) == (1 if failure == "append" else 0)
+    if failure == "lock":
+        assert attempts
     notes = fault_notes(store)
-    if fail_append:
+    if failure != "none":
         assert notes == []
     else:
         assert len(notes) == 1

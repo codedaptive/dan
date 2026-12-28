@@ -196,6 +196,24 @@ def fail_fault_append(monkeypatch):
 
 
 @pytest.fixture
+def hold_fault_lock(monkeypatch):
+    def install(rt, path):
+        lock = rt.files.lock
+        attempts = []
+
+        def lock_or_hold(target, **kwargs):
+            if str(target) == f"{path}.lock":
+                attempts.append(target)
+                return None
+            return lock(target, **kwargs)
+
+        monkeypatch.setattr(rt.files, "lock", lock_or_hold)
+        return attempts
+
+    return install
+
+
+@pytest.fixture
 def fault_notes():
     def notes(store):
         return [row for row in store.recent(limit=-1) if row["kind"] == "NOTE" and row["body"].startswith("fault ")]

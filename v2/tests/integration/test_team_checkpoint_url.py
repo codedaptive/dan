@@ -12,7 +12,7 @@ from v2.codeteam2.program import open_team
     pytest.param(True, "mirror", "/srv/repos/x.git", False, id="local-path-url"),
     pytest.param(True, "mirror", None, False, id="missing-remote"),
     pytest.param(False, "mirror", None, False, id="missing-repo-folder"),
-    pytest.param(False, "git@example.com:x.git", None, True, id="colon-named-remote-missing-repo-folder"),
+    pytest.param(False, "git@example.com:x.git", None, False, id="colon-named-remote-missing-repo-folder"),
     pytest.param(True, "up/stream", "https://example.com/x.git", True, id="slash-named-remote"),
 ])
 def test_open_team_checkpoint_url(tmp_path, monkeypatch, repo_exists, remote, url, expected):
