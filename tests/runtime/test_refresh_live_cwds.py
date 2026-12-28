@@ -8,6 +8,7 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
+from dan.model.errors import ProcessError
 from dan.model.process import Result
 from dan.ports.session import SweepState
 from dan.runtime.api_resume.activity import _someone_inside, refresh_live_cwds
@@ -33,20 +34,23 @@ def test_refresh_live_cwds_reloads_the_cached_process_listing():
     assert _someone_inside(ports, root / "second") is True
 
 
+def _listing_fails():
+    raise ProcessError("listing failed")
+
+
 @pytest.mark.parametrize(
-    "listing,expected,cached",
+    "cwds,expected,cached",
     [
-        (None, False, []),
-        ({101: None, 102: "/nonexistent-root-xyz/first/subdir"}, True, ["/nonexistent-root-xyz/first/subdir"]),
+        (_listing_fails, False, []),
+        (lambda: {101: None, 102: "/nonexistent-root-xyz/first/subdir"}, True, ["/nonexistent-root-xyz/first/subdir"]),
     ],
     ids=["listing-fails", "unreadable-cwd-skipped"],
 )
-def test_someone_inside_caches_the_listed_cwds(listing, expected, cached):
+def test_someone_inside_caches_the_listed_cwds(cwds, expected, cached):
     root = Path("/nonexistent-root-xyz")
     clock = FakeClock()
     proc = FakeProc(clock)
-    if listing is not None:
-        proc.cwds = lambda: listing
+    proc.cwds = cwds
     ports = SimpleNamespace(proc=proc, files=FakeFiles(root, clock=clock), state=SweepState())
 
     assert _someone_inside(ports, root / "first") is expected
