@@ -16,4 +16,8 @@ def statusline_metrics_dir(
         return Path(home) / ".local/state/ccdan/statusline"
     if "\0" in value:
         return Path(value)
-    return Path(expand_home(value, str(home) or ".", named_user or (lambda user: None)))
+    try:
+        expanded = expand_home(value, str(home) or ".", named_user or (lambda user: None))
+    except ValueError:
+        return Path(value)
+    return Path(expanded)
