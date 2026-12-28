@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test zut
 from dan.zone.plan import plan_tests
 
 """zone-tool test-one plans the scripts in tests/unit, tests/integration and tests/validation as the landing tool runs
@@ -19,6 +19,20 @@ BODIES = {
     "zone/tests/integration/land-exit.py": "import sys\n\ndef test_x():\n    assert True\n\nsys.exit(0)\n",
     "hz/tests/integration/test_uses.py": "from team_support import helper\nimport plain_support\n\ndef test_x():\n    assert helper\n",
     "hz/tests/integration/test_more.py": "from . import (\n    plain_support,\n    deep_support,\n)\n\ndef test_y():\n    assert deep_support\n",
+    "hz/tests/integration/test_dotimp.py": "from .import dotimp_support\n",
+    "hz/tests/integration/test_dotparen.py": "from .import (\n    dotparen_support,\n)\n",
+    "hz/tests/integration/test_nospace.py": "from.import nospace_support\n",
+    "hz/tests/integration/test_nospacemod.py": "from.nospacemod_support import X\n",
+    "hz/tests/integration/test_spacedmod.py": "from . spacedmod_support import X\n",
+    "hz/tests/integration/test_dotsp.py": "from. import dotsp_support\n",
+    "hz/tests/integration/test_dotparenno.py": "from.import (\n    dotparenno_support,\n)\n",
+    "hz/tests/integration/spacedmod_support.py": "X = 1\n",
+    "hz/tests/integration/dotsp_support.py": "X = 1\n",
+    "hz/tests/integration/dotparenno_support.py": "X = 1\n",
+    "hz/tests/integration/dotimp_support.py": "X = 1\n",
+    "hz/tests/integration/dotparen_support.py": "X = 1\n",
+    "hz/tests/integration/nospace_support.py": "X = 1\n",
+    "hz/tests/integration/nospacemod_support.py": "X = 1\n",
     "hz/tests/integration/team_support.py": "def helper():\n    return 1\n",
     "hz/tests/integration/plain_support.py": "X = 1\n",
     "hz/tests/integration/deep_support.py": "Y = 2\n",
@@ -72,6 +86,13 @@ BODIES = {
     pytest.param("hz/tests/integration/team_support.py", True, "integration", [], [], id="from_import_helper"),
     pytest.param("hz/tests/integration/team_support.py", False, "integration", [], [], id="unowned_helper_as_dir"),
     pytest.param("hz/tests/integration/deep_support.py", True, "integration", [], [], id="multiline_relative_import_helper"),
+    pytest.param("hz/tests/integration/dotimp_support.py", True, "integration", [], [], id="dot_import_helper"),
+    pytest.param("hz/tests/integration/dotparen_support.py", True, "integration", [], [], id="dot_parenthesized_import_helper"),
+    pytest.param("hz/tests/integration/nospace_support.py", True, "integration", [], [], id="no_space_dot_import_helper"),
+    pytest.param("hz/tests/integration/nospacemod_support.py", True, "integration", [], [], id="no_space_module_import_helper"),
+    pytest.param("hz/tests/integration/spacedmod_support.py", True, "integration", [], [], id="space_after_dot_module_import_helper"),
+    pytest.param("hz/tests/integration/dotsp_support.py", True, "integration", [], [], id="dot_space_import_helper"),
+    pytest.param("hz/tests/integration/dotparenno_support.py", True, "integration", [], [], id="no_space_dot_parenthesized_import_helper"),
     pytest.param("hz/tests/integration/plain_support.py", True, "integration", [], [], id="plain_import_helper"),
     pytest.param("hz/tests/integration/conf_support.py", True, "integration", [], [], id="conftest_import_helper"),
     pytest.param("hz/tests/integration/land-run.py", True, "integration",
