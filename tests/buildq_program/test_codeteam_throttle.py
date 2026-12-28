@@ -9,6 +9,7 @@ import pytest
     ("cores", "load", "expected"),
     [
         pytest.param(None, None, [], id="sysctl-absent"),
+        pytest.param("fail", None, [], id="sysctl-failing"),
         pytest.param("abc", "{ 9.40 2.50 2.00 }", [], id="nonnumeric-cores"),
         pytest.param("8", "{ 3.10 2.50 2.00 }", [], id="load-below-cores"),
         pytest.param("2", "{ 9.40 2.50 2.00 }", ["-n 15 -p 101", "-n 15 -p 105"], id="load-at-or-above-cores"),
@@ -23,7 +24,9 @@ def test_codeteam_throttle(tmp_path, cores, load, expected):
               "'103 0 0 rustc' '104 0 501 vim' '105 5 501 clang'\n",
         "renice": "printf '%s\\n' \"$*\" >> \"$RENICE_LOG\"\n",
     }
-    if cores is not None:
+    if cores == "fail":
+        commands["sysctl"] = "echo 'sysctl: unknown oid' >&2\nexit 1\n"
+    elif cores is not None:
         commands["sysctl"] = (
             f"case \"$2\" in\n  hw.logicalcpu) printf '%s\\n' '{cores}' ;;\n"
             f"  vm.loadavg) printf '%s\\n' '{load}' ;;\nesac\n"
