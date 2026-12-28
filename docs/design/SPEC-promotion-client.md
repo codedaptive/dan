@@ -1,0 +1,180 @@
+# SPEC: Dan 2.x's promotion-policy client (ccwkolib)
+
+Date: 2026-12-27. Status: designed; build orders follow from it. ADR 2059.
+
+Bob approved the shared promotion policy (creator #14935/#14936, moot bf2263f5-ddd2-422b-9e7b-19e89ddd6434). The
+roles are split as follows:
+- **ccwkolib** evaluates the repository's promotion policy through `ccwko evaluate`. The interface is creator's
+  early interface, `ccwkolib` §9b.
+- **Dan** orchestrates and enforces: it decides what happens next.
+- **Wuji** keeps sparse checkout, ancestry, conflicts, merges and verified pushes, and stops reading evidence.
+- **Jin** supplies test facts when it is enabled. It is off on dan-2x.
+
+There is no second evaluator. Dan builds no evaluator of its own and keeps no proof store beside ccwkolib.
+
+This spec says how Dan 2.x calls ccwkolib, which results it records, how it switches one call site at a time, and
+what the trial proves. The inventory it builds on is land's report at 045a36c79 (row ids S, L, G, J, P, M below).
+
+## 1. The client
+
+1. **One interface, in shared.** `dan.ports.promotion.PromotionPolicy` is a protocol with one method:
+   `evaluate(transition, parent, revision, scope, policy, results) -> Evaluation`.
+   - `Evaluation` is a plain record with `eligible` (bool), `requirements`, `missing`, `failed`, `stale` (lists of
+     policy item text) and `reasons` (each alternative's own status).
+   - Land and runtime use only this interface (house rule 2).
+2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
+   --revision --scope --policy <file> --results <file> --json` with no `--order`, so no store is opened. It parses
+   the answer.
+   - Exit 0 with `"ok": true` is an `Evaluation`.
+   - Anything else raises `PolicyFault`, naming the outcome (`bad-policy`, `transition-unknown`, `bad-results`, a
+     missing binary, unreadable JSON).
+   - A `PolicyFault` is a tool fault and is never read as a pass or as eligible.
+   - The binary is `~/.local/bin/ccwko`, else `ccwko` on PATH, in the same way as `dan.paths.wuji`.
+3. **Read `eligible` explicitly.** Success is not eligibility. Every caller branches on `Evaluation.eligible`, and
+   an answer of `ok: true, eligible: false` stops the transition. The four success-only sites today (L8, S26/L5,
+   S29, S27 in J8) are where this must hold. A change reviewer fails any caller that reads only success.
+4. **The stand-in** is `dan.fakes.promotion.FakePolicy`, which answers from a table of fixtures.
+5. **One contract suite**, `lib/dan/contracts/test_promotion.py`, runs against both `Ccwko` and `FakePolicy` on
+   every file in ccwkolib's shared fixture set (`crates/ccwkolib/tests/fixtures/promotion/`, read in place by path
+   in the manifest's env, `CCWKO_FIXTURES`). So the fake cannot drift from ccwkolib (house rule 6).
+   - When the fixtures are absent the suite reports `skipped: no fixtures` and does not pass.
+6. **The policy has one home:** `dan.promotion.policy`. It builds the policy JSON from the team's settings and
+   replaces `PUBLISH_EVIDENCE` and the `--require-*` flags (O1, O2). Dan writes the JSON to a temporary file for
+   each call. ccwkolib never stores it.
+
+## 2. The policy Dan 2.x passes
+
+These are the transitions and scopes for Dan 2.x. Transition names are caller text, separate from the work-order
+lifecycle.
+
+| Transition | When | Parent | Scope | Items |
+|---|---|---|---|---|
+| `land` | G6, before the merge onto integration | the integration branch name | the zone | `approval` |
+| `publish` | G8, before the publish | the base branch name | `integration` | `ccjin-proven\|g7-passed\|comments-only\|g7-no-new-failure` |
+
+`reporters`: `approval` is accepted from `kong` and from `codeteam-land`, the landing tool approving docs-seat
+squashes (J8). Every other name accepts any actor.
+
+`hotfix` is not in the policy. Its requirement (`hotfix-tested`) has no recorder (O2), and hotfixes stay on the
+current path until one exists (§6).
+
+## 3. The results Dan records
+
+A result is 9b's `{id, name, outcome, revision, scope, at, actor, evidence, supersedes}` (creator's reconciled
+draft, ccwkolib-e2615d7). `outcome` is `pass`, `fail` or `held`. Land appends each result to
+`<team>/results/<scope>.jsonl` at the moment it happens. That file holds the results Wuji's evidence holds today,
+and replaces it: it is the store `--results` reads, not a second one. Every result's `evidence` names Dan's own
+record of the event (the approval record, the landed.log row, the G7 record).
+
+| Event (today's code) | Result |
+|---|---|
+| Kong approves a squash at commit C | `approval pass C`, actor `kong`, superseding the zone's previous approval result, if any |
+| Kong approves with a fix not yet folded (approve `--with-fix`) | `approval held C`, actor `kong` |
+| The fix is folded and its diff equals the recorded fix, or kept_approval or a zone move keeps the approval at C2 (`rereview` `same_patch`; J4, J9) | `approval pass C2`, actor `codeteam-land`, superseding the held or carried result |
+| The landing tool approves a docs squash (J8) | `approval pass C`, actor `codeteam-land` |
+| Kong sends a squash back at C | `approval fail C`, actor `kong`, superseding the approval it answers |
+| A zone is approved again at another commit while an older commit is landed (J10, reworked) | `approval fail <old C>`, actor `codeteam-land`, superseding the old pass |
+| G7 passes or fails at integration tip T | `g7-passed pass T` or `g7-passed fail T` |
+| Comment-only publish (P12), no-new-failure (P13), Jin proof (P2) | `comments-only`, `g7-no-new-failure`, `ccjin-proven` `pass T` |
+
+**The rules are ccwkolib's; the client supplies facts** (creator #14993, #15038). The client keeps no copy of a
+promotion rule:
+- supersession before time;
+- `held` until superseded;
+- on equal `at`, `fail` before `held` before `pass`;
+- malformed alternatives refused.
+
+What the client still does is find the facts:
+
+1. **Which result a new one supersedes.** Dan's records already say this: the approval chain, the send-back round
+   and its answer, the fix request. Two of Dan's `>=` time rules stay. Each one decides a fact, and the fact is
+   recorded as a supersession:
+   - `_approved_after` (`landing/landing/unapproved.py:63`): an approval at or after a send-back round answers that
+     round. The approval is then recorded superseding the send-back's `fail`.
+   - `made_after_approval` (`landing/approval/verify.py:89`): a commit made at or after an approval may inherit it.
+     When the patch check also holds, the carried `pass` is recorded superseding the earlier approval.
+
+   Because the supersession is explicit, ccwkolib applies it before time, so its rule that `fail` wins an equal time
+   never meets these cases. That rule covers only results that are not linked to each other.
+2. **That a patch is equivalent,** through Wuji's `rereview` `same_patch`. Dan records the carried pass only on a
+   verified `same_patch` or fix match. Wuji gives no new patch identity.
+3. **The revision for each requirement,** passed with `--revision-of`: the squash commit for `approval`, and the
+   integration tip for the publish items. ccwkolib compares it, and the client never decides staleness.
+
+**Lifecycle stays Dan's.** A withdrawn squash is refused before evaluation (J10 withdrawn). So is an unapproved
+member found under the approvals lock (P5), and so is a tip that moved after proof (P6). An evaluation never
+overrides these refusals.
+
+**Eligibility is exactly `eligible: true`.** Anything else stops the transition: `false`, a missing field, exit 0
+with `held` or `stale`, or a `PolicyFault`.
+
+## 4. Switching one call site at a time
+
+There are three call-site groups. Each switches on its own, behind today's Make path. A group switches only when
+its shadow run shows no differences.
+
+| Group | Sites | Today's decider |
+|---|---|---|
+| A. Publish | P3, P4, L8 (publish names), S29's evidence check | Wuji `--require-publish` |
+| B. Land | J1, J3, J10, L8 (`approval`), S26/L5's evidence check | Dan's verify.py and Wuji `--require-land` |
+| C. Moves | S34, J9 | Dan's `same_patch` |
+
+For each group, in this order:
+
+1. **Shadow.** Dan records the results (§3) and calls `evaluate` beside today's decision. Today's decision still
+   decides.
+   - Each disagreement goes to the landing record as one `policy-shadow` row: transition, revision, both answers
+     and the reasons.
+   - A `PolicyFault` in shadow is a row, never a stop.
+2. **Switch.** `evaluate` decides, and today's check is removed in the same order (rule 1: no shim, no flag).
+   - The switch is made only after the shadow rows for the group show no differences on the trial (§5) and on at
+     least one real landing and publish.
+3. **Retire Wuji's part.** This happens once all three groups are switched, and only after Wuji ships its build
+   without evidence.
+   - Remove `evidence add` (L8), the `--require-*` init flags (S7, O1) and `EVIDENCE_MISSING` (O6).
+   - Remove FakeWuji's `_require` and `add_evidence` (F1), and `test_publication`'s evidence step (F3).
+   - Nothing installs the new Wuji while any Dan 2.x code still calls `evidence add`. `codeteam-land` is part of
+     that check.
+
+Only one Dan version switches at a time. Creator says which goes first. Dan 2.x does not switch a group while Dan
+1.x is part-way through a switch.
+
+## 5. The trial
+
+The trial extends the isolated 29-step trial that land ran on 2026-12-26: fixture `ccwkolib-interop-trial-1`,
+compared with zero differences.
+
+1. **Inputs:** the 29 steps, plus the 13 cases of 9b's fixture set and their nine named tests. The inputs are
+   identical to Dan 1.x's: the same files, read in place. Each run uses a fresh empty store.
+2. **Dan 2.x cases added to the shared set,** from land's inventory §8d. They go to ccwkolib's designer as fixture
+   files, so both Dans run them:
+   - an approval carried by `same_patch` is eligible at the new commit;
+   - a reworked squash's old commit is ineligible after the revoking `fail`;
+   - a docs-seat approval by `codeteam-land` is counted;
+   - G7 `fail` then `pass` at the same tip is eligible;
+   - G7 `fail` at the tip with an older `pass` is ineligible;
+   - equal-time `fail` and `pass` is ineligible.
+3. **The comparison** is `compare.py` over `reference.json`, `dan1x.json` and `dan2x.json`, covering decisions and
+   reasons. It must show zero differences.
+4. **Each case run proves:**
+   - a work order that passes its zone tests advances to its zone, while the same results are ineligible for
+     `land`;
+   - a changed revision is `stale`;
+   - a failed required test stops `publish`;
+   - an ordinary checkpoint push asks no policy;
+   - a successful zone test and a verified zone push close the order and remove its folder at once, even while
+     `land` is ineligible.
+5. **Conditions:**
+   - The trial runs in an isolated repository and an isolated team, with local Make only and Jin off.
+   - It writes no live record, makes no live switch and publishes nothing outside.
+   - After the switch, one real landing on dan-2x is checked end to end: the landing, readback of the remote base,
+     and removal of the folders.
+
+## 6. Not in this spec
+
+- **Hotfix.** `hotfix-tested` has no recorder. Hotfixes keep today's path until a recorder is specified, and the
+  retirement in §4 step 3 waits for it.
+- **`Wuji-Request` counting for `--without` (G5)** stays a trailer read.
+- **Work-order state in ccwkolib's store** (L3 partners, G11, G12, G16): a later spec, once the results above are
+  proven.
+- **`ZonePorts.wuji` (Z3)** has no production caller. It is dead code, and zonetool removes it (rule 1).
