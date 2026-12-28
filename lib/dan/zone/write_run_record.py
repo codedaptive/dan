@@ -13,7 +13,7 @@ from dan.zone.is_listing_run import is_listing_run
 from dan.zone.load_span import LoadSpan
 from dan.zone.record_listing_path import record_listing_path
 from dan.zone.record_path import record_path
-from dan.zone.skipped_count import skipped_count
+from dan.zone.read_skipped_count import read_skipped_count
 from dan.zone.storage import write_in_place
 
 
@@ -41,7 +41,7 @@ def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime,
         "log": log_path.name,
         "tail": tail[-40:],
         "counts": ports.rules.lane_count_lines(tail),
-        "skipped": skipped_count(lines),
+        "skipped": read_skipped_count(lines),
         "failing_files": lane_failing_files(log) if result == "FAIL" else [],
         "file_seconds": _file_seconds(lines, root),
         "test_seconds": read_test_seconds(lines, root),
