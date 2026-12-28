@@ -21,6 +21,27 @@ from dan.model.patrol import BranchLeftovers, branch_lines
             id="held-only",
         ),
         pytest.param(
+            BranchLeftovers([], ["refs/backup/other"], [], ["refs/backup/wo/a"]),
+            dict(heads_remote="origin", mirror_remote="none", lane_prefix="lane/", integration="integration"),
+            ["HELD ON PURPOSE (branches): 1 finished work-order backups kept as recovery copies: refs/backup/wo/a"],
+            id="held-mirror-none-default",
+        ),
+        pytest.param(
+            BranchLeftovers([], ["refs/backup/other"], [], ["refs/backup/wo/a"]),
+            dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration",
+                 mirror_on=False),
+            ["HELD ON PURPOSE (branches): 1 finished work-order backups kept as recovery copies: refs/backup/wo/a"],
+            id="held-mirror-explicitly-off",
+        ),
+        pytest.param(
+            BranchLeftovers([], [], [], ["refs/backup/wo/a", "refs/backup/wo/b"]),
+            dict(heads_remote="origin", mirror_remote="mirror", lane_prefix="lane/", integration="integration",
+                 mirror_on=True),
+            ["HELD ON PURPOSE (branches): 2 finished work-order backups on mirror kept as recovery copies: "
+             "refs/backup/wo/a, refs/backup/wo/b"],
+            id="held-mirror-explicitly-on",
+        ),
+        pytest.param(
             BranchLeftovers(["local-a"], ["refs/backup/other"], [], ["refs/backup/wo/a"]),
             dict(heads_remote="origin", mirror_remote=None, lane_prefix="lane/", integration="integration"),
             ["BRANCHES: 1 here and 0 on origin outside the rule, 0 not mirrored "

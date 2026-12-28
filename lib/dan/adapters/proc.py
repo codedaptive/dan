@@ -17,9 +17,9 @@ from dan.model.errors import ProcessError
 from dan.model.signal_interrupt import SignalInterrupt
 from dan.model.process import Result
 from dan.ports.parent_walk import parent_walk
+from dan.ports.ps_table import _ps_table
 
 _REAP_GRACE_S = 2.0
-_PS_TIMEOUT_S = 10.0
 _STREAMS = {
     "stderr": (2, 2),
     "both": (subprocess.PIPE, subprocess.PIPE),
@@ -292,15 +292,12 @@ class ProcAdapter:
         except (OSError, ValueError, OverflowError) as e:
             raise ProcessError(str(e)) from e
 
-    def _ps_table(self) -> dict[int, int]:
-        return _ps_parents(self.run(["ps", "-A", "-o", "pid=,ppid="], timeout=_PS_TIMEOUT_S))
-
     def descendants(self, pid):
         _positive(pid)
         me = os.getpid()
         if pid == me:
             return []
-        parents = self._ps_table()
+        parents = _ps_table(self)
         children = {}
         for child, parent in parents.items():
             children.setdefault(parent, []).append(child)
@@ -317,14 +314,14 @@ class ProcAdapter:
 
     def ancestors(self, pid: int) -> list[int]:
         _positive(pid)
-        return parent_walk(self._ps_table(), pid)
+        return parent_walk(_ps_table(self), pid)
 
     def ppid(self, pid: int) -> int | None:
         _positive(pid)
         if not self.pid_alive(pid):
             return None
         try:
-            return self._ps_table().get(pid)
+            return _ps_table(self).get(pid)
         except ProcessError:
             return None
 
@@ -346,19 +343,6 @@ class ProcAdapter:
     def birth(self, pid):
         proc = _read_proc(pid) if type(pid) is int and pid > 0 else None
         return f"{proc[1]}.{proc[2]:06d}" if proc else None
-
-
-def _ps_parents(table: Result) -> dict[int, int]:
-    if table.returncode:
-        raise ProcessError(table.stderr.decode(errors="replace"))
-    parents = {}
-    try:
-        for line in table.text().splitlines():
-            child, parent = map(int, line.split())
-            parents[child] = parent
-    except ValueError as e:
-        raise ProcessError("invalid process table") from e
-    return parents
 
 
 def _positive(pid):

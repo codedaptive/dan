@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass, field
 
+from dan.manifest.mirror_on import mirror_on as manifest_mirror_on
 from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
 from dan.model.heads_name import heads_name
 from dan.model.without_credentials import without_credentials
@@ -28,7 +29,7 @@ class BranchLeftovers:
 
 
 def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror_remote: str | None,
-                 lane_prefix: str, integration: str) -> list[str]:
+                 lane_prefix: str, integration: str, mirror_on: bool | None = None) -> list[str]:
     local, heads, unmirrored, backup, legacy = branch_groups(
         leftovers.local, leftovers.remote, leftovers.unmirrored, lane_prefix=lane_prefix, integration=integration)
     name = heads_name(heads_remote)
@@ -42,16 +43,18 @@ def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror
     if rest:
         lines.append(f"BRANCHES: {where} outside the rule, {len(unmirrored)} not mirrored "
                      "(codeteam branch-audit lists them): " + ", ".join(rest[:6]))
-    if backup and mirror_remote != "none":
-        lines.append(f"BRANCHES: {len(backup)} on {without_credentials(mirror_remote or 'the backup mirror')} "
+    if mirror_on is None:
+        mirror_on = manifest_mirror_on({"mirror_remote": mirror_remote})
+    location = f" on {without_credentials(mirror_remote or 'the backup mirror')}" if mirror_on else ""
+    if backup and mirror_on:
+        lines.append(f"BRANCHES: {len(backup)}{location} "
                      "outside the rule (codeteam branch-audit lists them): " + ", ".join(backup[:6]))
     if legacy:
         lines.append(f"BRANCHES (legacy lane mirrors): {len(legacy)} {BACKUP_PREFIX + lane_prefix}* copies "
                      "from before v5.5, kept apart from outside the rule: " + ", ".join(legacy[:6]))
     if held := leftovers.held:
-        lines.append(f"HELD ON PURPOSE (branches): {len(held)} finished work-order backups on "
-                     f"{without_credentials(mirror_remote or 'the backup mirror')} kept as recovery copies: "
-                     + ", ".join(held[:6]))
+        lines.append(f"HELD ON PURPOSE (branches): {len(held)} finished work-order backups{location} "
+                     "kept as recovery copies: " + ", ".join(held[:6]))
     return lines
 
 

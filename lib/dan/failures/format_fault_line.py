@@ -35,6 +35,8 @@ def format_fault_line(record: FaultRecord, detail: str | None = None) -> str:
         "folder": record.folder[-_MAX_BYTES:],
         "minutes_lost": record.minutes_lost,
     }
+    if record.id is not None:
+        fields["id"] = record.id
     fitted = ["tool", "version", "reason"]
     if detail is not None:
         fields["detail"] = detail

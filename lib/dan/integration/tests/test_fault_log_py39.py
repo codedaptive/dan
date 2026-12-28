@@ -48,6 +48,8 @@ from dan.paths.fault_log import fault_log_path
 class Clock:
     def now(self):
         return 1765000000.0
+    def new_sid(self):
+        return "sid-1"
 
 path = fault_log_path(sys.argv[1])
 record = append_fault(LocalFiles(), Clock(), path, tool="codeteam-mail-forward", version="1", reason="forward-failed", folder="/w/b", minutes_lost=0.0)

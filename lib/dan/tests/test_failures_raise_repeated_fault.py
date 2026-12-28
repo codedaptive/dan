@@ -87,3 +87,29 @@ def test_raise_repeated_fault(seed, now, reason, tool, owner, team, recipients, 
     assert result is expected
     assert [recipient for recipient, body in sent] == recipients
     assert all(reason in body and body.endswith(f"; owner {owner}") for recipient, body in sent)
+
+
+@pytest.mark.parametrize("seed,target,expected", [
+    pytest.param(((9400, "prior", None), (10001, "b", None), (10000, "a", None)), 2, False, id="inversion-prior-a"),
+    pytest.param(((9400, "prior", None), (10001, "b", None), (10000, "a", None)), 1, True, id="inversion-prior-b"),
+    pytest.param(((10001, "b", None), (10000, "a", None)), 1, True, id="inversion-no-prior-a"),
+    pytest.param(((10001, "b", None), (10000, "a", None)), 0, False, id="inversion-no-prior-b"),
+    pytest.param(((9400, "prior", None), (10000, "same", "a"), (10000, "same", "b")), 2, False, id="identical-b"),
+    pytest.param(((9400, "prior", None), (10000, "same", "a"), (10000, "same", "b")), 1, True, id="identical-a"),
+    pytest.param(((9400, "prior", None), (10000, "a", None)), -1, False, id="record-not-in-log"),
+])
+def test_raise_repeated_fault_for_record(seed, target, expected):
+    clock = FakeClock(10001)
+    files = FakeFiles(clock=clock)
+    log = Path("/h/.local/state/code-chi/tool-faults.log")
+    files.ensure_folder(log.parent)
+    records = [FaultRecord(t, "ccdan", "1", "lock-wait", f"/w/team-mine/{folder}", 0,
+                           **({"id": identity} if identity is not None else {})) for t, folder, identity in seed]
+    for record in records:
+        files.append(log, format_fault_line(record), mode=0o600, locked=True)
+    record = records[target] if target >= 0 else FaultRecord(10000, "ccdan", "1", "lock-wait", "/w/team-mine/missing", 0)
+    sent = []
+    result = raise_repeated_fault(files, clock, log, "lock-wait", ORCHESTRATOR,
+                                  lambda *args: sent.append(args), tool="ccdan", team="team-mine", record=record)
+    assert result is expected
+    assert [recipient for recipient, body in sent] == ([ORCHESTRATOR] if expected else [])

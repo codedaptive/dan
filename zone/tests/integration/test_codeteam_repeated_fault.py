@@ -1,5 +1,6 @@
 # codechi:test zit
 import errno
+import json
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -67,56 +68,79 @@ def test_bounded_lock_raises_repeated_fault(tmp_path, case, seed_count, line_cou
         assert "lock-wait" in sent[0][1]
 
 
-@pytest.mark.parametrize("seed_count,line_count", [
-    pytest.param(1, 3, id="two-waiters-after-prior"),
-    pytest.param(0, 2, id="two-waiters-no-prior"),
+@pytest.mark.parametrize("seed_count,line_count,step", [
+    pytest.param(1, 3, 1, id="inversion-after-prior"),
+    pytest.param(0, 2, 1, id="inversion-no-prior"),
+    pytest.param(1, 3, 0, id="identical-after-prior"),
+    pytest.param(0, 2, 0, id="identical-no-prior"),
 ])
-def test_bounded_lock_concurrent_repeated_fault(tmp_path, seed_count, line_count):
+def test_bounded_lock_concurrent_repeated_fault(tmp_path, seed_count, line_count, step):
     files = LocalFiles()
     team_dir = tmp_path / "team-mine"
     team_dir.mkdir()
     path = team_dir / "lock"
     log = tmp_path / "faults.log"
-    seed = format_fault_line(FaultRecord(SystemClock().now() - 300, "ccdan", "1", "lock-wait", str(team_dir / "prior"), 0))
+    wall = [float(int(SystemClock().now()))]
+    seed = format_fault_line(FaultRecord(wall[0] - 300, "ccdan", "1", "lock-wait", str(team_dir / "prior"), 0))
     log.write_text(seed * seed_count, encoding="utf-8")
-    a_counting, b_counting = threading.Event(), threading.Event()
+    a_ready, b_written = threading.Event(), threading.Event()
     waits = []
     sent = []
 
     class WaiterClock(SystemClock):
-        def __init__(self, mine, other):
-            self.mine, self.other, self.calls = mine, other, 0
-
         def now(self):
-            self.calls += 1
-            if self.calls == 2:
-                self.mine.set()
-                waits.append(self.other.wait(10))
-            return super().now()
+            return wall[0]
+
+        def monotonic(self):
+            return 0.0
+
+    class WaiterFiles(LocalFiles):
+        def __init__(self, is_a):
+            super().__init__()
+            self.is_a = is_a
+
+        def append(self, path, data, *, mode=0o666, locked=False):
+            if self.is_a:
+                a_ready.set()
+                waits.append(b_written.wait(10))
+            super().append(path, data, mode=mode, locked=locked)
 
     manifest = {"seats": {"orchestrator": "Sample coordinator"}}
     options = {"orchestrator": seat_name(manifest, "orchestrator"), "team": worktree_team(str(path)), "send": lambda *args: sent.append(args)}
 
-    def wait_for_lock(clock):
+    def wait_for_lock(waiter_files):
         try:
-            with bounded_lock(files, clock, path, log=log, bound=0.05, **options):
+            with bounded_lock(waiter_files, WaiterClock(), path, log=log, bound=0.05, **options):
                 pytest.fail("held lock was acquired")
         except FileError as error:
+            if not waiter_files.is_a:
+                b_written.set()
             return error.errno
 
     holder = files.lock(path)
-    assert holder is not None
+    log_holder = files.lock(log)
+    assert holder is not None and log_holder is not None
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            a = pool.submit(wait_for_lock, WaiterClock(a_counting, b_counting))
-            b = pool.submit(wait_for_lock, WaiterClock(b_counting, a_counting))
+            a = pool.submit(wait_for_lock, WaiterFiles(True))
+            assert a_ready.wait(10)
+            wall[0] += step
+            b = pool.submit(wait_for_lock, WaiterFiles(False))
             assert [a.result(), b.result()] == [errno.ETIMEDOUT, errno.ETIMEDOUT]
     finally:
+        files.unlock(log_holder)
         files.unlock(holder)
-    assert waits == [True, True]
+    assert waits == [True]
     lines = log.read_text(encoding="utf-8").splitlines()
     assert len(lines) == line_count
-    assert all(parse_fault_line(line).reason == "lock-wait" for line in lines)
+    records = [parse_fault_line(line) for line in lines]
+    assert all(record.reason == "lock-wait" for record in records)
     assert len(sent) == 1
+    assert records[-2].id and records[-1].id and records[-2].id != records[-1].id
+    assert records[-2].time == wall[0] and records[-1].time == wall[0] - step
+    if step == 0:
+        left, right = (json.loads(line) for line in lines[-2:])
+        del left["id"], right["id"]
+        assert left == right
     assert sent[0][0] == "Sample coordinator"
     assert "lock-wait" in sent[0][1]

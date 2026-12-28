@@ -65,6 +65,7 @@
 - Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
 - The pump writes each chunk to the parent's fd 1 and fd 2 per stream, on the adapter and the fake (fake forwarded) — lib/dan/contracts/test_proc.py::test_pump_forwards_streams
+- The process table read that descendants, ancestors and ppid use is limited to 10 s (dan.ports.ps_table). When it runs out, the ps process group is killed and reaped. descendants and ancestors then raise ProcessError with timeout set, and ppid returns None. Each gives the same answer it gives for any other ps failure. Contract row: test_ps_deadline in lib/dan/contracts/test_proc_ps_deadline.py.
 
 ## git
 
