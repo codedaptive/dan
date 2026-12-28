@@ -26,6 +26,7 @@
 - A missing owned command returns 127 without waiting. `lib/dan/contracts/test_session.py::test_owned_missing`
 - The native owner forwards a signal received before the child PID became available. `lib/dan/contracts/test_session.py::test_owned_early_signal`
 - A process is stopped only after its identity, command and working directory match — tests/runtime/test_v55_proc_identity.py::test_precise_kill
+- Teardown names a session with no registry record, or one whose kill is refused, and leaves it with its worktree and the team home — tests/runtime/test_v55_teardown_stop.py::test_cmd_teardown_stops_live_sessions
 - Launch settlement records the process ID and birth time together — tests/runtime/test_v55_ownership.py::test_launching_records_pid_and_birth_together
 - A bounced request waits until the tree changes — tests/runtime/test_v55_maintenance.py::test_landing_holds_until_new_activity
 - Bundle updates leave local files that are absent from the catalog alone — tests/runtime/integration/test_v55_setup.py::test_bundle_replaces_only_recorded_names
