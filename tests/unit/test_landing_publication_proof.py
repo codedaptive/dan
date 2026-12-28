@@ -1,13 +1,16 @@
 # codechi:test zit
 import json
 import os
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
 from dan.fakes.clock import FakeClock
+from dan.fakes.team import RequestTeam
 from dan.landing.checks import g7
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE
 from dan.landing.publication import batch, gate, single
+from dan.model.process import Result
 from dan.program.landing import landing_ports
 from dan.testing.check_marker import check_marker
 from dan.testing.wujiflow import approved_landing, history_store, joined_request
@@ -144,14 +147,17 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
                  ["PASS unit (0 s)", "combined-tests-run: 1 of 1 steps passed"], id="passing-step"),
     pytest.param([], 0, ["combined-tests-run: no combined integration test steps wait"], id="no-steps"),
 ])
-def test_g7_run_prints_step_results(tmp_path, steps, exit_code, expected):
+def test_g7_run_prints_step_results(tmp_path, monkeypatch, steps, exit_code, expected):
     ports = landing_ports(tmp_path)
     ports.clock = FakeClock(100)
     ports.pid = os.getpid()
     lines = []
     ports.emit = lambda line, **kwargs: lines.append(line)
-    team = SimpleNamespace(root=tmp_path, dir=tmp_path / "land", manifest=tmp_path / "team.toml",
+    team = SimpleNamespace(root=tmp_path, repo=tmp_path, dir=tmp_path / "land", manifest=tmp_path / "team.toml",
+                           integration="integration", files=ports.files,
                            m={"env": {"TMPDIR": str(tmp_path)}}, cfg={"enabled": True})
+    team.log = partial(RequestTeam.log, team)
+    monkeypatch.setattr(ports.proc, "run", lambda argv, **kwargs: Result(0, b"tip\n"))
     team.dir.mkdir()
     (team.root / INTEGRATION_FOLDER).mkdir()
     (team.dir / LANDING_FILE).write_text(json.dumps({"time": "t", "g7": steps}))

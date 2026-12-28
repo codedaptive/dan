@@ -21,7 +21,7 @@ from land_review_cases import review_ports  # noqa: F401
     ids=["fix", "moved-unchanged", "moved-fix"],
 )
 def test_save_kept_approval(ports, monkeypatch, capsys, kept, moved, how, output):
-    team = SimpleNamespace(repo=Path("repo"))
+    team = SimpleNamespace(repo=Path("repo"), root=Path("/team"))
     monkeypatch.setattr(ports, "save_approval", Mock())
     subject.save_kept_approval(ports, team, "app", "id", "C", kept, "A", moved=moved)
     ports.save_approval.assert_called_once_with(team, "app", "C", how, "A")
