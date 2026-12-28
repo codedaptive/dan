@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dan.manifest.reader import team_history
 from dan.model.errors import GitError, ProcessError
+from dan.paths.git import git_dir
 from dan.zone.job_held import job_held
 from dan.zone.storage import write_in_place
 
@@ -38,6 +39,19 @@ def _own_base(folder, info, boundary, git):
     return merge
 
 
+def _named_git_dir(folder, files):
+    """The resolved folder a `gitdir: ` .git file names, or None for anything else."""
+    try:
+        if not files.read_text(folder / ".git").startswith("gitdir: "):
+            return None
+        found = git_dir(files, folder)
+        if found is None or Path(found) == files.resolve(folder):
+            return None
+    except (OSError, ValueError):
+        return None
+    return Path(found)
+
+
 def widen_state(folder, *, ports):
     """Return the record path and current inputs, or None for an ordinary checkout.
 
@@ -48,13 +62,10 @@ def widen_state(folder, *, ports):
     if len(folder.parents) < 3:
         return None
     land = folder.parents[2] / "land" / "wo" / f"{folder.name}.json"
-    try:
-        text = ports.files.read_text(folder / ".git")
-    except (OSError, ValueError):
+    gitdir = _named_git_dir(folder, ports.files)
+    if gitdir is None or not ports.files.exists(land):
         return None
-    if not text.startswith("gitdir:") or not ports.files.exists(land):
-        return None
-    record = folder / text.removeprefix("gitdir:").strip() / "codeteam-widen.json"
+    record = gitdir / "codeteam-widen.json"
     try:
         info = json.loads(ports.files.read_text(land))
         boundary = (info.get("zone_boundary") or info.get("base")) if isinstance(info, dict) else None
