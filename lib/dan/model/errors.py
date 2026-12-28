@@ -93,13 +93,6 @@ class WujiRefused(JjError):
                          + (f"; stderr: {answer['stderr']}" if verb and answer.get("stderr") else ""))
 
 
-class PolicyFault(Exception):
-    def __init__(self, outcome: str, detail: str = "") -> None:
-        super().__init__(outcome)
-        self.outcome = outcome
-        self.detail = detail
-
-
 class JinError(Exception):
     """Jin could not start or did not return a usable answer."""
 

@@ -1,7 +1,7 @@
 # codechi:test rit
 import pytest
 
-from dan.model.errors import PolicyFault
+from dan.model.policy_fault import PolicyFault
 
 
 def test_evaluate(promotion_policy, promotion_case):
@@ -12,6 +12,8 @@ def test_evaluate(promotion_policy, promotion_case):
         with pytest.raises(PolicyFault) as error:
             promotion_policy.evaluate(*args, revisions=case["revisions"])
         assert error.value.outcome == expected["rule"]
+        if "reason_contains" in expected:
+            assert expected["reason_contains"] in error.value.detail
         return
     answer = expected["answer"]
     result = promotion_policy.evaluate(*args, revisions=case["revisions"])

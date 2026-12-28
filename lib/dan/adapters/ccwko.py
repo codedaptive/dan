@@ -2,7 +2,8 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from dan.model.errors import PolicyFault, ProcessError
+from dan.model.errors import ProcessError
+from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
 from dan.model.promotion import Evaluation
 from dan.ports.files import Files

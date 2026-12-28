@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Self, TypeVar
 
-from dan.model.errors import PolicyFault
+from dan.model.policy_fault import PolicyFault
 
 _T = TypeVar("_T")
 

@@ -23,10 +23,11 @@ def promotion_policy(request):
     if request.param == "fake":
         return FakePolicy(_fixtures)
     binary = local_binary(os.path.expanduser, "ccwko")
-    if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
-        binary = shutil.which("ccwko")
-        if binary is None:
+    if os.path.isabs(binary):
+        if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
             pytest.skip("ccwko not installed")
+    elif shutil.which(binary) is None:
+        pytest.skip("ccwko not installed")
     return Ccwko(ProcAdapter(), LocalFiles(), binary)
 
 
@@ -34,4 +35,6 @@ def promotion_policy(request):
 def promotion_case(request):
     if request.param is None:
         pytest.skip("no fixtures")
+    if request.param["order"] is not None:
+        pytest.skip("needs --order; no store")
     return request.param

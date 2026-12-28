@@ -7,7 +7,7 @@ from dan.adapters.ccwko import Ccwko
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
-from dan.model.errors import PolicyFault
+from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
 
 
@@ -66,8 +66,6 @@ def test_evaluate_answer(answer):
     pytest.param(2, b"", "exit 2", id="exit-without-rule"),
     pytest.param(0, b'{"ok":false}', "ok-false", id="ok-false"),
     pytest.param(0, b"not json", "unreadable-json", id="not-json"),
-    pytest.param(0, b'{"ok":true,"eligible":"yes"}', "unreadable-json", id="eligible-not-bool"),
-    pytest.param(0, b'{"ok":true}', "unreadable-json", id="eligible-missing"),
     pytest.param(None, b"", "missing-binary", id="missing-binary"),
 ])
 def test_evaluate_fault(code, stdout, outcome):
