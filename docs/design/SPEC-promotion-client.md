@@ -18,7 +18,8 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
 ## 1. The client
 
 1. **One interface, in shared.** `dan.ports.promotion.PromotionPolicy` is a protocol with one method:
-   `evaluate(transition, parent, revision, scope, policy, results) -> Evaluation`.
+   `evaluate(transition, parent, revision, scope, policy, results, revisions) -> Evaluation`. `revisions` maps a
+   requirement name to the revision it compares (`--revision-of`, ADR 2059 amendment 2); a name it omits uses `revision`.
    - `Evaluation` is a plain record with `eligible` (bool), `requirements`, `missing`, `failed`, `stale` (lists of
      policy item text) and `reasons` (each alternative's own status).
    - Land and runtime use only this interface (house rule 2).
@@ -29,7 +30,7 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    - Anything else raises `PolicyFault`, naming the outcome (`bad-policy`, `transition-unknown`, `bad-results`, a
      missing binary, unreadable JSON).
    - A `PolicyFault` is a tool fault and is never read as a pass or as eligible.
-   - The binary is `~/.local/bin/ccwko`, else `ccwko` on PATH, in the same way as `dan.paths.wuji`.
+   - The binary is `~/.local/bin/ccwko` when that file exists, otherwise `ccwko` on PATH (creator #15045).
 3. **Read `eligible` explicitly.** Success is not eligibility. Every caller branches on `Evaluation.eligible`, and
    an answer of `ok: true, eligible: false` stops the transition. The four success-only sites today (L8, S26/L5,
    S29, S27 in J8) are where this must hold. A change reviewer fails any caller that reads only success.
