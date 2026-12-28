@@ -3,6 +3,8 @@ from pathlib import Path
 from dan.landing.folders.changes import own_work_tree, uncontained_tip
 from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.request_branch_tip import request_branch_tip
+from dan.landing.shared.remote_timeout import remote_timeout
+from dan.landing.shared.timed_out import timed_out
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -24,7 +26,19 @@ def keep_unique_work(ports: LandingPorts, team: Team, rec: dict, tree: Path, *,
         if not tip and joined:
             raise GitError(f"cannot read the tip of {branch}: {tree} is not its own work tree and "
                            f"{repo} has no such branch")
-    zone = rec["zone"]
-    if not tip or uncontained_tip(history, repo, tip, zone, remote) is None:
+    if not tip:
         return None
-    return push_to_remote(ports, team, zone, tip, to_zone=False)
+    return _push_unique(ports, team, rec["zone"], tip, remote)
+
+
+def _push_unique(ports: LandingPorts, team: Team, zone: str, tip: str,
+                 remote: str | None) -> tuple[str, str] | None:
+    try:
+        if uncontained_tip(ports.git_history, str(team.repo), tip, zone, remote,
+                           timeout=remote_timeout(team)) is None:
+            return None
+        return push_to_remote(ports, team, zone, tip, to_zone=False)
+    except GitError as error:
+        if (token := timed_out(error)) is None:
+            raise
+        raise GitError(f"{token}: {error}", timeout=error.timeout) from error

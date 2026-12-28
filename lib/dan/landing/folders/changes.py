@@ -11,12 +11,13 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def uncontained_tip(history: HistoryGit, repo: str, tip: str, zone: str, remote: str | None) -> str | None:
+def uncontained_tip(history: HistoryGit, repo: str, tip: str, zone: str, remote: str | None, *,
+                    timeout: float | None = None) -> str | None:
     """Compare tip with the remote zone, or with the local zone when no remote is set, in repo. Return tip when that
     zone does not contain its work, else None."""
     if remote:
         branch = f"refs/heads/zone/2.x/{zone}"
-        upstream = history.remote_refs(repo, remote, (branch,)).get(branch)
+        upstream = history.remote_refs(repo, remote, (branch,), timeout=timeout).get(branch)
     else:
         branch = f"refs/heads/zone/{zone}"
         upstream = history.refs(repo, (branch,)).get(branch)

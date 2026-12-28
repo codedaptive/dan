@@ -18,6 +18,9 @@ from dan.landing.folders.guards import require_landing
 from dan.landing.hook.attributes import cmd_install_hook, guarded_refs
 from dan.landing.landing.workspace import Lock
 from dan.landing.shared.commands import die, git
+from dan.landing.shared.remote_timeout import remote_timeout
+from dan.landing.shared.timed_out import timed_out
+from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
 
 
@@ -44,7 +47,7 @@ def cmd_keep_sync(ports: LandingPorts, team, a):
                 f"keep-sync: {ref} is a symbolic ref to {target}; keep-sync moves only a branch of its own, "
                 f"and an update through it would move {target}"
             )
-        git(ports, team.repo, "fetch", "origin", f"+{ref}:refs/remotes/origin/{b}")
+        _fetch(ports, team, b, ref)
         new = git(ports, team.repo, "rev-parse", "--verify", f"refs/remotes/origin/{b}").stdout.strip()
         local = git(ports, team.repo, "rev-parse", "--verify", "-q", ref, check=False)
         if local.returncode:
@@ -58,6 +61,16 @@ def cmd_keep_sync(ports: LandingPorts, team, a):
         cmd_install_hook(ports, team, SimpleNamespace())
         git(ports, team.repo, "update-ref", "-m", f"codeteam-land keep-sync: fast-forward to origin/{b}", ref, new, old)
     ports.output(f"{b} {old[:12]} -> {new[:12]}")
+
+
+def _fetch(ports: LandingPorts, team, b, ref):
+    """Fetch origin's copy of ref into refs/remotes/origin/<b>; a fetch past its deadline dies, exit 1."""
+    try:
+        git(ports, team.repo, "fetch", "origin", f"+{ref}:refs/remotes/origin/{b}", timeout=remote_timeout(team))
+    except GitError as error:
+        if (token := timed_out(error)) is None:
+            raise
+        die(ports, f"keep-sync: fetch of origin/{b} {token}; {b} is unchanged", 1)
 
 
 def _checked_out_in(ports: LandingPorts, team, ref):

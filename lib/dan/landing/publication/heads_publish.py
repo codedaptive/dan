@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dan.landing.publication.heads_push import push_heads
 from dan.landing.shared.commands import NOT_LANDED, now
+from dan.landing.shared.remote_timeout import remote_timeout
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -12,7 +13,7 @@ def publish_heads(ports: LandingPorts, team: Team, commit: str) -> int:
     if remote in (None, "", "none"):
         return 0
     ref = f"refs/heads/{team.m.get('base', 'main')}"
-    result = push_heads(ports.git_history, str(team.repo), remote, ref, commit)
+    result = push_heads(ports.git_history, str(team.repo), remote, ref, commit, timeout=remote_timeout(team))
     outcome = result.pop("outcome")
     team.log({"time": now(ports), "heads_push": outcome, **result})
     if outcome == "pushed":

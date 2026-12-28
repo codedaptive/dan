@@ -4,8 +4,10 @@ import sys
 
 from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, git, out
+from dan.landing.shared.remote_timeout import remote_timeout
+from dan.landing.shared.timed_out import timed_out
 from dan.manifest.landing import jin2
-from dan.model.errors import JjError
+from dan.model.errors import GitError, JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -71,14 +73,27 @@ def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str
                  "but the combined integration tests' tested commit is "
                  f"{g7[:10] if g7 else 'not recorded'}: the published commit is not the one the combined integration "
                  "tests passed; nothing published", GATE)
-    r = git(ports, team.repo, "ls-remote", "origin", f"refs/heads/{base}", check=False,
-                 env={**ports.env, "GIT_TERMINAL_PROMPT": "0"})
-    if r.returncode or not r.stdout.strip():
-        print(f"{what}: origin's {base} was not read; the finish goes by the local {base} at {integration[:10]}",
-              file=sys.stderr)
+    if (origin := _origin_tip(ports, team, base, what, integration)) is None:
         return integration
-    origin = r.stdout.split()[0]
     if origin != integration:
         die(ports, f"{what} pass: origin's {base} is at {origin[:10]}, but {base} and integration are at "
                  f"{integration[:10]}: origin never got the publish or moved after it; nothing published", GATE)
     return integration
+
+
+def _origin_tip(ports: LandingPorts, team: Team, base: str, what: str, integration: str) -> str | None:
+    """Origin's tip of base, or None with a warning when it is not read, a read past its deadline included."""
+    unread = f"{what}: origin's {base} was not read"
+    local = f"the finish goes by the local {base} at {integration[:10]}"
+    try:
+        r = git(ports, team.repo, "ls-remote", "origin", f"refs/heads/{base}", check=False,
+                env={**ports.env, "GIT_TERMINAL_PROMPT": "0"}, timeout=remote_timeout(team))
+    except GitError as error:
+        if (token := timed_out(error)) is None:
+            raise
+        print(f"{unread}: ls-remote {token}; {local}", file=sys.stderr)
+        return None
+    if r.returncode or not r.stdout.strip():
+        print(f"{unread}; {local}", file=sys.stderr)
+        return None
+    return r.stdout.split()[0]

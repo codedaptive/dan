@@ -7,6 +7,7 @@ import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.records import evidence, notices
 from dan.model.errors import JjError
+from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 
@@ -72,6 +73,23 @@ def test_finish_checks_origin(landing, origin, capsys):
         assert evidence.wuji_published(ports, team, row, "verdict") == "tip"
         assert ("not read" in capsys.readouterr().err) == (not origin)
     assert ports.git.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
+
+
+@pytest.mark.parametrize("configured,deadline", [(None, False), (7, False), (None, True), (7, True)])
+def test_finish_origin_remote_timeout(landing, configured, deadline, capsys):
+    ports, team = landing
+    if configured is not None:
+        team.m["land"]["git_remote_timeout_seconds"] = configured
+    del ports.out
+    ports.proc.programs["git"] = lambda inv: (121 if deadline and inv.argv[1] == "ls-remote" else 0,
+                                                Result(0, b"tip\n"))
+    ports.proc.run = Mock(wraps=ports.proc.run)
+    assert evidence.wuji_published(ports, team, {"g7_tested": "tip", "result_ids": []}, "verdict") == "tip"
+    calls = ports.proc.run.call_args_list
+    assert [c.args[0][1] for c in calls] == ["rev-parse", "rev-parse", "ls-remote"]
+    assert [c.kwargs.get("timeout") for c in calls] == [None, None, configured or 120]
+    if deadline:
+        assert f"timed out after {configured or 120}s" in capsys.readouterr().err
 
 
 def test_ready_to_builder(landing):

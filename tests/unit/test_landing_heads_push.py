@@ -11,7 +11,7 @@ from dan.model.errors import GitError
 from dan.paths.landing import PUBLISHED_FILE
 
 
-@pytest.mark.parametrize("case", ["pushed", "mismatch", "failed"])
+@pytest.mark.parametrize("case", ["pushed", "mismatch", "failed", "with-limit", "deadline"])
 def test_push_heads(landing_case, case):
     ports, team = landing_case
     git, repo, remote = ports.git_history, str(team.repo), "/remote"
@@ -25,6 +25,18 @@ def test_push_heads(landing_case, case):
         git.push_ref(repo, remote, ref, other)
     if case == "mismatch":
         git.remote_refs = lambda *a, **kw: {ref: base}
+    if case in ("with-limit", "deadline"):
+        git.push_ref = Mock(wraps=git.push_ref)
+        git.remote_refs = Mock(wraps=git.remote_refs)
+        if case == "deadline":
+            git.remote_seconds = 8
+        result = push_heads(git, repo, remote, ref, tip, timeout=7)
+        assert result["outcome"] == ("timeout" if case == "deadline" else "pushed")
+        assert [c.kwargs.get("timeout") for c in git.push_ref.call_args_list] == [7]
+        if case == "with-limit":
+            assert [c.kwargs.get("timeout") for c in git.remote_refs.call_args_list] == [7]
+            assert result["read_back"] == tip
+        return
     result = push_heads(git, repo, remote, ref, tip)
     expected = {"outcome": case, "remote": remote, "ref": ref, "commit": tip,
                 "read_back": {"pushed": tip, "mismatch": base, "failed": other}[case]}
@@ -34,7 +46,8 @@ def test_push_heads(landing_case, case):
     assert git.refs(remote) == {ref: other if case == "failed" else tip}
 
 
-@pytest.mark.parametrize("case", ["pushed", "failed", "mismatch", "unread", "unset"])
+@pytest.mark.parametrize("case", ["pushed", "failed", "mismatch", "unread", "unset",
+                                  "default-limit", "set-limit", "default-deadline", "set-deadline"])
 def test_publish_heads(landing_case, capsys, case):
     ports, team = landing_case
     git, repo, remote = ports.git_history, str(team.repo), "/remote"
@@ -53,6 +66,27 @@ def test_publish_heads(landing_case, capsys, case):
         git.remote_refs = lambda *a, **kw: {ref: base}
     if case == "unread":
         git.remote_refs = Mock(side_effect=GitError("no route\n  to host"))
+    if case in ("default-limit", "set-limit", "default-deadline", "set-deadline"):
+        expected = 7 if case.startswith("set-") else 120
+        if case.startswith("set-"):
+            team.m["land"] = {"git_remote_timeout_seconds": 7}
+        deadline = case.endswith("deadline")
+        if deadline:
+            git.remote_seconds = 121
+        git.push_ref = Mock(wraps=git.push_ref)
+        git.remote_refs = Mock(wraps=git.remote_refs)
+        assert publish_heads(ports, team, tip) == (7 if deadline else 0)
+        assert [c.kwargs.get("timeout") for c in git.push_ref.call_args_list] == [expected]
+        row = json.loads(ports.files.read_text(team.dir / "landed.log"))
+        assert row["heads_push"] == ("timeout" if deadline else "pushed")
+        if deadline:
+            line = capsys.readouterr().err
+            assert line.startswith("heads push timeout:")
+            assert ("timed out after 7s" if expected == 7 else "timed out after 120s") in line
+        else:
+            assert [c.kwargs.get("timeout") for c in git.remote_refs.call_args_list] == [expected]
+            assert row["read_back"] == tip
+        return
     assert publish_heads(ports, team, tip) == (7 if case in ("failed", "mismatch", "unread") else 0)
     if case == "unread":
         line, = capsys.readouterr().err.splitlines()

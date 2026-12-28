@@ -53,7 +53,7 @@ def _detach_base(ports, team, base):
 
 def _publish_shadowed(ports, team, folder, base, expected, tip):
     revision = tip or out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
-    record = policy_shadow(ports, team, "publish", base, revision, "integration")
+    record = policy_shadow(ports, team, "publish", base, revision, "integration", "publish")
     _detach_base(ports, team, base)
     today = None
     try:

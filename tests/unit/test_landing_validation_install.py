@@ -8,6 +8,7 @@ import pytest
 from dan.landing.validation import check, install
 from dan.landing.validation.remote_check import REMOTE_CHECK
 from dan.model.errors import ProcessError
+from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
 from dan.testing.validation import validation_inputs
 
@@ -20,7 +21,9 @@ def ports():
 
 @pytest.fixture
 def team(ports):
-    return SimpleNamespace(m={}, repo=ports.root, dir=ports.root, cfg={}, zones={}, manifest=ports.root / "team.toml")
+    team = SimpleNamespace(m={}, repo=ports.root, dir=ports.root, cfg={}, zones={}, manifest=ports.root / "team.toml")
+    team.c = lambda key, default: team.cfg.get(key, default)
+    return team
 
 
 def test_installed_local_digest_and_missing(ports):
@@ -81,6 +84,46 @@ def test_clone_freshness_checked_before_push_only_for_missing_clone(ports, team,
     names = [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")]
     assert names == (["git", "ensure", "run"] if existing else ["ensure", "git", "ensure", "run"])
     assert "push" in order.git.call_args.args
+
+
+@pytest.mark.parametrize("configured,local,deadline", [
+    (None, False, False), (7, False, False), (None, True, False), (7, True, False),
+    (None, False, True), (7, False, True),
+])
+def test_check_at_push_remote_timeout(ports, team, configured, local, deadline):
+    team.m = {"land": {}, "env": {"TMPDIR": "/tmp"}}
+    if configured is not None:
+        team.m["land"]["git_remote_timeout_seconds"] = configured
+    team.cfg = team.m["land"]
+    team.root = ports.root
+    ports.here = ports.root / "bin"
+    ports.env = {}
+    del ports.git
+    clone = ports.root / "clone"
+    a = {"host": "alpha", "path": str(clone), "suite": "tests"}
+    if local:
+        a["local"] = True
+        ports.files.ensure_folder(clone / ".git")
+        ports.files.write_text(clone / ".git/land-check", REMOTE_CHECK)
+    digest = hashlib.sha256(REMOTE_CHECK.encode()).hexdigest().encode()
+    ports.proc.programs["git"] = lambda inv: (121 if deadline and inv.argv[1] == "push" else 0, Result(0))
+    ports.proc.programs["sh"] = lambda inv: (0, Result(0, b"toolchain"))
+    ports.proc.programs["/bin/sh"] = lambda inv: (0, Result(0, b'{"hash":"hash","result":"pass"}'))
+    ports.proc.programs[ports.own] = lambda inv: (0, Result(0, digest if "shasum -a 256" in inv.argv[-1]
+                                                               else b'{"hash":"hash","result":"pass"}'))
+    ports.proc.run = Mock(wraps=ports.proc.run)
+    result = check.check_at(ports, team, a, "hash", "validation")
+    calls = ports.proc.run.call_args_list
+    pushes = [c for c in calls if c.args[0][:2] == ["git", "push"]]
+    assert len(pushes) == 1
+    assert pushes[0].kwargs.get("timeout") == (None if local else configured or 120)
+    assert (str(clone) if local else f"alpha:{clone}") in pushes[0].args[0]
+    if deadline:
+        assert result["result"] == "error"
+        assert result["detail"] == f"push to alpha timed out after {configured or 120}s"
+        assert all(c.args[0][0] != ports.own for c in calls)
+    else:
+        assert result["result"] == "pass"
 
 
 def test_missing_local_clone_install_failure_is_toolchain_without_a_push(ports, team):

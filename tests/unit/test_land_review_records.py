@@ -11,6 +11,8 @@ from dan.landing.bisect import probes
 from dan.landing.documents import docs_land, queue, squash
 from dan.landing.folders.index import index_root, seed_folder
 from dan.landing.positions import guard
+from dan.landing.shared.commands import git
+from dan.model.errors import GitError
 from dan.model.process import Result
 from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
@@ -126,6 +128,18 @@ def test_command_text_preserves_newlines_exit_and_decoding_errors(ports, tmp_pat
     ports.proc.programs["bad"] = lambda request: (0, Result(0, b"\xff"))
     with pytest.raises(UnicodeDecodeError):
         ports.run_tool(["bad"])
+
+
+@pytest.mark.parametrize("timeout", [5, None], ids=["deadline", "unlimited"])
+def test_git_remote_deadline(ports, tmp_path, timeout):
+    ports.proc.programs["git"] = lambda request: (6, Result(0, b"remote ref\n"))
+    if timeout is not None:
+        with pytest.raises(GitError) as error:
+            git(ports, tmp_path, "ls-remote", "origin", timeout=timeout)
+        assert error.value.timeout == 5
+    else:
+        result = git(ports, tmp_path, "ls-remote", "origin", timeout=timeout)
+        assert (result.returncode, result.stdout) == (0, "remote ref\n")
 
 
 @pytest.fixture(autouse=True)

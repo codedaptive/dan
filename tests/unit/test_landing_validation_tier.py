@@ -51,7 +51,7 @@ def test_tier_shell_ssh(extra, timeout, payload, remote, stdin, capsys):
     pytest.param({"shell": "cmd"}, None, id="unknown-refused"),
 ])
 def test_tier_shell_push(extra, receive):
-    team = SimpleNamespace(repo="/repo")
+    team = SimpleNamespace(repo="/repo", c=lambda key, default: default)
     h = "0123456789abcdef"
     ports = validation_inputs(git=Mock(), now=lambda: "now")
     with patch.object(ports, "git", return_value=SimpleNamespace(returncode=1, stderr="x")) as git:
