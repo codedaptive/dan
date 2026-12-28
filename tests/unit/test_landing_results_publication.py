@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime
 
 import pytest
@@ -22,19 +23,26 @@ def test_cmd_g7_run_result(case, status, outcome, exit_code):
     team.save_record(team.dir / LANDING_FILE, {"time": "waiting", "g7": [{"step": "check", "command": "check"}]})
     path = team.root / "results/integration.jsonl"
     ports.files.ensure_folder(path.parent)
-    ports.files.write_text(path, '{"name":"earlier"}\n')
+    seed = {"id": "earlier-id", "name": "earlier", "outcome": "pass", "revision": "old", "scope": "integration",
+            "at": "1970-01-01T00:01:39Z", "actor": "codeteam-land", "evidence": []}
+    ports.files.write_text(path, json.dumps(seed) + "\n")
     with pytest.raises(SystemExit) as stopped:
         cmd_g7_run(ports, team, None)
     assert stopped.value.code == exit_code
     log = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
     assert len(log) == 1
     assert datetime.fromisoformat(log[0]["time"]).timestamp() == 100
-    assert log[0] =={"time": log[0]["time"], "result": "g7-passed", "outcome": outcome, "commit": "tip"}
-    assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [
-        {"name": "earlier"},
-        {"name": "g7-passed", "outcome": outcome, "revision": "tip", "scope": "integration",
-         "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": [f"land/landed.log@{log[0]['time']}"]},
-    ]
+    assert log[0] == {"time": log[0]["time"], "result": "g7-passed", "outcome": outcome, "commit": "tip"}
+    rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
+    assert len(rows) == 2 and rows[0] == seed
+    ids = [row["id"] for row in rows]
+    assert len(ids) == len(set(ids))
+    assert all(isinstance(row["id"], str) and re.fullmatch(r"[a-z0-9-]{1,40}", row["id"])
+               and row["id"].startswith(row["name"] + "-") for row in rows)
+    rows[-1].pop("id")
+    assert rows[-1] == {"name": "g7-passed", "outcome": outcome, "revision": "tip", "scope": "integration",
+                        "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                        "evidence": [f"land/landed.log@{log[0]['time']}"]}
 
 
 @pytest.mark.parametrize("passed,comments,no_new_failure,name", [
@@ -50,21 +58,26 @@ def test_record_publish_evidence_result(case, passed, comments, no_new_failure, 
     ports.proc.programs["git"] = lambda call: (0, Result(0, b"tip\n"))
     path = team.root / "results/integration.jsonl"
     ports.files.ensure_folder(path.parent)
-    ports.files.write_text(path, '{"name":"earlier"}\n')
+    seed = {"id": "earlier-id", "name": "earlier", "outcome": "pass", "revision": "old", "scope": "integration",
+            "at": "1970-01-01T00:01:39Z", "actor": "codeteam-land", "evidence": []}
+    ports.files.write_text(path, json.dumps(seed) + "\n")
     record_publish_evidence(ports, team, {"change_id": "A", "zone": "a", "commit": "C"}, passed, comments, no_new_failure)
     assert ports.history.wuji.evidence == {"tip": {name or "g7-passed"}}
     rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
-    if name is None:
-        assert rows == [{"name": "earlier"}]
-    else:
+    assert len(rows) == (1 if name is None else 2) and rows[0] == seed
+    ids = [row["id"] for row in rows]
+    assert len(ids) == len(set(ids))
+    assert all(isinstance(row["id"], str) and re.fullmatch(r"[a-z0-9-]{1,40}", row["id"])
+               and row["id"].startswith(row["name"] + "-") for row in rows)
+    if name is not None:
         log = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
         assert len(log) == 1
         assert datetime.fromisoformat(log[0]["time"]).timestamp() == 100
-        assert log[0] =={"time": log[0]["time"], "result": name, "outcome": "pass", "commit": "tip"}
-        assert rows == [{"name": "earlier"},
-                        {"name": name, "outcome": "pass", "revision": "tip", "scope": "integration",
-                         "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
-                         "evidence": [f"land/landed.log@{log[0]['time']}"]}]
+        assert log[0] == {"time": log[0]["time"], "result": name, "outcome": "pass", "commit": "tip"}
+        rows[-1].pop("id")
+        assert rows[-1] == {"name": name, "outcome": "pass", "revision": "tip", "scope": "integration",
+                            "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                            "evidence": [f"land/landed.log@{log[0]['time']}"]}
 
 
 def test_publish_jin_result(case):
@@ -85,9 +98,11 @@ def test_publish_jin_result(case):
     log = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
     assert len(log) == 1
     assert datetime.fromisoformat(log[0]["time"]).timestamp() == 100
-    assert log[0] =={"time": log[0]["time"], "result": "ccjin-proven", "outcome": "pass", "commit": tip}
+    assert log[0] == {"time": log[0]["time"], "result": "ccjin-proven", "outcome": "pass", "commit": tip}
     path = team.root / "results/integration.jsonl"
-    assert [json.loads(line) for line in ports.files.read_text(path).splitlines()] == [
-        {"name": "ccjin-proven", "outcome": "pass", "revision": tip, "scope": "integration",
-         "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": [f"land/landed.log@{log[0]['time']}"]},
-    ]
+    rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
+    assert len(rows) == 1
+    result_id = rows[0].pop("id")
+    assert isinstance(result_id, str) and re.fullmatch(r"[a-z0-9-]{1,40}", result_id) and result_id.startswith("ccjin-proven-")
+    assert rows == [{"name": "ccjin-proven", "outcome": "pass", "revision": tip, "scope": "integration",
+                     "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": [f"land/landed.log@{log[0]['time']}"]}]
