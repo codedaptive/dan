@@ -9,8 +9,9 @@ from dan.failures.failing_files import lane_failing_files
 from dan.zone._file_seconds import _file_seconds
 from dan.zone.read_test_seconds import read_test_seconds
 from dan.zone.append_commit_record import append_commit_record
-from dan.zone.constants import LISTED
+from dan.zone.is_listing_run import is_listing_run
 from dan.zone.load_span import LoadSpan
+from dan.zone.record_listing_path import record_listing_path
 from dan.zone.record_path import record_path
 from dan.zone.storage import write_in_place
 
@@ -51,6 +52,8 @@ def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime,
     } | clock.record(ports.clock.monotonic() - t0)
     if kinds := ports.rules.kinds_mode(ports.env):
         record["kinds"] = kinds
-    write_in_place(record_path(root, key), json.dumps(record, indent=1) + "\n", ports=ports)
-    if result != LISTED:
+    listing = is_listing_run(ports.env)
+    path = record_listing_path(root, key) if listing else record_path(root, key)
+    write_in_place(path, json.dumps(record, indent=1) + "\n", ports=ports)
+    if not listing:
         append_commit_record(root, key, record, ports=ports)

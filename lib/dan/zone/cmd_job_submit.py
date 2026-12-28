@@ -15,6 +15,7 @@ from dan.zone.enqueue import enqueue
 from dan.zone.ensure_runner import ensure_runner
 from dan.zone.guard_paths import guard_paths
 from dan.zone.guard_run import guard_run
+from dan.zone.is_listing_run import is_listing_run
 from dan.zone.jin_team import jin_team
 from dan.zone.lane_nameless import lane_nameless
 from dan.zone.new_job import new_job
@@ -23,6 +24,7 @@ from dan.zone.pause_until import pause_until
 from dan.zone.read_job import read_job
 from dan.zone.read_jobs import read_jobs
 from dan.zone.record_hit import record_hit
+from dan.zone.record_listing_path import record_listing_path
 from dan.zone.record_path import record_path
 from dan.zone.refused_text import refused_text
 from dan.zone.run_dir_group import run_dir_group
@@ -104,7 +106,9 @@ def _submit(root, o, test_args, deadline, use_jin, dir_refusal, *, ports):
         tree_hash = code_hash(root, None, snapshot(root, ports=ports), ports=ports)
     q = ports.queue
     joined = any(j["kind"] == "run" and j["state"] in ("queued", "running") and j["worktree"] == str(root)
-                 and j["key"] == o["key"] and j["command"] == o["cmd"] for j in read_jobs(q, ports=ports)) if ports.files.exists(q) else False
+                 and j["key"] == o["key"] and j["command"] == o["cmd"]
+                 and is_listing_run(j.get("env") or {}) == is_listing_run(ports.env)
+                 for j in read_jobs(q, ports=ports)) if ports.files.exists(q) else False
     try:
         refusal = _guard_refusal(root, o["key"], tree_hash, joined, ports=ports)
     except RunSlotMissing as e:
@@ -118,7 +122,7 @@ def _submit(root, o, test_args, deadline, use_jin, dir_refusal, *, ports):
 
 def _queue_job(root, o, test_args, deadline, use_jin, *, ports):
     q = ports.queue
-    record = str(record_path(root, o["key"]))
+    record = str(record_listing_path(root, o["key"]) if is_listing_run(ports.env) else record_path(root, o["key"]))
     ticket = why = None
     try:
         ticket, written = enqueue(q, new_job(root, o, ports=ports), o["single"], ports=ports, prove=use_jin)
