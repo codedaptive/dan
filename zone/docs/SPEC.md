@@ -576,9 +576,8 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `recorded` holds, or that lies under a folder `recorded` holds, is skipped too when the folder already checks it out:
   a parent folder of it is in `have`, or it has no `/` and is a file in `tree` (the cone always checks out top-level
   files). A path `recorded` lacks is still handed on, since `ccwuji need` records it on the request.
-- `widen_state(folder, *, ports) -> tuple[Path, dict | None] | None` (`lib/dan/zone/widen_request.py`): None when `folder` has no
-  `.git` file reading `gitdir: <git dir>` (a relative git dir is taken from `folder`), is too shallow to have a team root at `folder.parents[2]`, or has no land record
-  `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<git dir>/codeteam-widen.json` (a Wuji request folder's record)
+- `widen_state(folder, *, ports) -> tuple[Path, dict | None] | None` (`lib/dan/zone/widen_request.py`): None when the folder's `.git` is a directory, missing or unreadable, or its first line does not read `gitdir: <git dir>` with a non-empty git dir. Shared's `dan.paths.git.git_dir` reads that line; a relative git dir is taken from `folder` and resolved, and a git dir that cannot be resolved or resolves to `folder` itself is none. None also when the folder is too shallow to have a team root at `folder.parents[2]` or has no land record
+  `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<resolved git dir>/codeteam-widen.json` (a Wuji request folder's record)
   (`{"own_files": [sorted paths], "manifest": <sha256 of the manifest `CODETEAM_MANIFEST` names, or None>, "commit": <`git rev-parse HEAD`>}`,
   written by `widen_request` only after a widen that exits 0), and that record as it would be now (None when the land
   record, the own files or the commit id cannot be read). Own files include committed, changed and untracked paths.
@@ -1633,7 +1632,7 @@ it is honoured only when `ZONE_CHECK_CMD` is set and no `TARGET` is given.
 `ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
 and 7 (COULD_NOT_RUN) when the check command exits 5 (it could not run); it then prints the verdict lines and
 `zone-check: could not run (<command>)`. It exits 5 (REFUSED) when the folder's Wuji record
-(`wuji-folder.json` in its git dir) exists but cannot be read or is refused by shared's folder record reader: invalid or deeply nested JSON, a non-object, an unknown or missing kind, a non-string or missing zone, path lists that are not lists of strings, or a present `base` that is not a lowercase 40-hex commit id. It prints one line to stderr naming the file, the reason and that the folder needs cutting again. A missing record means the folder is not a Wuji request folder; a valid record of kind `zone` or `attempt` is not a request record either.
+(`wuji-folder.json` in its git dir) exists but cannot be read or is refused by shared's folder record reader: invalid or deeply nested JSON, a non-object, an unknown or missing kind, a non-string or missing zone, path lists that are not lists of strings, or a present `base` that is not a lowercase 40-hex commit id. It also exits 5 when the folder's `.git` file exists but cannot be read, or the record's existence cannot be checked. It prints one line to stderr naming the file, the reason and that the folder needs cutting again. A missing record means the folder is not a Wuji request folder; a valid record of kind `zone` or `attempt` is not a request record either.
 
 A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
 with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
