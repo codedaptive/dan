@@ -30,15 +30,16 @@ def bounded_lock(files, clock, path: FilePath, *, log: FilePath, bound: float = 
         tool = "ccdan"
         reason = "lock-wait"
         try:
-            append_fault(files, clock, log, tool=tool, version=dan_version(), reason=reason,
-                         folder=str(path) if pid is None else f"{path} pid {pid}", minutes_lost=elapsed / 60,
-                         lock_bound=max(bound - elapsed, 0))
+            record = append_fault(files, clock, log, tool=tool, version=dan_version(), reason=reason,
+                                  folder=str(path) if pid is None else f"{path} pid {pid}",
+                                  minutes_lost=elapsed / 60, lock_bound=max(bound - elapsed, 0))
         except OSError:
             pass
         else:
             if orchestrator is not None and send is not None:
                 try:
-                    raise_repeated_fault(files, clock, log, reason, orchestrator, send, tool=tool, team=team)
+                    raise_repeated_fault(files, clock, log, reason, orchestrator, send,
+                                         tool=tool, team=team, record=record)
                 except Exception:
                     pass
         raise FileError(errno.ETIMEDOUT, f"Lock still held after {bound:g} seconds", str(path))

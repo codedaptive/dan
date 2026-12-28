@@ -12,7 +12,7 @@ from dan.manifest.mirror_on import mirror_on
     pytest.param({"mirror_remote": "https://example.com/x.git"}, False, True, id="url"),
     pytest.param({"mirror_remote": "backup"}, False, True, id="name"),
     pytest.param({"mirror_remote": "none"}, False, False, id="none-remote"),
-    pytest.param({"mirror_remote": " none "}, False, True, id="none-remote-padded"),
+    pytest.param({"mirror_remote": " none "}, False, True, id="padded-none-is-on"),
     pytest.param({"local_only": True, "mirror_remote": "https://example.com/x.git"}, False, False, id="local-only"),
     pytest.param({"local_only": False}, False, True, id="local-only-false"),
     pytest.param({"mirror_remote": "https://example.com/x.git"}, True, False, id="effective-save-push"),

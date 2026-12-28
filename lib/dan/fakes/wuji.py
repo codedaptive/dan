@@ -8,6 +8,7 @@ from pathlib import Path
 from dan.fakes.clock import FakeClock
 from dan.fakes.wuji_can_promote import wuji_can_promote
 from dan.fakes.wuji_check_movers import wuji_check_movers
+from dan.fakes.wuji_checked_out import wuji_checked_out
 from dan.fakes.wuji_config import wuji_config
 from dan.fakes.wuji_holds import wuji_holds
 from dan.fakes.wuji_push_protected import wuji_push_protected
@@ -531,15 +532,10 @@ class FakeWuji:
         self._ref("refs/heads/" + self.config[2], self.integration)
         return _ok("back-out", "backed-out", integration=self.integration)
 
-    def _checked_out(self, repo, ref):
-        if self.git:
-            return [w.path for w in self.git.worktrees(repo) if w.branch == ref]
-        return [str(repo)] if self.checked_out else []
-
     def publish(self, repo, *, push=True):
         _, base, _, _, remote, *_ = self.config
         ref = "refs/heads/" + base
-        paths = self._checked_out(repo, ref)
+        paths = wuji_checked_out(self, repo, ref)
         if paths:
             _refuse("publish", Refusal.CHECKED_OUT, pushed=False, branch=base, checked_out=paths,
                     lines=[f"{base} is checked out at {' and '.join(paths)}, so moving it would leave "
