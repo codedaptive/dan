@@ -14,6 +14,7 @@ from dan.landing.folders.retirement import retire_request
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.shared.commands import git
 from dan.landing.shared.records import open_records
+from dan.landing.shared.refused_exit import RefusedExit
 from dan.model.errors import JjError
 from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.landing import LandingPorts
@@ -71,6 +72,8 @@ def _keep_reason(ports: LandingPorts, team: Team, rec: dict, tip: str) -> str | 
         remove_request_tree(ports, team, rec, drop=True)
     except (JjError, OSError) as error:
         return str(error)
+    except RefusedExit as error:
+        return f"{error.message} (exit {error.code})"
     except SystemExit:
         return f"{tree} is still there"
     return None
