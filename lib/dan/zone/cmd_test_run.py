@@ -1,6 +1,7 @@
 """Prove a Jin worktree or run a test command under the hang watch."""
 import re as _re
 import sys
+from functools import partial
 from pathlib import Path
 
 from dan.zone.ports import local_time
@@ -9,6 +10,7 @@ from dan.zone.read_duration_line import read_duration_line
 from dan.zone._test_options import _test_options
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
+from dan.zone.bounded_sample import BoundedSample
 from dan.zone.cargo_filtered_none import cargo_filtered_none
 from dan.zone.ccjin_unselected import ccjin_unselected
 from dan.zone.commit_state import commit_state
@@ -169,7 +171,8 @@ def _run(root, key, salt, scope_arg, cmd, cached, refusal, *, ports):
 
     join = ports.proc.pump_lines(pid, output)
     try:
-        rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(pid, load, ports=ports),
+        tree = BoundedSample(partial(ports.tree_cpu, pid), max(poll, 1.0))
+        rc, reason = hang_wait(pid, watch, ports.clock.monotonic, lambda: hang_sample(load, tree),
                                poll, ports=ports, stopped=run_stopped(ports))
         if rc is None:
             rc = stop_tree(pid, 10 if reason is None else 15, ports=ports)
