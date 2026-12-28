@@ -4,6 +4,7 @@ input="$(cat)"
 line=""
 hook="${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/capture-metrics.sh"
 [ -x "$hook" ] || hook="$(dirname "$0")/../share/claude-hooks/capture-metrics.sh"
+export CLAUDE_METRICS_DIR="${CLAUDE_METRICS_DIR:-$HOME/.local/state/ccdan/statusline}"
 if [ -x "$hook" ]; then
     line="$(printf '%s' "$input" | "$hook" 2>/dev/null)"
 fi
