@@ -11,26 +11,33 @@ from dan.model.fault_record import FaultRecord
 from dan.paths.fault_log import fault_log_path
 
 
-@pytest.mark.parametrize("tool, version, reason, folder, detail, expected", [
-    pytest.param("ccjin", "2.3.1", "timeout", "/w/a", None, '{"time": "2025-12-06T05:46:40Z", "tool": "ccjin", "version": "2.3.1", "reason": "timeout", "folder": "/w/a", "minutes_lost": 2.5}\n', id="worked-example"),
-    pytest.param("ccjin", "2.3.1", "timeout", "/w/a", "unlocked", '{"time": "2025-12-06T05:46:40Z", "tool": "ccjin", "version": "2.3.1", "reason": "timeout", "folder": "/w/a", "minutes_lost": 2.5, "detail": "unlocked"}\n', id="worked-example-detail"),
-    pytest.param("ccjin", "2.3.1", "timeout", "a" * 500, None, None, id="500-kept"),
-    pytest.param("ccjin", "2.3.1", "timeout", "a" * 100000 + "/tail", None, None, id="long-tail"),
-    pytest.param("ccjin", "2.3.1", "timeout", "界" * 100000 + "/tail", None, None, id="long-unicode-tail"),
-    pytest.param("h" + "x" * 5000 + "T", "界" + "😀" * 5000 + "T", "h" + "r" * 5000 + "T", "/w/a", None, None, id="long-tool-version-reason"),
-    pytest.param("h" + "x" * 5000 + "T", "界" + "😀" * 5000 + "T", "h" + "界" * 5000 + "T", "a" * 100000 + "/tail", None, None, id="every-field-long"),
+@pytest.mark.parametrize("tool, version, reason, folder, detail, expected, identity", [
+    pytest.param("ccjin", "2.3.1", "timeout", "/w/a", None, '{"time": "2025-12-06T05:46:40Z", "tool": "ccjin", "version": "2.3.1", "reason": "timeout", "folder": "/w/a", "minutes_lost": 2.5}\n', None, id="worked-example"),
+    pytest.param("ccjin", "2.3.1", "timeout", "/w/a", "unlocked", '{"time": "2025-12-06T05:46:40Z", "tool": "ccjin", "version": "2.3.1", "reason": "timeout", "folder": "/w/a", "minutes_lost": 2.5, "detail": "unlocked"}\n', None, id="worked-example-detail"),
+    pytest.param("ccjin", "2.3.1", "timeout", "/w/a", None, None, "sid-1", id="with-id"),
+    pytest.param("ccjin", "2.3.1", "timeout", "a" * 500, None, None, None, id="500-kept"),
+    pytest.param("ccjin", "2.3.1", "timeout", "a" * 100000 + "/tail", None, None, None, id="long-tail"),
+    pytest.param("ccjin", "2.3.1", "timeout", "界" * 100000 + "/tail", None, None, None, id="long-unicode-tail"),
+    pytest.param("h" + "x" * 5000 + "T", "界" + "😀" * 5000 + "T", "h" + "r" * 5000 + "T", "/w/a", None, None, None, id="long-tool-version-reason"),
+    pytest.param("h" + "x" * 5000 + "T", "界" + "😀" * 5000 + "T", "h" + "界" * 5000 + "T", "a" * 100000 + "/tail", None, None, None, id="every-field-long"),
 ])
-def test_format_fault_line(tool, version, reason, folder, detail, expected):
-    record = FaultRecord(1765000000.0, tool, version, reason, folder, 2.5)
+def test_format_fault_line(tool, version, reason, folder, detail, expected, identity):
+    record = FaultRecord(1765000000.0, tool, version, reason, folder, 2.5, **({"id": identity} if identity else {}))
     line = format_fault_line(record) if detail is None else format_fault_line(record, detail=detail)
     assert len(line.encode("utf-8")) <= 2048
     assert line.endswith("\n") and line.count("\n") == 1
     if expected is not None:
         assert line == expected
     parsed = json.loads(line)
-    assert list(parsed) == ["time", "tool", "version", "reason", "folder", "minutes_lost"] + (
-        ["detail"] if detail is not None else []
-    )
+    assert set(parsed) == set(["time", "tool", "version", "reason", "folder", "minutes_lost"] +
+                              (["detail"] if detail is not None else []) + (["id"] if identity else []))
+    if identity:
+        assert parsed["id"] == identity
+        assert parse_fault_line(line).id == identity
+        without_id = {key: value for key, value in parsed.items() if key != "id"}
+        assert parse_fault_line(json.dumps(without_id)).id is None
+        assert record == FaultRecord(1765000000.0, tool, version, reason, folder, 2.5)
+        assert "id=" not in repr(record)
     if detail is not None:
         assert parsed["detail"] == detail
     for key, given in (("tool", tool), ("version", version), ("reason", reason)):

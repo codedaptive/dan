@@ -12,7 +12,7 @@ from dan.model.lock_wait_bound import LOCK_WAIT_BOUND
 
 def append_fault(files, clock, path: str | Path, *, tool: str, version: str, reason: str,
                  folder: str, minutes_lost: float, lock_bound: float | None = None) -> FaultRecord:
-    record = FaultRecord(float(floor(clock.now())), tool, version, reason, folder, minutes_lost)
+    record = FaultRecord(float(floor(clock.now())), tool, version, reason, folder, minutes_lost, id=clock.new_sid())
     line = format_fault_line(record)
     files.ensure_folder(Path(path).parent)
     try:

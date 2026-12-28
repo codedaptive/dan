@@ -206,6 +206,7 @@ def test_append_fault_held(request, files, lock_clock, record_folder, wait_clock
     assert result.reason == "timeout"
     assert json.loads(lines[0])["reason"] == "timeout"
     assert json.loads(lines[0])["detail"] == "unlocked"
+    assert isinstance(result.id, str) and result.id and result.id == json.loads(lines[0])["id"]
 
 
 def test_append_fault_round_trip(fault_log):
@@ -213,15 +214,21 @@ def test_append_fault_round_trip(fault_log):
     clock.sleep(0.75)
     first = append_fault(files, clock, path, tool="ccjin", version="2.3.1", reason="timeout",
                          folder="/w/a", minutes_lost=2.5)
+    twin = append_fault(files, clock, path, tool="ccjin", version="2.3.1", reason="timeout",
+                        folder="/w/a", minutes_lost=2.5)
     clock.sleep(60)
     second = append_fault(files, clock, path, tool="ccwuji", version="1.0", reason="error",
                           folder="/w/b", minutes_lost=0.0)
     long = append_fault(files, clock, path, tool="h" + "x" * 500 + "T", version="2.3.1", reason="timeout",
                         folder="f" * 3000 + "/end", minutes_lost=1.0)
-    assert first == FaultRecord(1765000000.0, "ccjin", "2.3.1", "timeout", "/w/a", 2.5)
+    assert first == twin == FaultRecord(1765000000.0, "ccjin", "2.3.1", "timeout", "/w/a", 2.5)
     assert second == FaultRecord(1765000060.0, "ccwuji", "1.0", "error", "/w/b", 0.0)
     assert long.folder.endswith("/end") and len(long.folder) < 2048
-    assert read_faults(files, path, 1764999999, 1765003601) == [first, second, long]
+    lines = files.read_text(path).splitlines()
+    for record, line in zip((first, twin, second, long), lines):
+        assert isinstance(record.id, str) and record.id and record.id == json.loads(line)["id"]
+    assert first.id != twin.id
+    assert read_faults(files, path, 1764999999, 1765003601) == [first, twin, second, long]
 
 
 @pytest.mark.parametrize("start, end, expected", [

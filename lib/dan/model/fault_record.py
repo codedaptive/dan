@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from __future__ import annotations
+
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -9,3 +11,4 @@ class FaultRecord:
     reason: str
     folder: str
     minutes_lost: float
+    id: str | None = field(default=None, compare=False, repr=False)

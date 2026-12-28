@@ -10,7 +10,6 @@ class FakeLedger:
     def __init__(self, files):
         self.files = files
         self.rows: dict[str, list[list[str]]] = {}
-        # The same agent id can describe different work after a coordinator restart.
         self.helpers: dict[tuple[str, str], tuple[str, str, str]] = {}
         self.orders: dict[tuple[str, str], float] = {}
         self.directories = {}
@@ -20,6 +19,7 @@ class FakeLedger:
         self.occupied = set()
         self.activity = {}
         self.local, self.remote, self.unmirrored = [], [], []
+        self.held_branches = []
         self.begin_round()
 
     def patrol_team(self, team):
@@ -85,4 +85,4 @@ class FakeLedger:
         return self.activity.get(path, 0.0)
 
     def branch_leftovers(self, team, snapshot) -> BranchLeftovers:
-        return BranchLeftovers(self.local, self.remote, self.unmirrored)
+        return BranchLeftovers(self.local, self.remote, self.unmirrored, self.held_branches)

@@ -6,20 +6,35 @@ from types import SimpleNamespace
 import pytest
 
 from dan.adapters.patrol import SessionLedger
+from dan.fakes.clock import FakeClock
+from dan.fakes.files import FakeFiles
+from dan.fakes.patrol import FakeLedger
 from dan.model.patrol import BranchLeftovers, LaneStates
 
 
 @pytest.mark.parametrize(
-    "result, held",
+    "kind, held",
     [
-        pytest.param((["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], []), [], id="eight-elements"),
-        pytest.param((["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], [], ["refs/backup/wo/a"]),
-                     ["refs/backup/wo/a"], id="nine-elements"),
+        pytest.param("session-eight", [], id="session-eight-elements"),
+        pytest.param("session-nine", ["refs/backup/wo/a"], id="session-nine-elements"),
+        pytest.param("memory-default", [], id="memory-default"),
+        pytest.param("memory-held", ["refs/backup/wo/a"], id="memory-held"),
     ],
 )
-def test_branch_leftovers_held(result, held):
-    runtime = SimpleNamespace(branch_leftovers=lambda team, snapshot: result)
-    assert SessionLedger(runtime).branch_leftovers("team", "snapshot") == BranchLeftovers(
+def test_branch_leftovers_held(kind, held):
+    if kind.startswith("session"):
+        result = (["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], [])
+        if kind == "session-nine":
+            result += (["refs/backup/wo/a"],)
+        ledger = SessionLedger(SimpleNamespace(branch_leftovers=lambda team, snapshot: result))
+    else:
+        ledger = FakeLedger(FakeFiles(clock=FakeClock()))
+        ledger.local = ["local"]
+        ledger.remote = ["remote"]
+        ledger.unmirrored = ["unmirrored"]
+        if kind == "memory-held":
+            ledger.held_branches = ["refs/backup/wo/a"]
+    assert ledger.branch_leftovers("team", "snapshot") == BranchLeftovers(
         ["local"], ["remote"], ["unmirrored"], held
     )
 
