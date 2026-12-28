@@ -17,3 +17,8 @@ from dan.testing.deck import fake_deck
 ])
 def test_expand_user(path, expected):
     assert expand_user(fake_deck(), path) == expected()
+
+
+def test_expand_user_known_user():
+    loop.files.homes["bob"] = str(loop.root / "bob")
+    assert expand_user(fake_deck(), "~bob/x") == loop.root / "bob" / "x"

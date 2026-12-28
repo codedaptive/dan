@@ -1,16 +1,17 @@
 import json
 from collections.abc import Container
 
+from dan.model.lock_holder_pid import lock_holder_pid
+
 
 def read_lock_holder(text: str, alive: Container[int]) -> dict | None:
+    pid = lock_holder_pid(text)
+    if pid is None or pid not in alive:
+        return None
     try:
-        record = json.loads(text)
+        command = json.loads(text).get("command")
     except (ValueError, RecursionError):
         return None
-    if not isinstance(record, dict):
-        return None
-    pid = record.get("pid")
-    command = record.get("command")
-    if type(pid) is not int or pid not in alive or not isinstance(command, str):
+    if not isinstance(command, str):
         return None
     return {"pid": pid, "command": command}
