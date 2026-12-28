@@ -17,6 +17,14 @@ BODIES = {
     "zone/tests/integration/land-pytest-only.py": "import os\n\ndef test_x():\n    assert os.path\n",
     "zone/tests/integration/land-main.py": "def test_x():\n    assert True\n\nif __name__ == '__main__':\n    pass\n",
     "zone/tests/integration/land-exit.py": "import sys\n\ndef test_x():\n    assert True\n\nsys.exit(0)\n",
+    "hz/tests/integration/test_uses.py": "from team_support import helper\nimport plain_support\n\ndef test_x():\n    assert helper\n",
+    "hz/tests/integration/test_more.py": "from . import (\n    plain_support,\n    deep_support,\n)\n\ndef test_y():\n    assert deep_support\n",
+    "hz/tests/integration/team_support.py": "def helper():\n    return 1\n",
+    "hz/tests/integration/plain_support.py": "X = 1\n",
+    "hz/tests/integration/deep_support.py": "Y = 2\n",
+    "hz/tests/integration/conf_support.py": "X = 1\n",
+    "hz/tests/integration/conftest.py": "from conf_support import X\n",
+    "hz/tests/integration/land-run.py": "print('ok')\n",
 }
 
 
@@ -58,6 +66,16 @@ BODIES = {
     ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),
     ("zone/sub", True, "integration", [("script", "zone/sub/tests/integration/land-deep.py")], []),
     ("pkgbuild", False, "unit", [], []),
+    pytest.param("hz/tests/integration", False, "integration",
+                 [("py", "hz/tests/integration"), ("script", "hz/tests/integration/land-run.py")], [],
+                 id="sibling_helpers_folder"),
+    pytest.param("hz/tests/integration/team_support.py", True, "integration", [], [], id="from_import_helper"),
+    pytest.param("hz/tests/integration/team_support.py", False, "integration", [], [], id="unowned_helper_as_dir"),
+    pytest.param("hz/tests/integration/deep_support.py", True, "integration", [], [], id="multiline_relative_import_helper"),
+    pytest.param("hz/tests/integration/plain_support.py", True, "integration", [], [], id="plain_import_helper"),
+    pytest.param("hz/tests/integration/conf_support.py", True, "integration", [], [], id="conftest_import_helper"),
+    pytest.param("hz/tests/integration/land-run.py", True, "integration",
+                 [("script", "hz/tests/integration/land-run.py")], [], id="standalone_script"),
     pytest.param("pkg/tests/integration", True, "unit", [], [
         ("pkg/tests/integration/test_a.py", "integration"),
         ("pkg/tests/integration/sub/test_b.py", "integration"),
@@ -68,7 +86,12 @@ def test_plan(zone_ports, plan_tree, rel, owned, group, runs, skipped):
         fake_tree(zone_ports.files, plan_tree / rel, dict.fromkeys((
             "test_a.py", "sub/test_b.py", ".hidden/test_h.py", "__pycache__/test_c.py", "notes.txt",
         ), ""))
-    if rel in BODIES:
+    if rel.startswith("hz/"):
+        for name, body in BODIES.items():
+            if name.startswith("hz/"):
+                zone_ports.files.ensure_folder((plan_tree / name).parent)
+                zone_ports.files.write_atomic(plan_tree / name, body)
+    elif rel in BODIES:
         zone_ports.files.ensure_folder((plan_tree / rel).parent)
         zone_ports.files.write_atomic(plan_tree / rel, BODIES[rel])
     assert plan_tests(plan_tree / rel, rel, owned, group, ports=zone_ports) == (runs, skipped)

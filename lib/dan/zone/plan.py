@@ -5,6 +5,7 @@ from pathlib import Path
 from dan.paths.is_test_name import is_test_name
 from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.zone._runs_under_pytest import _runs_under_pytest
+from dan.zone.is_imported_helper import is_imported_helper
 from dan.zone.pytest_walk import pytest_walk
 from dan.zone.storage import children, is_dir, is_file, matches
 
@@ -25,14 +26,13 @@ def _kind_folder_group(norm_dir):
 
 
 def _repo_script_kind(path, *, ports):
-    """How a file directly inside a repo test folder runs: "sh" (bash), "py" (pytest, for a script with test functions
-    that is not a program of its own: _runs_under_pytest), "script" (python3 FILE), or None (a pytest file by name,
-    which pytest runs, or conftest.py, __init__.py and other files, which do not run)."""
     name = path.name
     if name.endswith(".sh"):
         return "sh"
     if name.endswith(".py") and not is_test_name(name) and name not in REPO_TEST_NOT_SCRIPTS:
-        return "py" if _runs_under_pytest(path, ports=ports) else "script"
+        if _runs_under_pytest(path, ports=ports):
+            return "py"
+        return "helper" if is_imported_helper(path, ports=ports) else "script"
     return None
 
 
@@ -71,6 +71,8 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, ports):
     norm = os.path.normpath(rel)
 
     def script(rel_file, kind, folder_group, gate):
+        if kind == "helper":
+            return
         if gate and folder_group != group:
             skipped.append((rel_file, folder_group))
         elif kind == "sh":
