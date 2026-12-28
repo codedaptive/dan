@@ -80,6 +80,7 @@ def test_codex_mcp(steps, changes, remaining, environ, refusal, shared_files):
         assert ("/opt/codex/bin/codex", "mcp", "list", "--json") in [argv for argv, _ in calls]
     if refusal:
         assert calls == []
+        assert list(shared_files.walk_files("/home/user/codex-home")) == []
         assert len(stderr.getvalue().splitlines()) == 1
         assert stderr.getvalue().endswith("\n")
         assert refusal in stderr.getvalue()
