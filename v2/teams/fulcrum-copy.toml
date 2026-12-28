@@ -26,7 +26,7 @@ moot-pin = "~/devlop/team-fulcrum/moot/current"
 
 [env]
 MOOT_SWIFT_XCODE = "1"
-ZONE_TEST = "python3 ~/devlop/team-codeteam-jj/design/codeteam-jj/bin/swift-test-xcode $(ZONE)"
+ZONE_TEST = "python3 ~/devlop/team-dan/design/dan/bin/swift-test-xcode $(ZONE)"
 ZONE_TEST_FLAGS = "--single --timeout 3600"
 ZONE_KEY_DIRS = "../moot-pin"
 

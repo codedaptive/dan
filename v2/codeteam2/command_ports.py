@@ -37,7 +37,7 @@ def _memory_check(manifest: Callable[[], str], scope: str, kind: str, action: st
 
 def command_ports(manifest: Callable[[], str]) -> CommandPorts:
     v1 = program.loop_session()
-    inbox = Path.home() / "devlop/team-codeteam/creator-inbox.log"
+    inbox = Path.home() / ".local/state/ccdan/creator-inbox.log"
     return CommandPorts(machine.files, machine.clock, machine.proc, machine.git, os.environ, inbox,
                         print, partial(print, file=sys.stderr), program.open_team, _session, v1.cmd_await,
                         v1.post, _zones, v1._someone_inside, _route, memory_check=partial(_memory_check, manifest))

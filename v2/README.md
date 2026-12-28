@@ -35,7 +35,7 @@ When `codeteam-continue` discovers teams and checks a managed session's owner, i
 ## Running a team on v2 (runbook)
 
 ```bash
-V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
+V2=~/devlop/team-dan/design/dan/v2
 # 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
 $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
 #    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
@@ -59,7 +59,7 @@ Never `herdr server stop` the `codeteam` session by hand unless you mean to stop
 ## Use
 
 ```bash
-V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
+V2=~/devlop/team-dan/design/dan/v2
 $V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane;
                                          # each staff start waits until the one before shows its first turn,
                                          # 30 s (START_STAGGER_S) at most
@@ -202,13 +202,13 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr.
 
 ```bash
-herdr plugin link ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/plugin               # once; global to your user, inert until teams are listed
+herdr plugin link ~/devlop/team-dan/design/dan/v2/plugin               # once; global to your user, inert until teams are listed
 $EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it manages
 ```
 
 ```toml
 [[team]]
-manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
+manifest = "~/devlop/team-dan/design/dan/teams/forge.toml"
 ```
 
 `codeteam init` can add the team's `[[team]]` entry through `codeteam2.plugin_ports.register` and `dan.plugin.add_team.add_team`: `register` defaults to `autostart=False`, and init calls it without an `autostart` argument. The entry
