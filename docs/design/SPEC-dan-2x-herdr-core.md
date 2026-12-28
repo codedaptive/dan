@@ -1453,7 +1453,9 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
 Bob's priority is replacing 1.x operationally (creator #15041). Land's loop half of the parity inventory found these
 gaps. Each one either closes here or stands for the reason given.
 
-**Closed: these are built.**
+**Decided, to build.** Each item below is a settled decision, and none is built yet. Orc orders each one: halt
+identity, the restart deadline and patrol parity from loop; the handoff carry and launch-line regeneration from
+runtime. An item counts as closed when its order lands on `develop-2.x`.
 1. **Stop, halt and down check identity before acting.** Before any key, `/exit`, interrupt or kill, the loop reads
    the terminal at the recorded address (`Terminals.get`). It acts only when the terminal's labels name this team and
    this seat.
@@ -1469,18 +1471,32 @@ gaps. Each one either closes here or stands for the reason given.
    end one hour after the mark, even with mail queued or background work running. This is 1.x's
    `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
 4. **Patrol keeps 1.x's lines:**
-   - each reviewer gets a REQUEST for its waiting reviews at 4, 8, 16 and 32 hours;
+   - each reviewer gets a REQUEST for its waiting reviews at 2, 4, 8, 16 and 32 hours, as 1.x sends them.
+     - In 2.x the review wait is a squash waiting for Kong's approval.
+     - Land exposes, through its approvals interface, each squash out and not yet approved at its commit. It gives
+       the zone, the change ID, the reviewer (the guard seat) and the time the squash was made.
+     - Patrol reads only that interface, and never land's files (house rule 2).
+     - Land's interface is part of this item's build.
    - the queue runner's landing refusals are reported;
    - rebased requests, request ages and parked lines are reported.
 
    These are ported as 1.x has them, through the terminals port, and nothing is read from a screen.
 
-**Standing: no build.**
-5. **The Herdr-app view** is step 6, and its place in the order waits on Bob (question `replacement-order`).
-6. **No backup push to `refs/backup/*`.** Bob retired it (SPEC v5.5 §25 step 3, ADR 2045). This is not a gap.
-7. **The disk alarm is log-only.** Disk is not a seat's job (rules, "Disk space is not your job"), so the creator
+5. **At cutover, launch lines are regenerated** (runtime parity inventory, Orc #15142). `ccdan init` rewrites every
+   seat's launch script with 2.x's `launch_line`. The status line then gets the team folder as its one positional
+   argument (`codeteam-statusline '<team folder>'`). No launch line keeps the 1.x `questions.md` argument, and the
+   2.x status line accepts no old form (ADR 2029).
+   - Open questions need no carrying: both 2.x memory backends keep them in `team/questions.md`, the file 1.x writes.
+
+**Decided, standing: no build.**
+6. **The Herdr-app view** is step 6, and its place in the order waits on Bob (question `replacement-order`).
+7. **No backup push to `refs/backup/*`.** Bob retired it (SPEC v5.5 §25 step 3, ADR 2045). This is not a gap.
+8. **The disk alarm is log-only.** Disk is not a seat's job (rules, "Disk space is not your job"), so the creator
    NOTE stays retired.
-8. **Reboot recovery and keep-alive** come from the launchd agents of 15.7, which replace the herdr startup hook and
+9. **Reboot recovery and keep-alive** come from the launchd agents of 15.7, which replace the herdr startup hook and
    v1 cron.
-9. **Mail goes to the hc terminal (§13).** MootPush is not part of 2.0.
-10. **The docs seat's waiting status line and status's TYPING note** are display only and do not come back.
+10. **Mail goes to the hc terminal (§13).** MootPush is not part of 2.0.
+11. **No `ccdan` binary yet.** Teams run on `codeteam` and `codeteam2` in both trees, so replacing 1.x needs no
+    new name. The `ccdan` launcher the charter names comes with the candidate release (step 10). It is not a gate on
+    the switch.
+12. **The docs seat's waiting status line and status's TYPING note** are display only and do not come back.

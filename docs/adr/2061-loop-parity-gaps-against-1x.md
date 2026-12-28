@@ -23,3 +23,12 @@ A replacement must not do less than 1.x where 1.x protected work or people:
 - reviews that wait without a reminder stall landings.
 
 Everything else that differs is a deliberate change already recorded, or display only.
+
+## Amendment 1 (2026-12-27, runtime parity inventory, Orc #15142)
+
+§15.10 adds runtime's half:
+- at cutover, `ccdan init` regenerates every launch line, so the status line gets the team folder as its positional argument and the
+  old `questions.md` argument is gone (no compatibility form, ADR 2029); open questions need no carrying, since 2.x
+  keeps them in the same `team/questions.md` (corrected from the code, Orc #15187);
+- the missing `ccdan` binary stands until the candidate release (step 10), since teams run on `codeteam` and
+  `codeteam2`.
