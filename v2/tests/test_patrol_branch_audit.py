@@ -101,7 +101,7 @@ def test_findings_branch_audit(patrol_inputs, error, expected):
     pytest.param({"mirror_remote": "none"}, ["l1"], ["r1"], [], [
         "BRANCHES: 1 here and 1 on origin outside the rule, 0 not mirrored "
         "(codeteam branch-audit lists them): l1, r1",
-    ], id="mirror-remote-none"),
+    ], id="mirror-none-heads-only"),
     pytest.param({"local_only": True, "heads_remote": "gh"}, ["l1"], ["r1"], [], [
         "BRANCHES: 1 here outside the rule, 0 not mirrored (codeteam branch-audit lists them): l1",
     ], id="local-only-heads-set"),
