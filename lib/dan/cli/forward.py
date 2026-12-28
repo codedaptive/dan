@@ -7,8 +7,8 @@ from dan.model.mail import FLAG_NO_WAKE
 from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
 from dan.paths.new_stored_names import NEW_STORED
-from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from dan.team.constants import CODETEAM2
+from dan.team.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from dan.timefmt.stamp import Stamp, stamp
 
 _SESSION = env_name("CODETEAM_SESSION")

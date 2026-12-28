@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING
 
 from dan.manifest.seats import loop_seat_name
 from dan.paths.fault_log import fault_log_path
+from dan.team.record_seat_fault import record_seat_fault
 
 from .orc_send import orc_send
-from .record_seat_fault import record_seat_fault
 
 if TYPE_CHECKING:
     from .runtime import Runtime

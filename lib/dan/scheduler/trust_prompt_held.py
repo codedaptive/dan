@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 from dan.manifest.seats import loop_seat_name
 from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
+from dan.team.record_seat_fault import record_seat_fault
 
 from .orc_send import orc_send
-from .record_seat_fault import record_seat_fault
 from .screen_for_seat import screen_for_seat
 
 if TYPE_CHECKING:

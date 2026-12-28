@@ -23,12 +23,12 @@ LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55":
     ("SERIAL", ("tell the lane to start a lead now for every queued request",)),
     ("REBASED", ("a request the join moved 3 or more times", "ask its lane why it keeps moving", "whether to land it now")),
     ("OLD LEAD", ("a lead started over 4 h ago", "ask its lane whether it is stuck", "whether to split its request")),
-    ("BRANCHES", ("find whose they are; finished work's branches go (here and on GitHub)",)),
+    ("BRANCHES", ("find whose they are; finished work's branches go (here and on gh)",)),
 ])
 def test_patrol_text_finding_routing_tokens(manifest, label, action):
-    from dan.model.patrol import TEXT
+    from dan.model.patrol_text import patrol_text
 
-    text = TEXT
+    text = patrol_text("gh")
     assert f"{label}:" in text
     section = text.split(f"{label}:", 1)[1].split(". ", 1)[0]
     for token in action:

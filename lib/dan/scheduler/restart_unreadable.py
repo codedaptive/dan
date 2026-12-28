@@ -7,8 +7,8 @@ from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.manifest.seats import loop_seat_name
 from dan.model.worktree_team import worktree_team
 from dan.paths.fault_log import fault_log_path
+from dan.team.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 
-from .fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from .orc_send import orc_send
 
 if TYPE_CHECKING:

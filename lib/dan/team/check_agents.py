@@ -94,7 +94,7 @@ def _check(files, turn, rt, s, st: dict, now: float, grace_s: float) -> None:
     if not expected:
         _settle(rec)
         return
-    listed = codex_crew_agents(files, rt.team, s) if codex else _listed(files, rt, s, rec, now, grace_s)
+    listed = codex_crew_agents(files, rt, s, rec) if codex else _listed(files, rt, s, rec, now, grace_s)
     if listed is None:
         return
     if codex:

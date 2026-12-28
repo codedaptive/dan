@@ -30,7 +30,7 @@ def _destination(manifest):
 
 def command_ports():
     v1 = program.loop_session()
-    inbox = Path.home() / "devlop/team-codeteam/creator-inbox.log"
+    inbox = Path.home() / ".local/state/ccdan/creator-inbox.log"
     return CommandPorts(machine.files, machine.clock, machine.proc, machine.git, os.environ, inbox,
                         print, partial(print, file=sys.stderr), program.open_team, _session, v1.cmd_await,
                         v1.post, _zones, v1._someone_inside, _route, _destination)

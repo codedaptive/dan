@@ -8,7 +8,7 @@ from dan.failures.raise_repeated_fault import raise_repeated_fault
 from dan.model.worktree_team import worktree_team
 from dan.ports.clock import Clock
 from dan.ports.files import Files
-from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
+from dan.team.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 
 
 def record_seat_fault(files: Files, clock: Clock, path: Path | None, *, reason: str, folder: str,

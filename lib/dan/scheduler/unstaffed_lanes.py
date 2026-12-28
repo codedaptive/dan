@@ -5,9 +5,9 @@ from typing import TYPE_CHECKING
 from dan.failures.append_fault import append_fault
 from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
+from dan.team.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 
 from .constants import PROBE_S, START_GIVE_UP
-from .fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from .wakes import wakes
 
 if TYPE_CHECKING:

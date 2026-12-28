@@ -9,8 +9,8 @@ from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.proc import Proc
-from dan.scheduler.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 from dan.scheduler.mirror_job import MirrorJob
+from dan.team.fault_log_tool import FAULT_LOG_TOOL, FAULT_LOG_VERSION
 
 
 def _say_lines(text: str, say: Callable[[str], None] | None) -> None:

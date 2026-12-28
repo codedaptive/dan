@@ -10,9 +10,9 @@ from dan.model.text_without_credentials import text_without_credentials
 from dan.model.worktree_team import worktree_team
 from dan.paths.fault_log import fault_log_path
 from dan.team.constants import CT_HOME
+from dan.team.fault_log_tool import FAULT_LOG_TOOL
 from dan.timefmt.stamp import Stamp, stamp
 
-from .fault_log_tool import FAULT_LOG_TOOL
 from .orc_send import orc_send
 
 

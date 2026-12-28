@@ -8,9 +8,9 @@ from dan.model.errors import ProcessError
 from dan.ports.clock import Clock
 from dan.ports.files import Files
 from dan.ports.proc import Proc
+from dan.team.record_seat_fault import record_seat_fault
 
 from .codex_pane_transport import CodexPaneTransport
-from .record_seat_fault import record_seat_fault
 
 
 @dataclass(frozen=True)

@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 from dan.model.errors import FileError
 from dan.model.team import Session
 from dan.paths.manifest_stem import manifest_stem
+from dan.team.seat_codex_home import seat_codex_home
 
 from .prepare_point import launch_context
-from .seat_codex_home import seat_codex_home
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -22,9 +22,12 @@ def _version(name: str) -> tuple[int, ...] | None:
 def codex_plugin_root(rt: Runtime, s: Session, rec: dict, ctx: dict[str, str] | None = None) -> Path | None:
     if ctx is None:
         ctx = launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")
-    env = rt.ports.child_env() | ctx
-    home = seat_codex_home(rt, s, rec, env, lambda p: rt.files.expand_home(
-        p, env.get("HOME") or rt.files.expanduser("~", strict=True)))
+    child_env = rt.ports.child_env()
+    env = child_env | ctx
+    home = seat_codex_home(
+        rt.files, rt.clock, rt, child_env.get("HOME"), s, rec, env,
+        lambda p: rt.files.expand_home(p, env.get("HOME") or rt.files.expanduser("~", strict=True)),
+    )
     if home is None:
         return None
     folder = home / "plugins" / "cache" / f"dan-{manifest_stem(str(rt.team.manifest))}" / "ccdan"
