@@ -76,7 +76,7 @@ def test_check_agents(reviewer, all_markdown, override, note_count, has_source, 
         fault = parse_fault_line(lines[0])
         assert fault is not None
         assert (fault.reason, fault.tool, fault.folder) == ("codex-home-refused", "codeteam2", "/w/a")
-        assert st["a"].get("codex_home_refused")
+        assert st["a"].get("codex_home_refused") == "codex-home-unset"
         return
     if preset_mark:
         assert "codex_home_refused" not in st["a"]

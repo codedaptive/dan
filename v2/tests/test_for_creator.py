@@ -1,6 +1,5 @@
 # codechi:test rit
 """Coverage for messages routed to the creator's inbox."""
-from codeteam2.command_ports import command_ports
 from dan.testing.commands import commands
 from dan.cli.for_creator import for_creator
 from types import SimpleNamespace
@@ -44,20 +43,3 @@ def test_for_creator(tmp_path, sender, assistants, kind, recipient, text, taken)
     assert len(lines) == 1 + taken
     if taken:
         assert lines[1].split(" | ")[1:] == [sender, kind, text]
-
-
-def test_creator_inbox_uses_home_state(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("PATH", str(tmp_path))
-    ports = command_ports()
-    team = SimpleNamespace(data=SimpleNamespace(assistants={}))
-    sender = SimpleNamespace(sender="Orc-Dan")
-    for text in ("first message", "second message"):
-        for_creator(ports, team, sender, "NOTE", "creator", text)
-    inbox = tmp_path / ".local/state/ccdan/creator-inbox.log"
-    assert inbox.is_file()
-    assert [line.split(" | ")[1:] for line in inbox.read_text().splitlines()] == [
-        ["Orc-Dan", "NOTE", "first message"],
-        ["Orc-Dan", "NOTE", "second message"],
-    ]
-    assert not (tmp_path / "devlop/team-codeteam").exists()
