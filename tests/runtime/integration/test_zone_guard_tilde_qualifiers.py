@@ -107,6 +107,17 @@ _REDIRECTED_CONFIG = (
             ("dot-loop", "for i in 1 2; do git -C ~/r status; . f; done"),
         )
     ],
+    pytest.param("designer", "source f; git -C $HOME/r status",
+                 "GIT:git -C `$HOME/r` with a source on the line: the sourced file can set HOME, "
+                 "so the guard cannot tell which folder `$HOME/r` is; write the folder out in place of `~`",
+                 id="sourced-tilde-home-plain-designer"),
+    pytest.param("designer", "git -C ${HOME}/r status; source f",
+                 "GIT:git -C `${HOME}/r` with a source on the line: the sourced file can set HOME, "
+                 "so the guard cannot tell which folder `${HOME}/r` is; write the folder out in place of `~`",
+                 id="sourced-tilde-home-braced-designer"),
+    *(pytest.param(seat, "c=source; $c f; git -C ~/r status", _SOURCED_TILDE_R,
+                   id=f"sourced-tilde-variable-{seat}")
+      for seat in ("orc", "designer")),
     pytest.param("designer", "ls ~/r(N)",
                  "the guard could not read the zsh glob qualifier `~/r(N)`; name the files without the qualifier",
                  id="ls-tilde-qualifier-designer"),
