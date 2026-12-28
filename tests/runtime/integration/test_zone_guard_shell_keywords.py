@@ -80,6 +80,7 @@ def test_glob_bodies_spend_substitution_budget(guard, monkeypatch):
     pytest.param("declare PS4[x=0]='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-declare-subscript-equals"),
     pytest.param("let 'PS4[x=0]=1'; set -x; true", "message:PS4", id="ps4-let-subscript-equals-target"),
     pytest.param("declare -n r=PS4; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-nameref"),
+    pytest.param("declare -n r; r=PS4; r='$(touch {bf})'; set -x; true", "message:PS4", id="ps4-nameref-late-target"),
     pytest.param("PS4='+ x '; set -x; true", None, id="ps4-literal-allowed"),
     pytest.param("cat <<EOF\nit's $(rm {bf})", "message:command substitution", id="u1-unterminated-heredoc"),
     pytest.param("echo " + "$(echo " * 600 + "true" + ")" * 600, "message:command substitution", id="u1-deep-nesting"),
