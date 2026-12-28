@@ -633,7 +633,9 @@ need `read-write`. The status bar's count is not a verb and is never gated (§10
   handoff too, so a policy granting `handoff` none still refuses it. `handoff_readable(manifest, seat, *, environ,
   machine_toml, manifest_path, files=None) -> str | None`, in `dan.program.verb_access`, answers from the same check
   whether `seat` can read its own handoff: `None` when it can, else the refusal reason. `seat` overrides
-  `CODETEAM_SESSION`, and `environ` carries `CODETEAM_TEAM`. Init's carry and `check-team` (§15.10 item 2) use it. For `handoff --read`, the target is
+  `CODETEAM_SESSION`, and `environ` carries `CODETEAM_TEAM`. Init's carry and `check-team` (§15.10 item 2) use it.
+  The cross-zone test `tests/integration/test_rit_runtime_handoff_readable.py` checks the runtime port against the real
+  access check with a scratch policy granting `handoff` none. For `handoff --read`, the target is
   resolved first, and the checks then run in this order (loop #8200):
   1. A display name two seats share is refused, naming their seat keys, before any access check (the "named target
      is one seat" bullet below).
