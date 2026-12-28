@@ -675,6 +675,19 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     orchestrator stays open so it can send creator the request (its creator line names team codeteam's manifest,
     not this one). A manifest that cannot be read is never read as an empty table that grants the wider rights of
     an ordinary seat.
+    **Option A: the team roots leave the protected set.** While the manifest cannot be read, the guard cannot find
+    the team folder (`team_root` is None). So the team roots leave the protected set for every session: `team/roles`,
+    `team/claude`, `team/v2`, `team/launch`, `team/HALTED` and `team/team.json`. Only the global roots stay refused:
+    the install, the `~/.claude` files, `~/.config/herdr`, `~/.local/bin` and the rest.
+    - The staff refusal above still closes every staff seat.
+    - The orchestrator stays open.
+    - A lane stays inside its own walls.
+    - A session with no `CODETEAM_SESSION` (no seat of this team) gets the same answer as any other: no team roots,
+      the global roots refused, and no staff refusal, since it is not a staff seat.
+
+    This is the existing behaviour, accepted as it is. No new refusal is added unless a failure is shown (creator
+    #14962, Coord-hooks #14954; ADR 2060). Repair and messaging stay open. A real write outside a seat's scope in
+    this state goes to the orchestrator as a concrete case.
   - **Only the integrator lands and publishes** (Bob, 2026-12-10, via creator #30157, decision 2 of the Dan gap list;
     the charter's always-true 4; Orc-Codeteam-jj #30207). `ccwuji land`, `ccwuji publish` and `ccwuji publish-hotfix`
     are refused to every session but the integrator's: the manifest assistant whose agent is `integration-builder`.

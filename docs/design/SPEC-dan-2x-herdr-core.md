@@ -1446,3 +1446,41 @@ landed. Pieces 15.1 and 15.2 come first; 15.3 to 15.6 can then run side by side;
    (step 6) is the one exception.
 3. What §15.2 and §15.4 retire is deleted, each confirmed by its lane first (§7).
 4. The observation of §15.8 is recorded in §2.
+
+
+### 15.10 Gaps against 1.x (loop parity inventory, Orc #15104)
+
+Bob's priority is replacing 1.x operationally (creator #15041). Land's loop half of the parity inventory found these
+gaps. Each one either closes here or stands for the reason given.
+
+**Closed: these are built.**
+1. **Stop, halt and down check identity before acting.** Before any key, `/exit`, interrupt or kill, the loop reads
+   the terminal at the recorded address (`Terminals.get`). It acts only when the terminal's labels name this team and
+   this seat.
+   - A terminal that is gone, or labelled for another seat or team, is not touched. The command names it as an
+     unknown owner, as 1.x did, and goes on with the other seats.
+   - `halt` exits 1 when such a seat remains.
+   - The kill after a wait (15.5) stands. 1.x killed nothing, and 2.x kills only a terminal it has confirmed is
+     its own.
+2. **1.x handoffs carry over at cutover.** When `ccdan init` takes a 1.x team onto 2.x, it reads each seat's
+   `ledger/reports/handoff.md`. It writes the file once through the handoff verb's store, `ledger/handoffs/<seat>.md`,
+   unless that seat already has a 2.x handoff. Then it names each file it carried. Nothing else reads the old path.
+3. **`restart-when-safe` keeps 1.x's one-hour deadline.** A marked seat that is never idle restarts at its first turn
+   end one hour after the mark, even with mail queued or background work running. This is 1.x's
+   `_RESTART_DEADLINE_S = 3600`, so a busy seat cannot keep an old binary forever.
+4. **Patrol keeps 1.x's lines:**
+   - each reviewer gets a REQUEST for its waiting reviews at 4, 8, 16 and 32 hours;
+   - the queue runner's landing refusals are reported;
+   - rebased requests, request ages and parked lines are reported.
+
+   These are ported as 1.x has them, through the terminals port, and nothing is read from a screen.
+
+**Standing: no build.**
+5. **The Herdr-app view** is step 6, and its place in the order waits on Bob (question `replacement-order`).
+6. **No backup push to `refs/backup/*`.** Bob retired it (SPEC v5.5 §25 step 3, ADR 2045). This is not a gap.
+7. **The disk alarm is log-only.** Disk is not a seat's job (rules, "Disk space is not your job"), so the creator
+   NOTE stays retired.
+8. **Reboot recovery and keep-alive** come from the launchd agents of 15.7, which replace the herdr startup hook and
+   v1 cron.
+9. **Mail goes to the hc terminal (§13).** MootPush is not part of 2.0.
+10. **The docs seat's waiting status line and status's TYPING note** are display only and do not come back.
