@@ -50,6 +50,16 @@ def test_runtime_settings_save_push(cfg, checkpoint_remote, checkpoint_url, expe
             assert settings["save_push_reason"] == reason
 
 
+@pytest.mark.parametrize("cause,reason", [
+    pytest.param("local remote .", "local remote .", id="dot"),
+    pytest.param("local remote /srv/repos/x.git", "local remote /srv/repos/x.git", id="path"),
+])
+def test_runtime_settings_save_push_checkpoint_cause(cause, reason):
+    settings = runtime_settings({"save_push": True}, "1h", checkpoint_remote=None, checkpoint_cause=cause)
+    assert settings["save_push"] is False
+    assert settings["save_push_reason"] == reason
+
+
 @pytest.mark.parametrize("cfg", [
     pytest.param("x", id="string"),
     pytest.param(5, id="number"),

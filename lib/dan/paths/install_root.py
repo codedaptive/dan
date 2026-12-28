@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from .checkout_path import checkout_path
 from .env_name import env_name
-from .team import TEAM
 
-DEFAULT = checkout_path(TEAM)
+DEFAULT = "~/devlop/team-dan/design/dan"
 
 
 def install_root(env: Mapping[str, str], expand: Callable[[str], str]) -> str:

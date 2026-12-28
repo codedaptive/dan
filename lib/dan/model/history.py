@@ -26,6 +26,7 @@ class Refusal(StrEnum):
     PUSH_FAILED = "push-failed"
     CHECK_MISMATCH = "check-mismatch"
     TIMEOUT = "timeout"
+    CHECKED_OUT = "checked-out"
 
 
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so

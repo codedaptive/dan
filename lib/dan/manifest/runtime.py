@@ -18,11 +18,14 @@ def default_warm_s(cache_ttl):
 
 
 def runtime_settings(cfg: dict, cache_ttl: str, *, checkpoint_remote: str | None = None,
-                     checkpoint_url: str | None | Unresolved = UNRESOLVED) -> RuntimeSettings:
+                     checkpoint_url: str | None | Unresolved = UNRESOLVED,
+                     checkpoint_cause: str | None = None) -> RuntimeSettings:
     """The runtime attributes of a team. Gather and warm times are seconds, idle exit is in minutes."""
     if not isinstance(cfg, dict):
         raise ManifestError(f"[v2] must be a table, not {cfg!r}")
-    save_push, save_push_reason = save_push_state(_flag(cfg, "save_push"), checkpoint_remote, checkpoint_url)
+    save_push, save_push_reason = save_push_state(
+        _flag(cfg, "save_push"), checkpoint_remote, checkpoint_url, checkpoint_cause=checkpoint_cause
+    )
     return RuntimeSettings(
         herdr_session=cfg.get("herdr_session", NEW_STORED.session),
         swap_idle_min=float(cfg.get("swap_idle_min", 20)),

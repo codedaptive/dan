@@ -62,6 +62,62 @@ def test_move_zones(history, tmp_path, scenario):
     assert git.ref_message(tmp_path, ref).splitlines()[0] == "review b"
 
 
+@pytest.mark.parametrize("read, read_error, raised_text", [
+    ("parent", "reading the parent of squash", "parent read failed"),
+    ("ahead", "reading whether origin holds squash", "ahead read failed"),
+])
+def test_move_zones_unreadable_squash(history, tmp_path, monkeypatch, read, read_error, raised_text):
+    git, wuji = history.git, history.wuji
+    base = git.resolve(tmp_path, "main")
+    wuji.initialize(tmp_path, "main", "integration", {"a": ["a"], "b": ["b"], "c": ["c"]})
+    git.create_branch(tmp_path, "zone/c", base)
+    folders = {f"zone/{name}": tmp_path / f"zone-{name}" for name in ("a", "b", "c")}
+    for name, folder in folders.items():
+        wuji.zone_folder(tmp_path, name.removeprefix("zone/"), folder)
+    joined_request(wuji, tmp_path, "r2", "b/file", "b work\n", zone="b")
+    b_squash = wuji.squash(tmp_path, "b", "review b")["commit"]
+    joined_request(wuji, tmp_path, "r3", "c/file", "c work\n", zone="c")
+    wuji.squash(tmp_path, "c", "review c")
+    joined_request(wuji, tmp_path)
+    squash = wuji.squash(tmp_path, "a", "review a")
+    approved_landing(wuji, tmp_path, squash["commit"])
+    wuji.publish(tmp_path, push=False)
+    b_tip = git.resolve(tmp_path, "refs/heads/zone/b")
+
+    if read == "parent":
+        parent_and_base = git.parent_and_base
+
+        def unreadable_parent(repo, commit, origin):
+            if commit == b_squash:
+                raise JjError("parent read failed")
+            return parent_and_base(repo, commit, origin)
+
+        monkeypatch.setattr(git, "parent_and_base", unreadable_parent)
+    else:
+        ahead = git.ahead
+
+        def unreadable_ahead(repo, base, tip):
+            if tip == b_squash:
+                raise JjError("ahead read failed")
+            return ahead(repo, base, tip)
+
+        monkeypatch.setattr(git, "ahead", unreadable_ahead)
+
+    result = history.move_zones(tmp_path, "main", folders, published="zone/a")
+    assert result["zone/a"].status == "moved"
+    assert result["zone/a"].squash is None
+    move = result["zone/b"]
+    assert move.status == "failed"
+    assert move.error.startswith("zone b: ")
+    assert b_squash in move.error
+    assert read_error in move.error
+    assert raised_text in move.error
+    assert git.resolve(tmp_path, "refs/wuji/squash/b") == b_squash
+    assert git.resolve(tmp_path, "refs/heads/zone/b") == b_tip
+    assert result["zone/c"].status == "moved"
+    assert result["zone/c"].squash == "pending"
+
+
 @pytest.mark.parametrize("scenario", ["carried", "joined-again"])
 def test_move_zones_carried_only(history, tmp_path, scenario):
     git, wuji = history.git, history.wuji

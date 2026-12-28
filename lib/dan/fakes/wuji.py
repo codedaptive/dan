@@ -22,7 +22,8 @@ def _ok(verb, outcome, **fields):
 
 
 def _refuse(verb, reason=Refusal.REFUSED, code=3, **fields):
-    raise WujiRefused(dict(verb=verb, ok=False, exit=code, outcome=reason.value, lines=[reason.value], **fields))
+    fields.setdefault("lines", [reason.value])
+    raise WujiRefused(dict(verb=verb, ok=False, exit=code, outcome=reason.value, **fields))
 
 
 def _merge(base, source, target):
@@ -67,6 +68,7 @@ class FakeWuji:
         self.parents = {}
         self.protected = {}
         self.git = git
+        self.checked_out = False
         self.config = None
         self.checkpoint_remote: str | None = None
         self.checkpoint = Checkpoint(self)
@@ -528,13 +530,22 @@ class FakeWuji:
         return _ok("back-out", "backed-out", integration=self.integration)
 
     def publish(self, repo, *, push=True):
+        root, base, _, _, remote, *_ = self.config
+        ref = "refs/heads/" + base
+        if self.git:
+            paths = [c.path for c in self.git.repositories[str(root)].checkouts.values() if c.branch == ref]
+        else:
+            paths = [str(repo)] if self.checked_out else []
+        if paths:
+            _refuse("publish", Refusal.CHECKED_OUT, pushed=False, branch=base, checked_out=paths,
+                    lines=[f"{base} is checked out at {' and '.join(paths)}, so moving it would leave "
+                           "that checkout's files behind the branch; nothing was pushed or moved"])
         if push and self.git:
-            _, base, _, _, remote, *_ = self.config
-            head = self.git.remote_refs(repo, remote).get("refs/heads/" + base)
+            head = self.git.remote_refs(repo, remote).get(ref)
             if head and head != self.landing_base:
                 self.git.fetch_branch(repo, base)
                 self.origin = head
-                self._ref("refs/heads/" + base, head)
+                self._ref(ref, head)
                 self.trees[head] = {p: self.git.blob(repo, f"{head}:{p}").decode()
                                     for p in self.git.tree_names(repo, head)}
         if self.landing_base != self.origin:
@@ -542,10 +553,10 @@ class FakeWuji:
             _refuse("publish", Refusal.ORIGIN_MOVED, found=self.origin, integration=self.origin, pushed=False)
         self._require("publish", self.integration, PUBLISH_EVIDENCE)
         self.origin, self.landing_base = self.integration, None
-        self._ref("refs/heads/" + self.config[1], self.origin)
+        self._ref(ref, self.origin)
         if push:
             if self.git:
-                self.git.push_ref(repo, self.config[4], "refs/heads/" + self.config[1], self.origin)
+                self.git.push_ref(repo, remote, ref, self.origin)
             self.pushed = self.origin
         return _ok("publish", "published", origin=self.origin, pushed=push)
 
