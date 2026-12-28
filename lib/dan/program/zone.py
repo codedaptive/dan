@@ -9,7 +9,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from types import SimpleNamespace
 
-from dan.paths.wuji import GIT, ccwuji_binary
+from dan.paths.wuji import GIT
 from dan.program.local_git import LocalGit
 from dan.zone.ports import ZoneContext, zone_environment
 
@@ -36,11 +36,6 @@ class LocalZone(LocalGit, ZoneContext):
     def jin(self):
         from dan.adapters.ccjin import Ccjin
         return Ccjin(self.proc, str(ROOT / "bin/ccjin"))
-
-    @cached_property
-    def wuji(self):
-        from dan.adapters.wuji import Wuji
-        return Wuji(self.proc, self.files, self.clock, binary=ccwuji_binary(self.files.expanduser), env=self.env)
 
     def tree_cpu(self, pid):
         from dan.buildq.process_table import process_table, tree_cpu

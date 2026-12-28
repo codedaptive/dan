@@ -8,7 +8,6 @@ from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
-from dan.fakes.wuji import FakeWuji
 
 
 def fake_tree(files, base, content):
@@ -35,7 +34,7 @@ def fake_ports(folder, env, rules, bundle, *, shared=None):
         return str(Path(ports.env["HOME"]) / path[2:]) if str(path).startswith("~/") else path
 
     ports = bundle(
-        files=files, clock=clock, proc=proc, git=git, wuji_git=git, jin=FakeJin(clock, {}, proc=proc), wuji=FakeWuji(clock),
+        files=files, clock=clock, proc=proc, git=git, wuji_git=git, jin=FakeJin(clock, {}, proc=proc),
         launchd=shared.launchd if shared is not None else FakeLaunchctl(clock),
         rules=rules(files), tree_cpu=tree_cpu, read_table=lambda: {},
         env=env, cwd=folder, root=folder, home=folder,
