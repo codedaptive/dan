@@ -96,8 +96,8 @@ def test_docs_land_refusal(landing_case, monkeypatch, capsys, subjects, comment_
         ports.history.would_merge.assert_not_called()
     if live:
         ports.history_git.assert_has_calls([
-            call(["rev-list", "--merges", "--parents", f"{boundary}..{source}"], team.repo),
-            call(["log", "--no-merges", "--format=%s", source, "--not", boundary], team.repo),
+            call(["rev-list", "--merges", "--parents", source, "--not", "f287f3d9a", boundary], team.repo),
+            call(["log", "--no-merges", "--format=%s", source, "--not", "f287f3d9a", boundary], team.repo),
         ])
         comment_check.assert_not_called()
         ports.history.would_merge.assert_not_called()

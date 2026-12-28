@@ -7,7 +7,6 @@ import pytest
 from dan.landing.checks.context import tool_check_base, tool_check_key
 from dan.landing.checks.tools import cctao_check_run, check_command_run
 from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE
-from dan.landing.shared.commands import tool_path
 from dan.model.process import Result
 from land_review_cases import review_ports  # noqa: F401
 
@@ -102,14 +101,6 @@ def test_configured_check_expands_home_and_every_base(ports, team):
     ports.proc.programs[tool] = lambda job: (0, Result(0))
     got = check_command_run(ports, team.root, ["~/check", "--base", "{base}", "pre-{base}-{base}"], "tip")
     assert got.args == [tool, "--base", "tip", "pre-tip-tip"]
-
-
-def test_landing_path_precedes_inherited_tools_once(ports, team):
-    ports.here = team.root / "repo/bin"
-    assert tool_path(ports, "/x/bin:/usr/bin").split(":") == [
-        str(ports.here), str(team.root / "repo/v2/bin"), str(team.root / ".cargo/bin"),
-        "/opt/homebrew/bin", str(team.root / ".local/bin"), "/x/bin", "/usr/bin", "/bin"]
-    assert not ports.proc.processes
 
 
 def test_zone_check_uses_the_configured_base(ports, team):

@@ -80,6 +80,6 @@ def test_move_zones_follows_request_boundaries(landing_case, scenario, capsys):
         assert team.wo("w") == dict(record, zone_boundary=z1)
         expected = (["fix: not a doc", "docs: follow squash x (request y)"] if scenario == "mixed"
                     else ["docs: follow squash x (request y)"])
-        assert _request_subjects(ports, team.repo, team.wo("w")["zone_boundary"], own) == expected
+        assert _request_subjects(ports, team.repo, [team.wo("w")["zone_boundary"]], own) == expected
     else:
         assert team.wo("w") == record

@@ -142,7 +142,7 @@ def landing_ports(here, *, runtime=None, getuid=getattr(os, "getuid", None)):
 
 def open_landing(here):
     ports = landing_ports(here)
-    os.environ["PATH"] = tool_path(ports, os.environ.get("PATH", "/usr/bin:/bin"))
+    os.environ["PATH"] = tool_path(ports, os.environ.get("PATH"))
     _configure_ssh(ports)
     ports.generated_key = partial(_generated_key, files=ports.files)
     ports.runner_jobs = partial(_runner_jobs, files=ports.files)

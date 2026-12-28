@@ -39,7 +39,7 @@ def service_plist(ports: LandingPorts, team: Team, label: str, subcommand: str, 
     <string>{ports.python}</string><string>{ports.here / "codeteam-land"}</string>
     <string>{team.manifest}</string><string>{subcommand}</string></array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>{tool_path(ports, "/usr/bin:/bin:/usr/sbin:/sbin")}</string>
+    <key>PATH</key><string>{tool_path(ports, "/usr/bin:/bin:/usr/sbin:/sbin", sep=":")}</string>
   </dict>
   <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>

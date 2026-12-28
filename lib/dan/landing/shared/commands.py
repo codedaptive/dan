@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,24 +14,26 @@ CONFLICT, GATE, REFUSED, NOT_LANDED = 2, 3, 5, 7
 SECURITY_HELD_DIR = "security-held"
 
 
-def tool_path(ports: LandingPorts, path: str) -> str:
-    """`path` with the landing tool's own dirs in front and /usr/bin and /bin behind, each dir once.
+def tool_path(ports: LandingPorts, path: str | None, sep: str = os.pathsep) -> str:
+    """The landing tool's own dirs, then `path` split on `sep`, joined with `sep`, each entry once.
 
-    One list for the tool's PATH at load (path_env) and the runner plists' PATH (service_plist), so a codeteam-land
-    started by a session runs its steps with the same dirs as one started by launchd: ~/.local/bin holds cctao, which
-    tool-check needs, and ccwuji, ts and ccjin, which team check commands may call (when cctao is in neither place, a G7
-    tool-check step is refused with 'cctao is not on PATH nor in <home>/.local/bin')."""
-    return ":".join(
+    With sep ":" Homebrew's bin joins the tool's dirs and /usr/bin and /bin go behind `path`. One list for the tool's
+    PATH at load (open_landing) and the runner plists' PATH (service_plist), so a codeteam-land started by a session
+    runs its steps with the same dirs as one started by launchd: ~/.local/bin holds cctao, which tool-check needs, and
+    ccwuji, ts and ccjin, which team check commands may call (when cctao is in neither place, a G7 tool-check step is
+    refused with 'cctao is not on PATH nor in <home>/.local/bin')."""
+    home = Path(ports.files.expanduser("~", strict=True))
+    posix = sep == ":"
+    return sep.join(
         dict.fromkeys(
             [
                 str(ports.here),
                 str(ports.here.parent / "v2" / "bin"),
-                str(Path(ports.files.expanduser("~", strict=True)) / ".cargo" / "bin"),
-                "/opt/homebrew/bin",
-                str(Path(ports.files.expanduser("~", strict=True)) / ".local" / "bin"),
-                *path.split(":"),
-                "/usr/bin",
-                "/bin",
+                str(home / ".cargo" / "bin"),
+                *(["/opt/homebrew/bin"] if posix else []),
+                str(home / ".local" / "bin"),
+                *(path.split(sep) if path is not None else []),
+                *(["/usr/bin", "/bin"] if posix else []),
             ]
         )
     )

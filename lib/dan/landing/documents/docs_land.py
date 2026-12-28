@@ -13,11 +13,11 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def _request_subjects(ports: LandingPorts, repo: Path, base: str, source: str) -> list[str]:
-    merges = ports.history_git(["rev-list", "--merges", "--parents", f"{base}..{source}"], repo)
+def _request_subjects(ports: LandingPorts, repo: Path, bases: list[str], source: str) -> list[str]:
+    merges = ports.history_git(["rev-list", "--merges", "--parents", source, "--not", *bases], repo)
     sides = [side for line in merges.stdout.splitlines() for side in line.split()[2:]]
     return ports.history_git(
-        ["log", "--no-merges", "--format=%s", source, "--not", base, *sides], repo
+        ["log", "--no-merges", "--format=%s", source, "--not", *bases, *sides], repo
     ).stdout.splitlines()
 
 
@@ -38,7 +38,9 @@ def cmd_docs_land(ports: LandingPorts, team: Team, a: object) -> None:
             made = SimpleNamespace(change_id=answer["change_id"], commit_id=answer["commit"])
             parents, message = ports.commit_header(team.repo, made.commit_id)
             source = squash_source(parents, message)
-            subjects = _request_subjects(ports, team.repo, rec.get("zone_boundary") or parents[0], source)
+            first = parents[0]
+            boundary = rec.get("zone_boundary") or first
+            subjects = _request_subjects(ports, team.repo, list(dict.fromkeys([first, boundary])), source)
         ports.output(f"squash {made.change_id} {made.commit_id}")
         try:
             ports.docs_queue().note_docs_land(team.root, made.change_id, a.job, a.wo)
