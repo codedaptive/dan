@@ -16,4 +16,4 @@ from dan.testing.deck import fake_deck
     pytest.param("/abs/x", lambda: Path("/abs/x"), id="absolute"),
 ])
 def test_expand_user(path, expected):
-    assert expand_user(fake_deck().files, path) == expected()
+    assert expand_user(fake_deck(), path) == expected()

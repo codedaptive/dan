@@ -15,7 +15,7 @@ def _landing(ports, manifest, running, now):
         worktree_root = ports.files.read_manifest(path).get("worktree_root")
     except (OSError, ManifestError):
         return None
-    root = expand_user(ports.files, worktree_root or f"~/devlop/team-{path.stem}")
+    root = expand_user(ports, worktree_root or f"~/devlop/team-{path.stem}")
     return read_landing(ports, root / "land", running, now)
 
 
