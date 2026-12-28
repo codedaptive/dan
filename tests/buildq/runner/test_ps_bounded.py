@@ -78,3 +78,35 @@ def test_reconcile_slot_ps_unknown(world, runner, ports, duration, state, reason
         assert saved["state"] == "done"
         assert saved["exit_reason"] == ("the ccdan slot process ended without recording the tool's exit "
                                         "(killed by SIGKILL, or its pid was reused)")
+
+
+@pytest.mark.parametrize("method", [pytest.param("descendants", id="descendants-timeout")])
+def test_enforce_slot_deadline_timeout(world, runner, ports, monkeypatch, method):
+    def timed_out(*args):
+        raise ProcessError("ps timed out", timeout=10)
+
+    world.put("T", kind="slot", state="running", tool="cargo", pid=123, started=0)
+    runner.jobs = {"T": world.read("T")}
+    monkeypatch.setattr(ports.proc, method, timed_out)
+    runner.enforce_slot_deadline(runner.jobs["T"], 10000)
+    assert world.read("T")["state"] == "running"
+
+
+@pytest.mark.parametrize("method", [pytest.param("kill_tree", id="term-timeout")])
+def test_enforce_hang_timeout(world, runner, ports, monkeypatch, method):
+    calls = []
+
+    def timed_out(pid, sig):
+        calls.append((pid, sig))
+        raise ProcessError("ps timed out", timeout=10)
+
+    world.put("T", kind="run", state="running", pid=123, started=0,
+              env={"CODETEAM_HANG_WINDOW": "10", "CODETEAM_HANG_CPU_PCT": "1"})
+    runner.jobs = {"T": world.read("T")}
+    monkeypatch.setattr(ports.proc, method, timed_out)
+    for now in (0, 10, 20):
+        runner.enforce_hang(runner.jobs["T"], now, {123: 0.0})
+    assert calls == [(123, 15)]
+    assert world.read("T")["stopped"] == 20
+    runner.enforce_hang(runner.jobs["T"], 30, {123: 0.0})
+    assert calls == [(123, 15), (123, 9)]
