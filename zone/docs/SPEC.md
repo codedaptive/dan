@@ -173,10 +173,11 @@ comparison and hashing behavior is unchanged.
 ### Shared path and model helpers
 
 - `dan.model.patrol` builds the patrol note's text from two parts: `LEAD_IN`, the opening `PATROL (codeteam, riding
-  along): `, and `ROUTING`, the sentence that tells the reader how to act on the lines. `TEXT` is `LEAD_IN + ROUTING`,
-  byte for byte the text it was before the split. A reader that needs only the opening, or only the routing sentence,
-  uses that part and never slices `TEXT`. The wake text names every wake kind in `WAKES`, built from `WAKES`, never
-  from a second list (decision patrol-preamble-wakes, Orc #17891).
+  along): `, and `ROUTING`, the text that tells the reader how to act on the lines. `TEXT` is `LEAD_IN + ROUTING`.
+  A reader that needs only the opening or routing text uses that part and never slices `TEXT`. `ROUTING` ends with
+  `Findings that wake the orchestrator: ` followed by every kind in `WAKES`, in order and separated by commas, then
+  `. Lines: `. The list is built from `WAKES`, never from a second list, so it also appears in `TEXT` (decision
+  patrol-preamble-wakes, Orc #17891).
 
 - `dan.landing.shared.commands.tool_path(ports, path, sep=os.pathsep)` gives the landing tool's own folders, then
   `path`, each entry once. It splits and joins on the platform separator `sep`; only when `sep` is `:` does it add
