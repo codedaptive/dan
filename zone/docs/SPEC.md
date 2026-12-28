@@ -443,7 +443,7 @@ the adapter reaches a token's descriptor (`ProcAdapter(files=...)`) is wiring, n
 sent to that group reaches it and its children and nothing else. On POSIX the child gets its own group; on Windows it
 is started with `CREATE_NEW_PROCESS_GROUP`, and an interrupt to it goes as `CTRL_BREAK_EVENT`, because Windows
 delivers a console control event only to a group the child leads. On Windows the adapter sends that event only to a pid it started as a new-group job; another pid keeps the terminate behavior. The default leaves the child in the caller's group,
-so a caller's own Ctrl+C behaves as before. The build queue's slot and xcodebuild watch pass `new_group=True` (ADR 2072).
+so a caller's own Ctrl+C behaves as before. The build queue's slot and xcodebuild watch pass `new_group=True` (ADR 2072), so a terminal Ctrl+C reaches their tool through signal forwarding if it is still running 2 seconds later. On POSIX, a tool reading the terminal from its own background group is stopped by SIGTTIN; the slot gives its tool `/dev/null` as stdin.
 
 ### share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
 

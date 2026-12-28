@@ -28,8 +28,8 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
    - a call made inside a job that already holds a turn: a run job the runner started, or a build already in a slot;
    - a call whose job file could not be written.
 2. **Signals.** The slot passes the signals it receives on to the tool. TERM, HUP, USR1 and USR2 go on at once. A
-   terminal's INT or QUIT already reaches the tool through the process group, so the slot passes those on only if the
-   tool is still running 2 s later, as the xcodebuild watch already does. On Windows a console interrupt reaches only
+   terminal's INT or QUIT reaches only the slot because the tool leads its own process group; the slot passes those on
+   if the tool is still running 2 s later, as the xcodebuild watch does. On Windows a console interrupt reaches only
    a process group the child leads, so the slot and the xcodebuild watch start the tool in its own group
    (`start_job(new_group=True)`) and pass an INT on as `CTRL_BREAK_EVENT` to that group (ADR 2072).
 3. **The record.** When the tool ends, the slot writes its exit, or the signal that killed it, into the job file
