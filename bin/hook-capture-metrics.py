@@ -4,10 +4,7 @@ import sys
 
 def named_user(user):
     import pwd
-    try:
-        return pwd.getpwnam(user).pw_dir
-    except (KeyError, ValueError):
-        return None
+    return pwd.getpwnam(user).pw_dir
 
 
 if __name__ == "__main__":
