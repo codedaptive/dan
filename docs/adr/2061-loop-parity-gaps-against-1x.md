@@ -40,3 +40,9 @@ so once herdr removed the pane every down, sleep and halt named that seat, and h
 A gone terminal is now "not running"; only a live terminal labelled for another seat or team is an unknown owner.
 This is 1.x's behaviour, which named only a live foreign process. Decided by the designer on loop's pick and Orc's
 recommendation.
+
+## Amendment 3 (2026-12-28, Bob via creator #15724)
+
+Item 2, the handoff carry, is decided and becomes part of the build (ADR 2029 amendment 1). Item 6, the Herdr view, is
+step 6 and a switch criterion (ADR 2067). Item 11's candidate release is a switch criterion; the `ccdan` name on its
+own is not.
