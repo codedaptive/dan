@@ -2,7 +2,7 @@ POLL = 0.5
 
 
 def run_tool(ports, signals, tool: str, args: list[str]) -> int:
-    child = ports.proc.start_job([tool, *args], stream=False, env=ports.env)
+    child = ports.proc.start_job([tool, *args], stream=False, env=ports.env, new_group=True)
     signals.started(child)
     while True:
         t = ports.clock.monotonic()

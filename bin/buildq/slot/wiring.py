@@ -70,7 +70,7 @@ def exit_like_tool(ports, code: int):
 
 def tool_signals(ports):
     from dan.buildq.slot.forward_signals import ForwardSignals
-    from dan.buildq.slot.platform_signals import platform_signals
+    from dan.model.platform_signals import platform_signals
     signals = ForwardSignals(ports)
     for sig in platform_signals("SIGTERM", "SIGHUP", "SIGUSR1", "SIGUSR2", "SIGINT", "SIGQUIT"):
         signal.signal(sig, signals.receive)

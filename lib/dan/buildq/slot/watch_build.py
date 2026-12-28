@@ -34,10 +34,10 @@ def _end_hung(ports, child: int, args: list[str], copy: OutputCopy, silent: floa
 
 
 def watch_build(ports, signals, tool: str, args: list[str]) -> int:
-    """Runs tool with args as a child in this process group (stdin inherited, so a terminal's Ctrl-C reaches it
-    directly), passing on the signals this process gets (ForwardSignals), and returns its raw return code (minus the
-    signal number when a signal killed it), or 124 after ending it for a hang."""
-    child = ports.proc.start_job([tool, *args], watch=True)
+    """Runs tool with args as a child leading its own process group (stdin inherited), passing on the signals this
+    process gets (ForwardSignals; a terminal's Ctrl-C reaches it only that way, after PASS_ON_AFTER), and returns its
+    raw return code (minus the signal number when a signal killed it), or 124 after ending it for a hang."""
+    child = ports.proc.start_job([tool, *args], watch=True, new_group=True)
     try:
         signals.started(child)
         limit = silence_limit(ports.env)

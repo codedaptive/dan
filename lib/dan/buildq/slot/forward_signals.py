@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dan.buildq.slot.platform_signals import platform_signals
+from dan.model.platform_signals import platform_signals
 from dan.model.errors import ProcessError
 
 PASS_ON_AFTER = 2.0  # seconds after an INT or QUIT to this process before it goes to a child still running
