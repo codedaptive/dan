@@ -544,6 +544,8 @@ owns = [
         "v2/tests/integration/test_statuscount.py",
         "v2/tests/test_switch_on.py",
         "v2/tests/integration/test_wake_run_launch.py",
+        "v2/tests/integration/test_creator_inbox_home_state.py",
+        "v2/tests/integration/test_patrol_text_runtime.py",
         "v2/tests/test_agent_check_action.py",
         "v2/tests/test_allowed_agents.py",
         "v2/tests/test_backup_*",
