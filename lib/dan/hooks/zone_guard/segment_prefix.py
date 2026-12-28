@@ -76,7 +76,9 @@ def _record_command(words, exported, session):
         if choices is None:
             _unknown_exports(exported, session)
             choices = [word]
-        expanded.extend(choices)
+        expanded.extend(choice for choice in choices if choice or not word)
+    if not expanded:
+        return
     command, args = basename(expanded[0]), expanded[1:]
     names = setter_names(command, args)
     if command in ("declare", "typeset", "local") and any("n" in arg for arg in args if arg.startswith("-")):

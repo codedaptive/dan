@@ -21,7 +21,7 @@ def _expanded_words(words: list[str]) -> list[str]:
             if command is None or command in _SETTERS or declared_pairs([command]) is not None:
                 deny("the guard could not expand the braces; PS4 may be set inside them")
             choices = [word]
-        expanded.extend(choices)
+        expanded.extend(choice for choice in choices if choice or not word)
     return expanded
 
 
