@@ -110,13 +110,20 @@ def test_g7_saves_only_the_tested_tip_and_ids(case, monkeypatch, capsys):
     assert row["g7_tested"] == tip and row["result_ids"]
 
 
-@pytest.mark.parametrize("state", ["live", "dead"])
+@pytest.mark.parametrize("state", ["live", "dead", "zombie"])
 def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) -> None:
     ports, team = case
     ports.pid = check_marker(ports, "live")["g7_pid"]
     monkeypatch.setattr(gate, "integration_tip", lambda *_: "tip")
     path = team.dir / LANDING_FILE
-    rec = {"time": "t", "base": "origin", "position": "tip", **check_marker(ports, state)}
+    rec = {"time": "t", "base": "origin", "position": "tip",
+           **check_marker(ports, "live" if state == "zombie" else state)}
+    asked = []
+    if state == "zombie":
+        alive = ports.proc.pid_alive
+        assert alive(rec["g7_pid"])
+        monkeypatch.setattr(ports.proc, "pid_alive", lambda pid, **kwargs: asked.append(pid) or (
+            pid != rec["g7_pid"] and alive(pid, **kwargs)))
     team.save_record(path, rec)
     with pytest.raises(SystemExit) as stop:
         g7.cmd_g7_run(ports, team, None)
@@ -134,6 +141,8 @@ def test_g7_run_respects_existing_marker(case, monkeypatch, capsys, state: str) 
     assert stop.value.code == 0
     assert [call[:4] for call in ports.jin.calls] == [("prove", team.root / INTEGRATION_FOLDER, "rit", "origin")]
     assert saved["g7_pid"] == ports.pid != rec["g7_pid"]
+    assert saved["g7_birth"] == ports.proc.birth(ports.pid) is not None
+    assert state != "zombie" or rec["g7_pid"] in asked
 
 
 @pytest.mark.parametrize("steps,exit_code,expected", [

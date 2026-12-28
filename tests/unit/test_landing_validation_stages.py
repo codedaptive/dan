@@ -25,11 +25,18 @@ def ports():
     return p
 
 
-def test_admission_prunes_dead_runs_and_cleans_up_on_error(ports):
+@pytest.mark.parametrize("state", ["dead", "zombie"])
+def test_admission_prunes_dead_runs_and_cleans_up_on_error(ports, monkeypatch, state):
     stages = ports.root / "run/restart/stages"
     ports.files.ensure_folder(stages)
     pid = ports.proc.spawn_detached(["land"])
-    for name, owner in [("live", pid), ("dead", 900)]:
+    dead = 900
+    if state == "zombie":
+        dead = ports.proc.spawn_detached(["land"])
+        alive = ports.proc.pid_alive
+        assert alive(dead)
+        monkeypatch.setattr(ports.proc, "pid_alive", lambda other, **kwargs: other != dead and alive(other, **kwargs))
+    for name, owner in [("live", pid), ("dead", dead)]:
         ports.files.write_text(stages / f"{name}.json", json.dumps(dict(pid=owner)))
     with pytest.raises(RuntimeError, match="interrupted"):
         with stage_admit(ports, "Stage 6", "validation at C"):
