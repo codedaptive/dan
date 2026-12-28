@@ -4,7 +4,6 @@ import re
 
 from dan.landing.approval.records import approval_record
 from dan.landing.records.record_result import record_result
-from dan.landing.records.result_at import result_at
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -78,12 +77,11 @@ def save_kept_approval(
     how and the approved commit, then print the re-record line, which names the squash by change_id, marked moved for
     a zone move's squash."""
     how, since = kept
-    prior = result_at(ports, team, zone, "approval", approved) if result else None
     ports.save_approval(team, zone, current, how, approved)
     if result:
         record_result(
             ports, team, "approval", "pass", current, zone, "codeteam-land",
-            [f"land/approvals/{current}.json"], prior and prior["id"],
+            [f"land/approvals/{current}.json"], replaces=(approved,),
         )
     ports.output(
         f"re-recorded {change_id} {current} ({'moved, ' if moved else ''}"

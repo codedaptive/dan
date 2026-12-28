@@ -1,3 +1,4 @@
+# codechi:test zit
 import json
 import re
 from datetime import datetime
@@ -19,7 +20,9 @@ def test_cmd_g7_run_result(case, status, outcome, exit_code):
     ports, team = case
     team.m["land"]["jin"] = 0
     ports.proc.programs["/bin/sh"] = lambda call: (0, Result(status))
-    ports.proc.programs["git"] = lambda call: (0, Result(0, b"tip\n"))
+    ports.proc.programs["git"] = lambda call: (
+        0, Result(0, b"tip\n" if call.argv[1:] == ("rev-parse", f"refs/heads/{team.integration}") else b"other\n")
+    )
     team.save_record(team.dir / LANDING_FILE, {"time": "waiting", "g7": [{"step": "check", "command": "check"}]})
     path = team.root / "results/integration.jsonl"
     ports.files.ensure_folder(path.parent)
@@ -48,36 +51,37 @@ def test_cmd_g7_run_result(case, status, outcome, exit_code):
 @pytest.mark.parametrize("passed,comments,no_new_failure,name", [
     (False, True, False, "comments-only"),
     (False, False, True, "g7-no-new-failure"),
-    (True, False, False, None),
-], ids=["comments-only", "no-new-failure", "g7-already-recorded"])
+    (True, False, False, "g7-passed"),
+], ids=["comments-only", "no-new-failure", "g7-passed"])
 def test_record_publish_evidence_result(case, passed, comments, no_new_failure, name):
     ports, team = case
     team.m["land"]["jin"] = 0
     ports.landing_members = landing_members
     ports.history.wuji.trees["tip"] = {}
-    ports.proc.programs["git"] = lambda call: (0, Result(0, b"tip\n"))
+    ports.proc.programs["git"] = lambda call: (
+        0, Result(0, b"tip\n" if call.argv[1:] == ("rev-parse", f"refs/heads/{team.integration}") else b"other\n")
+    )
     path = team.root / "results/integration.jsonl"
     ports.files.ensure_folder(path.parent)
     seed = {"id": "earlier-id", "name": "earlier", "outcome": "pass", "revision": "old", "scope": "integration",
             "at": "1970-01-01T00:01:39Z", "actor": "codeteam-land", "evidence": []}
     ports.files.write_text(path, json.dumps(seed) + "\n")
     record_publish_evidence(ports, team, {"change_id": "A", "zone": "a", "commit": "C"}, passed, comments, no_new_failure)
-    assert ports.history.wuji.evidence == {"tip": {name or "g7-passed"}}
+    assert ports.history.wuji.evidence == {"tip": {name}}
     rows = [json.loads(line) for line in ports.files.read_text(path).splitlines()]
-    assert len(rows) == (1 if name is None else 2) and rows[0] == seed
+    assert len(rows) == 2 and rows[0] == seed
     ids = [row["id"] for row in rows]
     assert len(ids) == len(set(ids))
     assert all(isinstance(row["id"], str) and re.fullmatch(r"[a-z0-9-]{1,40}", row["id"])
                and row["id"].startswith(row["name"] + "-") for row in rows)
-    if name is not None:
-        log = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
-        assert len(log) == 1
-        assert datetime.fromisoformat(log[0]["time"]).timestamp() == 100
-        assert log[0] == {"time": log[0]["time"], "result": name, "outcome": "pass", "commit": "tip"}
-        rows[-1].pop("id")
-        assert rows[-1] == {"name": name, "outcome": "pass", "revision": "tip", "scope": "integration",
-                            "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
-                            "evidence": [f"land/landed.log@{log[0]['time']}"]}
+    log = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+    assert len(log) == 1
+    assert datetime.fromisoformat(log[0]["time"]).timestamp() == 100
+    assert log[0] == {"time": log[0]["time"], "result": name, "outcome": "pass", "commit": "tip"}
+    rows[-1].pop("id")
+    assert rows[-1] == {"name": name, "outcome": "pass", "revision": "tip", "scope": "integration",
+                        "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land",
+                        "evidence": [f"land/landed.log@{log[0]['time']}"]}
 
 
 def test_publish_jin_result(case):

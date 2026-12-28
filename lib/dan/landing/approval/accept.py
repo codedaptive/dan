@@ -11,7 +11,6 @@ from dan.landing.approval.retention import kept_approval, save_kept_approval
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.records.notices import ready_to_builder
 from dan.landing.records.record_result import record_result
-from dan.landing.records.result_at import result_at
 from dan.landing.shared.commands import GATE, die, git
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -43,9 +42,6 @@ def cmd_approve(ports: LandingPorts, team, a):
         if a.commit != current:
             die(ports, f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
         with moves_locks.approvals_lock(ports, team):
-            prior = result_at(ports, team, zone, "approval", current) or result_at(
-                ports, team, zone, "approval", previous
-            )
             if landed_commit is not None:
                 save_kept_approval(
                     ports, team, zone, change_id, current, ("re-record", landed_commit), previous, result=False
@@ -54,7 +50,7 @@ def cmd_approve(ports: LandingPorts, team, a):
                 approval_storage.save_approval(ports, team, zone, current, "review", previous)
             record_result(
                 ports, team, "approval", "pass", current, zone, "kong",
-                [f"land/approvals/{current}.json"], prior and prior["id"],
+                [f"land/approvals/{current}.json"], replaces=(current, previous),
             )
         ports.emit(f"approved {change_id} {current}")
         ready_to_builder(team, zone, change_id, current, landing_membership.landing_when(ports, team, zone, current))

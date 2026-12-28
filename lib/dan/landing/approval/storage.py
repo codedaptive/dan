@@ -11,7 +11,6 @@ from dan.landing.land_files import (
     LANDING_FILE,
 )
 from dan.landing.records.record_result import record_result
-from dan.landing.records.result_at import result_at
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -95,10 +94,9 @@ def _remove_replaced(
     if not removed or kept:
         return
     for commit in _kept(ports, team, removed):
-        prior = result_at(ports, team, zone, "approval", commit)
         record_result(
             ports, team, "approval", "fail", commit, zone, "codeteam-land",
-            [f"land/approvals/{path.name}"], prior and prior["id"],
+            [f"land/approvals/{path.name}"], replaces=(commit,),
         )
 
 

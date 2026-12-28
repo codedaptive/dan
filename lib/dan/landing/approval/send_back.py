@@ -10,7 +10,6 @@ import dan.landing.landing.integration as landing_integration
 import dan.landing.moves.locks as moves_locks
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.records.record_result import record_result
-from dan.landing.records.result_at import result_at
 from dan.landing.shared.commands import die, now
 from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
@@ -124,10 +123,9 @@ def cmd_send_back(ports: LandingPorts, team, a):
                 **earlier,
             },
         )
-        prior = result_at(ports, team, zone, "approval", previous)
         record_result(
             ports, team, "approval", "fail", current, zone, "kong",
-            [f"land/sent-back/{change_id}.json"], prior and prior["id"],
+            [f"land/sent-back/{change_id}.json"], replaces=(previous,),
         )
     approval_storage.drop_approval(ports, team, zone, current)
     listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
