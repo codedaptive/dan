@@ -29,6 +29,7 @@
 ## Seat names
 
 - Seat names retain defaults and coordinator suffixes — zone/tests/test_codeteam_seat_name.py::test_seat_name
+- `seat_name` and `seat_is_set` raise `ValueError` naming `[seats]` when `[seats]` is not a table — zone/tests/test_codeteam_seat_name.py::test_non_table_seats
 - `tab_of(session, manifest)` (dan.manifest.tab_of) is a seat's tab, named by role (herdr-core §12.1): `Orc` for the orchestrator and the Backporter, `Leads` for the Director and the designer, the lane's key for a lane, and `Staff` for every other seat — lib/dan/tests/test_tab_of.py::test_tab_of
 - `Tab` (dan.manifest.tab) gives herdr-core §12.1's four fixed tab names: `Tab.ORC` is `Orc`, `Tab.LEADS` is `Leads`, `Tab.STAFF` is `Staff`, `Tab.TEAM` is `Team`, and no other member; a lane's tab is its key, not a member — lib/dan/tests/test_tab.py::test_tab, lib/dan/tests/test_tab.py::test_tab_members
 - `seat_home(m, root, key, expand)` is the seat's home folder, the one holding its ledger/ and scratchpad/: orc is `root/design/<orc display>`; a managed assistant is `root/<tier or design>/<display>`; an external assistant is `expand(home or worktree)`; any other key is `root/workcrews/<key>`. It is pure; `expand` is the caller's `~` expander and is called only for an external seat. The last entry for a repeated assistant name decides its home — tests/unit/test_dan_manifest_seat_home.py

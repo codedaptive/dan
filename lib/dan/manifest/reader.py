@@ -4,6 +4,7 @@ from tomllib import TOMLDecodeError
 from typing import cast
 
 from dan.manifest.landing import jin2
+from dan.manifest.session_root import session_root
 from dan.model.errors import JjError, ManifestDepthError, ManifestError, TextError
 from dan.model.files import record_text
 from dan.model.team import Team
@@ -27,14 +28,6 @@ def runs_ccjin(team) -> bool:
 def landing_root(team: Team, stem: str) -> str:
     """Landing and the watchdog use the team folder session_root gives."""
     return session_root(team, stem)
-
-
-def session_root(team: Team, stem: str) -> str:
-    """A session uses the manifest filename when the root is absent, blank or not a string; a non-blank root wins."""
-    root = team.get("worktree_root")
-    if isinstance(root, str) and root.strip():
-        return root
-    return f"~/devlop/team-{stem}"
 
 
 def manifest_data(source: bytes, *, binary: bool = False) -> Team:

@@ -1,0 +1,6 @@
+- `policy(integration_branch, base_branch)` in `dan.promotion.policy` returns the policy for `ccwko evaluate` as plain JSON data with `transitions` and `reporters` — tests/unit/test_dan_promotion_policy.py::test_policy
+- `land` requires `approval`, keyed to the integration branch — tests/unit/test_dan_promotion_policy.py::test_policy
+- `publish` requires any one of the publish evidence names (`dan.model.wuji.PUBLISH_EVIDENCE`), keyed to the base branch — tests/unit/test_dan_promotion_policy.py::test_policy
+- Each transition puts the same items under `default` as under its named parent — tests/unit/test_dan_promotion_policy.py::test_policy
+- Only `approval` has a reporter limit: `kong` and `codeteam-land` — tests/unit/test_dan_promotion_policy.py::test_policy
+- There is no `hotfix` transition — tests/unit/test_dan_promotion_policy.py::test_policy

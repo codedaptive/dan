@@ -48,3 +48,6 @@
 - An empty `$CLAUDE_METRICS_DIR` gives the default `home/.local/state/ccdan/statusline` — tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[empty]
 - An unset `$CLAUDE_METRICS_DIR` gives `home/.local/state/ccdan/statusline`, with no fallback to the old ddfactory folder — tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[default]
 - A `~user` form expands through the caller's `named_user` lookup (user to home root, or None); with no lookup, or a user it does not know, it stays as given — tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[named_user], tests/unit/test_dan_paths_metrics_dir.py::test_metrics_dir[unknown_user]
+- `local_binary(expand, exists, name)` in `dan.paths.local_binary` gives `~/.local/bin/<name>` when HOME expands absolute and that file exists, else the bare name — tests/unit/test_dan_paths_local_binary.py::test_local_binary
+- `ccwuji_binary(expand, exists)` in `dan.paths.wuji` applies that rule to `ccwuji` — tests/unit/test_dan_paths_local_binary.py::test_local_binary
+- With `exists` left out, `ccwuji_binary` assumes the file is installed — zone/tests/test_codeteam_ccwuji.py::test_ccwuji_home

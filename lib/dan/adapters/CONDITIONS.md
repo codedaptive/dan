@@ -217,3 +217,17 @@
 - Interrupting work returns stopped and the terminal reports idle — lib/dan/contracts/test_terminals.py::test_interrupt
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
+
+## promotion
+
+- `Ccwko(proc, files, binary)` (dan.adapters.ccwko) runs `ccwko evaluate … --json` with no `--order`, passing one `--revision-of name=rev` for each entry of `revisions`, and writes the policy and results to JSON files it names on the command line — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_answer
+- A zero exit whose answer is a readable object with `ok: true` gives an `Evaluation`; anything else raises `PolicyFault` naming the outcome: the answer's `rule`, else `exit N`, `ok-false` or `unreadable-json`, and `missing-binary` when the program cannot start — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_answer, tests/unit/test_dan_adapters_ccwko.py::test_evaluate_fault
+
+## team memory
+
+- The moot adapter reads a failed retire back from `moot_fact_timeline` data: a withdrawn or retired fact is `settled`, and an active one is `still active` — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome
+- When the retire got no answer and the fact is still active, the moot adapter retires it once more, and a retry that works is `settled` — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[timeout-active-retry]
+- A fact not shown, another state, no facts list, null facts, null `meta` or a failed read is `unknown` — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome
+- `completeness` is never read, and a reply with no `meta` key reads normally — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[meta-incomplete], tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[refused-withdrawn]
+- A retire that succeeds gets no read-back — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[retire-succeeds]
+- The files adapter's `decide` and `set_milestone_status` return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status

@@ -211,3 +211,13 @@
 
 - The Jin 2 job runs one detached proof with the caller's log, environment and priority — lib/dan/contracts/test_ccjin.py::test_start_prove
 - Jin 2 file queries return only current registered tests and their result IDs — lib/dan/contracts/test_ccjin.py::test_tests_for
+
+## promotion
+
+- The suite runs `Ccwko` and `FakePolicy` over every evaluate step of the fixtures in `$CCWKO_FIXTURES`; it skips, never passes, without fixtures, on a `Ccwko` leg without the binary, and on a step with an `order` — lib/dan/contracts/test_promotion.py::test_evaluate
+- A fixture with no evaluate step gives one case per leg that skips with a reason — lib/dan/contracts/test_promotion.py::test_evaluate
+
+## team memory retire outcomes
+
+- Success rows prove the fake and the files adapter both return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
+- Retire-failure rows are fake-only (`failing_retire_memory`) — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes

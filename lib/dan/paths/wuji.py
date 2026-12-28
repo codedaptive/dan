@@ -1,16 +1,18 @@
 """Executables used for Wuji folders, including the reads Wuji delegates to Git."""
-import os
 from collections.abc import Callable
 
 from dan.paths.folder_record import folder_record
+from dan.paths.local_binary import local_binary
 
 GIT = "/opt/homebrew/bin/git"
 
 
-def ccwuji_binary(expand: Callable[[str], str]) -> str:
-    """A relative HOME must never select an executable under the working directory."""
-    installed = expand("~/.local/bin/ccwuji")
-    return installed if os.path.isabs(installed) else "ccwuji"
+def _assume_installed(path: str) -> bool:
+    return True
+
+
+def ccwuji_binary(expand: Callable[[str], str], exists: Callable[[str], bool] = _assume_installed) -> str:
+    return local_binary(expand, exists, "ccwuji")
 
 
 def folder_record_paths(text: str) -> list[str]:
