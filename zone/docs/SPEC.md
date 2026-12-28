@@ -69,6 +69,10 @@ nonempty string, otherwise by the manifest file's stem, using
 `dan.model.team_session.team_session` from that team name; ambient `HC_SESSION`
 does not select it.
 
+Runtime process identity reads birth, command and working directory through `ports.proc`. A recorded birth matches either the port's `seconds.micros` form exactly or an older `ps lstart` value parsed as UTC to the same second. A live pid whose birth cannot be read refuses as an owner probe failure; an unreadable command or working directory refuses as an unknown owner. A precise stop sends SIGTERM through the process port, waits for the process to disappear, and sends SIGKILL only if the platform provides it and the process remains; a signal `ProcessError` still leads to the gone wait. While settling a launching entry, a failed child lookup is reported and leaves that entry unchanged for the round.
+
+Session liveness and resume's lane-process lookup use the process port's literal command-line substring search. Registry child discovery also uses the port. `RuntimePorts.kill` is bound to the process port's signal operation. Teardown uses the same substring search for the session id and sends SIGTERM through the port to each returned pid, skipping a `ProcessError` from signaling an individual pid.
+
 `TeamPorts` requires an `env` field carrying the process environment; the program
 supplies it rather than lower-level code reading the process environment itself.
 The `dan.testing.team.team_inputs` test helper requires an explicit keyword
