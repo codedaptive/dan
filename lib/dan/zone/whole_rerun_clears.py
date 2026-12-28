@@ -28,9 +28,9 @@ def _other_kind(root: Path, p: str, group: str, kinds: bool, *, ports) -> bool:
     return kind != group
 
 
-def _plain_dirs(root: Path, paths: set[str], *, ports) -> set[str]:
+def _plain_dirs(root: Path, paths: set[str], group: str, *, ports) -> set[str]:
     roots = {p for p in paths if p.endswith(".rs") and Path(p).parent.name == "tests"}
-    if not roots or is_own_test_one(ports, root):
+    if not roots or group == "validation" or is_own_test_one(ports, root):
         return paths
     return (paths - roots) | {p.removesuffix(".rs") for p in roots}
 
@@ -42,7 +42,7 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
     env = _key_env(key)
     command = "make zone-test-one DIR="
     prefix = env + command
-    lines = {prefix + p for p in _plain_dirs(root, paths - other if kinds else paths, ports=ports)}
+    lines = {prefix + p for p in _plain_dirs(root, paths - other if kinds else paths, group, ports=ports)}
     for path, (target, filt) in nested.items():
         if group == "validation":
             lines.add(f"only a validation run clears {path}: validation runs after landing, not in the zone")
@@ -59,7 +59,7 @@ def _commands(root: Path, key: str, d: str, paths: set[str], nested: dict[str, t
 
 def whole_rerun_clears(root: Path, key: str, d: str, rec: dict, *, ports) -> list[str]:
     """Return sorted clearing instructions, or [] when no runnable failure holds the guard.
-    Without a root Makefile, tests/<stem>.rs runs as tests/<stem>.
+    Without a root Makefile, tests/<stem>.rs runs as tests/<stem>, except for validation.
     Nested Rust failures require the root Makefile. Unit runs pin both group settings and select a Cargo target
     and optional module. Integration runs by file. Validation names the file and waits for a run after landing.
     Other-kind pytest paths add a final -x run instead of their own command in kinds mode.
