@@ -27,7 +27,7 @@
 - A runner consumes a restart request at the whole-stage boundary — tests/unit/test_landing_recovery.py::test_restart_consumed_once_at_job_boundary
 - Loop restart waits for the old lock and continues past a stuck team — tests/unit/test_landing_validation_loops.py::test_restart_loops_lock_timeout_logs_note_and_continues
 - A dirty live checkout reports the restarts it owes — tests/unit/test_landing_recovery.py::test_dirty_checkout_reports_owed_restarts
-- A manual bisect confirms the culprit without writing validation rows — tests/unit/test_landing_validation_replay.py::test_bisect_confirms_without_recording_validation
+- A manual bisect confirms the culprit without writing validation rows — tests/unit/test_land_review_records.py::test_bisect_log_is_separate
 - Jin checks only the levels that ran and rejects unreadable status
 - Only selected runs hold a changed receipt set under the landing lock
 - Unsafe promotions fail before recording intent — tests/unit/test_landing_validation_gates.py::test_promotion_refuses_before_writing_intent

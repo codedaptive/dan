@@ -2204,6 +2204,7 @@ use the published fallback.
   squashes share the failing commit), the finding goes to `validation_zone`, the lookup above, with every member named in
   its text. With no bisect answer, a failure at a commit one squash alone published goes to that squash's zone
   (`published_zone`), and a batch's commit falls to `validation_zone`.
+  The bisect searches published candidates after the last row holding the last pass P, through the failed commit C. If no published row holds P, it probes no candidates and returns an undecided answer. A probe is good only on pass, and bad only when its result matches C's fail or hang and it names every target failure; a bare suite on both sides does not identify a failure. A different failure or an unusable validation result stops the search without blame, including an unrelated Jin 2 failure. At P, a fail or hang naming none of the target or only a bare suite, or a run that could not validate, gives no base answer. If all probes before C pass, C is named without a confirm probe; an earlier suspect is confirmed except under Jin 2.
   G7 reads the same map to pick its zones (see G7's commands).
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
