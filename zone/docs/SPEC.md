@@ -254,15 +254,21 @@ Dan writes a new top-level entry in ~/devlop."
   manifest names, the tool installs `bin/codeteam-move` places (`tao`, `wuji`, `jin`, `prebuilt`, `*-backporter`), and
   `.repos`, the store of bare repositories that team manifests and hooks' worktree creation point at. These are
   repositories, not Dan's runtime state.
-  Everything else it keeps goes under the state root or inside the team's folder. A team's `CODETEAM_QUEUE_DIR`, when set,
-  names a folder there too, never one at the top of `~/devlop`.
+  Other runtime state goes under the state root or inside the team's folder, except for the `ccdan` paths named below.
+  A team's `CODETEAM_QUEUE_DIR`, when set, names a folder there too, never one at the top of `~/devlop`.
 - **One home for the paths.** Every path a Dan program writes under the home folder comes from `dan.paths` (house design
   rule 1). `dan.paths.state_root.state_root(home: str | Path) -> Path` is `home/.local/state/codeteam`;
   `dan.paths.metrics_dir.metrics_dir(home: str | Path) -> Path` is `state_root(home)/ddfactory`;
-  `dan.paths.mail_outbox.mail_outbox(home)` is `state_root(home)/mail-outbox` and
-  `dan.paths.statusline_metrics_dir.statusline_metrics_dir(home)` is `metrics_dir(home)/control/gauntlet/statusline`.
-  These functions are pure. The caller passes `Path.home()` at the edge and creates what it writes. A program that builds a home path of its own
+  `dan.paths.mail_outbox.mail_outbox(home)` is `state_root(home)/mail-outbox`.
+  `dan.paths.creator_inbox.creator_inbox(home)` is `home/.local/state/ccdan/creator-inbox.log`.
+  `dan.paths.statusline_metrics_dir.statusline_metrics_dir(home, environ=None, named_user=None)` uses a nonempty
+  `CLAUDE_METRICS_DIR` from the supplied mapping, or `home/.local/state/ccdan/statusline` otherwise. It expands `~`
+  against the supplied home and `~user` through the optional lookup; an unresolved user, a value containing NUL, or
+  a lookup raising `ValueError` leaves the value literal. Other lookup exceptions propagate. An empty home is `.` for
+  expansion. It does not read the process environment. These functions create no folders. The caller passes `Path.home()` at the edge and creates what it writes. A program that builds a home path of its own
   breaks rule 1, and the change reviewer lists it.
+- `dan.paths.install_root.install_root(env, expand)` uses the nonblank `CODETEAM_INSTALL_ROOT` override, or
+  `~/devlop/team-dan/design/dan` by default, and passes it to the supplied expansion function.
 - **The check that fails when Dan writes a new entry.** It is a test of Dan's code, not a scan of the machine:
   - Every test that runs a Dan program under a temporary home ends with one shared assertion, kept once at the lowest
     level its callers share. The assertion lists `HOME/devlop`'s top and fails, naming the entry, on anything the test
@@ -392,6 +398,10 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
   - A local path or `file://` URL: `(None, "local remote <value>")`. A value beginning with `.`, `/`, `~` or `file://` is local.
   - Otherwise the stripped `heads_remote` value, or `origin` when it is unset or blank, with cause `None`. This manifest-only reader does not check whether a named remote exists.
 - `checkpoint_remote(manifest: dict) -> str | None` returns the first item of that pair.
+- `save_push_state` and `runtime_settings` accept a keyword `checkpoint_cause`. With save-push on and no remote,
+  a cause beginning `local remote` is returned as the off reason; absent or other causes give `no remote`.
+  With the switch off the reason is `save_push off`. `save_push_answer` passes the cause from
+  `checkpoint_remote_reason` to the settings reader.
 - `checkpoint_url_key(manifest)` returns `remote.<name>.url` for a checkpoint remote whose name contains no colon, and `None` otherwise. `dan.wujiflow.checkpoint_url(git, repo, manifest)` reads that key through the git port and returns its value, or `None` when there is no key or configured URL.
 - **One save-push reader** (wuwm#25; SPEC v5.5 §32 step 7). Shared's `dan.wujiflow` holds the only reader of the
   save-push answer. One call resolves the checkpoint remote's URL through the git port and returns the URL and the
@@ -764,7 +774,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   recorded fix),
   `"conflicted"` (the re-squash conflicted: back to the zone) or `"pending"` (a squash is out but no
   approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
-  `error` is the `JjError` text when `status` is `"failed"`, ccwuji's refusal text when it is `"refused"`, and the
+  `error` is the `JjError` text when `status` is `"failed"` (a squash parent or origin-membership read error is prefixed with the zone, read and squash commit), ccwuji's refusal text when it is `"refused"`, and the
   re-squash's refusal when the zone is `"moved"` but its squash could not be remade, so it stays `"pending"` at the
   squash already out; else None. One such refusal is a zone commit holding both a carried and a held-back
   `Wuji-Request`, which `squash --without` cannot split: the text names both (`<zone>: a zone commit holds carried
@@ -779,7 +789,9 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   out of the call and answered `"refused"`, with `zone <z>'s squash <c> is on origin: name it as the published zone`,
   since ccwuji refuses a whole after-publish that would `--move` it; the other zones move, and it moves when a caller
   names it. A busy answer still leaves every zone `"later"`, that one included (Coord-shared #50603, f56e9dd27;
-  ADR 0250). `ccwuji after-publish [<published>] --move <unpublished>...` moves the published zone and the unpublished zones of `folders` whose ZIT locks are free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
+  ADR 0250). If reading whether origin holds a squash or reading its parent fails, that zone is `"failed"` with the zone,
+  squash commit, read and error named; its branch and squash ref stay put and other zones still move. That failure remains
+  `"failed"` even when after-publish answers busy. `ccwuji after-publish [<published>] --move <unpublished>...` moves the published zone and the unpublished zones of `folders` whose ZIT locks are free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
   `ValueError("a zone name is required")` for an empty zone name. A zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`, its files in `ccwuji status` there), a
   zone ccwuji did not move is `"failed"` with `ccwuji after-publish did not move zone <z>` (ccwuji's refusal appended when ccwuji
   refused), or `"refused"` instead of `"failed"`, with the same text, when ccwuji's after-publish answered with a refusal (exit 3) that is neither busy nor a held lock, a zone whose folder ccwuji refused or failed is `"failed"` with ccwuji's refusal text, and while the published
@@ -788,7 +800,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   approved commit, else `"unchanged"` or `"changed"` by `ccwuji rereview`'s same_patch, `"conflicted"` when the re-squash
   conflicts, None when ccwuji has nothing to squash); a zone answered current is re-squashed the same way
   only when its squash's parent (refs/wuji/squash/<z>^) is not origin's commit, else its squash is left alone
-  (`squash` None though the squash is still out: one made on origin's commit keeps its approval), and a current zone whose squash has an approval for another commit gets only `ccwuji rereview` of the approved commit against it. Nothing waits: when `after-publish` answers busy every zone is `"later"`, and a busy rereview
+  (`squash` None though the squash is still out: one made on origin's commit keeps its approval), and a current zone whose squash has an approval for another commit gets only `ccwuji rereview` of the approved commit against it. Nothing waits: when `after-publish` answers busy every zone without a prior squash-read failure is `"later"`, and a busy rereview
   leaves its zone `"later"`. An `after-publish` that fails because a request folder it walked has vanished is called again once at once; a second such failure
   leaves each zone in the call `"failed"` with ccwuji's error, which names the folder. Returns a dict of zone name to `ZoneMove`, in
   `folders` order.
