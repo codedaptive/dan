@@ -19,7 +19,11 @@ def cmd_publish(session: Session, t: Team, args: Namespace) -> None:
             print(line, file=session.ports.stdout())
         sys.exit(1)
     try:
-        land.promote(t.repo, "main", sha)
+        answer = land.promote(t.repo, "main", sha)
     except JjError as error:
         sys.exit(str(error))
+    if answer.get("outcome") != "promoted":
+        print(f"Held {sha[:12]}: promote {answer.get('outcome')}, {answer.get('branch')} not moved to "
+              f"{answer.get('to')} (pushed {answer.get('pushed')})", file=session.ports.stdout())
+        sys.exit(1)
     print(f"Published {sha[:12]} to main", file=session.ports.stdout())
