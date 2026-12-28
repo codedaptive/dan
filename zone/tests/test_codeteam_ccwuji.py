@@ -195,11 +195,24 @@ def test_history_home_manifest(wire, tmp_path, monkeypatch):
     assert result == "ccwuji"
 
 
-@pytest.mark.parametrize("home,expected", [("absolute", "local"), ("relative", "ccwuji")], ids=["home-absolute", "home-relative"])
-def test_ccwuji_home(wire, tmp_path, monkeypatch, home, expected):
-    monkeypatch.setenv("HOME", str(tmp_path) if home == "absolute" else "relative")
+@pytest.mark.parametrize("home,installed,pass_exists,expected", [
+    pytest.param("absolute", True, True, "local", id="installed"),
+    pytest.param("absolute", False, True, "ccwuji", id="path-only"),
+    pytest.param("relative", True, True, "ccwuji", id="relative"),
+    pytest.param("absolute", False, False, "local", id="one-argument-default"),
+])
+def test_ccwuji_home(tmp_path, monkeypatch, home, installed, pass_exists, expected):
     from dan.paths.wuji import ccwuji_binary
-    assert ccwuji_binary(os.path.expanduser) == (str(tmp_path / ".local" / "bin" / "ccwuji") if expected == "local" else "ccwuji")
+
+    monkeypatch.setenv("HOME", str(tmp_path) if home == "absolute" else "relative")
+    if home == "relative":
+        monkeypatch.chdir(tmp_path)
+    binary = (tmp_path / "relative" if home == "relative" else tmp_path) / ".local" / "bin" / "ccwuji"
+    if installed:
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+    result = ccwuji_binary(os.path.expanduser, os.path.exists) if pass_exists else ccwuji_binary(os.path.expanduser)
+    assert result == (str(binary) if expected == "local" else "ccwuji")
 
 
 @pytest.mark.parametrize("output,expected,error", [

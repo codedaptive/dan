@@ -10,6 +10,7 @@ from dan.ports.git import GitIndex, HistoryGit
 from dan.ports.launchd import Launchd
 from dan.ports.landing_review import IndexBackup, ToolCommand
 from dan.ports.proc import Proc
+from dan.ports.promotion import PromotionPolicy
 from dan.ports.session import WorktreePorts
 
 
@@ -29,6 +30,7 @@ class LandingPorts(WorktreePorts):
     proc: Proc = field(init=False)
     git_history: HistoryGit = field(init=False)
     git_index: GitIndex = field(init=False)
+    promotion: PromotionPolicy = field(init=False)
     zone_tool_path: Path
     here: Path
     environment: Callable[[], dict[str, str]]

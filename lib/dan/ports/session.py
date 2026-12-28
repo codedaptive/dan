@@ -7,6 +7,7 @@ from typing import Any, Protocol, TextIO
 
 from .clock import Clock
 from .files import BackupMarker, Files, HomePaths
+from .git import HistoryGit
 from .launchd import Launchd
 from .proc import Proc
 from .seat_record import SeatRecord
@@ -154,6 +155,7 @@ class RuntimePorts(BackupPorts, HomePaths):
     resume_limit: int
     history: Callable = field(init=False)
     zit_try_lock: Callable = field(init=False)
+    git: HistoryGit = field(init=False, repr=False, compare=False)
     read_tail: Callable
     wall_reader: Callable
     state: SweepState = field(default_factory=SweepState)

@@ -465,13 +465,27 @@ def test_history_reads(repository):
     assert g.tree_names(r, tip) == ["bytes", "dir/file"]
     assert g.tree_names(r, tip, directories=("absent", "dir")) == ["dir"]
     assert "+second" in g.diff_text(r, base, tip)
-    assert g.request_trailers(r, f"{base}..{tip}") == ["request"]
     ref = "refs/wuji/request-squash/a/request"
     assert not g.squash_refs(r) and g.ref_change(r, ref) == ""
     g.update_ref(r, ref, tip)
     assert g.squash_refs(r) == [(ref, tip, "klmn")]
     assert g.ref_change(r, ref) == g.trailer(r, tip, "Wuji-Change-Id") == "klmn"
     assert g.ref_message(r, ref) == message + "\n\n"
+
+
+@pytest.mark.parametrize("row", [0, 1, 2], ids=["range", "not", "narrow"])
+def test_commit_requests(repository, row):
+    g, r, base = repository.git, repository.repo, repository.base
+    c1 = _change(repository, "dir/file", b"first change\n", "work")
+    c2 = _change(repository, "dir/file", b"second change\n", "work\n\nWuji-Request: one")
+    c3 = _change(repository, "dir/file", b"third change\n", "work\n\nWuji-Request: a\nWuji-Request: b")
+    rows = [
+        ((f"{base}..{c3}",), [(c1, []), (c2, ["one"]), (c3, ["a", "b"])]),
+        (("HEAD", "--not", base), [(c1, []), (c2, ["one"]), (c3, ["a", "b"])]),
+        ((f"{c1}..{c3}",), [(c2, ["one"]), (c3, ["a", "b"])]),
+    ]
+    revisions, expected = rows[row]
+    assert g.commit_requests(r, revisions) == expected
 
 
 def test_checkout_name(repository, history_calls):

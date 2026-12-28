@@ -21,9 +21,13 @@ class Launchctl(Launchd):
         if not 0 < poll_s < float("inf") or (timeout is not None and not poll_s <= timeout < float("inf")):
             raise LaunchdError("invalid poll interval or unload timeout")
         self.timeout = timeout
-        self.domain = f"gui/{os.getuid() if uid is None else uid}"
+        self._uid = uid
         self.poll_s = poll_s
         self.retry_s = retry_s
+
+    @property
+    def domain(self):
+        return f"gui/{os.getuid() if self._uid is None else self._uid}"
 
     def _run(self, *args):
         try:
