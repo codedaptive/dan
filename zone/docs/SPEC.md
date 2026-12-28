@@ -127,7 +127,9 @@ follows named work-order waits; it no longer derives stalled waits from v5.4
 The patrol no longer reports reviews waiting or refused landings, nor sends the
 old reviewer-wait requests. TEAM IDLE WITH WORK counts open work orders, not
 held queue entries. Landing-enabled teams use the landing path for held-squash
-patrol, idle lane cleaning and zone-branch backups.
+patrol, idle lane cleaning and zone-branch backups. Patrol's riding-along REQUEST starts with the shared `ROUTING` text followed by its finding lines; the wake REQUEST retains `TEXT`.
+
+`down --close` stops the team and, after the stop and wait, lists its terminals including finished ones. It removes each finished terminal, including the loop's, and reports removal errors. It names each live terminal not already named as left running or still running after the wait; a terminal without a recorded seat is named by its terminal name. It does not close the Herdr workspace. If the terminals port is unavailable, the close step does nothing. When ensuring the loop, the scheduler includes finished loop terminals in its listing, removes them without a kill, and kills and removes any live matching terminal before starting the replacement. The loop terminal's `herdr.tab` label uses `dan.manifest.tab_label(team, tab)`, yielding `<team>.<tab>`.
 
 ## Interface: what other zones may rely on
 
