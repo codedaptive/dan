@@ -180,7 +180,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 2. Message Kong "ready for approval" with the squash's change ID.
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration. His first review is the whole review (Bob, 2026-11-18, creator #5182), made in one pass: he sends one full list. The finding graders run in the lead's Kong check, before the work reaches him, not in this review (Bob, 2026-11-19, catalog 92244b4).
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
-   - Code findings: back to the zone coordinator. Nothing lands.
+   - Code findings: back to the zone coordinator. Nothing lands. A security finding is the exception: it goes to the orchestrator, and the work it was found in carries on (rules, rule 12).
    - `send-back` leaves out findings tagged `Kind: security` or `Kind: comment` and prints how to file them after
      publish. If none remain, it refuses with exit 5, leaving the approval in place and recording no send-back or
      notification. Other findings in the same request are sent back normally.
