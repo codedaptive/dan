@@ -146,7 +146,12 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
   the crate as a folder or file by file. Outside landing, Rust tests run only in
   the unit group. In a repo with its own test-one, a Rust integration target runs as
   `make zone-test-one DIR=<crate>/tests/<target>` outside a request folder (it records `integration`), or by file with
-  `GROUP=integration`; outside landing, `zone-tool test-one` refuses a Rust target outside unit.
+  `GROUP=integration`; outside landing, `zone-tool test-one` refuses a Rust target outside unit. A repo whose own
+  test-one supports exact module selection can opt in with `[env] CODETEAM_TEST_ONE_RUST_MODULES = "1"`; then a
+  module file below `tests/<target>/` with a `main.rs` or sibling `<target>.rs` root is grouped as integration when
+  the group is unset. The repo's test-one must run only that module and refuse an empty selection. Zone-tool's own
+  Cargo planner maps declared module files to their owning target and module filter; an undeclared chain, missing owner
+  or invalid path is refused, exit 5. See the Cargo test module and declared Rust module sections in SPEC.md.
   Outside landing and unit, `test-one` refuses a crate folder, root workspace or `.rs` file with no planned run (exit 5).
   The refusal lists `make zone-test-one DIR=<crate> GROUP=unit` for each crate whose unit plan holds a cargo run,
   joining multiple commands with `; ` and never using `DIR=.`.

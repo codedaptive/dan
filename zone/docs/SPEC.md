@@ -1142,13 +1142,19 @@ no tests (6), in that order. These refusals are never recorded as `NO TESTS`. In
 
 **A Cargo test module file** (zonetool yynvomnqnquoyppkzlystvwvnulurxlk). Zone-tool's own test-one can plan
 an `.rs` module under a crate's `tests/<target>/` as `cargo test --test <target-name> <module-path>::`, rather than
-running the entire target. Path segments must be identifiers, and the target root and each enclosing module must
-declare the next module. For deeper modules, the declaring source is the enclosing `mod.rs` when present, otherwise
-its sibling `.rs`. The owner is `tests/<target>/main.rs` when present, using its declared `[[test]]` name or else
-`<target>`; without it, a declared `[[test]]` root in that folder can own the module. A selector's positive filter
-words gain the module prefix, so they narrow the selection. An unowned file, undeclared chain or invalid module path
-plans no run and is refused, exit 5, naming the file. A `[[test]]` name also takes precedence over a file stem for a
-standalone test file in the unit group.
+running the entire target. The module path joins its path segments below the target folder with `::`; a nested
+`<dir>/mod.rs` uses the path of `<dir>`. Path segments must be identifiers, and the target root and each enclosing
+module must declare the next module. For deeper modules, the declaring source is the enclosing `mod.rs` when present,
+otherwise its sibling `.rs`. An enclosing module may be declared inline or with `mod name;`, but the leaf must use
+`mod name;`. The reader counts top-level declarations, ignoring comments, nested block comments and string and character
+literals; a declaration with a `path` attribute, including one inside `cfg_attr`, does not declare the default file.
+The owner is `tests/<target>/main.rs` when present, using its declared `[[test]]` name or else `<target>`; without it,
+the first declared `[[test]]` root in that folder can own the module. `main.rs` runs its whole target; the folder's
+own `mod.rs` is not a module file and plans no run. A selector's positive filter words gain the module prefix, so
+they narrow the selection. An unowned file, undeclared chain or invalid module path plans no run and is refused,
+exit 5; an undeclared chain names its root and the declaring file and tells the reader which `mod name;` to add.
+Whole-rerun selection includes a nested module file only when the owner-and-chain check plans it. A `[[test]]` name
+also takes precedence over a file stem for a standalone test file in the unit group.
 
 **A changed Swift target in a request folder** (zonetool 9d5644fca; Kong via Coord-zonetool #39917; ADR 0170). In a
 request folder, `test-one` on a declared `Tests/Integration` or `Tests/Validation` target folder that holds a changed
