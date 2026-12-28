@@ -28,6 +28,7 @@ from dan.hooks.zone_guard.refuse_prompt_setting import refuse_prompt_setting
 from dan.hooks.zone_guard.refuse_sourced_tilde import refuse_sourced_tilde
 from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
+from dan.hooks.zone_guard.staff_session import staff_session
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
@@ -95,9 +96,9 @@ def check_command(ctx, cmd, cwd, packages_only=False, envs=None, stdin=None, pro
     it at 0 and every inner command it judges, at any depth, adds to it. rejoined says `cmd` was put together from the
     words of the line that runs it, not read by a shell as text (quoted_words).
 
-    A line tokens() cannot read is refused on every seat. Under packages_only, judge substitutions first, then
-    name any protected workshop or request file. A trailing comment gets a hint to drop it; on lanes that hint
-    precedes substitution checks."""
+    A line tokens() cannot read is refused on lanes and staff seats. Under packages_only, judge substitutions first,
+    then name any protected workshop or request file; an unwalled lane's line is then let through. A trailing comment
+    gets a hint to drop it; on lanes that hint precedes substitution checks."""
     if not ctx.state._depth:
         ctx.state.TOP_LEVEL_COMMAND = cmd
         ctx.state.SUBSTITUTIONS_JUDGED = 0
@@ -124,9 +125,12 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
         comment = trailing_comment(cmd)
         if packages_only or not comment:
             judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
-        log(ctx, "parse_refused_comment" if comment else "parse_refused", cmd[:200].replace("\n", " "))
         if packages_only and (reason := unreadable_staff_line(ctx, cmd, cwd)):
             deny(PKG_ROUTE + reason)
+        if packages_only and not staff_session(ctx):
+            log(ctx, "parse_fail_open", cmd[:200].replace("\n", " "))
+            return
+        log(ctx, "parse_refused_comment" if comment else "parse_refused", cmd[:200].replace("\n", " "))
         if comment:
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
