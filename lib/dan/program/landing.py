@@ -15,6 +15,7 @@ from pathlib import Path
 from dan.landing.documents.jobs import DocumentationJobs
 from dan.adapters.backup import mark
 from dan.adapters.ccjin import Ccjin
+from dan.adapters.ccwko import Ccwko
 from dan.adapters.clock import SystemClock
 from dan.adapters.files import LocalFiles
 from dan.adapters.git import GitAdapter
@@ -63,6 +64,7 @@ from dan.landing.shared.commands import (
 )
 from dan.landing.shared.records import team_type
 from dan.landing.validation.local_load import local_load
+from dan.paths.local_binary import local_binary
 from dan.paths.queue import queue_path
 from dan.ports.landing import LandingPorts
 from dan.ports.session import Backup, BackupPorts
@@ -102,6 +104,8 @@ class LocalLanding(LocalServices, LandingPorts):
     history = cached_property(lambda self: workflow(files=self.files, proc=self.proc, clock=self.clock))
     workflow = cached_property(attrgetter("history"))
     git_history = cached_property(lambda self: GitAdapter(self.proc, self.files, env=self.environment(), landing=True))
+    promotion = cached_property(lambda self: Ccwko(
+        self.proc, self.files, local_binary(self.files.expanduser, self.files.exists, "ccwko")))
     git_index = cached_property(attrgetter("history.checkout"))
     commit_files = cached_property(attrgetter("history.commit_files"))
     zit_lock = cached_property(attrgetter("history.zit_lock"))

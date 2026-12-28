@@ -14,7 +14,9 @@ from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 
 
-def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False, indexed=True, partner_test=False):
+def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False, indexed=True, partner_test=False,
+                   neighbour=False):
+    web_zone = partner or neighbour
     binary = shutil.which("ccwuji")
     if binary is None:
         pytest.fail("This test needs the real ccwuji on PATH")
@@ -44,7 +46,7 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
     (repo / "app/own.py").write_text("from app.zone import zone\n\ndef own():\n    return zone()\n")
     (repo / "app/test_own.py").write_text(
         "from app.own import own\nfrom app.zone import zone\n\ndef test_own():\n    assert own() == zone()\n")
-    if partner:
+    if web_zone:
         (repo / "web").mkdir()
         (repo / "web/partner.py").write_text("def partner():\n    return 1\n")
     if partner_test:
@@ -61,17 +63,18 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         f'[land]\nenabled = true\njin = {jin}\ntest_globs = ["test_*.py"]\n'
                         '[[lanes]]\nname = "app"\npath = "app"\ndeps = []\n'
-                        + ('[[lanes]]\nname = "web"\npath = "web"\ndeps = []\n' if partner else ''))
+                        + ('[[lanes]]\nname = "web"\npath = "web"\ndeps = []\n' if web_zone else ''))
     ports = open_landing(Path(__file__).resolve().parents[4] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     team = ports.team(manifest)
-    zones = {"app": ["app"], **({"web": ["web"]} if partner else {})}
+    zones = {"app": ["app"], **({"web": ["web"]} if web_zone else {})}
     ports.history.wuji.initialize(repo, "main", "integration", zones)
     ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
     web = tmp_path / "zwt/web"
-    if partner:
+    if web_zone:
         ports.history.wuji.zone_folder(repo, "web", web)
+    if partner:
         (web / "web/partner.py").write_text("def partner():\n    return 2\n")
         git(web, "add", "web/partner.py")
         git(web, "commit", "-m", "partner change")

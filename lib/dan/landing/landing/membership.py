@@ -4,8 +4,10 @@ from pathlib import Path
 
 import dan.landing.approval.storage as approval_storage
 import dan.landing.approval.verify as approval_verify
+import dan.landing.folders.membership as folders_membership
 import dan.landing.landing.blast as landing_blast
 import dan.landing.landing.documentation as landing_documentation
+import dan.landing.landing.set_unapproved as landing_set_unapproved
 import dan.landing.moves.locks as moves_locks
 from dan.landing.approval.records import approval_record
 from dan.landing.approval.retention import kept_approval, save_kept_approval
@@ -42,7 +44,7 @@ def approve_docs_seat(ports: LandingPorts, team: Team, zone: str, made) -> None:
         )
         record_result(ports, team, "approval", "pass", commit, zone, "codeteam-land", [f"land/approvals/{commit}.json"])
     ports.emit(f"approved {made.change_id} {commit} by the landing tool (docs, no review)")
-    ready_to_builder(team, zone, made.change_id, commit, "it crosses no zone: land it now")
+    ready_to_builder(team, zone, made.change_id, commit, landing_when(ports, team, zone, commit))
 
 
 def carry_squash_approval(ports: LandingPorts, team: Team, zone: str, made, approved: str | None) -> None:
@@ -84,9 +86,16 @@ def crosses_zones(ports: LandingPorts, team: Team, zone: str, commit: str) -> bo
 
 
 def landing_when(ports: LandingPorts, team: Team, zone: str, commit: str) -> str:
-    """When the approved squash at commit lands, for the builder's READY (SPEC v5.5 §8, "A squash that crosses no zone
-    lands at once"): at once when it crosses no zone (crosses_zones), else possibly with a squash about to be
-    approved."""
+    """When the approved squash at commit lands, for the builder's READY. A member of a landing set (SPEC v5.5 §17
+    steps 5-6), crossing zones or not, lands with its set, once no member waits for its approval (set_unapproved).
+    Any other squash (§8) lands at once when it crosses no zone (crosses_zones), else possibly with a squash about
+    to be approved."""
+    held = folders_membership.landing_set(ports, team, zone)
+    if held is not None:
+        waiting = landing_set_unapproved.set_unapproved(ports, team, held)
+        if waiting:
+            return f"it waits for {', '.join(waiting)} in set {held['name']}: it lands together with them"
+        return f"its set {held['name']} is approved: it lands together with its set"
     if crosses_zones(ports, team, zone, commit):
         return "it crosses zones: it may wait for a squash about to be approved"
     return "it crosses no zone: land it now"

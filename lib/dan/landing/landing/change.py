@@ -10,6 +10,7 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.merge as landing_merge
+import dan.landing.landing.set_unapproved as landing_set_unapproved
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.moves.publish as moves_publish
 from dan.landing.folders.guards import jj_failures, require_landing, require_seat
@@ -125,18 +126,14 @@ def _set_queue(ports: LandingPorts, team: Team, what: str, held: dict) -> dict[s
     zone's squash out is approved at its commit (standing_approval) and none is held; else refused (exit 5), naming
     the member that waits, and nothing lands or is recorded."""
     holds = landing_holds.squash_holds(ports, team)
+    waiting = landing_set_unapproved.set_unapproved(ports, team, held)
     queue = {}
     for zone in held["zones"]:
         change_id = landing_integration.zone_squash(ports, team, zone)
         if change_id is None:
             die(ports, f"{what}: zone {zone} has no squash out; set {held['name']} lands whole")
         _refuse_held(ports, what, holds.get(change_id), change_id)
-        if (
-            approval_verify.standing_approval(
-                ports, team, zone, landing_integration.zone_squash_commit(ports, team, zone)
-            )
-            is None
-        ):
+        if zone in waiting:
             die(ports, f"{what}: {change_id} waits for its approval; set {held['name']} lands whole")
         queue[change_id] = zone
     return queue

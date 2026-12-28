@@ -10,6 +10,7 @@ from dan.landing.approval.retention import (
     save_kept_approval,
     unkept_approval,
 )
+from dan.landing.records.policy_shadow import policy_shadow
 from dan.model.errors import JjError
 from dan.model.history import ZoneMove
 from dan.ports.landing import LandingPorts
@@ -31,14 +32,16 @@ def keep_moved_approval(
         kept = None
     if kept is None:
         ask_moved_review(ports, team, key, change_id, base, approved, move.squash_commit)
+        policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone)(False)
         return
-    moves_save.rerecord_if_approved(
+    rerecorded = moves_save.rerecord_if_approved(
         ports,
         team,
         zone,
         approved,
         lambda: save_kept_approval(ports, team, zone, change_id, move.squash_commit, kept, approved, moved=True),
     )
+    policy_shadow(ports, team, "land", team.integration, move.squash_commit, zone)(rerecorded)
 
 
 def recheck_moved_approval(ports: LandingPorts, team: Team, key: str, base: str, change_id: str) -> None:

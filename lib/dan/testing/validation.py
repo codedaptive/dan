@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
+from dan.fakes.promotion import FakePolicy
 from dan.testing.landing_folders import refuse
 
 
@@ -20,4 +21,4 @@ def validation_inputs(**jobs):
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, die=refuse, clock=clock, files=files, proc=FakeProc(clock, files=files), home=home,
                            stdout=print, diagnostic=partial(print, file=sys.stderr),
                            root=root, stage_sequence=count(), reservation_said=set(), pid=42, uid=501,
-                           own=str(root / "bin/codeteam-own"), **jobs)
+                           own=str(root / "bin/codeteam-own"), **{"promotion": FakePolicy([]), **jobs})

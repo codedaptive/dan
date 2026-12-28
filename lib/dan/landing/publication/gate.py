@@ -9,11 +9,13 @@ from dan.landing.records.evidence import (
     add_evidence,
     record_publish_evidence,
 )
+from dan.landing.records.policy_shadow import policy_shadow
 from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, out
 from dan.landing.shared.records import save_record
 from dan.manifest.landing import jin2
 from dan.model.errors import JjError, PublishRefused
+from dan.model.history import Refusal
 
 
 def integration_tip(ports, team, folder):
@@ -49,6 +51,25 @@ def _detach_base(ports, team, base):
         ports.emit(f"NOTE: could not detach {repo} from {base} before publishing: {reason}", file=ports.stderr())
 
 
+def _publish_shadowed(ports, team, folder, base, expected, tip):
+    revision = tip or out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
+    record = policy_shadow(ports, team, "publish", base, revision, "integration")
+    _detach_base(ports, team, base)
+    today = None
+    try:
+        target = ports.history.publish(folder, base, team.integration, expected)
+        today = True
+        return [], None, target
+    except PublishRefused as refusal:
+        return [], refusal, None
+    except JjError as error:
+        if isinstance(error.answer, dict) and error.answer.get("outcome") == Refusal.EVIDENCE_MISSING:
+            today = False
+        raise
+    finally:
+        record(today)
+
+
 def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no_new_failure):
     base = team.m.get("base", "main")
     current = jin2(team.m)
@@ -64,16 +85,13 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
     else:
         record_publish_evidence(ports, team, rec, passed, comments, no_new_failure)
         record_g7_tested(ports, team, rec)
+        tip = None
     with approvals_lock(ports, team):
         if recheck and (left := unapproved.unapproved_members(ports, team, rec)):
             return left, None, None
         if current:
             add_evidence(ports, team, "ccjin-proven", tip)
             record_integration_result(ports, team, "ccjin-proven", "pass", tip)
-        if current and integration_tip(ports, team, folder) != tip:
-            die(ports, "publication: integration moved after proof; nothing published", GATE)
-        _detach_base(ports, team, base)
-        try:
-            return [], None, ports.history.publish(folder, base, team.integration, expected)
-        except PublishRefused as refusal:
-            return [], refusal, None
+            if integration_tip(ports, team, folder) != tip:
+                die(ports, "publication: integration moved after proof; nothing published", GATE)
+        return _publish_shadowed(ports, team, folder, base, expected, tip)

@@ -9,7 +9,7 @@ import pytest
 
 from dan.landing.checks import owners, owed
 from dan.landing.folders import coordinators
-from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE
+from dan.landing.land_files import LANDING_FILE, MOVES_FILE, POSITIONS_FILE, SETS_FILE
 from dan.landing.landing import (
     assemble,
     attribution,
@@ -30,14 +30,26 @@ from dan.testing.check_marker import check_marker
 
 
 @pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
-def test_queue_set_at_last_approval(landing_case, monkeypatch, missing, expected):
+def test_queue_set_at_last_approval(landing_case, missing, expected):
     ports, team = landing_case
-    approved = {"app": (1, "A"), "web": (2, "B"), "core": (3, "C")}
-    approved.pop(missing, None)
-    monkeypatch.setattr(batch, "_approved", lambda p, t: approved)
-    monkeypatch.setattr(
-        batch.folders_membership, "landing_set", lambda p, t, z: None if z == "web" else {"zones": ["core", "app"]}
+    team.zones = {"app": [], "web": [], "core": []}
+    changes = {"app": "A", "web": "B", "core": "C"}
+    changes.pop(missing, None)
+    ports.history.squash_out = lambda repo, cwd, base, zone: changes.get(zone.removeprefix("zone/"))
+    ports.history.resolve_revision = lambda repo, change: (change, f"{change}-commit")
+    ports.history_git = lambda args, cwd: SimpleNamespace(
+        stdout="base\nWuji-Squash-Of: source\n" if "-1" in args else "Request: work\n"
     )
+    ports.files.ensure_folder(team.dir / "approvals")
+    times = {"app": "2026-01-01", "web": "2026-01-02", "core": "2026-01-03"}
+    for zone, change_id in changes.items():
+        commit = f"{change_id}-commit"
+        team.save_record(team.dir / "approvals" / f"{commit}.json", {
+            "zone": zone, "commit_id": commit, "approved": f"{times[zone]}T00:00:00+00:00"
+        })
+    team.save_record(team.dir / SETS_FILE, {
+        "pair": {"members": [{"zone": "core", "wo": "work"}, {"zone": "app", "wo": "work"}]}
+    })
     assert list(batch.batch_queue(ports, team)) == expected
 
 
