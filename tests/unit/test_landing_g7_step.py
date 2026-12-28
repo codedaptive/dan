@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from dan.fakes.ccjin import Check, FakeJin
@@ -23,6 +24,7 @@ from dan.testing.landing_folders import folder_case
     [
         pytest.param("rerun-passes-after-fail", "app", 0, id="rerun-passes-after-fail"),
         pytest.param("rerun-fails", "lib", 3, id="rerun-fails"),
+        pytest.param("partial-fails", "lib", 3, id="partial-fails"),
         pytest.param("no-prior-result", "app", 0, id="no-prior-result"),
         pytest.param("unknown-step", "nope", 5, id="unknown-step"),
         pytest.param("no-landing", "app", 5, id="no-landing"),
@@ -111,7 +113,7 @@ def test_g7_run_step(capsys, monkeypatch, scenario, step, exit_code):
 
     def shell(invocation):
         runs.append(invocation)
-        if scenario == "rerun-fails" and invocation.argv[-1] == "run lib":
+        if scenario in ("rerun-fails", "partial-fails") and invocation.argv[-1] == "run lib":
             return 0, Result(1)
         stopped = {
             "stopped-timeout": Result(124, b"zone-test: HUNG: no output for 900 s; stopped the run and every process under it\n"),
@@ -208,6 +210,10 @@ def test_g7_run_step(capsys, monkeypatch, scenario, step, exit_code):
                                       "passed": 1, "failed": 1}
         assert saved["g7_failed"] == ["lib"]
         assert saved["g7_failures"] == [{"step": "lib", "check": None, "tests": []}]
+    elif scenario == "partial-fails":
+        assert saved["g7_result"] == {"steps": [{"step": "lib", "outcome": "FAIL"}], "passed": 0, "failed": 1}
+        assert "g7_failed" not in saved
+        assert saved["g7_failures"] == [{"step": "lib", "check": None, "tests": []}]
     else:
         assert saved["g7_result"] == {"steps": [passed_app], "passed": 1, "failed": 0}
         assert "g7_failed" not in saved and "g7_failures" not in saved
@@ -234,3 +240,31 @@ def test_land_verdict_g7_refused(landing_case, capsys, monkeypatch, verdict, fai
     assert ports.files.read_text(path) == before
     assert ports.files.exists(approval)
     assert not any(kind == "REQUEST" for _, kind, _ in team.notifications)
+
+
+@pytest.mark.parametrize("case", ["added", "check-again"])
+def test_land_verdict_partial_failure(landing_case, monkeypatch, case):
+    ports, team = landing_case
+    monkeypatch.setattr("dan.landing.landing.require_intact.still_landed", lambda p, t, record: record)
+    ports.history.publish = Mock()
+    team.m = {"land": {"jin": 0}}
+    path = team.dir / LANDING_FILE
+    approval = team.dir / "approvals/squash.json"
+    ports.files.ensure_folder(approval.parent)
+    team.save_record(approval, {"commit_id": "squash", "zone": "app"})
+    record = {"change_id": "A", "zone": "app", "commit": "squash", "position": "tip",
+              "g7": [{"step": "app", "command": "run app"}, {"step": "lib", "command": "run lib"}],
+              "g7_result": {"steps": [{"step": "lib", "outcome": "FAIL"}], "passed": 0, "failed": 1},
+              "g7_failures": [{"step": "lib", "check": None, "tests": []}]}
+    if case == "added":
+        record.update(added="2026-12-27T10:00:00+00:00", g7_started="2026-12-27T11:00:00+00:00")
+    else:
+        record["g7_check_again"] = True
+    team.save_record(path, record)
+    before = ports.files.read_text(path)
+    with pytest.raises(SystemExit) as stop:
+        cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict="pass", failure=[]))
+    assert stop.value.code == 5
+    assert ports.files.read_text(path) == before
+    assert ports.files.exists(approval)
+    ports.history.publish.assert_not_called()

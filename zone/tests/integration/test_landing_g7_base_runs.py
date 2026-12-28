@@ -231,7 +231,8 @@ def test_off_path_failure_holds_answered_base(base_red_case, monkeypatch, case):
     assert (calls == []) is unplaced
 
 
-def test_saved_g7_failure_verdict(base_red_case):
+@pytest.mark.parametrize("case", ["full", "partial"])
+def test_saved_g7_failure_verdict(base_red_case, case):
     ports, team, rec, folder = base_red_case
     team.m["land"]["jin"] = 0
     step = "tests app (tests/app)"
@@ -240,8 +241,12 @@ def test_saved_g7_failure_verdict(base_red_case):
     test = "command_line::parses_flags"
     rec["g7"] = [{"step": step, "command": command},
                  {"step": other, "command": "make zone-test-one DIR=tests/other"}]
-    rec["g7_result"] = {"steps": [{"step": step, "outcome": "FAIL", "records": ["kept/g7.json"]},
-                                  {"step": other, "outcome": "PASS", "records": []}], "passed": 1, "failed": 1}
+    if case == "full":
+        rec["g7_result"] = {"steps": [{"step": step, "outcome": "FAIL", "records": ["kept/g7.json"]},
+                                      {"step": other, "outcome": "PASS", "records": []}], "passed": 1, "failed": 1}
+    else:
+        rec["g7_result"] = {"steps": [{"step": step, "outcome": "FAIL", "records": ["kept/g7.json"]}],
+                            "passed": 0, "failed": 1}
     rec["g7_failures"] = [{"step": step, "check": None, "tests": []}]
     team.save_record(team.dir / LANDING_FILE, rec)
     ports.files.ensure_folder(folder / "tests/app")
