@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 from dan.manifest import reader
 from dan.ports.session import CheckPorts
+from dan.runtime.check_team.runner_rows import runner_rows
 
 
 def check(ports: CheckPorts, team):
@@ -109,7 +109,7 @@ def check(ports: CheckPorts, team):
         hook = git(ports, repo, "config", "--get", "hook.codeteam-land.command")
         say(ports, not hook, "v5: no codeteam landing guard hook (Wuji's guard is the one guard)", "git config --unset "
             "hook.codeteam-land.event; git config --unset hook.codeteam-land.command (SPEC v5.5 §11 step 4)")
-        for row in runner_checks(ports.files.resolve(mpath).stem, lambda label: ports.proc.capture(['launchctl', 'print', f'gui/{ports.uid}/{label}']).returncode == 0):
+        for row in runner_rows(ports, ports.files.resolve(mpath).stem):
             say(ports, *row)
         tier = "alphallm" if land.get("alphallm") else "validate" if land.get("validate") else "default local clone"
         say(ports, True, f"v5: validation tier: {tier}")
@@ -135,16 +135,6 @@ def git(ports: CheckPorts, repo, *a):
 def has_file(ports: CheckPorts, repo, name):
     out = git(ports, repo, "ls-files", f"*{name}", name)
     return bool(out)
-
-
-def runner_checks(team: str, running: Callable[[str], bool]) -> list[tuple[bool, str, str]]:
-    from dan.model.jobs import OLD_PREFIX as OLD_LABEL_PREFIX
-    from dan.model.jobs import PREFIX as LABEL_PREFIX
-    return [
-        (running(f"{LABEL_PREFIX}.codeteam-{runner}.{team}") or running(f"{OLD_LABEL_PREFIX}.codeteam-{runner}.{team}"),
-         f"v5: {command} runs (launchd)", "codeteam-land <m> service install")
-        for runner, command in (("land", "queue-run"), ("validate", "validate-run"))
-    ]
 
 
 def say(ports: CheckPorts, ok, what, hint=""):

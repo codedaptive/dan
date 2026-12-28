@@ -20,6 +20,7 @@ from dan.runtime.git import (
     git,
     head_branch,
 )
+from dan.runtime.init.carry_team_handoffs import carry_team_handoffs
 from dan.runtime.init.checks import hand_step_missing
 from dan.runtime.init.plan import (
     detached_on_base,
@@ -60,7 +61,7 @@ def cmd_init(session: Session, t, args):
     else:
         names = [x.strip() for x in args.lanes.split(",")] if args.lanes else t.pilot
         if not names and not found:
-            names = []          # a team with no lanes yet (its designer works them out)
+            names = []
         elif not names:
             print(f"Discovered {len(found)} lanes: {', '.join(found)}", file=session.ports.stdout())
             sys.exit("Choose lanes with --lanes A,B, a 'pilot' list in the manifest, or --all-lanes.")
@@ -73,8 +74,8 @@ def cmd_init(session: Session, t, args):
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}", file=session.ports.stdout())
     print(f"  team folder: {t.root}", file=session.ports.stdout())
-    new = not ports.files.exists(t.sessions_file)     # a new team has no sessions file yet; read before anything is written
-    stop = hand_step_missing(ports, t)        # steps 1, 2 and 9 (new-team.md): done by hand, checked before any write
+    new = not ports.files.exists(t.sessions_file)
+    stop = hand_step_missing(ports, t)
     if args.dry_run:
         for path, branch in init_worktrees(session, t, team, chosen, plan):
             print(f"  would create worktree {path} on {branch}", file=session.ports.stdout())
@@ -93,7 +94,7 @@ def cmd_init(session: Session, t, args):
     for sub in ("roles", "launch"):
         ports.files.ensure_folder(t.home / sub)
     ports.files.touch(t.general)
-    install_catalog(session, t)     # step 8: the agents, from the generator or the bundle
+    install_catalog(session, t)
     Bundle.seed_claude_home(session, t)
     team["lanes"].update(chosen)
     team["updated"] = datetime.fromtimestamp(ports.clock.now()).isoformat(timespec="seconds")
@@ -110,8 +111,8 @@ def cmd_init(session: Session, t, args):
     for tier in init_tiers(t, plan):
         Provision.provision_claude(session, t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
-        Worktrees.make_session_folders(session, t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
-    make_designer_home(session, t)      # step 10: a designer from day one
+        Worktrees.make_session_folders(session, t, n, channel=(n != "orc"))
+    make_designer_home(session, t)
     for n in t.assistants:
         if not t.managed(n):
             if not ports.files.exists(t.assistant_home(n)):
@@ -119,7 +120,6 @@ def cmd_init(session: Session, t, args):
             ports.files.touch(t.assistant_channel(n))
             Output.say_line(session, f"assistant {n}: external; channel {t.assistant_channel(n)}")
 
-    # workcrews/
     for n, r in team["lanes"].items():
         wt = Lanes.lane_wt(session, t, n, r)
         if not plan or plan.standing_worktree(r):
@@ -166,6 +166,7 @@ def cmd_init(session: Session, t, args):
     Records.save_json(session, t.sessions_file, sessions)
     Records.save_json(session, t.team_file, team)
     regenerate_launch(session, t, team, sessions)
+    carry_team_handoffs(session, t, team["lanes"])
     Roles.render_roles(session, t, team)
     Scripts.write_restart_file(session, t)
     trust_step(session, t, team)

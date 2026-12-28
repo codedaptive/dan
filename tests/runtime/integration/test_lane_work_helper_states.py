@@ -82,7 +82,7 @@ def test_lane_work_no_session_no_agent_token(runtime_session, monkeypatch, tmp_p
 @pytest.mark.parametrize("case,prefix,detail,since", [
     ("taskstop", "DEAD LEAD", "TaskStop", None),
     ("command", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
-    ("retry", "RETRY WAIT LEAD", None, "2026-01-01T00:00:03.000Z"),
+    ("retry", "LEAD IN RETRY WAIT", None, "2026-01-01T00:00:03.000Z"),
     ("quiet", "QUIET LEAD", None, "2026-01-01T00:00:02.000Z"),
     ("handback", "HANDED BACK LEAD", None, "2026-01-01T00:00:01.000Z"),
     ("idle", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),

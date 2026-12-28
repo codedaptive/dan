@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 from dan.adapters.files import LocalFiles
+from dan.adapters.git import GitAdapter
 from dan.adapters.proc import ProcAdapter
 from dan.runtime.planning import Planning
 
@@ -85,6 +86,7 @@ def plan_setup(tmp_path, plan_repo):
     path.write_text(json.dumps(record))
     out, err = io.StringIO(), io.StringIO()
     ports = SimpleNamespace(files=LocalFiles(), proc=ProcAdapter(), env=dict(os.environ), history=Mock(),
+                            git=GitAdapter(ProcAdapter(), LocalFiles(), env=dict(os.environ), history=True),
                             stdout=lambda: out, stderr=lambda: err)
     planning = Planning(ports)
     planning.plan_findings = Mock(return_value=[])

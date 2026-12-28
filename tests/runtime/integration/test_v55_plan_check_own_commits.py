@@ -10,6 +10,7 @@ import pytest
     pytest.param("plain-only", None, 2, id="plain-only"),
     pytest.param("two-untrailered", None, 2, id="two-untrailered"),
     pytest.param("rename", ["new", "old"], 0, id="rename"),
+    pytest.param("add-then-delete", ["keep", "tmp"], 0, id="add-then-delete"),
     pytest.param("no-commits", [], 0, id="no-commits"),
 ])
 def test_plan_check_own_commits(plan_repo, plan_setup, case, expected, exit_code):
@@ -38,6 +39,10 @@ def test_plan_check_own_commits(plan_repo, plan_setup, case, expected, exit_code
         git("branch", "-f", "zone/cli", "HEAD")
         git("mv", "old", "new")
         git("commit", "-m", "move", "-m", "Wuji-Request: rwt-job")
+    elif case == "add-then-delete":
+        commit(["tmp", "keep"], "add", ["rwt-job"])
+        git("rm", "tmp")
+        git("commit", "-m", "drop", "-m", "Wuji-Request: rwt-job")
 
     assert planning.plan_check(team, "job") == exit_code
     if exit_code == 2:

@@ -33,7 +33,7 @@ def main(teams):
         bad += 1
 
     runtime = runtime_ports(checkout=CT)
-    ports = CheckPorts(stdout=runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=os.getuid(),
+    ports = CheckPorts(stdout=runtime.stdout, root=CT, catalog=CATALOG, home=HOME, env=os.environ, uid=getattr(os, "getuid", lambda: None)(),
                        files=runtime.files, proc=runtime.proc, find_tool=runtime.find_tool, failure=failed,
                        package_checks=Packages(runtime).package_checks, record_ignore_checks=Packages.record_ignore_checks)
     for team in teams or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:

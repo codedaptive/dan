@@ -13,7 +13,7 @@ from dan.ports.session import RuntimePorts
 from dan.runtime.git import git
 from dan.runtime.policy import history_problem
 
-from .request_commits import request_commits
+from .own_changes import own_changes
 from .resources import Resources
 from .team import Team
 
@@ -71,7 +71,7 @@ class Planning(Resources):
             print(f"plan-check: {record}", file=self.ports.stderr())
             return 2
         tree = record["tree"]
-        changed = self._own_changes(tree, record["zone"], record["base"], wo)
+        changed = own_changes(self.ports, self._git, tree, record["zone"], record["base"], wo)
         if changed is None:
             return 2
         walls = self.plan_walls(t, record, changed)
@@ -104,35 +104,6 @@ class Planning(Resources):
                 "nothing checked"
             )
         return record
-
-    def _own_changes(self, tree: str, zone: str, base: str, wo: str) -> list[str] | None:
-        log = self._git(
-            tree, "log", "--reverse",
-            "--format=%H%x00%(trailers:key=Wuji-Request,valueonly,separator=%x1f)",
-            "HEAD", "--not", f"refs/heads/zone/{zone}", base, "--",
-        )
-        if log is None:
-            return None
-        entries = []
-        for line in filter(None, log.split("\n")):
-            sha, _, values = line.partition("\0")
-            entries.append((sha, list(filter(None, values.split("\x1f")))))
-        own, untrailered = request_commits(entries, wo)
-        if not own and untrailered:
-            print(
-                f"plan-check {wo}: HEAD has no commit with Wuji-Request: rwt-{wo}; "
-                f"commits without it: {' '.join(commit[:12] for commit in untrailered)}",
-                file=self.ports.stderr(),
-            )
-            return None
-        if not own:
-            return []
-        out = self._git(
-            tree, "show", "-z", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "--format=", *own
-        )
-        if out is None:
-            return None
-        return list(dict.fromkeys(name for name in out.split("\0") if name))
 
     def _git(self, tree: str, verb: str, *args: str) -> str | None:
         """git verb args' stdout, run through the package's git (`git -C tree`, with _git_env), or None after printing

@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 import subprocess
 from unittest.mock import call, patch
+from dan.adapters.git import GitAdapter
 from dan.adapters.launchd import Launchctl
 from dan.program.services import launchctl
 from dan.program.session import _cron_path, open_session, prepare_session_environment, runtime_ports
@@ -74,7 +75,7 @@ def test_runtime_ports_launchd_is_lazy(tmp_path, monkeypatch):
 
 @pytest.mark.program
 @pytest.mark.parametrize("tool,owner,names", [
-    ("codeteam-check-team", setup, "say git has_file runner_checks check"),
+    ("codeteam-check-team", setup, "say git has_file check"),
     ("codeteam-check-manifests", check_manifests, "main"),
     ("codeteam-continue", continue_tool, "TAIL ERROR MAX_PER_HOUR log teams stopped last_lines_above_box owner_refused main"),
     ("codeteam", None, "main Team cmd_wake git land_module repo_name_of"),
@@ -90,6 +91,8 @@ def test_session_exports(tool, owner, names, tmp_path, monkeypatch):
     if owner is None:
         assert ports.home == tmp_path
         assert isinstance(ports.launchd, Launchctl)
+        assert isinstance(ports.git, GitAdapter)
+        assert ports.git is ports.git
         owner = open_session(ports, None)
         second = open_session(runtime_ports(checkout=ROOT), None)
         assert owner.Team.session is owner
