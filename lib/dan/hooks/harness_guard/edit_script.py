@@ -1,6 +1,13 @@
 import os
 
 from dan.hooks.harness_guard.command_start import command_start
+from dan.hooks.words.long_option import long_option
+
+_SED_LONG_NAMES = frozenset({
+    "quiet", "silent", "debug", "binary", "follow-symlinks", "in-place", "null-data", "zero-terminated",
+    "posix", "regexp-extended", "separate", "sandbox", "unbuffered", "help", "version", "expression", "file",
+    "line-length",
+})
 
 
 def edit_script(plain: list[str]) -> tuple[bool, set[int]]:
@@ -16,42 +23,45 @@ def edit_script(plain: list[str]) -> tuple[bool, set[int]]:
     return in_place, {start + i for i in scripts}
 
 
+def _sed_option(word, following):
+    if word.startswith("--"):
+        name, eq, _ = word[2:].partition("=")
+        option = long_option(name, _SED_LONG_NAMES)
+        return option, not eq and option in ("expression", "file", "line-length")
+    for k in range(1, len(word)):
+        last = k == len(word) - 1
+        if word[k] == "i":
+            return "in-place", last and following == [""]
+        if word[k] in "ef":
+            return {"e": "expression", "f": "file"}[word[k]], last
+    return None, False
+
+
 def _sed(plain):
     """sed edits in place given an `i` in any short-option cluster (-i, -Ei, -ni, -i.bak: the rest of the cluster is
     its suffix) or --in-place[=SUF]. Its script is each -e/--expression and -f/--file value (glued, or the next word;
     an `e` or `f` in a cluster takes the rest of it, or the next word when it ends the cluster), else the first word
     that is no option (GNU sed reads options anywhere before `--`). An empty word right after a cluster ending in
-    `i` is BSD sed's empty suffix."""
+    `i` is BSD sed's empty suffix. Long options are read by unambiguous prefix."""
     in_place, skipped, named, loose, i = False, set(), False, [], 1
     while i < len(plain):
         word = plain[i]
         if word == "--":
             loose += range(i + 1, len(plain))
             break
-        name, eq, _ = word.partition("=")
-        if name in ("--expression", "--file"):
-            named = True
-            skipped.add(i if eq else i + 1)
-            i += 1 if eq else 2
-            continue
-        if word.startswith("--"):
-            in_place = in_place or name == "--in-place"
-        elif word.startswith("-") and word != "-":
-            for k in range(1, len(word)):
-                if word[k] == "i":
-                    in_place = True
-                    if k == len(word) - 1 and plain[i + 1:i + 2] == [""]:
-                        skipped.add(i + 1)
-                        i += 1
-                    break
-                if word[k] in "ef":
-                    named = True
-                    last = k == len(word) - 1
-                    skipped.add(i + last)
-                    i += last
-                    break
-        else:
+        if not word.startswith("-") or word == "-":
             loose.append(i)
+            i += 1
+            continue
+        option, takes_next = _sed_option(word, plain[i + 1:i + 2])
+        i += takes_next
+        if option == "in-place":
+            in_place = True
+            if takes_next:
+                skipped.add(i)
+        elif option in ("expression", "file"):
+            named = True
+            skipped.add(i)
         i += 1
     if not named and loose:
         skipped.add(loose[0])
