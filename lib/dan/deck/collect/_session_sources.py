@@ -49,6 +49,8 @@ def _metrics_candidates(ports, ctx, s, root, cwd=None):
 def _find_metrics(ports, ctx, s, root, sid, cwd=None):
     """(log path, newest record, seat root) from launch and transcript-cwd candidates. Duplicate basenames are read
     once; the earlier candidate wins ties. A record without a timestamp loses to any dated record."""
+    if ctx.metrics is None:
+        return None, None, None
     records = []
     for name, seat_root in _metrics_candidates(ports, ctx, s, root, cwd).items():
         log = ctx.metrics / f"{name}.jsonl"

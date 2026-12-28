@@ -728,12 +728,8 @@ def rows_of(markup):
 def panel(markup, name):
     return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)
 
-# The home-neutral fixtures: team tessa under a home folder, with every folder collect() reads holding something
-# the snapshot shows and the manifest naming its repo and worktree_root with ~, and the `home` pytest fixture that
-# makes HOME a tmp folder. test_deck_home_expansion and integration/test_deck_home_neutral use them.
-# Where each folder sits under home: the ~/<rel> path a test passes for it.
-# metrics_dir is collect's default folder, so a test that gives neither it nor $CLAUDE_METRICS_DIR reads it too.
-REL = {"teams_dir": "teams", "projects_dir": "projects", "metrics_dir": "devlop/ddfactory/control/gauntlet/statusline",
+
+REL = {"teams_dir": "teams", "projects_dir": "projects", "metrics_dir": ".local/state/ccdan/statusline",
        "queue_dir": "run/queue", "state_dir": "state", "tasks_dir": "tasks", "queue_conf": "conf.toml"}
 MILESTONES = [{"id": "2", "subject": "Plan", "status": "completed"}]
 SAVINGS = [{"team": "other", "total": 15, "tools": {"ts": 15}}]

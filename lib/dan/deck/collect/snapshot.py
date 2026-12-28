@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dan.model.errors import ProcessError
+from dan.paths.metrics_dir import metrics_dir as default_metrics_dir
 from dan.ports.deck import DeckPorts
 from dan.team.constants import CT_HOME
 
@@ -28,6 +29,20 @@ from .tool import TOOL
 PS_TIMEOUT_S = 10
 PS_WAIT_S = 15
 VOLUME_WAIT_S = 15
+
+
+def _home_of(files, user):
+    try:
+        return files.expanduser("~" + user, strict=True)
+    except RuntimeError:
+        return None
+
+
+def _metrics_folder(ports, metrics_dir):
+    if metrics_dir:
+        return ports.expand(Path(metrics_dir))
+    folder = default_metrics_dir(ports.environ, ports.home, partial(_home_of, ports.files))
+    return None if str(folder).startswith("~") else folder
 
 
 def _read_ps(ports, text, lsof_text=None):
@@ -71,8 +86,7 @@ def collect(ports: DeckPorts, names=(), *, teams_dir=None, now=None, ps_text=Non
             now=now, cache=cache, views={}, terminal_jobs={}, errors=errors, pool=pool, alive=None,
             projects=ports.expand(Path(projects_dir or ports.home / ".claude" / "projects")), project_dirs=None,
             tasks=ports.expand(Path(tasks_dir or ports.home / ".claude" / "tasks")),
-            metrics=ports.expand(Path(metrics_dir or ports.environ.get("CLAUDE_METRICS_DIR") or ports.home / "devlop"
-                         / "ddfactory" / "control" / "gauntlet" / "statusline")),
+            metrics=_metrics_folder(ports, metrics_dir),
             queue_dirs=partial(queue_dirs, ports, queue_dir, manifests, home=CT_HOME),
             queue_conf=queue_conf or ports.environ.get("CODETEAM_QUEUE_CONF"))
         ps_job = pool.submit(_read_ps, ports, ps_text, lsof_text) if ps_text is not None else \
