@@ -1561,10 +1561,11 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
   not given: a hung window can take it when it resumes. Naming is idempotent, so naming again is safe. The adapter
   starts no app and opens no window.
 - **The fake** `lib/dan/fakes/herdr_app.py` records calls, including refused naming attempts. Tests register valid ids with `know_space` and `know_tab`; an unknown id raises `HerdrAppUnknown`, a `HerdrAppError`. The adapter raises that subtype only when the app's error exactly matches `no space` or `no tab` followed by the requested id encoded with `json.dumps`. That encoding escapes non-ASCII characters, so an app error containing the literal non-ASCII id instead raises plain `HerdrAppError`.
-- **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake. It checks each
-  failure's error type (`HerdrAppError`, `HerdrAppUnknown`), never its message text. Rows the real app cannot be made
-  to produce (an app error answer) run against the fake only. It takes the space and tab ids from its caller, so the
-  one real-app run can use real ids. Against the real app it runs only in 16.6's observation, never in a test run, because a test must not change the screen of the app Bob is using
+- **The contract suite** `lib/dan/contracts/integration/test_herdr_app.py` runs against the fake and a scripted command adapter. It checks each
+  failure's error type (`HerdrAppError`, `HerdrAppUnknown`), never its message text. App-error, window-error and hung
+  rows run only on these fake and scripted legs. Those legs use generated UUID-based ids; the opt-in real leg takes
+  existing scratch ids from `HERDR_APP_REAL_IDS=<space>,<tab>` and is skipped when that variable is absent. Against the
+  real app it runs only in 16.6's observation, never in a test run, because a test must not change the screen of the app Bob is using
   (the rule "Never the running core", §5, applied to the app).
 - **Done when:** port, adapter, fake and suite are on `develop-2.x`, and the suite passes against the fake.
 
