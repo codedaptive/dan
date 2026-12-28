@@ -150,3 +150,18 @@ def test_no_tests_record_is_not_a_failure(output_repo):
     assert covered.returncode == 0
     # covered lists records in their file order: b's is .test-record-3e23e8160039, a's .test-record-ca978112ca1b.
     assert covered.stdout.index("b (NO TESTS)") < covered.stdout.index("a (PASS)")
+
+
+@pytest.mark.parametrize("output,result,code,prefix", [
+    pytest.param("= 3 passed, 2 skipped in 0.1s =", "PASS", 1, "not covered:", id="pass-skipped"),
+    pytest.param("= 2 skipped in 0.1s =", "NO TESTS", 1, "not covered:", id="no-tests"),
+])
+def test_covered_skipped_record(output_repo, output, result, code, prefix):
+    run = output_repo.run(cmd_test, "--key", "k", "--", "sh", "-c", f'echo "{output}"; exit 0')
+    assert run.returncode == 0
+    record = json.loads(output_repo.files.read_text(record_path(output_repo.root, "k")))
+    assert record["result"] == result
+    assert record["skipped"] == 2
+    covered = output_repo.run(cmd_covered)
+    assert covered.returncode == code
+    assert covered.stdout.startswith(prefix)

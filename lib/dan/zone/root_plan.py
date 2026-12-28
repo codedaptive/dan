@@ -1,7 +1,7 @@
 """The legs, pytest words, whole-root answer and pytest files of one test root."""
+from collections.abc import Callable
 from pathlib import Path
 
-from dan.paths.moves import folder_kind
 from dan.paths.skip_dirs import TEST_ONE_SKIP_DIRS
 from dan.zone.plan_legs import plan_legs
 from dan.zone.pytest_walk import pytest_walk
@@ -9,7 +9,8 @@ from dan.zone.real_rel import real_rel
 from dan.zone.storage import is_file
 
 
-def _selects(walked: list[tuple[str, list[str]]], rel: str, group: str, kinds: bool, words: list[str]) -> bool:
+def _selects(walked: list[tuple[str, list[str]]], rel: str, group: str, kinds: bool, words: list[str],
+             folder_kind: Callable[[str], str | None]) -> bool:
     ignored = [Path(word.removeprefix("--ignore=")) for word in words]
     selected = (group,) if kinds and group != "unit" else (None, group)
     for sub, names in walked:
@@ -27,7 +28,8 @@ def root_plan(path: Path, rel: str, group: str, kinds: bool, *, ports) \
     walked = list(pytest_walk(path, skip_dirs=TEST_ONE_SKIP_DIRS, ports=ports))
     pytest_files = sorted((Path(sub) / name).as_posix() for sub, names in walked for name in names)
     if any(is_file(path / manifest, ports=ports) for manifest in ("Cargo.toml", "Package.swift")):
-        return [], [], folder_kind(f"{rel}/x") in (None, group), pytest_files
+        return [], [], ports.rules.folder_kind(f"{rel}/x") in (None, group), pytest_files
     legs, _, words = plan_legs(path, rel, False, group, kinds, ports=ports)
-    whole = any(kind in ("sh", "script") for kind, _ in legs) or _selects(walked, rel, group, kinds, words)
+    whole = any(kind in ("sh", "script") for kind, _ in legs) or _selects(
+        walked, rel, group, kinds, words, ports.rules.folder_kind)
     return legs, words, whole, pytest_files

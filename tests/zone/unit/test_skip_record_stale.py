@@ -16,6 +16,12 @@ from dan.zone.write_run_record import write_run_record
     pytest.param("= 3 passed in 0.2s =", 0, id="no-skips"),
     pytest.param("note: 5 skipped earlier", 0, id="not-stats"),
     pytest.param("= 3 passed, 2 skipped in 0.12s =\n" + "noise\n" * 45, 2, id="outside-tail"),
+    pytest.param("\x1b[2m Tests \x1b[22m \x1b[33m5 skipped\x1b[39m (5)", 5, id="vitest-only"),
+    pytest.param(" Tests  2 skipped | 1 todo (3)", 2, id="vitest-todo"),
+    pytest.param(" Test Files  2 skipped (2)\n      Tests  3 passed | 4 skipped (7)", 4, id="vitest-files-not-counted"),
+    pytest.param("= 3 passed, 2 skipped in 0.12s =\n Tests  1 passed | 3 skipped (4)", 5, id="mixed-pytest-vitest"),
+    pytest.param("test result: ok. 3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s", 0,
+                 id="cargo-ignored"),
 ])
 def test_write_run_record_skipped(zone_ports, tmp_path, log, expected):
     log_path = tmp_path / "run.log"
