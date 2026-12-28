@@ -39,5 +39,6 @@ def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatc
     assert "never pushed to its branches" in args[5]
     assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
     assert 'BRANCHES: 1 here' in args[5]
+    assert args[5].rstrip().endswith("BRANCHES: 1 here")
     assert expected in args[5].split("BRANCHES:", 1)[1].split("Lines:", 1)[0]
     assert forbidden not in args[5]
