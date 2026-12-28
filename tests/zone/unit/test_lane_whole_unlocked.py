@@ -28,7 +28,7 @@ def repo(tmp_path, zone_ports):
     return tmp_path
 
 
-@pytest.mark.parametrize("pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected", [
+@pytest.mark.parametrize("pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected, extra", [(*row, {}) for row in [
     ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
     ("one pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
     ("one ./pk/A/test_a.py", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True),
@@ -49,12 +49,17 @@ def repo(tmp_path, zone_ports):
     ("one pk/A/test_a.py", "PASS", LATER, "one .", ".", "FAIL {root}/pk/A/test_a.py (exit 1)", [], False, False, True),
     ("one pk/A -k x", "PASS", FAIL_TIME, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False),
     (None, "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/deleted.py (exit 1)", ["pk/A/test_a.py"], False, False, False),
+]] + [
+    ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False, {"skipped": 1}),
+    ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True, {"skipped": 0}),
+    ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, False, {"tail": ["= 3 passed, 1 skipped in 0.2s ="]}),
+    ("one pk/A -k x", "PASS", LATER, "one pk/A", "pk/A", "FAIL pk/A/test_a.py (exit 1)", [], False, False, True, {"tail": ["= 3 passed in 0.2s ="]}),
 ], ids=["filtered", "narrow", "dot-narrow", "absolute-narrow", "absolute-tail", "other-file", "wider", "root", "dot-wider",
         "filtered-wider", "deleted", "other-group", "same-group", "earlier", "later-fail", "no-pass", "bad-record",
-        "root-absolute-tail", "same-time", "existing-recorded"])
-def test_lane_whole_unlocked(zone_ports, repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected):
+        "root-absolute-tail", "same-time", "existing-recorded", "skipped", "clean", "legacy-skipped", "legacy-clean"])
+def test_lane_whole_unlocked(zone_ports, repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected, extra):
     if pass_key is not None:
-        zone_ports.files.write_atomic(repo / ".test-record-p.json", json.dumps({"key": pass_key.format(root=repo), "result": result, "time": time}))
+        zone_ports.files.write_atomic(repo / ".test-record-p.json", json.dumps({"key": pass_key.format(root=repo), "result": result, "time": time} | extra))
     if delete:
         zone_ports.files.remove(repo / "pk/A/test_a.py")
     if bad:

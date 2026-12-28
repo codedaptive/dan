@@ -9,6 +9,7 @@ from dan.failures.failing_files import lane_failing_files
 from dan.zone._file_seconds import _file_seconds
 from dan.zone.append_commit_record import append_commit_record
 from dan.zone.load_span import LoadSpan
+from dan.zone.read_skipped_count import read_skipped_count
 from dan.zone.record_path import record_path
 from dan.zone.storage import write_in_place
 
@@ -20,15 +21,11 @@ class ChildUsage(Protocol):
 
 def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime, float, ChildUsage, LoadSpan],
                      clock, log_path: Path, tail: list[str], rc: int, result: str, reason: str | None, *, ports) -> None:
-    """IDENT is the run's hash, commit, clean, group, scope, scope_hash, key, salt and command fields; STARTED is
-    (wall clock, monotonic clock, children's rusage) at the run's start and the run's LoadSpan, which takes its end
-    sample here and gives load_at_start, load_at_end and load_mean. The record's CPU seconds are its child
-    processes' since the start; counts are read from TAIL, failing_files (a FAIL's only) and file_seconds from the
-    whole log."""
     start, t0, ru0, load = started
     ru1 = ports.usage()
     load.sample()
     log = ports.files.read_text(log_path, errors="replace")
+    lines = log.splitlines()
     record = {
         "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
         **load.record(),
@@ -36,9 +33,9 @@ def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime,
         "log": log_path.name,
         "tail": tail[-40:],
         "counts": ports.rules.lane_count_lines(tail),
-        # The whole log, not the tail: vitest's failing lines can sit far above its summary.
+        "skipped": read_skipped_count(lines),
         "failing_files": lane_failing_files(log) if result == "FAIL" else [],
-        "file_seconds": _file_seconds(log.splitlines(), root),
+        "file_seconds": _file_seconds(lines, root),
     } | ident | {
         "result": result,
         "reason": reason,
