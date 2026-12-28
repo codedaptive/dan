@@ -31,16 +31,16 @@ def run_entry(script, folder, env, event):
     return result.stdout
 
 
-def test_session_passes_platform(tmp_path, monkeypatch):
+@pytest.mark.parametrize("platform", ["win32", "freebsd14"])
+def test_session_passes_platform(tmp_path, monkeypatch, platform):
     import sys
     import dan.program.hooks as hooks
 
     class SysProxy:
-        platform = "win32"
-
         def __getattr__(self, name):
             return getattr(sys, name)
 
+    SysProxy.platform = platform
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     for name in ("CODETEAM_SWT", "CODETEAM_HOME", "CODETEAM_MANIFEST", "CODETEAM_SESSION",
@@ -48,7 +48,7 @@ def test_session_passes_platform(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(hooks, "sys", SysProxy())
 
-    assert hooks.session().platform == "win32"
+    assert hooks.session().platform == platform
 
 
 def test_worktree_entries(checkout):
