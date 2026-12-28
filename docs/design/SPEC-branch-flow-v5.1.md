@@ -386,7 +386,7 @@ Mail between teams (D248): `codeteam2 say` hands a message that names another te
 means `Orc-<Product>` of any kind, and `codeteam` or `Orc-Codeteam` with a REQUEST from a product team. It reaches that
 team's orchestrator prefixed `[from team <product>]` and is recorded in the sender's store as forwarded.
 
-Mail to `codeteam` or `creator` that is not forwarded is for the builder (the creator). It goes to `~/devlop/team-codeteam/creator-inbox.log`
+Mail to `codeteam` or `creator` that is not forwarded is for the builder (the creator). It is appended to `$HOME/.local/state/ccdan/creator-inbox.log`
 with a herdr notice for Bob, except an ANSWER from a session that is not a designer and does not mention the creator
 (the patrol's answers and idle checks). That ANSWER stays recorded in the sender's store (D253).
 
