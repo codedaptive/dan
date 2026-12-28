@@ -7,7 +7,7 @@ import pytest
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
-from dan.program.verb_access import verb_access
+from dan.program.verb_access import handoff_readable, verb_access
 
 
 def _access_setup(config, repo):
@@ -23,8 +23,11 @@ def _access_setup(config, repo):
         "orc_agent": "spec-guard",
         "seats": {"orchestrator": "Orc-X"},
     }
+    if config == "section-missing-narrowed":
+        manifest["assistants"][0]["memory-access"] = {"repo": "read"}
     if config != "machine-missing":
         machine_text = {
+            "section-missing-narrowed": '[memory.central]\nbackend = "moot"\nurl = "http://central.invalid:8242"\n',
             "section-missing": '[memory.central]\nbackend = "moot"\nurl = "http://central.invalid:8242"\n',
             "catalog-missing": '[memory.policy]\n',
         }.get(config, '[memory.policy]\ncatalog = "/scratch/catalog"\n')
@@ -102,6 +105,42 @@ def _access_setup(config, repo):
                  id="lane-explicit-agent"),
     pytest.param("sample", "orc", "repo", "decision", "read-write", "read-write", "valid", None, False, None,
                  id="orc-agent"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "section-missing", None, False, None,
+                 id="no-policy-own-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read-write", "read-write", "section-missing", None, False, None,
+                 id="no-policy-own-write"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "policy-missing", None, False, "seat",
+                 id="no-policy-own-target-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read-write", "read-write", "policy-missing", None, False, "seat",
+                 id="no-policy-own-target-write"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "machine-missing", None, False, None,
+                 id="no-machine-own-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "catalog-missing", None, False, None,
+                 id="no-catalog-own-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "policy-directory", None, False, None,
+                 id="unreadable-policy-own-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "policy-bad-toml", None, False, None,
+                 id="malformed-policy-own-read"),
+    pytest.param("sample", "design", "repo", "handoff", "read", "read-write", "section-missing", None, False, None,
+                 id="no-policy-design-own-read"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "section-missing-narrowed", None, False, None,
+                 id="no-policy-narrowed-own-read"),
+    pytest.param("sample", "seat", "repo", "questions", "read", "read-write", "section-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="no-policy-questions-refused"),
+    pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "section-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, "shared", id="no-policy-other-target-refused"),
+    pytest.param("sample", "seat", "repo", "handoff", "delete", "read-write", "section-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="no-policy-delete-refused"),
+    pytest.param("sample", "unknown", "repo", "handoff", "read", "read-write", "section-missing",
+                 ("CODETEAM_SESSION", "unknown", "[[assistants]]", "/scratch/team.toml"), False, None,
+                 id="no-policy-unknown-seat-refused"),
+    pytest.param("other", "seat", "repo", "handoff", "read", "read-write", "section-missing",
+                 ("CODETEAM_TEAM=other is not team sample of /scratch/team.toml",), False, None,
+                 id="no-policy-other-team-refused"),
+    pytest.param("sample", None, "repo", "handoff", "read", "read-write", "section-missing",
+                 ("CODETEAM_SESSION is unset or empty",), False, None, id="no-policy-unset-seat-refused"),
+    pytest.param("sample", "seat", "central", "handoff", "read", "read-write", "section-missing",
+                 ("/scratch/machine.toml", "[memory.policy]"), False, None, id="no-policy-central-handoff-refused"),
     pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "valid", None, False, None, id="own-self"),
     pytest.param("sample", "seat", "repo", "handoff", "read", "read-write", "valid", ("grants none",), False, "shared",
                  id="own-other"),
@@ -175,3 +214,43 @@ def test_verb_access_reads_no_alias(seats):
                 assert all(isinstance(answer, str) and answer for answer in answers)
             if seat == "orc" and (scope, kind, action) == ("repo", "decision", "read-write"):
                 assert answers == [None, None]
+
+
+@pytest.mark.parametrize("policy,seat,environ,tokens", [
+    pytest.param(False, "seat", {"CODETEAM_TEAM": "sample"}, None, id="no-policy-readable"),
+    pytest.param(True, "seat", {"CODETEAM_TEAM": "sample"}, None, id="policy-own-readable"),
+    pytest.param(False, "", {"CODETEAM_TEAM": "sample"}, ("CODETEAM_SESSION is unset or empty",), id="empty-seat"),
+    pytest.param(False, "unknown", {"CODETEAM_TEAM": "sample"},
+                 ("unknown", "[[assistants]]", "/scratch/team.toml"), id="unknown-seat"),
+    pytest.param(False, "seat", {"CODETEAM_TEAM": "other"},
+                 ("CODETEAM_TEAM=other is not team sample of /scratch/team.toml",), id="other-team"),
+    pytest.param(True, "design", {"CODETEAM_TEAM": "sample"}, ("grants none",), id="policy-none"),
+    pytest.param(True, "seat", {"CODETEAM_TEAM": "sample", "CODETEAM_SESSION": "design"}, None,
+                 id="seat-overrides-environ"),
+])
+def test_handoff_readable(policy, seat, environ, tokens):
+    files = FakeFiles("/scratch/catalog/products/sample", clock=FakeClock())
+    machine = Path("/scratch/machine.toml")
+    manifest_path = Path("/scratch/team.toml")
+    manifest = {
+        "product": "sample",
+        "assistants": [{"name": "seat", "agent": "spec-guard"}],
+        "lanes": [{"name": "design", "agent": "docs"}],
+    }
+    if policy:
+        files.write_text(machine, '[memory.policy]\ncatalog = "/scratch/catalog"\n')
+        files.write_text(
+            Path("/scratch/catalog/products/sample/memory-access.toml"),
+            '[memory-access.spec-guard]\nrepo = "read-write"\ncentral = "none"\nhandoff = "own"\n'
+            '[memory-access.docs]\nrepo = "none"\ncentral = "none"\nhandoff = "none"\n',
+        )
+    else:
+        files.write_text(machine, '[memory.central]\nbackend = "moot"\n')
+    result = handoff_readable(manifest, seat, environ=environ, machine_toml=machine,
+                              manifest_path=manifest_path, files=files)
+    if tokens is None:
+        assert result is None
+    else:
+        assert isinstance(result, str) and result
+        for token in tokens:
+            assert token in result

@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 
+from dan.manifest.seat_agents import seat_agents
 from dan.model.memory_levels import MEMORY_LEVELS
 from dan.model.team_memory_error import TeamMemoryError
 
@@ -21,16 +22,12 @@ def _checked(seat: str, settings: object, policy: Mapping[str, object]) -> dict[
 
 class ManifestSeatRoles:
     def __init__(self, manifest: Mapping, table: Mapping[str, Mapping[str, object]]) -> None:
-        self._roles: dict[str, str | None] = {}
+        self._roles = seat_agents(manifest)
         self._narrowing: dict[str, dict[str, str]] = {}
         for assistant in manifest.get("assistants", []):
             seat = assistant["name"]
-            agent = assistant.get("agent")
-            self._roles[seat] = agent
-            self._narrowing[seat] = _checked(seat, assistant.get("memory-access", {}), table.get(agent, {}))
-        for lane in manifest.get("lanes", []):
-            self._roles[lane["name"]] = lane.get("agent", manifest.get("lane_agent"))
-        self._roles["orc"] = manifest.get("orc_agent")
+            self._narrowing[seat] = _checked(
+                seat, assistant.get("memory-access", {}), table.get(assistant.get("agent"), {}))
 
     def role(self, seat: str) -> str | None:
         return self._roles.get(seat)
