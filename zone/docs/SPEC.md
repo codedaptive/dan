@@ -1714,6 +1714,8 @@ A cargo call (gated or not) whose git top level is a request folder, `<root>/wo/
 detached warm's (the `python -c` wrapper that runs `make warm`), `since` is epoch seconds, `team` is the first `team-<x>`
 folder in the worktree's path, `session` is `CODETEAM_SESSION` (an empty value counts as null).
 
+The hook passes the held warm lock to `spawn_detached(lock=token)`. On Windows, if that call raises `ProcessError`, it starts the warmer again without the hand-over, so the lock does not bound the warmer's lifetime. On other platforms that error is a failed start. The holder record remains best effort in either case.
+
 Best effort: any error building or writing the record is swallowed, and the warm goes on as it would without it. Nothing
 clears the record, so it outlives its holder; a reader counts it only while its `pid` is alive. The write is not atomic,
 so a reader can see an empty file or the previous holder's record for a moment; an empty, old-format or unreadable file
