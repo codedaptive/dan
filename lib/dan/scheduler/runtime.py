@@ -23,6 +23,7 @@ from . import (
     runtime_manifest_mtime,
     runtime_message_text,
     runtime_model_switch,
+    runtime_name_tabs,
     runtime_patrol,
     runtime_permission_no,
     runtime_prompt_ran,
@@ -62,6 +63,7 @@ class Runtime:
 
     ensure_lane_rendered = runtime_ensure_lane_rendered.ensure_lane_rendered
     start = runtime_start.start
+    name_tabs = runtime_name_tabs.name_tabs
     screen = runtime_screen.screen
     screen_hold = runtime_screen_hold.screen_hold
     permission_no = runtime_permission_no.permission_no

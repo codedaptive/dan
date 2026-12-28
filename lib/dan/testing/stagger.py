@@ -34,6 +34,7 @@ class FakeTeam(SessionList):
         self.product = "demo"
         self.herdr_session = "demo"
         self.home, self.manifest = self.dir, "demo.toml"
+        self.data = SimpleNamespace(manifest={})
         self.disk = state
         self._sessions = [SimpleNamespace(key=k, agent=k, display=f"Coord-{k}", kind="staff") for k in keys]
 
@@ -95,6 +96,9 @@ class FakeRuntime:
     @property
     def observes(self):
         return self.terminals.polls
+
+    def name_tabs(self, tabs):
+        pass
 
     def start(self, s, st, resume=False, reason="mail"):
         self.starts.append((s.key, resume, self.clock.t, self.observes))
