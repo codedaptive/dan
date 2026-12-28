@@ -85,6 +85,7 @@
 - Team settings capture the opening machine values — lib/dan/contracts/test_team.py::test_session_machine
 - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
 - dan.model.patrol.TEXT is LEAD_IN + ROUTING; ROUTING is the routing text without the lead-in, for a sender that supplies its own — tests/unit/test_dan_model.py::test_patrol_text_parts
+- ROUTING ends with every WAKES kind, listed by dan.model.wake_list in WAKES's order, then `Lines: `; a kind added to WAKES appears in ROUTING and TEXT with no other edit — tests/unit/test_dan_patrol_wake_list.py::test_patrol_text_wakes, tests/unit/test_dan_patrol_wake_list.py::test_wake_list
 - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 

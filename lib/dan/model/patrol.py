@@ -2,6 +2,8 @@
 import re
 from dataclasses import dataclass
 
+from dan.model.wake_list import wake_list
+
 LeadState = tuple[str, str, str, str]  # agent id, kind, detail, timestamp
 
 
@@ -23,6 +25,9 @@ class BranchLeftovers:
 
 
 LEAD_IN = "PATROL (codeteam, riding along): "
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
+         "TEAM IDLE WITH WORK", "SQUASH HELD",
+         "LANDING REFUSED", "STALLED WAIT", "ABSENT WITH MAIL", "NOT TAKEN UP")
 ROUTING = ("act on each line. A line marked HELD ON PURPOSE is information only "
            "and needs no action. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
            "its next queued request. DEAD LEAD: its records show the lead ended; tell the lane to start a new one in the "
@@ -36,12 +41,9 @@ ROUTING = ("act on each line. A line marked HELD ON PURPOSE is information only 
            "now. OLD LEAD: a lead started over 4 h ago; ask its lane whether it is stuck and whether to split its "
            "request. LANDING REFUSED: the landing queue is stopped because integration or base moved outside "
            "codeteam-land; put the refs back at their recorded positions or run accept-positions. BRANCHES: "
-           "find whose they are; finished work's branches go (here and on GitHub). Lines: ")
+           "find whose they are; finished work's branches go (here and on GitHub). "
+           + wake_list(WAKES) + "Lines: ")
 TEXT = LEAD_IN + ROUTING
-
-WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
-         "TEAM IDLE WITH WORK", "SQUASH HELD",
-         "LANDING REFUSED", "STALLED WAIT", "ABSENT WITH MAIL", "NOT TAKEN UP")  # findings that wake the orchestrator
 
 PATROL_IDLE_MIN = 20       # a coordinator quiet this long with open work is idle with work
 PATROL_DEAD_MIN = 60       # read by v2's loop (open_work_order_leads, lane_lines), not by v1's patrol
