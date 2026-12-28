@@ -75,9 +75,12 @@ record of the event (the approval record, the landed.log row, the G7 record).
 | The fix is folded and its diff equals the recorded fix, or kept_approval or a zone move keeps the approval at C2 (`rereview` `same_patch`; J4, J9) | `approval pass C2`, actor `codeteam-land`, superseding the held or carried result |
 | The landing tool approves a docs squash (J8) | `approval pass C`, actor `codeteam-land` |
 | Kong sends a squash back at C | `approval fail C`, actor `kong`, superseding the approval it answers |
+| A landing fails, an off-path send-back removes approval, or a squash is withdrawn at C | `approval fail C`, actor `codeteam-land`, superseding the approval it answers. A landing failure uses the `g7-passed` result at the landing's integration position as evidence, or `land/landed.log` if unavailable; withdrawal uses `land/withdrawn/<change_id>.json`. |
 | A zone is approved again at another commit while an older commit is landed (J10, reworked) | `approval fail <old C>`, actor `codeteam-land`, superseding the old pass |
 | G7 passes or fails at integration tip T | `g7-passed pass T` or `g7-passed fail T` |
 | Comment-only publish (P12), no-new-failure (P13), Jin proof (P2) | `comments-only`, `g7-no-new-failure`, `ccjin-proven` `pass T` |
+
+When a drop removes other approval records in the zone, it also records `approval fail` at each other removed commit, superseding that commit's own pass, with the same actor and evidence. The caller's row can therefore supersede the same pass as that pass's own commit row.
 
 **The rules are ccwkolib's; the client supplies facts** (creator #14993, #15038). The client keeps no copy of a
 promotion rule:
@@ -91,7 +94,7 @@ What the client still does is find the facts:
 1. **Which result a new one supersedes.** Dan's records already say this: the approval chain, the send-back round
    and its answer, the fix request. Two of Dan's `>=` time rules stay. Each one decides a fact, and the fact is
    recorded as a supersession:
-   - `_approved_after` (`landing/landing/unapproved.py:63`): an approval at or after a send-back round answers that
+   - `_approved_after` (`landing/landing/unapproved.py`, using `landing/approval/approvals_at.py`): an approval at or after a send-back round answers that
      round. The approval is then recorded superseding the send-back's `fail`.
    - `made_after_approval` (`landing/approval/verify.py:89`): a commit made at or after an approval may inherit it.
      When the patch check also holds, the carried `pass` is recorded superseding the earlier approval.
