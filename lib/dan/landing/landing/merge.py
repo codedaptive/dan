@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import dan.landing.approval.verify as approval_verify
@@ -15,6 +16,7 @@ from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
+from dan.landing.landing.shadow_gate import shadow_gate
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.records.evidence import add_evidence
 from dan.landing.shared.commands import die, git
@@ -56,7 +58,8 @@ def land_under_zit_lock(
     current = landing_integration.zone_squash_commit(ports, team, zone)
     if current is None or landing_integration.zone_squash(ports, team, zone) != change_id:
         die(ports, f"land-change {change}: no zone's squash record holds {change_id}")
-    approval_verify.check_landing_approval(ports, team, change, change_id, zone, current)
+    shadow_gate(ports, team, zone, current, partial(
+        approval_verify.check_landing_approval, ports, team, change, change_id, zone, current))
     refuse_landing_layout(ports, team, change_id, zone, current)
     add_evidence(ports, team, "approval", current)
     now = landing_integration.zone_squash_commit(ports, team, zone)

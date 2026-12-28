@@ -1,17 +1,23 @@
 # codechi:test zit
 import json
+import os
 import re
+import subprocess
 from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from dan.fakes.team import RequestTeam
 from dan.landing.approval.accept import cmd_approve
 from dan.landing.approval.retention import save_kept_approval
 from dan.landing.approval.send_back import cmd_send_back
 from dan.landing.approval.storage import save_approval
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.membership import approve_docs_seat
+from dan.landing.shared.commands import die
 from dan.model.process import Result
+from dan.program.landing import landing_ports
 from dan.testing.wujiflow import history_store, joined_request, saved_request
 from dan.wujiflow.api import Workflow
 
@@ -80,6 +86,7 @@ def test_cmd_approve_result(landing_case, prior):
 
 def test_approve_docs_seat_result(landing_case):
     ports, team = landing_case
+    ports.proc.programs["git"] = lambda call: (0, Result(0, b":100644 100644 a b M\0README.md\0"))
     approve_docs_seat(ports, team, "docs:follow", SimpleNamespace(commit_id="C", change_id="change"))
     rows = [json.loads(line) for line in ports.files.read_text(team.root / "results/docs:follow.jsonl").splitlines()]
     assert len(rows) == 1
@@ -87,6 +94,38 @@ def test_approve_docs_seat_result(landing_case):
     assert isinstance(result_id, str) and re.fullmatch(r"[a-z0-9-]{1,40}", result_id) and result_id.startswith("approval-")
     assert rows == [{"name": "approval", "outcome": "pass", "revision": "C", "scope": "docs:follow",
                      "at": "1970-01-01T00:01:40Z", "actor": "codeteam-land", "evidence": ["land/approvals/C.json"]}]
+
+
+def test_approve_docs_seat_ready(tmp_path):
+    ports = landing_ports(Path(__file__).resolve().parents[2] / "bin")
+    ports.die = partial(die, ports)
+    team = RequestTeam(ports, tmp_path / "team")
+    team.m = {"assistants": [{"name": "builder", "agent": "integration-builder"}],
+              "lanes": [{"name": "web", "deps": []}]}
+    team.zones = {"web": ["web/**"]}
+    env = {"PATH": os.defpath, "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+    ports.environment = lambda: env.copy()
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                               "-c", "core.hooksPath=/dev/null", *args], cwd=team.repo, env=env,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("-c", "init.templateDir=", "init")
+    (team.repo / "README.md").write_text("base\n")
+    git("add", "README.md")
+    git("commit", "-m", "base")
+    changed = team.repo / "web/file.py"
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("changed\n")
+    git("add", "web/file.py")
+    git("commit", "-m", "squash")
+    commit = git("rev-parse", "HEAD")
+    approve_docs_seat(ports, team, "docs:follow", SimpleNamespace(commit_id=commit, change_id="change"))
+    assert team.notifications == [(
+        "builder", "READY", f"approved change from zone/docs:follow at {commit}: "
+        "it crosses zones: it may wait for a squash about to be approved"
+    )]
 
 
 def test_cmd_send_back_result(landing_case):

@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import datetime as dt
 
-import dan.landing.approval.verify as approval_verify
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
+import dan.landing.landing.approved_squash as landing_approved_squash
 import dan.landing.landing.holds as landing_holds
-import dan.landing.landing.integration as landing_integration
+import dan.landing.landing.set_unapproved as landing_set_unapproved
 from dan.landing.approval.records import approval_files
 from dan.landing.documents.squash import request_squash_ref
 from dan.ports.landing import LandingPorts
@@ -33,7 +33,7 @@ def batch_queue(ports: LandingPorts, team: Team) -> dict[str, str]:
     for zone in approved:
         held = folders_membership.landing_set(ports, team, zone)
         zones = (zone,) if held is None else tuple(held["zones"])
-        if all(member in approved for member in zones):
+        if held is None or not landing_set_unapproved.set_unapproved(ports, team, held):
             places[zones] = max(approved[member] for member in zones)
     queue, taken = {}, set()
     for zones in sorted(places, key=places.__getitem__):
@@ -56,14 +56,8 @@ def _approved(ports: LandingPorts, team: Team) -> dict[str, tuple]:
         if str(record.get("zone")).startswith("docs:") and record.get("published") is not True
     ]
     for zone in [*folders_coordinators.v55_zones(team), *dict.fromkeys(docs)]:
-        change_id = landing_integration.zone_squash(ports, team, zone)
-        commit = (
-            None
-            if change_id is None or change_id in holds
-            else landing_integration.zone_squash_commit(ports, team, zone)
-        )
-        record = approval_verify.standing_approval(ports, team, zone, commit)
-        if record is not None:
+        if found := landing_approved_squash.approved_squash(ports, team, zone, holds):
+            change_id, record = found
             approved[zone] = (dt.datetime.fromisoformat(record["approved"]), change_id)
     return approved
 

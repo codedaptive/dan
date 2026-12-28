@@ -10,6 +10,7 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
 from dan.fakes.proc import FakeProc
+from dan.fakes.promotion import FakePolicy
 from dan.fakes.team import RequestTeam
 from dan.fakes.wuji import FakeWuji
 from dan.model.process import Result
@@ -25,7 +26,7 @@ def folder_case(*roots, **services):
     files = FakeFiles(*roots, clock=clock)
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, child_env=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
                            git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
-                           GATE=3, CONFLICT=2, **{"pid": 1, **services})
+                           GATE=3, CONFLICT=2, **{"pid": 1, "promotion": FakePolicy([]), **services})
 
 
 def request_case():
