@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import signal
-
+from dan.buildq.slot.platform_signals import platform_signals
 from dan.model.errors import ProcessError
 
 PASS_ON_AFTER = 2.0  # seconds after an INT or QUIT to this process before it goes to a child still running
@@ -22,7 +21,7 @@ class ForwardSignals:
     def receive(self, n: int, _frame: object) -> None:
         if self.waiting:
             raise SystemExit(128 + n)
-        if n in (signal.SIGINT, signal.SIGQUIT):
+        if n in platform_signals("SIGINT", "SIGQUIT"):
             self.due.setdefault(n, self.ports.clock.monotonic() + PASS_ON_AFTER)
         elif self.child:
             self._send(n)

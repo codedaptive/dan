@@ -197,7 +197,8 @@ prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODE
 above moot's own 900 s idle watch so that fires first), the watch prints one `FAILED: <scheme>: xcodebuild printed
 nothing for <M.m> min (...); last output: <line>` line on stderr, ends the tree (TERM, then KILL of what survives after
 10 s) and exits 124 (the job records exit 124). A gated tool that holds a slot job runs as `run_tool.py`'s child, which passes TERM,
-HUP, USR1 and USR2 on at once and INT and QUIT after 2 s. A gated call inside a runner job, or one with no job file,
+HUP, USR1 and USR2 on at once and INT and QUIT after 2 s. Both supervisors register each of these signals only where
+the platform has it: on Windows only TERM and INT, and INT alone is delayed. A gated call inside a runner job, or one with no job file,
 execs the tool at once. A SIGKILL sent to the slot's own pid alone cannot be passed
 on: the tool runs on, and the runner settles the job `done` with exit `"unknown"` (SPEC-build-job-exit §2.5).
 Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the runner's backstop on
