@@ -14,7 +14,9 @@ outputs, below) sends their output anywhere, even outside the harness, and a har
 they run in a harness folder (Orc's ruling #10465).
 Sessions outside codeteam (Bob's own) are never touched. An empty or blank worktree_root protects
 ~/devlop/team-<stem>/team/... as an absent one does; a relative root is resolved against the
-symlink-resolved manifest's directory. A root that cannot be resolved supplies no team root.
+symlink-resolved manifest's directory. A root that cannot be resolved supplies no team root. When the manifest is
+unreadable, there is no team root, so `team/roles`, `team/claude`, `team/v2`, `team/launch`, `team/HALTED` and
+`team/team.json` are not harness roots and nothing refuses the orchestrator's writes there; lanes remain inside their walls.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
 a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln and the like, or sed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the
