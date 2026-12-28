@@ -102,7 +102,7 @@ symlink loop on both the local and fake adapters. A missing path is not an error
 `LocalFiles.lock(..., follow=False)` refuses a final symlink with `FileError`
 (`ELOOP`), checking the entry when opening an existing lock and after creating a
 new one. If the post-create check fails, it closes the descriptor and leaves any
-created file in place. On Windows a new lock is created without following a reparse point, so a link swapped in during creation does not create its target; an existing reparse point is refused. A separate fix-forward covers a link swapped in while an existing lock is opened.
+created file in place. On Windows both creation and opening an existing lock use no-follow reparse-point handles: a link swapped in during creation does not create its target, and a reparse point swapped in while an existing lock is opened is refused with `ELOOP` without opening its target.
 
 `codeteam-type-all` reads a herdr seat's pane before applying its dialog,
 agent-view and draft checks. It does not type into an unreadable screen; it
@@ -153,6 +153,7 @@ comparison and hashing behavior is unchanged.
 
 ### Shared ports and adapters
 
+- `SchedulerPorts` requires a `herdr_app` implementing `HerdrApp`. `FakeHerdrApp.calls` records `available`, `name_space` and `name_tab` calls in order as tuples of the method name and supplied arguments; naming attempts are recorded even when they raise `HerdrAppError`.
 - `HistoryGit.commit_requests(repo, revisions)` replaces `request_trailers`. It accepts separate Git revision arguments and returns commits oldest first as `(sha, values)` pairs, where `values` is the list of unfolded `Wuji-Request` trailers; a commit without one has an empty list.
 - `RuntimePorts.git` is a late-bound `HistoryGit` field, omitted from representation and equality; it is unavailable until wired. `LandingPorts.promotion` is a late-bound `PromotionPolicy` field, not an initializer argument. `LocalLanding` binds promotion to `Ccwko`, using `~/.local/bin/ccwko` when it exists and otherwise `ccwko` on PATH.
 - `LandingPorts.uid` accepts an integer or `None`. `dan.paths.landing.QUEUE_RUN_LOG` is `queue-run.log`; build queue settlement uses it for the landing runner log and as its default runner log name.
