@@ -59,7 +59,7 @@ def _batch(tmp_path, monkeypatch, keep, jin=True):
     _git(repo, "worktree", "add", "-q", str(folder), "integration")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n'
+                        '[land]\nenabled = true\nv55 = true\nseed_index = false\n'
                         + ('jin = 2\n' if jin else '')
                         + ''.join(f'[[lanes]]\nname = "{c}"\npath = "{c}"\n' for c in changes))
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
