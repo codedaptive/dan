@@ -13,4 +13,5 @@ def carry_team_handoffs(session: Session, t, lanes) -> None:
         stamp(session.ports.clock.now(), Stamp.UTC),
         lambda line: Output.say_line(session, line),
         lambda line: Output.warn(session, line),
+        lambda seat: session.ports.handoff_readable(t.manifest, seat),
     )

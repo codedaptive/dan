@@ -174,7 +174,7 @@ def test_team_roots_agree(runtime_session, shared_files, tmp_path, capsys, field
     root = Path(shared_files.expanduser(reader.session_root(reader.loads(source), "demo")))
     shared_files.ensure_folder(root / "team")
     shared_files.write_text(root / "team" / "HALTED", "")
-    check(ports, str(manifest))
+    check(ports, str(manifest), lambda manifest, seat: None)
     assert "  INFO HALTED\n" in capsys.readouterr().out
     assert teams(ports)[name] == root / "team"
     assert runtime_session.Team(manifest).root == root

@@ -24,7 +24,8 @@ class Trust(Resources):
             self.trust_folders(approved + withheld)
 
     def launch_dirs(self, t, team):
-        dirs = [t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()]
+        dirs = [t.root]
+        dirs += [t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()]
         dirs += [self.lane_cwd(t, n, r) for n, r in team["lanes"].items()]
         return sorted({str(d) for d in dirs})
 

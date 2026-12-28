@@ -20,6 +20,7 @@ tier = "design"
     t = runtime_session.Team(manifest)
     memory = FakeTeamMemory()
     runtime_session.ports.open_team = {t.manifest: SimpleNamespace(memory=memory)}.__getitem__
+    runtime_session.ports.handoff_readable = lambda manifest, seat: None
     orc = root / "design" / "Orchestrator" / "ledger" / "reports" / "handoff.md"
     app = root / "workcrews" / "app" / "ledger" / "reports" / "handoff.md"
     for path, text in ((orc, "Orc handoff\n"), (app, "App handoff\n")):

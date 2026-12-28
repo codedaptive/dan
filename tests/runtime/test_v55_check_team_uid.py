@@ -34,7 +34,7 @@ def test_check_team_runner_uid(uid, expected, shared_files, tmp_path):
         package_checks=lambda *_: [], record_ignore_checks=lambda *_: [], failure=lambda: None,
     )
 
-    check(ports, "example")
+    check(ports, "example", lambda manifest, seat: None)
 
     assert [p.invocation.argv for p in proc.processes.values() if p.invocation.argv[0] == "launchctl"] == expected
     lines = out.getvalue().splitlines()

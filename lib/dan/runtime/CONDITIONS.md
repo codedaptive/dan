@@ -55,3 +55,4 @@
 - The native owner forwards TERM, INT and HUP to the running child. `lib/dan/contracts/test_session.py::test_owned_running_signal`
 - Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
 - A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/integration/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
+- Init and the trust command approve the team root with the launch folders, per folder, nothing global — tests/runtime/tests/unit/test_trust_launch_dirs.py::test_cmd_trust_launch_dirs, tests/runtime/test_init_trust_folders.py::test_trust_step_director_includes

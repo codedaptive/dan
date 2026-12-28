@@ -78,4 +78,9 @@ def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, e
     else:
         Trust.cmd_trust(runtime_session, t, None)
 
-    assert json.loads(shared_files.read_text(cfg))["projects"][path] == expected
+    projects = json.loads(shared_files.read_text(cfg))["projects"]
+    assert projects[path] == expected
+    assert projects[str(root)] == {
+        "hasTrustDialogAccepted": True,
+        "hasCompletedProjectOnboarding": True,
+    }
