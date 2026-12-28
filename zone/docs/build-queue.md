@@ -158,7 +158,8 @@ prints the bytes freed per folder and in total.
   `time` whose ticket is not one of the runner's jobs. The rewrite goes to a temp file and is swapped in, so a reader
   never sees a partial file.
 - **Starting the runner.** When no runner holds the queue lock, the clients request a start: they run
-  `/bin/launchctl kickstart gui/<uid>/<label>`. They find the label from the installed plists in `~/Library/LaunchAgents`
+  `/bin/launchctl kickstart gui/<uid>/<label>`. The slot client (`LocalSlot`) reads the uid only when it builds that
+  launchd domain, so a client builds where `os` has no `getuid` (Windows). They find the label from the installed plists in `~/Library/LaunchAgents`
   through `share/codeteam_buildq_labels.py`: a plist that runs this checkout's `bin/codeteam-buildq` on the queue, its
   queue being `CODETEAM_QUEUE_DIR` or else the checkout's `run/queue`; when several match, the first in name order (the
   runner lock lets only one serve the queue). Sessions run the team checkout's wrappers (its `bin/` is first on PATH),
@@ -205,6 +206,11 @@ run jobs.
 job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
 run job keeps its exit code (SPEC-build-job-exit §1). A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
+
+**Priority throttle.** `bin/codeteam-throttle` (cron, every minute) lowers build and test processes to nice 15 when
+the 1-minute load is at or above the logical core count, both read from `sysctl`. It exits 0 and renices nothing when
+`sysctl` is absent or fails, or gives a non-number core count or load. `CODETEAM_THROTTLE_PATH` replaces the script's
+PATH; the default is `/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin`.
 
 ## Install (Bob, not run here)
 
