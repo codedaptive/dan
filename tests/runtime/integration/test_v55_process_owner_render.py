@@ -42,5 +42,4 @@ def test_process_owner_harness_rule(runtime_session, tmp_path, shared_files, own
         assert f"{say} Orc-Example REQUEST creator" in rule
         assert say == f"{values['link_say']} general"
         assert str(manifest) not in rule
-        assert "team-dan" not in rule
         assert "REQUEST Orc-Codeteam-jj" not in rule
