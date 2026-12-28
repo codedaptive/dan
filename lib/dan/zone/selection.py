@@ -50,9 +50,10 @@ DROP = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR", "PYTEST_ADDO
 
 
 def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
-    """Keep the queue ticket and run context, dropping make and session settings."""
+    """Keep the queue ticket, run context and the names ZONE_TEST_KEY_VARS lists; drop make and session settings."""
+    listed = set(environ.get("ZONE_TEST_KEY_VARS", "").split())
     return {k: v for k, v in environ.items()
-            if k not in DROP and (k in KEEP or not k.startswith(("CODETEAM_", "HERDR_")))}
+            if k not in DROP and (k in KEEP or k in listed or not k.startswith(("CODETEAM_", "HERDR_")))}
 
 
 def child_command(environ: Mapping[str, str], py: str, group: str, kinds: bool, *, kind_runner, emit) -> tuple[list[str], dict[str, str]]:

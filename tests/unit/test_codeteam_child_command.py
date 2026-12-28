@@ -29,6 +29,16 @@ KINDS = ["py3", "bin/zone-pytest", *PLAIN[3:], "--codeteam-kind=integration"]
                  [*KINDS, "-k", "foo or bar", "-x"], None, False, id="kinds-addopts-last"),
     pytest.param({**KEPT, **DROPPED, "PYTEST_ADDOPTS": "-k foo"}, "unit", False, None, KEPT, True,
                  id="addopts-no-mutation"),
+    pytest.param({"ZONE_TEST_KEY_VARS": "HERDR_APP_REAL_IDS HERDR_APP_HOME", "HERDR_APP_REAL_IDS": "1",
+                  "HERDR_APP_HOME": "/app"}, "unit", False, PLAIN,
+                 {"ZONE_TEST_KEY_VARS": "HERDR_APP_REAL_IDS HERDR_APP_HOME", "HERDR_APP_REAL_IDS": "1",
+                  "HERDR_APP_HOME": "/app"}, False, id="key-vars-listed-kept"),
+    pytest.param({"ZONE_TEST_KEY_VARS": "HERDR_APP_REAL_IDS HERDR_APP_HOME", "HERDR_APP_REAL_IDS": "1",
+                  "HERDR_APP_HOME": "/app", "HERDR_APP": "x", "HERDR_PANE": "p", "CODETEAM_OWNS": "a"}, "unit", False, PLAIN,
+                 {"ZONE_TEST_KEY_VARS": "HERDR_APP_REAL_IDS HERDR_APP_HOME", "HERDR_APP_REAL_IDS": "1",
+                  "HERDR_APP_HOME": "/app"}, False, id="key-vars-unlisted-dropped"),
+    pytest.param({"ZONE_TEST_KEY_VARS": "MAKEFLAGS DIR", "MAKEFLAGS": "-j", "DIR": "x"}, "unit", False, PLAIN,
+                 {"ZONE_TEST_KEY_VARS": "MAKEFLAGS DIR"}, False, id="key-vars-drop-wins"),
 ])
 def test_child_command(environ, group, kinds, expected_command, expected_env, check_unchanged, capsys):
     original = dict(environ)
