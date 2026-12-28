@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
     pytest.param("fresh", id="fresh"),
     pytest.param("no-write", id="no-write"),
     pytest.param("configured", id="configured"),
+    pytest.param("unknown-user", id="unknown-user"),
 ])
 def test_capture_metrics_home(case, tmp_path):
     home = tmp_path / "home"
@@ -27,6 +28,8 @@ def test_capture_metrics_home(case, tmp_path):
     env["HOME"] = str(home)
     if case == "configured":
         env["CLAUDE_METRICS_DIR"] = "~/metrics"
+    if case == "unknown-user":
+        env["CLAUDE_METRICS_DIR"] = "~nosuchuser/m"
 
     result = subprocess.run(
         ["/opt/homebrew/bin/python3", "-ES", "-X", "lazy_imports=all",
@@ -44,9 +47,10 @@ def test_capture_metrics_home(case, tmp_path):
     else:
         assert result.stdout.startswith("[")
         assert result.stdout.endswith("tok  $0.00\n")
-        if case == "configured":
+        if case in ("configured", "unknown-user"):
             assert not new.exists()
-        record = (home / "metrics" if case == "configured" else new) / "proj.jsonl"
+        folder = {"configured": home / "metrics", "unknown-user": home / "~nosuchuser" / "m"}.get(case, new)
+        record = folder / "proj.jsonl"
         assert record.is_file()
         assert json.loads(record.read_text())["session_id"] == "test"
         if case == "fresh":

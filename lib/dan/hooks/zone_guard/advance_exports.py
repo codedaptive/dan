@@ -1,14 +1,14 @@
+from collections.abc import Container, Iterable
+
 from dan.hooks.zone_guard.eval_commands import eval_commands
 from dan.hooks.zone_guard.segment_prefix import ALLEXPORT, segment_prefix
 from dan.hooks.zone_guard.strip_keywords import strip_keywords
 
 
-def advance_exports(raw: list[str], exported: dict[str, str], literal: frozenset[str]) -> None:
-    """Update `exported` to what the commands after the command `raw` inherit, read without its leading shell keywords.
-    The commands of the text an eval runs count too, unless its arguments expand or the text cannot be read.
-    An eval never turns allexport off for the commands after it."""
+def advance_exports(raw: list[str], exported: dict[str, str], literal: frozenset[str], *, session: Container[str],
+                    targets: Iterable[str] = ()) -> None:
     before = ALLEXPORT in exported
-    _, words = segment_prefix(strip_keywords(raw), exported, literal)
+    _, words = segment_prefix(strip_keywords(raw), exported, literal, session=session, targets=targets)
     if words[:1] != ["eval"]:
         return
     result = eval_commands(words, literal)
@@ -19,6 +19,6 @@ def advance_exports(raw: list[str], exported: dict[str, str], literal: frozenset
     if not before:
         exported.pop(ALLEXPORT, None)
     for part in parts:
-        advance_exports(part, exported, inner)
+        advance_exports(part, exported, inner, session=session)
     if after:
         exported[ALLEXPORT] = "1"

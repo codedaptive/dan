@@ -10,19 +10,32 @@ from dan.hooks.zone_guard.check_git import check_git
 from dan.hooks.zone_guard.config_commands import config_commands
 from dan.hooks.zone_guard.judged_part import judged_part
 from dan.hooks.zone_guard.kept_spans import kept_spans
+from dan.hooks.zone_guard.process_substitution import process_substitution
 from dan.hooks.zone_guard.refuse_blank_split import refuse_blank_split
+from dan.hooks.zone_guard.refuse_config_file_writes import refuse_config_file_writes
 from dan.hooks.zone_guard.refuse_environment_program_keys import refuse_environment_program_keys
+from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_ssh_local import refuse_ssh_local
 from dan.hooks.zone_guard.rewritten_program import rewritten_program
 from dan.hooks.zone_guard.rewritten_stdin import rewritten_stdin
 from dan.hooks.zone_guard.runner_arguments import runner_arguments
 from dan.hooks.zone_guard.runner_positions import runner_positions
 from dan.hooks.zone_guard.runner_text import runner_text
+from dan.hooks.zone_guard.segment_prefix import segment_prefix
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
+from dan.hooks.zone_guard.split_redirects import split_redirects
 from dan.hooks.zone_guard.ssh_file_fed import ssh_file_fed
 from dan.hooks.zone_guard.stdin_shell_argument import stdin_shell_argument
 from dan.hooks.zone_guard.stdin_shell_refusal import STDIN_SHELL_REFUSAL
 from dan.hooks.zone_guard.unknown_config import unknown_config
+
+
+def _check_config_files(ctx, words, cwd):
+    rest, targets = split_redirects(words)
+    for target in targets:
+        refuse_global_gitconfig(ctx, target, cwd, "writing")
+    if rest:
+        refuse_config_file_writes(ctx, os.path.basename(rest[0]), rest[1:], cwd)
 
 
 def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
@@ -39,24 +52,26 @@ def _check_program(ctx, words, cwd, envs, stdin, named=False, *, remote=False):
         i = git_options(["git", *words[1:]])[1] - 1
         unread = not git and i < len(words) - 1 and shell_rewrites(words[1 + i])
         check_git(ctx, words[1:], cwd, envs, config_only=True, stdin=None if unread else stdin)
+    if not git:
+        _check_config_files(ctx, words, cwd)
+
+
+def _substituted_processes(commands, session):
+    return [(inner, *segment_prefix(inner, dict(own), frozenset(), session=session))
+            for words, own, _ in commands for inner in process_substitution(words)]
 
 
 def _judge_config(ctx, line, cwd, envs, after=None, remote=False, stdin=None, lone=False, reparsed=False,
                   marked=False):
-    """Judges the commands of `line`, a runner's argument (with the words `after` it) or a line nested in one. In an
-    argument, a substitution the outer shell runs is judged without the exports `line` makes (kept_spans). A runner
-    that runs no line the guard reads has its config pairs judged (refuse_blank_split). When a shell parses `line`
-    again (`reparsed`, or an argument of more than one word, a substitution being one), its commands outside the
-    substitutions the outer shell runs (runner_text) are judged a second time under unknown_config's mark, unless
-    `line` is itself judged under it (`marked`); second, so a refusal that names more than the mark comes first."""
-    if not remote and stdin_shell_argument(line, after, fed=stdin is not None, lone=lone):
+    if not remote and stdin_shell_argument(line, after, session=ctx.env, fed=stdin is not None, lone=lone):
         deny(STDIN_SHELL_REFUSAL)
     readable = judged_part(line, "")
     if readable is None:
         return
     kept = None if marked or after is None else [own for _, _, own in kept_spans(ctx.state.TOP_LEVEL_COMMAND, readable)]
-    commands, named = config_commands(readable, after, kept)
-    for words, own, command in commands:
+    commands, named = config_commands(readable, after, kept, session=ctx.env)
+    processes = _substituted_processes(config_commands(readable, None, kept, session=ctx.env)[0], ctx.env)
+    for words, own, command in commands + processes:
         inherited = envs | own
         if not command and not own.get(" split", "$").strip():
             refuse_blank_split(ctx, words, inherited)

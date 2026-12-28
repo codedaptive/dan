@@ -1,7 +1,10 @@
 import os
 import re
 
+from dan.hooks.words.brace_words import brace_words
+from dan.hooks.words.declared_pairs import declared_pairs
 from dan.hooks.words.substitutions import substitutions
+from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.argument_commands import ESCAPE, argument_commands
 from dan.hooks.zone_guard.check_command_word import INPUT
 from dan.hooks.zone_guard.check_git import check_git
@@ -21,6 +24,8 @@ from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 from dan.hooks.zone_guard.unknown_config import unknown_config
 from dan.model.errors import Denied
 
+_PLACEHOLDER = re.compile(r"(?<!\$)" + FILLED.pattern)
+_SPLIT_GROUP = re.compile(r"\{(?:\\.|[^\\\s(`])*\s[^(`]*\}", re.S)
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>\n]|\$\(|`)")
 
 
@@ -61,27 +66,53 @@ def _line_runs(ctx, commands, cwd, envs):
     return runs
 
 
-def _refeed(ctx, line, raw, cwd):
+def _refeed(ctx, line, raw, cwd, *, own_input=False):
     """Judges the re-fed `line` by check_command, with ctx.state.REFEED raised for the call so check_command_word does
     not refuse INPUT as a command word there, but inner_git refuses a segment INPUT leads with any other word after
     it (placeholder_program). Not raised when the argument `raw` it came from (before FILLED) holds a `{...}` the
     shell runs commands in (_GROUP): FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
     commands inside it (`parallel '{ git branch -D zone/x; }' ::: a`, `'{a;git branch -D zone/x}'`)."""
     check_command = ctx.check_command
-    if _GROUP.search(raw):
-        check_command(ctx, line, cwd)
-        return
-    ctx.state.REFEED += 1
+    held, ctx.state.OWN_INPUT = ctx.state.OWN_INPUT, ctx.state._depth + 1 if own_input else 0
     try:
-        check_command(ctx, line, cwd)
+        if _GROUP.search(raw):
+            check_command(ctx, line, cwd)
+            return
+        ctx.state.REFEED += 1
+        try:
+            check_command(ctx, line, cwd)
+        finally:
+            ctx.state.REFEED -= 1
     finally:
-        ctx.state.REFEED -= 1
+        ctx.state.OWN_INPUT = held
+
+
+def _kept_group(group):
+    return INPUT if _SPLIT_GROUP.fullmatch(group[0]) or brace_words(group[0]) == [group[0]] else group[0]
+
+
+def _readings(raw):
+    return dict.fromkeys((FILLED.sub(INPUT, raw), _PLACEHOLDER.sub(_kept_group, raw)))
+
+
+def _refeed_inner(ctx, inner, cwd):
+    for text in _readings(inner):
+        _refeed(ctx, text, inner, cwd)
 
 
 def _refeed_line(ctx, raw, cwd):
-    line = judged_part(f"{FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
-    if line is not None:
-        _refeed(ctx, line, raw, cwd)
+    for text in _readings(raw):
+        line = judged_part(f"{text} {INPUT}", INPUT)
+        if line is not None:
+            _refeed(ctx, line, raw, cwd, own_input=_appended_only(line, text))
+
+
+def _appended_only(line, filled):
+    try:
+        own, words = tokens(filled), tokens(line)
+    except ValueError:
+        return False
+    return INPUT not in own and words == [*own, INPUT]
 
 
 def _own_text(word, spans):
@@ -105,21 +136,22 @@ def judge_arguments(ctx, cmd: str, arguments: list[tuple[str, list[str]]], cwd: 
     exported = dict(ctx.state.EXPORTED)
     outer = False
     for word, after in arguments:
-        commands, inside = argument_commands(word)
+        commands, inside = argument_commands(word, session=ctx.env)
         if lone_word(commands):
-            _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
+            if declared_pairs([cmd]) is None:
+                _judge(ctx, commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(ctx, inside, cwd, envs):
                 for inner in substitutions(word):
-                    _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
+                    _refeed_inner(ctx, inner, cwd)
                 text = runner_text(ctx.state.TOP_LEVEL_COMMAND, word)
                 with reparsed_config(ctx, text):
                     for inner in substitutions(text):
-                        _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
+                        _refeed_inner(ctx, inner, cwd)
         elif _line_runs(ctx, commands + inside, cwd, envs):
             spans = kept_spans(ctx.state.TOP_LEVEL_COMMAND, word)
             outer = outer or not all(kept for _, _, kept in spans)
             for inner in (inner for begin, end, kept in spans if not kept for inner in substitutions(word[begin:end])):
-                _refeed(ctx, FILLED.sub(INPUT, inner), inner, cwd)
+                _refeed_inner(ctx, inner, cwd)
             raw = ESCAPE.sub("", _own_text(word, spans))
             _refeed_line(ctx, raw, cwd)
             if unknown_config(raw):

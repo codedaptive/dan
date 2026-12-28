@@ -34,16 +34,15 @@ def _text_slot(words, rest):
     return index in text_slots(os.path.basename(words[0]), words[1], args)
 
 
-def house_heredoc(cmd: str, m: re.Match[str], inner_start: int | None = None) -> bool:
-    """Whether this here-doc alone feeds cat in a whole double-quoted message argument."""
+def house_heredoc(cmd: str, m: re.Match[str]) -> int | None:
     if not m['quote'] and '\\' not in cmd[m.start():m.start('word')]:
-        return False
+        return None
     if cmd[m.end('word') + len(m['quote']):cmd.index('\n', m.start())].strip(' \t'):
-        return False
+        return None
     cat = _CAT.search(cmd, 0, m.start())
     close = _CLOSE.match(cmd, m.end())
     if not cat or not close:
-        return False
-    if inner_start is not None and cat.end('open') != inner_start:
-        return False
-    return _text_slot(_prefix(cmd[:cat.start()]), cmd[close.end():])
+        return None
+    if not _text_slot(_prefix(cmd[:cat.start()]), cmd[close.end():]):
+        return None
+    return cat.end('open')

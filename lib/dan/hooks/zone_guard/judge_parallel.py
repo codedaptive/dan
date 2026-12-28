@@ -8,10 +8,10 @@ from dan.hooks.zone_guard.reparsed_config import reparsed_config
 from dan.hooks.zone_guard.shell_rewrites import shell_rewrites
 
 
-def _rewritten_alone(line):
+def _rewritten_alone(line, session):
     """Whether `line` is one command whose program word the shell rewrites: the checks of parallel's own words
     (inner_git) judge what that word may run, stdin included, so their refusal is the one given."""
-    commands, _ = argument_commands(line)
+    commands, _ = argument_commands(line, session=session)
     return len(commands) == 1 and bool(commands[0][2]) and shell_rewrites(commands[0][2][0])
 
 
@@ -24,5 +24,5 @@ def judge_parallel(ctx, program: str, args: list[str], cwd: str | None, envs: di
              f"or give `{program}` an explicit command and only options the guard recognizes.")
     _, inners = substitution_spans(" ".join(args))
     for line in lines:
-        with reparsed_config(ctx, "" if line in inners or _rewritten_alone(line) else line):
+        with reparsed_config(ctx, "" if line in inners or _rewritten_alone(line, ctx.env) else line):
             ctx.check_command(ctx, line, cwd, packages_only, envs)

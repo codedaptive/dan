@@ -39,7 +39,7 @@ def _options(ctx, args, cwd, envs):
         a = args[i]
         if a == "-C" and i + 1 < len(args):
             c_values.append(args[i + 1])
-            gcwd, literal = git_c_folder(ctx, args[i + 1], gcwd, literal); i += 2; continue
+            gcwd, literal = git_c_folder(ctx, args[i + 1], gcwd, literal, envs); i += 2; continue
         if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
             others.append(args[i + 1]); i += 2; continue
         if a.startswith("--git-dir=") or a.startswith("--work-tree="):
