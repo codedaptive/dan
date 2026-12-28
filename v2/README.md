@@ -32,6 +32,10 @@ For Claude's background-work exit dialog, a forced stop chooses “Exit and stop
 
 When `codeteam-continue` discovers teams and checks a managed session's owner, it uses the manifest's product as the team name; a missing, empty or non-string product falls back to the resolved manifest's filename stem. For discovery, `worktree_root` is used when present, including an empty value; when absent it defaults to `~/devlop/team-<stem>`, using that resolved manifest stem, with the team folder under it.
 
+On initialization, Dan regenerates the orchestrator's, managed assistants' and lanes' launch scripts from the current team settings and session IDs. It writes each script atomically and reports the path; a refused model produces a warning and leaves that seat's script unchanged while initialization continues. External assistants' scripts are not regenerated. For a new landing team without a docs assistant, initialization adds one unless the freshly read manifest is invalid TOML or its `seats` value is not a table; in either case it silently leaves the manifest and assistants unchanged.
+
+`codeteam plan-check` checks the paths changed by the request's own saved commits, identified by the `Wuji-Request: rwt-<request>` trailer, against its plan and zone walls. It considers commits reachable from HEAD but not from the zone branch or the recorded cut base, and includes both paths of a rename. Other commits and working-copy changes are not checked. If there are candidate commits but none belongs to the request, it lists their abbreviated IDs and exits 2 without checking; if there are no candidate commits, there are no changed paths to check.
+
 ## Running a team on v2 (runbook)
 
 ```bash
