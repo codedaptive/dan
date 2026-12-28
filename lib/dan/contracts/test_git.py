@@ -386,14 +386,14 @@ def test_check_clone(repository):
     g, r, clone = repository.git, repository.repo, repository.other
     g.clone_for_checks(r, clone)
     assert g.remotes(clone) == {"origin": r}
-    assert g.remote_refs(clone, "origin", ("refs/heads/*",)) == {"refs/heads/main": repository.base}
+    assert g.remote_refs(clone, "origin", ("refs/heads/*",), timeout=None) == {"refs/heads/main": repository.base}
     g.drop_origin_refs(clone)
     assert not g.refs(clone, ("refs/remotes/origin/",))
     tip = _change(repository, "check", b"next")
     g.fetch_branch(clone, "main")
     assert g.resolve(clone, "refs/remotes/origin/main") == tip
     ref = "refs/codeteam/check/test"
-    g.push_ref(r, clone, ref, tip, force=True, validation=True)
+    g.push_ref(r, clone, ref, tip, force=True, validation=True, timeout=None)
     assert g.remote_refs(r, clone, (ref,)) == {ref: tip}
     g.push_ref(r, clone, ref, None)
     assert not g.remote_refs(r, clone, (ref,))

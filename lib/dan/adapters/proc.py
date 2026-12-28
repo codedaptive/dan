@@ -8,14 +8,18 @@ import selectors
 import signal
 import subprocess
 import threading
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 
+from dan.adapters.proc_os.group_options import group_options
+from dan.adapters.proc_os.interrupts_group import interrupts_group
 from dan.adapters.proc_os.proc_posix import _SZOMB, PosixQueries, _read_proc
 from dan.adapters.spawn_lock.lock_handover import LockHandover
 from dan.adapters.spawn_lock.platform_spawn_lock import platform_spawn_lock
 from dan.model.errors import ProcessError
+from dan.model.kill_signal import kill_signal
 from dan.model.process import Result
 
+_DRAIN_SECONDS = 2.0
 _STREAMS = {
     "stderr": (2, 2),
     "both": (subprocess.PIPE, subprocess.PIPE),
@@ -40,6 +44,7 @@ class ProcAdapter:
         self._cpu_reader = cpu_reader
         self._children = {}
         self._jobs = {}
+        self._group_leaders = set()
         self._streams = {}
         self._watched = {}
         self._handover = LockHandover(None if files is None else files.lock_descriptor, platform_spawn_lock())
@@ -59,13 +64,33 @@ class ProcAdapter:
         try:
             with open(log, "ab") if log is not None else nullcontext() as stream:
                 out, err = (stream, subprocess.STDOUT) if stream else _STREAMS[capture]
-                r = (self._runner or subprocess.run)(argv, check=False, cwd=cwd, env=env, timeout=timeout, input=stdin,
-                                   stdout=out, stderr=err, start_new_session=new_session)
-                return Result(r.returncode, r.stdout or b"", r.stderr or b"")
-        except subprocess.TimeoutExpired as e:
-            raise ProcessError(str(e), timeout=e.timeout, output=e.output or b"", stderr=e.stderr or b"") from e
+                child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=None if stdin is None else subprocess.PIPE,
+                                         stdout=out, stderr=err, start_new_session=new_session)
+                return self._collect(child, stdin, timeout)
         except (OSError, ValueError, IndexError, KeyError) as e:
             raise ProcessError(str(e)) from e
+
+    def _collect(self, child, stdin, timeout):
+        try:
+            output, errors = child.communicate(stdin, timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            output, errors = self._end_expired(child)
+            raise ProcessError(str(e), timeout=timeout, output=output or b"", stderr=errors or b"") from e
+        except BaseException:
+            child.kill()
+            _release(child)
+            raise
+        return Result(child.returncode, output or b"", errors or b"")
+
+    def _end_expired(self, child):
+        with suppress(ProcessError, OSError):
+            self.kill_tree(child.pid, kill_signal())
+        child.kill()
+        try:
+            return child.communicate(timeout=_DRAIN_SECONDS)
+        except subprocess.TimeoutExpired as held:
+            _release(child)
+            return held.output, held.stderr
 
     def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None, lock=None):
         for pid in list(self._children):
@@ -82,7 +107,7 @@ class ProcAdapter:
         return child.pid
 
     def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
-                  log=None, nice=None, watch=False):
+                  log=None, nice=None, watch=False, new_group=False):
         channels = []
         try:
             if watch:
@@ -93,6 +118,7 @@ class ProcAdapter:
                             (dest, subprocess.STDOUT) if dest else
                             (subprocess.PIPE, subprocess.STDOUT) if stream else (None, None))
                 child = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=new_session,
+                                         **group_options(self._windows is not None, new_group, new_session),
                                          stdin=subprocess.DEVNULL if log else None, stdout=out, stderr=err,
                                          preexec_fn=None if nice is None else lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
         except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
@@ -103,6 +129,8 @@ class ProcAdapter:
             for _, write in channels:
                 os.close(write)
         self._jobs[child.pid] = child
+        if new_group:
+            self._group_leaders.add(child.pid)
         if watch:
             selector = self._watched[child.pid] = selectors.DefaultSelector()
             for target, (read, _) in enumerate(channels, 1):
@@ -192,7 +220,7 @@ class ProcAdapter:
         except OSError as e:
             raise ProcessError(str(e)) from e
         del self._jobs[pid]
-        # A reader can still be draining buffered output after the child exits.
+        self._group_leaders.discard(pid)
         return code
 
     def _reap(self, pid):
@@ -224,11 +252,15 @@ class ProcAdapter:
 
     def signal(self, pid, sig, *, group=False):
         _positive(pid)
-        if group and self._windows:
+        interrupt = interrupts_group(self._windows is not None, self._group_leaders, pid, sig)
+        if group and self._windows and not interrupt:
             for target in reversed(self.descendants(pid)):
                 self._signal_if_present(target, sig)
         try:
-            (self._windows.terminate if self._windows else os.killpg if group else os.kill)(pid, sig)
+            if interrupt:
+                self._windows.interrupt(pid)
+            else:
+                (self._windows.terminate if self._windows else os.killpg if group else os.kill)(pid, sig)
         except (OSError, ValueError, OverflowError) as e:
             raise ProcessError(str(e)) from e
 
@@ -295,6 +327,14 @@ class ProcAdapter:
 
     def find(self, text):
         return self._queries.find(text)
+
+
+def _release(child):
+    for pipe in (child.stdin,) if os.name == "nt" else (child.stdin, child.stdout, child.stderr):
+        if pipe:
+            pipe.close()
+    with suppress(subprocess.TimeoutExpired):
+        child.wait(timeout=_DRAIN_SECONDS)
 
 
 def _positive(pid):

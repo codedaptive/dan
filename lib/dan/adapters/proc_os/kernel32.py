@@ -47,6 +47,12 @@ class Kernel32:
         self._record_error()
         return False
 
+    def generate_console_ctrl_event(self, event: int, group: int) -> bool:
+        if _libraries()[0].GenerateConsoleCtrlEvent(event, group):
+            return True
+        self._record_error()
+        return False
+
     def close(self, handle: int) -> None:
         if not _libraries()[0].CloseHandle(handle):
             self._record_error()
@@ -131,6 +137,7 @@ def _libraries():
         (kernel32, "GetProcessTimes", boolean, (handle, pointer, pointer, pointer, pointer)),
         (kernel32, "TerminateProcess", boolean, (handle, dword)),
         (kernel32, "CloseHandle", boolean, (handle,)),
+        (kernel32, "GenerateConsoleCtrlEvent", boolean, (dword, dword)),
         (kernel32, "CreateToolhelp32Snapshot", handle, (dword, dword)),
         (kernel32, "Process32FirstW", boolean, (handle, pointer)),
         (kernel32, "Process32NextW", boolean, (handle, pointer)),

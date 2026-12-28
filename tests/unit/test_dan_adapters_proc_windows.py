@@ -1,6 +1,8 @@
 # codechi:test zut
 import os
 import signal
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -67,6 +69,23 @@ def test_signal(windows, pid, group, fail, expected):
     assert windows.table[20].get("exit", STILL_ACTIVE) == STILL_ACTIVE
 
 
+@pytest.mark.parametrize("options,sig,group,events,terminated", [
+    ({"new_group": True}, "SIGINT", False, [(1, 10)], []),
+    ({"new_group": True}, "SIGBREAK", False, [(1, 10)], []),
+    ({"new_group": True}, "SIGINT", True, [(1, 10)], []),
+    ({"new_group": True}, "SIGTERM", False, [], [(10, 15)]),
+    ({}, "SIGINT", False, [], [(10, 2)]),
+])
+def test_signal_started_group(windows, monkeypatch, options, sig, group, events, terminated):
+    monkeypatch.setattr(signal, "SIGBREAK", 21, raising=False)
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: SimpleNamespace(pid=10, stdout=None))
+    proc = ProcAdapter(windows=windows)
+    assert proc.start_job(["worker"], stream=False, **options) == 10
+    proc.signal(10, getattr(signal, sig), group=group)
+    assert windows.ctrl_events == events
+    assert windows.terminated == terminated
+
+
 @pytest.mark.parametrize("root,expected", [(10, {11, 12}), (11, {12}), (20, set())])
 def test_descendants(windows, root, expected):
     windows.table[os.getpid()] = dict(parent=10, time=133_000_000_041_234_560, command="caller", cwd="C:\\")
@@ -75,13 +94,13 @@ def test_descendants(windows, root, expected):
 
 
 @pytest.mark.parametrize("root,expected", [
-    (10, [(12, signal.SIGKILL), (11, signal.SIGKILL), (10, signal.SIGKILL)]),
+    (10, [(12, 15), (11, 15), (10, 15)]),
     (os.getpid(), []),
 ])
 def test_kill_tree(windows, root, expected):
     windows.table[23] = dict(parent=10, time=133_000_000_021_234_560, command="gone", cwd="C:\\", gone=True)
     windows.table[24] = dict(parent=10, time=133_000_000_021_234_560, command="denied", cwd="C:\\", denied=True)
-    ProcAdapter(windows=windows).kill_tree(root, signal.SIGKILL)
+    ProcAdapter(windows=windows).kill_tree(root, signal.SIGTERM)
     assert windows.terminated == expected
     assert windows.table[20].get("exit", STILL_ACTIVE) == STILL_ACTIVE
 

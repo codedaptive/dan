@@ -1,9 +1,12 @@
 # codechi:test zit
 import os
 import signal
+import sys
+from pathlib import Path
 
 import pytest
 
+from dan.model.errors import ProcessError
 from dan.model.process import Result
 
 
@@ -19,6 +22,46 @@ def test_run(processes):
     assert processes.proc.run(words, cwd=processes.folder, env=env, capture="stdout") == Result(17, expected)
     for capture in ("discard", "inherit", "stderr"):
         assert processes.proc.run(words, cwd=processes.folder, env=env, capture=capture) == Result(17)
+
+
+@pytest.mark.parametrize("case", ["tree", "escaped"])
+def test_run_deadline_ends_tree(processes, case):
+    if case == "escaped" and not processes.real:
+        pytest.skip("FakeProc has no pipes")
+    if processes.real and os.name != "nt":
+        try:
+            table = processes.proc.run(["ps", "-A", "-o", "pid=,ppid="])
+        except ProcessError as error:
+            pytest.skip(f"ps unavailable: {error}")
+        if table.returncode:
+            pytest.skip(f"ps unavailable: {table.stderr}")
+    if not processes.real:
+        child = processes.proc.spawn_detached([processes.sleep, "60"])
+        processes.children.append(child)
+        processes.proc.processes[child].parent = child + 1
+        processes.proc.programs[sys.executable] = lambda call: (60, Result(0, f"{child}\n".encode()))
+    if case == "escaped":
+        middle = ("import subprocess, sys; from pathlib import Path; "
+                  "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
+                  "Path('middle-orphan').write_text(str(p.pid))")
+        script = ("import subprocess, sys, time; from pathlib import Path; "
+                  f"p = subprocess.Popen([sys.executable, '-c', {middle!r}]); "
+                  "p.wait(); Path('orphan').write_text(Path('middle-orphan').read_text()); time.sleep(60)")
+    else:
+        script = ("import subprocess, sys, time; "
+                  "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+                  "print(p.pid, flush=True); time.sleep(60)")
+    with pytest.raises(ProcessError) as failure:
+        processes.proc.run([sys.executable, "-c", script], cwd=processes.folder, timeout=5.0)
+    grandchild = (int(Path(processes.folder, "orphan").read_text()) if case == "escaped"
+                  else int(failure.value.output.strip()))
+    if processes.real:
+        processes.children.append(grandchild)
+    assert failure.value.timeout == 5.0
+    if case == "escaped":
+        assert processes.proc.pid_alive(grandchild) is True
+    else:
+        processes.await_exit(grandchild)
 
 
 def test_descendants(processes):

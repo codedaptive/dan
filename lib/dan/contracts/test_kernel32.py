@@ -5,6 +5,8 @@ import time
 import pytest
 
 from dan.adapters.proc_os.kernel32_constants import (
+    CREATE_NEW_PROCESS_GROUP,
+    CTRL_BREAK_EVENT,
     PROCESS_QUERY_INFORMATION,
     PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_VM_READ,
@@ -67,6 +69,16 @@ def test_terminate(seam, opened):
     if child is not None:
         child.wait(timeout=10)
     assert kernel.exit_code(opened) == 7
+
+
+def test_generate_console_ctrl_event(console_group):
+    kernel, pid, child = console_group
+    assert (CTRL_BREAK_EVENT, CREATE_NEW_PROCESS_GROUP) == (1, 0x200)
+    assert kernel.generate_console_ctrl_event(1, pid) is True
+    if child is None:
+        assert kernel.ctrl_events == [(1, pid)]
+    else:
+        assert child.wait(timeout=10) == 3
 
 
 def test_close(seam):

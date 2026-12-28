@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dan.manifest.tab_label import tab_label
 from dan.seat.seat_labels import seat_labels
 
 if TYPE_CHECKING:
@@ -25,6 +26,6 @@ def start_seat(
             **seat_labels(team, agent_name),
             "dan.zone": zone,
             "herdr.space": team,
-            "herdr.tab": tab,
+            "herdr.tab": tab_label(team, tab),
         },
     ).address

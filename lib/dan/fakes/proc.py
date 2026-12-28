@@ -9,6 +9,8 @@ from dan.fakes.clock import FakeClock
 from dan.fakes.lock_loan import LockLoan
 from dan.fakes.proc_queries import FakeProcQueries
 from dan.model.errors import ProcessError
+from dan.model.kill_signal import kill_signal
+from dan.model.platform_signals import platform_signals
 from dan.model.process import Result
 
 
@@ -22,6 +24,7 @@ class Invocation:
     pass_fds: tuple[int, ...] = ()
     nice: int | None = None
     lock: int | None = None
+    new_group: bool = False
 
 
 @dataclass
@@ -53,14 +56,15 @@ class FakeProc(FakeProcQueries):
         self.denied = set()
         self.logs: dict[str, bytes] = {}
 
-    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None, lock=None):
+    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None, lock=None,
+               new_group=False):
         if not argv or argv[0] not in self.programs:
             raise ProcessError(f"cannot start {argv!r}")
         request = Invocation(tuple(argv), self.folder if cwd is None else cwd, dict(self.env if env is None else env),
-                             stdin or b"", session, pass_fds, nice, lock)
+                             stdin or b"", session, pass_fds, nice, lock, new_group)
         duration, result = self.programs[argv[0]](request)
         pid = 100 + len(self.processes)
-        self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session else 1,
+        self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session or new_group else 1,
                                       self.clock.monotonic() + duration)
         if log is not None:
             if self.files is None:
@@ -98,7 +102,7 @@ class FakeProc(FakeProcQueries):
             raise ProcessError(f"unknown capture mode {capture}")
         if timeout is not None and duration > timeout:
             self.clock.sleep(timeout)
-            self.signal(pid, signal.SIGKILL)
+            self.kill_tree(pid, kill_signal())
             raise ProcessError(f"{argv} timed out", timeout=timeout, output=result.stdout, stderr=result.stderr)
         self.clock.sleep(duration)
         return result
@@ -112,8 +116,8 @@ class FakeProc(FakeProcQueries):
         return pid
 
     def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
-                  log=None, nice=None, watch=False):
-        pid, _, result = self._start(argv, cwd, env, None, new_session, log, nice=nice)
+                  log=None, nice=None, watch=False, new_group=False):
+        pid, _, result = self._start(argv, cwd, env, None, new_session, log, nice=nice, new_group=new_group)
         if watch:
             self._watched[pid] = [(i, data) for i, data in enumerate((result.stdout, result.stderr), 1) if data]
         output = io.BytesIO(result.stdout + result.stderr) if stream and log is None and not watch else None
@@ -198,7 +202,7 @@ class FakeProc(FakeProcQueries):
                    if (child.group if group else p) == pid and self.pid_alive(p)]
         if pid in self.denied or not targets or sig not in signal.valid_signals() | {0}:
             raise ProcessError("invalid process or signal")
-        if sig in (signal.SIGTERM, signal.SIGKILL, signal.SIGINT, signal.SIGHUP):
+        if sig in platform_signals("SIGTERM", "SIGKILL", "SIGINT", "SIGHUP", "SIGBREAK"):
             for target in targets:
                 child = self.processes[target]
                 child.ends = self.clock.monotonic()

@@ -36,9 +36,10 @@ class Proc(Protocol):
 
     def start_job(self, argv: Sequence[str], *, cwd: str | None = None, env: dict[str, str] | None = None,
                   new_session: bool = False, stream: bool = True, log: str | None = None,
-                  nice: int | None = None, watch: bool = False) -> int:
+                  nice: int | None = None, watch: bool = False, new_group: bool = False) -> int:
         """Drain merged lines through EOF even after wait, inherit output, or watch separate channels.
-        A log closes input and combines streams."""
+        A log closes input and combines streams. new_group makes the child lead its own process group,
+        so an interrupt to that group reaches it and its children only."""
         ...
 
     def pump(self, pid: int, timeout: float) -> tuple[bool, list[tuple[int, bytes]]]:

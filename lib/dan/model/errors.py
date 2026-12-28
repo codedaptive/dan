@@ -148,9 +148,11 @@ class ProcessError(Exception):
 
 
 class GitError(JjError):
-    def __init__(self, message: str, code: int | None = None, stdout: bytes = b"", stderr: bytes = b""):
+    def __init__(self, message: str, code: int | None = None, stdout: bytes = b"", stderr: bytes = b"", *,
+                 timeout: float | None = None):
         super().__init__(message)
         self.code = code
+        self.timeout = timeout
         self.stdout = stdout
         self.stderr = stderr
 

@@ -170,3 +170,10 @@ def mac_births():
             yield ProcAdapter(), expected
         finally:
             child.stdin.close()
+
+
+@pytest.fixture
+def console_adapter():
+    if os.name != "nt":
+        pytest.skip("Windows process groups")
+    return ProcAdapter()

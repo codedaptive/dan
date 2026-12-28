@@ -23,9 +23,10 @@ from dan.contracts.program.test_files import (
 from dan.contracts.program.test_files_resolve import link_tree
 from dan.contracts.program.test_git import committed_seed, empty_repository, history_calls, repository
 from dan.contracts.program.test_git_detach import working_file
+from dan.contracts.program.test_git_remote_deadline import slow_git
 from dan.contracts.program.test_herdr_app import herdr_app
 from dan.contracts.program.test_index_backup import database
-from dan.contracts.program.test_kernel32 import opened, seam
+from dan.contracts.program.test_kernel32 import console_group, opened, seam
 from dan.contracts.program.test_landing_docs import landing_docs
 from dan.contracts.program.test_launchd import (
     delayed_job,
@@ -54,7 +55,7 @@ from dan.contracts.program.test_panes import (
     windows,
 )
 from dan.contracts.program.test_patrol import evidence
-from dan.contracts.program.test_proc import mac_births, priority_processes, processes
+from dan.contracts.program.test_proc import console_adapter, mac_births, priority_processes, processes
 from dan.contracts.program.test_promotion import promotion_case, promotion_policy
 from dan.contracts.program.test_seat_record import seat_record
 from dan.contracts.program.test_session import command, owned

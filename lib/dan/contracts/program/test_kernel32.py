@@ -40,6 +40,34 @@ def seam(request, tmp_path):
             assert not kernel.handles
 
 
+@pytest.fixture(params=["fake", pytest.param("real", marks=pytest.mark.skipif(os.name != "nt", reason="Windows only"))])
+def console_group(request):
+    child = None
+    if request.param == "real":
+        script = ("import signal, sys, time\n"
+                  "signal.signal(signal.SIGBREAK, lambda *args: sys.exit(3))\n"
+                  "print('ready', flush=True)\n"
+                  "while True: time.sleep(0.05)")
+        child = subprocess.Popen([sys.executable, "-c", script], creationflags=0x200,
+                                 stdout=subprocess.PIPE, text=True)
+        kernel, pid = Kernel32(), child.pid
+    else:
+        pid = 2_000_000_000
+        kernel = FakeKernel32({pid: {"parent": os.getpid()}})
+    try:
+        if child is not None:
+            assert child.stdout.readline().strip() == "ready"
+        yield kernel, pid, child
+    finally:
+        if child is not None:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=10)
+            child.stdout.close()
+        else:
+            assert not kernel.handles
+
+
 @pytest.fixture
 def opened(seam):
     kernel, pid, _, _, _ = seam
