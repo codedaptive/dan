@@ -25,7 +25,9 @@ prefix. A resume reads the folder again, so each start and each resume is a new 
 1. **When.** After a start's first turn, once the session is ready, not held, and past any hold for its background
    work.
 2. **What it compares.** The types the session's transcript lists with those its agent file allows that have an agent
-   file beside it. A type allowed but not listed is missing.
+   file beside it. A type allowed but not listed is missing. For a Codex seat, the check reads agent files from
+   `CODEX_HOME`. If that home is refused, it checks no agents and records one `codex-home-refused` fault per seat
+   episode; a successful home lookup clears the episode mark, allowing a later refusal to be recorded.
 3. **The resume.** A start missing a type is stopped and started again as a resume of its conversation, except as
    point 2.2 says. The resume waits while background work runs in the session.
    - **How many.** A seat whose agent file does not allow `request-lead` gets one resume. A seat whose agent file
