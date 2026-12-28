@@ -1803,7 +1803,8 @@ has since retired it (creator #8969; ADR 2045). Where this preamble and the step
      `refs/heads` path included. `refs/backup/*` refs already on a remote stay where they are; nothing deletes them.
 4. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today,
    Claude Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan
-   would write there and asks yes or no. Both writers obey the answer.
+   would write there and asks yes or no. Both writers obey the answer. Init and the trust command include the team
+   root alongside the launch folders in their per-folder approvals; they do not grant global trust.
    - **With no, nothing in that harness's files changes.** `init` and `codeteam2 up` write no trust entries. Each
      agent then stops at the harness's own trust prompt the first time it starts in a folder, and `init` prints the
      folders that will prompt.
