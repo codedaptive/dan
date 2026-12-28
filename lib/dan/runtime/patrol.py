@@ -3,12 +3,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.manifest.mirror_on import mirror_on
 from dan.model.patrol import BranchLeftovers, branch_lines
 from dan.model.patrol_text import patrol_text
 from dan.model.text_without_credentials import text_without_credentials
 from dan.policy.stage_only_row import stage_only_row
 from dan.runtime.api_resume.branches import branch_leftovers
 from dan.runtime.heads_name import heads_name
+from dan.wujiflow.save_push_switched import save_push_switched
 
 from .resources import Resources
 from .team import Team
@@ -26,10 +28,9 @@ _LEAD_LINES = {
 
 class Patrol(Resources):
 
-    def patrol_preamble(self, heads_remote: str | None) -> str:
-        """The patrol post's instructions up to its lines."""
+    def patrol_preamble(self, heads_remote: str | None, mirror_on: bool = False) -> str:
         name = heads_name(heads_remote)
-        return patrol_text("none" if name is None else name)
+        return patrol_text("none" if name is None else name, mirror_on=mirror_on)
 
     def _has_lead(self, t: Team, n: str, wts: str) -> bool:
         ids = [i.strip() for i in wts.split(",") if i.strip() not in ("", "-")]
@@ -73,8 +74,6 @@ class Patrol(Resources):
                     f"{n}: SERIAL, {len(active)} lead running and {len(unled)} queued with no lead ({', '.join(unled[:4])})"
                 )
             if parked:
-                # The patrol skips a waiting row by any WAIT_STAGE word ('waits for' among them) on every team, and by an
-                # awaited feature the stage names (_row_waits); only a team without the landing tool awaits a feature.
                 hint = (
                     'stage it "waits for <what>"'
                     if landing(t)
@@ -102,13 +101,13 @@ class Patrol(Resources):
         prev = set(self.load_json(mark, []))
         new = [f for f in flags if f not in prev]
         if args.dry_run:
-            # A dry run must not move the marker, or the next real patrol skips these lines.
             print("\n".join(flags) or "nothing to act on", file=self.ports.stdout())
             return
         self.save_json(mark, flags)
         if not new:
             return
-        text = self.patrol_preamble(t.heads_remote) + " | ".join(new)
+        save_push = save_push_switched(self.ports.git, str(t.repo), t.m)
+        text = self.patrol_preamble(t.heads_remote, mirror_on=mirror_on(t.m, save_push=save_push)) + " | ".join(new)
         self.post(t, t.general, self.IDLE_SENDER, "REQUEST", t.orc_name(), text)
         print(f"patrol: posted {len(new)} new line(s) to {t.orc_name()}", file=self.ports.stdout())
 

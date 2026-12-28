@@ -191,16 +191,22 @@ def test_branch_leftovers_lists_unmirrored_integration(
     assert actual_behind == behind
 
 
-@pytest.mark.parametrize("mirror_remote,worktrees,unmirrored", [
-    pytest.param("none", "", [], id="mirror-none"),
-    pytest.param("origin", "", ["integration", "zone/cli"], id="refused-mirror"),
-    pytest.param("origin", "\nworktree {tmp_path}/lane\nbranch refs/heads/lane/cli\n",
+@pytest.mark.parametrize("mirror_remote,worktrees,save_push,unmirrored", [
+    pytest.param("none", "", False, [], id="mirror-none"),
+    pytest.param("origin", "", False, ["integration", "zone/cli"], id="refused-mirror"),
+    pytest.param("origin", "\nworktree {tmp_path}/lane\nbranch refs/heads/lane/cli\n", False,
                  ["integration", "zone/cli"], id="checked-out-lane-not-unmirrored"),
+    pytest.param("/mirror", "", True, [], id="save-push"),
 ])
-def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, worktrees, unmirrored):
+def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path, mirror_remote, worktrees, save_push, unmirrored):
     team = FakeTeam({"land": {"v55": True}})
     team.repo = tmp_path
     team.mirror_remote = mirror_remote
+    team.m["mirror_remote"] = mirror_remote
+    if save_push:
+        team.m["v2"] = {"save_push": True}
+        runtime_session.ports.git.init(str(team.repo))
+        runtime_session.ports.git.set_config(str(team.repo), "remote.origin.url", "https://host/o/r.git")
     path = team.home / "v2" / "mirror-success.json"
     runtime_session.ports.files.ensure_folder(path.parent)
     runtime_session.ports.files.write_text(path, '{"started": 1.0, "succeeded": 2.0}')
@@ -211,6 +217,7 @@ def test_branch_leftovers_unmirrored_with_backups_off(runtime_session, tmp_path,
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
                 "aaa main\nbbb integration\nccc zone/cli\nddd lane/cli\n",
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\n",
+            ("ls-remote", "/mirror", "refs/backup/*"): "",
             ("remote", "get-url", "origin"): "url\n",
         }
         return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])

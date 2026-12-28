@@ -22,6 +22,7 @@ from dan.runtime.detached import detached_wo_branches
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.declared_main_and_candidates import declared_main_and_candidates
 from dan.runtime.git import git_error_line
+from dan.wujiflow.save_push_switched import save_push_switched
 from dan.runtime.heads_name import heads_name
 from dan.runtime.mirror_ran import mirror_ran
 from dan.runtime.mirror_target import mirror_target
@@ -89,7 +90,8 @@ def branch_leftovers(session: Session, t, team):
     ran = functools.cache(lambda: mirror_ran(ports.files, t.home))
     if v55:
         mirror, candidates, behind = Worktrees.v55_mirror(
-            t, remote, local, allow, lines, target, heads_enabled=bool(heads)
+            t, remote, local, allow, lines, target, heads_enabled=bool(heads),
+            save_push=save_push_switched(ports.git, str(t.repo), t.m),
         )
         extra_remote, sweep_due = _remote_leftovers(session, t, candidates, team_branches, ok)
         unmirrored, backup_behind = _mirror_status(local, compare, mirror, behind, ran, exempt, t.integration,

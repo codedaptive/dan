@@ -22,19 +22,21 @@ def test_metrics_line(tmp_path, shared_files):
 
 
 @pytest.mark.parametrize("chosen, expected", [
-    pytest.param(None, ".local/state/ccdan/statusline", id="unset"),
-    pytest.param("chosen", "chosen", id="set"),
+    pytest.param(None, ".local/state/ccdan/statusline/proj.jsonl", id="unset"),
+    pytest.param("chosen", "chosen/proj.jsonl", id="set"),
 ])
 def test_statusline_metrics_dir(tmp_path, chosen, expected):
-    hook = tmp_path / "proj/.claude/hooks/capture-metrics.sh"
-    hook.parent.mkdir(parents=True)
-    hook.write_text('#!/bin/bash\nprintf \'%s\' "$CLAUDE_METRICS_DIR"\n')
-    hook.chmod(0o755)
-    env = {"HOME": str(tmp_path), "CLAUDE_PROJECT_DIR": str(tmp_path / "proj"), "PATH": os.environ["PATH"]}
+    project = tmp_path / "proj"
+    project.mkdir()
+    payload = {"workspace": {"current_dir": str(project)}}
+    env = {"HOME": str(tmp_path), "CLAUDE_PROJECT_DIR": str(project), "PATH": os.environ["PATH"]}
     if chosen is not None:
         env["CLAUDE_METRICS_DIR"] = str(tmp_path / chosen)
-    result = subprocess.run(
+    subprocess.run(
         ["/bin/bash", str(Path(__file__).resolve().parents[3] / "bin/codeteam-statusline")],
-        input="{}", text=True, capture_output=True, env=env, check=True,
+        input=json.dumps(payload), text=True, capture_output=True, env=env, check=True,
     )
-    assert result.stdout == str(tmp_path / expected) + "\n"
+    metrics = tmp_path / expected
+    assert metrics.is_file()
+    (line,) = metrics.read_text().splitlines()
+    assert json.loads(line)["raw"] == payload

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from branch_cases import branch_team
+import dan.runtime.patrol as patrol_module
 
 
 @pytest.fixture
@@ -15,8 +16,11 @@ def patrol_setup(runtime_session, monkeypatch):
     monkeypatch.setattr(runtime_session, "registry_file", lambda t: Path("/fixture/registry"))
     monkeypatch.setattr(runtime_session, "load_json", lambda path, default: default)
     monkeypatch.setattr(runtime_session, "save_json", lambda path, value: None)
+    monkeypatch.setattr(patrol_module, "mirror_on", lambda manifest, save_push=False: False)
+    monkeypatch.setattr(patrol_module, "save_push_switched", lambda git, repo, manifest: False, raising=False)
     return SimpleNamespace(home=Path("/fixture"), general="general", orc_name=lambda: "orc",
-                           heads_remote=None, mirror_remote=None, prefix="lane/", integration="integration")
+                           heads_remote=None, mirror_remote=None, prefix="lane/", integration="integration",
+                           m={}, repo=Path("/fixture/repo"))
 
 
 @pytest.mark.parametrize("heads_remote,expected", [
@@ -32,11 +36,48 @@ def test_patrol_stray_excludes_behind_from_branches(runtime_session, monkeypatch
     posted = []
     patrol_setup.heads_remote = heads_remote
     monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, lanes: (["stray"], [], [], 1, 0, 0, ["zone/x"]))
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote: "custom prefix: ")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote, mirror_on=False: "custom prefix: ")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert len(posted) == 1
     assert posted[0][-1] == expected
+
+
+@pytest.mark.parametrize("save_push,reader_result,expected_save_push,expected_mirror", [
+    pytest.param(False, True, False, True, id="mirror"),
+    pytest.param(True, False, True, False, id="save-push"),
+])
+def test_patrol_post_mirror_wiring(runtime_session, monkeypatch, patrol_setup,
+                                   save_push, reader_result, expected_save_push, expected_mirror):
+    switched_calls = []
+    reader_calls = []
+    preamble_calls = []
+    posted = []
+    patrol_setup.heads_remote = "gh"
+
+    def switched(git, repo, manifest):
+        switched_calls.append((git, repo, manifest))
+        return save_push
+
+    def reader(manifest, save_push=False):
+        reader_calls.append((manifest, save_push))
+        return reader_result
+
+    def preamble(heads_remote, mirror_on=None):
+        preamble_calls.append((heads_remote, mirror_on))
+        return "custom prefix: "
+
+    monkeypatch.setattr(patrol_module, "save_push_switched", switched)
+    monkeypatch.setattr(patrol_module, "mirror_on", reader)
+    monkeypatch.setattr("dan.runtime.patrol.branch_leftovers", lambda session, t, lanes: (["stray"], [], [], 1, 0, 0, ["zone/x"]))
+    monkeypatch.setattr(runtime_session, "patrol_preamble", preamble)
+    monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
+    runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
+    assert len(posted) == 1
+    assert posted[0][-1].startswith("custom prefix: BRANCHES:")
+    assert switched_calls == [(runtime_session.ports.git, "/fixture/repo", patrol_setup.m)]
+    assert reader_calls == [(patrol_setup.m, expected_save_push)]
+    assert preamble_calls == [("gh", expected_mirror)]
 
 
 @pytest.mark.parametrize("error", [
@@ -79,7 +120,7 @@ def test_patrol_sweep_due_has_no_branches(runtime_session, monkeypatch, patrol_s
     }) + "\n")
     branch_git("", "", "a refs/backup/req/z/rwt-item\n")
     posted = []
-    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote: "")
+    monkeypatch.setattr(runtime_session, "patrol_preamble", lambda heads_remote, mirror_on=False: "")
     monkeypatch.setattr(runtime_session, "post", lambda *args: posted.append(args))
     runtime_session.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=False))
     assert not any("BRANCHES" in args[-1] for args in posted)
