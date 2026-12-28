@@ -8,7 +8,8 @@ def fake_herdr_app(team, *, available=True, error=None):
     product = getattr(team, "product", None)
     if product is None:
         return app
-    app.spaces[product] = ""
+    app.know_space(product)
     lanes = {seat.key for seat in getattr(team, "sessions", tuple)() if seat.kind == "lane"}
-    app.tabs.update({tab_label(product, tab): "" for tab in {*Tab} | lanes})
+    for tab in {*Tab} | lanes:
+        app.know_tab(tab_label(product, tab))
     return app
