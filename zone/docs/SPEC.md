@@ -131,6 +131,8 @@ patrol, idle lane cleaning and zone-branch backups. Patrol's riding-along REQUES
 
 `down --close` stops the team and, after the stop and wait, lists its terminals including finished ones. It removes each finished terminal, including the loop's, and reports removal errors. It names each live terminal not already named as left running or still running after the wait; a terminal without a recorded seat is named by its terminal name. It does not close the Herdr workspace. If the terminals port is unavailable, the close step does nothing. When ensuring the loop, the scheduler includes finished loop terminals in its listing, removes them without a kill, and kills and removes any live matching terminal before starting the replacement. The loop terminal's `herdr.tab` label uses `dan.manifest.tab_label(team, tab)`, yielding `<team>.<tab>`.
 
+At `up` and a successful seat start, the scheduler names the team's Herdr space and tabs in use through the app port. The space id and name are the team product; tab ids are `<team>.<tab>` and display names are the bare tab keys. `up` includes Team unless `--no-loop` and the tabs of observed seats. An empty tab list makes no app call. Each runtime checks app availability once, names the space and each tab once after successful acceptance, and retries a refused name on a later pass. A missing app or naming error is logged without blocking a start; an unavailable app is not queried again in that runtime. A new runtime names its view again.
+
 ## Interface: what other zones may rely on
 
 What each call guarantees, what it refuses, and what other zones may rely on.
