@@ -41,7 +41,7 @@ def test_local_slot(missing_uid, monkeypatch):
         reason="signals unavailable")),
 ])
 def test_tool_signals(standin, monkeypatch):
-    from dan.buildq.slot import platform_signals as platform
+    from dan.model import platform_signals as platform
 
     if standin:
         monkeypatch.setattr(platform, "signal", SimpleNamespace(SIGTERM=15, SIGINT=2))
