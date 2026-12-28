@@ -1,4 +1,4 @@
-# codechi:test zut
+# codechi:test zit
 """Exercise hook launchers directly so their interpreter choice is part of the contract."""
 import json
 import shutil

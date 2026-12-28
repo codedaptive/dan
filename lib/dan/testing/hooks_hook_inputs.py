@@ -11,7 +11,8 @@ from dan.fakes.team_memory import FakeTeamMemory
 from dan.model.team import Session
 
 
-def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_grants=(), seats=()):
+def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_grants=(), seats=(),
+                platform="linux"):
     def memory_check(scope: str, kind: str, action: str, *, target: str | None = None,
                      agent: str | None = None) -> str | None:
         key = f"{scope} {kind} {action}"
@@ -36,4 +37,4 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_gr
     ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env), git=git, guarded=git,
                             team_memory=FakeTeamMemory(), team=team, memory_check=memory_check)
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
-                stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO())
+                stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO(), platform=platform)

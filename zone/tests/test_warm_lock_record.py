@@ -1,7 +1,6 @@
-# codechi:test zit
+# codechi:test zut
 """The warm record and cleanup policy with a private Git namespace and fake process table."""
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -20,8 +19,9 @@ LOCK = ROOT + "/.git/worktrees/agent/codeteam-warm.lock"
 LOG = str(Path(DEST).with_name("warm-agent.log"))
 
 
-def lane(**env):
-    ctx = Session(**hook_inputs(env, cwd=ROOT))
+def lane(platform=None, **env):
+    inputs = hook_inputs(env, cwd=ROOT, **({"platform": platform} if platform is not None else {}))
+    ctx = Session(**inputs)
     ctx.ports.clock.sleep(123)
     ctx.ports.git.init(ROOT)
     ctx.ports.git.commit(ROOT, "base", allow_empty=True)
@@ -35,8 +35,9 @@ def lane(**env):
 ])
 def test_warm_lock_record(seat, refuse, platform, monkeypatch):
     env = {} if seat is None else {"CODETEAM_SESSION": seat}
-    ctx = lane(CODETEAM_WARM="1", **env)
+    ctx = lane(platform=platform, CODETEAM_WARM="1", **env)
     files, proc = ctx.ports.files, ctx.ports.proc
+    proc.files = files
     attempts = []
     locks, taken, held = [], [], []
     original_lock, spawn_detached = files.lock, proc.spawn_detached
@@ -47,7 +48,7 @@ def test_warm_lock_record(seat, refuse, platform, monkeypatch):
         return token
 
     def spawn(argv, **kwargs):
-        locks.append(kwargs.pop("lock", None))
+        locks.append(kwargs.get("lock"))
         held.append(original_lock(LOCK, timeout=0))
         if platform is not None and locks[-1] is not None:
             raise ProcessError("lock hand-over refused")
@@ -70,8 +71,6 @@ def test_warm_lock_record(seat, refuse, platform, monkeypatch):
         return 10, Result(0)
 
     proc.programs[ctx.python] = child
-    if platform is not None:
-        monkeypatch.setattr(sys, "platform", platform)
     assert str(create(ctx, {"name": "agent"})) == DEST
     tokens = [token for path, token in taken if Path(path) == Path(LOCK)]
     assert len(tokens) == 1
@@ -82,8 +81,11 @@ def test_warm_lock_record(seat, refuse, platform, monkeypatch):
         assert locks == [tokens[0]]
         assert held == [None]
     released = original_lock(LOCK, timeout=0)
-    assert released is not None
-    files.unlock(released)
+    if platform is None:
+        assert released is None
+    else:
+        assert released is not None
+        files.unlock(released)
     assert set(ctx.ports.git.repositories) == {ROOT, DEST}
     if platform == "linux":
         assert not proc.processes
@@ -99,6 +101,11 @@ def test_warm_lock_record(seat, refuse, platform, monkeypatch):
             row, = files.read_text(LOCK).splitlines()
             assert json.loads(row) == dict(pid=pid, session=seat or None, team="team-x", since=123,
                                            worktree=DEST, tool="warm")
+    if platform is None:
+        ctx.ports.clock.sleep(10)
+        released = original_lock(LOCK, timeout=0)
+        assert released is not None
+        files.unlock(released)
     proc.programs["make"] = lambda call: (0, Result(0))
     files.write(LOG, "stale")
     warm(files, proc, DEST, LOG)

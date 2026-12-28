@@ -76,6 +76,7 @@ def session(*, worktree=False):
         env["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
     ports = LocalPorts(env)
     ctx = Session(ports, env, root=root, cwd=os.getcwd(), python=sys.executable,
-                  parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+                  parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
+                  platform=sys.platform)
     ports.place = ctx.place
     return ctx

@@ -8,7 +8,6 @@ lane ~/devlop/team-<x>/workcrews/<lane>/requests/<name>. Claude Code's default
 Same branch name (worktree-<name>), from the session's HEAD. Prints only the path."""
 from dan.paths.worktree import worktree_team
 import json
-import sys
 from pathlib import Path
 from dan.model.errors import GitError, ProcessError
 
@@ -64,7 +63,6 @@ def create(ctx, data):
 
 
 def _warm(ctx, dest):
-    """Pass the held lock to the detached warmer. Publish its holder before closing our copy."""
     log = dest.parent / f"warm-{dest.name}.log"
     try:
         gd = ctx.ports.git.git_dir(str(dest))
@@ -75,7 +73,7 @@ def _warm(ctx, dest):
             try:
                 pid = ctx.ports.proc.spawn_detached(argv, lock=token, env=env)
             except ProcessError:
-                if sys.platform != "win32":
+                if ctx.platform != "win32":
                     raise
                 pid = ctx.ports.proc.spawn_detached(argv, env=env)
             try:
