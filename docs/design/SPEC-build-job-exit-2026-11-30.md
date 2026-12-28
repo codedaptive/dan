@@ -38,7 +38,8 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
    under the queue lock.
 4. **The caller sees the same.** The slot then ends the way the tool did: with the tool's exit code or, when a signal
    killed the tool, by the same signal. A caller sees what it saw when the slot exec'd the tool.
-   - When the slot's own silence watch ends a hung xcodebuild, it sends TERM, then SIGKILL to whatever is still alive
+   - When the slot's own silence watch ends a hung xcodebuild, it sends TERM, then the platform kill signal (`dan.model.kill_signal()`: SIGKILL where the platform has
+     it, else SIGTERM) to whatever is still alive
      10 seconds later (`KILL_AFTER`, buildq #17817), and the slot exits 124, as `timeout(1)` does, and says why
      on stderr. The record holds 124 (point 1.1): the job's process exited with it and was not killed.
 5. **What this costs.** A SIGKILL sent to the slot alone cannot be passed on, so the tool runs on without the slot.
