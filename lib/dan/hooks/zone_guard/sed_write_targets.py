@@ -3,6 +3,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from dan.hooks.words.brace_words import brace_words
+from dan.hooks.words.command_words import command_words
+from dan.hooks.words.left_words import left_words
+from dan.hooks.words.substitutions import substitutions
 from dan.hooks.words.tokens import tokens
 from dan.hooks.zone_guard.designer_seat import designer_seat
 from dan.hooks.zone_guard.lane_session import lane_session
@@ -15,14 +19,33 @@ from dan.hooks.zone_guard.stream_script_word import stream_script_word
 from dan.hooks.zone_guard.writer_options import writer_options
 
 
-def _write_words(plain, options, args):
-    words = tokens(plain)
-    operands = Counter(word for key, word in options if key == "operand")
+def _line_words(command):
+    inners = substitutions(command)
+    words = left_words(command) if inners else tokens(command)
+    yield from words
+    for inner in inners:
+        yield from _line_words(inner)
+    for segment in segments(words):
+        for line in command_words(segment)[3]:
+            yield from _line_words(line)
+
+
+def _expanded(words):
+    for word in words:
+        choices = brace_words(word)
+        if choices is None:
+            raise ValueError("too many brace expansions")
+        yield from choices
+
+
+def _write_words(command, options, args):
+    words = _expanded(_line_words(command))
+    operands = Counter(_expanded(word for key, word in options if key == "operand"))
     if any(key in ("i", "I", "in-place") for key, _ in options):
         yield from words
         yield from operands
         return
-    yield from Counter(words) - (Counter(args) & operands)
+    yield from Counter(words) - (Counter(_expanded(args)) & operands)
 
 
 def _repeated_script(command, word, options, args):
@@ -32,12 +55,11 @@ def _repeated_script(command, word, options, args):
     plain = command.translate(str.maketrans("", "", "'\"\\"))
     if len(re.findall(rf"{re.escape(name)}(?![\w.-])", plain, re.IGNORECASE)) > 1:
         return True
-    for pattern in _write_words(plain, options, args):
-        while (reduced := re.sub(r"\{[^{}]*\}", "*", pattern)) != pattern:
-            pattern = reduced
-        if re.search(r"[*?\[]", pattern) and fnmatch.fnmatchcase(name.lower(), Path(pattern).name.lower()):
-            return True
-    return False
+    try:
+        return any(re.search(r"[*?\[]", pattern) and fnmatch.fnmatchcase(name.lower(), Path(pattern).name.lower())
+                   for pattern in _write_words(command, options, args))
+    except ValueError:
+        return True
 
 
 def _parse(ctx, options, args, index, cwd, fallback_texts):
