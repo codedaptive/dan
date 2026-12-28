@@ -1800,6 +1800,10 @@ notes the squash, request and `--job` ID (null without `--job`) in
 squash is withdrawn, but its note remains. The first failing check is named:
 no request commits, a subject without the `docs: follow squash` prefix, a
 squash that is not comment-only, or a squash that does not merge cleanly.
+The subject check examines non-merge request commits reachable from the squash's
+source but not from its first parent or the recorded zone boundary; it also
+excludes merged side histories. A stale boundary therefore cannot pull commits
+already reachable from the first parent into the check.
 Published docs rows in that file carry `id`, `time`, `commit`, `squash`,
 `kind` and `job`; the reader skips notes without an `id` and returns an empty
 list when the file is missing. `kind` is `fix` for a review-fix job and `docs`
