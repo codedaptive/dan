@@ -12,7 +12,12 @@ from dan.model.process import Result
     pytest.param([], {"verb": "promote", "ok": True, "exit": 0, "outcome": "promoted", "lines": [],
                       "branch": "main", "to": "0123456789abcdef0123456789abcdef01234567", "pushed": True,
                       "from": "abcdef0123456789abcdef0123456789abcdef01"}, id="published"),
-    pytest.param([], {"verb": "promote", "ok": True, "exit": 0, "outcome": "held", "lines": [],
+    pytest.param([], {"verb": "promote", "ok": True, "exit": 0, "outcome": "pushed", "lines": [],
+                      "branch": "main", "to": "0123456789abcdef0123456789abcdef01234567", "pushed": True,
+                      "from": "abcdef0123456789abcdef0123456789abcdef01"}, id="pushed"),
+    pytest.param([], {"verb": "promote", "ok": True, "exit": 0, "outcome": "held",
+                      "lines": ["main already holds 0123456789abcdef0123456789abcdef01234567, here and on origin;"
+                                " nothing moved or pushed"],
                       "branch": "main", "to": "0123456789abcdef0123456789abcdef01234567", "pushed": False,
                       "from": "abcdef0123456789abcdef0123456789abcdef01"}, id="held"),
 ])
@@ -44,8 +49,8 @@ def test_cmd_publish(runtime_session, tmp_path, capsys, refusals, answer):
             cmd_publish(session, t, SimpleNamespace())
         assert stopped.value.code == 1
         output = capsys.readouterr().out
-        assert "held" in output
-        assert sha[:12] in output
+        assert output.startswith(f"Held {sha[:12]}")
+        assert answer["lines"][0] in output
         assert "Published" not in output
         land.promote.assert_called_once_with(t.repo, "main", sha)
     else:
