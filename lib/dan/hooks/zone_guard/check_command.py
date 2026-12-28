@@ -1,5 +1,4 @@
 from functools import partial
-from itertools import repeat
 import re
 
 from dan.hooks.words.literal_words import literal_words
@@ -10,29 +9,24 @@ from dan.hooks.zone_guard.check_director_segment import check_director_segment
 from dan.hooks.zone_guard.check_program import check_program
 from dan.hooks.zone_guard.check_staff_write import check_staff_write
 from dan.hooks.zone_guard.check_write import check_write
-from dan.hooks.words.config import PKG_ROUTE
-from dan.hooks.words.deny import deny
 from dan.hooks.zone_guard.expansion_targets import expansion_targets
 from dan.hooks.zone_guard.enclosed_segments import enclosed_segments
 from dan.hooks.zone_guard.held_substitutions import held_substitutions
 from dan.hooks.zone_guard.judge_glob_qualifiers import judge_glob_qualifiers
 from dan.hooks.zone_guard.judge_segments import judge_segments
 from dan.hooks.zone_guard.judge_substitutions import judge_substitutions
-from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.mark_source import mark_source
 from dan.hooks.zone_guard.prefix_folder import prefix_folder
 from dan.hooks.zone_guard.quoted_words import quoted_words
 from dan.hooks.zone_guard.refuse_global_gitconfig import refuse_global_gitconfig
 from dan.hooks.zone_guard.refuse_prompt_expansion import refuse_prompt_expansion
 from dan.hooks.zone_guard.refuse_prompt_setting import refuse_prompt_setting
+from dan.hooks.zone_guard.refuse_unparsed_line import refuse_unparsed_line
 from dan.hooks.zone_guard.shadow_exports import shadow_exports
 from dan.hooks.zone_guard.split_redirects import split_redirects
-from dan.hooks.zone_guard.staff_session import staff_session
 from dan.hooks.zone_guard.stdin_file import stdin_file
 from dan.hooks.words.tilde_quotes import tilde_quotes
 from dan.hooks.words.tokens import tokens
-from dan.hooks.zone_guard.trailing_comment import trailing_comment
-from dan.hooks.zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
 def _shell_vars(envs):
@@ -114,20 +108,8 @@ def _check_line(ctx, cmd, cwd, packages_only, envs, stdin, process, handed, lite
     try:
         toks = tokens(cmd)
     except ValueError:
-        comment = trailing_comment(cmd)
-        if packages_only or not comment:
-            judge_substitutions(ctx, cmd, repeat([(cwd, stdin)]), packages_only, envs, process)
-        if packages_only and (reason := unreadable_staff_line(ctx, cmd, cwd)):
-            deny(PKG_ROUTE + reason)
-        if packages_only and not staff_session(ctx):
-            log(ctx, "parse_fail_open", cmd[:200].replace("\n", " "))
-            return
-        log(ctx, "parse_refused_comment" if comment else "parse_refused", cmd[:200].replace("\n", " "))
-        if comment:
-            deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
-                 "or quote it")
-        deny("the guard could not read this command line (an unclosed quote, or a $'...' holding an escaped quote); "
-             "quote it with '...' or \"...\", or put the text in a file")
+        refuse_unparsed_line(ctx, cmd, cwd, packages_only, envs, stdin, process)
+        return
     judged = []
     config = config_exports(toks) if ctx.state._depth == 1 else {}
     apply_prefix()
