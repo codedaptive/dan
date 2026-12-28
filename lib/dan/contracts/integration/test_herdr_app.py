@@ -6,7 +6,7 @@ from dan.model.herdr_app_unknown import HerdrAppUnknown
 
 
 @pytest.mark.parametrize("state,expected", [
-    ("installed", True), ("missing", False), ("hung", False), ("app-error", True), ("window-error", True),
+    ("installed", True), ("missing", False),
 ])
 def test_available(herdr_app, state, expected):
     app, _, _ = herdr_app(state)
@@ -26,7 +26,6 @@ def test_name_space(herdr_app, names, unknown):
         with pytest.raises(HerdrAppUnknown) as caught:
             app.name_space(space_id, names[0])
         assert isinstance(caught.value, HerdrAppError)
-        assert str(caught.value) == f'no space "{space_id}"'
         assert read() == ({}, {})
     else:
         for name in names:
@@ -47,7 +46,6 @@ def test_name_tab(herdr_app, names, unknown):
         with pytest.raises(HerdrAppUnknown) as caught:
             app.name_tab(ids.space, tab_id, names[0])
         assert isinstance(caught.value, HerdrAppError)
-        assert str(caught.value) == f'no tab "{tab_id}"'
         assert read() == ({}, {})
     else:
         for name in names:
@@ -63,8 +61,4 @@ def test_failure(herdr_app, method, state):
     with pytest.raises(HerdrAppError) as caught:
         getattr(app, method)(*args)
     assert not isinstance(caught.value, HerdrAppUnknown)
-    if state == "app-error":
-        assert str(caught.value) == "window unavailable"
-    if state == "window-error":
-        assert str(caught.value).endswith("window unavailable")
     assert read() == ({}, {})

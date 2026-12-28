@@ -76,10 +76,11 @@ class GitAdapter:
             else:
                 r = self.proc.run([self.executable, *args], cwd=str(repo), env=env, stdin=stdin, timeout=timeout)
         except ProcessError as e:
-            if self.history and isinstance(e.__cause__, FileNotFoundError):
+            if self.history and isinstance(e.__cause__, (FileNotFoundError, NotADirectoryError)):
                 if not self._files.is_dir(repo):
                     raise GitError(f"no folder at {repo}") from e
-                raise GitError(f"{self.executable} not found") from e
+                if isinstance(e.__cause__, FileNotFoundError):
+                    raise GitError(f"{self.executable} not found") from e
             raise GitError(f"git {args[0]} in {repo}: {e}", timeout=e.timeout) from e
         if r.returncode not in ok:
             location = "" if self.history else f" in {repo}"
