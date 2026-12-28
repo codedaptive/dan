@@ -9,6 +9,7 @@ from itertools import count
 from pathlib import Path
 
 from dan.fakes.clock import FakeClock
+from dan.fakes.lock_loan import LockLoan
 from dan.manifest.reader import manifest_data
 from dan.model.clock import duration
 from dan.model.errors import FileError
@@ -30,7 +31,7 @@ class _Record:
     birth_ns: int
     mode: int
     data: bytes = b""
-    locked: bool = False
+    holders: int = 0
     atime_ns: int | None = None
 
 
@@ -415,13 +416,13 @@ class FakeFiles:
             if truncate:
                 record.data = b""
                 record.mtime_ns = self.clock.now_ns()
-            if record.locked and timeout != 0:
-                self.clock.advance_until(timeout, lambda: not record.locked)
+            if record.holders and timeout != 0:
+                self.clock.advance_until(timeout, lambda: not record.holders)
             if timeout is None:
-                self._changed.wait_for(lambda: not record.locked)
-            elif record.locked:
+                self._changed.wait_for(lambda: not record.holders)
+            elif record.holders:
                 return None
-            record.locked = True
+            record.holders += 1
             token = next(self._ids)
             self._held[token] = record, create
             return token
@@ -439,8 +440,14 @@ class FakeFiles:
             if token not in self._held:
                 raise _error(errno.EBADF, f"lock {token}")
             record, _ = self._held.pop(token)
-            record.locked = False
+            record.holders -= 1
             self._changed.notify_all()
+
+    def lend(self, token: int) -> LockLoan:
+        with self._changed:
+            if token not in self._held:
+                raise _error(errno.EBADF, f"lock {token}")
+            return LockLoan(self._held[token][0], self._changed)
 
 
 class FakeBackupMarker:

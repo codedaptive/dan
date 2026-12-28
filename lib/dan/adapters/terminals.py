@@ -133,8 +133,9 @@ class SocketTerminals(Terminals):
         return decode_terminal(self._call("run", name=name, cwd=cwd, on=machine, env=env,
                                           argv=argv if task is None else [*argv, task], labels=labels))
 
-    def list(self, labels: dict[str, str] | None = None, machine: str | None = None) -> list[Terminal]:
-        result = self._call("list", labels=labels, on=machine)
+    def list(self, labels: dict[str, str] | None = None, machine: str | None = None,
+             finished: bool = False) -> list[Terminal]:
+        result = self._call("list", labels=labels, on=machine, all=finished or None)
         return [decode_terminal(t) for t in result["terminals"]]
 
     def get(self, terminal: str, machine: str | None = None) -> Terminal:

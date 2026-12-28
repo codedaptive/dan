@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from dan.fakes.clock import FakeClock
+from dan.fakes.lock_loan import LockLoan
+from dan.fakes.proc_queries import FakeProcQueries
 from dan.model.errors import ProcessError
 from dan.model.process import Result
 
@@ -19,6 +21,7 @@ class Invocation:
     new_session: bool
     pass_fds: tuple[int, ...] = ()
     nice: int | None = None
+    lock: int | None = None
 
 
 @dataclass
@@ -32,15 +35,16 @@ class Process:
     cpu: float = 0.0
 
 
-class FakeProc:
+class FakeProc(FakeProcQueries):
     def __init__(self, clock: FakeClock, *, cwd="/", env=None, files=None):
         self.files = files
-        self.cwd = cwd
+        self.folder = cwd
         self.env = dict(env or {})
         self.clock = clock
         self.programs: dict[str, Callable[[Invocation], tuple[float, Result]]] = {}
         self.processes: dict[int, Process] = {}
         self._jobs: dict[int, int] = {}
+        self._loans: dict[int, LockLoan] = {}
         self._streams: dict[int, io.TextIOWrapper] = {}
         self.line_interval: dict[str, float] = {}
         self.interrupting = False
@@ -49,11 +53,11 @@ class FakeProc:
         self.denied = set()
         self.logs: dict[str, bytes] = {}
 
-    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None):
+    def _start(self, argv, cwd, env, stdin, session, log, pass_fds=(), nice=None, lock=None):
         if not argv or argv[0] not in self.programs:
             raise ProcessError(f"cannot start {argv!r}")
-        request = Invocation(tuple(argv), self.cwd if cwd is None else cwd, dict(self.env if env is None else env),
-                             stdin or b"", session, pass_fds, nice)
+        request = Invocation(tuple(argv), self.folder if cwd is None else cwd, dict(self.env if env is None else env),
+                             stdin or b"", session, pass_fds, nice, lock)
         duration, result = self.programs[argv[0]](request)
         pid = 100 + len(self.processes)
         self.processes[pid] = Process(request, self.clock.now_ns() // 1000, 1, pid if session else 1,
@@ -99,8 +103,13 @@ class FakeProc:
         self.clock.sleep(duration)
         return result
 
-    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None):
-        return self._start(argv, cwd, env, b"", True, log, pass_fds, nice)[0]
+    def spawn_detached(self, argv, *, cwd=None, env=None, log=None, pass_fds=(), nice=None, lock=None):
+        loan = LockLoan.borrow(self.files, lock)
+        pid, duration, _ = self._start(argv, cwd, env, b"", True, log, pass_fds, nice, lock)
+        if loan is not None:
+            self._loans[pid] = loan
+            loan.begin(self.clock, duration)
+        return pid
 
     def start_job(self, argv, *, cwd=None, env=None, new_session=False, stream=True,
                   log=None, nice=None, watch=False):
@@ -194,6 +203,8 @@ class FakeProc:
                 child = self.processes[target]
                 child.ends = self.clock.monotonic()
                 child.exit_signal = sig
+                if target in self._loans:
+                    self._loans.pop(target).end()
 
     def descendants(self, pid):
         if type(pid) is not int or pid <= 0:

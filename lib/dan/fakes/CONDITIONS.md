@@ -66,15 +66,20 @@
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/test_proc.py::test_watch_separates_streams
 - Supervised jobs can append both streams to the job log — lib/dan/contracts/test_proc.py::test_supervised_log
 - Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/test_proc.py::test_supervised_priority
-- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/test_proc.py::test_descendants
+- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/integration/test_proc.py::test_descendants
 - CPU samples are nonnegative when available and absent for a dead process — lib/dan/contracts/test_proc.py::test_signals
-- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/test_proc.py::test_run[fake]
+- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/integration/test_proc.py::test_run[fake]
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures[fake]
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached[fake]
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised[fake]
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals[fake]
-- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants[fake]
+- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants[fake]
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+- FakeProc answers command, cwd, children and find from its configured processes — lib/dan/contracts/test_proc.py::test_command[fake], lib/dan/contracts/integration/test_proc.py::test_cwd[fake], lib/dan/contracts/integration/test_proc.py::test_children[fake], lib/dan/contracts/integration/test_proc.py::test_find[fake]
+
+## Herdr app
+
+- FakeHerdrApp records the names given under their ids and answers available() as configured — lib/dan/contracts/test_herdr_app.py
 
 ## git
 
@@ -208,12 +213,13 @@
 - Interrupting work returns stopped and the terminal reports idle — lib/dan/contracts/test_terminals.py::test_interrupt
 - Normal exit reports the exit code, killing reports killed, and removal makes lookup fail with not_found — lib/dan/contracts/test_terminals.py::test_exit_kill_rm
 - A kept terminal whose program dies by signal reports a lost event with reason signaled — lib/dan/contracts/test_terminals.py::test_lost
-- `stop` ends every open event stream (ended; `take` returns what was queued, then nothing) and finishes every live terminal with reason `lost`, so `list` shows none live — tests/unit/test_dan_fake_terminals_stop.py::test_stop
+- `stop` ends every open event stream (ended; `take` returns what was queued, then nothing) and finishes every live terminal with reason `lost`, so `list` shows none and `list(finished=True)` shows each with state `finished` — tests/unit/test_dan_fake_terminals_stop.py::test_stop
 - `down` does what `stop` does, then every call that reaches the core raises TerminalError `core_unreachable` until `restart`; `stop` alone sets no down state — lib/dan/contracts/integration/test_hc_core.py::test_hc_core_stop_ends_terminals
 - `restart` stops the core (`stop`), then drops every terminal and screen, keeps the address counter, so no address is handed out twice, and clears the down state — lib/dan/contracts/test_terminals.py::test_address_not_reused
 - `set_screen(terminal, text, machine=None)` replaces the terminal's whole screen with `text`, finding it as `get` does, so a later `read` returns exactly `text`; fake only, the real core has no such verb — tests/unit/test_dan_fake_terminals_state.py::test_set_screen
 - `set_input(hook)` replaces the input hook given at construction: later `send`, `keys` and `interrupt` deliver `(address, text)` to `hook`, and `None` stops delivery while `send` still succeeds; fake only — tests/unit/test_dan_fake_terminals_state.py::test_set_input
-- `list_all(labels=None, machine=None)` returns every terminal, live and finished, with the same label and machine filters as `list`; a terminal removed with `rm` is gone, and `list` still shows live terminals only; fake only — tests/unit/test_dan_fake_terminals_state.py::test_list_all
+- `list_all(labels=None, machine=None)` returns every terminal, live and finished, with the same label and machine filters as `list`; a terminal removed with `rm` is gone; fake only, kept for loop's `AllTerminals` — tests/unit/test_dan_fake_terminals_state.py::test_list
+- `list(labels=None, machine=None, finished=False)` lists live terminals only; `finished=True` adds finished ones with state `finished`, with the same label and machine filters, as hc's `terminal.list` does with `all` — lib/dan/contracts/test_terminals.py::test_list_finished
 
 ## promotion
 

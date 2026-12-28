@@ -44,14 +44,17 @@ def test_set_input(initial, clear, expected):
 
 
 @pytest.mark.parametrize(
-    "labels,machine,all_addresses,live_addresses",
+    "labels,machine,finished,addresses",
     [
-        pytest.param(None, None, {"m1/t1", "m1/t2", "t3"}, {"m1/t1"}, id="unfiltered"),
-        pytest.param({"team": "a"}, None, {"m1/t1", "m1/t2"}, {"m1/t1"}, id="labels"),
-        pytest.param(None, "m1", {"m1/t1", "m1/t2"}, {"m1/t1"}, id="machine"),
+        pytest.param(None, None, True, {"m1/t1", "m1/t2", "t3"}, id="unfiltered-finished"),
+        pytest.param({"team": "a"}, None, True, {"m1/t1", "m1/t2"}, id="labels-finished"),
+        pytest.param(None, "m1", True, {"m1/t1", "m1/t2"}, id="machine-finished"),
+        pytest.param(None, None, False, {"m1/t1"}, id="unfiltered-live"),
+        pytest.param({"team": "a"}, None, False, {"m1/t1"}, id="labels-live"),
+        pytest.param(None, "m1", False, {"m1/t1"}, id="machine-live"),
     ],
 )
-def test_list_all(labels, machine, all_addresses, live_addresses):
+def test_list(labels, machine, finished, addresses):
     terminals = FakeTerminals(machines={"m1"})
     terminals.run("live", "/tmp", ["agent"], labels={"team": "a"}, machine="m1")
     terminals.run("killed", "/tmp", ["agent"], labels={"team": "a"}, machine="m1")
@@ -62,5 +65,4 @@ def test_list_all(labels, machine, all_addresses, live_addresses):
     terminals.kill("t4")
     terminals.rm("t4")
 
-    assert {t.address for t in terminals.list_all(labels=labels, machine=machine)} == all_addresses
-    assert {t.address for t in terminals.list(labels=labels, machine=machine)} == live_addresses
+    assert {t.address for t in terminals.list(labels=labels, machine=machine, finished=finished)} == addresses

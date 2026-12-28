@@ -28,7 +28,7 @@
 ## proc
 
 - Exit fields distinguish codes, signals and an unknown result after adoption — tests/buildq/runner/test_buildq_job_exit.py::test_reconcile_job_exit
-- Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/test_proc.py::test_run, lib/dan/contracts/test_proc.py::test_failures
+- Process exits retain raw streams and failures distinguish deadlines from start errors — lib/dan/contracts/integration/test_proc.py::test_run, lib/dan/contracts/test_proc.py::test_failures
 
 ## git
 
@@ -83,6 +83,7 @@
 - `SeatData.seats` includes `orc` and every `[[assistants]]` name, externals included. `staff` stays `orc` plus managed assistants. Live launch targets are separate — lib/dan/contracts/test_team.py::test_session_inputs
 - Team settings capture the opening machine values — lib/dan/contracts/test_team.py::test_session_machine
 - Patrol instructions and wake tokens agree on which lead findings wake the orchestrator — v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens
+- dan.model.patrol.TEXT is LEAD_IN + ROUTING; ROUTING is the routing text without the lead-in, for a sender that supplies its own — tests/unit/test_dan_model.py::test_patrol_text_parts
 - Waiting stages apply equally to landing and nonlanding teams — v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits
 - A lane uses only the selected transcript to classify its leads and parks a dead lead without a tree after a day — lib/dan/contracts/test_patrol.py::test_lane_states_follow_transcript
 

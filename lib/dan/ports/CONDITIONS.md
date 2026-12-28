@@ -84,15 +84,19 @@
 - Watched jobs forward stdout and stderr independently — lib/dan/contracts/test_proc.py::test_watch_separates_streams
 - Supervised jobs can append both streams to the job log — lib/dan/contracts/test_proc.py::test_supervised_log
 - Supervised children run at the requested scheduling priority where permitted — lib/dan/contracts/test_proc.py::test_supervised_priority
-- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/test_proc.py::test_descendants
+- A descendant snapshot identifies children before their parent exits — lib/dan/contracts/integration/test_proc.py::test_descendants
 - CPU samples are nonnegative when available and absent for a dead process — lib/dan/contracts/test_proc.py::test_signals
-- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/test_proc.py::test_run
+- Literal arguments, directory, environment, binary input, output routing and exit status survive a run — lib/dan/contracts/integration/test_proc.py::test_run
 - A failed launch and an expired deadline raise distinguishable process errors — lib/dan/contracts/test_proc.py::test_failures
 - Detached sessions return pids and append both streams to the requested log — lib/dan/contracts/test_proc.py::test_detached
 - A supervised job exposes lines, a non-destructive timed wait and a final signed exit code — lib/dan/contracts/test_proc.py::test_supervised
 - Individual and group signals end live jobs and invalid pids never target groups — lib/dan/contracts/test_proc.py::test_signals
-- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/test_proc.py::test_descendants
+- Tree termination stops a child and its parent when process enumeration is available — lib/dan/contracts/integration/test_proc.py::test_descendants
 - When available, process birth has microsecond precision and guards against pid reuse — lib/dan/contracts/test_proc.py::test_signals
+
+## Herdr app
+
+- `HerdrApp` offers `available`, `name_space` and `name_tab`; a failed naming raises `HerdrAppError` — lib/dan/contracts/test_herdr_app.py
 
 ## git
 

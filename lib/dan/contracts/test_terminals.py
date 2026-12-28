@@ -70,6 +70,18 @@ def test_run_labels(hc_core: Terminals, hc_spawn):
         "herdr.space": "floor", "herdr.tab": "one"}
 
 
+def test_list_finished(hc_core: Terminals, hc_spawn):
+    labels = {"dan.test": uuid4().hex}
+    term = hc_spawn(labels=labels)
+    stream = hc_core.events(idle=5)
+    hc_core.kill(term.address)
+    _event(stream, term.address, lambda event: event.type == "finished")
+    assert hc_core.list(labels=labels) == []
+    assert [(item.address, item.state) for item in hc_core.list(labels=labels, finished=True)] == [
+        (term.address, "finished")]
+    assert any(item.address == term.address and item.state == "finished" for item in hc_core.list(finished=True))
+
+
 @pytest.mark.parametrize("state,kind", [
     ("idle", None), ("working", None), ("done", None), ("error", None),
     ("blocked", "permission"), ("blocked", "question"), ("blocked", "auth"),

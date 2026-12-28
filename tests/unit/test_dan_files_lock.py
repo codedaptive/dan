@@ -1,3 +1,4 @@
+import errno
 import os
 
 import pytest
@@ -62,6 +63,50 @@ def test_windows_append(windows_files, tmp_path, contended):
     assert fake.failures == (2 if contended else 0)
     assert calls[-1] == (calls[0][0], fake.LK_UNLCK, calls[0][2])
     assert not fake.held
+
+
+@pytest.mark.parametrize("case", ["dangling", "swapped"], ids=["dangling", "swapped"])
+def test_lock_refuses_symlink_on_create(monkeypatch, tmp_path, case):
+    from dan.adapters import files as files_module
+    from dan.adapters.files import LocalFiles
+    from dan.model.errors import FileError
+
+    path = tmp_path / "lock"
+    target = tmp_path / "victim"
+    if case == "dangling":
+        path.symlink_to(target)
+    else:
+        target.write_text("untouched")
+    real_open = os.open
+    opened = []
+
+    def windows_open(name, flags, mode=0o777, *, dir_fd=None):
+        if os.fspath(name) == os.fspath(path) and flags & os.O_EXCL:
+            if case == "swapped":
+                path.symlink_to(target)
+            fd = real_open(name, flags & ~os.O_EXCL, mode, dir_fd=dir_fd)
+            opened.append(fd)
+            return fd
+        return real_open(name, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(files_module.os, "open", windows_open)
+    files = LocalFiles()
+    token = None
+    try:
+        with pytest.raises(FileError) as error:
+            token = files.lock(path, follow=False)
+        assert error.value.errno == errno.ELOOP
+        if case == "dangling":
+            assert not target.exists()
+        else:
+            assert opened
+            with pytest.raises(OSError) as closed:
+                os.fstat(opened[0])
+            assert closed.value.errno == errno.EBADF
+            assert target.read_text() == "untouched"
+    finally:
+        if token is not None:
+            files.unlock(token)
 
 
 def test_write_locked_without_pwrite(monkeypatch, tmp_path):
