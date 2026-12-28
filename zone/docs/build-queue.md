@@ -7,6 +7,8 @@ The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the
 
 ## What it is
 
+The throttle validates the core count and the *parsed* load, not the `sysctl` exit status. Its `awk` conversion can turn a nonnumeric load field into zero, so malformed output is not necessarily detected as such; an empty parsed value causes it to exit without renicing.
+
 One runner, `bin/codeteam-buildq`, decides which build or test starts. Every `make zone-test`, `make zone-test-one`
 (through `zone-tool job submit`) and every gated `swift`, `cargo` or `xcodebuild` call (through `bin/codeteam-slot`) is a
 job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so it can stop waiting while the
