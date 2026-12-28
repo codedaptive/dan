@@ -1433,6 +1433,8 @@ restamped (fresh) record is answered too. A submitter's fallback settles its own
 stopped by the backstop stays broken even if a record exists.
 A restart settles every job from the files alone; none runs twice.
 
+`bin/swift-test-xcode` supplies end-of-input, not the terminal, to its `xcodebuild` calls, including building, test enumeration and test execution.
+
 **Hang backstop.** The runner judges a run job using the shared hang settings from the job's submitted `env` only,
 the environment handed to the child; the runner's own environment does not supply missing settings.
 Each ticket's in-memory watch starts at its first observation and uses twice `CODETEAM_HANG_WINDOW`, so
