@@ -61,8 +61,12 @@ def repo(tmp_path, zone_ports):
      "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, False),
     ("one crates/folders --test folders repeat:: group=integration", "PASS", LATER, "one crates/folders group=integration", "crates/folders",
      "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, True),
-    ("one crates/folders --test root test-group=integration", "PASS", LATER, "one crates/folders/tests/folders test-group=integration", "crates/folders/tests/folders",
+    ("one crates/folders/tests/folders/root.rs group=integration", "PASS", LATER, "one crates/folders/tests/folders test-group=integration", "crates/folders/tests/folders",
      "FAIL crates/folders/tests/folders/root.rs (exit 1)", [], False, False, True),
+    ("one crates/folders --test root test-group=integration", "PASS", LATER, "one crates/folders/tests/folders test-group=integration", "crates/folders/tests/folders",
+     "FAIL crates/folders/tests/folders/root.rs (exit 1)", [], False, False, False),
+    ("one crates/folders/tests/folders/repeat.rs group=integration", "PASS", LATER, "one . test-group=integration", ".",
+     "FAIL crates/folders/tests/folders/repeat.rs (exit 1)", [], False, False, True),
     ("one crates/folders --test root", "PASS", LATER, "one crates/folders/tests/folders test-group=integration", "crates/folders/tests/folders",
      "FAIL crates/folders/tests/folders/root.rs (exit 1)", [], False, False, False),
     ("one crates/folders --test other repeat:: group=integration", "PASS", LATER, "one crates/folders", "crates/folders",
@@ -75,7 +79,8 @@ def repo(tmp_path, zone_ports):
         "filtered-wider", "deleted", "other-group", "same-group", "earlier", "later-fail", "no-pass", "bad-record",
         "root-absolute-tail", "same-time", "existing-recorded", "rust-nested-match", "rust-nested-wider-dir", "rust-nested-other-filter",
         "rust-nested-whole-target", "rust-nested-target-other-group", "rust-nested-target-same-group",
-        "rust-test-root-same-group", "rust-test-root-other-group", "rust-nested-other-dir-integration",
+        "rust-test-root-same-group", "rust-test-root-crate-form-integration", "rust-nested-file-wider-integration",
+        "rust-test-root-other-group", "rust-nested-other-dir-integration",
         "rust-target-outside-dir", "rust-nested-target-other-env"])
 def test_lane_whole_unlocked(zone_ports, repo, pass_key, result, time, key, directory, tail, failing_files, delete, bad, expected):
     if directory.startswith("crates/") or tail.startswith("FAIL crates/"):
