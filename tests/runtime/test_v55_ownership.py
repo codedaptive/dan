@@ -5,28 +5,56 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.model.errors import ProcessError
 from dan.model.process import Result
 from dan.runtime.seats import GRACE_S, SIDECAR
 
 
-@pytest.mark.parametrize("case", ["owned", "reused", "gone", "different-group", "same-group", "failed", "orc", "designer"])
-def test_owned_pane(runtime_session, case):
+@pytest.mark.parametrize(("case", "expected"), [
+    ("owned", "%8"),
+    ("reused", None),
+    ("gone", None),
+    ("different-group", None),
+    ("same-group", "%8"),
+    ("failed", None),
+    ("orc", None),
+    ("designer", None),
+    ("pid-gone", None),
+    ("pgid-error", None),
+])
+def test_owned_pane(runtime_session, monkeypatch, case, expected):
     session = runtime_session
     team = SimpleNamespace(assistants={"designer": {"role": "designer"}})
     name = case if case in ("orc", "designer") else "lane"
+    proc = session.ports.proc
+    proc.programs["owner"] = lambda call: (3600, Result(0))
+    pid = proc.spawn_detached(["owner"])
+    other_pid = proc.spawn_detached(["owner"])
+    proc.processes[pid].group = 17
+    proc.processes[other_pid].group = 17 if case == "same-group" else 18
+    if case == "pid-gone":
+        proc.processes[pid].ends = session.ports.clock.monotonic()
+    pane_pid = other_pid if case in ("different-group", "same-group", "pid-gone", "pgid-error") else pid
     session.live_tabs = lambda: {} if case == "gone" else {"tab": "@7"}
     session.tab_of = lambda *args: "tab"
     session._RT = SimpleNamespace(owner_matches=lambda e: case != "reused")
+
     def display(call):
         assert call.argv[3:7] == ("display-message", "-p", "-t", "@7")
-        return 0, Result(1 if case == "failed" else 0, b"%8 44" if "group" in case else b"%8 42")
-    session.ports.proc.programs["tmux"] = display
-    session.ports.proc.programs["ps"] = lambda call: (0, Result(0, b"42" if case == "same-group" else call.argv[-1].encode()))
-    if case == "failed":
+        return 0, Result(1 if case == "failed" else 0, f"%8 {pane_pid}".encode())
+
+    proc.programs["tmux"] = display
+    if case == "pgid-error":
+        probe = Mock(side_effect=ProcessError("process group unavailable"))
+        monkeypatch.setattr(proc, "pgid", probe)
+        with pytest.raises(RuntimeError, match=str(pid)):
+            session.owned_pane(team, {}, name, {"pid": pid})
+        probe.assert_called_once_with(pid)
+    elif case == "failed":
         with pytest.raises(RuntimeError, match="display-message"):
-            session.owned_pane(team, {}, name, {"pid": 42})
+            session.owned_pane(team, {}, name, {"pid": pid})
     else:
-        assert session.owned_pane(team, {}, name, {"pid": 42}) == ("%8" if case in ("same-group", "owned") else None)
+        assert session.owned_pane(team, {}, name, {"pid": pid}) == expected
 
 
 @pytest.mark.parametrize("case", ["owned", "unowned", "restarted", "probe", "legacy", "legacy-stop"])

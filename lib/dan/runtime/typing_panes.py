@@ -1,16 +1,12 @@
 from __future__ import annotations
 
+from dan.model.errors import ProcessError
+
 from .resources import Resources
 
 
 class TypingPanes(Resources):
     def owned_pane(self, t, team, n, e) -> str | None:
-        """The tmux pane id (e.g. "%3") of session n's tab when the recorded claude owns it, else None. Owned: the
-        session takes keys (not typed_off), its tab is a live window in the codeteam tmux server, the recorded pid is
-        alive with its recorded start time (owner_matches), and the pane's process is e["pid"] or shares its process
-        group. The pane id and pane pid come from one display-message call, so the pane checked is the pane typed into.
-        A Terminal-only tab is never owned. A probe that fails (tmux list-windows or display-message, or ps for a live
-        pid) raises RuntimeError naming the command and what it returned: a failed probe is not a "not owned"."""
         if self.typed_off(t, n):
             return None
         tabs = self.live_tabs()
@@ -32,18 +28,10 @@ class TypingPanes(Resources):
         return pane if group is not None and group == self._pgid(pane_pid) else None
 
     def _pgid(self, pid: int) -> int | None:
-        """The process group id of pid, or None when the process is gone. A ps failure for a live pid raises
-        RuntimeError."""
         try:
-            p = self.ports.run(["ps", "-o", "pgid=", "-p", str(pid)], capture_output=True, text=True)
-        except OSError as ex:
-            raise RuntimeError(f"ps -o pgid= -p {pid}: {ex}") from ex
-        out = p.stdout.strip()
-        if p.returncode == 0 and out.isdigit():
-            return int(out)
-        if not self._rt().alive(pid):
-            return None
-        raise RuntimeError(f"ps -o pgid= -p {pid}: exit {p.returncode}, stdout {out!r}, stderr {p.stderr.strip()!r}")
+            return self.ports.proc.pgid(pid)
+        except ProcessError as ex:
+            raise RuntimeError(f"process group of pid {pid}: {ex}") from ex
 
     def type_checked(self, t, team, n, e, line, *, stop) -> bool:
         """Type line, then Enter, into session n's pane only when owned_pane finds the recorded claude owns it; an

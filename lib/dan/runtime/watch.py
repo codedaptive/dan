@@ -4,6 +4,7 @@ import json
 import sys
 
 from dan.manifest.seat_display import seat_display
+from dan.model.errors import ProcessError
 
 from .resources import Resources
 from .team import Team
@@ -11,20 +12,17 @@ from .team import Team
 
 class Watch(Resources):
     def _owning_session(self):
-        """The Claude Code process this watch runs under (nearest ancestor), or None."""
         pid = self.ports.parent_pid()
-        for _ in range(8):
-            r = self.ports.run(
-                ["ps", "-o", "ppid=,command=", "-p", str(pid)], capture_output=True, text=True
-            ).stdout.strip()
-            if not r:
-                return None
-            ppid, _, cmd = r.partition(" ")
-            if "/.local/bin/claude" in cmd or cmd.strip().endswith("/claude") or " claude " in f" {cmd} ":
-                return pid
-            if not ppid.strip().isdigit() or int(ppid) <= 1:
-                return None
-            pid = int(ppid)
+        try:
+            for _ in range(8):
+                cmd = self.ports.proc.command(pid) or ""
+                if "/.local/bin/claude" in cmd or cmd.strip().endswith("/claude") or " claude " in f" {cmd} ":
+                    return pid
+                pid = self.ports.proc.parent(pid)
+                if pid is None or pid <= 1:
+                    return None
+        except ProcessError:
+            return None
         return None
 
     @staticmethod

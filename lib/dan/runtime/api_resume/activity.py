@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dan.model.errors import ProcessError
 from dan.ports.session import RuntimePorts
 from dan.runtime.api_resume.settings import BUILD_DIRS
 from dan.runtime.git import worktree_records
@@ -56,10 +57,11 @@ def _last_activity(ports: RuntimePorts, path: Path) -> float:
 
 
 def _someone_inside(ports: RuntimePorts, path: Path) -> bool:
-    """A process whose working directory is in this worktree."""
     if ports.state.cwds is None:
-        out = ports.proc.capture(['lsof', '-a', '-d', 'cwd', '-Fn']).stdout
-        ports.state.cwds = [l[1:] for l in out.splitlines() if l.startswith("n")]
+        try:
+            ports.state.cwds = [c for c in ports.proc.cwds().values() if c is not None]
+        except ProcessError:
+            ports.state.cwds = []
     root = str(ports.files.resolve(path))
     return any(c == root or c.startswith(root + "/") for c in ports.state.cwds)
 
