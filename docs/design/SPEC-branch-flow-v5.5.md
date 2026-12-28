@@ -1190,7 +1190,7 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
    - a validation failure (a finding filed by validation).
 
    The second and third are Bob's Backporter rule (branch standard, 2026-12-22): what goes to `main` must be as stable as `main` or more, and must carry no in-flight bug that breaks it (land's `publish_refusals`, 14349d93e; ADR 0171). It names each one (id, severity or test, file:line, owning zone). When the work orders of a published change in the range cannot be read, it refuses too, naming the command that fills them (`backfill-wos`), since a finding filed on them cannot be checked. A finding fixed forward is closed by the fix's publish onto `develop`, so a later promote and publish that carry the fix go through. Moving `main` to a new line, the one exception Bob's rule names, is written with the line switch.
-3. **The move.** Otherwise `publish` moves `main` to `candidate`, fast-forward only, and pushes it to the team's remote. A `candidate` that `main` is not an ancestor of is refused. The repository's guard refuses any other move of `main` or `candidate` (creator sets it up at the switch; `init` sets it up on a new team). Neither command holds a gate from G1 to G9 or waits for a landing.
+3. **The move.** Otherwise `publish` moves `main` to `candidate`, fast-forward only, and pushes it to the team's remote. A `candidate` that `main` is not an ancestor of is refused. The repository's guard refuses any other move of `main` or `candidate` (creator sets it up at the switch; `init` sets it up on a new team). Neither command holds a gate from G1 to G9 or waits for a landing. The command prints `Published` for a promote outcome of `promoted` or `pushed`. For any other successful promote outcome it prints `Held`, the short commit, outcome, branch, target and pushed state, followed by the promote answer's lines, and exits 1.
 4. **The live checkout follows `main`** on such a team, not the base. §9 steps 8 and 9 (the checkout's move, the restarts and the rapid reload) run at each `publish`, on the commit `main` moved to, and not at G8. So what every team runs has passed G9, or quick validation on a team whose manifest names `validate` (§10), and carries no open security finding: the charter's `main`, "the branch other people use", and its always-true 6.
 5. **When they run.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the promote or the publish. On a team whose manifest names `validate` there is no G9 pass and no such REQUEST: the publisher promotes by hand, since automatic promotion is Dan 2.x's (§10).
 6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `codeteam promote <manifest> <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record). Then `codeteam publish`, whose security refusal stands, without waiting for quick validation (§10). Since `candidate` and `main` move only forward, they also carry the work published before the hotfix, which G7 has tested.
@@ -1884,7 +1884,8 @@ it with no file of ours.
 
    - **Voices:** no voice skill is shipped, and no shipped file names a persona.
    - **The owner:** where a role sends setup or process requests to our setup seat, creator, the shipped text names
-     the team's owner.
+     the team's owner. For a non-owner team with an owner configured, the process-request command uses that team's
+     own manifest, as its Send line does, and the `general` channel.
    - **Not shipped:** math-expert, port-mapper, doc-reviewer-fable and bakeoff-worker.
    - **Public docs:** Dan's own public docs use the shipped names.
 3. **Seat names in the code.** The manifest's `[seats]` table names the seats:
@@ -3085,7 +3086,12 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
          The hash lives in the team's install record, as `hooks_sha256` under `[codex]` in `install.toml`, never in
          `config.toml`, whose allowlist above stays closed. The launch check hashes the installed hooks file again,
          and a mismatch, or a record with no hash, refuses the launch with one §28 fault line, `codex-trust-stale`,
-         naming the approval step. A seat never starts into a trust prompt.
+         naming the approval step. A seat never starts into a trust prompt. The runtime trust-copy function takes the
+         approval profile's bytes, copies only this team's plugin trust tables and, when present, `[tui]`, and hashes
+         `hooks/hooks.json` from the highest numeric installed plugin version. It refuses a team config with another
+         key under `[hooks]`, or a replacement that would change other settings. The hash writer creates the install
+         record and its parent if needed and preserves the record's other parsed keys. These functions implement the
+         copy and record operations; their existence does not mean the installer or approval workflow is wired.
        - **A prompt in a seat's pane anyway** is never answered by loop. Loop writes one fault line, `codex-trust-prompt`,
          and the seat waits for the approval step.
      - **One explicit model.** The argv carries `-m` exactly once, with the resolver's approved model, and no `-c`,
