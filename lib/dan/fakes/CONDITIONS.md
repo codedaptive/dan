@@ -114,6 +114,7 @@
 - Landing consumes evidence for the selected commit and back-out restores the base — lib/dan/contracts/test_wuji.py::test_publication
 - A concurrent origin change invalidates publication — lib/dan/contracts/test_wuji.py::test_origin_moved
 - A zone replay conflict leaves completed moves intact and blocks squash until resolution — lib/dan/contracts/test_wuji.py::test_paused_zone
+- FakeWuji.publish refuses a checked-out base before any fetch, with the kind checked-out (Refusal.CHECKED_OUT), exit 3 and nothing moved. The memory fake reads FakeWuji.checked_out; the git-wired fake reads a FakeGit checkout on refs/heads/<base>. history_store detaches the root after the base commit, as the real seed does — lib/dan/contracts/test_wuji.py::test_publish_checked_out
 
 ## ccjin
 
