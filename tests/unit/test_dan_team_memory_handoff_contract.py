@@ -6,6 +6,7 @@ import pytest
 
 from dan.adapters.team_memory_files import TeamMemoryFiles
 from dan.adapters.team_memory_moot import MootTeamMemory
+from dan.contracts.program.case_alias_files import CaseAliasFiles
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.team_memory import FakeTeamMemory
@@ -36,19 +37,19 @@ def test_handoff_invalid_seat(leg, seat, operation):
     assert isinstance(error, TeamMemoryError)
 
 
-@pytest.mark.parametrize("leg", ["fake", "files"])
 @pytest.mark.parametrize(("held", "variant"), [("A", "a"), ("a", "A")])
 @pytest.mark.parametrize("operation", ["read", "write"])
-def test_handoff_case_only_seat_refused(leg, held, variant, operation):
-    files = FakeFiles(Path("/team"), clock=FakeClock())
-    store = (FakeTeamMemory() if leg == "fake"
-             else TeamMemoryFiles(files, Path("/team"), now=lambda: 0))
+def test_handoff_case_only_seat_refused(held, variant, operation):
+    files = CaseAliasFiles()
+    store = TeamMemoryFiles(files, Path("/team"), now=lambda: 0)
     store.write_handoff(Handoff(held, "2026-01-01T00:00:00Z", "Original"))
     folder = Path("/team/ledger/handoffs")
-    if leg == "files":
-        before = files.read_bytes(folder / f"{held}.md")
-        assert before == b"1970-01-01T00:00:00Z\nOriginal"
-        assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
+    held_path, variant_path = folder / f"{held}.md", folder / f"{variant}.md"
+    assert files.exists(variant_path)
+    assert files.same_file(held_path, variant_path)
+    assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
+    assert files.read_bytes(held_path) == b"1970-01-01T00:00:00Z\nOriginal"
+    files.payload_io.clear()
     error = None
     try:
         if operation == "read":
@@ -60,12 +61,30 @@ def test_handoff_case_only_seat_refused(leg, held, variant, operation):
     assert isinstance(error, TeamMemoryError)
     assert held in str(error)
     assert variant in str(error)
+    assert files.payload_io == []
+    assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
+    assert files.read_bytes(held_path) == b"1970-01-01T00:00:00Z\nOriginal"
     original = store.handoff(held)
     assert original is not None
     assert (original.seat, original.text) == (held, "Original")
+
+
+@pytest.mark.parametrize("leg", ["fake", "files"])
+def test_handoff_case_only_distinct_files(leg):
+    files = FakeFiles(Path("/team"), clock=FakeClock())
+    store = (FakeTeamMemory() if leg == "fake"
+             else TeamMemoryFiles(files, Path("/team"), now=lambda: 0))
+    store.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "Upper"))
+    store.write_handoff(Handoff("a", "2026-01-01T00:00:01Z", "Lower"))
+    for seat, text in (("A", "Upper"), ("a", "Lower")):
+        result = store.handoff(seat)
+        assert result is not None
+        assert (result.seat, result.text) == (seat, text)
     if leg == "files":
-        assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
-        assert files.read_bytes(folder / f"{held}.md") == before
+        folder = Path("/team/ledger/handoffs")
+        assert [name for name in files.list_folder(folder) if name.endswith(".md")] == ["A.md", "a.md"]
+        assert files.read_bytes(folder / "A.md") == b"1970-01-01T00:00:00Z\nUpper"
+        assert files.read_bytes(folder / "a.md") == b"1970-01-01T00:00:00Z\nLower"
 
 
 @pytest.mark.parametrize("older_first", [False, True], ids=["no-exact-in-first-window", "older-exact-in-first-window"])

@@ -153,6 +153,17 @@ def test_handoff():
                for tool, args in net.calls)
 
 
+def test_handoff_fresh_read_preserves_trailing_newline():
+    net = MootStandIn()
+    memory = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
+    memory.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "First line\nSecond line\n"))
+    net.memories[0]["content"] = net.memories[0]["content"].strip()
+    fresh = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
+    handoff = fresh.handoff("A")
+    assert handoff is not None
+    assert handoff.text == "First line\nSecond line\n"
+
+
 @pytest.mark.parametrize(("method", "args"), [
     ("decide", (Decision("Release Plan", "2026-01-01", "A", "Old"),)),
     ("decisions", ()),
