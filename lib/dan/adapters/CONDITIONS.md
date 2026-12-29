@@ -236,6 +236,7 @@
 ## promotion
 
 - `Ccwko(proc, files, binary)` (dan.adapters.ccwko) runs `ccwko evaluate … --json` with no `--order`, passing one `--revision-of name=rev` for each entry of `revisions`, and writes the policy and results to JSON files it names on the command line — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_answer
+- `Ccwko.record_result` runs `ccwko result` with the result's single `--revision`, never `--revision-of`; only `evaluate` passes repeated `--revision-of name=revision` — tests/unit/test_dan_adapters_ccwko.py, lib/dan/contracts/test_promotion.py::test_evaluate
 - A zero exit whose answer is a readable object with `ok: true` gives an `Evaluation`; anything else raises `PolicyFault` naming the outcome: the answer's `rule`, else `exit N`, `ok-false` or `unreadable-json`, and `missing-binary` when the program cannot start — tests/unit/test_dan_adapters_ccwko.py::test_evaluate_answer, tests/unit/test_dan_adapters_ccwko.py::test_evaluate_fault
 
 ## team memory
@@ -247,3 +248,7 @@
 - A retire that succeeds gets no read-back — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[retire-succeeds]
 - The files adapter's `decide` and `set_milestone_status` return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
 - `CodexQueueAdapter(proc, binary="codex")` (dan.adapters.codex_queue) delivers one message with `codex queue --thread <thread> --message <text>` through the process port and the configured binary; it inherits the caller's environment, so the caller supplies the team's `CODEX_HOME`; an unsuccessful delivery returns `False` — lib/dan/contracts/test_codex_queue.py
+
+## CLI probe
+
+- `NativeCliProbe.probe` passes the caller's timeout unchanged to the `--version` process, 30 seconds when omitted; a process timeout returns `DriverUnavailable` — tests/unit/test_dan_adapters_native_cli_probe.py::test_native_cli_probe_timeout

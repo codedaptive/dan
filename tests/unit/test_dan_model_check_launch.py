@@ -164,6 +164,16 @@ from test_dan_model_route import AIMODEL
         None, None, None, id="codex-claude-print-child",
     ),
     pytest.param(
+        {"harness": "claude", "parent": "codex", "routing": {"families": ["claude"]},
+         "argv": ["--print", "--model", "claude-opus-5-5"]},
+        None, None, None, id="codex-claude-long-print-child-routing",
+    ),
+    pytest.param(
+        {"harness": "codex", "parent": "codex", "argv": ["-m", "claude-opus-5-5"]},
+        "Display-Seat: refused model claude-opus-5-5 from -m: only an explicit approved GPT model is allowed; allowed harnesses: claude",
+        "claude-opus-5-5", "-m", id="codex-claude-model-refused",
+    ),
+    pytest.param(
         {"harness": "claude", "parent": "codex"},
         "Display-Seat: refused -p: a Claude child of a Codex seat runs as claude -p",
         None, "-p", id="codex-claude-child-missing-print",

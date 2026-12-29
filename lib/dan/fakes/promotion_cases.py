@@ -27,10 +27,9 @@ def promotion_cases(fixture: dict, *, lifecycle: bool = False) -> list[dict]:
     for i, step in enumerate(fixture["request"]):
         if step["operation"] == "result":
             stored = recorded.setdefault((step["id"], step.get("missing_store", False)), [])
-            result = {**PolicyResult(step["result_id"], step["name"], step["outcome"], step["revision"],
-                                     step["scope"], step["at"], step["actor"], tuple(step["evidence"]),
-                                     step.get("supersedes")).to_json(),
-                      "revisions": step.get("revision_of", {})}
+            result = PolicyResult(step["result_id"], step["name"], step["outcome"], step["revision"],
+                                  step["scope"], step["at"], step["actor"], tuple(step["evidence"]),
+                                  step.get("supersedes")).to_json()
             cases.append({"operation": "result", "order": step["id"], "result": result,
                           "stored": list(stored), "expected": fixture["expected"][i]})
             if "rule" not in fixture["expected"][i]:

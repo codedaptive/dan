@@ -20,26 +20,12 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path):
             result = PolicyResult(step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
                                   step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes"))
             result_store = str(Path(store) / "missing") if step.get("missing_store") else store
-            kwargs = {"store": result_store}
-            if "revision_of" in step:
-                kwargs["revisions"] = step["revision_of"]
             if "rule" in expected:
                 with pytest.raises(PolicyFault) as error:
-                    policy.record_result(step["id"], result, **kwargs)
+                    policy.record_result(step["id"], result, store=result_store)
                 assert error.value.outcome == expected["rule"]
             else:
-                try:
-                    assert policy.record_result(step["id"], result, **kwargs) is None
-                except PolicyFault as error:
-                    if lifecycle is not None and step.get("revision_of") and error.outcome == "usage":
-                        try:
-                            refusal = json.loads(error.detail.splitlines()[0])
-                        except (ValueError, IndexError):
-                            raise error
-                        if refusal == {"error": "usage", "ok": False,
-                                       "reason": "this command does not take --revision-of"}:
-                            pytest.skip("ccwko result does not take --revision-of")
-                    raise
+                assert policy.record_result(step["id"], result, store=result_store) is None
                 if lifecycle is not None:
                     lifecycle(step, expected)
             continue

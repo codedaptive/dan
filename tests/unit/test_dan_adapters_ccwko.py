@@ -1,4 +1,5 @@
 # codechi:test zut
+import inspect
 import json
 from collections import Counter
 
@@ -97,21 +98,18 @@ def test_evaluate_fault(code, stdout, outcome):
     assert error.value.outcome == outcome
 
 
-@pytest.mark.parametrize("code,stdout,outcome,revisions,expected_revisions", [
-    pytest.param(0, b'{"ok":true}', None, None, (), id="record-superseding-result"),
-    pytest.param(0, b'{"ok":true}', None, {}, (), id="empty-revisions"),
-    pytest.param(0, b'{"ok":true}', None, {"approval": "C1", "producer": "C2"},
-                 ("approval=C1", "producer=C2"), id="producer-revisions"),
-    pytest.param(3, b'{"ok":false,"rule":"evidence-missing"}', "evidence-missing", None, (), id="evidence-missing"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-time"}', "bad-time", None, (), id="bad-time"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-id"}', "bad-id", None, (), id="bad-id"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-outcome"}', "bad-outcome", None, (), id="bad-outcome"),
-    pytest.param(3, b'{"ok":false,"rule":"result-exists"}', "result-exists", None, (), id="result-exists"),
-    pytest.param(3, b'{"ok":false,"rule":"supersedes-unknown"}', "supersedes-unknown", None, (), id="supersedes-unknown"),
-    pytest.param(4, b'{"ok":false}', "exit 4", None, (), id="unknown-order"),
-    pytest.param(5, b'{"ok":false}', "exit 5", None, (), id="missing-store"),
+@pytest.mark.parametrize("code,stdout,outcome", [
+    pytest.param(0, b'{"ok":true}', None, id="record-superseding-result"),
+    pytest.param(3, b'{"ok":false,"rule":"evidence-missing"}', "evidence-missing", id="evidence-missing"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-time"}', "bad-time", id="bad-time"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-id"}', "bad-id", id="bad-id"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-outcome"}', "bad-outcome", id="bad-outcome"),
+    pytest.param(3, b'{"ok":false,"rule":"result-exists"}', "result-exists", id="result-exists"),
+    pytest.param(3, b'{"ok":false,"rule":"supersedes-unknown"}', "supersedes-unknown", id="supersedes-unknown"),
+    pytest.param(4, b'{"ok":false}', "exit 4", id="unknown-order"),
+    pytest.param(5, b'{"ok":false}', "exit 5", id="missing-store"),
 ])
-def test_record_result(code, stdout, outcome, revisions, expected_revisions):
+def test_record_result(code, stdout, outcome):
     clock = FakeClock()
     files = FakeFiles(clock=clock)
     proc = FakeProc(clock)
@@ -125,25 +123,19 @@ def test_record_result(code, stdout, outcome, revisions, expected_revisions):
     policy = Ccwko(proc, files, "ccwko")
     result = PolicyResult("z2", "zone-test", "pass", "r2", "lib", "2026-12-26T10:00:00Z", "dan",
                           ("first", "second"), "z1")
-    kwargs = {"store": "private-store", **({} if revisions is None else {"revisions": revisions})}
     if outcome is None:
-        assert policy.record_result("wo-promo", result, **kwargs) is None
+        assert "revisions" not in inspect.signature(policy.record_result).parameters
+        assert policy.record_result("wo-promo", result, store="private-store") is None
     else:
         with pytest.raises(PolicyFault) as error:
-            policy.record_result("wo-promo", result, **kwargs)
+            policy.record_result("wo-promo", result, store="private-store")
         assert error.value.outcome == outcome
     assert len(calls) == 1
-    argv = calls[0]
-    assert argv[:3] == ("ccwko", "result", "wo-promo")
-    assert all(pair in list(zip(argv, argv[1:])) for pair in [
-        ("--result-id", "z2"), ("--name", "zone-test"), ("--outcome", "pass"), ("--revision", "r2"),
-        ("--scope", "lib"), ("--at", "2026-12-26T10:00:00Z"), ("--actor", "dan"),
-        ("--evidence", "first"), ("--evidence", "second"), ("--supersedes", "z1"),
-        ("--store", "private-store"),
-    ])
-    assert argv.count("--evidence") == 2
-    assert tuple(argv[i + 1] for i, word in enumerate(argv) if word == "--revision-of") == expected_revisions
-    assert "--json" in argv
+    assert calls[0] == (
+        "ccwko", "result", "wo-promo", "--result-id", "z2", "--name", "zone-test", "--outcome", "pass",
+        "--revision", "r2", "--scope", "lib", "--at", "2026-12-26T10:00:00Z", "--actor", "dan",
+        "--evidence", "first", "--evidence", "second", "--supersedes", "z1", "--store", "private-store", "--json",
+    )
 
 
 def _argv_probe(answer, code=0):

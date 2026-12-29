@@ -10,9 +10,9 @@ class NativeCliProbe(CliProbe):
         self._driver = driver
         self._path = driver if path is None else path
 
-    def probe(self) -> DriverUnavailable | None:
+    def probe(self, timeout: float = 30) -> DriverUnavailable | None:
         try:
-            result = self._proc.run([self._path, "--version"], timeout=30)
+            result = self._proc.run([self._path, "--version"], timeout=timeout)
         except (ProcessError, OSError, ValueError) as e:
             detail = str(e) or "no detail"
             return DriverUnavailable(self._driver, f"{self._path} --version: {type(e).__name__}: {detail}")

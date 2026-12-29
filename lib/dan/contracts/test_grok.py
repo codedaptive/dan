@@ -4,7 +4,7 @@ from dan.model.driver_unavailable import DriverUnavailable
 
 def test_grok_probe(grok_probe):
     probe, expected = grok_probe
-    result = probe.probe()
+    result = probe.probe(timeout=8)
     if expected is None:
         assert result is None
     else:

@@ -71,11 +71,10 @@ class Ccwko:
         finally:
             self.files.discard_folder(folder)
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None,
-                      revisions: Mapping[str, str] | None = None) -> None:
+    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
         words = ["result", order, "--result-id", result.id, "--name", result.name, "--outcome", result.outcome,
                  "--revision", result.revision, "--scope", result.scope, "--at", result.at, "--actor", result.actor,
-                 *_repeated("--evidence", result.evidence), *_revision_words(revisions)]
+                 *_repeated("--evidence", result.evidence)]
         if result.supersedes is not None:
             words.extend(["--supersedes", result.supersedes])
         self._ask_promotion(words, store, lambda answer: None)

@@ -50,10 +50,9 @@ class FakePolicy:
                               self._stored.get((store, order), []))
         return Evaluation.from_answer(self._expected(key)["answer"])
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None,
-                      revisions: Mapping[str, str] | None = None) -> None:
+    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
         stored = self._stored.setdefault((store, order), [])
-        entry = {**result.to_json(), "revisions": dict(revisions or {})}
+        entry = result.to_json()
         self._expected(_result_key(order, entry, stored))
         stored.append(entry)
 
