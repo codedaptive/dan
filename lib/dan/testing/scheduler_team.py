@@ -24,15 +24,17 @@ class FakeTeam(SessionList):
         self.herdr_session = "test"
         self.cfg = {}
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
-        self.disk_check_s = 0       # 0 turns the loop's disk check off; test_disk_watch covers it
+        self.disk_check_s = 0
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  m={"seats": {"orchestrator": "Orc-Fake"}},
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
-        orc = SimpleNamespace(display=self.t.orc_name(), agent="", cwd=self.dir)
+        orc = SimpleNamespace(display=self.t.orc_name(), agent="", cwd=self.dir,
+                              session_dir=self.dir / "design" / self.t.orc_name())
+        targets = {k: SimpleNamespace(session_dir=self.dir / "workcrews" / k) for k in keys} | {"orc": orc}
         self.ports = SimpleNamespace(seats=SimpleNamespace(
-            inbox=self.t.inbox, session=self.t, launch_target=lambda _team, key: {"orc": orc}[key]))
-        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
-                          for k in keys]
+            inbox=self.t.inbox, session=self.t, launch_target=lambda _team, key: targets[key]))
+        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir,
+                                          harness="claude") for k in keys]
         self.state = {}
         self.manifest = self.t.manifest
 

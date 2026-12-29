@@ -125,7 +125,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
         if not _can_start(self, s, st, fresh, resume_sid, had_run):
             return False
-        starting_at, mail = _claim_start(self, s.key, fresh, seat, getattr(s, "harness", "claude"))
+        starting_at, mail = _claim_start(self, s.key, fresh, seat, s.harness)
         first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
         script, sid = self.team.write_launch_script(
             s, resume_sid=resume_sid, mail=self.message_text(s, mail) if mail else None, **first)
@@ -139,6 +139,8 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
                "seat_resume": None,
                "idle_clear": None,
                "identity": None, "unknown_owner": None, "unknown_owner_since": None,
+               "harness": s.harness,
+               "session_dir": str(self.team.ports.seats.launch_target(self.team.team_json(), s.key).session_dir),
                "startup_mids": [m["id"] for m in mail]}
         record = fresh[s.key]
         rec.update(timed_wake_sent(record, rec["startup_mids"], starting_at))

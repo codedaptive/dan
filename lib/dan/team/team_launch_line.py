@@ -4,6 +4,7 @@ from typing import Protocol, runtime_checkable
 from dan.model.check_launch import check_launch
 from dan.model.model_refused import ModelRefused
 from dan.manifest.harness_of import harness_of
+from dan.team.constants import CT_HOME
 from dan.team.team_codex_argv import codex_argv
 from dan.team.team_thread_record import thread_record
 
@@ -57,8 +58,10 @@ def _codex_line(team, key, target, seat):
     seats = team.ports.seats
     model = team.data.manifest.get("codex_model")
     exports = [[name, "codex" if name == "HERDR_AGENT" else value]
-               for name, value in seat["exports"] if name != "CODEX_HOME"]
+               for name, value in seat["exports"] if name not in ("CODEX_HOME", "PYTHONPATH")]
     exports.append(["CODEX_HOME", str(team.home / "codex-home")])
+    pythonpath = (str(CT_HOME / "lib"), dict(seat["exports"]).get("PYTHONPATH"))
+    exports.append(["PYTHONPATH", ":".join(filter(None, pythonpath))])
     flags = seat["flags"]
     effort = flags[flags.index("--effort") + 1] if "--effort" in flags else None
     argv = []

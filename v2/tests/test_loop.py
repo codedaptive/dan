@@ -100,7 +100,6 @@ class LoopTests(unittest.TestCase):
         self.team = FakeTeam(loop.root, ["a", "b"])
         self.team.data = SimpleNamespace(root=self.team.dir, manifest=self.team.t.m, assistants={})
         self.team.team_json = dict
-        self.team.ports.seats.launch_target = lambda *_: SimpleNamespace(display="Orc-Fake")
         self.herdr = FakeHerdr({"a": "idle", "b": "working"})
         seed_owned(self.herdr, self.team)
         self.store = loop.FakeMailStore(loop.clock)
