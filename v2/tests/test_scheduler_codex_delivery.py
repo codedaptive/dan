@@ -72,7 +72,7 @@ def test_deliver_codex_queue(scenario, tmp_path, screen, status, sid, record, ex
     assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
 
 @pytest.mark.parametrize("sid", [None, "synthetic-launch-id"], ids=["missing-sid", "synthetic-sid"])
-def test_deliver_codex_waits_for_thread(scenario, tmp_path, sid):
+def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid):
     team, herdr, store, rt = scenario
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     if sid is None:
@@ -89,20 +89,35 @@ def test_deliver_codex_waits_for_thread(scenario, tmp_path, sid):
         return 0, Result(0)
 
     rt.ports.proc.programs[CODEX] = program
-    mid = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check this record")
-    for elapsed in (0, 86400):
-        rt.clock.wall_ns += elapsed * 1_000_000_000
-        rt.deliver(team.session("a"), mid, team.state)
-        assert store.get(mid)["state"] == "queued"
-        assert calls == []
-        assert herdr.prompts == [] and herdr.typed == [] and herdr.keys == []
-        assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
+    first = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check the first record")
+    second = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check the second record")
+    rt.deliver(team.session("a"), (first, second), team.state)
+    assert [store.get(mid)["state"] for mid in (first, second)] == ["delivered", "queued"]
+    first_text = team.state["a"]["sent_text"]
+    assert "Please check the first record" in first_text
+    assert "Please check the second record" not in first_text
+    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+    assert herdr.key_times[0] - herdr.typing_times[0] >= 1
+    assert team.state["a"]["last_mids"] == [first]
+    assert calls == []
+    assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
+
+    team.state["a"]["awaiting_turn"] = False
+    rt.deliver(team.session("a"), second, team.state)
+    assert store.get(second)["state"] == "queued"
+    assert herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+    assert calls == []
+
     rt.files.ensure_folder(swt.parent / "ledger")
     rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("hook-thread"))
-    rt.deliver(team.session("a"), mid, team.state)
-    assert calls == [[CODEX, "queue", "--thread", "hook-thread", "--message", team.state["a"]["sent_text"]]]
-    assert store.get(mid)["state"] == "delivered"
-    assert herdr.prompts == [] and herdr.typed == [] and herdr.keys == []
+    rt.deliver(team.session("a"), second, team.state)
+    second_text = team.state["a"]["sent_text"]
+    assert "Please check the second record" in second_text
+    assert "Please check the first record" not in second_text
+    assert calls == [[CODEX, "queue", "--thread", "hook-thread", "--message", second_text]]
+    assert [store.get(mid)["state"] for mid in (first, second)] == ["delivered", "delivered"]
+    assert store.get(first)["attempts"] == 1
+    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
 
 
 @pytest.mark.parametrize("failure", [
