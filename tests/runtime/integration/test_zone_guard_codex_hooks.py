@@ -160,11 +160,11 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
     pytest.param(["codex-thread.py"], "session-start", "paths/env_name.py",
                  "", "", False, id="no-seat-empty-broken-bootstrap"),
     pytest.param(["../claude-hooks/codex-thread.py"], "session-start", "hooks/codex_thread.py",
-                 "", "orc", True, id="invalid-path-broken-child"),
+                 "", "orc", True, id="invalid-path-broken-installation"),
     pytest.param(["does-not-exist.py"], "session-start", "hooks/codex_thread.py",
-                 "", "orc", True, id="unknown-name-broken-child"),
+                 "", "orc", True, id="unknown-name-broken-installation"),
     pytest.param([], "session-start", "hooks/codex_thread.py",
-                 "", "orc", True, id="missing-name-broken-child"),
+                 "", "orc", True, id="missing-name-broken-installation"),
     pytest.param(["does-not-exist.py"], "session-start", "hooks/zone_guard/log.py",
                  "", "orc", False, id="unknown-name-broken-logger"),
     pytest.param([], "session-start", "paths/env_name.py",
@@ -174,7 +174,7 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
     pytest.param(["does-not-exist.py"], "session-start", "paths/env_name.py",
                  "", "orc", False, id="unknown-name-broken-bootstrap"),
 ])
-def test_codex_hook_import_failure_blocks(tmp_path, hook_env, args, fixture, missing, diagnostic, seat, log_error):
+def test_codex_hook_import_failure_outcomes(tmp_path, hook_env, args, fixture, missing, diagnostic, seat, log_error):
     install = tmp_path / "install"
     shutil.copytree(ROOT / "lib/dan", install / "lib/dan", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "share/claude-hooks", install / "share/claude-hooks", symlinks=True)
@@ -220,6 +220,44 @@ def test_codex_hook_import_failure_blocks(tmp_path, hook_env, args, fixture, mis
             assert repr(args[0] if args else "") in lines[0]
         else:
             assert not log.exists()
+
+
+@pytest.mark.parametrize("agent,refused", [
+    pytest.param("bakeoff-worker", True, id="bakeoff-worker-refused"),
+    pytest.param("toy_helper", False, id="ordinary-spawn-drops-overrides"),
+])
+def test_codex_hook_missing_bakeoff_module(tmp_path, hook_env, agent, refused):
+    install = tmp_path / "install"
+    shutil.copytree(ROOT / "lib/dan", install / "lib/dan", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "share/claude-hooks", install / "share/claude-hooks", symlinks=True)
+    shutil.copytree(ROOT / "bin", install / "bin", symlinks=True)
+    (install / "lib/dan/hooks/agent_effort_guard/bakeoff.py").unlink()
+    hook_env.pop("PYTHONPATH")
+    hook_env[env_name("CODETEAM_SESSION")] = "orc"
+    payload = _payload("pre-tool-use-spawn-agent-typed")
+    payload["tool_input"].update({"agent_type": agent, "model": "gpt-5.5", "reasoning_effort": "high"})
+    hooks = install / "share/claude-hooks"
+    result = subprocess.run([sys.executable, str(hooks / "codex-hook.py"), "agent-effort-guard.py"],
+                            cwd=hooks, env=hook_env, input=json.dumps(payload),
+                            text=True, capture_output=True, timeout=15)
+    fault_log = tmp_path / ".local/state/code-chi/tool-faults.log"
+    if refused:
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert "import" in result.stderr.lower()
+        assert "bakeoff" in result.stderr.lower()
+        lines = fault_log.read_text().splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0])["tool"] == "hooks"
+    else:
+        assert (result.returncode, result.stderr) == (0, "")
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        assert output["permissionDecision"] == "allow"
+        assert output["updatedInput"] == {
+            key: value for key, value in payload["tool_input"].items()
+            if key not in ("model", "reasoning_effort")
+        }
+        assert not fault_log.exists()
 
 
 @pytest.mark.parametrize("hook", ["../zone-guard.py", "does-not-exist.py", ""],

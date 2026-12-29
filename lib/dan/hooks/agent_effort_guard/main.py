@@ -5,7 +5,7 @@ from io import TextIOBase
 from dan.hooks.agent_effort_guard.lead_start_gate import lead_start_gate
 from dan.hooks.agent_effort_guard.harness_of import harness_of
 from dan.hooks.tool_kind import tool_kind
-from dan.model.harness import Harness
+from dan.model.harness import BrokenRule, Harness
 
 _CODEX_NAMES = {"agent_type": "subagent_type", "task_name": "description", "reasoning_effort": "effort"}
 
@@ -35,12 +35,10 @@ def _without(given, names, *dropped):
 
 
 def _judge(ctx, d, inp, given, names):
-    try:
-        from dan.hooks.agent_effort_guard import bakeoff
-    except Exception:
-        bakeoff = None
     from dan.hooks.agent_effort_guard.allow import allow
     from dan.hooks.agent_effort_guard.append_row import append_row
+    from dan.hooks.agent_effort_guard.bakeoff_agent import BAKEOFF_AGENT
+    from dan.hooks.agent_effort_guard.one_line import one_line
     from dan.hooks.agent_effort_guard.refuse import refuse
     from dan.hooks.agent_effort_guard.resolve_call import resolve_call
     from dan.hooks.agent_effort_guard.start_bakeoff import start_bakeoff
@@ -50,7 +48,14 @@ def _judge(ctx, d, inp, given, names):
         return refuse(ctx, broken, agent)
     session_id = d.get("session_id")
     t = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ctx.ports.clock.now()))
-    if bakeoff and bakeoff.is_bakeoff(inp):
+    if agent == BAKEOFF_AGENT:
+        try:
+            from dan.hooks.agent_effort_guard import bakeoff
+        except Exception as error:
+            reason = (f"{agent} refused: the bakeoff module import failed ({one_line(error)}), so it is not "
+                      "started as an ordinary agent on the wrong model.")
+            return refuse(ctx, BrokenRule("bakeoff-import", harness_of(d["tool_name"]), inp.get("model"), reason),
+                          agent)
         start_bakeoff(ctx, bakeoff, inp, session_id, t, _without(given, names, "effort"))
         return 0
     set_keys = _set_keys(inp)
