@@ -16,12 +16,12 @@ def _check_installed(grok_models):
         raise ValueError("[grok] models: expected a list of model strings")
 
 
-def _check_child(harness, parent, models):
+def _check_child(harness, parent, model, fallback):
     if parent is None or parent == harness:
         return
-    if (parent, harness) != ("codex", "claude") or any(
-            model is not None and model_family(model) != "claude" for model in models):
-        raise ValueError("cross-harness child")
+    for source, name in (("primary", model), ("fallback", fallback)):
+        if name is not None and ((parent, harness) != ("codex", "claude") or model_family(name) != "claude"):
+            raise ModelRefused("cross-harness child", model=name, source=source)
 
 
 def _check_inputs(harness, model, routing):
@@ -70,7 +70,7 @@ def route(harness: str, model: object, *, role: str | None = None, fallback: obj
     routing = routing or {}
     _check_inputs(harness, model, routing)
     _check_installed(grok_models)
-    _check_child(harness, parent, (model, fallback))
+    _check_child(harness, parent, model, fallback)
     agy_role = role in routing.get("agy_roles", ())
     if agy_role and harness != "agy":
         raise ModelRefused("this role requires agy ([routing] agy_roles)", model=model, source="primary")

@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 from .codex_overrides import CODEX_OVERRIDES
 from .model_refused import ModelRefused
@@ -6,7 +7,7 @@ from .route import route
 from .validate_settings import validate_settings
 
 
-def _inline_settings(value, routing):
+def _inline_settings(value, check):
     if value is None or not value.lstrip().startswith("{"):
         raise ModelRefused("resolve settings files before dispatch", model=None, source="--settings")
     try:
@@ -14,7 +15,7 @@ def _inline_settings(value, routing):
     except ValueError as e:
         raise ModelRefused(str(e), model=None, source="--settings") from None
     try:
-        validate_settings(settings, routing=routing)
+        check(settings)
     except ModelRefused as e:
         raise ModelRefused(str(e), model=e.model, source=f"--settings ({e.source})") from None
 
@@ -84,9 +85,11 @@ def validate_launch(harness: str, argv: list[str] | tuple[str, ...], env: dict, 
     selected, fallback, inline = _launch_models(options, check_flag)
     if None not in (selected, fallback) and (harness == "agy" or "fallback_families" in (routing or {})):
         check_flag("--fallback-model", selected, fallback=fallback)
-    validate_settings(env, routing=routing)
+    check_settings = partial(validate_settings, harness=harness, parent=parent, routing=routing,
+                             grok_models=grok_models)
+    check_settings(env)
     for value in inline:
-        _inline_settings(value, routing)
+        _inline_settings(value, check_settings)
     if selected is None:
         raise ModelRefused("one explicit model required", model=None, source="--model")
     _check_print(harness, argv, parent)

@@ -3,8 +3,5 @@ from dan.ports.proc import Proc
 
 
 class Grok(CliProbe):
-    driver = "grok"
-
     def __init__(self, proc: Proc, path: str = "grok"):
-        self._proc = proc
-        self._path = path
+        super().__init__(proc, path, "grok")
