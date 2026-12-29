@@ -35,15 +35,18 @@ def codex_approval(session: Session, t, team) -> None:
     policy = tomllib.loads(files.read_text(files.expanduser(_POLICY_PATH)))
     config = home / "config.toml"
     current = tomllib.loads(files.read_text(config)) if files.exists(config) else {}
-    written = codex_toml(current | policy)
+    launch = Trust.launch_dirs(session, t, team)
+    merged = current | policy
+    if "projects" in merged:
+        merged["projects"] = {name: entry for name, entry in merged["projects"].items() if name in launch}
+    written = codex_toml(merged)
     files.write_atomic(config, written)
 
     pending = home / f"dan-{t.product}-approval.sha256"
     trusted = _approved_config(session, t, team, seats[0], policy, written, digest, pending)
 
-    projects = {*map(Path, Trust.launch_dirs(session, t, team)), *map(t.session_dir, names)}
     try:
-        copied = codex_config(written, trusted, t.product, sorted(projects))
+        copied = codex_config(written, trusted, t.product, map(Path, launch))
     except ValueError as error:
         sys.exit(str(error))
     files.write_atomic(config, copied)

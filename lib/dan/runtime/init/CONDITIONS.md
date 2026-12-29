@@ -10,4 +10,5 @@
 - Initialization carries and names each available 1.x handoff unless the seat already has a 2.x handoff — tests/runtime/test_init_carry_handoffs.py::test_carry_handoffs
 - Initialization refuses a team whose seat cannot read its carried handoff, naming each such seat and the reason, and carries nothing — tests/runtime/test_init_carry_handoffs.py::test_carry_handoffs_refuses_unreadable
 - A team with a Codex seat gets its plugin and seat profiles, and init stops with the approval command while the current hooks are unapproved; after a person's approval a rerun copies the trust and records the hash — tests/runtime/integration/test_v55_codex_approval.py::test_codex_approval
+- Fresh and rewritten team Codex config trusts exactly the launch folders in `[projects]`, dropping others on rewrite — tests/runtime/integration/test_v55_codex_approval.py::test_codex_approval
 - A Claude-only team gets no Codex files — tests/runtime/integration/test_v55_codex_approval.py::test_codex_approval_claude_team_unchanged
