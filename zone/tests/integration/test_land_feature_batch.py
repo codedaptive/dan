@@ -170,11 +170,14 @@ def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, 
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
     (repo / ".git/info/exclude").write_text(".ccting/\n")
-    _git(repo, "config", "codeteam.publishPush", "false")
+    remote = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-q", str(remote))
+    _git(repo, "remote", "add", "origin", str(remote))
     for name in members:
         (repo / name.upper()).write_text("base\n")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "push", "-q", "origin", "main")
     base = _git(repo, "rev-parse", "HEAD")
     _git(repo, "branch", "integration")
     manifest = tmp_path / "team.toml"
