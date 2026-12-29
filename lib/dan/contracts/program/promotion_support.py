@@ -103,6 +103,31 @@ def _action_cases():
 
 ACTION_CASES = _action_cases()
 
+STORED_RESULTS_CASE = {
+    "name": "stored-results",
+    "stored_results": True,
+    "policy": {},
+    "results": [],
+    "request": [
+        {"operation": "cut", "id": "results-order", "group": "lib", "goal": "fixture",
+         "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan"},
+        {"operation": "cut", "id": "empty-order", "group": "lib", "goal": "fixture",
+         "done_when": "done", "at": "2026-12-26T09:01:00Z", "actor": "dan"},
+        {"operation": "result", "id": "results-order", "result_id": "z-first", "name": "zone-test",
+         "outcome": "held", "revision": "r1", "scope": "lib", "at": "2026-12-26T10:00:00Z",
+         "actor": "dan", "evidence": ["z-proof", "a-proof"]},
+        {"operation": "result", "id": "results-order", "result_id": "a-second", "name": "zone-test",
+         "outcome": "fail", "revision": "r2", "scope": "lib", "at": "2026-12-26T11:00:00Z",
+         "actor": "reviewer", "evidence": ["second-proof"], "supersedes": "z-first"},
+    ],
+    "expected": [
+        {"record": {"id": "results-order", "state": "cut"}},
+        {"record": {"id": "empty-order", "state": "cut"}},
+        {"state": "cut", "history_entries": 1},
+        {"state": "cut", "history_entries": 1},
+    ],
+}
+
 
 def _feature_fixture(case):
     name, children, answer_children, ready = case

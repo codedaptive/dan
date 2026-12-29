@@ -10,7 +10,7 @@ import pytest
 from dan.adapters.ccwko import Ccwko
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
-from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, _feature_fixture
+from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, STORED_RESULTS_CASE, _feature_fixture
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.promotion_cases import promotion_cases
@@ -165,7 +165,8 @@ def promotion_policy(request, promotion_case, tmp_path):
     else:
         fixture = case
     if request.param == "fake":
-        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay") else _fixtures)
+        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay")
+                            or case.get("stored_results") else _fixtures)
     else:
         binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
         available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
@@ -175,6 +176,8 @@ def promotion_policy(request, promotion_case, tmp_path):
             pytest.skip("ccwko not installed")
         policy = Ccwko(ProcAdapter(), LocalFiles(), binary)
     store = tmp_path / "store"
+    if isinstance(case, dict) and case.get("stored_results"):
+        return policy, case
     if isinstance(case, dict) and case.get("cut_replay"):
         if request.param == "ccwko":
             seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
@@ -243,6 +246,8 @@ def promotion_policy(request, promotion_case, tmp_path):
 def promotion_case(request):
     if request.param is None:
         pytest.skip("no fixtures: CCWKO_FIXTURES does not name a folder with promotion fixtures")
+    if request.param == "stored-results":
+        return copy.deepcopy(STORED_RESULTS_CASE)
     if isinstance(request.param, str):
         return next(case for case in (*FEATURE_CASES, *ACTION_CASES)
                     if (case[0] if isinstance(case, tuple) else case["name"]) == request.param)

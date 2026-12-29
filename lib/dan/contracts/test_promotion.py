@@ -86,6 +86,49 @@ def test_feature(promotion_policy, promotion_case, tmp_path):
         cleanup_pending=child["cleanup_pending"]) for child in children)
 
 
+@pytest.mark.parametrize("promotion_case", ["stored-results"], indirect=True)
+@pytest.mark.parametrize("order,state", [
+    pytest.param("results-order", "results", id="full-payload"),
+    pytest.param("empty-order", "empty", id="existing-empty-order"),
+    pytest.param("absent-order", "absent-order", id="absent-order"),
+    pytest.param("results-order", "missing-store", id="missing-store"),
+])
+def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state):
+    from dataclasses import FrozenInstanceError
+
+    policy, case = promotion_policy
+    store = tmp_path / "store"
+    store.mkdir()
+    for step in case["request"]:
+        if step["operation"] == "cut":
+            policy.cut(step["id"], store=store, group=step["group"], goal=step["goal"],
+                       done_when=step["done_when"], at=step["at"], actor=step["actor"])
+        else:
+            policy.record_result(step["id"], PolicyResult(
+                step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
+                step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes")), store=store)
+    target = tmp_path / "missing-store" if state == "missing-store" else store
+    before = {path.relative_to(store): path.read_bytes() for path in store.rglob("*") if path.is_file()}
+    answer = policy.stored_results(order, store=target)
+    from dan.model.stored_results import StoredResults
+
+    assert isinstance(answer, StoredResults)
+    assert answer.state == state
+    assert answer.results == ((
+        PolicyResult("z-first", "zone-test", "held", "r1", "lib", "2026-12-26T10:00:00Z", "dan",
+                     ("z-proof", "a-proof")),
+        PolicyResult("a-second", "zone-test", "fail", "r2", "lib", "2026-12-26T11:00:00Z", "reviewer",
+                     ("second-proof",), "z-first"),
+    ) if state == "results" else ())
+    if state in ("results", "empty"):
+        assert answer.detail == ""
+    with pytest.raises(FrozenInstanceError):
+        answer.state = "empty"
+    assert {path.relative_to(store): path.read_bytes() for path in store.rglob("*") if path.is_file()} == before
+    if state == "missing-store":
+        assert not target.exists()
+
+
 @pytest.mark.parametrize("promotion_case", CUT_REPLAY_CASES, indirect=True, ids=lambda case: case["name"])
 def test_order(promotion_policy, promotion_case, tmp_path):
     from dan.model.order_identity import OrderIdentity

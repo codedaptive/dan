@@ -228,6 +228,56 @@ def test_order_argv(code, answer, expected, store):
     assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
 
 
+@pytest.mark.parametrize("kind,code,stdout,expected", [
+    pytest.param("folder", 0, b"not json", "malformed", id="invalid-json"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{}}', "malformed", id="missing-results"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{"results":{}}}', "malformed", id="results-not-list"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{"results":[{"id":"incomplete"}]}}',
+                 "malformed", id="incomplete-result"),
+    pytest.param("missing", 0, b"", "missing-store", id="missing-folder"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"access","reason":"permission denied"}',
+                 "fault", id="access-denied"),
+    pytest.param("file", 5, b'{"ok":false,"error":"access","reason":"not a directory"}',
+                 "fault", id="wrong-kind"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"torn"}', "fault", id="torn"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"io"}', "fault", id="io"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"access","reason":"store missing"}',
+                 "fault", id="misleading-access-reason"),
+])
+def test_stored_results_adapter(kind, code, stdout, expected):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    captured = []
+    store = Path("private-store")
+    if kind == "folder":
+        files.ensure_folder(store)
+    elif kind == "file":
+        files.write_text(store, "not a directory")
+
+    def run(invocation):
+        captured.append(invocation.argv)
+        return 0, Result(code, stdout)
+
+    proc.programs["ccwko"] = run
+    policy = Ccwko(proc, files, "ccwko")
+    if expected == "fault":
+        with pytest.raises(PolicyFault):
+            policy.stored_results("child", store=store)
+    else:
+        answer = policy.stored_results("child", store=store)
+        from dan.model.stored_results import StoredResults
+
+        assert isinstance(answer, StoredResults)
+        assert answer.state == expected
+        assert answer.results == ()
+        assert isinstance(answer.detail, str)
+    assert captured == ([] if kind == "missing" else [
+        ("ccwko", "show", "child", "--store", "private-store", "--json")])
+    if kind == "missing":
+        assert not files.exists(store)
+
+
 def test_feature_argv():
     policy, captured = _argv_probe({"ok": True, "parent": "parent", "children": [], "parent_ready": False})
     policy.feature("parent", store="/store")
