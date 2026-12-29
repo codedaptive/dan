@@ -71,3 +71,30 @@ def test_roots_of_group_unit(rust_tree):
     ports, tree, crate, _ = rust_tree
     paths = [str(Path(crate) / "tests" / name) for name in ("server", "cli")]
     assert roots_of_group.roots_of_group(ports, tree, paths, "unit", False) == []
+
+
+@pytest.mark.parametrize("crate_name, parent, expected", [
+    pytest.param("alpha_kit", False, ["tests/server", "tests/cli"], id="alpha-nested-real"),
+    pytest.param("beta-kit", False, ["tests/server", "tests/cli"], id="beta-nested-real"),
+    pytest.param("alpha_kit", True, [""], id="alpha-parent-real"),
+    pytest.param("beta-kit", True, [""], id="beta-parent-real"),
+])
+def test_zone_tests_real_nested_rust(crate_name, parent, expected):
+    ports = memory()
+    tree = Path("/tree")
+    crate = f"crates/{crate_name}"
+    write_files(ports, *(f"{crate}/{name}" for name in (
+        "Cargo.toml", "src/lib.rs", "tests/server/main.rs", "tests/cli/main.rs",
+        "tests/notes/helpers.rs", "tests/fixtures/data.json",
+    )))
+    ports.files.write_text(tree / crate / "Cargo.toml", f'[package]\nname = "{crate_name}"\n')
+    owned = [f"{crate}/tests/{name}" for name in ("server", "cli", "notes", "fixtures")]
+    if parent:
+        owned.append(crate)
+    team = TeamStub(tree, [{"name": "z", "path": "."}], {"z": owned}, {})
+    steps = checks.zone_tests(ports, team, tree, "z", "post", group="integration")
+    paths = [str(Path(crate) / part) for part in expected]
+    assert [name for name, _ in steps] == [f"tests z ({path})" for path in paths]
+    for (_, command), path in zip(steps, paths):
+        assert "zone-test-one" in command.split()
+        assert f"DIR={path}" in command.split()
