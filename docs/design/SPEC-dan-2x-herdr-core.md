@@ -1907,7 +1907,8 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
    acts on are `claude_code`, `codex`, `agy` and `grok`; `install_record` returns them as named fields (`agy_path`,
    `agy_version`, `grok_path`, `grok_version`, `grok_models` beside Codex's) and still passes every boolean
    `[harness]` key through in its raw dict, where no caller acts on any other key (shared #20137). ADR 0140's
-   `grok_build` is never read into a named field, as 1.2's `[harness.codex]` is not.
+   `grok_build` is never read into a named field, as 1.2's `[harness.codex]` is not. The install-record reader lives
+   in `dan.manifest.install_record`; its program paths must be absolute and its Grok model list contains nonblank strings.
 2. **Launch lines.** Written by `Team.write_launch_script` and started under hc as any seat:
    - agy: `<path> --model <model> --effort <effort> --add-dir <launch dir>...`, the model one of the eight agy models
      (SPEC-model-routing rule 1), effort from the resolver;
