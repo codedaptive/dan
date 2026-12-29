@@ -9,10 +9,25 @@ def test_codex_bin(codex_seats):
     assert build().codex_bin == "/opt/tools/codex"
 
 
-@pytest.mark.parametrize("seat", ["orc", "alpha"])
-def test_snapshot(codex_seats, seat):
+@pytest.mark.parametrize("seat,case,reason", [
+    ("orc", "present", None),
+    ("alpha", "present", None),
+    ("orc", "missing", "profile-missing"),
+    ("orc", "ambiguous", "profile-ambiguous"),
+])
+def test_snapshot(codex_seats, seat, case, reason):
     build, home, _, digest = codex_seats
-    assert build().snapshot(seat) == str(home / "profiles" / f"dan-toy-{seat}-{digest}.toml")
+    path = home / "profiles" / f"dan-toy-{seat}-{digest}.toml"
+    if case == "missing":
+        path.unlink()
+    if case == "ambiguous":
+        (path.parent / f"dan-toy-{seat}-{'0' * 64}.toml").write_text("other")
+    if reason is None:
+        assert build().snapshot(seat) == str(path)
+    else:
+        with pytest.raises(CodexLaunchRefused) as caught:
+            build().snapshot(seat)
+        assert (caught.value.seat, caught.value.reason) == (seat, reason)
 
 
 def test_team_config(codex_seats):
@@ -31,8 +46,9 @@ def test_policy(codex_seats):
     ("exports-only", "policy-env-unset"),
     ("missing-trust", "codex-trust-stale"),
     ("wrong-trust", "codex-trust-stale"),
-    ("missing-profile", None),
-    ("missing-config", None),
+    ("missing-profile", "profile-missing"),
+    ("missing-config", "config-missing"),
+    ("effort-mismatch", "profile-key"),
 ])
 def test_check_codex_launch(codex_seats, monkeypatch, case, reason):
     build, home, policy, digest = codex_seats
@@ -50,12 +66,11 @@ def test_check_codex_launch(codex_seats, monkeypatch, case, reason):
     if case == "missing-config":
         config.unlink()
     argv = ["/opt/tools/codex", "-p", str(snapshot), "-m", "gpt-test"]
-    kwargs = dict(snapshot=str(snapshot), policy=str(policy), team_config=str(config), seat="orc", effort="high")
+    kwargs = dict(snapshot=str(snapshot), policy=str(policy), team_config=str(config), seat="orc",
+                  effort="low" if case == "effort-mismatch" else "high")
     if case == "accepted":
         assert seats.check_codex_launch("Orc-Toy", argv, {}, **kwargs) is None
     else:
         with pytest.raises(CodexLaunchRefused) as caught:
             seats.check_codex_launch("Orc-Toy", argv, {"PROXY_KEY": "export-value"}, **kwargs)
-        assert caught.value.seat == "orc"
-        if reason is not None:
-            assert caught.value.reason == reason
+        assert (caught.value.seat, caught.value.reason) == ("orc", reason)
