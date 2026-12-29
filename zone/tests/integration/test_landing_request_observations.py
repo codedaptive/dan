@@ -1,4 +1,5 @@
 import json
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -81,7 +82,11 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert json.loads(waiting.read_text())["g7_tested"] == landed
         assert "published" not in json.loads(record_path.read_text())
         assert reader.observe("A", "work") is None
-        _git(repo, "push", "origin", "main")
+        fetch = subprocess.run(
+            ["git", "-C", str(remote), "fetch", str(repo), "refs/heads/main:refs/heads/main"],
+            capture_output=True, text=True, check=False,
+        )
+        assert fetch.returncode == 0, fetch.stderr
         assert _git(remote, "rev-parse", "refs/heads/main") == landed
     failures = None
     if outcome == "failed":
