@@ -169,17 +169,21 @@ def _assert_argv(captured, verb, order, options, switches=("--json",)):
     assert Counter(zip(argv[::2], argv[1::2], strict=True)) == Counter(options)
 
 
-@pytest.mark.parametrize("parent,dependencies,evidence", [
-    pytest.param("parent", ("producer-a", "producer-b"), ("e1", "e2"), id="repeated-flags"),
-    pytest.param(None, (), (), id="ordinary-cut"),
+@pytest.mark.parametrize("parent,dependencies,evidence,attempt_of", [
+    pytest.param("parent", ("producer-a", "producer-b"), ("e1", "e2"), None, id="repeated-flags"),
+    pytest.param(None, (), (), None, id="ordinary-cut"),
+    pytest.param("parent", (), (), "child-01", id="successor"),
 ])
-def test_cut_argv(parent, dependencies, evidence):
+def test_cut_argv(parent, dependencies, evidence, attempt_of):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "cut"}})
-    policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
-               at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies, evidence=evidence)
+    assert policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
+                      at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies,
+                      evidence=evidence, **({"attempt_of": attempt_of} if attempt_of else {})) == {
+                          "id": "child", "state": "cut"}
     options = [("--store", "/store"), ("--group", "lib"), ("--goal", "goal"), ("--done-when", "done"),
                ("--at", "2026-12-26T09:00:00Z"), ("--actor", "dan")]
     options += [("--parent", parent)] if parent else []
+    options += [("--attempt-of", attempt_of)] if attempt_of else []
     options += [("--depends-on", item) for item in dependencies]
     options += [("--evidence", item) for item in evidence]
     _assert_argv(captured, "cut", "child", options)
@@ -279,6 +283,49 @@ def test_stored_results_adapter(kind, code, stdout, expected):
         ("ccwko", "show", "child", "--store", "private-store", "--json")])
     if kind == "missing":
         assert not files.exists(store)
+
+
+@pytest.mark.parametrize("answer,expected", [
+    pytest.param({"ok": True, "number": 2, "successor": "part-02", "disposition": "issue", "replay": True},
+                 (2, "part-02", "issue", True), id="saved-outcome"),
+    pytest.param({"ok": True, "number": "2", "successor": "part-02", "disposition": "issue", "replay": True},
+                 None, id="malformed-number"),
+    pytest.param({"ok": True, "number": 2, "successor": "part-02", "disposition": "issue"},
+                 None, id="missing-replay"),
+])
+def test_correction_argv(answer, expected):
+    from dan.model.correction_input import CorrectionInput
+    from dan.model.rejection import Rejection
+
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    calls = []
+
+    def run(invocation):
+        argv = invocation.argv
+        calls.append((argv, json.loads(files.read_text(argv[argv.index("--input") + 1]))))
+        return 0, Result(0, json.dumps(answer).encode())
+
+    proc.programs["ccwko"] = run
+    rejection = Rejection("part-01", "submission-1", "rev-1", ("proof",), "2026-12-26T09:00:00Z",
+                          number=2, disposition="issue")
+    correction = CorrectionInput("part", "submission-1", "part-01", "rev-1", 2, (rejection,))
+    if expected is None:
+        with pytest.raises(PolicyFault) as error:
+            Ccwko(proc, files, "ccwko").correction(correction)
+        assert error.value.outcome == "unreadable-json"
+    else:
+        result = Ccwko(proc, files, "ccwko").correction(correction)
+        assert (result.number, result.successor, result.disposition, result.replay) == expected
+    assert len(calls) == 1
+    argv, payload = calls[0]
+    assert argv[:2] == ("ccwko", "correction")
+    assert len(argv) == 5 and argv[2] == "--input" and argv[4] == "--json"
+    assert payload == {"root": "part", "submission_id": "submission-1", "attempt_of": "part-01",
+                       "revision": "rev-1", "threshold": 2, "history": [
+                           {"submission_id": "submission-1", "revision": "rev-1", "evidence": ["proof"],
+                            "at": "2026-12-26T09:00:00Z", "number": 2, "disposition": "issue"}]}
 
 
 def test_feature_argv():

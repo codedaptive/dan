@@ -1,5 +1,5 @@
 def _child(name, state="cut", dependencies=(), unmet=()):
-    return {"id": name, "group": "lib", "state": state, "dependencies": list(dependencies),
+    return {"id": name, "group": name.lower(), "state": state, "dependencies": list(dependencies),
             "unmet_dependencies": list(unmet), "cleanup_pending": False}
 
 
@@ -25,7 +25,7 @@ def _action_case(name, seed, requests, expected):
 
 
 def _cut_step(name, child, dependencies=()):
-    return {"operation": "cut", "id": child, "parent": f"parent-{name}", "group": "lib",
+    return {"operation": "cut", "id": child, "parent": f"parent-{name}", "group": child.lower(),
             "goal": "fixture", "done_when": "done", "depends_on": list(dependencies),
             "at": "2026-12-26T09:00:00Z", "actor": "dan", "evidence": ["seed-evidence"]}
 
@@ -57,6 +57,24 @@ def _action_cases():
                             "children": [_child(producer), _child(child, dependencies=(producer,), unmet=(producer,))],
                             "parent_ready": False}})
         cases.append(_action_case(name, seed, requests, answers))
+    predecessor, successor = "cut-successor-a", "cut-successor-a-01"
+    step = _cut_step("cut-successor", successor)
+    step.update(group=predecessor, attempt_of=predecessor)
+    old = _child(predecessor, "closed")
+    new = _child(successor)
+    new.update(group=predecessor, attempt_of=predecessor)
+    cases.append(_action_case("cut-successor", [("closed", predecessor, ())],
+                              [step, {"operation": "feature", "parent": "parent-cut-successor"}],
+                              [_record(successor), {"answer": {"ok": True, "parent": "parent-cut-successor",
+                               "children": [old, new], "parent_ready": False}}]))
+    for name, attempt_of, rule in (("admission-group-taken", None, "group-taken"),
+                                   ("admission-not-closed", "admission-not-closed-a", "not-closed")):
+        holder = f"{name}-a"
+        step = _cut_step(name, f"{name}-b")
+        step["group"] = holder
+        if attempt_of:
+            step["attempt_of"] = attempt_of
+        cases.append(_action_case(name, [("cut", holder, ())], [step], [{"rule": rule}]))
     for state, operation, expected_rule in (("cut", "new", None), ("closed", "repeat", None),
                                              ("withdrawn", "repeat", None),
                                              ("closed", "new", "transition-not-allowed"),
@@ -82,7 +100,7 @@ def _action_cases():
         resolved = {"operation": "cleanup-resolved", "id": child,
                     "at": "2026-12-26T09:05:00Z", "actor": "dan", "evidence": ["resolved-evidence"]}
         debt = {"exit_code": 0, "answer": {"ok": True, "pending": [
-            {"id": child, "group": "lib", "error": "busy"}]}}
+            {"id": child, "group": child.lower(), "error": "busy"}]}}
         empty = {"exit_code": 0, "answer": {"ok": True, "pending": []}}
         requests = [close, pending, resolved, pending, resolved]
         answers = [_record(child, "closed"), debt, _record(child, "closed"), empty, _record(child, "closed")]
@@ -127,6 +145,51 @@ STORED_RESULTS_CASE = {
         {},
     ],
 }
+
+
+CORRECTION_CASES = [
+    {"name": name, "policy": {}, "results": [],
+     "request": ([{"operation": "correction", "input": {**input_data, "threshold": 4,
+                   "history": [{**input_data["history"][0]},
+                               {key: value for key, value in input_data["history"][1].items()
+                                if key not in ("number", "disposition")}]} }] if name == "correction-replay" else []) +
+                [{"operation": "correction", "input": input_data}],
+     "expected": ([{"answer": {"ok": True, "number": 2, "successor": "part-02",
+                                  "disposition": "issue", "replay": False}}] if name == "correction-replay" else []) +
+                 [expected]}
+    for name, input_data, expected in (
+        ("correction-issue", {"root": "part", "submission_id": "s1", "attempt_of": None,
+         "revision": "r1", "threshold": 4, "history": [
+             {"submission_id": "s1", "revision": "r1", "evidence": ["proof"], "at": "2026-12-26T09:00:00Z"}]},
+         {"answer": {"ok": True, "number": 1, "successor": "part-01", "disposition": "issue", "replay": False}}),
+        ("correction-refer", {"root": "part", "submission_id": "s2", "attempt_of": "part-01",
+         "revision": "r2", "threshold": 2, "history": [
+             {"submission_id": "s1", "revision": "r1", "evidence": ["p1"], "at": "2026-12-26T09:00:00Z", "number": 1,
+              "disposition": "issue"},
+             {"submission_id": "s2", "revision": "r2", "evidence": ["p2"], "at": "2026-12-26T10:00:00Z"}]},
+         {"answer": {"ok": True, "number": 2, "successor": "part-02", "disposition": "refer", "replay": False}}),
+        ("correction-replay", {"root": "part", "submission_id": "s2", "attempt_of": "part-01",
+         "revision": "r2", "threshold": 2, "history": [
+             {"submission_id": "s1", "revision": "r1", "evidence": ["p1"], "at": "2026-12-26T09:00:00Z", "number": 1,
+              "disposition": "issue"},
+             {"submission_id": "s2", "revision": "r2", "evidence": ["p2"], "at": "2026-12-26T10:00:00Z", "number": 2,
+              "disposition": "issue"}]},
+         {"answer": {"ok": True, "number": 2, "successor": "part-02", "disposition": "issue", "replay": True}}),
+        ("correction-conflict", {"root": "part", "submission_id": "s1", "attempt_of": None,
+         "revision": "different", "threshold": 4, "history": [
+             {"submission_id": "s1", "revision": "r1", "evidence": ["proof"], "at": "2026-12-26T09:00:00Z", "number": 1,
+              "disposition": "issue"}]}, {"rule": "conflicting-identity"}),
+        ("correction-three-digits", {"root": "part", "submission_id": "s100", "attempt_of": "part-99",
+         "revision": "r100", "threshold": 101, "history": [
+             {"submission_id": f"s{n}", "revision": f"r{n}", "evidence": ["proof"],
+              "at": "2026-12-26T09:00:00Z"} for n in range(1, 101)]},
+         {"answer": {"ok": True, "number": 100, "successor": "part-100", "disposition": "issue", "replay": False}}),
+        ("correction-feature-part", {"root": "parent-b", "submission_id": "s1", "attempt_of": None,
+         "revision": "r1", "threshold": 4, "history": [
+             {"submission_id": "s1", "revision": "r1", "evidence": ["proof"], "at": "2026-12-26T09:00:00Z"}]},
+         {"answer": {"ok": True, "number": 1, "successor": "parent-b-01", "disposition": "issue", "replay": False}}),
+    )
+]
 
 
 def _feature_fixture(case):
