@@ -20,7 +20,7 @@ class FakeTerminalsInput:
         return TerminalSent(t.turn, t.status and t.status.state, status and status.state == "working")
 
     def type_text(self, terminal: str, text: str, machine: str | None = None) -> None:
-        self._deliver(self.get(terminal, machine), text)
+        self.keys(terminal, list(text), machine)
 
     def keys(self, terminal: str, keys: list[str], machine: str | None = None) -> None:
         codes = {"enter": "\r", "esc": "\x1b"}
