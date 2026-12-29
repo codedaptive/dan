@@ -70,7 +70,7 @@ def test_add_dependency(feature_graph, case, state, evidence):
         if state != "open":
             assert "transition-not-allowed" in str(caught.value)
         if case == "cycle":
-            assert "A" in str(caught.value) and "B" in str(caught.value)
+            assert "cycle:" in str(caught.value) and "A" in str(caught.value) and "B" in str(caught.value)
         assert graph.feature("P") == before
     else:
         producer = "A" if case == "duplicate" else "C"
