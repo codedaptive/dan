@@ -6,8 +6,9 @@ import pytest
 from dan.landing.approval.storage import save_approval
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.folders.zone_push_command import cmd_zone_push
-from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.verdict import cmd_land_verdict
+from dan.landing.positions.guard import record_positions
+from dan.landing.records.evidence import add_evidence
 from dan.testing.landing_folders import exit_code, joined
 from test_land_zone_push import zone_push_case
 from test_landing_backout_record import _batch, _git
@@ -15,12 +16,15 @@ from test_landing_backout_record import _batch, _git
 
 @pytest.mark.parametrize("outcome", ["landed", "published", "failed"])
 def test_landing_request_observation(tmp_path, monkeypatch, outcome):
+    monkeypatch.setenv("HOME", str(tmp_path))
     ports, team, repo, folder, waiting, _ = _batch(tmp_path, monkeypatch, 0, jin=False)
-    _git(repo, "worktree", "remove", str(folder))
-    waiting.unlink()
+    integration = team.root / "jj-integration"
+    _git(repo, "worktree", "move", str(folder), str(integration))
     _git(repo, "config", "codeteam.publishPush", "false")
     team.m["local_only"] = True
     team.local_only = True
+    team.cfg["notify"] = "true"
+    ports.home = tmp_path / "home"
     base = _git(repo, "rev-parse", "main")
     _git(repo, "checkout", "-b", "source")
     (repo / "A").write_text("changed content\n")
@@ -34,12 +38,16 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     _git(repo, "update-ref", "refs/wuji/squash/A", squash)
     ensure_ccwuji_repo(ports, team)
     save_approval(ports, team, "A", squash, "review", None)
+    add_evidence(ports, team, "approval", squash)
+    assert ports.history.land(repo, integration, team.integration, squash, "land zone A").landed
+    landed = _git(repo, "rev-parse", "refs/heads/integration")
+    record_positions(ports, team, {"refs/heads/main": base, "refs/heads/integration": landed}, "land-change")
+    waiting.write_text(json.dumps({"base": base, "position": landed, "change_id": change,
+                                   "commit": squash, "zone": "A", "changed": ["A"], "time": "then"}))
     team.save_wo({"wo": "work", "zone": "A", "workspace": "rwt-work", "joined": "then"})
     record_path = team.wo_file("work").with_suffix(".retired.json")
     team.wo_file("work").rename(record_path)
 
-    cmd_land_change(ports, team, SimpleNamespace(change=change))
-    landed = _git(repo, "rev-parse", "refs/heads/integration")
     assert landed != base
     assert _git(repo, "rev-parse", "refs/heads/main") == base
     assert "published" not in json.loads(record_path.read_text())
@@ -53,11 +61,18 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         rec["g7_failures"] = [{"step": "tests A", "check": None, "tests": ["A:1 broken"]}]
         waiting.write_text(json.dumps(rec))
         failures = ["A:1 broken"]
-    cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict=verdict, failure=failures))
+    assert exit_code(cmd_land_verdict, ports, team,
+                     SimpleNamespace(change=None, verdict=verdict, failure=failures)) == 0
     record = json.loads(record_path.read_text())
+    positions = json.loads((team.dir / "v55-positions.json").read_text())["refs"]
+    approval = team.dir / "approvals" / f"{squash}.json"
+    assert not waiting.exists()
     if outcome == "published":
         target = _git(repo, "rev-parse", "refs/heads/main")
         assert target == landed
+        assert positions["refs/heads/main"] == landed
+        assert positions["refs/heads/integration"] == landed
+        assert json.loads(approval.read_text())["published"] is True
         assert "published" in record
         assert record["published"].get("commit") == target
         assert record["published"].get("change_id") == change
@@ -65,6 +80,10 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert record["published"].get("read_back") == "local"
     else:
         assert _git(repo, "rev-parse", "refs/heads/main") == base
+        assert _git(repo, "rev-parse", "refs/heads/integration") == base
+        assert positions["refs/heads/main"] == base
+        assert positions["refs/heads/integration"] == base
+        assert not approval.exists()
         assert "published" not in record
         assert "landed_commit" not in record and "landed_at" not in record
         assert "failure" in record
