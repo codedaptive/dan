@@ -10,6 +10,7 @@ from dan.contracts.program.git_seed import git_seed
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
 from dan.contracts.program.test_codex_queue import codex_queue
+from dan.contracts.program.test_codex_seats import codex_seats
 from dan.contracts.program.test_continue_ports import continue_ports_arguments, continue_team
 from dan.contracts.program.test_fault_log import fault_log
 from dan.contracts.program.test_files import (
