@@ -46,7 +46,7 @@ def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
     try:
         profile = rt.team.codex_profile_write(
             manifest_stem(str(rt.team.manifest)), s.key, rt.files.read_text(target.role), environ=env, codex=codex,
-            folder=str(target.cwd), selection=selection, policy=None,
+            folder=str(target.cwd), selection=selection, policy=rt.team.read_codex_policy(),
             hooks_file=rt.files.read_bytes(root / "hooks" / "hooks.json"),
             trusted_hooks_sha256=record["codex_hooks_sha256"], team_root=str(rt.team.data.root))
     except CodexLaunchRefused as exc:

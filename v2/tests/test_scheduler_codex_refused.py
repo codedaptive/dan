@@ -2,10 +2,15 @@
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+import shlex
+import tomllib
+from unittest.mock import Mock
 
 import pytest
 
 from dan.failures.parse_fault_line import parse_fault_line
+from dan.manifest.codex_policy import CodexPolicy
+from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.paths.fault_log import fault_log_path
 from dan.scheduler.codex_plugin_root import codex_plugin_root
 from dan.scheduler.seat_turn import seat_turn
@@ -18,8 +23,13 @@ from dan.testing.team import SAVE_PUSH_OFF
 from loop_support import make_runtime
 
 
-@pytest.mark.parametrize("case", ["policy-missing", "unreadable-install"])
-def test_start_codex_refusal(tmp_path, team_inputs, case):
+@pytest.mark.parametrize("case,reason", [
+    ("policy-missing", "policy-missing"),
+    ("policy-present", None),
+    ("policy-shape", "policy-shape"),
+    ("unreadable-install", "synthetic-install-error"),
+])
+def test_start_codex_refusal(tmp_path, team_inputs, case, reason):
     record = install_record_stand_in("/synthetic/codex")
     if not record.get("codex_hooks_sha256"):
         record["codex_hooks_sha256"] = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
@@ -29,6 +39,9 @@ def test_start_codex_refusal(tmp_path, team_inputs, case):
                              manifest={"lanes": [{"name": "a", "path": ".", "harness": "codex"}]}), SAVE_PUSH_OFF)
     files = team.ports.files
     team.codex_profile_write = partial(codex_profile_write, files)
+    policy = CodexPolicy("proxy", {"base_url": "http://proxy.invalid/v1"}) if case == "policy-present" else None
+    team.read_codex_policy = Mock(side_effect=CodexLaunchRefused("policy-shape", "synthetic malformed policy")
+                                 if case == "policy-shape" else None, return_value=policy)
     team.codex_launch_argv = codex_launch_argv
     session = team.session("a")
     files.ensure_folder(session.cwd / ".claude")
@@ -37,14 +50,33 @@ def test_start_codex_refusal(tmp_path, team_inputs, case):
     home = tmp_path / "home"
     codex_home = home / ".codex"
     files.ensure_folder(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks")
-    files.write_text(codex_home / "config.toml", "")
+    files.write_text(codex_home / "config.toml", 'model_provider = "proxy"\n'
+                     '[model_providers.proxy]\nbase_url = "http://proxy.invalid/v1"\n')
     files.write_text(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks/hooks.json", "{}")
     panes, logs = FakeHerdr({}), []
     rt = make_runtime(team, log=logs.append, herdr=panes)
     rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
                        child_env=partial(dict, HOME=str(home), CODEX_HOME=str(codex_home)))
     rt.files, rt.clock = files, team.ports.clock
-    assert rt.start(session, {}) is False
+    started = rt.start(session, {})
+    if case != "unreadable-install":
+        team.read_codex_policy.assert_called_once_with()
+    if case == "policy-present":
+        assert started is True
+        profiles = files.glob(codex_home, "dan-team-a-*.config.toml")
+        assert len(profiles) == 1
+        assert tomllib.loads(files.read_text(profiles[0])) == {
+            "developer_instructions": "synthetic role",
+            "plugins": {"ccdan@dan-team": {"enabled": True}},
+        }
+        script = team.dir / "launch" / "a.sh"
+        assert len(panes.runs) == 1
+        assert panes.runs[0][1] == f"bash {script}"
+        argv = shlex.split(next(line for line in files.read_text(script).splitlines() if line.startswith("exec ")))
+        assert argv[0:2] == ["exec", "/synthetic/codex"]
+        assert argv[argv.index("-p") + 1] == profiles[0].name.removesuffix(".config.toml")
+        return
+    assert started is False
     assert panes.pane_calls == []
     assert panes.runs == []
     assert not files.exists(team.dir / "launch" / "a.sh")
@@ -52,7 +84,6 @@ def test_start_codex_refusal(tmp_path, team_inputs, case):
     assert len(faults) == 1
     fault = parse_fault_line(faults[0])
     assert fault is not None
-    reason = "policy-missing" if case == "policy-missing" else "synthetic-install-error"
     assert reason in fault.reason
     assert any(reason in line for line in logs)
 

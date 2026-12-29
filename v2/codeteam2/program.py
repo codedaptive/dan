@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.adapters.git import GitAdapter
 from dan.adapters.team import LegacySeats
+from dan.manifest.read_codex_policy import read_codex_policy
 from dan.model.scheduler import Mirror
 from dan.model.team import TeamSettings
 from dan.paths.env_name import env_name
@@ -57,6 +58,7 @@ def open_team(manifest, *, session=None):
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
     team.backup_remote = partial(backup_remote, session.ports, legacy)
+    team.read_codex_policy = partial(read_codex_policy, files, Path.home())
     team.codex_profile_write = partial(codex_profile_write, files)
     team.codex_launch_argv = codex_launch_argv
     return team

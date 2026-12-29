@@ -12,6 +12,7 @@ from unittest.mock import Mock
 import pytest
 from codeteam2.program import open_team
 from dan.failures.parse_fault_line import parse_fault_line
+from dan.manifest.codex_policy import CodexPolicy
 from dan.model.harness import Harness, Selection
 from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
@@ -61,15 +62,17 @@ def test_write_launch_script_codex_argv(tmp_path, team_inputs, monkeypatch, thre
         assert sid != "claude-old-sid"
 
 
-@pytest.mark.parametrize("harness,thread,case", [
-    pytest.param("claude_code", None, "normal", id="claude-first-mail"),
-    pytest.param("codex", None, "normal", id="codex-restart-without-thread"),
-    pytest.param("codex", "thread-from-hook", "normal", id="codex-restart-with-thread"),
-    pytest.param("codex", None, "profile-changed", id="codex-profile-changed-during-pane-creation"),
-    pytest.param("codex", None, "codex-trust-stale", id="codex-trust-stale-during-pane-creation"),
-    pytest.param("codex", "thread-from-hook", "seat-resume", id="codex-seat-resume"),
+@pytest.mark.parametrize("harness,thread,case,policy", [
+    pytest.param("claude_code", None, "normal", None, id="claude-first-mail"),
+    pytest.param("codex", None, "normal", None, id="codex-restart-without-thread"),
+    pytest.param("codex", "thread-from-hook", "normal", None, id="codex-restart-with-thread"),
+    pytest.param("codex", None, "profile-changed", None, id="codex-profile-changed-during-pane-creation"),
+    pytest.param("codex", None, "codex-trust-stale", None, id="codex-trust-stale-during-pane-creation"),
+    pytest.param("codex", "thread-from-hook", "seat-resume", None, id="codex-seat-resume"),
+    pytest.param("codex", None, "normal", CodexPolicy("fixture-provider", {"env_key": "FIXTURE_API_KEY"}),
+                 id="codex-present-policy"),
 ])
-def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, case):
+def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, case, policy):
     record = install_record_stand_in("/synthetic/codex")
     record["codex_hooks_sha256"] = hashlib.sha256(b'{"hooks":{}}').hexdigest()
     team = Team(*team_inputs(tmp_path, record=record, manifest={
@@ -94,10 +97,12 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, c
     stem = f"dan-team-a-{hashlib.sha256(profile_data).hexdigest()}"
     files.write_text(codex_home / f"{stem}.config.toml", profile_data.decode())
     team.codex_profile_write = Mock(return_value=codex_home / f"{stem}.config.toml")
+    team.read_codex_policy = Mock(return_value=policy)
     team.codex_launch_argv = Mock(return_value=["/synthetic/codex", "synthetic-argv"])
     panes, store = FakeHerdr({}), FakeStore()
     rt = make_runtime(team, log=lambda _: None, herdr=panes, store=store)
-    rt.ports = replace(rt.ports, files=files, clock=team.ports.clock, child_env=partial(dict, HOME=str(home)))
+    rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
+                       child_env=partial(dict, HOME=str(home), FIXTURE_API_KEY="synthetic-secret-value"))
     rt.files, rt.clock = files, team.ports.clock
     mid = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "synthetic queued mail")
     state = {"a": {"sid": "old-claude-sid"}}
@@ -153,7 +158,10 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, c
     assert profile["codex"] == "/synthetic/codex"
     assert profile["folder"] == str(session.cwd)
     assert profile["selection"] == Selection(Harness.CODEX, "gpt-test")
-    assert profile["policy"] is None
+    assert profile["policy"] == policy
+    if policy is not None:
+        assert profile["environ"]["FIXTURE_API_KEY"] == "synthetic-secret-value"
+        assert all(value not in text for value in ("fixture-provider", "FIXTURE_API_KEY", "synthetic-secret-value"))
     assert profile["hooks_file"] == b'{"hooks":{}}'
     assert profile["trusted_hooks_sha256"] == "373f2641a0d8fe47c1802afbf8e88e7f2da218e9befd552a7cf52822754b1d45"
     assert profile["team_root"] == str(team.data.root)
