@@ -1524,8 +1524,10 @@ gaps. Each one either closes here or stands for the reason given.
    `[memory.policy]`. An error during a seat's lookup or write prints `handoff not carried: <seat>: <error>`, init
    checks the remaining seats, then refuses the team (non-zero exit), and `check-team` refuses a team whose seats
    cannot read their handoffs (ADR 2029 amendment 2). Before carrying any handoff, init checks readability for every
-   seat with an existing old source; if any is refused, it names each seat and reason and carries none. `check-team`
-   reports a readability result for orc and each assistant and lane, naming the reason for a refusal. The old files
+   seat with an existing old source; if any is refused, it names each seat and reason and carries none. Init passes
+   its session's bound `handoff_readable` function to `carry_team_handoffs`, which calls it with the team manifest
+   path and seat. `check-team` reports a readability result for orc and each assistant and lane, naming the reason for
+   a refusal. The old files
    are unchanged.
    After the import, 2.x uses only its own records: nothing reads the old path again for a seat with a handoff, and
    there is no 1.x reader or fallback. The trial (§16.7) checks both.
