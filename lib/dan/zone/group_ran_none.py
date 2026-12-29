@@ -28,7 +28,8 @@ def group_ran_none(root: Path, scope: str | None, group: str, lines: list[str], 
     if folder is None or not scope:
         return None
     rroot, target = ports.files.resolve(root), ports.files.resolve(root / scope)
-    package = package_of(root, scope, ports=ports) or (rroot if target == rroot or rroot in target.parents else None)
+    package = (package_of(root, scope, ports=ports, tracked=ports.git)
+               or (rroot if target == rroot or rroot in target.parents else None))
     if package is None or not is_file(package / "Package.swift", ports=ports):
         return None
     manifest = package / "Package.swift"

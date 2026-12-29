@@ -19,9 +19,9 @@ def placeholder_only(root: Path, d: str | None, *, ports) -> bool:
     if not d:
         return False
     rroot, p = ports.files.resolve(root), ports.files.resolve(root / d)
-    if rroot not in p.parents or not is_dir(p, ports=ports) or package_of(root, d, ports=ports) is not None:
+    if (rroot not in p.parents or not is_dir(p, ports=ports)
+            or package_of(root, d, ports=ports, tracked=ports.git) is not None):
         return False
-    # The root's own Package.swift counts, as group_ran_none counts it; a root Cargo.toml does not: package_of stops below the root.
     if is_file(rroot / "Package.swift", ports=ports):
         return False
     for _, _, files in walk(p, ports=ports):

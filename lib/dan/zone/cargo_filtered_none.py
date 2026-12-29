@@ -40,7 +40,7 @@ def _group_folder_reason(filtered: int, group: str, environ, root: Path, scope: 
     A group run filters by group on purpose, so a folder with nothing in that group records NO TESTS; one that holds
     tests of the group and ran none missed its filter, whatever cargo filtered out."""
     rroot = ports.files.resolve(root)
-    folder = (package_of(root, scope, ports=ports) if scope else None) or rroot
+    folder = (package_of(root, scope, ports=ports, tracked=ports.git) if scope else None) or rroot
     if (found := cargo_group_tests(folder, group, rroot, environ, ports=ports)) is None:
         return None
     return f"cargo ran no test: {filtered} filtered out; {folder.relative_to(rroot)} has {group} tests ({found})"

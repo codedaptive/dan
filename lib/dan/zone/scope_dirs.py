@@ -85,7 +85,7 @@ def scope_dirs(root, d, depth=None, *, ports):
     d = os.path.normpath(d or ".").strip("/")
     if d in ("", "."):
         return None
-    p = package_of(root, d, ports=ports)
+    p = package_of(root, d, ports=ports, tracked=ports.git)
     if p is None:
         return None
     seen, reads, excl = _walk(p, ports.files.resolve(root), depth, ports.files.exists(p / "Package.swift"), ports=ports)

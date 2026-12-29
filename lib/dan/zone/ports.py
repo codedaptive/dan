@@ -9,10 +9,16 @@ from dan.paths.queue import queue_path
 from dan.ports.ccjin import Jin
 from dan.ports.clock import Clock
 from dan.ports.files import Files
-from dan.ports.git import GitHistory, GitIndex, GitRefs, GitWorktrees
+from dan.ports.git import GitHistory, GitIndex, GitRefs, GitWorktrees, Paths
 from dan.ports.launchd import Launchd
 from dan.ports.proc import Proc
 from dan.ports.zone import ZoneRules
+
+
+class TrackedFiles(Protocol):
+    """The tracked files of a repository."""
+
+    def files(self, repo: str, *, paths: Paths = ()) -> list[str]: ...
 
 
 class Git(GitRefs, GitHistory, GitIndex, GitWorktrees, Protocol):
