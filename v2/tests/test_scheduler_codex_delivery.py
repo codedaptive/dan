@@ -9,6 +9,8 @@ import pytest
 
 from dan.failures.parse_fault_line import parse_fault_line
 from dan.fakes.panes import FakePanes
+from dan.model.errors import HerdrError
+from dan.model.mail import FLAG_NO_WAKE, RUNTIME
 from dan.model.process import Result
 from dan.paths.env_name import env_name
 from dan.paths.fault_log import fault_log_path
@@ -72,7 +74,8 @@ def test_deliver_codex_queue(scenario, tmp_path, screen, status, sid, record, ex
     assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
 
 @pytest.mark.parametrize("sid", [None, "synthetic-launch-id"], ids=["missing-sid", "synthetic-sid"])
-def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid):
+@pytest.mark.parametrize("ride_first", [False, True], ids=["ordinary", "older-ride-along"])
+def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid, ride_first):
     team, herdr, store, rt = scenario
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     if sid is None:
@@ -89,9 +92,12 @@ def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid):
         return 0, Result(0)
 
     rt.ports.proc.programs[CODEX] = program
+    ride = store.add("general", "Orc", "NOTE", "Coord-a", "a", "Earlier ride-along", ride=True, flags=FLAG_NO_WAKE) if ride_first else None
     first = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check the first record")
     second = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check the second record")
-    rt.deliver(team.session("a"), (first, second), team.state)
+    rt.deliver(team.session("a"), (ride, first, second) if ride else (first, second), team.state)
+    if ride:
+        assert store.get(ride)["state"] == "queued"
     assert [store.get(mid)["state"] for mid in (first, second)] == ["delivered", "queued"]
     first_text = team.state["a"]["sent_text"]
     assert "Please check the first record" in first_text
@@ -103,21 +109,73 @@ def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid):
     assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
 
     team.state["a"]["awaiting_turn"] = False
-    rt.deliver(team.session("a"), second, team.state)
-    assert store.get(second)["state"] == "queued"
+    remaining = (second, ride) if ride else (second,)
+    rt.deliver(team.session("a"), remaining, team.state)
+    assert [store.get(mid)["state"] for mid in remaining] == ["queued"] * len(remaining)
     assert herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
     assert calls == []
 
     rt.files.ensure_folder(swt.parent / "ledger")
     rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("hook-thread"))
-    rt.deliver(team.session("a"), second, team.state)
+    rt.deliver(team.session("a"), remaining, team.state)
     second_text = team.state["a"]["sent_text"]
     assert "Please check the second record" in second_text
+    if ride:
+        assert "Earlier ride-along" in second_text
+        assert store.get(ride)["state"] == "delivered"
     assert "Please check the first record" not in second_text
     assert calls == [[CODEX, "queue", "--thread", "hook-thread", "--message", second_text]]
     assert [store.get(mid)["state"] for mid in (first, second)] == ["delivered", "delivered"]
     assert store.get(first)["attempts"] == 1
     assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+
+
+def test_deliver_codex_first_pane_refusal_holds_batch(scenario):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
+    herdr.agent_type = Mock(side_effect=HerdrError("agent_blocked"))
+    first = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "First record")
+    second = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Second record")
+    rt.deliver(team.session("a"), (first, second), team.state)
+    assert [store.get(mid)["state"] for mid in (first, second)] == ["held", "held"]
+    assert herdr.typed == [] and herdr.keys == []
+    assert not rt.ports.proc.processes
+
+
+@pytest.mark.parametrize("command", ["/compact", "/clear"])
+def test_deliver_codex_first_mail_after_command(scenario, command):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
+    mid = store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", command)
+    rt.deliver(team.session("a"), mid, team.state)
+    assert store.get(mid)["state"] == "delivered"
+    assert herdr.typed == [("a", command)]
+    herdr.screen = SCREEN_EMPTY
+    first = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "First real mail")
+    rt.deliver(team.session("a"), first, team.state)
+    assert store.get(first)["state"] == "delivered"
+    assert "First real mail" in herdr.typed[1][1]
+    assert herdr.keys == [("a", "enter"), ("a", "enter")]
+    assert not rt.ports.proc.processes
+
+
+def test_tick_codex_first_mail_no_turn_holds(scenario):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
+    first = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "First real mail")
+    rt.deliver(team.session("a"), first, team.state)
+    assert store.get(first)["state"] == "delivered"
+    assert len(herdr.typed) == 1
+    herdr.screen = SCREEN_EMPTY
+    loop.clock.sleep(50)
+    rt.tick()
+    assert store.get(first)["state"] == "held"
+    notes = [row for row in store.recent() if row["kind"] == "NOTE" and row["target"] == "orc"]
+    assert len(notes) == 1 and f"#{first}" in notes[0]["body"]
+    rt.tick()
+    assert store.get(first)["state"] == "held"
+    assert len(herdr.typed) == 1 and herdr.keys == [("a", "enter")]
+    assert len([row for row in store.recent() if row["kind"] == "NOTE" and row["target"] == "orc"]) == 1
 
 
 @pytest.mark.parametrize("failure", [
