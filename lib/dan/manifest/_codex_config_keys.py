@@ -5,7 +5,7 @@ from dan.manifest.codex_policy import CodexPolicy
 
 _ROUTING = ("model", "profile", "profiles", "oss_provider")
 _ALLOWED = {"model_provider", "model_providers", "hooks", "tui", "projects", "check_for_update_on_startup", "plugins",
-            "mcp_servers"}
+            "marketplaces", "features", "agents", "mcp_servers"}
 
 
 def _hooks_key(team: str, hooks: object) -> str | None:

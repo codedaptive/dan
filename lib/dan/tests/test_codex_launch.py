@@ -22,6 +22,9 @@ trusted_hash = "x"
 [tui]
 enabled = true
 '''
+MARKET = b'[marketplaces.dan-toy]\nsource_type = "local"\nsource = "/TEAM/toy/team/codex"\n'
+FEATURE = b'[features.multi_agent_v2]\nenabled = true\n'
+AGENTS = b'[agents]\nmax_depth = 2\n'
 POLICY = CodexPolicy("cliproxy_lan", {
     "base_url": "http://proxy.invalid/v1",
     "wire_api": "responses",
@@ -71,6 +74,42 @@ def test_codex_profile_stem(team, seat, profile, expected):
     pytest.param({"config": b'check_for_update_on_startup = false\n' + CONFIG}, None, id="config-update-disabled"),
     pytest.param({"config": CONFIG + b'[plugins."ccdan@dan-toy"]\nenabled = false\n'}, None, id="config-plugin-disabled"),
     pytest.param({"config": CONFIG + b'[mcp_servers.x]\ncommand = "x"\nargs = ["a"]\n[mcp_servers.x.env]\nKEY = "value"\n'}, None, id="config-mcp-server"),
+    pytest.param({"config": CONFIG + MARKET}, None, id="config-team-market"),
+    pytest.param({"config": CONFIG + FEATURE}, None, id="config-multi-agent"),
+    pytest.param({"config": CONFIG + AGENTS}, None, id="config-agent-depth"),
+    pytest.param({"config": CONFIG + MARKET + FEATURE + AGENTS
+                  + b'[mcp_servers.x]\ncommand = "x"\n'}, None, id="config-team-with-mcp"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'dan-toy', b'dan-other')}, "config-key", id="market-foreign"),
+    pytest.param({"config": CONFIG + MARKET + b'[marketplaces.dan-other]\nsource_type = "local"\nsource = "/TEAM/toy/team/codex"\n'}, "config-key", id="market-additional"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'"local"', b'"git"')}, "config-key", id="market-nonlocal"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'/TEAM/toy/team/codex', b'/TEAM/other/team/codex')}, "config-key", id="market-wrong-source"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'/TEAM/toy/team/codex', b'team/codex')}, "config-key", id="market-relative-source"),
+    pytest.param({"config": CONFIG + MARKET + b'extra = true\n'}, "config-key", id="market-extra"),
+    pytest.param({"config": CONFIG + MARKET + b'model = "x"\n'}, "config-key", id="market-nested-routing"),
+    pytest.param({"config": CONFIG + b'[marketplaces]\nmodel = "x"\n' + MARKET}, "config-key", id="markets-nested-routing"),
+    pytest.param({"config": b'marketplaces = true\n' + CONFIG}, "config-key", id="markets-not-table"),
+    pytest.param({"config": CONFIG + b'[marketplaces]\ndan-toy = true\n'}, "config-key", id="market-not-table"),
+    pytest.param({"config": CONFIG + b'[marketplaces.dan-toy]\nsource = "/TEAM/toy/team/codex"\n'}, "config-key", id="market-missing-type"),
+    pytest.param({"config": CONFIG + b'[marketplaces.dan-toy]\nsource_type = "local"\n'}, "config-key", id="market-missing-source"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'"local"', b'true')}, "config-key", id="market-type-not-string"),
+    pytest.param({"config": CONFIG + MARKET.replace(b'"/TEAM/toy/team/codex"', b'2')}, "config-key", id="market-source-not-string"),
+    pytest.param({"config": b'features = true\n' + CONFIG}, "config-key", id="features-not-table"),
+    pytest.param({"config": CONFIG + b'[features]\nmulti_agent_v2 = true\n'}, "config-key", id="multi-agent-not-table"),
+    pytest.param({"config": CONFIG + b'[features.multi_agent_v2]\n'}, "config-key", id="multi-agent-missing-enabled"),
+    pytest.param({"config": CONFIG + FEATURE.replace(b'true', b'false')}, "config-key", id="multi-agent-disabled"),
+    pytest.param({"config": CONFIG + FEATURE.replace(b'true', b'1')}, "config-key", id="multi-agent-enabled-integer"),
+    pytest.param({"config": CONFIG + FEATURE + b'extra = true\n'}, "config-key", id="multi-agent-extra"),
+    pytest.param({"config": CONFIG + FEATURE + b'model = "x"\n'}, "config-key", id="multi-agent-nested-routing"),
+    pytest.param({"config": CONFIG + FEATURE + b'[features.other]\nenabled = true\n'}, "config-key", id="features-extra"),
+    pytest.param({"config": CONFIG + b'[features]\nmodel = "x"\n' + FEATURE}, "config-key", id="features-nested-routing"),
+    pytest.param({"config": b'agents = true\n' + CONFIG}, "config-key", id="agents-not-table"),
+    pytest.param({"config": CONFIG + b'[agents]\n'}, "config-key", id="agents-missing-depth"),
+    pytest.param({"config": CONFIG + AGENTS.replace(b'2', b'0')}, "config-key", id="agents-zero-depth"),
+    pytest.param({"config": CONFIG + AGENTS.replace(b'2', b'-1')}, "config-key", id="agents-negative-depth"),
+    pytest.param({"config": CONFIG + AGENTS.replace(b'2', b'true')}, "config-key", id="agents-boolean-depth"),
+    pytest.param({"config": CONFIG + AGENTS.replace(b'2', b'2.0')}, "config-key", id="agents-float-depth"),
+    pytest.param({"config": CONFIG + AGENTS + b'extra = true\n'}, "config-key", id="agents-extra"),
+    pytest.param({"config": CONFIG + AGENTS + b'model = "x"\n'}, "config-key", id="agents-nested-routing"),
     pytest.param({"config": b'check_for_update_on_startup = false\n' + CONFIG
                   + b'[projects."/TEAM/toy/repo"]\ntrust_level = "trusted"\n'
                   + b'[plugins."ccdan@dan-toy"]\nenabled = false\n'
