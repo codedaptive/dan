@@ -42,7 +42,8 @@ def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
         env["CODETEAM_HOME"] = str(tmp_path / "ct")
     ctx = Session(**hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2]))
     status = main(ctx.stdin, lambda: ctx)
-    return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(), files=ctx.ports.files)
+    return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(),
+                           stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
 
 
 def read_rows(result, path):
@@ -74,6 +75,18 @@ def legacy_log(tmp_path):
 def dropped_row(result, tmp_path):
     assert not result.files.exists(legacy_log(tmp_path))
     return read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
+
+
+@pytest.mark.parametrize("tool,model", [
+    ("spawn_agent", "sonnet"),
+    ("collaborationspawn_agent", "opus"),
+])
+def test_codex_spawn_refuses_claude_aliases(tmp_path, tool, model):
+    result = run_hook(tmp_path, {"tool_name": tool, "tool_input": {"agent_type": "worker", "model": model}})
+    assert result.returncode == 2
+    assert model in result.stderr
+    assert "codex" in result.stderr.lower()
+    assert result.stdout == ""
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [

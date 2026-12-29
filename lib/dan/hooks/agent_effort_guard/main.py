@@ -1,6 +1,6 @@
 import json, time
 
-from dan.hooks.agent_effort_guard.harness_of import harness_of
+from dan.hooks.agent_effort_guard.is_claude_agent_tool import is_claude_agent_tool
 from dan.hooks.tool_kind import tool_kind
 
 _CODEX_NAMES = {"agent_type": "subagent_type", "task_name": "description", "reasoning_effort": "effort"}
@@ -14,8 +14,8 @@ def main(stdin, session):
     if tool_kind(d.get("tool_name")) != "agent":
         return 0
     ctx = session()
-    claude = harness_of(d["tool_name"])
-    if claude:
+    is_claude = is_claude_agent_tool(d["tool_name"])
+    if is_claude:
         from dan.hooks.agent_effort_guard.deny import deny
         from dan.hooks.agent_effort_guard.model_refusal import model_refusal
 
@@ -25,7 +25,7 @@ def main(stdin, session):
     elif reason := _codex_refusal(ctx, d.get("tool_input") or {}):
         print(reason, file=ctx.stderr)
         return 2
-    _drop(ctx, d, {} if claude else _CODEX_NAMES)
+    _drop(ctx, d, {} if is_claude else _CODEX_NAMES)
     return 0
 
 
@@ -39,7 +39,7 @@ def _codex_refusal(ctx, given):
     try:
         route("codex", model, role=agent, parent="codex", routing=ctx.TEAM.get("routing"))
     except ValueError as error:
-        return f"Refused: {agent or 'the agent'} would run on model {model!r} (from the call's model): {error}."
+        return f"Refused: {agent or 'the agent'} on codex would run on model {model!r} (from the call's model): {error}."
     return None
 
 

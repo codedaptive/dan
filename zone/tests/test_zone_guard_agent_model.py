@@ -9,6 +9,19 @@ from dan.hooks.session import Session
 from dan.testing.hooks import hook_inputs
 
 
+@pytest.mark.parametrize("tool,model", [
+    ("spawn_agent", "claude-opus-5-5"),
+    ("collaborationspawn_agent", "claude-sonnet-5"),
+])
+def test_codex_spawn_refuses_claude_models(tool, model):
+    data = {"tool_name": tool, "tool_input": {"agent_type": "worker", "model": model}}
+    ctx = Session(**hook_inputs({"CODETEAM_HOME": "/ct"}, json.dumps(data)))
+    assert main(ctx.stdin, lambda: ctx) == 2
+    assert model in ctx.stderr.getvalue()
+    assert "codex" in ctx.stderr.getvalue().lower()
+    assert ctx.stdout.getvalue() == ""
+
+
 @pytest.mark.parametrize("agent,project,user,override,routing,tool_model,reason,source", [
     ("worker", "gemini-4-neon-high", None, None, False, None, "model not allowed in this harness", "/work/.claude/agents/worker.md"),
     ("worker", None, "gemini-4-neon-high", None, False, None, "model not allowed in this harness", "/home/.claude/agents/worker.md"),
