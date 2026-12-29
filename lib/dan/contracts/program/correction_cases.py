@@ -4,9 +4,13 @@ CORRECTION_CASES = [
                    "history": [{**input_data["history"][0]},
                                {key: value for key, value in input_data["history"][1].items()
                                 if key not in ("number", "disposition")}]} }] if name == "correction-replay" else []) +
+                ([{"operation": "correction", "input": {**input_data, "revision": "r1"}}]
+                 if name == "correction-conflict" else []) +
                 [{"operation": "correction", "input": input_data}],
      "expected": ([{"answer": {"ok": True, "number": 2, "successor": "part-02",
                                   "disposition": "issue", "replay": False}}] if name == "correction-replay" else []) +
+                 ([{"answer": {"ok": True, "number": 1, "successor": "part-01",
+                               "disposition": "issue", "replay": True}}] if name == "correction-conflict" else []) +
                  [expected]}
     for name, input_data, expected in (
         ("correction-issue", {"root": "part", "submission_id": "s1", "attempt_of": None,
