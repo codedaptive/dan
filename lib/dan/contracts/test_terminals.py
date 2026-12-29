@@ -125,6 +125,23 @@ def test_send_and_keys(hc_core: Terminals, hc_spawn):
     assert "ready" in screen and "contract-value" in screen and "idle" in screen
 
 
+@pytest.mark.parametrize("text", ["draft with spaces"])
+def test_type_text(hc_core: Terminals, hc_spawn, tmp_path, text):
+    term = hc_spawn(seat="type-text")
+    stream = hc_core.events(idle=5)
+    prompt = tmp_path / "tmp" / "type-text-prompt-1"
+
+    assert hc_core.type_text(term.address, text) is None
+    assert not prompt.exists()
+    assert hc_core.get(term.address).turn == 0
+
+    assert hc_core.keys(term.address, ["enter"]) is None
+    turn = _event(stream, term.address, lambda event: event.type == "turn")
+    assert (turn.turn, turn.state) == (1, "done")
+    assert prompt.read_text(encoding="utf-8") == "draft with spaces"
+    assert not (tmp_path / "tmp" / "type-text-prompt-2").exists()
+
+
 def test_wait(hc_core: Terminals, hc_spawn):
     term = hc_spawn()
     stream = hc_core.events(idle=5)
