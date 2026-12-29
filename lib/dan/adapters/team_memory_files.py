@@ -117,16 +117,32 @@ class TeamMemoryFiles:
         records.extend(self._decision_lines.records(self._lines(self._current)))
         return decision_rules(records, words, replaced)
 
+    def _check_spelling(self, path: Path) -> bool:
+        if not self._files.exists(path):
+            return False
+        names = self._files.list_folder(path.parent)
+        if path.name in names:
+            return True
+        for name in names:
+            if name.casefold() == path.name.casefold() and self._files.same_file(path.parent / name, path):
+                raise TeamMemoryError(f"seat {path.stem} differs only in case from seat {Path(name).stem}: "
+                                      "both name one handoff file")
+        return False
+
     def write_handoff(self, handoff: Handoff) -> None:
         path = handoff_path(self._ledger, handoff.seat)
         with self._locked(path):
+            self._check_spelling(path)
             self._files.write_atomic(path, f"{stamp(self._now(), Stamp.UTC)}\n{handoff.text}")
 
     def handoff(self, seat: str) -> Handoff | None:
         path = handoff_path(self._ledger, seat)
-        data = self._read(path)
-        if data is None:
-            return None
+        try:
+            if not self._check_spelling(path):
+                return None
+            data = self._files.read_text(path)
+        except (OSError, TextError) as error:
+            raise TeamMemoryError(str(error)) from error
         first, _, text = data.partition("\n")
         epoch = utc_epoch(first)
         if epoch is None or stamp(epoch, Stamp.UTC) != first:
