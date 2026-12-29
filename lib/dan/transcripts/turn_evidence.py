@@ -6,7 +6,7 @@ from typing import Literal
 from dan.model.records import TranscriptRecord
 from dan.model.turn_evidence import TurnEvidence
 from dan.transcripts.record_text import blocks, blocks_text, record_text
-from dan.transcripts.state import LOCAL_COMMAND, turn_end
+from dan.transcripts.state import is_local_command_text, turn_end
 from dan.transcripts.tail import decoded
 
 INTERRUPT = "[Request interrupted by user"
@@ -98,10 +98,6 @@ def _read_api_error(turn: _Turn, record: dict) -> None:
             turn.api_error = False
 
 
-def _command_envelope(text: str) -> bool:
-    return text.lstrip().startswith(LOCAL_COMMAND)
-
-
 def _read_opening(turn: _Turn, record: dict) -> None:
     if not turn.awaiting_opening or record.get("type") != "response_item":
         return
@@ -134,7 +130,7 @@ def _prompt_text(record: TranscriptRecord) -> str:
 
 def _synthetic(text: str) -> bool:
     text = text.lstrip()
-    return (_command_envelope(text)
+    return (is_local_command_text(text)
             or text.rstrip() == SYSTEM_NOTICE
             or text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>"))
 
