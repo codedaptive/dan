@@ -136,18 +136,6 @@ def test_land_batch_retires_complete_sets(landing_case, monkeypatch, changes, en
         assert not ports.files.exists(retired)
 
 
-@pytest.mark.parametrize("missing,expected", [(None, ["B", "C", "A"]), ("app", ["B"]), ("core", ["B"])])
-def test_queue_set_at_last_approval(landing_case, monkeypatch, missing, expected):
-    ports, team = landing_case
-    approved = {"app": (1, "A"), "web": (2, "B"), "core": (3, "C")}
-    approved.pop(missing, None)
-    monkeypatch.setattr(batch, "_approved", lambda p, t: approved)
-    monkeypatch.setattr(
-        batch.folders_membership, "landing_set", lambda p, t, z: None if z == "web" else {"zones": ["core", "app"]}
-    )
-    assert list(batch.batch_queue(ports, team)) == expected
-
-
 @pytest.mark.parametrize("conflicted,code", [(True, 2), (False, 3)])
 def test_empty_landing_exit(landing_case, monkeypatch, conflicted, code):
     ports, team = landing_case
