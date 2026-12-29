@@ -3028,6 +3028,11 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
 1. **Launch and resume.** Loop starts the seat in its pane with the Codex binary at the path the install record holds
    (step 11), never through a shell alias or wrapper such as `codex-home`:
    `codex -C <seat folder> -p <seat profile> -m <model> -s danger-full-access -a never`
+   - **Prepared before the pane** (loop's launcher, 68e81fbb6; ADR 0292). Before it creates the pane, loop prepares
+     the seat profile from the installed binary, the selected model, the role text, the team root and the installed
+     hooks. A refused profile or an unreadable install record writes a seat fault and leaves the seat stopped. The
+     launch script runs the Codex argv directly. A recorded Codex thread is resumed; with none, the launch is fresh.
+     A Claude transcript id never chooses a Codex thread.
    - `-m` carries the resolver's selection (§31 step 4). The profile sets no model of its own.
    - **The profile is checked before the launch.** aimodel's staged launch check refuses `-p` because it could carry
      an unchecked model or provider. Designer-Aimodel agreed to named Codex profiles on the conditions below
@@ -3050,6 +3055,10 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
            `env_http_headers`). The secrets themselves are never in the file.
 
          On deltallm that provider is `cliproxy_lan`.
+         - **Its shape** (ADR 0292). The policy file has the team `config.toml`'s own shape: `model_provider`, plus
+           the one `[model_providers.<name>]` table. So the launch check compares the two key by key. In that table
+           `env_key` may be left out, for a provider that authenticates by headers alone (`env_http_headers`), and
+           `requires_openai_auth` may appear only as `false`. Any other key is refused.
        - **The team's `config.toml`.** It holds exactly the policy's provider: `model_provider`, plus the one
          `[model_providers.<name>]` table with the pinned values. It holds no other routing key: no `model`, no
          `profile` or `profiles`, no `oss_provider`, no second provider.
@@ -3078,7 +3087,11 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
          - the one table `[plugins."ccdan@dan-<team>"]`, naming this team, holding only `enabled = false` (step 4:
            disabled here, enabled in each seat profile);
          - `[mcp_servers.<name>]` tables (step 6). The check does not judge their contents, since none of them is a
-           routing key.
+           routing key;
+         - the one table `[marketplaces.dan-<team>]`, for this team's own local marketplace only (step 4; ADR 0292);
+         - `[features.multi_agent_v2]` with `enabled`, and `[agents]` with `max_depth` (step 8; ADR 0292).
+
+         Another marketplace, another key in these tables, and a routing key nested anywhere are refused.
        - **Codex honours it** (loop's follow-up capture, 31603c7c3). With the trust tables and `[tui]` in
          `config.toml` and only Dan's two entries in the profile, a `-p` seat shows no trust prompt, its hooks fire,
          and Codex writes nothing to the profile.
@@ -3228,6 +3241,9 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
    - Loop delivers mail to a Codex seat with `codex queue --thread <thread id> --message <text>`, Codex's own
      interface, not keystrokes into the pane. A queue call that fails falls back to typing into the pane, as on
      Claude Code, and writes one §28 fault line.
+   - **No mail in the first prompt** (loop's launcher, 68e81fbb6; ADR 0292). Starting a Codex seat takes no queued
+     mail into its first prompt. The mail stays queued for delivery, which begins once the seat's thread record is
+     written.
    - **Queue reaches an idle seat too** (capture point 4). A queued message starts a turn on an idle thread at once,
      about 3 s later, marked `turn_trigger` `queue`. Sent during a turn, it runs as the next turn. So loop queues to
      every seat, idle or busy, and types into the pane only when the queue call fails.
@@ -3332,10 +3348,13 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
     - **A `CODEX_HOME` per team** (amendment 3). Each Codex team runs with `CODEX_HOME` set to a folder of its own in
       the team folder. Its `config.toml` holds only what step 1's launch check allows: the host policy's provider,
       the plugin's hook trust, `[tui]`, project trust, `check_for_update_on_startup = false`, the plugin's disabled
-      entry and the MCP entries. The plugin, crew agents, MCP entries, seat
+      entry, the MCP entries, the team's own marketplace and the multi-agent keys. The plugin, crew agents, MCP entries, seat
       profiles and rollouts all live there too. That keeps the team apart from the user's own Codex and from every
       other team.
-      - Auth comes from the variables the host policy names, never from a login the check cannot see.
+      - Auth comes from the variables the host policy names, never from a login the check cannot see. Launch
+        credentials are inherited through the process environment and never copied into the launch script (ADR 0292).
+      - **Which install record** (loop's launcher, 68e81fbb6; ADR 0292). The manifest's `[v2] install_record` may
+        name a team's own install record, with `~` expanded. Without it, the host's record is the default.
       - **The version.** A Codex binary whose version differs from the install record still starts the seat. It
         writes one §28 fault line naming both versions, since the capture's findings are version-specific, and a
         tool fault never stops work. Moving to a new version is a setup step.
