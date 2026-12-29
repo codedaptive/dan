@@ -4,7 +4,7 @@ import os
 import pwd
 import shutil
 import subprocess
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -14,11 +14,10 @@ from dan.fakes.ccjin import Check, FakeJin
 from dan.fakes.team import RequestTeam
 from dan.landing.checks.command import tool_check
 from dan.landing.checks.record import record_tool_check
-from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.proof import gate, request_gate
-from dan.landing.folders import cleanup, partners
+from dan.landing.folders import partners
 from dan.landing.folders import join as joining
-from dan.model.errors import JjError, WujiRefused
+from dan.model.errors import JjError
 from dan.model.history import JoinResult
 from dan.model.process import Result
 from dan.paths.env_prefix import env_prefix
@@ -28,166 +27,6 @@ from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
 from real_requests import real_join_case
 from test_landing_sets_held import make_held_set_case, standin_ting
-
-
-@pytest.mark.parametrize(
-    "cat_result,tokens",
-    [
-        pytest.param(Result(1, b"", b"fatal: cat-file failed\n"), ("fatal: cat-file failed",), id="stderr"),
-        pytest.param(Result(1, b"", b""), ("exit 1", "stdout: (empty)"), id="exit-without-output"),
-        pytest.param(Result(-9, b"b" * 40 + b" commit\n", b""), ("SIGKILL", "-9", "b" * 40 + " commit"),
-                     id="signal-with-output"),
-    ],
-)
-def test_squash_sources_failure_names_result(tmp_path, capsys, cat_result, tokens):
-    ports = folder_case()
-    tip = "a" * 40
-
-    def git(call):
-        if call.argv[1] == "log":
-            return 0, Result(0, f"{tip}\n".encode())
-        return 0, cat_result
-
-    ports.proc.programs["git"] = git
-    with pytest.raises(SystemExit) as stopped:
-        partners._squash_sources(ports, RequestTeam(ports, tmp_path), tmp_path, "refs/heads/zone/app")
-
-    assert stopped.value.code == 1
-    message = capsys.readouterr().err
-    assert all(token in message for token in tokens)
-
-
-@pytest.mark.parametrize(
-    "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
-    [
-        ("app", None, [], None, None, ["zone/app"], ()),
-        pytest.param("app", None, ["core@05357c1c570263883043d3835f11203238f3fac1"], None, None,
-                     ["zone/app", "zone/core"], ("core",), id="pinned-partner-bare-zone"),
-        pytest.param("app", None, ["core@05357c1c570263883043d3835f11203238f3fac1"], "twice-moved", 3,
-                     ["zone/app", "zone/core"], ("core",), id="pinned-partner-two-rebases"),
-        ("app", None, [], "paused", 2, ["zone/app"], ()),
-        ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
-         ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
-        ("web", ["web", "app"], [], "members", 3, ["zone/app", "zone/web"], None),
-        ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
-        ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
-    ],
-    ids=["no-set-no-partners", None, None, "paused-join", "member-and-partner-order", "set-changed-mid-join",
-         "set-ended-mid-join", "set-renamed-mid-join"],
-)
-def test_join_lock_order(tmp_path, monkeypatch, capsys, zone, members, partners, changed,
-                         expected_exit, expected_locks, expected_with):
-    ports = folder_case(now=lambda: "now")
-    team = RequestTeam(ports, tmp_path)
-    ports.git_history.init(str(team.repo))
-    member_orders = {member: "wo1" if member == zone else f"wo-{member}" for member in (members or [zone])}
-    for member, wo in member_orders.items():
-        tree = tmp_path / f"tree-{member}"
-        ports.files.ensure_folder(tree)
-        team.save_wo({"wo": wo, "zone": member, "tree": str(tree), "workspace": wo,
-                      "bookmark": f"zone/{member}", "partners": partners if member == zone else []})
-    sets_file = team.dir / "sets.json"
-
-    def write_set(zones, name="set1"):
-        ports.files.write(sets_file, json.dumps({name: {"members": [
-            {"zone": member, "wo": member_orders.get(member, f"wo-{member}")} for member in zones
-        ], "named": "2026-12-22T00:00:00+00:00", "g4": {}}}))
-
-    if members is not None:
-        write_set(members)
-
-    events = []
-    held = []
-    held_at_join = []
-
-    @contextmanager
-    def zit_lock(repo, key):
-        assert repo == team.repo
-        events.append(("enter", key))
-        held.append(key)
-        if len(events) == 1:
-            if changed == "members":
-                write_set(["web", "app", "db"])
-            elif changed == "ended":
-                ports.files.write(sets_file, json.dumps({}))
-            elif changed == "renamed":
-                write_set(members, "set2")
-        try:
-            yield
-        finally:
-            events.append(("exit", key))
-            held.remove(key)
-
-    def join(*args, **kwargs):
-        held_at_join.append(set(held))
-        return JoinResult("moved" if changed == "twice-moved" else "joined", {}, None)
-
-    join_mock = Mock(side_effect=join)
-    if changed == "paused":
-        error = JjError("refused")
-        error.answer = {"verb": "join", "ok": False, "outcome": "zone-paused", "exit": 3,
-                        "lines": ["zone b is paused in /x/zwt/b: after-publish left its replay onto origin conflicted",
-                                  "nothing was squashed and no ref moved"],
-                        "owner": "the zone's coordinator", "paused_folder": "/x/zwt/b"}
-        join_mock.side_effect = error
-    ports.history.zit_lock = zit_lock
-    ports.history.join = join_mock
-
-    def ccwuji(args, tree, *, actor):
-        assert args == ["status"]
-        assert tree == str(tmp_path / f"tree-{zone}")
-        assert actor is None
-        rows = []
-        for partner in partners:
-            name, _, tip = partner.partition("@")
-            partner_zone, _, request = name.partition("/")
-            row = {"zone": partner_zone, "tip": tip or "a" * 40}
-            if request:
-                row["request"] = f"rwt-{request}"
-            rows.append(row)
-        return {"partners": rows}
-
-    ports.history.codeteam_ccwuji = ccwuji
-    ports.request_partners = lambda team, zone, wo: team.wo(wo)["partners"]
-    ports.zone_set = lambda *_: next((dict(value, name=name) for name, value in
-                                     json.loads(ports.files.read_text(sets_file)).items()), None) if members else None
-    ports.set_partners = lambda team, zone, members, words, joining: words
-    ports.git = Mock(return_value=SimpleNamespace(stdout="boundary\n"))
-    ports.proc.programs["git"] = lambda call: (0, Result(0))
-    ports.join_base = lambda base: {}
-    ports.wuji_base = lambda tree: None
-    ports.wuji_partner = lambda word: word.replace("/", "/rwt-")
-    ports.not_joined = Mock(return_value=False)
-    monkeypatch.setattr(joining, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64,
-                                                                         "exit": 0}))
-    monkeypatch.setattr(cleanup, "remove_request_tree", Mock())
-    if changed == "paused":
-        ports.exit_on_paused = Mock(side_effect=SystemExit(ports.CONFLICT))
-
-    passes = 2 if changed == "twice-moved" else 1
-    for _ in range(passes):
-        exit_code = None
-        try:
-            joining.cmd_join(ports, team, SimpleNamespace(wo="wo1"))
-        except SystemExit as exc:
-            exit_code = exc.code
-        assert exit_code == expected_exit
-        if changed == "twice-moved":
-            assert any(line.startswith("moved wo1: rebased onto zone/app") for line in capsys.readouterr().out.splitlines())
-    if changed == "twice-moved":
-        rec = team.wo("wo1")
-        assert rec["partners"] == ["core@05357c1c570263883043d3835f11203238f3fac1"]
-        assert rec["rebases"] == 2
-    if changed == "paused":
-        ports.exit_on_paused.assert_called_once_with("join wo1", error)
-        return
-    assert [key for event, key in events if event == "enter"] == expected_locks * passes
-    if expected_with is None:
-        join_mock.assert_not_called()
-    else:
-        assert join_mock.call_count == passes
-        assert held_at_join == [set(expected_locks)] * passes
-        assert all(tuple(call.kwargs["with_"]) == expected_with for call in join_mock.call_args_list)
 
 
 @pytest.mark.parametrize("status,warning,tokens", [
@@ -217,6 +56,30 @@ def test_join_names_reason(tmp_path, monkeypatch, capsys, status, warning, token
     assert stop.value.code == 1
     line = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("not-joined wo1:"))
     assert all(token in line[len("not-joined wo1:"):] for token in tokens)
+
+
+def test_join_paused_zone_takes_the_paused_exit(tmp_path, monkeypatch):
+    ports = folder_case(now=lambda: "now")
+    team = RequestTeam(ports, tmp_path)
+    ports.git_history.init(str(team.repo))
+    ports.files.ensure_folder(tmp_path / "tree")
+    team.save_wo({"wo": "wo1", "zone": "app", "tree": str(tmp_path / "tree"),
+                  "workspace": "wo1", "bookmark": "zone/app"})
+    error = JjError("refused")
+    error.answer = {"verb": "join", "ok": False, "outcome": "zone-paused", "exit": 3,
+                    "lines": ["zone b is paused in /x/zwt/b"], "paused_folder": "/x/zwt/b"}
+    ports.history.zit_lock = lambda *_: nullcontext()
+    ports.history.join = Mock(side_effect=error)
+    ports.git = Mock(return_value=SimpleNamespace(stdout="boundary\n"))
+    ports.proc.programs["git"] = lambda call: (0, Result(0))
+    ports.join_base = lambda base: {}
+    ports.exit_on_paused = Mock(side_effect=SystemExit(ports.CONFLICT))
+    monkeypatch.setattr(joining, "require_tool_check", Mock(return_value={"tree": "tree", "exit": 0}))
+    with pytest.raises(SystemExit) as stopped:
+        joining.cmd_join(ports, team, SimpleNamespace(wo="wo1"))
+    assert stopped.value.code == ports.CONFLICT
+    ports.exit_on_paused.assert_called_once_with("join wo1", error)
+    assert "with_" not in ports.history.join.call_args.kwargs
 
 
 @pytest.mark.parametrize("exit_code,refusal,findings,remaining,cause", [
@@ -259,73 +122,6 @@ def test_gate_reports_failure_message_and_findings(capsys):
 @pytest.fixture(autouse=True)
 def isolate_jobs(monkeypatch):
     isolate(monkeypatch, joining, 'git', 'now')
-
-
-@pytest.mark.parametrize("scenario", ["vanished-sibling"], ids=["vanished-sibling"])
-def test_join_sibling_status_refusal(tmp_path, monkeypatch, capsys, scenario):
-    ports, team, _, _, app, _, wo, _ = make_held_set_case(
-        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin")
-    temporary_folder = ports.files.temporary_folder
-    monkeypatch.setattr(ports.files, "temporary_folder",
-                        lambda *, parent=None, prefix=None: temporary_folder(parent=tmp_path, prefix=prefix))
-    assert tool_check_set(ports, team, "pair") == 0
-    team.m["land"]["jin"] = 2
-    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
-    base = ports.history.wuji.status(app)["base"]
-    real_ccwuji = ports.history.codeteam_ccwuji
-    status_calls = []
-    sleeps = []
-    monkeypatch.setattr(ports.clock, "sleep", sleeps.append)
-
-    def ccwuji(args, *a, **kw):
-        if args == ["status"]:
-            status_calls.append(1)
-            if len(status_calls) == 5:
-                raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
-                                   "next": "repeat the same command",
-                                   "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
-            answer = real_ccwuji(args, *a, **kw)
-            return {**answer, "base": base}
-        return real_ccwuji(args, *a, **kw)
-
-    monkeypatch.setattr(ports.history, "codeteam_ccwuji", ccwuji)
-    with pytest.raises(SystemExit) as stopped:
-        joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-    assert stopped.value.code == 3
-    output = capsys.readouterr()
-    assert "join APP:" in output.out
-    assert "ccwuji status" in output.out
-    assert "no folder at" in output.err
-    assert sleeps == []
-
-
-def test_join_refuses_pin_saved_during_proof(tmp_path, monkeypatch, capsys):
-    ports, team, git, _, app, web, wo, _ = make_held_set_case(
-        tmp_path, monkeypatch, "on_full_merge", Path(__file__).resolve().parents[3] / "bin")
-    standin_ting(tmp_path, ports)
-    assert tool_check_set(ports, team, "pair") == 0
-    old_app_pin = git(app, "rev-parse", "HEAD")
-    old_pin = git(web, "rev-parse", "HEAD")
-    team.m["land"]["jin"] = 2
-
-    def save_partner(_):
-        (web / "web/file").write_text("saved during join\n")
-        ports.history.wuji.save(web, ("web/file",), "move web pin")
-        return True
-
-    ports.jin = FakeJin(ports.clock, {"own": Check((), save_partner)})
-    capsys.readouterr()
-    with pytest.raises(SystemExit) as stopped:
-        joining.cmd_join(ports, team, SimpleNamespace(wo=wo))
-    new_app_pin = git(app, "rev-parse", "HEAD")
-    new_pin = git(web, "rev-parse", "HEAD")
-    assert new_app_pin != old_app_pin
-    assert new_pin != old_pin
-    assert stopped.value.code == 3
-    output = capsys.readouterr().out
-    assert "tool-check not carried: its pin moved: " in output
-    assert f"app:APP {old_app_pin[:12]} -> {new_app_pin[:12]}" in output
-    assert f"web:WEB {old_pin[:12]} -> {new_pin[:12]}" in output
 
 
 def test_partner_base_ignores_vanished_folder(tmp_path, monkeypatch):
@@ -481,22 +277,6 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
     tip = git(repo, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/heads/zone/app", tip, old)
     return git, repo, request, ports, team, checks, original, tip
-
-
-def test_join_without_set_does_not_wait_for_set_lock(tmp_path, monkeypatch):
-    git, repo, _, ports, team, _, _, tip = _join_rebase_setup(tmp_path, monkeypatch)
-    standin_ting(tmp_path, ports)
-    original_lock = ports.file_lock
-    requested = []
-
-    def observe_lock(path, **kwargs):
-        requested.append(path)
-        return original_lock(path, **kwargs)
-
-    monkeypatch.setattr(ports, "file_lock", observe_lock)
-    joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
-    assert not any(path.name.startswith("v55-set-") for path in requested)
-    assert git(repo, "rev-parse", "zone/app") != tip
 
 
 def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):

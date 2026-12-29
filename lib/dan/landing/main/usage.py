@@ -22,15 +22,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                [--goal G] [--done D]         under [land] v55: kept as given in the request's record (both needed
                                              unless --staff-as-orc or its live record, or with none its retired
                                              one, holds both; the git form ignores them)
-               [--with ZONE|ZONE/REQUEST ...]  under [land] v55: on a merge of the zone's tip with each partner's
-                                             side; exit 3, making nothing, when a partner conflicts
-  codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set (at least
-                                             two members in distinct zones, each in no other set; exit 2
-                                             otherwise); a member's cut with --with also takes every other member;
-                                             --end ends it, releasing its zones' requests, held ones too, from
-                                             their partners (already ended is a success; exit 2: members given;
-                                             exit 3 when a release conflicts: that request keeps its partners,
-                                             the set still ends)
+               [--parent P [--depends-on CHILD ...]]  under [land] v55: a child of feature P, cut on the zone's tip
+                                             plus the zone of each producer it names (exit 2: --depends-on without
+                                             --parent; 3: an unknown sibling, a cycle or a side that conflicts,
+                                             making no folder; 5: the feature store failed)
   codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   [land] v55: remove a request folder
                                              and retire its record; --drop removes a folder whose work never
                                              joined, keeping its tip under refs/wuji/dropped; --force without
@@ -57,16 +52,13 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone, or refused with nothing
-                                             moved: a member down its set chain is stale or a set member's
-                                             pin cannot be read; 2: conflicted, or its zone paused, or the
-                                             request or its zone is in a landing set;
+                                             moved; 2: conflicted, or its zone paused;
                                              4: joined, but the zone folder's sync failed; 7: not joined,
                                              its checkpoint was not pushed); the folder stays until the
                                              request closes, at the zone's next passing zit
-  codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock
-                                             (exit 2: a landing set holds the zone); --fresh: every check whose
-                                             last receipt is not proven runs fresh; a proven receipt answers;
-                                             a pass on the zone alone then does zone-push's work (exits 6, 7)
+  codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock,
+                                             on the zone's tip plus the zone of each producer its joined feature
+                                             children name; a pass then does zone-push's work (exits 6, 7)
   codeteam-land MANIFEST zone-push ZONE         [land] v55: push the zone's tip to zone/<line>/<zone> on the
                                              checkpoint remote, or to zone-replay/<line>/<zone>/<base> when that is
                                              no fast-forward, or to zone-replay/<line>/<zone>/<base>-<tip> when
@@ -115,8 +107,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              filed in error, so findings --open stops listing it; logs who and why,
                                              and keeps the round, so the approval send-back removed is still owed
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
-                                             (exit 2: conflicted); a landing set member's squash is tried with its
-                                             partners' squashes, in set order
+                                             (exit 2: conflicted)
   codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
                                              what it changes; a comment-only squash is then published at once, with no
                                              verdict (exit 2: conflicted, back to its zone; 3: changed since approved
@@ -124,7 +115,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              land every approved squash, in approval order, as one batch for one
                                              verdict (exit 2: none landed, one conflicted; 3: none landed).
                                              A landing set lands whole, in its order: naming one member lands the
-                                             set, or refuses (exit 5) naming the member not approved or held
+                                             set, or refuses (exit 5) naming the member not approved or held.
+                                             A feature child's squash lands with its ready feature, producers first,
+                                             or refuses (exit 5) while the feature waits
   codeteam-land MANIFEST land-verdict [CHANGE] pass|fail [--failure TEXT ...]   [land] v55: the verdict on what
                                              waits (CHANGE, when given, must be one of the changes waiting): fail
                                              resets integration and sends each failing squash back to its zone (the
@@ -205,12 +198,6 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              tool-check records its exit and
                                              the folder's tree in checks/WO.jsonl; join needs a passing record on
                                              the request's last commit's tree (else exit 3)
-  codeteam-land MANIFEST tool-check --set NAME   [land] v55: one check of landing set NAME's merged pins
-                                             (<zone>:<wo>@<commit>) in a temporary checkout; each source not joined
-                                             gets a row keyed by the composition id, judged on its own diff's lines
-                                             (exit 0; 2: the check could not run: no such set, a stale member
-                                             down the set chain, an empty own diff, pins that do not merge
-                                             cleanly; 5: cctao's engine failed)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change

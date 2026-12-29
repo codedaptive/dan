@@ -25,7 +25,6 @@ from dan.landing.folders.command import cmd_folder_widen
 from dan.landing.folders.docs_close_command import cmd_docs_close
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
-from dan.landing.folders.set_command import cmd_set
 from dan.landing.folders.setup import cmd_ensure_ccwuji
 from dan.landing.folders.zit import cmd_zit
 from dan.landing.folders.zone_push_command import cmd_zone_push
@@ -107,7 +106,6 @@ def commands(ports):
         "folder-widen": partial(cmd_folder_widen, ports),
         "zone-moves": partial(cmd_zone_moves, ports),
         DRAIN_CHECK: partial(cmd_drain_check, ports),
-        "set": partial(cmd_set, ports),
         "join": partial(proof_command, partial(native_errors, (FileError, ProcessError),
                                                partial(retry_known_failure, cmd_join)), ports),
         "zit": partial(proof_command, partial(native_errors, (FileError, ProcessError), cmd_zit), ports),

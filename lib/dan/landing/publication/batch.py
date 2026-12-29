@@ -12,8 +12,8 @@ import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
 import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.single as publication_single
-from dan.landing.folders.partners_out import partners_out
 from dan.landing.land_files import LANDING_FILE
+from dan.landing.landing.returning_partners import returning_partners
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
@@ -42,7 +42,7 @@ def publish_batch(
     base has moved), the review is read again and, when no member left it, base moves once, to integration, only if
     it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
-    its partners (sets and head partners, transitively) leave (_without) and the rest land again from G6
+    its partners (sets, head partners and feature consumers, transitively) leave (_without) and the rest land again from G6
     (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
     (exit 3). Each member
     zone is marked published in the moves record
@@ -155,7 +155,7 @@ def _publish_members(
 def _without(
     ports: LandingPorts, team: Team, rec: dict, left: list[dict], folder: Path, expected: str | None, step: str
 ) -> None:
-    """The members in left and their partners (sets and head partners, transitively)
+    """The members in left and their partners (sets, head partners and feature consumers, transitively)
     leave the batch: integration goes back to the recorded base (reset_landing, which owes rec's "g7_placeless" in
     OWED_FILE first), each leaving member's zone is told (_told) and one line printed per member, then the rest
     land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
@@ -164,7 +164,7 @@ def _without(
     nothing left to publish."""
     members = landing_membership.landing_members(rec)
     sent = {member["change_id"] for member in left}
-    partners = partners_out(ports, team, members, sent)
+    partners = returning_partners(ports, team, members, sent)
     leaving = sent | partners.keys()
     position = publication_reset.reset_landing(ports, team, rec, folder, origin=expected or None, step=step)
     for member in members:

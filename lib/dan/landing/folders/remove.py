@@ -53,6 +53,8 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
         die(ports, f"folder-remove {wo}: {WrongBranch(tree, registered.branch, expected)}")
     if unreadable := gitless_reason(ports, tree):
         retire_gone_workspace(ports, team, rec, retired, unreadable)
+        if not ports.files.exists(tree):
+            ports.features.cleanup_resolved(wo)
         return
     present = ports.files.is_dir(tree)
     if present and not (a.force and a.drop):
@@ -72,6 +74,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     else:
         mark_removed(ports, rec, retired)
         print(f"removed request folder {wo} ({rec['workspace']}) of retired record {retired.name}")
+    ports.features.cleanup_resolved(wo)
     if rec.get("clean", {}).get("exit"):
         sys.exit(CLEAN_FAILED)
 

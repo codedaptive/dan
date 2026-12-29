@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
@@ -12,7 +11,6 @@ from dan.landing.land_files import (
     SETS_FILE,
 )
 from dan.landing.folders.bound_member import bound_member
-from dan.landing.folders.head_partners import head_partners
 from dan.landing.folders.wuji_partners import wuji_partners
 from dan.model.errors import GitError
 from dan.ports.landing import LandingPorts
@@ -22,8 +20,7 @@ from dan.ports.team import LandingTeam as Team
 def zone_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
     """The landing set holding the zone (SPEC v5.5 §17), read from SETS_FILE: the set's record ("members" in landing
     order, as [{"zone", "wo"}, ...], "named", "g4") with its "name" and the zone's "partners", the set's
-    other member zones in set order; None when no set holds the zone. A zone is in one set at a time (cmd_set refuses
-    a second)."""
+    other member zones in set order; None when no set holds the zone. A zone is in one set at a time."""
     path = team.dir / SETS_FILE
     if not ports.files.exists(path):
         return None
@@ -90,45 +87,3 @@ def set_left_out(ports: LandingPorts, team: Team, name: str, why: tuple[str, str
     ports.emit(f"back with set {name}: {change_id} back to zone/{zone}")
 
 
-def set_live_records(ports: LandingPorts, team: Team, zones: set[str], held: bool = False) -> list[dict]:
-    """The live request records in the zones: each record under wo/*.json, but the landed and retired ones, that has a
-    "workspace" and is not joined, nor held unless held is True (the release takes held ones too). A record that
-    vanishes or is torn as it is read (joined or retired since the glob, or being written) is skipped."""
-    records = [
-        _read_record(ports, f)
-        for f in sorted(ports.files.glob(team.dir / "wo", "*.json"))
-        if not f.name.endswith((".landed.json", ".retired.json"))
-    ]
-    return [
-        rec
-        for rec in records
-        if rec is not None
-        and rec.get("zone") in zones
-        and "workspace" in rec
-        and not rec.get("joined")
-        and (held or not rec.get("held"))
-    ]
-
-
-def _read_record(ports: LandingPorts, f: Path) -> dict | None:
-    """The request record at f, or None when it is gone (joined or retired since the glob) or torn (being written)."""
-    try:
-        return json.loads(ports.files.read_text(f))
-    except (FileNotFoundError, ValueError):
-        return None
-
-
-def warn_missing_partners(ports: LandingPorts, team: Team, zone: str, partners: list[str]) -> None:
-    """Trace unpublished zone commits back to their cuts. A join can strip the partner parents."""
-    named = {word.partition("/")[0] for word in partners}
-    record_set = zone_set(ports, team, zone)
-    via: dict[str, str] = {}
-    for partner in head_partners(ports, team, zone, via=via):
-        if partner in named:
-            continue
-        if record_set and partner in record_set["partners"]:
-            advice = f"cut with --with {partner}"
-        else:
-            advice = f"name a set: codeteam-land {team.manifest} set NAME {zone}:WO {partner}:WO"
-        ports.emit(f"zone/{zone}'s head needs {partner}'s commits (via {via[partner][:12]}); {advice}",
-                   file=ports.stderr())

@@ -70,11 +70,9 @@ from dan.landing.folders.membership import request_partners, zone_set
 from dan.landing.folders.partners import (
     join_base,
     not_joined,
-    set_partners,
     wuji_base,
-    wuji_partner,
 )
-from dan.landing.folders.sets import cut_partners, ensure_zone_branch
+from dan.landing.folders.sets import ensure_zone_branch
 from dan.landing.landing.documentation import (
     code_read_docs,
     doc_fix_crew_docs,
@@ -87,6 +85,7 @@ from dan.landing.landing.holds import (
     release_squash,
 )
 from dan.landing.landing.membership import docs_seat_squash, landing_members
+from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.landing.moves.publish import moves_after_lock
 from dan.landing.moves.retry import retry_gates_open, retry_zone_moves
@@ -146,6 +145,7 @@ class LocalLanding(LocalServices, LandingPorts):
     history_git = cached_property(attrgetter("history_report"))
     backup = cached_property(lambda self: SQLiteBackup())
     jin = cached_property(lambda self: Ccjin(self.proc, str(self.here / "ccjin")))
+    features = cached_property(lambda self: LocalFeatures(self.files, self.features_path, self.file_lock))
 
     @cached_property
     def _exclusions(self):
@@ -172,6 +172,17 @@ class LocalLanding(LocalServices, LandingPorts):
     queue_batch = cached_property(attrgetter("_batch.queue_batch"))
     moved_line = cached_property(attrgetter("_batch.moved_line"))
     recheck_slow_report = cached_property(attrgetter("_batch.recheck_slow_report"))
+
+
+def _team_type(ports):
+    class Team(team_type(ports)):
+        """The first team built is the invocation's own: its land folder holds the feature records."""
+
+        def __init__(self, manifest, create=True):
+            super().__init__(manifest, create)
+            vars(ports).setdefault("features_path", self.dir / "features.json")
+
+    return Team
 
 
 def landing_ports(here, *, runtime=None):
@@ -216,7 +227,7 @@ def open_landing(here):
     ports.reservation_said = set()
     ports.capacity_driver = validation.CAPACITY_DRIVER
     ports.localtime = time.localtime
-    ports.team = team_type(ports)
+    ports.team = _team_type(ports)
     ports.reservations = partial(HostReservation, ports=ports)
     ports.program_modules = partial(program_modules, ports=ports)
     ports.refresh_lanes = partial(refresh_lanes, ports=ports)
@@ -246,12 +257,10 @@ def open_landing(here):
     ports.not_joined = partial(not_joined, ports)
     ports.record_row = record_row
     ports.request_partners = partial(request_partners, ports)
-    ports.set_partners = partial(set_partners, ports)
     ports.tree_files = partial(tree_files, ports)
     ports.try_exclusive = partial(file_lock, ports, wait=False)
     ports.v55_zones = v55_zones
     ports.wuji_base = partial(wuji_base, ports)
-    ports.wuji_partner = wuji_partner
     ports.zone_coordinator = zone_coordinator
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     ports.zone_set = partial(zone_set, ports)
@@ -266,7 +275,6 @@ def open_landing(here):
     ports.line_buffered_stdout = line_buffered_stdout
     ports.check_slot_steps = partial(check_slot_steps, ports)
     ports.code_read_docs = code_read_docs
-    ports.cut_partners = partial(cut_partners, ports)
     ports.doc_fix_crew_docs = doc_fix_crew_docs
     ports.doc_fix_crew_refusal = doc_fix_crew_refusal
     ports.held_squash_rows = partial(held_squash_rows, ports)

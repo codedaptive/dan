@@ -6,6 +6,7 @@ import dan.landing.approval.verify as approval_verify
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.folders.membership as folders_membership
 import dan.landing.landing.batch as landing_batch
+import dan.landing.landing.integration as landing_integration
 import dan.landing.landing.membership as landing_membership
 import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
@@ -17,6 +18,8 @@ from dan.landing.land_files import (
     POSITIONS_FILE,
 )
 from dan.landing.landing.batch_exclusions import batch_exclusions
+from dan.landing.landing.carried_children import carried_children
+from dan.landing.landing.feature_parents import feature_parents
 from dan.landing.landing.member_changes import member_changes
 from dan.landing.landing.restore_dropped_sets import restore_dropped_sets
 from dan.landing.landing.still_landed import still_landed
@@ -27,7 +30,6 @@ from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
-# The fields a single landing's record holds for its squash; a batch record holds them in each member.
 _MEMBER_KEYS = ("change_id", "commit", "zone", "position", "changed", "g6", "v55_set", "no_build")
 
 
@@ -63,8 +65,9 @@ def land_batch(
     Each member's zone comes from `zones` ({change_id: zone}, the queue's or a record's) when given, else from the zone
     whose squash out it is now (_member_zone); a member no squash out holds is skipped alone. A member whose zone is in
     a landing set (landing_set, §17) carries "v55_set": the set's name. A skipped or conflicted member takes its set
-    and all dependent partners out. If any had landed, integration resets once onto the batch's base (with `landed`,
-    as below). Only unaffected additions land again, in order, before the remaining queued members.
+    and all dependent partners out. A skipped feature child takes its whole feature out, a conflicted one its
+    consumers. If any had landed, integration resets once onto the batch's base (with `landed`, as below). Only
+    unaffected additions land again, in order, before the remaining queued members.
     Complete sets retire at G6 and their names stay in the waiting record for restoration on back-out.
     After the last member the change list over base..its position is printed once
     (landing_list, §8 step 2) as the record's "changed"; its caller saves it. Returns integration's folder and it, or
@@ -79,6 +82,11 @@ def land_batch(
     kept, level = ([], {}) if landed is None else split_landed(landed)
     folder, rec, members, base = None, None, list(kept), level.get("base")
     queue = list(change_ids)
+    parents = feature_parents(ports, team)
+    commits = {
+        cid: landing_integration.zone_squash_commit(ports, team, zones[cid]) for cid in queue if parents and zones
+    }
+    carried = carried_children(ports, team, commits, parents)
     while queue:
         change_id = queue.pop(0)
         zone = _member_zone(ports, team, change_id, zones)
@@ -91,7 +99,7 @@ def land_batch(
         if isinstance(outcome, str):
             failed = {"change_id": change_id, "zone": zone, "v55_set": name}
             members, queue = _back_out(
-                ports, team, folder, failed, outcome, members, kept, base, landed, queue, zones
+                ports, team, folder, failed, outcome, members, kept, base, landed, queue, zones, carried
             )
             continue
         folder, member = outcome
@@ -165,10 +173,11 @@ def _back_out(
     landed: dict | None,
     queue: list[str],
     zones: dict[str, str] | None,
+    carried: dict[str, dict[str, str]],
 ) -> tuple[list[dict], list[str]]:
     added = members[len(kept) :]
     pending = {cid: zone for cid in queue if (zone := _member_zone(ports, team, cid, zones)) is not None}
-    excluded = batch_exclusions(ports, team, added, pending, failed, outcome)
+    excluded = batch_exclusions(ports, team, added, pending, failed, outcome, carried)
     remaining = [cid for cid in queue if cid not in excluded]
     back = [member for member in added if member["change_id"] in excluded]
     if not back:

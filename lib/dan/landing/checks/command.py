@@ -1,5 +1,4 @@
-"""tool-check runs for a landing set's composed pins (--set), in the folder recorded for --wo, or at the current
-folder's git top."""
+"""tool-check runs in the folder recorded for --wo, or at the current folder's git top."""
 
 from __future__ import annotations
 
@@ -17,12 +16,10 @@ from dan.landing.checks.could_not_run import COULD_NOT_RUN, ENGINE_FAILED, Could
 from dan.landing.checks.full_tree_head import full_tree_head
 from dan.landing.checks.git_lfs_missing import git_lfs_missing
 from dan.landing.checks.head_before_check import head_before_check
-from dan.landing.checks.off_merge import off_merge
 from dan.landing.checks.own_check_paths import own_check_paths
 from dan.landing.checks.rebased_paths import rebased_paths
 from dan.landing.checks.record import own_diff_paths, record_tool_check
 from dan.landing.checks.recorded_exit import recorded_exit
-from dan.landing.checks.set_check import tool_check_set
 from dan.landing.checks.tools import (
     cctao_check_run,
     check_command_run,
@@ -41,16 +38,9 @@ from dan.ports.team import LandingTeam as Team
 
 
 def cmd_tool_check(ports: LandingPorts, team: Team, a: object) -> None:
-    """With a.set, exit with tool_check_set's result for that landing set, or 2 when PATHs or a.wo are given too.
-    Otherwise run tool_check from anywhere in a.wo's recorded folder, taking relative paths from that folder.
+    """Run tool_check from anywhere in a.wo's recorded folder, taking relative paths from that folder.
     Without a recorded folder, run at the current folder's git top, refusing with exit 2 if rev-parse fails.
     Record findings and the result under a.wo's key (tool_check_key) and exit with the result."""
-    name = getattr(a, "set", None)
-    if name is not None:
-        if a.paths or a.wo:
-            ports.error(f"tool-check --set {name}: REFUSED: --set takes no PATH and no --wo")
-            raise SystemExit(COULD_NOT_RUN)
-        raise SystemExit(tool_check_set(ports, team, name))
     rec = read_json(ports.files, team.wo_file(a.wo)) if a.wo else None
     if isinstance(rec, dict) and "tree" in rec:
         top = Path(rec["tree"])
@@ -99,9 +89,7 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
     then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"; and
     under cctao, a tracked file with filter=lfs and git-lfs off PATH means it could not run: "git-lfs not on PATH".
-    When off_merge refuses a named member, the check cannot run or reuse a pass: the last line is
-    "tool-check: REFUSED: the check could not run: <why>", the exit is 2 and nothing is recorded; a lookup that raises
-    is a check that could not run. When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
+    When cctao's exit 5 says a rule failed on the base (base_did_not_build), retry cctao
     once with --added-lines. In a sparse request folder the check runs in a full detached worktree of the repo holding
     only the request HEAD's commit, removed afterwards (check_folder), and the record names the root files that
     commit holds (committed_root_files); unsaved work in that folder, or a failure deciding that or listing them, is
@@ -124,9 +112,6 @@ def tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths
     if isinstance(rec, dict) and "workspace" in rec and rec.get("tree") == str(top):
         if save_push_checkpoint(ports, team, rec, "tool-check") == NOT_PUSHED:
             return NOT_PUSHED
-    if why := off_merge(ports, team, top, wo):
-        ports.output(f"tool-check: REFUSED: the check could not run: {why}")
-        return COULD_NOT_RUN
     key = None
     if team.c("check_command", None) is None:
         key = check_key(ports, top, check_rules(ports, team))

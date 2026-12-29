@@ -102,14 +102,12 @@ def test_fold_refusal(landing_case, capsys, status, conflicts, code):
     assert "tip a, b" in output.out if conflicts else "fold again" in output.err
 
 
-def test_preview_set_in_order(landing_case, monkeypatch, capsys):
+def test_would_merge_tries_the_change_alone(landing_case):
     ports, team = landing_case
-    team.zones = {"app": []}
-    held = {"zones": ["web", "app", "gone", "core"]}
-    monkeypatch.setattr(preview.folders_membership, "landing_set", lambda *args: held)
-    monkeypatch.setattr(integration, "zone_squash_commit", lambda p, t, z: None if z == "gone" else z.upper())
-    assert preview._partner_squashes(ports, team, "A", "APP") == ["WEB", "CORE"]
-    assert "zone gone has no squash out" in capsys.readouterr().out
+    ports.history.resolve_revision = Mock(return_value=("A", "APP"))
+    ports.history.would_merge = Mock(return_value=Args(clean=True))
+    preview.cmd_would_merge(ports, team, Args(change="A"))
+    ports.history.would_merge.assert_called_once_with(team.repo, "integration", "APP", "would-merge check A")
 
 
 @pytest.mark.parametrize("existing,message", [(False, None), (True, None), (True, "replacement")])

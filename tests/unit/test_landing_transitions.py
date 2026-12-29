@@ -438,19 +438,6 @@ def test_move_during_admission_restores_record(landing_case, monkeypatch, previo
     assert (json.loads(ports.files.read_text(path)) if ports.files.exists(path) else None) == previous
 
 
-@pytest.mark.parametrize("zones", [["app"], ["app", "app"], ["bad", "web"], ["app", "web"]])
-def test_set_zone_guards(landing_case, zones):
-    from dan.landing.folders.set_command import _check_zones
-
-    ports, team = landing_case
-    team.zones = {"app": [], "web": []}
-    sets = {"pair": {"members": [{"zone": "app"}, {"zone": "web"}]}}
-    with pytest.raises(SystemExit) as error:
-        _check_zones(ports, team, "new", zones, sets)
-    assert error.value.code == 2
-    _check_zones(ports, team, "pair", ["app", "web"], sets)
-
-
 @pytest.mark.parametrize("approved,kept", [(None, None), ("old", None), ("old", ("re-record", "old"))])
 def test_moved_squash_review(landing_case, monkeypatch, approved, kept):
     ports, team = landing_case

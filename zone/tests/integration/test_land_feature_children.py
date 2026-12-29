@@ -39,11 +39,14 @@ def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependen
         assert tuple(children["B"].unmet_dependencies) == ("A",)
 
 
-def test_feature_missing_parent(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stored,expected_code", [(None, 4), ("{", 5)], ids=["missing-parent", "store-fault"])
+def test_feature_missing_parent(tmp_path, monkeypatch, stored, expected_code):
     c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    if stored is not None:
+        (c.team.dir / "features.json").write_text(stored)
     with pytest.raises(FeatureError) as error:
         c.ports.features.feature("missing")
-    assert error.value.code == 4
+    assert error.value.code == expected_code
 
 
 @pytest.mark.parametrize(

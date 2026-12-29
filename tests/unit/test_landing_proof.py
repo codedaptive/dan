@@ -94,7 +94,7 @@ def test_refused_request_stays_in_its_folder(case, recorded, exit_code, capsys, 
 
 def test_g4_proves_once_and_logs_one_row(case):
     ports, team = case
-    assert zit._gate(ports, team, team.repo, "app", ("commit", ()), {}) is None
+    assert zit._gate(ports, team, team.repo, "app", "commit", {}) is None
     assert [call[:3] for call in ports.jin.calls] == [("prove", team.repo, "zit")]
     row = json.loads(ports.files.read_text(team.dir / "landed.log"))
     assert set(row) == {"time", "zit", "commit", "tip", "result_ids", "passed"}
@@ -220,9 +220,6 @@ def test_join_proves_each_moved_tree_before_join(
     ports.history.zit_lock = lambda *_: nullcontext()
     ports.join_base = lambda base: {}
     ports.not_joined = lambda *_: False
-    ports.request_partners = lambda *_: []
-    ports.zone_set = lambda *_: None
-    monkeypatch.setattr(join, "join_view", lambda *_: ([], ["app"], None))
 
     def git(p, tree, op, *args, **kwargs):
         if op == "merge-base":
@@ -233,7 +230,7 @@ def test_join_proves_each_moved_tree_before_join(
     monkeypatch.setattr("dan.landing.folders.behind_zone.git", git)
     monkeypatch.setattr(join, "uncommitted", lambda *a, **k: "")
     monkeypatch.setattr(join, "require_tool_check", lambda *_: {})
-    monkeypatch.setattr(join, "request_tool_check", lambda *_: {})
+    monkeypatch.setattr(join, "passing_tool_check", lambda *_: {})
     monkeypatch.setattr(join, "carry_tool_check", lambda *_: True)
     joins = []
 

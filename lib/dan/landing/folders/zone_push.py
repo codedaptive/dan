@@ -30,7 +30,8 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, row: dict, tip: str) -
     """Push the zone's tested tip to the checkpoint remote, read it back, then close the joined requests it holds.
     With the remote turned off one line names the manifest key and the requests close on the local tip. Exit 0: every
     closed folder is removed, 6: a closed request's folder is kept, 7: the remote is local or not configured, or the
-    push or its read-back failed (one fault line), and nothing is closed."""
+    push or its read-back failed (one fault line), and nothing is closed; 5: the feature store failed during the
+    close, and another zone-push finishes it."""
     branch = f"zone/{zone}"
     evidence = {"zit": row["commit"]}
     if "with" in row:

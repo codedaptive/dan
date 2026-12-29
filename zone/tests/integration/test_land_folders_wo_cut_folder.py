@@ -191,8 +191,8 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
         pytest.param(True, True, "git could not find the git dir of /x/dan-proof", id="remove-fails"),
     ],
 )
-def test_partner_cut_refuses_without_base(setup, status_error, remove_fails, reason):
-    setup.ports.wuji_partner = Mock(return_value="rwt-L")
+def test_producer_cut_refuses_without_base(setup, status_error, remove_fails, reason):
+    name_producer(setup)
     setup.add.side_effect = lambda repo, source, path, *args, **kwargs: setup.ports.files.ensure_folder(path)
     setup.ports.history.codeteam_ccwuji = Mock(side_effect=JjError(reason)) if status_error else Mock(return_value={})
     setup.ports.git_history.worktrees = Mock(return_value=[
@@ -202,7 +202,7 @@ def test_partner_cut_refuses_without_base(setup, status_error, remove_fails, rea
     ))
     assert not setup.ports.files.exists(setup.record)
     with pytest.raises(JjError) as exc:
-        cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, ["lib/L"])
+        cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, parent="F")
     assert "base not recorded" in str(exc.value)
     assert reason in str(exc.value)
     if remove_fails:
@@ -216,12 +216,18 @@ def test_partner_cut_refuses_without_base(setup, status_error, remove_fails, rea
     setup.clone_build_output.assert_not_called()
 
 
-def test_partner_merge_becomes_both_recorded_boundaries(setup):
-    setup.ports.wuji_partner = Mock(return_value="rwt-L")
+def test_producer_side_merge_becomes_both_recorded_boundaries(setup):
+    name_producer(setup)
     setup.ports.history.codeteam_ccwuji = Mock(return_value={"base": "merged-tip"})
-    cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, ["lib/L"])
-    assert setup.add.call_args.args[4] == ["zone/app", "rwt-L"]
-    setup.ports.wuji_partner.assert_called_once_with("lib/L")
+    cut.wo_cut_folder(setup.ports, setup.team, "app", "w", None, parent="F")
+    assert setup.add.call_args.args[4] == ["zone/app", "zone/lib"]
+    setup.ports.ensure_zone_branch.assert_called_once_with(setup.team, "lib")
     record = setup.team.wo("w")
-    assert record["partners"] == ["lib/L"]
+    assert record["parent"] == "F"
     assert record["base"] == record["zone_boundary"] == "merged-tip"
+
+
+def name_producer(setup) -> None:
+    setup.ports.features.cut("p", "F", "lib", ())
+    setup.ports.features.cut("w", "F", "app", ("p",))
+    setup.ports.ensure_zone_branch = Mock(return_value="zone/lib")

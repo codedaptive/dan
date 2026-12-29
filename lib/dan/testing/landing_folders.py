@@ -13,6 +13,7 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 from dan.integration.loose_owned import loose_owned_tests
+from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
@@ -74,6 +75,7 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
                             zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
     vars(ports).setdefault("loose_owned_tests", partial(loose_owned_tests, ports=ports))
     vars(ports).setdefault("file_lock", partial(file_lock, ports))
+    vars(ports).setdefault("features", LocalFeatures(files, Path("/features.json"), ports.file_lock))
     install_make(ports)
     return ports
 

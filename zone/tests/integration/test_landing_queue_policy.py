@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.integration.zone_steps import zone_steps
-from dan.landing.queue import entries, plan, steps
+from dan.landing.queue import entries, members, plan, steps
 from dan.landing.queue.submit import cmd_land
 from dan.landing.recheck import advance, results
 from dan.landing.recheck.commands import cmd_land_one, revert_args
@@ -53,6 +53,17 @@ def test_legacy_land_commands_refuse_before_work(team, capsys, command, v55, lab
     ports.land_one.assert_not_called()
     team.notify.assert_not_called()
     team.log.assert_not_called()
+
+
+@pytest.mark.parametrize("owners,zones", [(["B"], ["B"]), (["B", "C"], ["B", "C"]), ([], ["A"])],
+                         ids=["one-owner", "tied-owners", "own-zone"])
+def test_owe_member_moves(owners, zones):
+    path = "A/tests/integration/test_x.py"
+    move = {"path": path, "from": "A/tests/unit/test_x.py", "to": path, "group": "integration"}
+    entry = {"zones": [], "files": []}
+    owner = SimpleNamespace(zones={name: ["A/tests"] for name in owners})
+    members.owe_member_moves(owner, entry, {"zone": "A"}, [move], ports=queue_ports())
+    assert entry["zones"] == zones and entry["files"] == [path]
 
 
 @pytest.mark.parametrize("key", ["wo", "tip", "base", "zones", "review"])

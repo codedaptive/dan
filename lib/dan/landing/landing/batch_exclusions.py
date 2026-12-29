@@ -1,7 +1,7 @@
 from collections import defaultdict, deque
 
 from dan.landing.folders.membership import landing_set, set_left_out
-from dan.landing.folders.partners_out import partners_out
+from dan.landing.landing.returning_partners import returning_partners
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
@@ -13,8 +13,10 @@ def batch_exclusions(
     pending: dict[str, str],
     failed: dict,
     outcome: str,
+    carried: dict[str, dict[str, str]],
 ) -> dict[str, str | None]:
-    """Map exclusions to their immediate cause, with None for the failed member and its set."""
+    """Map exclusions to their immediate cause, with None for the failed member and its set. A skipped member keeps its
+    whole feature waiting; a conflicted one takes only its consumers."""
     name = failed["v55_set"]
     change = failed["change_id"]
     if name is not None and outcome == "skipped":
@@ -26,7 +28,11 @@ def batch_exclusions(
     excluded: dict[str, str | None] = {change: None}
     if name is not None:
         excluded.update((m["change_id"], None) for m in members if m.get("v55_set") == name)
-    _assign_causes(partners_out(ports, team, members, excluded), excluded)
+    features = set(carried.get(change, {}).values()) if outcome == "skipped" else set()
+    for member in members:
+        if features & set(carried.get(member["change_id"], {}).values()):
+            excluded.setdefault(member["change_id"], change)
+    _assign_causes(returning_partners(ports, team, members, excluded, carried), excluded)
     for cid, zone in pending.items():
         if cid not in excluded:
             continue

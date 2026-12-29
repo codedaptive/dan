@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.landing.folders.partners import wuji_base_reason
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.producer_zones import producer_zones
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
 from dan.landing.landing.workspace import prepare
@@ -18,7 +19,7 @@ from dan.ports.team import LandingTeam as Team
 
 
 def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: list[str] | None,
-                  partners: list[str] | None = None, goal: str | None = None, done: str | None = None) -> Path:
+                  goal: str | None = None, done: str | None = None, parent: str | None = None) -> Path:
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. After a clone, the files unchanged from the zone folder take
@@ -26,20 +27,17 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. The record also keeps cut_paths, the paths as given (None: the
     whole zone), beside its expanded paths, so a widen re-expands them; the folder is added with
-    them. With partners (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip
-    with each partner's side, and the record keeps the words under "partners"; a landing set member's cut also takes
-    every other member its words do not name, a bare member zone naming that member's open request (set_partners);
-    a partner ccwuji refuses for a conflict raises JjError and makes no
-    folder. Any exception from the add that leaves no folder puts the record back
+    them. With parent (a feature child, SPEC v5.5 §17) the record keeps it under "parent", and the folder sits on a
+    merge of the zone's tip with the zone of each producer the child names; a side ccwuji refuses for a conflict raises
+    JjError and makes no folder. Any exception from the add that leaves no folder puts the record back
     as it was before the cut, byte for byte and whole (_put_back), or leaves none, and is raised again.
-    A goal and a done given are kept, as given, under "goal" and "done" (SPEC v5.5 §4 step 1). A ZONE/REQUEST word
-    reaches ccwuji as ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add are
-    each refused at once while ccwuji's folders lock is held, and after ccwuji's own ~10 s wait while its op-log lock
-    is (wait=False), and called again with no deadline
+    A goal and a done given are kept, as given, under "goal" and "done" (SPEC v5.5 §4 step 1). The zone folder's add
+    or widen and the request folder's add are each refused at once while ccwuji's folders lock is held, and after
+    ccwuji's own ~10 s wait while its op-log lock is (wait=False), and called again with no deadline
     (ccwuji_folder_retry), so a cut beside another folder op waits for it, holding no codeteam lock, instead of
     failing. A retry finding the request folder already made (an earlier try's `folder request` ran and a later
     `need` met the lock) widens it to the record's paths instead of adding it again. Prune stale worktrees before
-    opening the zone folder. For partners, record the base from ccwuji status as both base and zone boundary.
+    opening the zone folder. With producer sides, record the base from ccwuji status as both base and zone boundary.
     Without it, refuse the cut, attempt to remove the folder and restore the prior record."""
     ensure_ccwuji_repo(ports, team)
     ports.git_history.prune_worktrees(str(team.repo))
@@ -52,13 +50,13 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
            "bookmark": bookmark, "paths": zone_folder_paths(ports, team, zone, paths),
            "cut_paths": paths,
            "cut": now(ports), "base": base, "zone_boundary": base, "v55": True}
-    if partners:
-        rec["partners"] = partners
-    rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})
+    rec.update({key: value for key, value in (("goal", goal), ("done", done), ("parent", parent))
+                if value is not None})
+    sides = [ports.ensure_zone_branch(team, side) for side in sorted(set(producer_zones(ports, rec).values()))]
     record = team.wo_file(wo)
     prior = ports.files.read_bytes(record) if ports.files.exists(record) else None
     team.save_wo(rec)
-    revisions = [bookmark, *map(ports.wuji_partner, partners)] if partners else bookmark
+    revisions = [bookmark, *sides] if sides else bookmark
 
     def attempt() -> None:
         if ports.files.exists(path):
@@ -73,8 +71,8 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         if not ports.files.exists(path):
             _put_back(ports, record, prior)
         raise
-    if partners:
-        merge = _partner_base(ports, team.repo, path, rec, record, prior)
+    if sides:
+        merge = _merge_base(ports, team.repo, path, rec, record, prior)
         rec["base"] = rec["zone_boundary"] = merge
         team.save_wo(rec)
     clone_build_output(ports, zone_folder, path)
@@ -87,7 +85,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     return path
 
 
-def _partner_base(ports: LandingPorts, repo: Path, path: Path, rec: dict, record: Path, prior: bytes | None) -> str:
+def _merge_base(ports: LandingPorts, repo: Path, path: Path, rec: dict, record: Path, prior: bytes | None) -> str:
     base, reason = wuji_base_reason(ports, path)
     if base is not None:
         return base

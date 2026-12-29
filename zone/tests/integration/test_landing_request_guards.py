@@ -16,7 +16,7 @@ from dan.testing.landing_folders import folder_case
 
 @pytest.fixture
 def request_case():
-    ports = folder_case(cut_partners=lambda team, zone, wo, partners: partners)
+    ports = folder_case()
     team = RequestTeam(ports)
     ports.git_history.worktrees = Mock(return_value=[])
     team.zones = {"app": ["app"]}
@@ -43,7 +43,7 @@ def test_orc_cut_passes_request_metadata_and_prints_only_path(request_case, monk
     create = Mock(return_value=folder)
     monkeypatch.setattr(cut, "wo_cut_folder", create)
     cut.cmd_wo_cut(ports, team, SimpleNamespace(zone="orc", wo="w", goal="g", done="d"))
-    create.assert_called_once_with(ports, team, "orc", "w", None, None, "g", "d")
+    create.assert_called_once_with(ports, team, "orc", "w", None, "g", "d", None)
     assert capsys.readouterr() == (f"{folder}\n", "")
 
 
@@ -215,21 +215,27 @@ def test_disabled_folder_commands_refuse_before_reading_request(request_case, ca
     assert capsys.readouterr() == ("", f"{command} needs [land] v55\n")
 
 
-def test_partner_conflict_names_path_and_leaves_no_request(request_case, monkeypatch, capsys):
+def test_producer_conflict_names_path_and_exits_3(request_case, monkeypatch, capsys):
     from dan.model.errors import JjError
 
     team, ports = request_case
-    conflict = JjError("partner conflict in app/a.txt")
+    conflict = JjError("conflict in app/a.txt")
     conflict.answer = {"exit": 3}
-    ports.cut_partners = Mock(side_effect=conflict)
-    create = Mock()
-    monkeypatch.setattr(cut, "wo_cut_folder", create)
-    args = SimpleNamespace(zone="app", wo="A", goal="goal", done="done", with_=["lib/L"])
+    monkeypatch.setattr(cut, "wo_cut_folder", Mock(side_effect=conflict))
+    args = SimpleNamespace(zone="app", wo="A", goal="goal", done="done")
     with pytest.raises(SystemExit) as failure:
         cut.cmd_wo_cut(ports, team, args)
     assert failure.value.code == 3
-    assert capsys.readouterr() == ("", "wo-cut A: partner conflict in app/a.txt\n")
-    ports.cut_partners.assert_called_once_with(team, "app", "A", ["lib/L"])
+    assert capsys.readouterr() == ("", "wo-cut A: conflict in app/a.txt\n")
+
+
+def test_depends_on_without_parent_is_refused_before_creation(request_case, monkeypatch, capsys):
+    team, ports = request_case
+    create = Mock()
+    monkeypatch.setattr(cut, "wo_cut_folder", create)
+    args = SimpleNamespace(zone="app", wo="A", goal="goal", done="done", depends_on=["B"])
+    with pytest.raises(SystemExit) as failure:
+        cut.cmd_wo_cut(ports, team, args)
+    assert failure.value.code == 2
+    assert "--parent" in capsys.readouterr().err
     create.assert_not_called()
-    assert not ports.files.exists(team.wo_file("A"))
-    assert not ports.files.exists(team.root / "wo/app/A")
