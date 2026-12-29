@@ -3,12 +3,21 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from unittest.mock import ANY
+
 import pytest
 
 from dan.landing.landing import checks, roots
 from dan.landing.landing.checks import zone_tests
 from dan.landing.reach.dependencies import reach
 from landing_cases import assert_slot_command, memory, scope_team
+
+
+def _memory():
+    ports = memory()
+    ports.git_index.init("/repo")
+    ports.git_index.init("/tree")
+    return ports
 
 
 class TeamStub:
@@ -39,7 +48,7 @@ def test_whole_repo_lane_has_no_test_step():
 
 
 def test_skipped_owned_folder_is_not_a_landing_step():
-    ports = memory()
+    ports = _memory()
     REPO = ports.here.parent
     ports.files.ensure_folder((REPO / "A" / "tests" / "live"))
     ports.files.write_text(REPO / "A/tests/live/test_a.py", "")
@@ -54,7 +63,7 @@ def test_skipped_owned_folder_is_not_a_landing_step():
 
 
 def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():
-    ports = memory()
+    ports = _memory()
     tree = ports.here.parent
     ports.files.ensure_folder((tree / "apps" / "moot-mgr"))
     ports.files.write_text(tree / "apps/moot-mgr/test_app.py", "")
@@ -79,7 +88,7 @@ def write_files(ports, *names):
 
 
 def reach_ports():
-    ports = memory()
+    ports = _memory()
     for folder in ("src", "caller", "other"):
         ports.files.ensure_folder("/tree/" + folder)
     return ports
@@ -163,7 +172,7 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
     ],
 )
 def test_test_folders_respects_root_kind(group, owned, expected):
-    ports = memory()
+    ports = _memory()
     tree = Path("/tree")
     write_files(ports, "tests/x/tests/unit/test_a.py", "tests/x/tests/integration/test_b.py",
                 "apps/kit/pyproject.toml", "apps/kit/tests/test_c.py")
@@ -181,7 +190,7 @@ def test_test_folders_empty_files_unchanged():
 
 
 def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
-    ports = memory()
+    ports = _memory()
     write_files(ports, "crates/z/Cargo.toml", "crates/a/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
     folders = Mock(side_effect=AssertionError("test_folders must not be consulted"))
@@ -206,7 +215,7 @@ def test_zone_tests_roots_in_order_without_consulting_test_folders(monkeypatch):
     ],
 )
 def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
-    ports = memory()
+    ports = _memory()
     write_files(ports, "tests/x/tests/unit/test_a.py", "tests/x/tests/integration/test_b.py", "crates/a/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} zone={zone} class={cls}")
     steps = checks.zone_tests(ports, team, Path("/tree"), "orc", "post", group=group, roots=test_roots)
@@ -214,7 +223,7 @@ def test_zone_tests_explicit_roots_respect_kind(group, test_roots, expected):
 
 
 def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
-    ports = memory()
+    ports = _memory()
     write_files(ports, "crates/land/Cargo.toml")
     team = SimpleNamespace(m={"lanes": []}, c=lambda key, default: "run {dir} {zone} {cls}")
     folders = Mock(return_value=["crates/land"])
@@ -222,7 +231,7 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
     (name, command), = checks.zone_tests(ports, team, Path("/tree"), "land", "post", group="integration", roots=None)
     assert name == "tests land (crates/land)"
     assert_slot_command(command, ports.here / "codeteam-slot", "run crates/land land post", "post")
-    folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", ())
+    folders.assert_called_once_with(ports, team, Path("/tree"), "land", "integration", (), memo=ANY)
 
 
 @pytest.mark.parametrize("lane,template,name,original", [
@@ -233,7 +242,7 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch):
                  "tests land (crates/other)", "run crates/other zone=land class=post", id="template"),
 ])
 def test_zone_tests_lane_command_wins_over_roots(lane, template, name, original):
-    ports = memory()
+    ports = _memory()
     write_files(ports, "crates/other/Cargo.toml")
     team = SimpleNamespace(m={"lanes": [lane]}, c=lambda key, default=None: template)
     ports.here = Path("/tools")
@@ -245,7 +254,7 @@ def test_zone_tests_lane_command_wins_over_roots(lane, template, name, original)
 
 
 def test_owned_folders_select_outer_packages_and_honor_unit_skips():
-    ports = memory()
+    ports = _memory()
     tree = Path("/tree")
     team = TeamStub(tree, [{"name": "tooling", "path": "."}], {"tooling": ["tools", "scripts"]},
                     {"skip_tests": ["tools/guardian"]})

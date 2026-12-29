@@ -13,12 +13,13 @@ def _root_steps(zone_tool, tree: Path, root: str, group: str, kinds: bool) -> tu
     return [path for path in paths if path != real_root], []
 
 
-def step_folders(ports: LandingPorts, tree: str | Path, roots: list[str], group: str, kinds: bool) -> list[str]:
-    zone_tool, tree = ports.zone_tool(), Path(tree)
+def step_folders(ports: LandingPorts, tree: str | Path, roots: list[str], group: str, kinds: bool, *,
+                 memo: dict[Path, str | None] | None = None) -> list[str]:
+    zone_tool, tree, memo = ports.zone_tool(), Path(tree), {} if memo is None else memo
     real_rel, steps, taken, nested = zone_tool.real_rel, [], set(), {}
     for root in (root.strip("/") for root in roots):
         found, covered = _root_steps(zone_tool, tree, root, group, kinds)
-        if package := cargo_package(tree, root, ports=ports):
+        if package := cargo_package(tree, root, ports=ports, memo=memo):
             found = [root]
             nested[real_rel(tree / root, root)[1]] = real_rel(tree / package, package)[1]
         steps += [path for path in dict.fromkeys(real_rel(tree / p, p)[1] for p in found) if path not in taken]

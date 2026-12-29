@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -11,12 +12,13 @@ from landing_cases import memory
 def nested_case():
     ports = memory()
     tree = Path('/tree')
+    ports.git_index.init(str(tree))
     for name in ('crates/atlas/Cargo.toml', 'crates/atlas/src/lib.rs',
                  'crates/atlas/tests/api/main.rs', 'crates/atlas/tests/api/sub/helper.rs',
                  'crates/atlas/tests/other/main.rs', 'crates/atlas/tests/helpers/mod.rs', 'scripts/x/a.py'):
         path = tree / name
         ports.files.ensure_folder(path.parent)
-        ports.files.write_text(path, '')
+        ports.files.write_text(path, '[package]\nname = "atlas"\n' if name.endswith('Cargo.toml') else '')
     real = ports.zone_tool()
     nested = ('crates/atlas/tests/api', 'crates/atlas/src')
     helpers = 'crates/atlas/tests/helpers'
@@ -39,7 +41,8 @@ def root_case(nested_case):
     ports, _ = nested_case
     tree = Path('/workspace')
     ports.files.ensure_folder(tree / 'tests/api')
-    ports.files.write_text(tree / 'Cargo.toml', '')
+    ports.files.write_text(tree / 'Cargo.toml', '[package]\nname = "workspace-root"\n')
+    ports.git_index.init(str(tree))
     ports.files.write_text(tree / 'tests/api/main.rs', '')
     real = ports.zone_tool()
     legs = [('cargo', '.', ('api',))]
@@ -109,3 +112,22 @@ def test_changed_roots(nested_case, folder, files, expected):
 def test_step_folders(request, case, selected, expected):
     ports, tree = request.getfixturevalue(case)
     assert step_folders.step_folders(ports, tree, selected, 'unit', False) == expected
+
+
+def test_zone_tests_scans_each_nested_folder_once_per_plan():
+    ports = memory()
+    tree = Path('/tree')
+    ports.git_index.init(str(tree))
+    ports.files.write_text(tree / 'Cargo.toml', '[package]\nname = "atlas"\n')
+    owned = ['tests/api', 'tests/other']
+    for folder in owned:
+        ports.files.ensure_folder(tree / folder / '.probe')
+        ports.files.write_text(tree / folder / '.probe/helper.rs', '')
+    team = SimpleNamespace(m={'lanes': [{'name': 'z', 'path': '.'}], 'env': {}},
+                           zones={'z': owned}, c=lambda key, default: default)
+    with patch.object(ports.files, 'list_folder', wraps=ports.files.list_folder) as lists:
+        for count in (1, 2):
+            steps = checks.zone_tests(ports, team, tree, 'z', 'post', group='unit', files=())
+            assert [name for name, _ in steps] == ['tests z (tests/api)', 'tests z (tests/other)']
+            for folder in owned:
+                assert sum(call.args[0] == tree / folder / '.probe' for call in lists.call_args_list) == count

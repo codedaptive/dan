@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dan.landing.landing.cargo_package import cargo_package
 from dan.landing.landing.checks import zone_tests
 from landing_cases import memory
 
@@ -28,6 +29,8 @@ def _team(tree, root, env):
                  {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", [], {}, id="case2-unit-only-root"),
     pytest.param("tests/py/unit", {"Cargo.toml": "", "tests/py/unit/test_x.py": ""},
                  {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", [], {}, id="workspace-root-python-unit-only"),
+    pytest.param("tests/api", {"Cargo.toml": "[workspace]\nmembers = []\n", "tests/api/main.rs": ""},
+                 {}, "unit", [], {}, id="virtual-workspace-nested-rust"),
     pytest.param("zone/tests/hook_cases", {"zone/tests/hook_cases/case.json": ""}, {}, "integration", [], {},
                  id="case3-json-only"),
     pytest.param("zone/tests/hook_cases", {"zone/tests/hook_cases/case.json": ""}, {}, "unit", [], {},
@@ -75,6 +78,7 @@ def _team(tree, root, env):
 def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, expected, links):
     ports = memory()
     tree = Path("/tree")
+    ports.git_index.init(str(tree))
     for file, content in files.items():
         path = tree / file
         ports.files.ensure_folder(path.parent)
@@ -82,5 +86,7 @@ def test_zone_tests_select_roots_with_tests_in_group(root, files, env, group, ex
     for link, target in links.items():
         ports.files.ensure_folder((tree / link).parent)
         ports.files.symlink(tree / link, target)
+    if files.get("Cargo.toml") == "[workspace]\nmembers = []\n":
+        assert cargo_package(tree, root, ports=ports) is None
     steps = zone_tests(ports, _team(tree, root, env), tree, "z", "post", group=group, files=())
     assert [name for name, _ in steps] == expected

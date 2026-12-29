@@ -10,6 +10,7 @@ import pytest
 from dan.fakes.ccjin import FakeJin
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
+from dan.fakes.git import FakeGit
 from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.landing.cases.bind_zone_tool import bind_zone_tool
@@ -78,6 +79,7 @@ def memory():
         clock=clock,
         proc=proc,
         launchd=launchd,
+        git_index=FakeGit(clock),
         uid=501,
         here=Path("/repo/bin"),
         python="/bin/python",

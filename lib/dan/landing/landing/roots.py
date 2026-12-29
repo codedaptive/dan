@@ -33,12 +33,13 @@ def test_folder(ports: LandingPorts, tree: str | Path, folder: str, path_lane: b
     )
 
 
-def changed_roots(ports: LandingPorts, tree: str | Path, folder: str, files: Iterable[str]) -> list[str]:
+def changed_roots(ports: LandingPorts, tree: str | Path, folder: str, files: Iterable[str], *,
+                  memo: dict[Path, str | None] | None = None) -> list[str]:
     d = folder.strip("/")
     if d in ("", ".") or any(c in d for c in "*?["):
         return []
     below = [f for f in files if f.startswith(d + "/")]
-    if below and cargo_package(Path(tree), d, ports=ports):
+    if below and cargo_package(Path(tree), d, ports=ports, memo=memo):
         return [d]
     roots = []
     for f in below:
@@ -64,25 +65,26 @@ def _skipped(d, skip):
     return any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)
 
 
-def _left_out(ports: LandingPorts, tree, d, skip):
+def _left_out(ports: LandingPorts, tree, d, skip, memo):
     if _skipped(d, skip):
         return True
-    package = cargo_package(Path(tree), d.strip("/"), ports=ports)
+    package = cargo_package(Path(tree), d.strip("/"), ports=ports, memo=memo)
     return package is not None and _skipped(package, skip)
 
 
-def _owned_roots(ports: LandingPorts, team, tree, zone, skip, files):
+def _owned_roots(ports: LandingPorts, team, tree, zone, skip, files, memo):
     lane = lane_rec(team, zone)
     owned = team.zones.get(zone, [])
     roots = [
-        d for d in owned if test_folder(ports, tree, d, _own_path(lane, d)) and not _left_out(ports, tree, d, skip)
+        d for d in owned
+        if test_folder(ports, tree, d, _own_path(lane, d)) and not _left_out(ports, tree, d, skip, memo)
     ]
     for d in owned:
         if d not in roots and files:
             roots += [
                 r
-                for r in changed_roots(ports, tree, d, files)
-                if r not in roots and not _left_out(ports, tree, r, skip)
+                for r in changed_roots(ports, tree, d, files, memo=memo)
+                if r not in roots and not _left_out(ports, tree, r, skip, memo)
             ]
     return roots
 
@@ -123,10 +125,11 @@ def _reached(ports: LandingPorts, team, tree, roots, files):
 
 
 def test_folders(
-    ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()
+    ports: LandingPorts, team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = (), *,
+    memo: dict[Path, str | None] | None = None,
 ) -> list[str]:
     skip = team.c("skip_tests", []) if group == "unit" else []
-    files = list(files)
-    roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files), skip)
-    roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})))
+    files, memo = list(files), {} if memo is None else memo
+    roots = _with_rust(ports, tree, _owned_roots(ports, team, tree, zone, skip, files, memo), skip)
+    roots = roots_of_group(ports, tree, roots, group, kinds_by_name(team.m.get("env", {})), memo=memo)
     return _reached(ports, team, tree, roots, files) if files else roots

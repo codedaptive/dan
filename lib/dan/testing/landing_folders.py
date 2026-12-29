@@ -24,9 +24,10 @@ def refuse(message, code=5):
 def folder_case(*roots, **services):
     clock = FakeClock(100)
     files = FakeFiles(*roots, clock=clock)
+    git = FakeGit(clock, files=files)
     return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, child_env=dict, clock=clock, files=files, proc=FakeProc(clock, files=files),
-                           git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
-                           GATE=3, CONFLICT=2, **{"pid": 1, "promotion": FakePolicy([]), **services})
+                           history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse, GATE=3, CONFLICT=2,
+                           **{"git_history": git, "git_index": git, "pid": 1, "promotion": FakePolicy([]), **services})
 
 
 def request_case():
