@@ -63,6 +63,20 @@ from dan.seat.read_codex_turn import read_codex_turn
             "type": "message", "role": "assistant", "phase": "final_answer",
             "content": [{"type": "output_text", "text": "Finished"}]}},
     ], 400_000, (0, None, None, None, "Finished", None, None, None, None), id="final-answer-without-completion"),
+    pytest.param([
+        {"type": "event_msg", "timestamp": "1970-01-01T00:00:25Z", "payload": {"type": "turn_aborted"}},
+    ], 400_000, (0, None, None, None, "", None, None, None, 25.0), id="aborted-turn"),
+    pytest.param([
+        {"type": "response_item", "timestamp": "1970-01-01T00:00:20Z", "payload": {
+            "type": "message", "role": "assistant", "phase": "final_answer",
+            "content": [{"type": "output_text", "text": "Partial text"}]}},
+        {"type": "event_msg", "timestamp": "1970-01-01T00:00:25Z", "payload": {"type": "turn_aborted"}},
+    ], 400_000, (0, None, None, None, "Partial text", None, None, None, 25.0), id="answer-then-abort"),
+    pytest.param([
+        {"type": "event_msg", "timestamp": "1970-01-01T00:00:21Z", "payload": {
+            "type": "task_complete", "last_agent_message": "Finished"}},
+        {"type": "event_msg", "payload": {"type": "turn_aborted"}},
+    ], 400_000, (0, None, None, None, "Finished", None, None, 21.0, 21.0), id="untimed-abort"),
 ])
 def test_read_codex_turn(records, tail, expected):
     files = FakeFiles("/rollouts", clock=FakeClock())

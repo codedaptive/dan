@@ -2,7 +2,6 @@
 """Data contracts shared across loaders and program boundaries."""
 import json
 from dataclasses import FrozenInstanceError
-from pathlib import Path
 
 import pytest
 
@@ -13,7 +12,7 @@ from dan.model.patrol import LEAD_IN, ROUTING, TEXT
 from dan.model.queue import Config
 from dan.model.records import Finding, QueueEntry, Receipt, Request, Scan, TranscriptRecord
 from dan.model.scheduler import READY, START_GRACE_S
-from dan.model.team import Session, Team, Zone
+from dan.model.team import Team, Zone
 
 
 @pytest.mark.parametrize("token, after, before", [
@@ -41,11 +40,6 @@ def test_record_shapes():
             TranscriptRecord(type="user")]
     assert all(type(row) is dict for row in rows)
     assert json.loads(json.dumps(rows)) == rows
-
-
-def test_seat():
-    seat = Session("api", "Lead-api", "lane", "api", Path("repo"))
-    assert (seat.key, seat.display, seat.kind, seat.agent, seat.cwd) == ("api", "Lead-api", "lane", "api", Path("repo"))
 
 
 def test_independent_scans():
