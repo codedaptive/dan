@@ -1737,7 +1737,13 @@ unchanged by anything here.
   a Codex seat's mail waits in the queue until its `.thread.json` is written, then goes by `codex queue` (1.2 pilot,
   loop #64958; G4). §13.4's first-prompt rule (ADR 2077) therefore does not apply to a Codex start.
 - **Resume** is `codex resume <thread id>` with the same flags, the thread taken from the seat's `.thread.json`
-  record (ADR 0244). A seat with no thread record starts fresh.
+  record (ADR 0244). A seat with no thread record starts fresh. A present record without a nonempty string
+  `thread_id` refuses the launch.
+- **Delivery implementation.** The Codex delivery path waits when the thread record is missing, malformed, has no
+  nonempty thread ID, or predates the current start. If the queue transport is absent, declines the message or refuses
+  it, the scheduler logs the fault and types through hc; the delivery record identifies `codex queue` or `hc`. A bare
+  runtime `/compact` goes through hc rather than the queue. These delivery and first-prompt branches currently depend
+  on `Session.harness`; when it is absent they use the Claude default, so the manifest-to-session wiring remains needed.
 - **Handoffs** use the same verb and store (§10.8.3); the first prompt names `handoff --read` as for Claude.
 
 ### 17.4 Reading turns and status
@@ -1749,7 +1755,10 @@ unchanged by anything here.
   and presses keys as for Claude.
 - **An unknown screen holds mail on a Codex seat** (loop inventory 3b). Until Codex's detectors are proven, any
   screen the readers do not recognise holds delivery, so mail is never typed into a Codex approval or trust prompt.
-  A Claude seat keeps today's rule.
+  A Claude seat keeps today's rule. The Codex 0.179.0 reader recognises an empty input box and its approval prompt;
+  it leaves a hook-trust prompt unanswered and logs it once per episode. When confirming a No, the scheduler reads the
+  whole Codex screen and sends Enter only if the Codex cursor is on the No row; it never sends Escape for confirmation.
+  Selecting a Codex seat without a supplied Codex screen reader raises an error rather than using the Claude reader.
 - **Features that read a transcript** (API-error retry, model switch, idle refresh, redelivery, the dead-helper check)
   read Codex's rollout through `read_codex_turn` (loop inventory 4b-4d). One with no Codex form yet is off for Codex
   seats and named in the seat's run record, never run against a Claude path.
