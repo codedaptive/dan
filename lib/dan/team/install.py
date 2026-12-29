@@ -8,9 +8,9 @@ import re
 from pathlib import Path
 
 from dan.manifest import reader
+from dan.paths.default_path import DEFAULT_PATH
 
 
-DEFAULT_PATH = "~/.codeteam/install.toml"
 KNOWN_HARNESSES = ("claude_code", "codex")
 DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
 _BIN_KEYS = {"path", "version"}
