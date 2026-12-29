@@ -90,10 +90,11 @@ from pathlib import Path
 from dan.adapters.net import HttpNet
 from dan.program.session import open_session, prepare_session_environment, runtime_ports
 from dan.runtime.commands import Commands
+from dan.team.install import DEFAULT_PATH
 
 
 def codeteam(root: Path, argv: list[str]) -> None:
-    args = Commands.parse(__doc__, argv)
+    args = Commands.parse(__doc__, argv, DEFAULT_PATH)
     prepare_session_environment(
         ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check", "decide", "milestone",
                              "codex-trust-copy"}

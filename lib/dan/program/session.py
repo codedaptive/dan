@@ -30,7 +30,7 @@ from dan.program.tools import find_tool
 from dan.program.wujiflow import workflow
 from dan.runtime.session import Session
 from dan.runtime.supervisor import Supervisor
-from dan.team.install import install_record
+from dan.team.install import DEFAULT_PATH, install_record
 from dan.transcripts.read_tail import read_tail
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -204,6 +204,7 @@ def open_session(ports, usage):
     session.land_module = ports.land_module
     session.install_record = partial(install_record, files=ports.files)
     session.usage = usage
+    session.install_path_default = DEFAULT_PATH
     session.API_RESUME_PER_RUN = ports.resume_limit
     session.LAUNCH_AGENTS = ports.agents
     session.AUTO_MODE_ENVIRONMENT = session.launch_environment()

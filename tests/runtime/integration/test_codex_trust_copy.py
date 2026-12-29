@@ -165,8 +165,10 @@ trusted_content_hash = "content"
                             env={"HOME": str(home), "CODEX_HOME": str(codex_home),
                                  "PATH": os.environ.get("PATH", "/usr/bin:/bin")})
     if case in {"missing-profile", "other-team-only"}:
-        assert result.returncode != 0
-        assert "approval" in (result.stderr + result.stdout).lower()
+        assert result.returncode == 1
+        assert result.stderr.startswith("codex-trust-copy:")
+        assert ("[Errno 2]" if case == "missing-profile"
+                else "no valid hook approval for ccdan@dan-selected") in result.stderr
         assert config.read_text() == original
         assert host_install.read_text() == host_original
         assert override.read_text() == override_original
