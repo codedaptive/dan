@@ -41,7 +41,8 @@ def test_pass_without_g7_run_publishes_only_on_by_hand_evidence(
     base = ports.git_history.commit(str(team.repo), "base", allow_empty=True)
     ports.git_history.checkout(str(team.repo), base, detached=True)
     team.lab = False
-    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
+    team.local_only = True
+    team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}, "local_only": True}
     tip = "tip"
     ports.history.wuji.trees[tip] = {}
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)

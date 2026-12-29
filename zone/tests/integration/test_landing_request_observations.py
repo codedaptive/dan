@@ -9,6 +9,7 @@ from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.positions.guard import record_positions
 from dan.landing.records.evidence import add_evidence
+from dan.landing.records.publication_reader import PublicationReader
 from dan.testing.landing_folders import exit_code, joined
 from test_land_zone_push import zone_push_case
 from test_landing_backout_record import _batch, _git
@@ -51,7 +52,15 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     assert landed != base
     assert _git(repo, "rev-parse", "refs/heads/main") == base
     assert "published" not in json.loads(record_path.read_text())
+    reader = PublicationReader(ports.files, team.dir / "wo")
+    assert reader.observe("A", "work") is None
     if outcome == "landed":
+        team.save_wo({"wo": "open", "zone": "A"})
+        team.wo_file("unreadable").mkdir()
+        team.wo_file("invalid").write_text("{invalid json")
+        assert reader.observe("A", "open") is None
+        assert reader.observe("A", "unreadable") is None
+        assert reader.observe("A", "invalid") is None
         return
 
     verdict = "pass" if outcome == "published" else "fail"
@@ -78,6 +87,10 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert record["published"].get("change_id") == change
         assert record["published"].get("time")
         assert record["published"].get("read_back") == "local"
+        assert {key: record["published"][key] for key in ("state", "step", "reason")} == {
+            "state": "published", "step": None, "reason": None,
+        }
+        assert reader.observe("A", "work") == ("published", None, None)
     else:
         assert _git(repo, "rev-parse", "refs/heads/main") == base
         assert _git(repo, "rev-parse", "refs/heads/integration") == base
@@ -86,8 +99,15 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert not approval.exists()
         assert "published" not in record
         assert "landed_commit" not in record and "landed_at" not in record
-        assert "failure" in record
-        assert all(record["failure"].get(key) for key in ("step", "reason", "evidence"))
+        assert record["failure"] == {
+            "state": "failed", "step": "combined-tests",
+            "reason": f"{change} failed: A:1 broken; it comes back to the zone with the same change ID to fix and squash again",
+            "evidence": ["A:1 broken"],
+        }
+        assert reader.observe("A", "work") == (
+            "failed", "combined-tests",
+            f"{change} failed: A:1 broken; it comes back to the zone with the same change ID to fix and squash again",
+        )
 
 
 @pytest.mark.parametrize("case", ["read-back-mismatch"])
@@ -104,5 +124,10 @@ def test_zone_push_pending_observation(zone_push_case, capsys, case):
     record = json.loads(c.team.wo_file("APP").read_text())
     assert record.get("joined")
     assert "push_pending" in record
-    assert record["push_pending"].get("commit") == tip
+    assert record["push_pending"] == {
+        "state": "push-pending", "step": None, "reason": None, "commit": tip,
+    }
     assert "published" not in record
+    assert PublicationReader(c.ports.files, c.team.dir / "wo").observe("app", "APP") == (
+        "push-pending", None, None,
+    )

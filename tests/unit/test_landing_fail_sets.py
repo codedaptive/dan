@@ -52,8 +52,8 @@ def test_fail_batch_keeps_partner_sets(base_red_case, monkeypatch, case):
     failing_indexes = [0, 2, 4, 6] if case == "none-whole" else [0, 2]
     failures = {i: f"tests/{zones[i]}/test_own.py:3 test_own_red" for i in failing_indexes}
     landings = []
-    emitted = []
-    ports.emit = emitted.append
+    emitted, errors = [], []
+    ports.emit = lambda text, **kwargs: (errors if kwargs.get("file") else emitted).append(text)
     ports.jin.tests_for = Mock(return_value=[])
 
     def land_batch(ports, team, changes, *, zones):
@@ -135,8 +135,8 @@ def test_off_path_fail_keeps_held_out(base_red_case, monkeypatch, case):
                    "disputed": False, "answered": False, "result_id": "result"}],
         "refusal": None, "findings": [], "feedback": [],
     })
-    landings, emitted = [], []
-    ports.emit = emitted.append
+    landings, emitted, errors = [], [], []
+    ports.emit = lambda text, **kwargs: (errors if kwargs.get("file") else emitted).append(text)
 
     def land_batch(ports, team, changes, *, zones):
         landings.append(changes)
