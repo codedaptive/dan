@@ -1,6 +1,7 @@
 import json
 from argparse import Namespace
 from contextlib import nullcontext
+from dataclasses import dataclass, fields, replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,6 +9,7 @@ import pytest
 
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.model.errors import JjError
+from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
 
 
@@ -34,7 +36,7 @@ def attempt_case(landing_case):
     ports.exclude = Mock()
     ports.actor = "coordinator"
     ports.rejection_history = SimpleNamespace(entry_for_order=Mock(), consume=Mock())
-    ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}))
+    ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}), order=Mock(return_value=None))
     ports.promotion_store = team.root / "ccwko/store"
     ports.promotion = SimpleNamespace(correction=Mock())
     intent = SimpleNamespace(goal="Saved goal", part="feature-part", parent=None, dependencies=())
@@ -50,7 +52,7 @@ def attempt_case(landing_case):
 @pytest.mark.parametrize(
     "case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
              "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired",
-             "retired-predecessor", "checkout-retry"]
+             "retired-predecessor", "checkout-retry", "missing-successor"]
 )
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
@@ -85,10 +87,11 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         if case == "unrelated-retired":
             existing = existing.with_suffix(".retired.json")
         ports.files.write_text(existing, '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}')
-    args = Namespace(attempt_of="previous", zone="app",
-                     wo="different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
+    args = Namespace(attempt_of="previous", zone=None if case == "missing-successor" else "app",
+                     wo=None if case == "missing-successor" else
+                     "different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
     if case in ("absent", "unauthorized", "ambiguous", "successor-mismatch", "consumed-different",
-                "unrelated-live", "unrelated-retired"):
+                "unrelated-live", "unrelated-retired", "missing-successor"):
         with pytest.raises(SystemExit) as refusal:
             cmd_wo_cut(ports, team, args)
         assert refusal.value.code != 0
@@ -152,9 +155,12 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             assert ports.history.add_request_folder.call_count == 1
             assert ports.feature_policy.cut.call_count == 1
             assert ports.rejection_history.consume.call_count == 1
-    ports.rejection_history.entry_for_order.assert_called_with(
-        "previous", team_root=team.root, successor=args.wo
-    )
+    if case == "missing-successor":
+        ports.rejection_history.entry_for_order.assert_not_called()
+    else:
+        ports.rejection_history.entry_for_order.assert_called_with(
+            "previous", team_root=team.root, successor=args.wo
+        )
     ports.promotion.correction.assert_not_called()
 
 
@@ -213,3 +219,111 @@ def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted)
         ports.history.add_request_folder.assert_not_called()
         assert json.loads(ports.files.read_text(feature_file))["parent"]["children"] == children
     assert team.wo("previous") == predecessor
+
+
+@pytest.mark.parametrize("feature,case,difference", [
+    (feature, case, None) for feature in (False, True) for case in ("new", "match", "save-retry")
+] + [
+    (feature, "mismatch", difference)
+    for feature in (False, True)
+    for difference in ("group", "goal", "done_when", "attempt_of") + (("parent", "dependencies") if feature else ())
+])
+def test_cmd_wo_cut_attempt_policy_identity(attempt_case, capsys, feature, case, difference):
+    @dataclass(frozen=True)
+    class OrderIdentity:
+        order: str
+        group: str
+        parent: str | None
+        goal: str
+        done_when: str
+        attempt_of: str | None
+        dependencies: tuple[str, ...]
+
+        def differences(self, other):
+            return tuple(field.name for field in fields(self) if getattr(self, field.name) != getattr(other, field.name))
+
+    ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
+    ports.rejection_history.entry_for_order.return_value = entry
+    feature_file = team.dir / "v55-features.json"
+    if feature:
+        entry.intent.parent = "parent"
+        entry.intent.dependencies = ("producer",)
+        ports.git_history.init(str(team.repo))
+        commit = ports.git_history.commit(team.repo, "producer", allow_empty=True)
+        ports.git_history.create_branch(team.repo, "zone/producer-zone", commit)
+        ports.git_history.create_branch(team.repo, "req/producer-zone/rwt-producer", commit)
+        ports.wuji_base = lambda path: "merge-tip"
+        ports.proc.programs["git"] = lambda inv: (0, Result(0, b"" if "diff" in inv.argv else b"zone-tip\n"))
+        children = [
+            {"id": "previous", "parent": "parent", "group": "app", "state": "closed",
+             "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False},
+            {"id": "producer", "parent": "parent", "group": "producer-zone", "state": "closed",
+             "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False, "joined": commit},
+        ]
+        team.save_record(feature_file, {"parent": {"parent": "parent", "children": children, "parent_ready": False}})
+        view = SimpleNamespace(children=[SimpleNamespace(id="previous", attempt_of=None),
+                                         SimpleNamespace(id="saved-successor", attempt_of="previous")],
+                               current_attempt=lambda child: "saved-successor" if child == "previous" else child)
+        ports.feature_policy.feature = Mock(return_value=view)
+    expected = OrderIdentity("saved-successor", "app", "parent" if feature else None, "Saved goal", "Saved done",
+                             "previous", ("producer",) if feature else ())
+    foreign_values = {"group": "foreign-zone", "goal": "Foreign goal", "done_when": "Foreign done",
+                      "attempt_of": "other-previous", "parent": "foreign-parent", "dependencies": ("other",)}
+    foreign = replace(expected, **{difference: foreign_values[difference]}) if difference else expected
+    orders = {expected.order: foreign if case == "mismatch" else expected} if case in ("match", "mismatch") else {}
+    ports.feature_policy.order = Mock(side_effect=lambda order, *, store: orders.get(order))
+
+    def register(order, *, store, group, goal, done_when, at, actor, parent=None, depends_on=(), attempt_of=None, **kwargs):
+        if order in orders:
+            raise PolicyFault("record-exists")
+        orders[order] = OrderIdentity(order, group, parent, goal, done_when, attempt_of, tuple(depends_on))
+        return {}
+
+    ports.feature_policy.cut = Mock(side_effect=register)
+    save_wo = team.save_wo
+    if case == "save-retry":
+        def save_once(record):
+            if record.get("wo") == "saved-successor" and not team.save_wo.failed:
+                team.save_wo.failed = True
+                raise ValueError("save interrupted")
+            return save_wo(record)
+
+        team.save_wo = Mock(side_effect=save_once)
+        team.save_wo.failed = False
+    else:
+        team.save_wo = Mock(wraps=save_wo)
+    previous = ports.files.read_bytes(team.wo_file("previous"))
+    feature_before = ports.files.read_bytes(feature_file) if feature else None
+    args = Namespace(attempt_of="previous", zone="app", wo="saved-successor")
+    if case == "mismatch":
+        with pytest.raises(SystemExit) as refusal:
+            cmd_wo_cut(ports, team, args)
+        assert refusal.value.code != 0
+        diagnostic = capsys.readouterr().err
+        assert difference in diagnostic
+        if feature:
+            assert ports.files.read_bytes(feature_file) == feature_before
+        team.save_wo.assert_not_called()
+        ports.feature_policy.cut.assert_not_called()
+        ports.history.add_zone_folder.assert_not_called()
+        ports.history.add_request_folder.assert_not_called()
+        ports.rejection_history.consume.assert_not_called()
+        assert not ports.files.exists(team.wo_file("saved-successor"))
+        assert not ports.files.exists(path)
+    else:
+        if case == "save-retry":
+            with pytest.raises((ValueError, SystemExit)):
+                cmd_wo_cut(ports, team, args)
+            assert orders == {"saved-successor": expected}
+            assert not ports.files.exists(team.wo_file("saved-successor"))
+            ports.rejection_history.consume.assert_not_called()
+        cmd_wo_cut(ports, team, args)
+        assert orders == {"saved-successor": expected}
+        assert ports.feature_policy.cut.call_count == (0 if case == "match" else 1)
+        assert ports.files.exists(path)
+        assert team.wo("saved-successor")["goal"] == "Saved goal"
+        assert ports.history.add_request_folder.call_count == 1
+        ports.rejection_history.consume.assert_called_once_with(
+            "opaque-root", "submission-a", successor="saved-successor", team_root=team.root
+        )
+    assert ports.files.read_bytes(team.wo_file("previous")) == previous
