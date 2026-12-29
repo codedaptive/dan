@@ -1708,7 +1708,9 @@ unchanged by anything here.
 ### 17.2 Launch, model and effort
 
 - **The launch line** is §33 step 1's, written into the seat's launch script by `Team.write_launch_script` in place of
-  the Claude line: the Codex binary from the install record (never an alias or wrapper),
+  the Claude line: the Codex binary from the install record, `install.toml`'s `[codex] path` (an absolute path, never an alias or
+  wrapper), with the version it was checked at in `[codex] version`; the table sits beside `[codex.hooks_sha256]`,
+  and `[harness] codex` stays a boolean. 1.2's `[harness.codex]` table is not read,
   `-C <seat folder> -p <checked profile snapshot> -m <model> -s danger-full-access -a never`, with the team's own
   `CODEX_HOME` exported. The script is started under hc exactly as a Claude seat's is.
 - **The profile and policy** follow §33 step 1: the host policy `~/.codeteam/codex-launch-policy.toml`, the team's
@@ -1773,7 +1775,10 @@ unchanged by anything here.
 Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no installer; init does it.
 
 1. **The approval run.** Once per team, and again whenever the installed plugin's hooks change, a person approves the
-   plugin's hooks in one Codex session that init opens in the team's `CODEX_HOME` with the approval profile. Codex
+   plugin's hooks in one Codex session run in the team's `CODEX_HOME` with the approval profile. While
+   `[codex.hooks_sha256]` for the team is missing or stale, init prints that session's exact command line and stops
+   before the landing entries; it does not open the session itself. The person runs it, and init's rerun does the copy
+   below and records the hash. Codex
    records hook trust only from its own prompt; Dan never presses it and never uses `--dangerously-bypass-hook-trust`.
 2. **The copy** (runtime, `init`): from that approval profile's bytes, init copies into the team's
    `$CODEX_HOME/config.toml` only:

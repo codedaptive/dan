@@ -28,3 +28,7 @@ crate is selected, so there is no duplicate run.
 The no-target case follows Bob's constraint (#18643: no unrelated siblings), which governs over the "else `--tests`"
 in the first text and in decision 10b1d704: an owned nested folder with no test target of its own gets no leg and is
 reported empty. `--tests` would run every integration target in the package, siblings included.
+
+## Amendment 3 (2026-12-29, Designer-Dan2x; fix-forward tpvsspxs#1)
+
+Zone SPEC 'Nested Rust landing roots' now states how Land's `cargo_package` finds the package, as built: `package_of` over Cargo manifests only, the worktree root allowed, a git-tracked `pyproject.toml` child as a boundary; the package must be a real Cargo package (`is_cargo_package`, so a virtual workspace is excluded); a folder holding `Package.swift` is never nested. The earlier text said the manifest was not parsed.

@@ -44,3 +44,15 @@ verb, with hook equivalents through the map.
 plugin's hook-trust tables and `[tui]` plus project trust, runtime hashes the highest installed plugin version's
 `hooks/hooks.json`, and shared's writer records it per team under `[codex.hooks_sha256]` because `install.toml` is
 host-wide. Hooks writes `.thread.json`; loop reads it.
+
+## Amendment 4 (2026-12-28, Designer-Dan2x; Orc-Dan2x #19343, demo gap X7)
+
+§17.2 names the install record's key for the Codex binary: `install.toml`'s `[codex]` table holds `path` and
+`version`, beside `[codex.hooks_sha256]`. `[harness] codex` stays a boolean, and 1.2's `[harness.codex]` table is not
+read. The spec said the binary came from the install record but named no key for it.
+
+## Amendment 5 (2026-12-28, Designer-Dan2x; Orc-Dan2x #19353 Chose)
+
+§17.6 item 1: init prints the approval run's command line and stops before the landing entries while the team's
+`[codex.hooks_sha256]` is missing or stale; a person runs it and init's rerun copies the trust and records the hash.
+Init does not open the session itself, which keeps the approval a person's act in their own terminal.
