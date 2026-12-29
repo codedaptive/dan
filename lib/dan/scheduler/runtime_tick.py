@@ -16,6 +16,7 @@ from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
+from .first_mail_ride import first_mail_ride
 from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
@@ -167,6 +168,7 @@ def tick(self):
         rec = st.get(k, {})
         if status.get(k) != "absent" and (status.get(k) == "blocked" or rec.get("prompt_since")
                                           or rec.get("view") or rec.get("draft_since")
+                                          or rec.get("enter_pending")
                                           or rec.get("stopping_at") and not rec.get("exit_confirmed")):
             try:
                 self.screen_hold(s, st)
@@ -198,29 +200,33 @@ def tick(self):
             self.refresh_at_point(status, st, now, held, sessions, between)
         except Exception as e:
             self.log(f"refresh_at_point: {type(e).__name__}: {e}")
-    # Take one queue snapshot after the hook check so its first command can go this tick.
     pending = {}
-    waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
+    waiting_n = {}
+    first_due = {}
+    bundle_rides = set()
     for m in self.store.pending(held=True):
         waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
         if m["state"] != "queued":
-            continue            # held: it waits for a change in its session (released above), not for a tick
+            continue
         rec = st.get(m["target"], {})
         if rec.get("no_turn"):
-            continue            # nothing is prompted until the episode ends
+            continue
         if rec.get("refresh_mids") and m["id"] not in rec["refresh_mids"]:
-            continue            # even older mail waits until the resume turn ends
+            continue
         if status.get(m["target"]) == "absent" and not wakes(m, rec):
             continue
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
+        if first_mail_ride(self, m, rec, first_due):
+            bundle_rides.add(m["id"])
     if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
         between = {k for k in between if st[k].get("refresh_mids")}
     acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                 self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                 held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
-                keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
+                keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between,
+                bundle_rides=bundle_rides)
     acts = restart_acts(list(sessions), status, st, now, turn_ends, held=held, acts=acts)
     if self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)():
         # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
