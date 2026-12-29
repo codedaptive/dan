@@ -44,6 +44,8 @@ def _times(records: list[tuple]) -> tuple[float | None, float | None]:
                 last = _text(payload.get("last_agent_message"))
                 turn_end_at = epoch(timestamp)
                 answer_at = turn_end_at if last and (last != said or said_at is None) else said_at
+            case "event_msg", {"type": "turn_aborted"} if (aborted_at := epoch(timestamp)) is not None:
+                answer_at, turn_end_at = None, aborted_at
     return answer_at, turn_end_at
 
 
