@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import remove, zit
-from dan.landing.queue import commands, members
+from dan.landing.queue import commands
 from dan.landing.review import merge
 from dan.landing.shared import findings
 from dan.landing.wo_trees import cut
@@ -47,25 +47,19 @@ def test_orc_cut_passes_request_metadata_and_prints_only_path(request_case, monk
     assert capsys.readouterr() == (f"{folder}\n", "")
 
 
-@pytest.mark.parametrize("queued", [False, True])
-def test_orc_git_refusal_precedes_any_merge(request_case, monkeypatch, queued, capsys):
+def test_orc_git_refusal_precedes_any_merge(request_case, monkeypatch, capsys):
     team, ports = request_case
     team.v55 = False
     team.save_wo({"wo": "w", "zone": "orc", "tree": "t"})
     refusal = "w: use the request folder"
     ports.v54_orc_refusal = Mock(return_value=refusal)
-    if queued:
-        path = team.dir / "queue/w.json"
-        ports.files.write_text(path, json.dumps(dict(wo="w", wos=["w"], tip="T")))
-        ports.lane_entry_refused = Mock(return_value=False)
-        aside = Mock()
-        monkeypatch.setattr(merge, "set_aside_entry", aside)
-        assert merge.land_entry(team, path, ports=ports) == 5
-        aside.assert_called_once_with(team, path, refusal, ports=ports)
-    else:
-        with pytest.raises(SystemExit) as exc:
-            members.checked_members(team, ["w"], ports=ports)
-        assert exc.value.code == 5
+    path = team.dir / "queue/w.json"
+    ports.files.write_text(path, json.dumps(dict(wo="w", wos=["w"], tip="T")))
+    ports.lane_entry_refused = Mock(return_value=False)
+    aside = Mock()
+    monkeypatch.setattr(merge, "set_aside_entry", aside)
+    assert merge.land_entry(team, path, ports=ports) == 5
+    aside.assert_called_once_with(team, path, refusal, ports=ports)
     assert capsys.readouterr() == ("", refusal + "\n")
     assert not ports.proc.processes
 
@@ -165,7 +159,7 @@ def test_recut_cannot_replace_or_move_a_folder(request_case, zone, present):
     assert refusal.value.code == 5 and team.wo("w") == rec
 
 
-@pytest.mark.parametrize("operation", ["pull", "retire", "land", "set"])
+@pytest.mark.parametrize("operation", ["pull", "retire"])
 def test_git_operations_refuse_workspaces_before_work(request_case, operation, capsys):
     from dan.landing.wo_trees import pull
 
@@ -177,10 +171,8 @@ def test_git_operations_refuse_workspaces_before_work(request_case, operation, c
     with pytest.raises(SystemExit) as refusal:
         if operation == "pull":
             pull.wo_pull(ports, team, rec)
-        elif operation == "retire":
-            commands.cmd_wo_retire(team, args, ports=ports)
         else:
-            members.checked_members(team, ["other", "w"] if operation == "set" else ["w"], ports=ports)
+            commands.cmd_wo_retire(team, args, ports=ports)
     assert refusal.value.code == 5 and team.wo("w") == rec and not ports.proc.processes
     text = capsys.readouterr().err
     assert "w is a v5.5 request folder" in text

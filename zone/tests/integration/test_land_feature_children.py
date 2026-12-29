@@ -1,14 +1,49 @@
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from dan.landing.checks.command import tool_check
 from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
+from dan.landing.folders.zit import cmd_zit
+from dan.landing.feature_error import FeatureError
+from dan.landing.main.cli import parser
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, remote_refs
+
+
+@pytest.mark.parametrize(
+    "child,producer,dependencies,expected_code",
+    [("B", "missing", ("A",), 3), ("A", "B", ("A",), 3),
+     ("B", "A", (), None), ("B", "A", ("A",), None)],
+    ids=["unknown-producer", "cycle", "add-twice", "existing-dependency"],
+)
+def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependencies, expected_code):
+    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    features = c.ports.features
+    features.cut("A", "P", "web", ())
+    features.cut("B", "P", "app", dependencies)
+    if expected_code is not None:
+        with pytest.raises(FeatureError) as error:
+            features.add_dependency(child, producer)
+        assert error.value.code == expected_code
+    else:
+        features.add_dependency(child, producer)
+        features.add_dependency(child, producer)
+        children = {item.id: item for item in features.feature("P").children}
+        assert tuple(children["B"].dependencies) == ("A",)
+        assert tuple(children["B"].unmet_dependencies) == ("A",)
+
+
+def test_feature_missing_parent(tmp_path, monkeypatch):
+    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    with pytest.raises(FeatureError) as error:
+        c.ports.features.feature("missing")
+    assert error.value.code == 4
 
 
 @pytest.mark.parametrize(
@@ -26,8 +61,9 @@ def test_cmd_wo_cut_feature_children(tmp_path, monkeypatch, dependencies, expect
     c.ports.features.cut("A", "P", "web", ())
     c.ports.features.cut("B", "P", "web", ("A",))
 
-    args = SimpleNamespace(zone="app", wo="D", goal="consumer", done="consumer builds",
-                           parent="P", depends_on=list(dependencies), paths=None)
+    args = parser().parse_args([str(c.team.manifest), "wo-cut", "app", "D", "--goal", "consumer",
+                                "--done", "consumer builds", "--parent", "P",
+                                *(word for dependency in dependencies for word in ("--depends-on", dependency))])
     assert exit_code(cmd_wo_cut, c.ports, c.team, args) == 0
     tree = Path(c.team.wo("D")["tree"])
     names = c.git(tree, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
@@ -38,6 +74,76 @@ def test_cmd_wo_cut_feature_children(tmp_path, monkeypatch, dependencies, expect
     assert tuple(child.dependencies) == dependencies
     assert tuple(child.unmet_dependencies) == dependencies
     assert c.tree.exists()
+
+
+@pytest.mark.parametrize(
+    "child,dependencies,change",
+    [("B", ("A",), "none"), ("C", (), "none"),
+     ("B", ("A",), "producer"), ("B", ("A",), "docs")],
+    ids=["consumer", "independent", "producer-changed", "unrelated-docs"],
+)
+def test_cmd_zit_feature_children(tmp_path, monkeypatch, capsys, child, dependencies, change):
+    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    web = tmp_path / "zwt/web"
+    app = tmp_path / "zwt/app"
+    c.ports.history.wuji.zone_folder(c.repo, "web", web)
+    (web / "web/producer").write_text("producer\n")
+    c.git(web, "add", "web/producer")
+    c.git(web, "commit", "-m", "producer side")
+    (app / "app/tests/integration").mkdir(parents=True)
+    (app / "app/tests/integration/test_feature.py").write_text("def test_feature(): pass\n")
+    c.git(app, "add", "app/tests/integration/test_feature.py")
+    c.git(app, "commit", "-m", "zone test")
+    features = c.ports.features
+    features.cut("A", "P", "web", ())
+    if child == "B":
+        features.close("A")
+    else:
+        features.cut("B", "P", "web", ("A",))
+    args = parser().parse_args([str(c.team.manifest), "wo-cut", "app", child, "--goal", "work",
+                                "--done", "zone passes", "--parent", "P",
+                                *(word for dependency in dependencies for word in ("--depends-on", dependency))])
+    assert exit_code(cmd_wo_cut, c.ports, c.team, args) == 0
+    features.cut("D", "P", "web", ("B",))
+    tree = Path(c.team.wo(child)["tree"])
+    (tree / "app/child").write_text("consumer\n")
+    c.ports.history.wuji.save(tree, ("app/child",), "child work")
+    assert tool_check(c.ports, c.team, tree, child, []) == 0
+    assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo=child)) == 0
+    marker = tmp_path / "g4-inputs"
+    producer_check = "cat web/producer" if dependencies else "test ! -e web/producer"
+    command = f"cat app/child > {shlex.quote(str(marker))} && {producer_check} >> {shlex.quote(str(marker))}"
+    c.team.cfg["test"] = f"sh -c {shlex.quote(command)}"
+    tip = c.git(c.repo, "rev-parse", "zone/app")
+
+    if change != "none":
+        hook = c.remote / "hooks/post-receive"
+        hook.write_text('#!/bin/sh\nwhile read old new ref; do git update-ref "$ref" "${new}^"; done\n')
+        hook.chmod(0o755)
+    assert exit_code(cmd_zit, c.ports, c.team, SimpleNamespace(zone="app", fresh=True)) == (7 if change != "none" else 0)
+    assert marker.read_text() == ("consumer\nproducer\n" if dependencies else "consumer\n")
+    if change != "none":
+        hook.unlink()
+        if change == "producer":
+            (web / "web/producer").write_text("changed producer\n")
+            c.git(web, "add", "web/producer")
+            c.git(web, "commit", "-m", "change producer")
+        else:
+            (c.repo / "docs").mkdir()
+            (c.repo / "docs/note.md").write_text("unrelated\n")
+            c.git(c.repo, "add", "docs/note.md")
+            c.git(c.repo, "commit", "-m", "unrelated documentation")
+        assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app")) == (3 if change == "producer" else 0)
+        if change == "producer":
+            assert tree.exists()
+            assert exit_code(cmd_zit, c.ports, c.team, SimpleNamespace(zone="app", fresh=True)) == 0
+            assert marker.read_text() == "consumer\nchanged producer\n"
+    assert remote_refs(c)["refs/heads/zone/1.x/app"] == tip
+    assert not tree.exists()
+    children = {item.id: item for item in features.feature("P").children}
+    assert children[child].state == "closed"
+    assert tuple(children["D"].unmet_dependencies) == (() if child == "B" else ("B",))
+    assert not features.feature("P").parent_ready
 
 
 @pytest.mark.parametrize(

@@ -64,22 +64,6 @@ def test_hand_edits_to_a_merge_stay_in_review(shared_files, monkeypatch, merged,
     git.assert_called_once_with(ports, team.repo, "merge-tree", "--write-tree", "first", "second", check=False)
 
 
-@pytest.mark.parametrize("moved", [True, False])
-def test_queued_order_only_suggests_cancel_for_moved_branch(shared_files, moved, capsys):
-    from dan.landing.queue.members import _refuse_unlandable_set
-
-    team, ports = review_case(shared_files)
-    ports.lane_branch_head = Mock()
-    ports.lane_entry_moved = Mock(return_value=[("w", "a" * 40, "1" * 40)] if moved else [])
-    ports.save_record(team.dir / "queue/one.json", dict(wo="w", wos=["w"], tip="1" * 40))
-    with pytest.raises(SystemExit) as refusal:
-        _refuse_unlandable_set(team, ["first", "w"], ports=ports)
-    text = capsys.readouterr().err
-    assert refusal.value.code == 5 and "w is already queued" in text
-    assert ("1111111111 -> aaaaaaaaaa" in text) == moved
-    assert ("land-cancel w, then land w" in text) == moved
-
-
 def test_moved_tip_refuses_before_merging_and_keeps_entry(shared_files):
     from dan.integration.lane_entry_refused import lane_entry_refused
 

@@ -1,9 +1,11 @@
 import json
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 
 from dan.landing.approval.storage import save_approval
+from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.folders.setup import ensure_ccwuji_repo
 from dan.landing.landing.change import cmd_land_change
 from test_landing_backout_record import _batch, _git
@@ -16,6 +18,7 @@ from test_landing_backout_record import _batch, _git
         pytest.param("ready", ["a", "b", "d"], id="ready-feature-producer-first"),
         pytest.param("standalone", ["a", "b", "c"], id="three-independent-squashes"),
         pytest.param("mixed", ["c"], id="standalone-bypasses-unready-feature"),
+        pytest.param("withdrawn", [], id="withdrawn-producer-blocks-consumer"),
     ],
 )
 def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expected):
@@ -29,9 +32,9 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
         for name, deps in (("a", ()), ("b", ("wo-a",)), ("d", ("wo-b",)))
     )
     ports.features = SimpleNamespace(feature=lambda parent: SimpleNamespace(
-        children=children, parent_ready=scenario == "ready"))
+        children=children, parent_ready=scenario in ("ready", "withdrawn")))
     names = "abc" if scenario == "standalone" else "abcd" if scenario == "mixed" else "abd"
-    ids = {name: name * 32 for name in names}
+    ids = {name: letter * 32 for name, letter in zip("abcd", "klmn")}
     for name in reversed(names):
         _git(repo, "checkout", "-q", "-b", f"source-{name}", "main")
         (repo / name.upper()).write_text(f"change {name}\n")
@@ -49,12 +52,15 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
         team.save_wo(rec)
         save_approval(ports, team, name.upper(), commit, "review", None)
     _git(repo, "checkout", "-q", "main")
+    if scenario == "withdrawn":
+        _git(repo, "update-ref", "-d", "refs/wuji/squash/A")
     ensure_ccwuji_repo(ports, team)
 
     try:
-        cmd_land_change(ports, team, SimpleNamespace(change=ids["b"] if scenario in ("ready", "unready") else None))
+        cmd_land_change(ports, team, SimpleNamespace(
+            change=ids["b"] if scenario in ("ready", "unready", "withdrawn") else None))
     except SystemExit as error:
-        if scenario != "unready":
+        if expected:
             raise
         assert error.code == 5
 
@@ -75,3 +81,24 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
         assert _git(repo, "show", f"refs/heads/integration:{name.upper()}") == (
             f"change {name}" if name in expected else "base"
         )
+    if len(expected) > 1:
+        runs = []
+
+        def prove(root, *, level, base, env):
+            command = " && ".join(f'test "$(cat {name.upper()})" = "change {name}"' for name in expected)
+            result = subprocess.run(["/bin/sh", "-c", command], cwd=root, capture_output=True)
+            runs.append((root, level, base, result.returncode))
+            return {"exit": result.returncode, "inventory": 1, "answered": 1, "ran": 1, "remaining": 0,
+                    "tests": [{"test": "combined", "result_id": "combined-result", "outcome":
+                               "pass" if result.returncode == 0 else "fail", "seconds": 0,
+                               "answered": True, "disputed": False}],
+                    "refusal": None, "findings": [], "feedback": []}
+
+        ports.jin = SimpleNamespace(prove=prove)
+        with pytest.raises(SystemExit) as done:
+            cmd_g7_run(ports, team, None)
+        assert done.value.code == 0
+        assert runs == [(team.root / "integration", "rit", base, 0)]
+        proven = json.loads(record_file.read_text())
+        assert proven["g7_tested"] == _git(repo, "rev-parse", "refs/heads/integration")
+        assert proven["result_ids"] == ["combined-result"]
