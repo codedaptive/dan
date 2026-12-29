@@ -10,6 +10,7 @@ import pytest
 from dan.adapters.ccwko import Ccwko
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
+from dan.contracts.program.correction_cases import CORRECTION_CASES
 from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, STORED_RESULTS_CASE, _feature_fixture
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
@@ -133,7 +134,7 @@ def seed_feature(policy, case, store, *, requires_feature=True):
     parent = f"parent-{name}"
     execute("cut", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done")
     for state, child, dependencies in sorted(children, key=lambda row: len(row[2])):
-        args = ["cut", child, "--parent", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done",
+        args = ["cut", child, "--parent", parent, "--group", child.lower(), "--goal", "fixture", "--done-when", "done",
                 "--evidence", "seed-evidence"]
         for dependency in dependencies:
             args.extend(("--depends-on", dependency))
@@ -166,7 +167,8 @@ def promotion_policy(request, promotion_case, tmp_path):
         fixture = case
     if request.param == "fake":
         policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay")
-                            or case.get("stored_results") else _fixtures, stores=(tmp_path / "empty-store",))
+                            or case.get("stored_results") or fixture["request"][0]["operation"] == "correction"
+                            else _fixtures, stores=(tmp_path / "empty-store",))
     else:
         binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
         available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
@@ -183,11 +185,22 @@ def promotion_policy(request, promotion_case, tmp_path):
         if request.param == "ccwko":
             seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
         return policy, None
+    if not isinstance(case, tuple) and case["request"][0]["operation"] == "correction":
+        if request.param == "ccwko":
+            _require(binary, "correction")
+        return policy, None
     if isinstance(case, tuple):
         seed_feature(policy, case, store)
     elif "seed" in case:
+        if request.param == "fake" and case["name"].startswith("admission-"):
+            pytest.skip("ccwko-only group admission")
+        if request.param == "ccwko" and (case["name"] == "cut-successor" or case["name"].startswith("admission-")):
+            help_result = _command(binary, "cut", "--help")
+            if "--attempt-of" not in help_result.stdout + help_result.stderr:
+                pytest.skip("ccwko cut lacks --attempt-of")
         name = request.node.originalname
         verbs = {"test_cut": ("feature",) if not case["expected"][0].get("rule") else (),
+                 "test_cut_admission": (),
                  "test_add_dependency": ("add-dependency",) +
                  (() if case["expected"][0].get("rule") else ("feature",)),
                  "test_close": ("close",) + (("feature",) if case["name"] == "close-failure" else ()),
@@ -250,6 +263,6 @@ def promotion_case(request):
     if request.param == "stored-results":
         return copy.deepcopy(STORED_RESULTS_CASE)
     if isinstance(request.param, str):
-        return next(case for case in (*FEATURE_CASES, *ACTION_CASES)
-                    if (case[0] if isinstance(case, tuple) else case["name"]) == request.param)
+        return copy.deepcopy(next(case for case in (*FEATURE_CASES, *ACTION_CASES, *CORRECTION_CASES)
+                    if (case[0] if isinstance(case, tuple) else case["name"]) == request.param))
     return copy.deepcopy(request.param)

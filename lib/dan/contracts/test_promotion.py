@@ -68,6 +68,32 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path, record_as_path):
             assert policy.evaluate(*args, **kwargs) == result
 
 
+@pytest.mark.parametrize("promotion_case", ["correction-issue", "correction-refer", "correction-replay",
+                                            "correction-conflict", "correction-feature-part",
+                                            "correction-three-digits"], indirect=True)
+def test_correction(promotion_policy, promotion_case):
+    from dan.model.correction_input import CorrectionInput
+    from dan.model.rejection import Rejection
+
+    policy, _ = promotion_policy
+    for step, expected in zip(promotion_case["request"], promotion_case["expected"], strict=True):
+        value = step["input"]
+        history = tuple(Rejection(value["root"], item["submission_id"], item["revision"], tuple(item["evidence"]),
+                                  item["at"], number=item.get("number"), disposition=item.get("disposition"))
+                        for item in value["history"])
+        request = CorrectionInput(value["root"], value["submission_id"], value["attempt_of"], value["revision"],
+                                  value["threshold"], history)
+        if "rule" in expected:
+            with pytest.raises(PolicyFault) as error:
+                policy.correction(request)
+            assert error.value.outcome != "no-fixture"
+        else:
+            result = policy.correction(request)
+            answer = expected["answer"]
+            assert (result.number, result.successor, result.disposition, result.replay) == (
+                answer["number"], answer["successor"], answer["disposition"], answer["replay"])
+
+
 @pytest.mark.parametrize("promotion_case", ["empty", "unmet", "producer-closed", "closed", "withdrawn",
                                             "closed-and-withdrawn", "only-withdrawn"], indirect=True)
 def test_feature(promotion_policy, promotion_case, tmp_path):
@@ -149,8 +175,7 @@ def test_order(promotion_policy, promotion_case, tmp_path):
                                        goal=expected["goal"], done_when=expected["done_when"],
                                        attempt_of=expected["attempt_of"], dependencies=tuple(expected["dependencies"]))
 
-
-@pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash"], indirect=True)
+@pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash", "cut-successor"], indirect=True)
 def test_cut(promotion_policy, promotion_case, tmp_path):
     policy, _ = promotion_policy
     case = promotion_case
@@ -160,6 +185,8 @@ def test_cut(promotion_policy, promotion_case, tmp_path):
     args = dict(store=store, parent=step["parent"], group=step["group"], goal=step["goal"],
                 done_when=step["done_when"], depends_on=tuple(step["depends_on"]),
                 at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    if "attempt_of" in step:
+        args["attempt_of"] = step["attempt_of"]
     if rule:
         with pytest.raises(PolicyFault) as error:
             policy.cut(step["id"], **args)
@@ -168,9 +195,27 @@ def test_cut(promotion_policy, promotion_case, tmp_path):
     record = policy.cut(step["id"], **args)
     assert record["id"] == step["id"] and record["state"] == "cut"
     feature = policy.feature(step["parent"], store=store)
-    assert tuple(child.id for child in feature.children) == (step["depends_on"][0], step["id"])
-    assert feature.children[1].dependencies == (step["depends_on"][0],)
-    assert feature.children[1].unmet_dependencies == (step["depends_on"][0],)
+    if "attempt_of" in step:
+        assert tuple(child.id for child in feature.children) == (step["attempt_of"], step["id"])
+        assert feature.children[1].attempt_of == step["attempt_of"]
+    else:
+        assert tuple(child.id for child in feature.children) == (step["depends_on"][0], step["id"])
+        assert feature.children[1].dependencies == (step["depends_on"][0],)
+        assert feature.children[1].unmet_dependencies == (step["depends_on"][0],)
+
+
+@pytest.mark.parametrize("promotion_case", ["admission-group-taken", "admission-not-closed"], indirect=True)
+def test_cut_admission(promotion_policy, promotion_case, tmp_path):
+    policy, _ = promotion_policy
+    step = promotion_case["request"][0]
+    args = dict(store=tmp_path / "store", parent=step["parent"], group=step["group"], goal=step["goal"],
+                done_when=step["done_when"], at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    if "attempt_of" in step:
+        args["attempt_of"] = step["attempt_of"]
+    with pytest.raises(PolicyFault) as error:
+        policy.cut(step["id"], **args)
+    if promotion_case["name"] == "admission-group-taken":
+        assert error.value.outcome == "group-taken"
 
 
 @pytest.mark.parametrize("promotion_case", ["edge-cut-new", "edge-closed-repeat", "edge-withdrawn-repeat",
@@ -228,7 +273,7 @@ def test_cleanup_pending(promotion_policy, promotion_case, tmp_path):
     step = promotion_case["request"][0]
     policy.close(step["id"], store=store, clean_failed="busy", at=step["at"],
                  actor=step["actor"], evidence=tuple(step["evidence"]))
-    assert policy.cleanup_pending(store=store) == (PendingCleanup(id=step["id"], group="lib", error="busy"),)
+    assert policy.cleanup_pending(store=store) == (PendingCleanup(id=step["id"], group=step["id"].lower(), error="busy"),)
 
 
 @pytest.mark.parametrize("promotion_case", ["resolve-cleanup"], indirect=True)
