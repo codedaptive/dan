@@ -1923,7 +1923,9 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
    child runs as `claude -p` (rule 4a). Neither CLI documents a PreToolUse hook interface (help text, 2026-12-29), so hooks
    builds no tool-name recognition rows for agy or grok seats: their children are started and routed by Dan's driver
    only. A grok seat launches with `--no-subagents`; agy's in-CLI agents stay in agy on agy models (rule 4), and
-   `--remote-agent` is never used. When either CLI documents hooks, its rows are added here first.
+   `--remote-agent` is never used. The hook passes every start it sees on an agy or grok seat, Claude-named ones
+   included: on these seats rules 2 and 4 are enforced at `check_launch` for Dan's own starts and by the reported-model
+   check (rule 4c) for the seat's turns, not by the hook. When either CLI documents hooks, its rows are added here first.
 6. **Unavailable.** A missing, non-executable or failing CLI is reported with its reason and starts nothing; there
    is no fallback to another harness (rule 4b). Shared's native CLI probe runs the configured executable's `--version`
    with a 30-second timeout: a zero exit reports available, while a failed start or nonzero exit returns the driver
@@ -1931,6 +1933,15 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
 7. **Owners** (Orc #20002, #20042): shared (install record, route table and `validate_launch`); hooks (walls and
    shims); loop (the 2.x launch line and script, `lib/dan/team/team_launch_line.py` and `team_write_launch_script.py`,
    the Screen readers in `lib/dan/screen`, `program.py`, resume, mail and holds); runtime (the v1 side: `cmd_launch`,
-   `regenerate_launch`, `resume_here` and init's install gate).
+   `regenerate_launch`, `resume_here` and init's install gate). The `claude -p` child of a Codex seat (model-routing
+   rule 4a) is loop's: the Codex CLI asks for the child, hooks' `agent_effort_guard` sees that
+   start and hands a Claude-model start under a Codex seat to loop's launcher, `lib/dan/team/team_claude_child.py`,
+   which runs `check_launch` with harness `claude`, the model check (rule 2) and rule 4b. The guard still blocks the
+   Codex-native start (exit 2), since no Claude model runs inside Codex; its message tells the agent that the child
+   was started as `claude -p`, with the child's id and the file its report is written to, or, when the launcher
+   refuses or `claude` is unavailable, that reason. The agent reads the report from that file. It is built alongside Codex
+   and the Codex demo does not wait on it; until it lands a Codex seat starts no Claude child, and a Codex seat's need for one is reported as rule 4b says.
+   Grok's `--allow`/`--deny` are not passed until a capture shows grok honours them; item 3's shims and the
+   changed-paths check hold the walls meanwhile.
 8. **Verified:** only the CLIs' help text (2026-12-29). Nothing here has run under Dan.
 

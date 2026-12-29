@@ -1374,6 +1374,11 @@ feature cut after it lands. A set named before then finishes under §17 (Orc #19
    when it has one, else its joined zone commit, else its open folder's last commit (§17 step 3's partner side, read
    once). A consumer may start against a producer's known interface before the producer has code; its lead codes to
    the interface named in the parent's brief and takes the producer's code at its next join.
+   Before a consumer's join or rebase, a producer tip its zone no longer contains (the producer was squashed,
+   published or rewritten since the cut) is replaced by that zone's current tip, and only the consumer's own patch is
+   replayed onto it. The replay is checked for equivalence with the consumer's patch; when equivalent, the request's
+   rule-19 results stand. A conflict left after that is real: it goes to the zone coordinator to resolve, and the
+   request is never cut again for it (Designer-Dan #20636, Dan 1.2 §17 step 5, ADR 0293 am7; creator #66428).
 3. **Each child goes its own way to its zone.** A child joins, passes its zone's tests, is published to its zone's
    remote and squashed and approved as any request (§5 to §7), and its folder is removed at once after its zone pass and the verified push to
    the zone's remote (`zone_remote`). That is when Dan closes the child's order (`ccwko close`); from then on the

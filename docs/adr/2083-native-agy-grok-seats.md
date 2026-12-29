@@ -15,7 +15,7 @@
 
 Bob directed native agy and Grok drivers alongside native Codex in both Dans, every Claude subagent under Codex
 through `claude -p`, never a Claude model through Codex, and explicit unavailability over fallback. Rule 4 refused
-every cross-harness child (`route.py:55`), so 4a is a named exception.
+every cross-harness child (`_check_child` in `lib/dan/model/route.py`), so 4a is a named exception.
 
 ## Amendment 1 (2026-12-29, Orc #20025)
 
@@ -56,4 +56,28 @@ model, outside Claude Code. Same rule as 1.x's grok-reported-model-check.
 ## Amendment 8 (2026-12-29, Designer-Dan #20315)
 
 Rule 4c: agy 1.6.5 reports only a selection echo; a matching echo passes as evidence kind `selection-echo`, a missing
-or different one stops; the check moves to the answering model once agy reports it. Grok proven by `modelUsage`.
+or different one stops; the check moves to the answering model once agy reports it. Grok proven by `modelUsage`, which named the model `grok-4.7` in 1.x loop capture (Designer-Dan #20315); grok-4.7 is the model reported, not a CLI version.
+
+## Amendment 9 (2026-12-29, Designer-Dan2x, Orc #20551, lwymnmyz#10)
+
+§17.9 item 7 names loop as the owner of the `claude -p` child of a Codex seat, started through `check_launch`, built
+after the Codex demo (the demo needs no Claude child). Grok's `--allow`/`--deny` wait for a capture proving grok
+honours them; the shims and changed-paths check hold the walls meanwhile.
+
+## Amendment 10 (2026-12-29, Designer-Dan2x, Orc #20555, Kong on otmpvpru)
+
+§17.9 item 5 states that the hook passes every start on an agy or grok seat, Claude-named ones included; rules 2 and 4
+hold there at `check_launch` and in the reported-model check. The rule 4 refusal cite now names `_check_child` in
+`lib/dan/model/route.py`, not a line number.
+
+## Amendment 11 (2026-12-29, Designer-Dan2x, Orc #20579, creator #20001)
+
+Amendment 9's timing is corrected: the `claude -p` child is built alongside Codex, not after the demo; the demo does
+not wait on it. Until it lands, a Codex seat starts no Claude child.
+
+## Amendment 12 (2026-12-29, Designer-Dan2x, Orc #20610, loop preflight)
+
+The trigger for the `claude -p` child: the Codex CLI starts children itself, and only hooks' `agent_effort_guard`
+sees the start. The guard hands a Claude-model start under a Codex seat to loop's launcher and blocks the native
+start with a message naming the child and its report file (or the refusal reason). Item 7 now says harness `claude`
+(item 1's value); amendment 9's `claude_code` was the install switch name, not the harness value.
