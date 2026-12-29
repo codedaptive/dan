@@ -1727,6 +1727,10 @@ unchanged by anything here.
   `[model_providers.<name>]` table, and the launch check compares the two key for key (1.2 pilot, shared #64959).
   The team `config.toml` allowlist also admits the `[marketplaces.dan-<team>]` table that
   `codex plugin marketplace add` writes, and the `features` and `agents` keys Codex writes (1.2 pilot G8).
+  The seats adapter selects the snapshot from `<team folder>/codex-home/profiles/`: exactly one filename must match
+  `dan-<team>-<seat>-<64 lowercase hex digits>.toml`. No match refuses with `profile-missing`; more than one refuses
+  with `profile-ambiguous`. The launch check reads the snapshot, team config, host policy and highest numeric installed
+  plugin version's hooks file; it checks the host process environment and requires `-p` to name that snapshot.
 - **A refused launch starts nothing** and never falls back to Claude.
 - **`validate_launch`** accepts `-p` for Codex only when it names that checked snapshot; every other `-p`, `-c` or
   `--config` stays refused.
@@ -1769,6 +1773,8 @@ unchanged by anything here.
 - **Status** comes from hc (`app: codex`, its states and blocked kinds), as for Claude.
 - **Turns** are read with `read_codex_turn` from the rollout the thread record points to, wherever 2.x reads a
   Claude transcript: the first-prompt answer, the context check, the handoff check, cost and quota (§33 steps 9-10).
+  A timestamped `turn_aborted` event marks the turn's end and clears its answer time; an abort without a usable
+  timestamp does not change either time.
 - **Approval prompts** are Codex's pane views, read by Screen readers for Codex (§33 step 7's patterns). Dan decides
   and presses keys as for Claude.
 - **An unknown screen holds mail on a Codex seat** (loop inventory 3b). Until Codex's detectors are proven, any
