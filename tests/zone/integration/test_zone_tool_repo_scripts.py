@@ -129,7 +129,7 @@ def test_dir_group_record(real_zone, target, group, record_group, child_group, p
     pytest.param("tests/integration/test_x.py", None, 0, id="unset"),
     pytest.param("tests/integration/test_x.py", "unit", 5, id="unit-refused"),
     pytest.param("tests/integration/test_x.py", "integration", 0, id="integration"),
-    pytest.param("crates/x/tests/stamp_tests", None, 5, id="rust-target-unset"),
+    pytest.param("crates/x/tests/stamp_tests", None, 5, id="rust-loose-folder-unset"),
 ])
 def test_one_dir_group(real_zone, target, group, code):
     repo, env, run = real_zone
@@ -137,7 +137,7 @@ def test_one_dir_group(real_zone, target, group, code):
         (repo / "Makefile").write_text("test-one:\n\t@true\n")
         (repo / target).mkdir(parents=True)
         (repo / "crates/x/Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
-        (repo / target / "main.rs").write_text("fn main() {}\n")
+        (repo / target / "some_file.rs").write_text("fn main() {}\n")
     else:
         (repo / target).parent.mkdir(parents=True)
         (repo / target).write_text(

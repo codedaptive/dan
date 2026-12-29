@@ -5,6 +5,7 @@ from pathlib import Path
 from dan.zone._pytest_name import _is_py_test
 from dan.zone._runs_under_pytest import _runs_under_pytest
 from dan.zone.is_helper_module import is_helper_module
+from dan.zone.cargo_folder_targets import cargo_folder_targets
 from dan.zone.cargo_test_file_command import cargo_test_file_command
 from dan.zone.check_outside_kind import check_outside_kind
 from dan.zone.storage import children, is_dir, is_file, matches, walk
@@ -66,6 +67,18 @@ def _rust_test(path, norm, rust_root, group, *, ports):
     return cargo_test_file_command(rust_root, Path(norm), ports=ports) is not None
 
 
+def _nested_cargo_runs(path, norm, rust_root, group, *, ports):
+    if rust_root is None or group != "integration":
+        return []
+    folder = Path(norm)
+    if path.suffix == ".rs" and is_file(path, ports=ports):
+        folder = next((parent for parent in folder.parents if parent.parent.name == "tests"), None)
+    if folder is None:
+        return []
+    return [("cargo", (folder / target.name).as_posix())
+            for target in cargo_folder_targets(rust_root, rust_root / folder, ports=ports)]
+
+
 def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path | None = None, ports):
     runs, skipped, shells = [], [], []
     norm = os.path.normpath(rel)
@@ -116,6 +129,7 @@ def plan_tests(path, rel, owned, group="unit", kinds=False, *, rust_root: Path |
             shells.append((rel, path))
         elif _rust_test(path, norm, rust_root, group, ports=ports):
             runs.append(("cargo", rel))
+    runs.extend(_nested_cargo_runs(path, norm, rust_root, group, ports=ports))
     if owned and ("py", rel) in runs:
         outside = check_outside_kind(path, rel, norm, group, _py_tests, ports=ports)
         if outside is not None:

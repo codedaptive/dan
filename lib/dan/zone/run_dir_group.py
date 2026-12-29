@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from dan.paths.env_name import env_name
+from dan.zone.cargo_folder_targets import cargo_folder_targets
 from dan.zone.is_declared_rust_module import is_declared_rust_module
 from dan.zone.is_own_test_one import is_own_test_one
 from dan.zone.is_rust_target_dir import is_rust_target_dir
@@ -79,9 +80,10 @@ def run_dir_group(root: Path, target: str | None, key: str = "", *, entry: Liter
         return ports, key, refused_text(
             f"{target} belongs to {group} by its path, and this run is {requested}. "
             f"Run it with CODETEAM_TEST_GROUP and GROUP unset, or set both to {group}.")
-    if rust_target and entry == "test-one":
+    if rust_target and entry == "test-one" and not cargo_folder_targets(root, rust_target, ports=ports):
         return grouped, key, refused_text(
-            f"zone-tool test-one runs Rust tests only in the unit group, so it has no run for {target}.")
+            f"{target} is in a Rust test folder with no integration target (main.rs, or a [[test]] path in its "
+            f"crate's Cargo.toml), so zone-tool test-one has no run for it.")
     word = f"test-group={group}"
     if not explicit and word not in key.split():
         key = f"{key} {word}".strip()
