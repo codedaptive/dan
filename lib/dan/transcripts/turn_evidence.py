@@ -4,7 +4,7 @@ from typing import Literal
 
 from dan.model.records import TranscriptRecord
 from dan.model.turn_evidence import TurnEvidence
-from dan.transcripts.record_text import record_text
+from dan.transcripts.record_text import blocks, record_text
 from dan.transcripts.state import LOCAL_COMMAND, turn_end
 from dan.transcripts.tail import decoded
 
@@ -22,8 +22,8 @@ def turn_evidence(transcript: bytes, *, since: datetime) -> TurnEvidence:
             continue
         started_at = _at_or_after(record.get("timestamp"), since)
         if started_at:
-            status = _codex_outcome(event.get("turn_id"), records) if codex else _claude_outcome(records)
-            return TurnEvidence(status, started_at)
+            return TurnEvidence(
+                _codex_outcome(event.get("turn_id"), records) if codex else _claude_outcome(records), started_at)
     return TurnEvidence("none", None)
 
 
@@ -55,15 +55,21 @@ def _claude_event(record: TranscriptRecord) -> Literal["start", "completed", "ab
             text = record_text(record)
             if text.startswith(INTERRUPT):
                 return "aborted"
-            if text and record.get("isCompactSummary") is not True and not text.lstrip().startswith(LOCAL_COMMAND):
+            if _opens_turn(record, text.lstrip()):
                 return "start"
     return None
+
+
+def _opens_turn(record: TranscriptRecord, text: str) -> bool:
+    return (bool(text) and not text.startswith((*LOCAL_COMMAND, "<task-notification>"))
+            and not record.get("isMeta") and record.get("isCompactSummary") is not True
+            and not blocks(record, "tool_result"))
 
 
 def _claude_outcome(records: Iterator[TranscriptRecord]) -> Literal["completed", "aborted", "none"]:
     for record in records:
         match _claude_event(record):
-            case "start" if not record.get("isMeta"):
+            case "start":
                 break
             case "completed" | "aborted" as status:
                 return status
