@@ -236,7 +236,10 @@ event (argv[1]):
             line, is also shown for a whole-repo lane. An unwalled whole-repo lane's
             brief names the test route selected by proving_route and the main refusals;
             its fence and subagent rule remain off. For the orchestrator and designer
-            after a compaction, show the product's charter.
+            after a compaction, show the product's charter. On Codex SessionStart, the thread
+            recorder writes the supplied session ID, Codex harness, source and optional transcript
+            path to the seat's .thread.json. A missing session ID is logged without writing a record;
+            a missing CODETEAM_SESSION is reported on stderr without blocking startup.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
   subagent-stop
             SubagentStop. For a lane session, starts `ccwuji snapshot` of the subagent's
