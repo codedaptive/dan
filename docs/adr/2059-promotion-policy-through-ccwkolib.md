@@ -73,3 +73,19 @@ across two places.
 Until the team's live landing tool is 2.x, §4 step 2's real landing is an isolated landing exercise (§5 item 6). The 2.x
 command runs from source on a real change, with Make deciding and ccwko observing, and the run records the comparison,
 the remote readback and the cleanup. It is kept apart from live deployment, which follows ADR 2067.
+
+## Amendment 8 (2026-12-29, Designer-Dan2x; Orc-Dan2x #19848, decision ccwko-order-key)
+
+§1: `PromotionPolicy` gains `record_result(order, result, *, store=None)` and optional keyword-only `revisions`, `order`
+and `store` on `evaluate`; `Evaluation` gains `state` (None without an order), as shared built in 7a4d8852b. Land and
+runtime pass no order or store and record nothing through ccwko until the work-order state spec (§6) sets the subject
+key; the results route stays the §3 JSONL file. Why: §6 already defers store-backed order state, and a subject key
+chosen now would bind that later spec.
+
+## Amendment 9 (2026-12-29, Designer-Dan2x; creator #19849 via Orc-Dan2x #19857)
+
+Replaces amendment 8's deferral of the subject key. §3.1: the ccwko order id is the work order id; its subjects are
+the joined revision, the squash and the published tip. A squash or tip covering several work orders records in each
+(from `Wuji-Request` trailers) and is eligible only when every covered order is. Land adds `record_result` beside
+the JSONL append and switches site by site after the shadow run agrees; the JSONL file retires when no site writes it.
+Open gaps: docs-seat squashes, hotfixes and squashes without a `Wuji-Request` trailer have no order and keep JSONL.

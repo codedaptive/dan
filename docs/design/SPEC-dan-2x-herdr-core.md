@@ -1087,8 +1087,9 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
     select the team's session. A team whose hc does not answer contributes no live hc seats; a manifest or team
     that does not load is skipped without stopping the sweep.
   - **Codex seats are held.** Both tools hold every Codex seat (§17): they never type into it, so never into a
-    Codex approval or idle pane. A seat whose `harness` value is invalid is held on its own; the other seats still
-    run.
+    Codex approval or idle pane. An invalid `harness` value is handled as the paragraph above says: type-all leaves
+    that seat unreached and reaches the rest; continue skips that seat's whole recorded team (its idle-seat list
+    raises), and the other teams still run.
   - **Which seats there are** (Orc #8121). A tool learns a team's seats from that team's run records (§13.7): each
     record whose run has no `ended_at` names a seat and its address, and `get` says whether the address is live and
     what its state is. A tool never finds a seat in hc with the panes port's `agents()`, which lists herdr panes, nor

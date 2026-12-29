@@ -17,11 +17,16 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
 
 ## 1. The client
 
-1. **One interface, in shared.** `dan.ports.promotion.PromotionPolicy` is a protocol with one method:
-   `evaluate(transition, parent, revision, scope, policy, results, revisions) -> Evaluation`. `revisions` maps a
-   requirement name to the revision it compares (`--revision-of`, ADR 2059 amendment 2); a name it omits uses `revision`.
+1. **One interface, in shared.** `dan.ports.promotion.PromotionPolicy` is a protocol with two methods:
+   `evaluate(transition, parent, revision, scope, policy, results, *, revisions=None, order=None, store=None) ->
+   Evaluation`, and `record_result(order, result, *, store=None)`, which records one `PolicyResult` in a ccwko order
+   or raises `PolicyFault`. `revisions` maps a requirement name to the revision it compares (`--revision-of`, ADR 2059
+   amendment 2); a name it omits uses `revision`. `order` and `store` are forwarded as `--order` and `--store`.
+   - **Which order** is §3.1's. Until land's order route is switched (§3.1), land passes no `order` or `store`, and
+     `evaluate` reads the JSONL file of §3 through `--results`.
    - `Evaluation` is a plain record with `eligible` (bool), `requirements`, `missing`, `failed`, `stale` (lists of
      policy item text) and `reasons` (each alternative's own status).
+     `state` is the order's state when ccwko answers one (an `order` was given), else `None`.
    - Land and runtime use only this interface (house rule 2). Land reaches it as `LandingPorts.promotion`, a field
      the program binds after the ports are built (house rule 3), as runtime's `RuntimePorts.git` is bound.
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
@@ -114,6 +119,20 @@ overrides these refusals.
 **Eligibility is exactly `eligible: true`.** Anything else stops the transition: `false`, a missing field, exit 0
 with `held` or `stale`, or a `PolicyFault`.
 
+### 3.1 Order identity (creator #19849)
+
+- **The ccwko order id is the work order's id**, the name `wo-cut` gave it. Its subjects are that work order's
+  revisions: the request's joined revision, the zone squash that carries it, and the published tip.
+- **A squash or tip covering several work orders** (a zone squash carries every request joined since the last one;
+  a publish carries every squash in the batch): land records the result once in each covered order, the orders read
+  from the squash's `Wuji-Request` trailers, and evaluates each covered order. The transition is eligible only when
+  every covered order is.
+- **The switch.** Land adds `record_result` beside the JSONL append, one call site at a time as §4 switches
+  `evaluate`; once a site's orders answer the same as its JSONL rows in the shadow run, that site evaluates with
+  `order` and the JSONL rows for it stop, in the same order (no shim). The JSONL file retires when no site writes it.
+- **Gaps, not built until settled:** a docs-seat squash (J8) carries no work order; a hotfix has no work order and no
+  recorder (§6); a squash with no `Wuji-Request` trailer. Each keeps the JSONL route until the spec names its order.
+
 ## 4. Switching one call site at a time
 
 There are three call-site groups. Each switches on its own, behind today's Make path. A group switches only when
@@ -201,5 +220,5 @@ compared with zero differences.
   retirement in §4 step 3 waits for it.
 - **`Wuji-Request` counting for `--without` (G5)** stays a trailer read.
 - **Work-order state in ccwkolib's store** (L3 partners, G11, G12, G16): a later spec, once the results above are
-  proven.
+  proven. The order identity is §3.1's.
 - **`ZonePorts.wuji` (Z3)** has no production caller. It is dead code, and zonetool removes it (rule 1).
