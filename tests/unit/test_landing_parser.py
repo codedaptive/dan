@@ -19,6 +19,7 @@ from dan.landing.main.cli import parser
     pytest.param(["doc-fix", "wo", "-m", "fix"], "invalid choice", id="doc-fix"),
     pytest.param(["wo-pull", "wo"], "invalid choice", id="wo-pull"),
     pytest.param(["queue", "--waiting-on", "name"], "unrecognized arguments", id="queue-waiting-on"),
+    pytest.param(["wo-cut", "--attempt-of", "predecessor"], None, id="wo-cut-attempt-without-positionals"),
     pytest.param(["queue"], None, id="queue"),
     pytest.param(["validate-run"], None, id="validate-run"),
     pytest.param(["queue-run"], None, id="queue-run"),
@@ -31,7 +32,10 @@ from dan.landing.main.cli import parser
 ])
 def test_parser_commands(argv, error, capsys):
     if error is None:
-        assert parser().parse_args(["m.toml", *argv]).cmd == argv[0]
+        parsed = parser().parse_args(["m.toml", *argv])
+        assert parsed.cmd == argv[0]
+        if argv[0] == "wo-cut":
+            assert parsed.attempt_of == "predecessor"
     else:
         with pytest.raises(SystemExit) as failure:
             parser().parse_args(["m.toml", *argv])

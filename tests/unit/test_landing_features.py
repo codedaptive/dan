@@ -53,6 +53,16 @@ from dan.landing.features.revision_key import revision_key
             "two", (["feature"], {"two"}, 1),
             id="withdrawn-producer-does-not-satisfy-consumer",
         ),
+        pytest.param(
+            {"feature": {"parent_ready": False, "children": [
+                {"id": "old", "state": "closed", "change_id": "old-change"},
+                {"id": "new", "state": "joined", "attempt_of": "old", "group": "producer"},
+                {"id": "consumer", "state": "closed", "change_id": "consumer-change",
+                 "dependencies": ["old"], "unmet_dependencies": ["old"]},
+            ]}},
+            "consumer-change", (["feature"], {"consumer-change"}, 2),
+            id="newest-attempt-without-squash-holds-feature",
+        ),
     ],
 )
 def test_feature_unit(features, change, expected):
