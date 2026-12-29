@@ -21,6 +21,7 @@ class Evaluation:
     held: tuple[str, ...]
     stale: tuple[str, ...]
     reasons: tuple[tuple[dict, ...], ...]
+    state: str | None = None
 
     @classmethod
     def from_answer(cls, answer: object) -> Self:
@@ -35,4 +36,5 @@ class Evaluation:
             held=_items(answer.get("held"), str),
             stale=_items(answer.get("stale"), str),
             reasons=tuple(_items(entry.get("alternatives"), dict) for entry in entries),
+            state=answer.get("state"),
         )
