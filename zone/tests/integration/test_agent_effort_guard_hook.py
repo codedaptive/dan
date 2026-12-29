@@ -123,7 +123,7 @@ def test_codex_spawn_hands_claude_model_to_launcher(tmp_path, tool, model, outco
     team = object()
     calls = []
 
-    def launch_claude_child(team, parent_seat: str, model: str, prompt: str, cwd: Path) -> ClaudeChildLaunch:
+    def launch_claude_child(team, parent_seat: str, model: str, prompt: str, cwd: Path, deadline=None) -> ClaudeChildLaunch:
         calls.append((team, parent_seat, model, prompt, cwd))
         return launch_result
 
@@ -137,6 +137,40 @@ def test_codex_spawn_hands_claude_model_to_launcher(tmp_path, tool, model, outco
     assert (result.returncode, result.stdout) == (2, "")
     assert (f"started as claude -p: child child-42, report file {report_file}" if outcome == "started"
             else reason) in result.stderr
+
+
+@pytest.mark.parametrize("parent,model,prompt", [
+    ("seat-key", "sonnet", "Investigate the issue"),
+], ids=["probe-deadline"])
+def test_claude_child_forwards_probe_deadline(tmp_path, monkeypatch, parent, model, prompt):
+    import os
+    import dan.team.team_claude_child as launcher
+    from dan.program.hooks import LocalPorts
+    from dan.testing.program_tools import tool_environment
+
+    repo = tmp_path / "sample repo"
+    (repo / ".git").mkdir(parents=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo_name = "scratch"\nbase = "main"\nrepo = {json.dumps(str(repo))}\n'
+                        f'worktree_root = {json.dumps(str(tmp_path))}\n')
+    env = dict(HOME=str(tmp_path), **tool_environment(tmp_path), CODETEAM_MANIFEST=str(manifest),
+               GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file", PYTHONNOUSERSITE="1")
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "CT_", "GIT_", "HERDR_")):
+            monkeypatch.delenv(key)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.chdir(repo)
+    captured = []
+
+    def launch_claude_child(team, parent_seat, model, prompt, cwd, deadline=None):
+        captured.append((parent_seat, model, prompt, cwd, deadline))
+
+    monkeypatch.setattr(launcher, "launch_claude_child", launch_claude_child)
+    LocalPorts(env).claude_child(parent, model, prompt, repo)
+    assert len(captured) == 1
+    assert captured[0][:4] == (parent, model, prompt, repo)
+    assert captured[0][4] == 8
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [

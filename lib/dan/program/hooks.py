@@ -88,7 +88,7 @@ class LocalPorts(LocalGit):
     def claude_child(self, parent_seat: str, model: str, prompt: str, cwd: "Path"):
         from dan.team.team_claude_child import launch_claude_child
 
-        return launch_claude_child(self._run_team(), parent_seat, model, prompt, cwd)
+        return launch_claude_child(self._run_team(), parent_seat, model, prompt, cwd, deadline=8)
 
 
 def session(*, worktree=False):
