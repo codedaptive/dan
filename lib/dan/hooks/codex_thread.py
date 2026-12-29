@@ -1,12 +1,14 @@
 """Record a Codex seat's thread on SessionStart, in the seat folder where the launcher reads it."""
 import json
 
+from dan.hooks.zone_guard.log import log
 from dan.ports.team_session_key import team_session_key
 
 
 def codex_thread(ctx) -> None:
     payload = json.loads(ctx.stdin.read())
     if not payload.get("session_id"):
+        log(ctx, "error", "codex-thread: missing session_id")
         return
     record = {"harness": "codex", "thread_id": payload["session_id"], "source": payload.get("source")}
     if payload.get("transcript_path"):
