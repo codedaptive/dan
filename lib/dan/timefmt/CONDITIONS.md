@@ -16,3 +16,6 @@
 - A hang requires the configured quiet interval and low CPU use — zone/tests/test_hang_rule.py::test_hang_watch
 - Build phases contribute only their observed durations — tests/unit/test_codeteam_build_clock.py::test_seconds
 - Overlapping run intervals contribute elapsed time once — tests/unit/test_codeteam_run_union.py::test_run_union
+- Build records keep unrounded seconds under build_seconds — tests/unit/test_codeteam_build_clock.py::test_record
+- floor_tenths rounds elapsed seconds down to whole tenths and keeps computed tenth boundaries — tests/unit/test_dan_timefmt_floor_tenths.py::test_floor_tenths
+- The build display shows completed whole seconds after the tenths correction, in the integer queue-summary format — tests/unit/test_codeteam_build_part.py::test_build_part

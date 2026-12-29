@@ -1,5 +1,7 @@
 """Measure build time and recover step timings from queue summaries."""
+import math
 import re
+from dan.timefmt.floor_tenths import floor_tenths
 from dan.timefmt.ran import ran_seconds
 
 
@@ -53,7 +55,7 @@ class BuildClock:
         return float(self._total + (end - self._phase_start if self._phase_start is not None else 0.0))
 
     def record(self, end: float) -> dict:
-        return {"build_seconds": round(self.seconds(end), 1)}
+        return {"build_seconds": self.seconds(end)}
 
 
 def _reported(stripped: str) -> float:
@@ -70,7 +72,7 @@ def build_part(record: object) -> str:
     build = record.get("build_seconds") if isinstance(record, dict) else None
     if isinstance(build, bool) or not isinstance(build, (int, float)):
         return ""
-    return f", build {build:.0f} s"
+    return f", build {math.floor(floor_tenths(build))} s"
 
 
 def step_timing(text: str) -> dict[str, int]:
