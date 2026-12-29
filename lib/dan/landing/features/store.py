@@ -24,9 +24,11 @@ class FeatureStore:
         self.ports, self.team = ports, team
         self.path = team.dir / "v55-features.json"
 
-    def read(self) -> dict:
+    def read(self, *, project: bool = True) -> dict:
+        """The features as saved and, with project, each corrected one's "current" from the feature policy."""
         features = read_record(self.ports.files, self.path, {})
-        self._project(features)
+        if project:
+            self._project(features)
         return features
 
     def _project(self, features: dict) -> None:

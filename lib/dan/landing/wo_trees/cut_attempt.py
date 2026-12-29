@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import replace
 from functools import partial
 
+from dan.landing.features.check_order_identity import check_order_identity
 from dan.landing.features.cut_child import cut_child
 from dan.landing.features.refuse_existing import refuse_existing
 from dan.landing.features.refuse_feature import refuse_feature
@@ -15,7 +14,7 @@ from dan.landing.folders.membership import warn_missing_partners
 from dan.landing.moves.locks import file_lock
 from dan.landing.shared.commands import CONFLICT, die
 from dan.landing.wo_trees.attempt_entry import attempt_entry
-from dan.landing.wo_trees.cut import cut_zone
+from dan.landing.wo_trees.cut import cut_zone, emit_folder
 from dan.model.errors import JjError
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
@@ -27,8 +26,8 @@ _ORDINARY_ONLY = ("parent", "group", "depends_on", "goal", "done", "paths", "wit
 
 def cut_attempt(ports: LandingPorts, team: Team, a) -> None:
     """`wo-cut --attempt-of PREDECESSOR [ZONE] SUCCESSOR`: cut the saved successor of a rejected request once, under a
-    lock on the predecessor alone. The rejection entry and SUCCESSOR are checked before the lock is made and read again
-    under it."""
+    lock on the predecessor; a feature child is also cut under its slot's lock (cut_child). The rejection entry and
+    SUCCESSOR are checked before the lock is made and read again under it."""
     predecessor = a.attempt_of
     if any(getattr(a, name, None) for name in _ORDINARY_ONLY):
         die(ports, "wo-cut --attempt-of takes only [ZONE] SUCCESSOR", CONFLICT)
@@ -62,18 +61,13 @@ def _cut(ports: LandingPorts, team: Team, predecessor: str, zone: str | None, su
     if zone not in (None, group):
         die(ports, f"wo-cut --attempt-of {predecessor}: {successor} belongs in zone {group}, not {zone}")
     _complete(ports, team, predecessor, entry, group, done)
-    path = team.root / "wo" / group / successor
-    if ports.files.exists(path):
-        ports.emit(path)
-    else:
-        ports.emit(f"wo-cut --attempt-of {predecessor}: {successor} was already cut and its folder is gone; "
-                   "nothing reopened", file=ports.stderr())
+    emit_folder(ports, f"wo-cut --attempt-of {predecessor}", successor, team.root / "wo" / group / successor)
 
 
 def _complete(ports: LandingPorts, team: Team, predecessor: str, entry, group: str, done: str) -> None:
     """Unless the entry is consumed already, register the successor, make whatever of its folder and record is not
-    made yet, then consume the entry. The successor's own record says what is made locally, and a retired one's folder
-    is never cut again."""
+    made yet, then consume the entry. A feature child goes the way every feature child is cut (cut_child). The
+    successor's own record says what is made locally, and a retired one's folder is never cut again."""
     if entry.consumed_by:
         return
     successor, intent = entry.outcome.successor, entry.intent
@@ -84,14 +78,14 @@ def _complete(ports: LandingPorts, team: Team, predecessor: str, entry, group: s
         if rec.get("attempt_of") != predecessor or not correction.items() <= kept.items():
             die(ports, f"wo-cut --attempt-of {predecessor}: work order {successor} exists and is not this correction")
         correction = kept
-    register = partial(_register, ports, entry, group, done, predecessor)
-    if retired:
-        register(intent.dependencies)
+    fields = {"attempt_of": predecessor, "correction": correction}
+    if intent.part:
+        fields["part"] = intent.part
+    if intent.parent:
+        cut_child(ports, team, group, successor, intent.parent, list(intent.dependencies), None, intent.goal, done,
+                  correction=fields)
     else:
-        fields = {"attempt_of": predecessor, "correction": correction}
-        if intent.part:
-            fields["part"] = intent.part
-        _cut_folder(ports, team, entry, group, done, rec, fields, register)
+        _cut_folder(ports, team, entry, group, done, rec, retired, fields)
     ports.rejection_history.consume(entry.root, entry.submission_id, successor=successor, team_root=team.root)
 
 
@@ -105,45 +99,35 @@ def _record(ports: LandingPorts, team: Team, wo: str) -> tuple[dict, bool]:
     return json.loads(ports.files.read_text(path)), retired
 
 
-def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict, fields: dict,
-                register: Callable[[Sequence[str]], None]) -> None:
-    """The successor's folder, record and, for a feature child, its place in the feature, unless all are there.
-    register runs in every case, for a feature child not yet in its feature only once the feature admits it."""
+def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict, retired: bool,
+                fields: dict) -> None:
+    """The successor outside any feature: registered, and its folder and record made unless it is retired or its
+    folder is there."""
     intent, successor = entry.intent, entry.outcome.successor
-    made = bool(rec) and ports.files.exists(team.root / "wo" / group / successor)
-    if made and (not intent.parent or FeatureStore(ports, team).child(successor)):
-        register(intent.dependencies)
+    register = partial(_register, ports, entry, group, done, fields["attempt_of"])
+    if retired or (rec and ports.files.exists(team.root / "wo" / group / successor)):
+        register()
         return
-    if not made:
-        cut_zone(ports, team, group, successor, False, bool(rec))
-    if intent.parent:
-        cut_child(ports, team, group, successor, intent.parent, list(intent.dependencies), None, intent.goal, done,
-                  attempt_of=fields["attempt_of"], correction=fields, register=register)
-        return
+    cut_zone(ports, team, group, successor, False, bool(rec))
     refuse_existing(ports, FeatureStore(ports, team).read(), successor)
     warn_missing_partners(ports, team, group, [])
-    register(intent.dependencies)
+    register()
     if not rec:
         team.save_wo({"wo": successor, "zone": group, "tree": str(team.root / "wo" / group / successor),
                       "goal": intent.goal, "done": done, **fields})
     wo_cut_folder(ports, team, group, successor, None, None, intent.goal, done, feature=fields)
 
 
-def _register(ports: LandingPorts, entry, group: str, done: str, predecessor: str,
-              depends_on: Sequence[str]) -> None:
-    """The successor's ccwko order. One ccwko lacks is cut, whatever the local record says. One it has is kept when it
-    is this correction, and raises PolicyFault naming the differing fields when it is not."""
+def _register(ports: LandingPorts, entry, group: str, done: str, predecessor: str) -> None:
+    """The successor's ccwko order outside any feature. One ccwko lacks is cut, whatever the local record says. One it
+    has is kept when it is this correction, and raises PolicyFault naming the differing fields when it is not."""
     intent, successor = entry.intent, entry.outcome.successor
-    if intent.parent:
-        depends_on = list(dict.fromkeys(depends_on))
     found = ports.feature_policy.order(successor, store=ports.promotion_store)
     if found is None:
         ports.feature_policy.cut(
             successor, store=ports.promotion_store, group=group, goal=intent.goal, done_when=done,
-            at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.actor, parent=intent.parent,
-            depends_on=depends_on, attempt_of=predecessor)
+            at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.actor, parent=None,
+            depends_on=intent.dependencies, attempt_of=predecessor)
         return
-    expected = replace(found, order=successor, group=group, parent=intent.parent, goal=intent.goal, done_when=done,
-                       attempt_of=predecessor, dependencies=tuple(depends_on))
-    if differences := expected.differences(found):
-        raise PolicyFault("record-exists", f"{successor} differs in {', '.join(differences)}")
+    check_order_identity(found, successor, group=group, parent=None, goal=intent.goal, done_when=done,
+                         attempt_of=predecessor, dependencies=intent.dependencies)

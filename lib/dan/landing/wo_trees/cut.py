@@ -49,8 +49,7 @@ def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: 
     request whose live record already holds its goal and done, cut again: SPEC v5.5 §4 step 1) passes only when the
     live record's own zone is the zone cut and its request folder there is gone, so a cut never writes over the record
     of a request whose folder is still there, nor moves a request to another zone."""
-    if staff_as_orc and zone not in team.zones:
-        zone = "orc"  # a staff session's work order (designer, Kong): the orchestrator's walls
+    zone = _staff_zone(team, zone, staff_as_orc)
     if zone not in team.zones and zone != "orc":
         die(ports, f"unknown zone {zone}; zones: {', '.join(sorted(team.zones))}")
     if ports.files.exists(team.wo_file(wo)) and not (
@@ -58,6 +57,19 @@ def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: 
     ):
         die(ports, f"work order {wo} exists")
     return zone
+
+
+def _staff_zone(team: Team, zone: str, staff_as_orc: bool) -> str:
+    """A staff session's work order outside every zone takes the orchestrator's walls."""
+    return "orc" if staff_as_orc and zone not in team.zones else zone
+
+
+def emit_folder(ports: LandingPorts, what: str, wo: str, path) -> None:
+    """Print the request folder's path, the only stdout, or say that it is gone and stays so."""
+    if ports.files.exists(path):
+        ports.emit(path)
+    else:
+        ports.emit(f"{what}: {wo} was already cut and its folder is gone; nothing reopened", file=ports.stderr())
 
 
 def cmd_wo_cut(ports: LandingPorts, team, a):
@@ -75,6 +87,14 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
     parent, paths = getattr(a, "parent", None), getattr(a, "paths", None)
     zone, wo = _cut_names(ports, a)
     goal, done, recut = getattr(a, "goal", None), getattr(a, "done", None), False
+    if parent:
+        try:
+            path = cut_child(ports, team, _staff_zone(team, zone, staff_as_orc), wo, parent,
+                             getattr(a, "depends_on", None), paths, goal, done, staff_as_orc=staff_as_orc)
+        except (JjError, ValueError) as e:
+            die(ports, f"wo-cut {wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
+        emit_folder(ports, "wo-cut", wo, path)
+        return
     if zone is not None:
         refuse_existing(ports, FeatureStore(ports, team).read(), wo)
     if not staff_as_orc:
@@ -83,12 +103,8 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
         cut_parent(ports, team, wo, goal, done)
         return
     try:
-        if parent:
-            zone = cut_zone(ports, team, zone, wo, staff_as_orc)
-            path = cut_child(ports, team, zone, wo, parent, getattr(a, "depends_on", None), paths, goal, done)
-        else:
-            zone, partners = _cut_zone_and_partners(ports, team, zone, wo, staff_as_orc, recut, partners)
-            path = wo_cut_folder(ports, team, zone, wo, paths, partners, goal, done)
+        zone, partners = _cut_zone_and_partners(ports, team, zone, wo, staff_as_orc, recut, partners)
+        path = wo_cut_folder(ports, team, zone, wo, paths, partners, goal, done)
     except (JjError, ValueError) as e:
         die(ports, f"wo-cut {wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
     if not parent:
