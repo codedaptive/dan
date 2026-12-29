@@ -5,6 +5,7 @@ from typing import Protocol
 
 from dan.model.errors import HerdrError, Refused
 from dan.ports.clock import Clock
+from dan.ports.scheduler import Screen
 
 
 class _PaneTyping(Protocol):
@@ -19,6 +20,17 @@ class CodexPaneTransport:
 
     herdr: _PaneTyping
     clock: Clock
+
+    @staticmethod
+    def composer_ready(screen: Screen, text: str | None) -> bool:
+        """True when text shows Codex's empty composer, its placeholder visible, over the active shortcuts footer."""
+        if text is None or screen.draft(text) != "":
+            return False
+        lines = [screen.plain(line).strip() for line in text.splitlines()]
+        composer = max(i for i, line in enumerate(lines) if line.startswith("›"))
+        below = "\n".join(lines[composer + 1:])
+        return (lines[composer] == "› Ask Codex to do anything"
+                and "? for shortcuts" in below and "enter open" not in below)
 
     def deliver(self, agent_name: str, text: str) -> None:
         try:

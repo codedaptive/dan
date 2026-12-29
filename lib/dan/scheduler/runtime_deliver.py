@@ -3,6 +3,7 @@ from dan.model.mail import RUNTIME
 from dan.model.scheduler import READY
 from dan.model.team import Session
 
+from .codex_pane_transport import CodexPaneTransport
 from .screen_for_seat import screen_for_seat
 from .seat_transport import seat_transport
 from .transcript_state import transcript_state
@@ -42,8 +43,10 @@ def _can_type(self, s, st, rec, msgs):
     return not self.screen_hold(s, st, esc_ok=True, leave_view=True, own_paste="mail")
 
 
-def _screen_takes_text(self, s, rec) -> bool:
+def _screen_takes_text(self, s, rec, first_mail) -> bool:
     screen = self.screen(s)
+    if first_mail and not CodexPaneTransport.composer_ready(screen_for_seat(self, s), screen):
+        return False
     if screen is None:
         return rec.get("status") in READY
     return screen_for_seat(self, s).permission_prompt(screen) is None
@@ -58,7 +61,7 @@ def deliver(self, s: Session, mids, st) -> None:
     if not _can_type(self, s, st, rec, msgs):
         return
     transport, selected, text, first_mail = seat_transport(self, s, rec, msgs)
-    if transport is None or not _screen_takes_text(self, s, rec):
+    if transport is None or not _screen_takes_text(self, s, rec, first_mail):
         return
     try:
         transport.deliver(s.agent, text)
