@@ -5,7 +5,6 @@ import copy
 import datetime as dt
 
 from dan.model.errors import HerdrError
-from dan.model.mail import RUNTIME
 from dan.model.scheduler import READY, START_GRACE_S
 from dan.policy.turn_since_start import TURN_STATUSES, turn_since_start
 from dan.ports.team import AgentCheck
@@ -15,10 +14,9 @@ from dan.transcripts.prompts import prompt_names
 from .agents_unchecked_fault import agents_unchecked_fault
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
-from .codex_launch_thread import codex_launch_thread
-from .codex_seat import codex_seat
 from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
+from .first_mail_ride import first_mail_ride
 from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
@@ -204,6 +202,7 @@ def tick(self):
     pending = {}
     waiting_n = {}
     first_due = {}
+    bundle_rides = set()
     for m in self.store.pending(held=True):
         waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
         if m["state"] != "queued":
@@ -216,19 +215,17 @@ def tick(self):
         if status.get(m["target"]) == "absent" and not wakes(m, rec):
             continue
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
-        key, ride = m["target"], bool(m["ride"])
-        if not (ride or m["kind"] == RUNTIME or wakes(m, rec)):
-            if key not in first_due:
-                first_due[key] = codex_seat(self, key) and codex_launch_thread(self, key, rec)[2]
-            ride = first_due[key]
-        pending.setdefault(key, []).append((m["id"], t, m["kind"], ride))
+        pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
+        if first_mail_ride(self, m, rec, first_due):
+            bundle_rides.add(m["id"])
     if not getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
         between = {k for k in between if st[k].get("refresh_mids")}
     acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                 self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                 held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
-                keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
+                keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between,
+                bundle_rides=bundle_rides)
     acts = restart_acts(list(sessions), status, st, now, turn_ends, held=held, acts=acts)
     if self.files.exists(self.team.dir / "down") or getattr(self.team, "halted", lambda: False)():
         # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it

@@ -3,6 +3,7 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from shlex import quote
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -159,33 +160,74 @@ def test_deliver_codex_first_mail_after_command(scenario, command):
     assert not rt.ports.proc.processes
 
 
-@pytest.mark.parametrize("harness,thread,expected", [
-    pytest.param("codex", False, "waking", id="fresh-codex"),
-    pytest.param("claude_code", False, "non-ride", id="claude"),
-    pytest.param("codex", True, "non-ride", id="threaded-codex"),
-])
-def test_tick_waking_mail_beyond_bundle_cap(scenario, tmp_path, harness, thread, expected):
+@pytest.fixture
+def bundle_cap_mail(scenario):
     team, herdr, store, rt = scenario
-    rt.seat_harness = seat_harness_stand_in({"a": harness})
     team.state["a"].pop("sid")
-    if thread:
-        swt = tmp_path / "seat" / "worktree"
-        rt.files.ensure_folder(team.dir / "launch")
-        rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
-        rt.files.ensure_folder(swt.parent / "ledger")
-        rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
-        rt.ports.proc.programs[CODEX] = lambda request: (0, Result(0))
     rides = [store.add("general", "Orc", "NOTE", "Coord-a", "a", f"Ride {i}",
                        ride=True, flags=FLAG_NO_WAKE) for i in range(11)]
     quiet = [store.add("general", "Orc", "NOTE", "Coord-a", "a", f"Quiet {i}",
                        flags=FLAG_NO_WAKE) for i in range(11)]
     waking = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Waking mail")
+    return team, herdr, store, rt, rides, quiet, waking
+
+
+def test_tick_waking_mail_beyond_bundle_cap_fresh(bundle_cap_mail):
+    team, herdr, store, rt, rides, quiet, waking = bundle_cap_mail
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     rt.tick()
-    delivered = [mid for mid in rides + quiet + [waking] if store.get(mid)["state"] == "delivered"]
-    assert delivered == ([waking] if expected == "waking" else quiet[:10])
-    if expected == "waking":
-        assert len(herdr.typed) == 1
-        assert "Waking mail" in herdr.typed[0][1]
+    assert [mid for mid in rides + quiet + [waking] if store.get(mid)["state"] == "delivered"] == [waking]
+    assert len(herdr.typed) == 1
+    assert "Waking mail" in herdr.typed[0][1]
+
+
+@pytest.fixture
+def claude_bundle_cap_mail(bundle_cap_mail):
+    bundle_cap_mail[3].seat_harness = seat_harness_stand_in({"a": "claude_code"})
+    return bundle_cap_mail
+
+
+@pytest.fixture
+def threaded_bundle_cap_mail(bundle_cap_mail, tmp_path):
+    team, herdr, store, rt, rides, quiet, waking = bundle_cap_mail
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
+    swt = tmp_path / "seat" / "worktree"
+    rt.files.ensure_folder(team.dir / "launch")
+    rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
+    rt.ports.proc.programs[CODEX] = lambda request: (0, Result(0))
+    return bundle_cap_mail
+
+
+@pytest.mark.parametrize("mail_fixture", [
+    pytest.param("claude_bundle_cap_mail", id="claude"),
+    pytest.param("threaded_bundle_cap_mail", id="threaded-codex"),
+])
+def test_tick_waking_mail_beyond_bundle_cap(request, mail_fixture):
+    team, herdr, store, rt, rides, quiet, waking = request.getfixturevalue(mail_fixture)
+    rt.tick()
+    assert [mid for mid in rides + quiet + [waking] if store.get(mid)["state"] == "delivered"] == quiet[:10]
+
+
+@pytest.mark.parametrize("reason,cap,idle_exit_min,wake_waiter", [
+    pytest.param("idle", 16, 1, False, id="idle-exit"),
+    pytest.param("swap", 1, 0, True, id="swap"),
+])
+def test_tick_fresh_codex_quiet_mail_keeps_idle_seat(scenario, reason, cap, idle_exit_min, wake_waiter):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": "codex", "b": "claude_code"})
+    team.state["a"].pop("sid")
+    team.state["a"].update(status="idle", state_since=rt.clock.now() - 7200)
+    team._sessions.append(SimpleNamespace(key="b", display="Coord-b", kind="lane", agent="b", cwd=team.dir))
+    team.state["b"] = {"wake_requested": rt.clock.now() - 120 if wake_waiter else None}
+    team.cap, team.swap_idle_min, team.idle_exit_min = cap, 1, idle_exit_min
+    quiet = store.add("general", "Orc", "NOTE", "Coord-a", "a", "Quiet mail", flags=FLAG_NO_WAKE)
+    acts, status = rt.tick()
+    assert status["a"] == "idle"
+    assert ("stop", "a", reason) not in acts
+    assert store.get(quiet)["state"] == "queued"
+    assert herdr.typed == []
 
 
 def test_tick_codex_first_mail_no_turn_holds(scenario):

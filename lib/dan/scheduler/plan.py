@@ -18,7 +18,8 @@ from .working_no_turn import working_no_turn
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
-         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
+         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset(),
+         bundle_rides=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
@@ -32,7 +33,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
     working whose own turn has ended (a background lead keeps herdr's status at working): they take a
     delivery, when no earlier prompt waits for its turn, like a ready session, and nothing else (no idle exit, no
-    swap, no redelivery: a prompt already typed waits for their next turn). Returns actions:
+    swap, no redelivery: a prompt already typed waits for their next turn); bundle_rides: mids that count as
+    ride-along only when a delivery's bundle is picked, and as pending mail everywhere else. Returns actions:
     ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
     ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes),
     ("alert", key, minutes, "working"), ("starve", key, minutes, holders)."""
@@ -136,7 +138,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or last_mids(st.get(k, {}))):
                 continue
             warm = now - g(k, "state_since", now) < warm_s
-            mids = bundle(all_pending[k], now, 0 if warm else gather_s)
+            offered = [(*it[:3], True) if it[0] in bundle_rides else it for it in all_pending[k]]
+            mids = bundle(offered, now, 0 if warm else gather_s)
             if mids:
                 acts.append(("deliver", k, mids))
 
