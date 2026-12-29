@@ -1767,7 +1767,13 @@ unchanged by anything here.
 
 - Hooks ship in the team plugin `ccdan@dan-<team>` through `codex-hook.py` and `share/claude-hooks/codex-map.json`
   (ADR 0244). The zone guard runs through that map. Writes Codex hooks cannot see (`write_stdin`, `shell_command`)
-  are caught at the changed-paths check before a join.
+  are caught at the changed-paths check before a join. The map for Codex 0.179.0 routes SessionStart to the zone
+  start guard and thread recorder, SubagentStart to the subagent guard, and PreToolUse for `Bash` and `apply_patch`
+  to the zone and harness guards. Agent-spawn calls reach the effort guard; Bash also reaches provenance and the
+  shell-loop guard. PostToolUse runs the context guard and records provenance for Bash and patches; Stop and
+  SubagentStop run their zone guards, and SubagentStop also records reviews. The wrapper translates hook answers
+  into Codex's event form. The thread recorder writes `.thread.json` only when SessionStart supplies a session ID,
+  recording that ID, the Codex harness, source, and transcript path when supplied.
 - MCP servers (ccting, mootx01) are added to the team's `CODEX_HOME` (§33 step 6).
 
 ### 17.6 Trust
