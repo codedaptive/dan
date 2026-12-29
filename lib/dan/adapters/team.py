@@ -53,7 +53,7 @@ class LegacySeats:
         t, lanes = self.session, self.team_json()["lanes"]
         return codex_project_dirs(
             t.root, t.repo,
-            {name: t.repo if name == "orc" else t.assistant_cwd(name) for name in t.staff()},
+            {name: t.assistant_cwd(name) for name in t.staff()},
             (self._v1.lane_cwd(t, name, rec) for name, rec in lanes.items()),
         )
 
